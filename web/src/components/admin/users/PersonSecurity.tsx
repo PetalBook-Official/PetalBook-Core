@@ -6,7 +6,7 @@ import { ApiError } from '@/api/client'
 import { adminApi } from '@/api/admin'
 import { keys, useAuthProviders } from '@/api/hooks'
 import type { Passkey, Link, User } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormMessage, FormNotice } from '@/components/auth/Field'
 import { SettingsRow } from '@/components/settings/SettingsParts'
 import {
   AlertDialog,
@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { Rows } from '@/components/ui/motion'
 import { adminKindOf } from '@/lib/access'
 import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
@@ -175,41 +176,44 @@ function SecurityCards({
               <PanelSkeleton rows={1} />
             </CardBody>
           )
-        ) : passkeys.length === 0 ? (
-          <CardBody>
-            <p className="text-sm text-muted-foreground">{tsec.users.noPasskeys}</p>
-          </CardBody>
         ) : (
-          <ul className="divide-y divide-border/60">
-            {passkeys.map((p) => (
-              <li
-                key={p.id}
-                className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ${CARD_EDGE}`}
-                data-passkey={p.id}
-              >
-                <div className="min-w-0 flex-1 basis-40">
-                  <div className="truncate text-sm">{p.name}</div>
-                  <div className="text-xs break-words text-muted-foreground">
-                    {absoluteTime(p.created)}
-                    {p.lastUsed ? ` · ${absoluteTime(p.lastUsed)}` : ''}
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-label={tsec.users.deletePasskeyFor(p.name)}
-                  onClick={() => setRemoving(p)}
+          <>
+            {passkeys.length === 0 && (
+              <CardBody>
+                <p className="pb-fade text-sm text-muted-foreground">{tsec.users.noPasskeys}</p>
+              </CardBody>
+            )}
+            <Rows className="divide-y divide-border/60 empty:hidden">
+              {passkeys.map((p) => (
+                <li
+                  key={p.id}
+                  className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ${CARD_EDGE}`}
+                  data-passkey={p.id}
                 >
-                  <Trash2 aria-hidden="true" />
-                  {tsec.users.deletePasskey}
-                </Button>
-              </li>
-            ))}
-          </ul>
+                  <div className="min-w-0 flex-1 basis-40">
+                    <div className="truncate text-sm">{p.name}</div>
+                    <div className="text-xs break-words text-muted-foreground">
+                      {absoluteTime(p.created)}
+                      {p.lastUsed ? ` · ${absoluteTime(p.lastUsed)}` : ''}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-label={tsec.users.deletePasskeyFor(p.name)}
+                    onClick={() => setRemoving(p)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    {tsec.users.deletePasskey}
+                  </Button>
+                </li>
+              ))}
+            </Rows>
+          </>
         )}
         {error && (
           <CardBody>
-            <FormMessage>{error}</FormMessage>
+            <FormNotice>{error}</FormNotice>
           </CardBody>
         )}
       </PersonCard>
@@ -229,7 +233,7 @@ function SecurityCards({
               </Button>
             )}
             {resetMsg && (
-              <span role="status" className="text-xs text-muted-foreground">
+              <span role="status" className="pb-fade text-xs text-muted-foreground">
                 {resetMsg}
               </span>
             )}
@@ -295,38 +299,41 @@ function ConnectedAccounts({ u }: { u: User }) {
         <CardBody>
           <FormMessage>{tc.person.security.failed}</FormMessage>
         </CardBody>
-      ) : list.data.links.length === 0 ? (
-        <CardBody>
-          <p className="text-sm text-muted-foreground">{tc.person.security.noneConnected}</p>
-        </CardBody>
       ) : (
-        <ul className="divide-y divide-border/60" data-slot="links">
-          {list.data.links.map((i) => (
-            <li
-              key={i.id}
-              className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ${CARD_EDGE}`}
-              data-link={i.id}
-            >
-              <div className="min-w-0 flex-1 basis-40">
-                <div className="truncate text-sm">{label(i)}</div>
-                <div className="text-xs text-muted-foreground">{absoluteTime(i.created)}</div>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                aria-label={tc.person.security.disconnectFor(label(i))}
-                onClick={() => setRemoving(i)}
+        <>
+          {list.data.links.length === 0 && (
+            <CardBody>
+              <p className="pb-fade text-sm text-muted-foreground">{tc.person.security.noneConnected}</p>
+            </CardBody>
+          )}
+          <Rows className="divide-y divide-border/60 empty:hidden" data-slot="links">
+            {list.data.links.map((i) => (
+              <li
+                key={i.id}
+                className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ${CARD_EDGE}`}
+                data-link={i.id}
               >
-                <Unlink aria-hidden="true" />
-                {tc.person.security.disconnect}
-              </Button>
-            </li>
-          ))}
-        </ul>
+                <div className="min-w-0 flex-1 basis-40">
+                  <div className="truncate text-sm">{label(i)}</div>
+                  <div className="text-xs text-muted-foreground">{absoluteTime(i.created)}</div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label={tc.person.security.disconnectFor(label(i))}
+                  onClick={() => setRemoving(i)}
+                >
+                  <Unlink aria-hidden="true" />
+                  {tc.person.security.disconnect}
+                </Button>
+              </li>
+            ))}
+          </Rows>
+        </>
       )}
       {error && (
         <CardBody>
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
         </CardBody>
       )}
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>

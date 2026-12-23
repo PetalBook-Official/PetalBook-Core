@@ -35,6 +35,7 @@ import { Notice, PublicKey, StateBadge } from './SyncPanel'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 import { Radio } from '@/components/ui/radio'
 import { useRefusal } from '@/components/layout/useSpaceState'
+import { Reveal, Swap, useOpening } from '@/components/ui/motion'
 
 const looksSsh = (url: string) => /^(ssh:\/\/|[\w.-]+@[\w.-]+:)/.test(url.trim())
 const looksHttps = (url: string) => /^https:\/\//i.test(url.trim())
@@ -63,15 +64,26 @@ function RemoteSection({ space }: { space: string }) {
           message={t.fmt.labeled(t.remote.loadFailed, remote.error.message)}
           onRetry={() => void remote.refetch()}
         />
-      ) : remote.data === null ? (
+      ) : (
+        <RemoteBody space={space} remote={remote.data} />
+      )}
+    </SettingsSection>
+  )
+}
+
+function RemoteBody({ space, remote }: { space: string; remote: Remote | null }) {
+  const body = useOpening<HTMLDivElement>(remote ? 'following' : 'none')
+  return (
+    <div ref={body} className="flex min-w-0 flex-col gap-3">
+      {remote === null ? (
         <>
           <p className="text-sm text-muted-foreground">{t.localSync.intro}</p>
           <ConnectForm space={space} existing={null} />
         </>
       ) : (
-        <Following space={space} remote={remote.data} />
+        <Following space={space} remote={remote} />
       )}
-    </SettingsSection>
+    </div>
   )
 }
 
@@ -105,7 +117,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
   const c = remote.credential
 
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <StateBadge state={remote.state} />
         <span className="text-sm text-muted-foreground" role="status">
@@ -118,10 +130,10 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
         </span>
       </div>
 
-      {remote.state === 'offline' && (
+      <Reveal open={remote.state === 'offline'}>
         <Notice icon={CloudOff} title={t.localSync.offlineTitle} body={t.localSync.offlineBody} error={remote.error} />
-      )}
-      {remote.state === 'error' && (
+      </Reveal>
+      <Reveal open={remote.state === 'error'}>
         <Notice
           icon={AlertTriangle}
           title={t.localSync.errorTitle}
@@ -133,9 +145,9 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
           error={remote.error}
           tone="error"
         />
-      )}
+      </Reveal>
 
-      {remote.result && <Result space={space} result={remote.result} />}
+      <Reveal open={!!remote.result}>{remote.result && <Result space={space} result={remote.result} />}</Reveal>
 
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">{t.localSync.address}</dt>
@@ -175,11 +187,13 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
         </Button>
       </div>
 
-      {editing && (
-        <div className={`min-w-0 rounded-lg border bg-muted/20 p-4 ${CARD_EDGE}`}>
-          <ConnectForm space={space} existing={remote} onDone={() => setEditing(false)} />
-        </div>
-      )}
+      <Reveal open={editing}>
+        {editing && (
+          <div className={`min-w-0 rounded-lg border bg-muted/20 p-4 ${CARD_EDGE}`}>
+            <ConnectForm space={space} existing={remote} onDone={() => setEditing(false)} />
+          </div>
+        )}
+      </Reveal>
 
       <AlertDialog open={confirmDisconnect} onOpenChange={setConfirmDisconnect}>
         <AlertDialogContent>
@@ -434,76 +448,84 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
   const credentialBody = (
     <>
       {rotateDialog}
-      {kind === 'ssh' ? (
-        <div className="grid min-w-0 gap-2">
-          <p className="text-xs text-muted-foreground">{t.localSync.sshHelp}</p>
-          {key ? (
-            <>
-              <PublicKey publicKey={key.publicKey} fingerprint={key.fingerprint} title={t.localSync.ssh} />
-              {/* A new key replaces the old one, which a connection that uses it does not allow. */}
-              {!existing && (
+      <Swap on={kind}>
+        {kind === 'ssh' ? (
+          <div className="flex min-w-0 flex-col gap-2">
+            <p className="text-xs text-muted-foreground">{t.localSync.sshHelp}</p>
+            <Swap on={key ? 'key' : 'none'} className="space-y-2">
+              {key ? (
+                <>
+                  <PublicKey publicKey={key.publicKey} fingerprint={key.fingerprint} title={t.localSync.ssh} />
+                  {/* A new key replaces the old one, which a connection that uses it does not allow. */}
+                  {!existing && (
+                    <div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setRotateOpen(true)}
+                        disabled={keyBusy}
+                      >
+                        <KeyRound aria-hidden="true" />
+                        {t.localSync.rotateKey}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              ) : (
                 <div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setRotateOpen(true)}
-                    disabled={keyBusy}
-                  >
-                    <KeyRound aria-hidden="true" />
-                    {t.localSync.rotateKey}
+                  <Button type="button" variant="outline" onClick={() => void makeKey(false)} disabled={keyBusy}>
+                    {keyBusy ? <Spinner /> : <KeyRound />}
+                    {keyBusy ? t.localSync.makingKey : t.localSync.makeKey}
                   </Button>
                 </div>
               )}
-            </>
-          ) : (
-            <div>
-              <Button type="button" variant="outline" onClick={() => void makeKey(false)} disabled={keyBusy}>
-                {keyBusy ? <Spinner /> : <KeyRound />}
-                {keyBusy ? t.localSync.makingKey : t.localSync.makeKey}
-              </Button>
-            </div>
-          )}
-          {fieldError.key && <p className="text-xs text-destructive">{fieldError.key}</p>}
-          {keyError && (
-            <p role="alert" className="text-xs text-destructive">
-              {keyError}
-            </p>
-          )}
-        </div>
-      ) : (
-        <div className="grid gap-4">
-          <Field
-            label={t.localSync.username}
-            help={t.localSync.usernameHelp}
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="x-access-token"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <Field
-            label={t.localSync.tokenField}
-            help={hadToken ? t.localSync.tokenKeep : t.localSync.tokenHelp}
-            type="password"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            // A saved token is never shown, so the box starts empty: leaving it so keeps it.
-            placeholder={hadToken ? '••••••••' : ''}
-            error={fieldError.token}
-            autoComplete="new-password"
-          />
-        </div>
-      )}
+            </Swap>
+            <Reveal open={!!fieldError.key}>
+              <p className="text-xs text-destructive">{fieldError.key}</p>
+            </Reveal>
+            <Reveal open={!!keyError}>
+              <p role="alert" className="text-xs text-destructive">
+                {keyError}
+              </p>
+            </Reveal>
+          </div>
+        ) : (
+          <div className="grid gap-4">
+            <Field
+              label={t.localSync.username}
+              help={t.localSync.usernameHelp}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="x-access-token"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <Field
+              label={t.localSync.tokenField}
+              help={hadToken ? t.localSync.tokenKeep : t.localSync.tokenHelp}
+              type="password"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              // A saved token is never shown, so the box starts empty: leaving it so keeps it.
+              placeholder={hadToken ? '••••••••' : ''}
+              error={fieldError.token}
+              autoComplete="new-password"
+            />
+          </div>
+        )}
+      </Swap>
     </>
   )
   const form = (
-    <form className="grid min-w-0 gap-4" onSubmit={(e) => void submit(e)} noValidate>
+    <form className="flex min-w-0 flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
       {urlField}
       {branchField}
       {credentialPicker}
       {credentialBody}
-      <Problem error={error} />
+      <Reveal open={!!error}>
+        <Problem error={error} />
+      </Reveal>
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={connect.isPending}>
           {connect.isPending ? <Spinner /> : <Save aria-hidden="true" />}
@@ -574,12 +596,18 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       body: (
         <>
           <p>{g.connect.body}</p>
-          {Object.values(fieldError)
-            .filter((m): m is string => !!m)
-            .map((m) => (
-              <FormMessage key={m}>{m}</FormMessage>
-            ))}
-          <Problem error={error} />
+          <Reveal open={Object.values(fieldError).some(Boolean)}>
+            <div className="space-y-2">
+              {Object.values(fieldError)
+                .filter((m): m is string => !!m)
+                .map((m) => (
+                  <FormMessage key={m}>{m}</FormMessage>
+                ))}
+            </div>
+          </Reveal>
+          <Reveal open={!!error}>
+            <Problem error={error} />
+          </Reveal>
         </>
       ),
     },

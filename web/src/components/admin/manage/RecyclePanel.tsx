@@ -3,7 +3,7 @@ import { Download, RotateCcw, Trash2 } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { useConfirm, usePurge, useRecycle, useRestore } from '@/api/manage'
 import type { ConfirmAction, RecycleItem, RestoreResult, User } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
@@ -99,7 +99,7 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
           </div>
         )}
         {beingPurged && (
-          <div role="status" className="text-xs text-muted-foreground">
+          <div role="status" className="pb-fade text-xs text-muted-foreground">
             {tg.recycle.purging}
           </div>
         )}
@@ -361,7 +361,7 @@ function RestoreDialog({ item, onClose }: { item: RecycleItem; onClose: () => vo
                 <UserPicker label={tg.recycle.restoreOwner} value={owner} onChange={setOwner} />
               </div>
             )}
-            <FormMessage>{error}</FormMessage>
+            <FormNotice>{error}</FormNotice>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
@@ -453,7 +453,7 @@ function PurgeDialog({ item, onClose }: { item: RecycleItem; onClose: () => void
               />
             </div>
             {!token && !error && <p className="text-xs text-muted-foreground">{tg.recycle.purgeChecking}</p>}
-            <FormMessage>{error}</FormMessage>
+            <FormNotice>{error}</FormNotice>
             {!token && error && (
               <Button type="button" variant="outline" size="sm" className="w-fit" onClick={look}>
                 {tg.bulk.lookAgain}

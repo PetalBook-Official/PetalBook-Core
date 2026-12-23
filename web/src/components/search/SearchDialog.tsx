@@ -21,6 +21,7 @@ import type { PageSummary } from '@/api/types'
 import { TagChip, TagColorsScope } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
+import { Arrive } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
 import { FoundText, PlainText } from '@/components/files/EntryRows'
 import { ExcerptText } from '@/components/files/ExcerptText'
@@ -230,7 +231,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           ref={ghost}
           data-search-dialog=""
           initialFocus={input}
-          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-popover text-sm text-popover-foreground outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-[10vh] md:left-1/2 md:h-[min(36rem,80dvh)] md:w-[min(58rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95"
+          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-popover text-sm text-popover-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-[10vh] md:left-1/2 md:h-[min(36rem,80dvh)] md:w-[min(58rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95"
         >
           <DialogTitle className="sr-only">{t.search.title}</DialogTitle>
           <div className="flex items-center gap-2 border-b px-3">
@@ -263,8 +264,9 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
             {several && <ScopeSwitch value={scope} onChange={setChosen} className="max-md:w-full" />}
             {scope === 'here' && <FilterChips filters={filters} onChange={setFilters} />}
-            {showSort && (
-              <div className="w-36">
+            {/* Its room is kept while there are no words to sort by, so nothing below moves when they are typed. */}
+            {showSort ? (
+              <div className="w-36 pb-fade">
                 <NativeSelect
                   className="h-7 text-xs"
                   aria-label={t.search.sortLabel}
@@ -275,6 +277,10 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                   <option value="updated">{t.search.sorts.updated}</option>
                 </NativeSelect>
               </div>
+            ) : (
+              scope === 'here' && (
+                <div data-slot="sort-room" aria-hidden="true" className="h-7 w-36 pointer-coarse:h-9" />
+              )
             )}
           </div>
           <div className="flex min-h-0 flex-1">
@@ -296,71 +302,82 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                     {t.list.retry}
                   </Button>
                 </div>
-              ) : pending ? (
-                <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t.search.loading}</p>
-              ) : scope === 'all' ? (
-                <div id="search-results" aria-label={t.search.all.groups}>
-                  {all.groups.map((g) => (
-                    <section key={g.space.id} aria-label={g.space.name} data-slot="search-group">
-                      <GroupHeading group={g} />
-                      <ul role="listbox" aria-label={g.space.name}>
-                        {g.items.map((p) => {
-                          const key = `${g.space.id}/${p.id}`
-                          return (
-                            <Result
-                              key={key}
-                              rowKey={key}
-                              page={p}
-                              query={debounced}
-                              selected={key === activeRow?.key}
-                              onHover={() => setActiveId(key)}
-                              onOpen={(newTab) => open({ space: g.space.id, page: p }, newTab)}
-                            />
-                          )
-                        })}
-                      </ul>
-                      <MoreInSpace group={g} q={debounced.trim()} onNavigate={onClose} />
-                    </section>
-                  ))}
-                  {all.groups.length === 0 && (
-                    <p className="px-4 py-12 text-center text-sm text-muted-foreground">
-                      <AllSpacesEmpty state={all} />
-                    </p>
-                  )}
-                  <AllSpacesFooter state={all} />
-                </div>
-              ) : items.length === 0 ? (
-                <p className="px-4 py-12 text-center text-sm text-muted-foreground">
-                  {filtered ? t.search.empty : t.search.emptyRecent}
-                </p>
               ) : (
-                <ul
-                  id="search-results"
-                  role="listbox"
-                  aria-label={filtered ? t.search.results : t.search.recent}
-                  className="py-1"
+                <Arrive
+                  waiting={
+                    pending && (
+                      <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t.search.loading}</p>
+                    )
+                  }
                 >
-                  {groups.map((g) => (
-                    <li key={g.group ?? 'all'} role="presentation">
-                      <div role="presentation" className="px-4 pt-2.5 pb-1 text-xs font-medium text-muted-foreground">
-                        {g.group ? t.search.groups[g.group] : text.trim() ? t.search.results : t.search.recent}
-                      </div>
-                      <ul role="presentation">
-                        {g.items.map((p) => (
-                          <Result
-                            key={p.id}
-                            rowKey={p.id}
-                            page={p}
-                            query={debounced}
-                            selected={p.id === active?.id}
-                            onHover={() => setActiveId(p.id)}
-                            onOpen={(newTab) => open({ space, page: p }, newTab)}
-                          />
-                        ))}
-                      </ul>
-                    </li>
-                  ))}
-                </ul>
+                  {scope === 'all' ? (
+                    <div id="search-results" aria-label={t.search.all.groups}>
+                      {all.groups.map((g) => (
+                        <section key={g.space.id} aria-label={g.space.name} data-slot="search-group">
+                          <GroupHeading group={g} />
+                          <ul role="listbox" aria-label={g.space.name}>
+                            {g.items.map((p) => {
+                              const key = `${g.space.id}/${p.id}`
+                              return (
+                                <Result
+                                  key={key}
+                                  rowKey={key}
+                                  page={p}
+                                  query={debounced}
+                                  selected={key === activeRow?.key}
+                                  onHover={() => setActiveId(key)}
+                                  onOpen={(newTab) => open({ space: g.space.id, page: p }, newTab)}
+                                />
+                              )
+                            })}
+                          </ul>
+                          <MoreInSpace group={g} q={debounced.trim()} onNavigate={onClose} />
+                        </section>
+                      ))}
+                      {all.groups.length === 0 && (
+                        <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                          <AllSpacesEmpty state={all} />
+                        </p>
+                      )}
+                      <AllSpacesFooter state={all} />
+                    </div>
+                  ) : items.length === 0 ? (
+                    <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                      {filtered ? t.search.empty : t.search.emptyRecent}
+                    </p>
+                  ) : (
+                    <ul
+                      id="search-results"
+                      role="listbox"
+                      aria-label={filtered ? t.search.results : t.search.recent}
+                      className="py-1"
+                    >
+                      {groups.map((g) => (
+                        <li key={g.group ?? 'all'} role="presentation">
+                          <div
+                            role="presentation"
+                            className="px-4 pt-2.5 pb-1 text-xs font-medium text-muted-foreground"
+                          >
+                            {g.group ? t.search.groups[g.group] : text.trim() ? t.search.results : t.search.recent}
+                          </div>
+                          <ul role="presentation">
+                            {g.items.map((p) => (
+                              <Result
+                                key={p.id}
+                                rowKey={p.id}
+                                page={p}
+                                query={debounced}
+                                selected={p.id === active?.id}
+                                onHover={() => setActiveId(p.id)}
+                                onOpen={(newTab) => open({ space, page: p }, newTab)}
+                              />
+                            ))}
+                          </ul>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Arrive>
               )}
             </div>
             <Preview page={active} />
@@ -377,12 +394,21 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               <Kbd>Esc</Kbd>
               {t.search.hintClose}
             </span>
-            {filtered && (
-              <Button variant="ghost" size="sm" className="ml-auto" onClick={seeAll}>
-                {t.search.seeAll}
-                <ArrowRight />
-              </Button>
-            )}
+            {/* There from the start, unseen: the bar keeps its height. */}
+            <Button
+              variant="ghost"
+              size="sm"
+              className={filtered ? 'ml-auto pb-fade' : 'invisible ml-auto'}
+              aria-hidden={!filtered || undefined}
+              onClick={seeAll}
+            >
+              {filtered && (
+                <>
+                  {t.search.seeAll}
+                  <ArrowRight />
+                </>
+              )}
+            </Button>
           </div>
         </DialogPrimitive.Popup>
       </DialogPortal>
@@ -415,7 +441,7 @@ function Result({
       onClick={(e) => onOpen(e.metaKey || e.ctrlKey)}
       // It has the height of its row (lib/listRow), not the least height of an option (index.css).
       data-touch-free
-      className={`mx-1.5 flex cursor-default items-center gap-2.5 rounded-lg px-2.5 transition-colors duration-150 motion-reduce:transition-none ${query.trim() ? ROW_FOUND : ROW_ONE} ${selected ? 'bg-accent text-accent-foreground' : ''}`}
+      className={`mx-1.5 flex cursor-default items-center gap-2.5 rounded-lg px-2.5 transition-colors duration-fast motion-reduce:transition-none ${query.trim() ? ROW_FOUND : ROW_ONE} ${selected ? 'bg-accent text-accent-foreground' : ''}`}
     >
       <span className={ROW_ICON}>
         <FileText aria-hidden="true" />
@@ -433,7 +459,7 @@ function Preview({ page }: { page: PageSummary | undefined }) {
       className="hidden w-[22rem] shrink-0 overflow-y-auto overscroll-contain border-l bg-muted/30 p-5 lg:block"
     >
       {page ? (
-        <div className="grid gap-3">
+        <div className="grid gap-3 pb-fade">
           <div>
             <h3 className={`text-base leading-snug font-semibold ${page.untitled ? 'text-muted-foreground' : ''}`}>
               {page.label || t.list.blankPage}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useScrollCurrentIntoView } from './scroll-fade'
 
 // A strip of tabs keeps its current tab in view while the page loads: an entry that appears before it pushes it off the
@@ -9,7 +9,9 @@ import { useScrollCurrentIntoView } from './scroll-fade'
 
 const realObserver = window.ResizeObserver
 const realRects = Element.prototype.getClientRects
-const realScroll = Element.prototype.scrollIntoView
+const realScroll = Element.prototype.scrollTo
+const realInto = Element.prototype.scrollIntoView
+let paged = 0
 let shown: string[] = []
 let watched = new Map<Element, () => void>()
 let host: HTMLElement
@@ -36,9 +38,11 @@ beforeEach(() => {
   shown = []
   watched = new Map()
   Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList
-  Element.prototype.scrollIntoView = function (this: Element) {
-    shown.push(this.textContent!)
+  paged = 0
+  Element.prototype.scrollTo = function (this: Element) {
+    shown.push(this.querySelector('[aria-current]')!.textContent)
   }
+  Element.prototype.scrollIntoView = () => void paged++
   window.ResizeObserver = class {
     private readonly run: () => void
     constructor(run: ResizeObserverCallback) {
@@ -59,7 +63,8 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
   window.ResizeObserver = realObserver
-  Element.prototype.scrollIntoView = realScroll
+  Element.prototype.scrollTo = realScroll
+  Element.prototype.scrollIntoView = realInto
   Element.prototype.getClientRects = realRects
 })
 
@@ -85,6 +90,30 @@ describe('the current tab of a strip', () => {
     // Another tab is shown again.
     draw('a', ['late', 'a', 'b'])
     expect(shown).toEqual(['b', 'a'])
+  })
+
+  it('is brought to the middle of its strip, and the page is not scrolled for it', () => {
+    const lefts: unknown[] = []
+    Element.prototype.scrollTo = function (this: Element, o?: unknown) {
+      lefts.push([this.tagName, o])
+    } as typeof realScroll
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return (
+        this.tagName === 'NAV'
+          ? { left: 10, width: 300, top: 0, bottom: 200 }
+          : { left: 400, width: 80, top, bottom: top + 40 }
+      ) as DOMRect
+    })
+    let top = 20
+    draw('b', ['a', 'b'])
+    expect(lefts).toEqual([['NAV', { left: 280, top: 0, behavior: 'auto' }]])
+    // A list that scrolls down (the settings on a wide screen) goes as far as it has to.
+    top = 300
+    draw('a', ['a', 'b'])
+    expect(lefts[1]).toEqual(['NAV', { left: 280, top: 140, behavior: 'auto' }])
+    // The page may have been put back to where it was, which another scroll would undo.
+    expect(paged).toBe(0)
+    rects.mockRestore()
   })
 
   it('stops watching when the strip goes', () => {

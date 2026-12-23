@@ -1,3 +1,4 @@
+import { adminPreload } from '@/lib/preload'
 import { Link } from 'react-router'
 import { Eye, ShieldAlert } from 'lucide-react'
 import { manageApi } from '@/api/manage'
@@ -37,6 +38,7 @@ export function AdminViewGate({ space }: { space: SpaceInfo }) {
         {known && allowed && <ViewForm space={space.id} name={space.name} onStarted={() => undefined} />}
         <Link
           to={adminPath('spaces')}
+          {...adminPreload}
           className="text-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
         >
           {tg.view.back}

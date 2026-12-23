@@ -9,6 +9,8 @@ import {
   type RouteObject,
 } from 'react-router'
 import { HeldSpace, useActiveSpace } from '@/api/hooks'
+import { useOpening } from '@/components/ui/motion'
+import { isAdminPath } from '@/lib/realm'
 import { isSettingsPath, useHeldSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
 
 type Held = React.ContextType<typeof LocationContext>
@@ -63,10 +65,16 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
     return { location, navigationType: 'POP' as Held['navigationType'] }
   }, [open, live, held, target])
 
+  // A page that is opened fades in, also one that is there at once; a change of what is asked of it (a sort, a filter,
+  // the words of a search) is the same page. Inside the administration the frame stands, and its page does this
+  // (admin/AdminPage).
+  const path = behind?.location.pathname ?? ''
+  const opening = useOpening<HTMLDivElement>(isAdminPath(path) ? 'admin' : path)
+
   return (
     <>
       {/* No box of its own: the page is laid out as if it were drawn here; inert while the dialog is open. */}
-      <div className="contents" inert={open}>
+      <div ref={opening} className="contents" inert={open}>
         {behind && (
           <LocationContext.Provider value={behind}>
             <Page routes={routes} />

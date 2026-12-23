@@ -321,8 +321,7 @@ func uploadPackForm(args []string) (advertise, ok bool) {
 var errDestructive = errors.New("refusing a git command that could rewrite or delete history")
 
 // allowedConfigKeys are the only "-c key=value" settings passed by callers.
-// added: core.fsync, for the commit a device is about to send (Repo.CommitOn):
-// it has to be there after a power cut.
+// core.fsync is for what has to be there after a power cut (Options.Flush).
 var allowedConfigKeys = map[string]bool{"commit.gpgsign": true, "core.splitindex": true, "safe.directory": true, "core.quotepath": true, "core.autocrlf": true, "core.fsync": true}
 
 // lockingWrites are the commands that write the index, a ref or the
@@ -335,6 +334,13 @@ var allowedConfigKeys = map[string]bool{"commit.gpgsign": true, "core.splitindex
 var lockingWrites = map[string]bool{
 	"update-ref": true, "update-index": true, "reset": true, "checkout": true, "read-tree": true,
 	"rm": true, "add": true, "merge": true, "config": true, "remote": true, "init": true,
+}
+
+// flushes are the commands that write objects, the index or branches, and that
+// put them on the disk for Options.Flush.
+var flushes = map[string]bool{
+	"add": true, "update-index": true, "write-tree": true, "commit-tree": true, "hash-object": true, "mktree": true,
+	"fetch": true, "update-ref": true, "reset": true, "checkout": true, "read-tree": true, "rm": true, "merge": true,
 }
 
 // Subcommand returns the git subcommand of a command line and its arguments,

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { checkFolderPath } from '@/lib/folders'
 import { t } from '@/i18n'
+import { Reveal } from '@/components/ui/motion'
 
 export function MovePageDialog({
   open,
@@ -80,7 +81,7 @@ function MoveForm({
           <DialogTitle>{t.move.title}</DialogTitle>
           <DialogDescription>{t.move.help}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-1.5">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor={listId}>{t.move.pathLabel}</Label>
           <Input
             id={listId}
@@ -98,7 +99,9 @@ function MoveForm({
                 <option key={f} value={f} />
               ))}
           </datalist>
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          <Reveal open={!!error}>
+            <p className="text-xs text-destructive">{error}</p>
+          </Reveal>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>

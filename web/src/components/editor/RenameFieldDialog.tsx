@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { tp } from '@/i18n/props'
+import { Reveal } from '@/components/ui/motion'
 
 // The key of a property is the type's, not a page's: renaming it is one action for the type and every page that uses it,
 // made in one commit. Only for those who manage the space.
@@ -50,7 +51,7 @@ export function RenameFieldDialog({
           <DialogDescription>{tp.panel.renameHelp(field, type.title || type.name)}</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-3"
+          className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault()
             void submit()
@@ -65,11 +66,11 @@ export function RenameFieldDialog({
               className="h-10 rounded-lg border bg-transparent px-3 font-mono outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             />
           </label>
-          {error && (
+          <Reveal open={!!error}>
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
-          )}
+          </Reveal>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {tp.panel.cancel}

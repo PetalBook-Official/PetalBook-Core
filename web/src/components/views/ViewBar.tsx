@@ -41,6 +41,7 @@ import {
 import type { ViewOp, Written } from '@/lib/workingCopy'
 import { t } from '@/i18n'
 import { inPlace } from '@/lib/place'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // The tabs above the listing of a folder or a tag: its saved views, one of them shown. What is done to the list of
 // views (a new one, a new name, a copy, the order, a removal) is saved at once; what is done inside a view (its sort,
@@ -181,55 +182,57 @@ export function ViewBar({
           aria-label={t.views.label}
           aria-busy={busy || undefined}
           ref={fadeRef}
-          className={`${scrollFadeClass} flex min-w-0 max-w-full items-center gap-1`}
+          className={`${scrollFadeClass} flex min-w-0 max-w-full`}
         >
-          {views.map((v) => {
-            const on = v.id === active?.id
-            return (
-              <button
-                key={v.id}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                data-view={v.id}
-                disabled={busy}
-                draggable={write && !busy}
-                onClick={() => onPick(v.id)}
-                onDragStart={(e) => {
-                  drag.current = v.id
-                  if (e.dataTransfer) {
-                    e.dataTransfer.effectAllowed = 'move'
-                    e.dataTransfer.setData('application/x-petalbook-view', v.id)
-                  }
-                }}
-                onDragOver={(e) => {
-                  if (drag.current && drag.current !== v.id) e.preventDefault()
-                }}
-                onDrop={(e) => {
-                  const id = drag.current
-                  drag.current = null
-                  if (!id || id === v.id || busy) return
-                  e.preventDefault()
-                  void reorder(
-                    id,
-                    views.findIndex((x) => x.id === v.id),
-                  )
-                }}
-                onDragEnd={() => (drag.current = null)}
-                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-60 ${on ? 'border-transparent bg-muted font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-              >
-                {v.name}
-                {on && modified && (
-                  <span
-                    data-slot="modified"
-                    className="rounded-full bg-amber-500/15 px-1.5 text-[0.7rem] text-amber-700 dark:text-amber-300"
-                  >
-                    {t.views.modified}
-                  </span>
-                )}
-              </button>
-            )
-          })}
+          <Rows as="div" className="flex shrink-0 items-center gap-1">
+            {views.map((v) => {
+              const on = v.id === active?.id
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  data-view={v.id}
+                  disabled={busy}
+                  draggable={write && !busy}
+                  onClick={() => onPick(v.id)}
+                  onDragStart={(e) => {
+                    drag.current = v.id
+                    if (e.dataTransfer) {
+                      e.dataTransfer.effectAllowed = 'move'
+                      e.dataTransfer.setData('application/x-petalbook-view', v.id)
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    if (drag.current && drag.current !== v.id) e.preventDefault()
+                  }}
+                  onDrop={(e) => {
+                    const id = drag.current
+                    drag.current = null
+                    if (!id || id === v.id || busy) return
+                    e.preventDefault()
+                    void reorder(
+                      id,
+                      views.findIndex((x) => x.id === v.id),
+                    )
+                  }}
+                  onDragEnd={() => (drag.current = null)}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-60 ${on ? 'border-transparent bg-muted font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+                >
+                  {v.name}
+                  {on && modified && (
+                    <span
+                      data-slot="modified"
+                      className="rounded-full bg-amber-500/15 px-1.5 text-[0.7rem] text-amber-700 dark:text-amber-300"
+                    >
+                      {t.views.modified}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </Rows>
         </div>
       )}
 
@@ -288,7 +291,7 @@ export function ViewBar({
       )}
 
       {active && modified && (
-        <div className="flex items-center gap-1.5" data-slot="view-changes">
+        <div className="flex items-center gap-1.5 pb-fade" data-slot="view-changes">
           {write && (
             <Button size="sm" onClick={() => void saveWorking()} disabled={busy}>
               {busy ? <Spinner /> : <Save />}
@@ -405,7 +408,7 @@ function NameDialog({
             <DialogTitle>{title}</DialogTitle>
             {help && <DialogDescription>{help}</DialogDescription>}
           </DialogHeader>
-          <div className="grid gap-1.5">
+          <div className="flex flex-col gap-1.5">
             <Input
               aria-label={t.views.name}
               autoFocus
@@ -413,11 +416,11 @@ function NameDialog({
               onChange={(e) => setValue(e.target.value)}
               aria-invalid={error !== ''}
             />
-            {error && (
+            <Reveal open={error !== ''}>
               <p role="alert" className="text-xs text-destructive">
                 {error}
               </p>
-            )}
+            </Reveal>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>

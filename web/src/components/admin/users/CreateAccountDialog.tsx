@@ -5,7 +5,7 @@ import { ApiError } from '@/api/client'
 import { adminApi, useTenants } from '@/api/admin'
 import { keys } from '@/api/hooks'
 import type { CreatedAccount, Role } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,6 +23,7 @@ import { isAdminAccount } from '@/lib/access'
 import { useInScope } from '@/lib/scopedClient'
 import { tc } from '@/i18n/console'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Reveal } from '@/components/ui/motion'
 import { CARD_EDGE } from '@/lib/density'
 
 const LINK_DAYS = 7
@@ -134,24 +135,28 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
                 </div>
               )}
             </div>
-            {asksSiteAdmin && (
-              <div className="grid gap-1.5" data-slot="site-admin-choice">
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={wholeServer} onChange={(e) => setWholeServer(e.target.checked)} />
-                  {d.siteAdminLabel}
-                </label>
-                {wholeServer && (
-                  <p
-                    role="status"
-                    data-slot="site-admin-warning"
-                    className={`rounded-md border border-brand/40 bg-brand/5 px-3 py-2 text-sm ${CARD_EDGE}`}
-                  >
-                    {d.siteAdminWarning}
-                  </p>
-                )}
-              </div>
-            )}
-            <FormMessage>{error}</FormMessage>
+            <Reveal open={!!asksSiteAdmin}>
+              {asksSiteAdmin && (
+                <div className="grid gap-1.5" data-slot="site-admin-choice">
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={wholeServer} onChange={(e) => setWholeServer(e.target.checked)} />
+                    {d.siteAdminLabel}
+                  </label>
+                  <Reveal open={!!wholeServer}>
+                    {wholeServer && (
+                      <p
+                        role="status"
+                        data-slot="site-admin-warning"
+                        className={`rounded-md border border-brand/40 bg-brand/5 px-3 py-2 text-sm ${CARD_EDGE}`}
+                      >
+                        {d.siteAdminWarning}
+                      </p>
+                    )}
+                  </Reveal>
+                </div>
+              )}
+            </Reveal>
+            <FormNotice>{error}</FormNotice>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 {d.cancel}

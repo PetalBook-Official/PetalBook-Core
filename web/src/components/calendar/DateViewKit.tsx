@@ -8,6 +8,7 @@ import { peekClick, useEntryPeek } from '@/components/peek/PeekProvider'
 import { Button } from '@/components/ui/button'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import { tcal } from '@/i18n/calendar'
+import { Reveal } from '@/components/ui/motion'
 
 // What the calendar and the timeline share: the link to a page (with its icon and color, as the other views show
 // them, and the side peek a click opens when the person chose it), and the buttons above them.
@@ -116,23 +117,31 @@ export function Notes({
 }) {
   return (
     <>
-      {error && (
+      <Reveal open={!!error}>
         <p role="alert" className="mb-2 flex flex-wrap items-center gap-2 text-xs text-destructive">
           {failedText}
           <Button variant="outline" size="sm" onClick={onRetry}>
             {retryText}
           </Button>
         </p>
-      )}
-      {capped && (
+      </Reveal>
+      <Reveal open={capped}>
         <p role="status" className="mb-2 text-xs text-muted-foreground">
           {cappedText(cap)}
         </p>
-      )}
+      </Reveal>
+      {/* In the gap under the buttons, with no room of its own: coming and going, it moves nothing. A quick answer never
+          shows it. */}
       {loading && !error && (
-        <p role="status" aria-busy="true" className="mb-2 text-xs text-muted-foreground">
-          {loadingText}
-        </p>
+        <div className="relative h-0">
+          <p
+            role="status"
+            aria-busy="true"
+            className="absolute -top-3 left-0 text-xs leading-3 text-muted-foreground pb-late"
+          >
+            {loadingText}
+          </p>
+        </div>
       )}
     </>
   )

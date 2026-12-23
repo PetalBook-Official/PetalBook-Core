@@ -1,5 +1,6 @@
 import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { Rows } from '@/components/ui/motion'
 
 // One suggestion: a value, how many pages use it (when it is a used one), and whether it is a preset.
 export interface Suggestion {
@@ -97,21 +98,21 @@ export function ChipInput({
   if (readOnly) {
     if (values.length === 0) return null
     return (
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+      <Rows as="div" className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
         {icon}
         {values.map((v) => (
           <span key={v} className={`${chip} px-2.5`}>
             {v}
           </span>
         ))}
-      </div>
+      </Rows>
     )
   }
 
   const showList = focused && open && matches.length > 0
   return (
     <div className="relative">
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+      <Rows as="div" className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
         {icon}
         {values.map((v) => (
           <span key={v} className={`${chip} gap-1 pr-1 pl-2.5`}>
@@ -158,7 +159,7 @@ export function ChipInput({
           aria-label={placeholder}
           className="h-8 min-w-24 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60 sm:h-6"
         />
-      </div>
+      </Rows>
       {showList && (
         <ul
           id={listId}

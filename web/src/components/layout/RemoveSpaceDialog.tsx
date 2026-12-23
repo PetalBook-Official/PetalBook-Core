@@ -17,6 +17,7 @@ import { isEngineManaged } from '@/lib/localSpaces'
 import { t } from '@/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { Reveal } from '@/components/ui/motion'
 
 // Takes a space out of PetalBook (the engine of several spaces). The files stay where they are; only a space the
 // engine made in its own folder may have them deleted too, and then only after its name is typed.
@@ -74,7 +75,7 @@ function RemoveForm({
 
   return (
     <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto">
-      <form className="grid min-w-0 grid-cols-1 gap-4" onSubmit={(e) => void submit(e)} noValidate>
+      <form className="flex min-w-0 flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <DialogHeader>
           <DialogTitle className="leading-snug break-words">{t.spaces.removeTitle(space.name)}</DialogTitle>
           <DialogDescription className="break-words">
@@ -107,7 +108,7 @@ function RemoveForm({
                 <span className="block text-xs text-muted-foreground">{t.spaces.deleteFilesHelp}</span>
               </span>
             </label>
-            {deleteFiles && (
+            <Reveal open={deleteFiles}>
               <Field
                 label={t.spaces.typeToConfirm(space.name)}
                 value={typed}
@@ -117,14 +118,14 @@ function RemoveForm({
                 autoCorrect="off"
                 spellCheck={false}
               />
-            )}
+            </Reveal>
           </>
         )}
-        {error && (
+        <Reveal open={!!error}>
           <p role="alert" className="text-sm break-words text-destructive">
             {error}
           </p>
-        )}
+        </Reveal>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {t.spaces.cancel}

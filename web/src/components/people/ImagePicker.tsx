@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useToldByToast } from '@/components/layout/useSpaceState'
 import { IMAGE_ACCEPT, imageProblem } from '@/lib/imageCheck'
 import { cn } from 'cn'
+import { Reveal } from '@/components/ui/motion'
 
 export interface ImagePickerWords {
   choose: string
@@ -100,27 +101,31 @@ export function ImagePicker({
         )}
       </div>
       <p className="text-xs text-muted-foreground">{words.accept}</p>
-      {picked && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3" data-slot="image-preview">
-          <img
-            src={picked.url}
-            alt={words.previewAlt}
-            className={cn('size-24 shrink-0 bg-muted object-cover', round ? 'rounded-full' : 'rounded-xl')}
-          />
-          <div className="grid min-w-0 flex-1 gap-2">
-            <p className="text-xs text-muted-foreground">{words.previewTitle}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" disabled={busy} onClick={() => void submit()}>
-                {busy ? words.saving : words.useThis}
-              </Button>
-              <Button type="button" variant="outline" disabled={busy} onClick={() => setPicked(null)}>
-                {words.cancel}
-              </Button>
+      <Reveal open={!!picked}>
+        {picked && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3" data-slot="image-preview">
+            <img
+              src={picked.url}
+              alt={words.previewAlt}
+              className={cn('size-24 shrink-0 bg-muted object-cover', round ? 'rounded-full' : 'rounded-xl')}
+            />
+            <div className="grid min-w-0 flex-1 gap-2">
+              <p className="text-xs text-muted-foreground">{words.previewTitle}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" disabled={busy} onClick={() => void submit()}>
+                  {busy ? words.saving : words.useThis}
+                </Button>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => setPicked(null)}>
+                  {words.cancel}
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-      <FormMessage>{problem}</FormMessage>
+        )}
+      </Reveal>
+      <Reveal open={!!problem}>
+        <FormMessage>{problem}</FormMessage>
+      </Reveal>
     </div>
   )
 }

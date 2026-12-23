@@ -29,6 +29,7 @@ import { useMaxImport } from '@/lib/useMaxImport'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, Rows, Swap } from '@/components/ui/motion'
 
 export default function ImportPage() {
   const { space = '' } = useParams()
@@ -199,122 +200,132 @@ export default function ImportPage() {
         <h1 className="truncate text-sm font-medium">{t.import.title}</h1>
       </TopBar>
       <div className={`${IMPORT_COLUMN} space-y-6`}>
-        {report ? (
-          <ImportDone
-            report={report.total}
-            onOpen={() => navigate(report.folder ? urls.folder(report.folder) : urls.recent())}
-            folder={report.folder}
-            onAgain={() => setReport(null)}
-          />
-        ) : (
-          <form className="grid gap-5" onSubmit={(e) => void submit(e)} noValidate>
-            <p className="text-sm text-muted-foreground">{t.import.intro}</p>
-            <div className="grid gap-1.5">
-              <span id="import-files" className="text-sm font-medium">
-                {t.import.filesLabel}
-              </span>
-              <div
-                aria-labelledby="import-files"
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  if (!busy) setDragging(true)
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={onDrop}
-                className={`flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center text-sm transition-colors ${dragging ? 'border-brand bg-brand/5' : 'border-input'} ${busy ? 'opacity-60' : ''}`}
-              >
-                <Upload className="size-5 text-muted-foreground" />
-                {dragging ? (
-                  <p>{t.import.dropRelease}</p>
-                ) : (
-                  <p className="text-muted-foreground">
-                    {t.import.drop}{' '}
+        <Swap on={report ? 'done' : 'form'}>
+          {report ? (
+            <ImportDone
+              report={report.total}
+              onOpen={() => navigate(report.folder ? urls.folder(report.folder) : urls.recent())}
+              folder={report.folder}
+              onAgain={() => setReport(null)}
+            />
+          ) : (
+            <form className="flex flex-col gap-5" onSubmit={(e) => void submit(e)} noValidate>
+              <p className="text-sm text-muted-foreground">{t.import.intro}</p>
+              <div className="grid gap-1.5">
+                <span id="import-files" className="text-sm font-medium">
+                  {t.import.filesLabel}
+                </span>
+                <div
+                  aria-labelledby="import-files"
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    if (!busy) setDragging(true)
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={onDrop}
+                  className={`flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center text-sm transition-colors ${dragging ? 'border-brand bg-brand/5' : 'border-input'} ${busy ? 'opacity-60' : ''}`}
+                >
+                  <Upload className="size-5 text-muted-foreground" />
+                  {dragging ? (
+                    <p>{t.import.dropRelease}</p>
+                  ) : (
+                    <p className="text-muted-foreground">
+                      {t.import.drop}{' '}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => input.current?.click()}
+                        className="font-medium text-foreground underline underline-offset-2 disabled:no-underline"
+                      >
+                        {t.import.choose}
+                      </button>
+                    </p>
+                  )}
+                  <input
+                    ref={input}
+                    type="file"
+                    multiple
+                    hidden
+                    accept=".md,.markdown,.zip"
+                    onChange={(e) => {
+                      add(e.target.files)
+                      // The same file can be chosen again after it was cleared.
+                      e.target.value = ''
+                    }}
+                  />
+                </div>
+              </div>
+
+              <Reveal open={files.length > 0}>
+                <div className="grid gap-2">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>{t.import.chosen(listed.length)}</span>
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => input.current?.click()}
-                      className="font-medium text-foreground underline underline-offset-2 disabled:no-underline"
+                      onClick={() => (setFiles([]), setPartial(null))}
+                      className="underline underline-offset-2 disabled:no-underline"
                     >
-                      {t.import.choose}
+                      {t.import.clear}
                     </button>
+                  </div>
+                  <Rows className="max-h-40 divide-y divide-border/60 overflow-y-auto rounded-md border text-sm">
+                    {listed.map((f, i) => (
+                      <li
+                        key={`${f.name}:${f.size}:${f.lastModified}:${i}`}
+                        className={`flex items-center gap-2 px-3 py-1.5 ${CARD_EDGE}`}
+                      >
+                        <FileText className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                          {formatBytes(f.size)}
+                        </span>
+                      </li>
+                    ))}
+                  </Rows>
+                  {ignoredNote && <p className="pb-fade text-xs text-muted-foreground">{ignoredNote}</p>}
+                </div>
+              </Reveal>
+
+              <Field
+                label={t.import.folderLabel}
+                help={t.import.folderHelp}
+                placeholder={t.import.folderPlaceholder}
+                value={folder}
+                onChange={(e) => setFolder(e.target.value)}
+                disabled={busy}
+                autoComplete="off"
+                spellCheck={false}
+              />
+
+              <Reveal open={!!(error || pickError)}>
+                <FormMessage>{error || pickError}</FormMessage>
+              </Reveal>
+              <Reveal open={!!partial}>
+                {partial && (
+                  <div className="grid gap-2">
+                    <p className="text-sm text-muted-foreground">{t.import.totals(partial.pages, partial.files)}</p>
+                    <SkippedList report={partial} />
+                  </div>
+                )}
+              </Reveal>
+              <Reveal open={!!running}>
+                {running && (
+                  <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Spinner />
+                    {running.of > 1 ? t.import.progress(running.at, running.of) : t.import.progressOne}
                   </p>
                 )}
-                <input
-                  ref={input}
-                  type="file"
-                  multiple
-                  hidden
-                  accept=".md,.markdown,.zip"
-                  onChange={(e) => {
-                    add(e.target.files)
-                    // The same file can be chosen again after it was cleared.
-                    e.target.value = ''
-                  }}
-                />
+              </Reveal>
+              <div>
+                <Button type="submit" disabled={busy || files.length === 0}>
+                  {busy && <Spinner />}
+                  {busy ? t.import.running : t.import.start}
+                </Button>
               </div>
-            </div>
-
-            {files.length > 0 && (
-              <div className="grid gap-2">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{t.import.chosen(listed.length)}</span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => (setFiles([]), setPartial(null))}
-                    className="underline underline-offset-2 disabled:no-underline"
-                  >
-                    {t.import.clear}
-                  </button>
-                </div>
-                <ul className="max-h-40 divide-y divide-border/60 overflow-y-auto rounded-md border text-sm">
-                  {listed.map((f, i) => (
-                    <li
-                      key={`${f.name}:${f.size}:${f.lastModified}:${i}`}
-                      className={`flex items-center gap-2 px-3 py-1.5 ${CARD_EDGE}`}
-                    >
-                      <FileText className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatBytes(f.size)}</span>
-                    </li>
-                  ))}
-                </ul>
-                {ignoredNote && <p className="text-xs text-muted-foreground">{ignoredNote}</p>}
-              </div>
-            )}
-
-            <Field
-              label={t.import.folderLabel}
-              help={t.import.folderHelp}
-              placeholder={t.import.folderPlaceholder}
-              value={folder}
-              onChange={(e) => setFolder(e.target.value)}
-              disabled={busy}
-              autoComplete="off"
-              spellCheck={false}
-            />
-
-            <FormMessage>{error || pickError}</FormMessage>
-            {partial && (
-              <div className="grid gap-2">
-                <p className="text-sm text-muted-foreground">{t.import.totals(partial.pages, partial.files)}</p>
-                <SkippedList report={partial} />
-              </div>
-            )}
-            {running && (
-              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Spinner />
-                {running.of > 1 ? t.import.progress(running.at, running.of) : t.import.progressOne}
-              </p>
-            )}
-            <div>
-              <Button type="submit" disabled={busy || files.length === 0}>
-                {busy && <Spinner />}
-                {busy ? t.import.running : t.import.start}
-              </Button>
-            </div>
-          </form>
-        )}
+            </form>
+          )}
+        </Swap>
       </div>
     </>
   )

@@ -118,7 +118,7 @@ function CheckSection({ space }: { space: string }) {
           {t.general.checkLink}
         </Button>
         {count !== undefined && (
-          <p className="text-sm text-muted-foreground" data-testid="problem-count">
+          <p className="pb-fade text-sm text-muted-foreground" data-testid="problem-count">
             {count === 0 ? t.general.checkNone : t.general.checkCount(count)}
           </p>
         )}

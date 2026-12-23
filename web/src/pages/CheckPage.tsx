@@ -32,6 +32,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { ct } from '@/i18n/checks'
 import { t } from '@/i18n'
 import { CARD_EDGE, PILL, PILL_GROUP, TEXT_LINK } from '@/lib/density'
+import { Rows } from '@/components/ui/motion'
 
 // In the order the server lists them.
 const KINDS: readonly ProblemKind[] = [
@@ -112,6 +113,14 @@ export default function CheckPage() {
       else groups.push({ kind: p.kind, items: [p] })
     }
     const busy = fix.isPending
+    // A row keeps its key while others above it are fixed: what it says, and which of the same it is.
+    const seen = new Map<string, number>()
+    const keyOf = (p: Problem) => {
+      const said = JSON.stringify([p.kind, p.path, p.message, p.detail])
+      const n = seen.get(said) ?? 0
+      seen.set(said, n + 1)
+      return `${said}:${n}`
+    }
     const review =
       manage && (counts.unreferenced_attachment ?? 0) > 0 ? (
         <Button
@@ -126,7 +135,7 @@ export default function CheckPage() {
       ) : null
     body =
       total === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-16 text-center" data-testid="check-empty">
+        <div className="pb-fade flex flex-col items-center gap-2 py-16 text-center" data-testid="check-empty">
           <CheckCircle2 className="size-8 text-muted-foreground" />
           <p className="text-sm font-medium">{ct.empty}</p>
           <p className="text-xs text-muted-foreground">{ct.emptyHelp}</p>
@@ -152,41 +161,45 @@ export default function CheckPage() {
             ))}
           </nav>
           {!write && fixable > 0 && (
-            <p className={`rounded-lg border p-3 text-xs text-muted-foreground ${CARD_EDGE}`}>{ct.fix.readOnly}</p>
+            <p className={`pb-fade rounded-lg border p-3 text-xs text-muted-foreground ${CARD_EDGE}`}>
+              {ct.fix.readOnly}
+            </p>
           )}
           {shown === 0 && kind !== '' && (
-            <div className="flex flex-col items-center gap-3 py-10 text-center">
+            <div className="pb-fade flex flex-col items-center gap-3 py-10 text-center">
               <p className="text-sm text-muted-foreground">{ct.emptyKind}</p>
               <Button variant="outline" size="sm" onClick={() => pick('')}>
                 {ct.showAll}
               </Button>
             </div>
           )}
-          {groups.map((g) => (
-            <Group
-              key={g.kind}
-              kind={g.kind}
-              count={counts[g.kind] ?? g.items.length}
-              action={g.kind === 'unreferenced_attachment' ? review : null}
-            >
-              {g.items.map((p, i) => (
-                <Row
-                  key={`${p.kind}:${p.path}:${i}`}
-                  problem={p}
-                  pageUrl={urls.page}
-                  folderUrl={urls.folder}
-                  canFix={write}
-                  space={space ?? ''}
-                  working={busy && fix.variables?.path === p.path}
-                  disabled={busy}
-                  onFix={(x) => (x.fix === 'remove_fields' ? setAsking(x) : run(x))}
-                />
-              ))}
-            </Group>
-          ))}
+          <Rows as="div" className="space-y-5 empty:hidden">
+            {groups.map((g) => (
+              <Group
+                key={g.kind}
+                kind={g.kind}
+                count={counts[g.kind] ?? g.items.length}
+                action={g.kind === 'unreferenced_attachment' ? review : null}
+              >
+                {g.items.map((p) => (
+                  <Row
+                    key={keyOf(p)}
+                    problem={p}
+                    pageUrl={urls.page}
+                    folderUrl={urls.folder}
+                    canFix={write}
+                    space={space ?? ''}
+                    working={busy && fix.variables?.path === p.path}
+                    disabled={busy}
+                    onFix={(x) => (x.fix === 'remove_fields' ? setAsking(x) : run(x))}
+                  />
+                ))}
+              </Group>
+            ))}
+          </Rows>
           {checks.hasNextPage && (
             <div className="flex flex-col items-center gap-2 pt-1">
-              {checks.isFetchNextPageError && <p className="text-xs text-destructive">{ct.moreFailed}</p>}
+              {checks.isFetchNextPageError && <p className="pb-fade text-xs text-destructive">{ct.moreFailed}</p>}
               <Button
                 variant="outline"
                 disabled={checks.isFetchingNextPage}
@@ -215,7 +228,7 @@ export default function CheckPage() {
       <TopBar>
         <h1 className="truncate text-sm font-medium">{ct.title}</h1>
         {checks.data && (
-          <span className="shrink-0 text-xs text-muted-foreground">
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground">
             {ct.summary(
               KINDS.reduce(
                 (n, k) => (k === 'unreferenced_attachment' ? n : n + (checks.data.pages[0].counts[k] ?? 0)),
@@ -324,7 +337,7 @@ function Group({
         </div>
         {action}
       </div>
-      <ul className="divide-y divide-border/60 rounded-lg border">{children}</ul>
+      <Rows className="divide-y divide-border/60 rounded-lg border">{children}</Rows>
     </section>
   )
 }

@@ -7,6 +7,7 @@ import { absoluteTime } from '@/lib/time'
 import { tu } from '@/i18n/usage'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
+import { Reveal } from '@/components/ui/motion'
 
 // The caller's own usage (accounts mode): spaces, disk and pages against their limits. The numbers are the ones
 // the server measured in the background; a person over a limit is told, never stopped, except at the number of spaces.
@@ -16,7 +17,7 @@ export default function UsagePanel() {
   if (usage.isError) return <ErrorState message={tu.account.loadFailed} onRetry={() => void usage.refetch()} />
   const u = usage.data
   return (
-    <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
+    <div className={`flex w-full min-w-0 flex-col ${SECTION_STACK}`}>
       <SettingsSection title={tu.account.title} description={tu.account.help} id="usage-heading">
         <ul className="grid gap-4" data-slot="usage-meters">
           {(['spaces', 'bytes', 'pages'] as const).map((k) => (
@@ -40,7 +41,9 @@ export default function UsagePanel() {
         </p>
         <p className="text-xs text-muted-foreground">{tu.measuredHelp}</p>
       </SettingsSection>
-      {u.notices.length > 0 && <Notices usage={u} />}
+      <Reveal open={u.notices.length > 0}>
+        <Notices usage={u} />
+      </Reveal>
     </div>
   )
 }

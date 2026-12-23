@@ -2,10 +2,12 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
 import { AdminGate } from './AdminGate'
+import { tc } from '@/i18n/console'
 
 // The pages of one console page keep the title, the tab bar and the content in the same place: one frame
 // (`admin-page`) holds the header, the tabs and the content, and the frame is the same for every tab of a section.
@@ -48,7 +50,7 @@ const content = () => frame().querySelector<HTMLElement>('[data-slot="admin-page
 // What does not move between two tabs: the frame's own classes, the main column's, and the order and place of the three
 // parts of the frame.
 function placement() {
-  const main = document.querySelector<HTMLElement>('main')!
+  const main = document.querySelector<HTMLElement>('[data-slot="admin-main"]')!
   const header = frame().querySelector<HTMLElement>('[data-slot="admin-page-header"]')!
   const tabs = frame().querySelector<HTMLElement>('nav[aria-label] ul')!
   return {
@@ -137,5 +139,45 @@ describe('the tabs of one page', () => {
       'the tenant',
     )
     expect(placement().inFrame).toEqual([true, true, true])
+  })
+})
+
+describe('the content of a page', () => {
+  let faded: Element[] = []
+  beforeEach(() => {
+    exitGhostSwitch.off = false
+    faded = []
+    Object.assign(Element.prototype, {
+      animate(this: Element, frames: Keyframe[]) {
+        if (frames[0]?.opacity === 0) faded.push(this)
+        return { finished: Promise.resolve(), cancel() {}, onfinish: null, effect: null }
+      },
+    })
+  })
+  afterEach(() => {
+    exitGhostSwitch.off = true
+    delete (Element.prototype as { animate?: unknown }).animate
+  })
+  const go = async (words: string, end: string) => {
+    faded = []
+    await click([...document.querySelectorAll('a')].find((a) => a.textContent === words))
+    await settle(() => locationText().endsWith(end), words)
+  }
+  const title = () => frame().querySelector('[data-slot="admin-page-header"]')!
+  const fades = (el: Element) => faded.some((f) => f.contains(el))
+
+  it('is simply there the first time, and fades in when a tab or a section takes its place', async () => {
+    m = await open('/admin/users/all')
+    await settle(() => document.querySelector('[data-slot="admin-page"]') !== null, 'the page')
+    expect(fades(title())).toBe(false)
+    const box = content()
+    await go(tc.tabs.users.invites, '/invites')
+    expect(faded.some((f) => content().contains(f))).toBe(true)
+    // The title and the tabs are the same: they stand.
+    expect(fades(title())).toBe(false)
+    expect(content()).toBe(box)
+    await go(tc.sections.groups, '/groups')
+    // Another section: its title comes with it.
+    expect(fades(title())).toBe(true)
   })
 })

@@ -17,6 +17,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/osfile"
 )
 
 // The person's own repository (docs/design/local-spaces.md, "Your own
@@ -723,7 +724,7 @@ func (r *RemoteService) Join(ctx context.Context, name, inbox string, req Connec
 	}
 	e, err := r.opt.Service.CreateFrom(ctx, name, inbox, func(ctx context.Context, id, root string) (string, error) {
 		cred := gitstore.Token{Username: req.Username, URL: cfg.URL, Get: func() (string, error) { return req.Token, nil }}
-		repo := gitstore.Open(gitstore.Options{Dir: root, Cred: cred, NetTimeout: r.opt.NetTimeout, AllowUnsafe: r.opt.AllowLocal})
+		repo := gitstore.Open(gitstore.Options{Dir: root, Cred: cred, NetTimeout: r.opt.NetTimeout, AllowUnsafe: r.opt.AllowLocal, Flush: true})
 		if err := repo.Init(ctx, DefaultBranch); err != nil {
 			return "", scrubTok(err)
 		}
@@ -745,7 +746,17 @@ func (r *RemoteService) Join(ctx context.Context, name, inbox string, req Connec
 		if tip == "" {
 			return "", &space.SyncError{Code: space.SyncNoBranch, Msg: "the repository has no such branch"}
 		}
+		files, err := repo.TrackedFiles(ctx, tip)
+		if err != nil {
+			return "", scrubTok(err)
+		}
 		if err := repo.ResetHard(ctx, tip); err != nil {
+			return "", scrubTok(err)
+		}
+		// Nothing notes this move: a crash before the space is registered leaves a
+		// folder nobody uses. Once it is, a file that is not there is one the
+		// person deleted, so all are on the disk before.
+		if err := errors.Join(repo.FlushFiles(ctx, files, false), osfile.SyncDir(filepath.Dir(root))); err != nil {
 			return "", scrubTok(err)
 		}
 		if _, err := os.Stat(filepath.Join(root, ".petalbook", "space.yml")); err == nil {

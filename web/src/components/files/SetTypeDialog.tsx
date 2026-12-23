@@ -10,6 +10,7 @@ import { bindingSource, folderTypeName } from '@/lib/pageTypes'
 import { baseName } from '@/lib/folders'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/props'
+import { Reveal } from '@/components/ui/motion'
 
 // Binds a folder to a type, or takes the binding away. A folder with no binding
 // of its own has the type of the nearest folder above it, which is said here.
@@ -59,7 +60,7 @@ export default function SetTypeDialog({
           <DialogHeader>
             <DialogTitle>{tp.setType.title(where)}</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="set-type">{tp.setType.label}</Label>
             <NativeSelect
               id="set-type"
@@ -76,7 +77,9 @@ export default function SetTypeDialog({
                   </option>
                 ))}
             </NativeSelect>
-            {types.isError && <p className="text-xs text-destructive">{tp.types.loadFailed}</p>}
+            <Reveal open={types.isError}>
+              <p className="text-xs text-destructive">{tp.types.loadFailed}</p>
+            </Reveal>
             {types.isSuccess && types.data.types.length === 0 && (
               <p className="text-xs text-muted-foreground">{tp.setType.noTypes}</p>
             )}

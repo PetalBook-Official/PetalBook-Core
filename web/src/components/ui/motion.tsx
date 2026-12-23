@@ -1,26 +1,98 @@
-import { Component, createRef, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
+import {
+  Children,
+  Component,
+  createRef,
+  isValidElement,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { cn } from 'cn'
+import { arrive, follow, settleFades, spotOf, usePlaceholder, Waiting, type Spot } from '@/components/ui/arrive'
+import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
-import { EASE, flow, motionOk, MS, SHIFT } from '@/lib/motion'
+import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
 
 // The shared pieces of the app's motion (docs/design/motion.md). In every one of them React puts the finished page in
 // place first, and the motion is a layer over it: focus, values and what a screen reader finds are right in the first
 // frame, nothing waits for a motion to end, and without motion the page is the same.
 
-// --- open and close ---------------------------------------------------------------
+// --- what was waited for ------------------------------------------------------------
 
-const REVEAL = 'pb-reveal'
+// What stands in for content that is not there yet, and then the content: `waiting` is the placeholder for as long as
+// there is one to show, else false. It shows after a moment, so a quick answer never shows it, and the content fades in
+// where it was, without a wrapper around it. An answer that is there from the start is simply drawn, and reading it
+// again plays nothing. A part that shows nothing while it waits has no placeholder: it is given `pb-fade`.
+// The shapes of components/skeletons and the bars of ui/skeleton do this by themselves: a component that starts with
+// `if (query.isPending) return <SectionSkeleton />` needs nothing more. This is for words, spinners and nothing at all.
+export function Arrive({
+  waiting,
+  children,
+  className,
+}: {
+  waiting: ReactNode
+  children?: ReactNode
+  // Of the box around the placeholder.
+  className?: string
+}) {
+  return waiting ? <Placeholder className={className}>{waiting}</Placeholder> : children
+}
+
+function Placeholder({ children, className }: { children: ReactNode; className?: string }) {
+  const place = usePlaceholder()
+  return (
+    <div className={className} {...place}>
+      <Waiting.Provider value>{children}</Waiting.Provider>
+    </div>
+  )
+}
+
+// A page, a tab or a view that takes the place of another in the element this is the ref of: what is in it fades in
+// when `on` changes, whether it was there already (from the cache) or not. Not when it is first drawn. An element that
+// has a ref already gives it.
+export function useOpening<T extends HTMLElement>(on: string, given?: RefObject<T | null>) {
+  const own = useRef<T>(null)
+  const root = given ?? own
+  const shown = useRef(on)
+  useLayoutEffect(() => {
+    if (shown.current === on) return
+    shown.current = on
+    // What a person writes changes nothing with a motion (how the text is saved, in the bar over it).
+    if (root.current) arrive([...root.current.children], undefined, !typing())
+  }, [on, root])
+  return root
+}
+
+// Words that become others where they stand (a title, the name in a trail): the element this is the ref of fades in when
+// `on` changes.
+export function useChanging<T extends HTMLElement>(on: string) {
+  const el = useRef<T>(null)
+  const shown = useRef(on)
+  useLayoutEffect(() => {
+    if (shown.current === on) return
+    shown.current = on
+    if (el.current) arrive([el.current], undefined, !typing())
+  }, [on])
+  return el
+}
+
+// --- open and close ---------------------------------------------------------------
 
 // Something that needs room of its own: a message, a section, a captcha. Opening pushes what is below it, closing lets
 // it come back. While it closes it keeps its last content, for the eye only; closed, it is not in the page at all.
-// Its parent is best a flex column, whose gap opens and closes with it (a grid cannot give back a gap: there it cuts).
+// `edge` is for what fills its parent from side to side, with nothing at its sides to spare (a banner).
+// The gap of its parent, a flex column or a grid of one column, opens and closes with it.
 export class Reveal extends Component<
-  { open: boolean; children: ReactNode; className?: string },
+  { open: boolean; children: ReactNode; className?: string; edge?: boolean },
   { phase: 'open' | 'closing' | 'closed'; content: ReactNode }
 > {
   state = { phase: 'closed' as 'open' | 'closing' | 'closed', content: null as ReactNode }
   private root = createRef<HTMLDivElement>()
   private motion: Animation | null = null
+  // The gap in a grid.
+  private gap: Animation | null = null
   // The motion that runs goes from this much open to that much (0 to 1).
   private span = [0, 0]
 
@@ -37,6 +109,7 @@ export class Reveal extends Component<
   componentDidUpdate(_: unknown, prev: { phase: string }) {
     const el = this.root.current
     const { phase } = this.state
+    if (phase === 'closed') this.dropGap()
     if (!el || phase === prev.phase) return
     const to = phase === 'open' ? 1 : 0
     let from = 1 - to
@@ -48,7 +121,8 @@ export class Reveal extends Component<
       this.motion = null
     }
     const parent = getComputedStyle(el.parentElement!)
-    const gap = parent.display.endsWith('flex') ? parseFloat(parent.rowGap) || 0 : 0
+    const space = parseFloat(parent.rowGap) || 0
+    const gap = parent.display.endsWith('flex') ? space : 0
     const at = (open: number) => ({
       gridTemplateRows: `${open}fr`,
       opacity: `${open}`,
@@ -59,18 +133,33 @@ export class Reveal extends Component<
     if (!motionOk()) return
     this.span = [from, to]
     const m = flow(el, [at(from), at(to)], { ms: to ? MS.base : MS.fast, ease: EASE.move })
-    m.id = REVEAL
+    m.id = ROOM
     m.onfinish = () => {
       if (this.motion !== m) return
       this.motion = null
       if (this.state.phase === 'closing') this.setState({ phase: 'closed', content: null })
     }
     this.motion = m
+    this.dropGap()
+    // A row of a grid cannot be less than nothing, so the gap is taken from the row before.
+    const before = el.previousElementSibling
+    if (space === 0 || !parent.display.endsWith('grid') || parent.gridTemplateColumns.includes(' ')) return
+    if (!(before instanceof HTMLElement)) return
+    const own = parseFloat(getComputedStyle(before).marginBottom) || 0
+    const less = (open: number) => ({ marginBottom: `${own - space * (1 - open)}px` })
+    this.gap = flow(before, [less(from), less(to)], { ms: to ? MS.base : MS.fast, ease: EASE.move, keep: !to })
+    this.gap.id = ROOM
+  }
+
+  private dropGap() {
+    this.gap?.cancel()
+    this.gap = null
   }
 
   componentWillUnmount() {
     this.motion?.cancel()
     this.motion = null
+    this.dropGap()
   }
 
   render() {
@@ -86,7 +175,7 @@ export class Reveal extends Component<
         className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)]', this.props.className)}
       >
         {/* Four pixels of room, given back by the margin: a focus ring is not cut off. */}
-        <div className="-m-1 min-h-0 overflow-clip p-1">{content}</div>
+        <div className={cn('min-h-0 overflow-clip', !this.props.edge && '-m-1 p-1')}>{content}</div>
       </div>
     )
   }
@@ -213,7 +302,7 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
     const root = this.root.current!
     this.rest()
     // What is still opening or closing inside is done at once, so that the new step is measured as it will be.
-    for (const a of root.getAnimations?.({ subtree: true }) ?? []) if (a.id === REVEAL) a.finish()
+    for (const a of root.getAnimations?.({ subtree: true }) ?? []) if (a.id === ROOM) a.finish()
     const after = look(root, this.depth)
     // The new step is shorter, and the page could not stay scrolled as far as it was.
     const pulled = before.scrolled.filter(
@@ -343,20 +432,236 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
   }
 }
 
+// --- rows -----------------------------------------------------------------------------
+
+// Whether two orders of the same things differ by one of them having been moved.
+function oneMoved<T>(a: T[], b: T[]): boolean {
+  const i = a.findIndex((x, n) => x !== b[n])
+  if (i < 0) return true
+  const without = (list: T[], x: T) => list.filter((y) => y !== x)
+  return [a[i], b[i]].some((x) => {
+    const [p, q] = [without(a, x), without(b, x)]
+    return p.every((y, n) => y === q[n])
+  })
+}
+
+interface Before {
+  at: Map<HTMLElement, DOMRect>
+  box: DOMRect
+  spot: Spot | null
+}
+
+// A list whose rows come, go and change places while it is looked at: a new row fades in, one that is gone fades out
+// where it was, and the others move to their new places. Each child is a row, with a key. Nothing is measured unless the
+// keys change. A list that became another one (nothing in common, or sorted anew) fades in as a whole.
+// Rows that follow the words of a search as they are typed stay still by themselves (lib/motion, `typing`); `still` is
+// for another reason to, such as a hand that drags them.
+export class Rows extends Component<
+  { as?: 'ul' | 'ol' | 'div' | 'tbody'; still?: boolean } & Omit<ComponentProps<'div'>, 'ref'>
+> {
+  private root = createRef<HTMLElement>()
+  private running: Animation[] = []
+  private layer: HTMLElement | null = null
+
+  private static keys(children: ReactNode) {
+    const keys: (string | null)[] = []
+    Children.forEach(children, (c) => void (isValidElement(c) && keys.push(c.key)))
+    return keys.join('\n')
+  }
+
+  getSnapshotBeforeUpdate(prev: { children?: ReactNode }): Before | null {
+    const root = this.root.current
+    if (!root || this.props.still || prev.children === this.props.children) return null
+    if (Rows.keys(prev.children) === Rows.keys(this.props.children)) return null
+    if (typing() || !motionOk()) return null
+    // Where they are now, halfway to a place if need be; the box as it will be left.
+    const at = new Map(this.rows().map((el) => [el, el.getBoundingClientRect()]))
+    const spot = spotOf(root)
+    this.rest()
+    return { at, box: root.getBoundingClientRect(), spot }
+  }
+
+  componentDidUpdate(_: unknown, __: unknown, was: Before | null) {
+    const root = this.root.current
+    if (!root || !was) return
+    const { at: before, box } = was
+    const now = this.rows()
+    const box2 = root.getBoundingClientRect()
+    // What is below the list goes along with its end, also where words ("none yet") or a placeholder had the room.
+    const end = was.spot && follow(was.spot)
+    if (end) this.running.push(end)
+    const kept = now.filter((el) => before.has(el))
+    const old = [...before.keys()].filter((el) => el.isConnected)
+    // With nothing left, what was there fades out; with other rows in its place, they fade in.
+    const another = kept.length === 0 && before.size > 0 && now.length > 0
+    if (another || !oneMoved(old, kept)) {
+      arrive(now)
+      return this.settle()
+    }
+    const seen = (r: DOMRect) => r.bottom > 0 && r.top < window.innerHeight
+    const places = kept.map((el) => [el, before.get(el)!, el.getBoundingClientRect()] as const)
+    const gone = [...before].filter(([el, r]) => !el.isConnected && seen(r))
+    arrive(now.filter((el) => !before.has(el)))
+    for (const [el, from, to] of places) {
+      const [x, y] = [from.left - box.left - (to.left - box2.left), from.top - box.top - (to.top - box2.top)]
+      if ((Math.abs(x) > 0.5 || Math.abs(y) > 0.5) && (seen(from) || seen(to)))
+        this.running.push(flow(el, { transform: `translate(${x}px, ${y}px)` }, { ease: EASE.move }))
+    }
+    if (gone.length > 0 && root.tagName !== 'TBODY') this.copies(root, box, gone)
+    this.settle()
+  }
+
+  // At the end nothing is left over.
+  private settle() {
+    const mine = this.running
+    void Promise.allSettled(mine.map((a) => a.finished)).then(() => this.running === mine && this.rest())
+  }
+
+  componentWillUnmount() {
+    this.rest()
+  }
+
+  private rows() {
+    return [...(this.root.current?.children ?? [])].filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el !== this.layer,
+    )
+  }
+
+  // What is gone, for the eye alone, over the place it had.
+  private copies(root: HTMLElement, box: DOMRect, gone: [HTMLElement, DOMRect][]) {
+    const layer = document.createElement(root.tagName === 'DIV' ? 'div' : 'li')
+    layer.dataset.motionGhost = ''
+    layer.setAttribute('inert', '')
+    layer.setAttribute('aria-hidden', 'true')
+    layer.style.cssText = 'position:absolute;inset:0;margin:0;padding:0;border:0;list-style:none;pointer-events:none'
+    for (const [el, r] of gone) {
+      const ghost = makeGhost(el)
+      Object.assign(ghost.style, {
+        position: 'absolute',
+        boxSizing: 'border-box',
+        margin: '0',
+        // In a list that is scrolled the layer lies at its start, not at what is seen of it.
+        left: `${r.left - box.left - root.clientLeft + root.scrollLeft}px`,
+        top: `${r.top - box.top - root.clientTop + root.scrollTop}px`,
+        width: `${r.width}px`,
+        height: `${r.height}px`,
+        opacity: '0',
+      })
+      layer.append(ghost)
+      this.running.push(flow(ghost, [{ opacity: 1 }, { opacity: 0 }], { ms: MS.fast, ease: 'ease-out' }))
+    }
+    root.append(layer)
+    this.layer = layer
+  }
+
+  private rest() {
+    const was = this.running
+    this.running = []
+    for (const a of was) a.cancel()
+    this.layer?.remove()
+    this.layer = null
+  }
+
+  render() {
+    const { as: As = 'ul', still: _still, className, ...props } = this.props
+    void _still
+    const Tag = As as 'div'
+    return (
+      <Tag
+        ref={this.root as React.RefObject<HTMLDivElement>}
+        {...props}
+        className={cn(As === 'tbody' ? '' : 'relative', className)}
+      />
+    )
+  }
+}
+
 // --- change in place ------------------------------------------
 
-// A word, a heading or a view that becomes another where it stands: the new one fades in, without being made anew.
-export function Swap({ on, children, className }: { on: string; children: ReactNode; className?: string }) {
-  const root = useRef<HTMLSpanElement>(null)
-  const shown = useRef(on)
-  useLayoutEffect(() => {
-    if (shown.current === on) return
-    shown.current = on
-    if (root.current && motionOk()) flow(root.current, { opacity: 0 }, { ms: MS.fast })
-  }, [on])
-  return (
-    <span ref={root} className={cn('block', className)}>
-      {children}
-    </span>
-  )
+// A word, a heading or a view that becomes another where it stands: the new one fades in, without being made anew, and
+// what is below it goes along with its height.
+export class Swap extends Component<{ on: string; children: ReactNode; className?: string }> {
+  private root = createRef<HTMLSpanElement>()
+
+  getSnapshotBeforeUpdate(prev: { on: string }): Spot | null {
+    const el = this.root.current
+    return prev.on !== this.props.on && el && motionOk() ? spotOf(el) : null
+  }
+
+  componentDidUpdate(prev: { on: string }, _: unknown, was: Spot | null) {
+    const el = this.root.current
+    if (prev.on === this.props.on || !el || !motionOk()) return
+    flow(el, { opacity: 0 }, { ms: MS.fast })
+    if (was) follow(was)
+  }
+
+  render() {
+    return (
+      <span ref={this.root} className={cn('block', this.props.className)}>
+        {this.props.children}
+      </span>
+    )
+  }
+}
+
+// --- between the app and the administration ------------------------------------------
+
+// The longest the page that was left stays in full while the next one is not there.
+const CROSS_HOLD_MS = 250
+
+// Where focus is, when it is on something that is still there after a crossing: it stays.
+function keepsFocus(root: HTMLElement): boolean {
+  const at = document.activeElement
+  if (!at || at === document.body || !at.isConnected) return false
+  return root.contains(at) || at.closest('[role="dialog"]') !== null
+}
+
+// The one frame of the app and the administration (layout/AppShell). When `realm` changes (the app, the administration,
+// an organization's console), a copy of the page that was left fades off the finished new one. Into the administration
+// its page comes from the right and out of it goes back there; between two scopes, which are as deep, nothing travels.
+// The app's page is never moved: it stands where it was left.
+export class Crossover extends Component<{
+  realm: string
+  root: HTMLElement | null
+  main: HTMLElement | null
+  children: ReactNode
+}> {
+  getSnapshotBeforeUpdate(prev: { realm: string }): { into: boolean; big: boolean } | null {
+    const { realm, root, main } = this.props
+    if (prev.realm === realm || !root) return null
+    // The sidebar's width is not animated through a crossing (motion.css).
+    root.dataset.crossing = ''
+    const out = realm === 'app'
+    const copied = raisePageCover(root, CROSS_HOLD_MS, (copy) => {
+      const left = copy.querySelector('[data-slot="sidebar-inset"]')
+      if (out && left)
+        flow(left, [{ transform: 'translateX(0)' }, { transform: `translateX(${SHIFT}px)` }], { ease: EASE.enter })
+      // The administration's page arrives as the copy starts to go.
+      if (prev.realm === 'app' && main?.isConnected) flow(main, { transform: `translateX(${SHIFT}px)` })
+    })
+    return { into: prev.realm === 'app', big: !copied }
+  }
+
+  componentDidUpdate(_: unknown, __: unknown, crossed: { into: boolean; big: boolean } | null) {
+    const { root, main } = this.props
+    if (!crossed || !root) return
+    // In the first frame, so that the page's name is read and Tab goes on into it.
+    if (!keepsFocus(root)) main?.focus({ preventScroll: true })
+    if (crossed.big && main) {
+      main.classList.add('pb-fade')
+      main.addEventListener('animationend', () => main.classList.remove('pb-fade'), { once: true })
+      if (crossed.into) flow(main, { transform: `translateX(${SHIFT}px)` })
+    }
+    liftCover()
+    if (motionOk() && !crossed.big) settleFades([root])
+    requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.crossing))
+  }
+
+  componentWillUnmount() {
+    dropCover()
+  }
+
+  render() {
+    return this.props.children
+  }
 }

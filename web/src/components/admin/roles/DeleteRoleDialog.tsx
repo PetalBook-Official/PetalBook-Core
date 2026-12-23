@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useDeleteRole } from '@/api/roles'
 import type { CustomRole } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
@@ -87,7 +87,7 @@ export function DeleteRoleDialog({
             <p className="text-xs text-muted-foreground">{tr.del.replaceHelp}</p>
           </div>
         )}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {tr.del.cancel}

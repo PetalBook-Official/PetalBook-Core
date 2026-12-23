@@ -445,20 +445,23 @@ describe('settings that are open', () => {
   // The settings over a page of a space, with the real gate of the space behind them.
   async function overPage(entry: string | { pathname: string; search?: string; state?: unknown }) {
     m = await mount(
-      <Routes>
-        <Route
-          path="*"
-          element={
-            <>
-              <Grab />
-              <AppPages
-                routes={[{ path: '/s/:space', element: <SpaceGate />, children: [{ path: '*', element: <p /> }] }]}
-                dialog={<SettingsRoute />}
-              />
-            </>
-          }
-        />
-      </Routes>,
+      // As in the app: the bar over a page that waits has the button of the sidebar.
+      <SidebarProvider>
+        <Routes>
+          <Route
+            path="*"
+            element={
+              <>
+                <Grab />
+                <AppPages
+                  routes={[{ path: '/s/:space', element: <SpaceGate />, children: [{ path: '*', element: <p /> }] }]}
+                  dialog={<SettingsRoute />}
+                />
+              </>
+            }
+          />
+        </Routes>
+      </SidebarProvider>,
       { entries: [entry], signIn: true, fixtures: { mode: 'accounts', data: (d) => addSpaces(d, 2) } },
     )
   }
@@ -649,20 +652,23 @@ describe('settings that are open', () => {
   it('are of the space of the page behind after a reload, not of the one another tab chose', async () => {
     localStorage.setItem('pb.space', '01FMANY002')
     m = await mount(
-      <Routes>
-        <Route
-          path="*"
-          element={
-            <>
-              <Grab />
-              <AppPages
-                routes={[{ path: '/s/:space', element: <SpaceGate />, children: [{ path: '*', element: <p /> }] }]}
-                dialog={<SettingsRoute />}
-              />
-            </>
-          }
-        />
-      </Routes>,
+      // As in the app: the bar over a page that waits has the button of the sidebar.
+      <SidebarProvider>
+        <Routes>
+          <Route
+            path="*"
+            element={
+              <>
+                <Grab />
+                <AppPages
+                  routes={[{ path: '/s/:space', element: <SpaceGate />, children: [{ path: '*', element: <p /> }] }]}
+                  dialog={<SettingsRoute />}
+                />
+              </>
+            }
+          />
+        </Routes>
+      </SidebarProvider>,
       {
         // A reload keeps the state of the entry.
         entries: [{ pathname: '/settings/templates', state: { from: '/s/01FMANY001' } }],

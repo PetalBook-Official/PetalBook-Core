@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useChangeSecret, useSecrets, useTenantSettings } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { SecretMeta } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -202,7 +202,7 @@ function ReplaceForm({ tenant, secret, onClose }: { tenant?: string; secret: Sec
           onChange={(e) => setValue(e.target.value)}
         />
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <DialogFooter className="gap-2">
         <Button type="button" variant="outline" onClick={onClose}>
           {ts.cancel}

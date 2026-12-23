@@ -13,7 +13,7 @@ export function SidebarTodos() {
   const count = useTodoDue(available).data ?? 0
   if (!available) return null
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem className="pb-fade">
       <SidebarMenuButton
         isActive={pathname === '/todos'}
         render={<NavLink to="/todos" />}

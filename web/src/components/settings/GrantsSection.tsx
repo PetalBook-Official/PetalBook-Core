@@ -20,6 +20,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { oa } from '@/i18n/oauth'
 import { SettingsSection } from './SettingsParts'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // The apps connected to the account through the approval page, and a way to
 // disconnect one. The server answers 404 when it has no authorization server
@@ -49,41 +50,44 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
     setBusy(false)
   }
 
-  if (list.isPending) return <SectionSkeleton />
-  // No authorization server here: nothing to show, and nothing to explain.
-  if (list.isError && list.error instanceof ApiError && list.error.status === 404) return null
-  // With MCP off nothing new is connected: with none to disconnect either, there is nothing to say.
-  if (off && !list.isError && list.data.grants.length === 0) return null
-  return (
+  // No authorization server here: nothing to show, and nothing to explain. With MCP off nothing new is connected: with
+  // none to disconnect either, there is nothing to say. The room that was held closes then.
+  const none = list.isError
+    ? list.error instanceof ApiError && list.error.status === 404
+    : off && list.isSuccess && list.data.grants.length === 0
+  const body = list.isPending ? (
+    <SectionSkeleton rows={1} />
+  ) : none ? null : (
     <SettingsSection title={oa.yours.title} description={off ? oa.yours.off : oa.yours.help}>
       {list.isError ? (
         <p className="text-sm text-destructive" role="alert">
           {`${oa.yours.loadFailed}: ${list.error.message}`}
         </p>
-      ) : list.data.grants.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{oa.yours.none}</p>
       ) : (
-        <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
-          {list.data.grants.map((g) => (
-            <GrantItem
-              key={g.id}
-              grant={g}
-              action={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="@max-xl:w-full"
-                  aria-label={oa.yours.revokeLabel(g.client.name)}
-                  onClick={() => setRevoking(g)}
-                >
-                  <Ban aria-hidden="true" />
-                  {oa.yours.revoke}
-                </Button>
-              }
-            />
-          ))}
-        </ul>
+        <>
+          {list.data.grants.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{oa.yours.none}</p>}
+          <Rows className="w-full min-w-0 divide-y divide-border/60 rounded-lg border empty:hidden">
+            {list.data.grants.map((g) => (
+              <GrantItem
+                key={g.id}
+                grant={g}
+                action={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="@max-xl:w-full"
+                    aria-label={oa.yours.revokeLabel(g.client.name)}
+                    onClick={() => setRevoking(g)}
+                  >
+                    <Ban aria-hidden="true" />
+                    {oa.yours.revoke}
+                  </Button>
+                }
+              />
+            ))}
+          </Rows>
+        </>
       )}
       <AlertDialog open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)}>
         <AlertDialogContent>
@@ -103,4 +107,5 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
       </AlertDialog>
     </SettingsSection>
   )
+  return <Reveal open={!none}>{body}</Reveal>
 }

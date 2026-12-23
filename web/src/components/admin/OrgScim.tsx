@@ -6,7 +6,7 @@ import { usePutSetting, useScim, useScimChange } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { keys, useSession } from '@/api/hooks'
 import type { CreatedScimToken, ScimToken } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { Reveal, Rows } from '@/components/ui/motion'
 import { ownTenantOf } from '@/lib/access'
 import { relativeTime } from '@/lib/time'
 import { tscim } from '@/i18n/scim'
@@ -76,23 +77,22 @@ export function ScimSection({ tenant }: { tenant: string }) {
             <h4 className="text-sm font-medium">{ts.tokens.title}</h4>
             <p className="text-xs text-muted-foreground">{ts.tokens.help}</p>
           </div>
-          {fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}
-          {tokens.length === 0 ? (
-            <p className="text-sm text-muted-foreground" data-slot="scim-empty">
+          <Reveal open={!!fresh}>{fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}</Reveal>
+          {tokens.length === 0 && (
+            <p className="pb-fade text-sm text-muted-foreground" data-slot="scim-empty">
               {ts.tokens.empty}
             </p>
-          ) : (
-            <ul className="grid min-w-0 gap-3" data-slot="scim-tokens">
-              {tokens.map((t) => (
-                <TokenCard
-                  key={t.id}
-                  tenant={tenant}
-                  t={t}
-                  onRevoked={() => setFresh((f) => (f?.id === t.id ? null : f))}
-                />
-              ))}
-            </ul>
           )}
+          <Rows className="grid min-w-0 gap-3 empty:hidden" data-slot="scim-tokens">
+            {tokens.map((t) => (
+              <TokenCard
+                key={t.id}
+                tenant={tenant}
+                t={t}
+                onRevoked={() => setFresh((f) => (f?.id === t.id ? null : f))}
+              />
+            ))}
+          </Rows>
           <MakeForm tenant={tenant} full={tokens.length >= max} max={max} onMade={setFresh} />
         </div>
       </div>
@@ -116,7 +116,7 @@ export function ScimSection({ tenant }: { tenant: string }) {
       body: <p>{g.token.body}</p>,
       children: (
         <>
-          {fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}
+          <Reveal open={fresh !== null}>{fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}</Reveal>
           <MakeForm tenant={tenant} full={tokens.length >= max} max={max} onMade={setFresh} />
         </>
       ),
@@ -188,7 +188,7 @@ function EnableRow({ tenant, enabled }: { tenant: string; enabled: boolean }) {
           <Switch id={id} checked={enabled} disabled={put.isPending} onCheckedChange={change} />
         </SettingsRow>
       </SettingsRows>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
     </div>
   )
 }
@@ -251,7 +251,7 @@ function MakeForm({
           {ts.tokens.full(max)}
         </p>
       )}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
     </form>
   )
 }

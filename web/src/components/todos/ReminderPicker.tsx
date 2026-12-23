@@ -17,6 +17,7 @@ import { setTodoEmail, useTodoEmail } from '@/lib/todoPrefs'
 import { browserZone, clockOf, fromInputs, quickPicks, rfc3339, toInputs, whenText } from '@/lib/todoTime'
 import { adminPath } from '@/lib/urls'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Reveal } from '@/components/ui/motion'
 
 // What the picker hands back: a time with the zone it was chosen in, and the person's choice of email.
 export interface ReminderChoice {
@@ -169,7 +170,7 @@ function PickerBody({
           <span>{ttd.picker.custom}</span>
         </button>
       </div>
-      {custom && (
+      <Reveal open={custom}>
         <div id={`${id}-custom`} className="flex flex-col gap-2 px-2 pt-1" data-slot="reminder-custom">
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-2">
             <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
@@ -191,12 +192,12 @@ function PickerBody({
             {ttd.picker.set}
           </Button>
         </div>
-      )}
-      {(problem || error) && (
+      </Reveal>
+      <Reveal open={!!(problem || error)}>
         <p role="alert" className="px-2 text-xs text-destructive">
           {problem || error}
         </p>
-      )}
+      </Reveal>
     </div>
   )
 }

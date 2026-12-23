@@ -9,18 +9,21 @@ import { addressSlug } from '@/lib/orgAddress'
 import { t } from '@/i18n'
 import { SettingsNoticeBanner } from './SettingsNoticeBanner'
 import { StorageNoticeBanner } from './StorageNoticeBanner'
+import { TopBar } from './TopBar'
 import { ReadOnlyBar } from './ReadOnlyBar'
 import { SpaceDisabled } from './SpaceDisabled'
 import { RestoreGate } from './RestoreGate'
 import { AdminViewBanner, AdminViewGate } from './AdminView'
 import { useTenant } from './TenantProvider'
 import { useOtherTenantOfSpace } from './useSpaceTenant'
+import { Reveal } from '@/components/ui/motion'
 
 // Only a space the person can open: anything else is the same "not found",
 // whether it does not exist or is someone else's. (An administrator can open
 // any space; see useActiveSpace.) A space an administrator switched off is in
 // the list, and says so instead of failing on every request.
-export function SpaceGate() {
+// `bare` is a page with no app around it (the print view): it has no bar to show while it waits.
+export function SpaceGate({ bare = false }: { bare?: boolean }) {
   const { space = '' } = useParams()
   const spaces = useSpaces()
   const { spaces: all, resolving, failed } = useActiveSpace()
@@ -51,7 +54,13 @@ export function SpaceGate() {
   // Every way out ends in the space, its organization's verification step, not found, or an error with a retry: the
   // move to the other place (adopt) is made at once, and a question about where the space is that failed says so.
   if (other.failed) return <ErrorState message={other.failed.message} onRetry={other.retry} />
-  if (spaces.isPending || other.pending || other.tenant || resolving) return <PageFallback />
+  if (spaces.isPending || other.pending || other.tenant || resolving)
+    return (
+      <>
+        {!bare && <TopBar />}
+        <PageFallback />
+      </>
+    )
   if (failed) return <ErrorState message={failed.message} onRetry={failed.retry} />
   if (!current) return <NotFoundPage message={t.editor.spaceMissing} />
   if (current.disabled) return <SpaceDisabled space={current} />
@@ -63,7 +72,9 @@ export function SpaceGate() {
   // A new key per space: nothing of the old one stays mounted.
   return (
     <>
-      {inOpenView(current) && <AdminViewBanner key={`view:${space}`} space={current} />}
+      <Reveal key={`view:${space}`} edge open={inOpenView(current)}>
+        {inOpenView(current) && <AdminViewBanner space={current} />}
+      </Reveal>
       <ReadOnlyBar key={`readonly:${space}`} />
       <StorageNoticeBanner key={`storage:${space}`} />
       <SettingsNoticeBanner key={`notice:${space}`} />

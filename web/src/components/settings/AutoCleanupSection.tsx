@@ -11,6 +11,7 @@ import { useRefusal } from '@/components/layout/useSpaceState'
 import { useOwnToast } from '@/lib/ownToast'
 import { t } from '@/i18n'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
+import { Reveal } from '@/components/ui/motion'
 
 const a = t.general.auto
 
@@ -114,11 +115,11 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
               {a.save}
             </Button>
           )}
-          {error && (
-            <p role="alert" className="w-full text-sm text-destructive">
+          <Reveal open={!!error} className="w-full">
+            <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
-          )}
+          </Reveal>
         </form>
       </SettingsRow>
     </SettingsRows>

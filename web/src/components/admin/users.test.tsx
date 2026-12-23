@@ -168,19 +168,22 @@ describe('the list of people', () => {
   it('has the console column of every page, where a page of one form keeps a readable width inside it', async () => {
     await open('/admin/users')
     await settle(() => rows().length >= 1, 'people')
-    const column = document.querySelector('main')!.className
+    const column = document.querySelector('[data-slot="admin-main"]')!.className
     expect(column).toContain(ADMIN_MAX)
     const content = () => document.querySelector('[data-slot="admin-page-content"]')!.className
     expect(content()).not.toContain(ADMIN_READABLE)
     await m!.unmount()
     // The settings are the same column, and so is a page of one form: its content alone is held to a readable width.
     await open('/admin/settings')
-    await settle(() => document.querySelector('main') !== null && text().length > 0, 'the settings')
-    expect(document.querySelector('main')!.className).toBe(column)
+    await settle(() => document.querySelector('[data-slot="admin-main"]') !== null && text().length > 0, 'the settings')
+    expect(document.querySelector('[data-slot="admin-main"]')!.className).toBe(column)
     await m!.unmount()
     await open('/admin/security/access')
-    await settle(() => document.querySelector('main') !== null && text().length > 0, 'the access page')
-    expect(document.querySelector('main')!.className).toBe(column)
+    await settle(
+      () => document.querySelector('[data-slot="admin-main"]') !== null && text().length > 0,
+      'the access page',
+    )
+    expect(document.querySelector('[data-slot="admin-main"]')!.className).toBe(column)
     expect(content()).toContain(ADMIN_READABLE)
   })
 
@@ -422,7 +425,7 @@ describe("a person's sessions and connected accounts", () => {
         (b) => b.textContent === tc.person.sessions.end,
       ),
     )
-    await settle(() => document.querySelector('[data-slot="sessions"]') === null, 'ended')
+    await settle(() => document.querySelector('[data-slot="sessions"] li') === null, 'ended')
     const sent = m!.requests.filter((r) => r.method === 'DELETE' && r.url.startsWith(`/api/users/${id}/sessions/`))
     expect(sent).toHaveLength(1)
     expect(text()).toContain(tc.person.sessions.none)

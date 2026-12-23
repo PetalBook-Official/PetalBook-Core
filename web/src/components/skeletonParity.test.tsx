@@ -10,7 +10,7 @@ import { createFixtureServer } from '@/api/fixtures/server'
 import { shapeOfPath } from '@/components/admin/adminShapes'
 import { installDomShims, settle } from '@/testing/harness'
 import { addPage, addSpace } from '@/testing/adminScene'
-import { AdminFrameSkeleton, EditorSkeleton, HomeSkeleton, ListSkeleton, RouteSkeleton } from './skeletons'
+import { AdminPagePlaceholder, EditorSkeleton, HomeSkeleton, ListSkeleton, RouteSkeleton } from './skeletons'
 
 // The real page and the shape that stands in for it are drawn, and their containers compared class by class: a container
 // of the real page that is changed (or written out again by hand) without its shape fails here.
@@ -87,9 +87,9 @@ describe('the console', () => {
   for (const path of ['/admin/users', '/admin/security', '/admin']) {
     it(`${path}: the page column is the skeleton's`, async () => {
       await boot(path)
-      await ready('[data-slot="admin-layout"] main')
-      const real = document.querySelector('[data-slot="admin-layout"] main')
-      const s = drawn(<AdminFrameSkeleton shape={shapeOfPath(path)} />)
+      await ready('[data-slot="admin-layout"] [data-slot="admin-main"]')
+      const real = document.querySelector('[data-slot="admin-layout"] [data-slot="admin-main"]')
+      const s = drawn(<AdminPagePlaceholder shape={shapeOfPath(path)} />)
       same(real, s.el.querySelector('[data-skeleton="admin-main"]'))
       s.done()
     })

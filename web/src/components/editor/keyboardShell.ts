@@ -9,8 +9,8 @@ import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 // keyboard opening or closing, the phone turning). The page scrolls inside it, in its own scroller, and the bar is
 // the shell's last row, in the normal flow: the browser's own scrolling moves nothing of it. The document cannot
 // scroll then (`html[data-keyboard-shell]` hides its overflow, and the shell is out of the flow); iOS still pans
-// the visual viewport to show the cursor when the keyboard opens, so a pan is put back at once (rare and cheap once
-// the document cannot scroll).
+// the visual viewport to show the cursor when the keyboard opens, and so does Chrome on Android, so a pan is put back
+// at once (rare and cheap once the document cannot scroll).
 //
 // Off again the moment the bar goes (the keyboard closes, the editor loses the focus, the page can no longer be
 // written, the page is left): the attributes go, and the document is scrolled to show what the scroller showed.
@@ -39,6 +39,12 @@ export function forwardScroll(scroller: HTMLElement): () => void {
     cancelAnimationFrame(told)
   }
 }
+
+// In frames: how long a pan must stay the same before it counts as left there, and how long it is watched.
+const SAME = 5
+const WATCHED = 10
+// The view of a browser that left a pan there and took it back when the shell was shown: from then on one frame is enough.
+const leaves = new WeakSet<VisualViewport>()
 
 export function useKeyboardShell(
   shellRef: RefObject<HTMLElement | null>,
@@ -77,11 +83,42 @@ export function useKeyboardShell(
     // (`scrollY` and the client coordinates have the pan in them on iOS, and not in every browser: only their sum is used.)
     const from = keyboard && !wasOpen.current ? vv.pageTop - vv.offsetTop : vv.pageTop
     const seen = scroller.getBoundingClientRect().top + window.scrollY - from
+    // Back to the top of the shell. `scrollTo` also takes back the pan on iOS, where `offsetTop` still says the old value
+    // for a frame or a few; in Chrome on Android it does not, and only showing an element does. So the pan is watched:
+    // once it has stayed the same for SAME frames and is still there, the shell is shown, and that no more once it did
+    // not help. Where it helped, the next pan is answered after one frame, so that no jump is seen. A pan that goes on
+    // changing is left alone after WATCHED frames, until the view says it scrolled again.
+    let looking = 0
+    let frames = 0
+    let stuck = false
+    const toTop = () => {
+      window.scrollTo(0, 0)
+      frames = WATCHED
+      if (looking || stuck) return
+      let last = NaN
+      let same = 0
+      const look = () => {
+        looking = 0
+        const pan = vv.offsetTop
+        if (pan < 1 || vv.scale > 1.01) return
+        same = pan === last ? same + 1 : 1
+        last = pan
+        if (same < (leaves.has(vv) ? 1 : SAME)) {
+          if (--frames > 0) looking = requestAnimationFrame(look)
+          return
+        }
+        stuck = true
+        shell.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' })
+        stuck = vv.offsetTop >= 1
+        if (!stuck) leaves.add(vv)
+      }
+      looking = requestAnimationFrame(look)
+    }
     place()
     writeHeight()
     shell.setAttribute(SHELL_ATTR, '')
     root.setAttribute(SHELL_ATTR, '')
-    window.scrollTo(0, 0)
+    toTop()
     scroller.scrollTop = Math.max(0, scroller.getBoundingClientRect().top - seen)
 
     const onResize = () => {
@@ -96,7 +133,7 @@ export function useKeyboardShell(
     // fingers, the person moves about in it.)
     const onScroll = () => {
       if (vv.scale > 1.01) return
-      if (vv.offsetTop !== 0 || window.scrollY !== 0) window.scrollTo(0, 0)
+      if (vv.offsetTop !== 0 || window.scrollY !== 0) toTop()
     }
     // The page's place can change with no resize of the window (a sidebar opening beside it).
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
@@ -110,6 +147,7 @@ export function useKeyboardShell(
     return () => {
       sized?.disconnect()
       stopForwarding()
+      cancelAnimationFrame(looking)
       vv.removeEventListener('resize', onResize)
       vv.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onResize)

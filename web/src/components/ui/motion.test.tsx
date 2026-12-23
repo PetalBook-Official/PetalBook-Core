@@ -350,6 +350,26 @@ describe('a message that opens and closes', () => {
     expect(played[1].frames.map((f) => f.gridTemplateRows)).toEqual(['0.5fr', '0fr'])
   })
 
+  it('in a grid of one column brings its gap along: the row before gives it back', async () => {
+    const Form = ({ text }: { text: string }) => (
+      <div style={{ display: 'grid', gridTemplateColumns: '300px', rowGap: '12px' }}>
+        <div id="before">Name</div>
+        <Line text={text} />
+      </div>
+    )
+    const gap = () => played.filter((p) => (p.el as HTMLElement).id === 'before').map((p) => p.frames)
+    await show(<Form text="" />)
+    await show(<Form text="Wrong code" />)
+    expect(gap()).toEqual([[{ marginBottom: '-12px' }, { marginBottom: '0px' }]])
+    await show(<Form text="" />)
+    expect(gap()[1]?.[1]).toEqual({ marginBottom: '-12px' })
+    // Closed for good, nothing holds the row before.
+    const last = played.findLast((p) => p.frames.some((f) => 'gridTemplateRows' in f))!
+    await act(async () => last.end())
+    expect(reveal()).toBeNull()
+    expect(played.findLast((p) => (p.el as HTMLElement).id === 'before')!.cut).toBe(true)
+  })
+
   it('open from the start does not move, and with less motion it opens and closes at once', async () => {
     await show(<Line text="Wrong code" />)
     expect(played).toHaveLength(0)

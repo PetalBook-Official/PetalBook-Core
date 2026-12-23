@@ -64,11 +64,12 @@ export default function IconPickerBody({
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col gap-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200"
+      className="flex min-h-0 flex-1 flex-col gap-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-base"
       data-slot="icon-picker"
     >
       <input
         type="search"
+        data-ghost-text=""
         value={query}
         onChange={(e) => {
           setQuery(e.target.value)

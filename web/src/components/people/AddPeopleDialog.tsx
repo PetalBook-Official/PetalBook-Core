@@ -21,6 +21,7 @@ import { CsvBody, useCsvImport, type RoleOption } from './csvImport'
 import { DialogTabs, ResponsiveDialog } from './ResponsiveDialog'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useToldByToast } from '@/components/layout/useSpaceState'
+import { Arrive, Reveal, useOpening } from '@/components/ui/motion'
 
 // Something to pick: a person (by username, which is what a batch names) or a group (by id).
 export interface Pick {
@@ -74,13 +75,14 @@ function PickBody({
     setSelected(next)
   }
   return (
-    <div className="grid gap-3">
+    <div className="flex flex-col gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor="add-people-search">{kind === 'people' ? tp.searchPeople : tp.searchGroups}</Label>
         <Input
           id="add-people-search"
           autoFocus
           type="search"
+          data-ghost-text=""
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
@@ -91,39 +93,47 @@ function PickBody({
         {kind === 'people' && <p className="text-xs text-muted-foreground">{tp.tenantOnly}</p>}
       </div>
       <div className="min-h-24 rounded-lg border" aria-live="polite">
-        {!found.enough ? (
-          <p className="p-3 text-sm text-muted-foreground">{kind === 'people' ? tp.minChars : tp.typeToSearch}</p>
-        ) : found.error ? (
-          <p className="p-3 text-sm text-destructive">{tp.searchFailed}</p>
-        ) : found.pending ? (
-          <div className="p-3">
-            <Spinner />
-          </div>
-        ) : found.items.length === 0 ? (
-          <p className="p-3 text-sm text-muted-foreground">{tp.noResult}</p>
-        ) : (
-          <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto">
-            {found.items.map((p) => {
-              const already = excluded.has(p.id)
-              return (
-                <li key={p.id}>
-                  <label
-                    className={`flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm ${already ? 'opacity-60' : 'hover:bg-muted/50'}`}
-                  >
-                    <Checkbox checked={already || selected.has(p.id)} disabled={already} onChange={() => toggle(p)} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{p.label}</span>
-                      {p.sub && <span className="block truncate text-xs text-muted-foreground">{p.sub}</span>}
-                    </span>
-                    {already && <span className="text-xs text-muted-foreground">{tp.alreadyIn}</span>}
-                  </label>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+        <Arrive
+          waiting={
+            found.enough &&
+            !found.error &&
+            found.pending && (
+              <div className="p-3">
+                <Spinner />
+              </div>
+            )
+          }
+        >
+          {!found.enough ? (
+            <p className="p-3 text-sm text-muted-foreground">{kind === 'people' ? tp.minChars : tp.typeToSearch}</p>
+          ) : found.error ? (
+            <p className="p-3 text-sm text-destructive">{tp.searchFailed}</p>
+          ) : found.items.length === 0 ? (
+            <p className="p-3 text-sm text-muted-foreground">{tp.noResult}</p>
+          ) : (
+            <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto">
+              {found.items.map((p) => {
+                const already = excluded.has(p.id)
+                return (
+                  <li key={p.id}>
+                    <label
+                      className={`flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm ${already ? 'opacity-60' : 'hover:bg-muted/50'}`}
+                    >
+                      <Checkbox checked={already || selected.has(p.id)} disabled={already} onChange={() => toggle(p)} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{p.label}</span>
+                        {p.sub && <span className="block truncate text-xs text-muted-foreground">{p.sub}</span>}
+                      </span>
+                      {already && <span className="text-xs text-muted-foreground">{tp.alreadyIn}</span>}
+                    </label>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Arrive>
       </div>
-      {selected.size > 0 && (
+      <Reveal open={selected.size > 0}>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">{tp.selected(selected.size)}</span>
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
@@ -133,7 +143,7 @@ function PickBody({
             {tp.clearSelected}
           </Button>
         </div>
-      )}
+      </Reveal>
     </div>
   )
 }
@@ -201,6 +211,8 @@ function AddPeopleInner({
     defaultRole,
     lost,
   )
+
+  const tabBody = useOpening<HTMLDivElement>(tab)
 
   const tabs: { id: Tab; label: string }[] = []
   if (pick) tabs.push({ id: 'pick', label: tp.tabPick })
@@ -271,26 +283,30 @@ function AddPeopleInner({
     <ResponsiveDialog open={open} onOpenChange={onOpenChange} title={title} description={description} footer={footer}>
       <div className="grid gap-4 py-1">
         {tabs.length > 1 && <DialogTabs tabs={tabs} value={tab} onChange={setTab} />}
-        {tab === 'pick' && (
-          <>
-            <PickBody kind={kind} selected={selected} setSelected={setSelected} excluded={excluded} scope={scope} />
-            {roles && (
-              <div className="grid gap-1.5 sm:max-w-56">
-                <Label htmlFor="add-people-role">{tp.role}</Label>
-                <NativeSelect id="add-people-role" value={role} onChange={(e) => setRole(e.target.value)}>
-                  {roles.map((r) => (
-                    <option key={r.value} value={r.value} disabled={r.disabled} title={r.title}>
-                      {r.label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-            )}
-            <FormMessage>{error}</FormMessage>
-          </>
-        )}
-        {tab === 'csv' && <CsvBody csv={csv} roles={roles} help={csvHelp ?? ''} mailPage={mailPage} />}
-        {tab === 'extra' && extra?.body}
+        <div ref={tabBody} className="flex flex-col gap-4">
+          {tab === 'pick' && (
+            <>
+              <PickBody kind={kind} selected={selected} setSelected={setSelected} excluded={excluded} scope={scope} />
+              {roles && (
+                <div className="grid gap-1.5 sm:max-w-56">
+                  <Label htmlFor="add-people-role">{tp.role}</Label>
+                  <NativeSelect id="add-people-role" value={role} onChange={(e) => setRole(e.target.value)}>
+                    {roles.map((r) => (
+                      <option key={r.value} value={r.value} disabled={r.disabled} title={r.title}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+              )}
+              <Reveal open={!!error}>
+                <FormMessage>{error}</FormMessage>
+              </Reveal>
+            </>
+          )}
+          {tab === 'csv' && <CsvBody csv={csv} roles={roles} help={csvHelp ?? ''} mailPage={mailPage} />}
+          {tab === 'extra' && extra?.body}
+        </div>
       </div>
     </ResponsiveDialog>
   )

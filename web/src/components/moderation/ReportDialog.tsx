@@ -26,6 +26,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { Checkbox } from '@/components/ui/checkbox'
 import { tmo } from '@/i18n/moderation'
+import { Reveal } from '@/components/ui/motion'
 
 // Sending a report (docs/api.md, "POST /api/reports"): a reason, the person's own words, and a confirmation that says
 // who got it and in how many hours it is to be reviewed. Everything typed is plain text. `subject` is what is
@@ -103,7 +104,7 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
 
   if (sent)
     return (
-      <>
+      <div className="pb-fade grid min-w-0 gap-4">
         <DialogHeader className="pr-8">
           <DialogTitle>{sent.reviewed ? w.reviewedTitle : w.sentTitle}</DialogTitle>
           <DialogDescription data-slot="report-sent">
@@ -119,16 +120,16 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
             {w.done}
           </Button>
         </DialogFooter>
-      </>
+      </div>
     )
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="grid min-w-0 gap-4" noValidate>
+    <form onSubmit={(e) => void submit(e)} className="flex min-w-0 flex-col gap-4" noValidate>
       <DialogHeader className="pr-8">
         <DialogTitle>{w.title[target.kind]}</DialogTitle>
         {subject && <DialogDescription className="break-words">{subject}</DialogDescription>}
       </DialogHeader>
-      <div className="grid gap-1.5">
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor={ids.category}>{w.category}</Label>
         <NativeSelect
           id={ids.category}
@@ -144,13 +145,13 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
             </option>
           ))}
         </NativeSelect>
-        {fields.category && (
+        <Reveal open={!!fields.category}>
           <p id={ids.categoryError} className="text-xs text-destructive">
             {fields.category}
           </p>
-        )}
+        </Reveal>
       </div>
-      <div className="grid min-w-0 gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <Label htmlFor={ids.text}>{category === 'other' ? w.text : w.textOptional}</Label>
         <Textarea
           id={ids.text}
@@ -161,11 +162,11 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
           aria-describedby={fields.text ? ids.textError : undefined}
           className="max-h-[30dvh] min-h-20 break-words"
         />
-        {fields.text && (
+        <Reveal open={!!fields.text}>
           <p id={ids.textError} className="text-xs text-destructive">
             {fields.text}
           </p>
-        )}
+        </Reveal>
         <p className="flex justify-between gap-3 text-xs text-muted-foreground">
           <span>{w.textHelp}</span>
           <span className="shrink-0 tabular-nums">{w.counter(n, REPORT_TEXT_MAX)}</span>
@@ -173,9 +174,9 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
       </div>
       {organization &&
         (category === 'child_safety' ? (
-          <p className="text-sm">{w.childSafety}</p>
+          <p className="pb-fade text-sm">{w.childSafety}</p>
         ) : (
-          <label className="flex min-h-11 items-center gap-3 text-sm">
+          <label className="pb-fade flex min-h-11 items-center gap-3 text-sm">
             <Checkbox checked={toSite} onChange={(e) => setToSite(e.target.checked)} />
             <span>{w.toSite}</span>
           </label>
@@ -183,7 +184,9 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
       <p className="text-xs text-muted-foreground" data-slot="report-seen">
         {w.copy} {w.seen}
       </p>
-      <FormMessage>{error}</FormMessage>
+      <Reveal open={!!error}>
+        <FormMessage>{error}</FormMessage>
+      </Reveal>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onClose}>
           {w.cancel}

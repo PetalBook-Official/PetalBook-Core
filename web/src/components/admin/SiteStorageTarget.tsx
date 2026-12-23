@@ -9,7 +9,7 @@ import {
   useSiteStorageTarget,
 } from '@/api/siteStorage'
 import type { SiteStorageTarget as Target } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -155,7 +155,7 @@ function Current({ target }: { target: Target }) {
           {tst.remove}
         </Button>
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       {removing && <Remove spaces={target.spaces} onClose={() => setRemoving(false)} />}
     </div>
   )
@@ -194,7 +194,7 @@ function Remove({ spaces, onClose }: { spaces: number; onClose: () => void }) {
             {tss.removeInUse(held)}
           </p>
         )}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel className="min-h-11">{tst.cancel}</AlertDialogCancel>
           <AlertDialogAction
@@ -269,7 +269,7 @@ function Choose({ target }: { target: Target | null }) {
     <form onSubmit={submit} className="grid min-w-0 gap-3" aria-label={tss.title}>
       {tosNote}
       {idField}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <div>
         <Button type="submit" disabled={put.isPending || parsed <= 0 || (same && target?.state === 'ok')}>
           {put.isPending && <Spinner />}
@@ -298,7 +298,7 @@ function Choose({ target }: { target: Target | null }) {
         <>
           {tosNote}
           {idField}
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
         </>
       ),
       ready: parsed > 0,

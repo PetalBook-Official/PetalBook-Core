@@ -7,7 +7,7 @@ import { adminApi, useInvites, useUserRow } from '@/api/admin'
 import { keys } from '@/api/hooks'
 import { peopleApi } from '@/api/people'
 import type { CreatedInvite, Invite, Role } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
@@ -16,6 +16,7 @@ import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Reveal } from '@/components/ui/motion'
 import { useServerOrigin } from '@/lib/publicAddress'
 import { absoluteTime } from '@/lib/time'
 import { adminPath } from '@/lib/urls'
@@ -224,8 +225,8 @@ function InviteLinkForm() {
           {t.users.daysHelp}
         </p>
       </form>
-      <FormMessage>{error}</FormMessage>
-      {fresh && <FreshInvite invite={fresh} onDismiss={() => setFresh(null)} />}
+      <FormNotice>{error}</FormNotice>
+      <Reveal open={!!fresh}>{fresh && <FreshInvite invite={fresh} onDismiss={() => setFresh(null)} />}</Reveal>
     </div>
   )
 }

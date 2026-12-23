@@ -5,7 +5,7 @@ import { ApiError } from '@/api/client'
 import { adminApi } from '@/api/admin'
 import { keys } from '@/api/hooks'
 import type { OwnQuota, User } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SettingsRow } from '@/components/settings/SettingsParts'
@@ -117,7 +117,7 @@ export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQu
         <h4 className="text-sm font-medium">{tu.own.title}</h4>
         <p className="text-xs break-words text-muted-foreground">{tu.own.help}</p>
       </div>
-      <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
+      <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
       {/* Three short numbers: side by side from 20rem, which the limits dialog (24rem) has on any screen but a phone. */}
       <div className="grid items-start min-w-0 grid-cols-1 gap-3 @xs:grid-cols-3">
         <Field
