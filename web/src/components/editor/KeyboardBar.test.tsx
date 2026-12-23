@@ -414,6 +414,8 @@ describe('a window of 768 by 600 or more', () => {
 
   it('goes from one to the other and back with the text, the cursor and the focus where they are', async () => {
     const v = await writing(800)
+    // More than 120 px less than the lower window too, so the keyboard counts as up in both, however long it takes.
+    await v.resize({ height: 400 })
     await selectIn(1)
     const dom = editorOf().view.dom
     const at = editorOf().state.selection.head
@@ -427,7 +429,7 @@ describe('a window of 768 by 600 or more', () => {
       expect(editorOf().view.dom).toBe(dom)
       expect(editorOf().state.selection.head).toBe(at)
       expect(document.activeElement).toBe(dom)
-      expect(root.style.getPropertyValue('--vvh')).toBe('470px')
+      expect(root.style.getPropertyValue('--vvh')).toBe('400px')
     }
     watch.disconnect()
     expect(off).toBe(0)
