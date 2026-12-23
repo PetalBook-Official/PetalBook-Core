@@ -1086,6 +1086,76 @@
   "message": "string",
   "request?": "string"
  },
+ "GET /api/admin/announcements 200": {
+  "items": [
+   {
+    "audience": "string",
+    "bar": "boolean",
+    "barDays": "number",
+    "barUntil": "string",
+    "created": "string",
+    "ends": "null",
+    "id": "string",
+    "kind": "string",
+    "lang": "string",
+    "mail": "boolean",
+    "published": "string",
+    "rev": "number",
+    "sentBy": {
+     "id": "string",
+     "name": "string"
+    },
+    "starts": "null",
+    "state": "string",
+    "title": "string",
+    "updated": "string",
+    "withdrawn": "null",
+    "zone": "string"
+   }
+  ],
+  "next": "string"
+ },
+ "GET /api/admin/announcements 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/admin/announcements/{} 200": {
+  "audience": "string",
+  "bar": "boolean",
+  "barDays": "number",
+  "barUntil": "string",
+  "created": "string",
+  "ends": "null",
+  "id": "string",
+  "kind": "string",
+  "lang": "string",
+  "mail": "boolean",
+  "people": [],
+  "published": "string",
+  "reads": "number",
+  "rev": "number",
+  "sentBy": {
+   "id": "string",
+   "name": "string"
+  },
+  "starts": "null",
+  "state": "string",
+  "tenants": [],
+  "texts": {
+   "en-US": {
+    "body": "string",
+    "title": "string"
+   },
+   "zh-CN": {
+    "body": "string",
+    "title": "string"
+   }
+  },
+  "updated": "string",
+  "withdrawn": "null",
+  "zone": "string"
+ },
  "GET /api/admin/audit 200": {
   "items": [
    {
@@ -1099,6 +1169,7 @@
       "string"
      ],
      "affected?": [],
+     "audience?": "string",
      "before?": "string",
      "bulk?": "string",
      "bytes?": "number",
@@ -1263,6 +1334,7 @@
        }
       ]
      },
+     "reads?": "number",
      "reason?": "string",
      "recycled?": [
       "string"
@@ -1366,6 +1438,7 @@
       "kind": "string"
      },
      "tenant?": "string",
+     "title?": "string",
      "to?": {
       "$or": [
        "null|string",
@@ -3991,6 +4064,19 @@
    ]
   }
  },
+ "GET /api/announcements/{} 200": {
+  "at": "string",
+  "html": "string",
+  "id": "string",
+  "lang": "string",
+  "level": "string",
+  "title": "string"
+ },
+ "GET /api/announcements/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "GET /api/auth/providers 200": {
   "contact": "string",
   "emailCode": "boolean",
@@ -4271,6 +4357,7 @@
   "items": [
    {
     "at": "string",
+    "derived?": "boolean",
     "id": "string",
     "kind": "string",
     "payload": {
@@ -4289,6 +4376,8 @@
      "export?": "string",
      "format?": "string",
      "kind?": "string",
+     "lang?": "string",
+     "level?": "string",
      "limit?": "number",
      "name?": "string",
      "note?": "string",
@@ -4325,6 +4414,15 @@
   "request?": "string"
  },
  "GET /api/notifications/unread 200": {
+  "bars?": [
+   {
+    "id": "string",
+    "lang": "string",
+    "level": "string",
+    "title": "string",
+    "until": "string"
+   }
+  ],
   "count": "number"
  },
  "GET /api/notifications/unread 401": {
@@ -7060,6 +7158,42 @@
   "nextAt?": "string",
   "request?": "string"
  },
+ "PATCH /api/admin/announcements/{}/bar 200": {
+  "audience": "string",
+  "bar": "boolean",
+  "barDays": "number",
+  "barUntil": "string",
+  "created": "string",
+  "ends": "null",
+  "id": "string",
+  "kind": "string",
+  "lang": "string",
+  "mail": "boolean",
+  "people": [],
+  "published": "string",
+  "reads": "number",
+  "rev": "number",
+  "sentBy": {
+   "id": "string",
+   "name": "string"
+  },
+  "starts": "null",
+  "state": "string",
+  "tenants": [],
+  "texts": {
+   "en-US": {
+    "body": "string",
+    "title": "string"
+   },
+   "zh-CN": {
+    "body": "string",
+    "title": "string"
+   }
+  },
+  "updated": "string",
+  "withdrawn": "null",
+  "zone": "string"
+ },
  "PATCH /api/admin/feedback/{} 200": {
   "closed": {
    "$or": [
@@ -8007,6 +8141,133 @@
   "message": "string",
   "request?": "string"
  },
+ "POST /api/admin/announcements 201": {
+  "audience": "string",
+  "bar": "boolean",
+  "barDays": "number",
+  "barUntil": "null",
+  "created": "string",
+  "ends": "null",
+  "id": "string",
+  "kind": "string",
+  "lang": "string",
+  "mail": "boolean",
+  "people": [],
+  "published": "null",
+  "reads": "number",
+  "rev": "number",
+  "sentBy": "null",
+  "starts": "null",
+  "state": "string",
+  "tenants": [],
+  "texts": {
+   "en-US": {
+    "body": "string",
+    "title": "string"
+   },
+   "zh-CN": {
+    "body": "string",
+    "title": "string"
+   }
+  },
+  "updated": "string",
+  "withdrawn": "null",
+  "zone": "string"
+ },
+ "POST /api/admin/announcements/preview 200": {
+  "hosts": [],
+  "languages": {
+   "en-US": {
+    "html": "string",
+    "title": "string"
+   }
+  },
+  "problems": [
+   {
+    "code": "string",
+    "lang": "string",
+    "text": "string"
+   }
+  ]
+ },
+ "POST /api/admin/announcements/{}/send 200": {
+  "audience": "string",
+  "bar": "boolean",
+  "barDays": "number",
+  "barUntil": "string",
+  "created": "string",
+  "ends": "null",
+  "id": "string",
+  "kind": "string",
+  "lang": "string",
+  "mail": "boolean",
+  "people": [],
+  "published": "string",
+  "reads": "number",
+  "rev": "number",
+  "sentBy": {
+   "id": "string",
+   "name": "string"
+  },
+  "starts": "null",
+  "state": "string",
+  "tenants": [],
+  "texts": {
+   "en-US": {
+    "body": "string",
+    "title": "string"
+   },
+   "zh-CN": {
+    "body": "string",
+    "title": "string"
+   }
+  },
+  "updated": "string",
+  "withdrawn": "null",
+  "zone": "string"
+ },
+ "POST /api/admin/announcements/{}/withdraw 200": {
+  "audience": "string",
+  "bar": "boolean",
+  "barDays": "number",
+  "barUntil": "string",
+  "created": "string",
+  "ends": "null",
+  "id": "string",
+  "kind": "string",
+  "lang": "string",
+  "mail": "boolean",
+  "people": [],
+  "published": "string",
+  "reads": "number",
+  "rev": "number",
+  "sentBy": {
+   "id": "string",
+   "name": "string"
+  },
+  "starts": "null",
+  "state": "string",
+  "tenants": [],
+  "texts": {
+   "en-US": {
+    "body": "string",
+    "title": "string"
+   },
+   "zh-CN": {
+    "body": "string",
+    "title": "string"
+   }
+  },
+  "updated": "string",
+  "withdrawn": "string",
+  "zone": "string"
+ },
+ "POST /api/admin/announcements/{}/withdraw 409": {
+  "error": "string",
+  "message": "string",
+  "request": "string",
+  "state": "string"
+ },
  "POST /api/admin/audit/purge 200": {
   "before": "string",
   "category": "string",
@@ -8081,12 +8342,28 @@
   "needsHeir": [],
   "plan": [
    {
-    "action": "string",
+    "action?": "string",
     "bytes?": "number",
     "deletedAt?": "string",
+    "disabled?": "number",
+    "hosts?": [
+     "string"
+    ],
     "item?": "string",
     "kind?": "string",
+    "languages?": [
+     {
+      "gets": "string",
+      "lang": "string",
+      "people": "number"
+     }
+    ],
+    "mails?": "number",
+    "minutes?": "number",
     "name?": "string",
+    "newsOff?": "number",
+    "noAddress?": "number",
+    "people?": "number",
     "space?": {
      "id": "string",
      "name": "string"
@@ -10769,6 +11046,45 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "PUT /api/admin/announcements/{} 200": {
+  "audience": "string",
+  "bar": "boolean",
+  "barDays": "number",
+  "barUntil": "null",
+  "created": "string",
+  "ends": "null",
+  "id": "string",
+  "kind": "string",
+  "lang": "string",
+  "mail": "boolean",
+  "people": [],
+  "published": "null",
+  "reads": "number",
+  "rev": "number",
+  "sentBy": "null",
+  "starts": "null",
+  "state": "string",
+  "tenants": [],
+  "texts": {
+   "en-US": {
+    "body": "string",
+    "title": "string"
+   },
+   "zh-CN": {
+    "body": "string",
+    "title": "string"
+   }
+  },
+  "updated": "string",
+  "withdrawn": "null",
+  "zone": "string"
+ },
+ "PUT /api/admin/announcements/{} 409": {
+  "error": "string",
+  "message": "string",
+  "request": "string",
+  "state?": "string"
  },
  "PUT /api/admin/daily 405": {
   "error": "string",
