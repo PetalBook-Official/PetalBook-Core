@@ -3,7 +3,7 @@ import type { AboutMessages } from '../aboutTypes.ts'
 export const aboutEn: AboutMessages = {
   version: (v) => `Version ${v}`,
   withBuild: (v, build) => `${v} (build ${build})`,
-  build: (b) => `Build ${b}`,
+  buildAside: (b) => ` (${b})`,
   testBuild: 'Test build',
   developmentBuild: 'Development build',
   app: 'App version',

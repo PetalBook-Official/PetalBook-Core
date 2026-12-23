@@ -45,7 +45,7 @@ const app = (info: object) =>
 
 async function open(fixtures: object = {}) {
   m = await mount(routes, { entries: ['/settings/about'], signIn: true, fixtures: { mode: 'accounts', ...fixtures } })
-  await settle(() => line('web') !== null, 'About')
+  await settle(() => line('version') !== null, 'About')
 }
 async function copy() {
   await click(page()!.querySelector('[data-slot="about-copy"]'))
@@ -54,31 +54,29 @@ async function copy() {
 }
 
 describe('About', () => {
-  it('in the web says the version of the interface and has no app line', async () => {
+  it('in the web says the version of the interface once, under the name', async () => {
     await open()
     expect(line('version')!.textContent).toBe(tab.version(webBuild))
-    expect(line('web')!.textContent).toContain(webBuild)
+    expect(line('web')).toBeNull()
     expect(line('app')).toBeNull()
     expect(line('channel')).toBeNull()
     expect(entry()!.textContent).toBe(t.settingsUi.sections.about)
   })
 
-  it('in an app says the version and build of the app', async () => {
+  it('in an app says the version and build of the app once, under the name', async () => {
     fake = app({ app: '0.1.0', build: '202612240130', bridge: 1, os: 'ios', channel: 'release' })
     await open()
-    await settle(() => line('app') !== null, 'the app line')
-    expect(line('version')!.textContent).toBe(tab.version('0.1.0'))
-    expect(line('app')!.textContent).toContain('0.1.0')
-    expect(line('app')!.textContent).toContain(tab.build('202612240130'))
+    const want = tab.version('0.1.0') + tab.buildAside('202612240130')
+    await settle(() => line('version')!.textContent === want, 'the version')
+    expect(line('app')).toBeNull()
+    expect(line('web')!.textContent).toContain(webBuild)
     expect(line('channel')).toBeNull()
   })
 
   it('says nothing of a build an older app does not tell', async () => {
     fake = app({ app: '0.1.0', bridge: 1, os: 'ios' })
     await open()
-    await settle(() => line('app') !== null, 'the app line')
-    expect(line('app')!.textContent).toContain('0.1.0')
-    expect(line('app')!.textContent).not.toContain(tab.build(''))
+    await settle(() => line('version')!.textContent === tab.version('0.1.0'), 'the version')
     expect(line('channel')).toBeNull()
   })
 
@@ -104,7 +102,7 @@ describe('About', () => {
   it('copies the versions, the system and the size of the window, and nothing of the person or the server', async () => {
     fake = app({ app: '0.1.0', build: '202612240130', bridge: 1, os: 'ios', channel: 'test' })
     await open()
-    await settle(() => line('app') !== null && line('server') !== null, 'the lines')
+    await settle(() => line('build') !== null && line('server') !== null, 'the lines')
     expect(await copy()).toEqual([
       t.appName,
       t.fmt.labeled(tab.app, tab.withBuild('0.1.0', '202612240130')),
@@ -126,7 +124,7 @@ describe('About', () => {
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => line('web') !== null, 'About')
+    await settle(() => line('version') !== null, 'About')
     expect((await copy()).join('\n')).not.toContain(tab.server)
     expect(line('server')).toBeNull()
   })

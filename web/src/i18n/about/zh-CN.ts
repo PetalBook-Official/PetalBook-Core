@@ -3,7 +3,7 @@
 export const aboutZhCN = {
   version: (v: string) => `版本 ${v}`,
   withBuild: (v: string, build: string) => `${v}（构建号 ${build}）`,
-  build: (b: string) => `构建号 ${b}`,
+  buildAside: (b: string) => `（${b}）`,
   testBuild: '测试版',
   developmentBuild: '开发版',
   app: '应用版本',

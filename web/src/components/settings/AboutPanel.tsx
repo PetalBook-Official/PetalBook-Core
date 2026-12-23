@@ -52,18 +52,17 @@ export default function AboutPanel() {
   const appVersion = info && (info.build ? tab.withBuild(info.app, info.build) : info.app)
   const channel =
     info?.channel === 'test' ? tab.testBuild : info?.channel === 'development' ? tab.developmentBuild : null
-  const versions = [
-    ...(appVersion
-      ? [{ id: 'app', label: tab.app, note: tab.appNote, value: appVersion, shown: info!.app, under: info!.build }]
-      : []),
-    { id: 'web', label: tab.web, note: tab.webNote, value: webBuild },
-    ...(server ? [{ id: 'server', label: tab.server, note: tab.serverNote, value: server }] : []),
-  ]
+  const serverRow = server ? [{ id: 'server', label: tab.server, note: tab.serverNote, value: server }] : []
+  const web = { id: 'web', label: tab.web, note: tab.webNote, value: webBuild }
+  // Under the name stands the version of what this is, the app's in an app, and it has no row of its own.
+  const rows = [...(shell ? [web] : []), ...serverRow]
 
   const copy = async () => {
     const lines = [
       t.appName,
-      ...versions.flatMap((v) => [t.fmt.labeled(v.label, v.value), ...(v.id === 'app' && channel ? [channel] : [])]),
+      ...(appVersion ? [t.fmt.labeled(tab.app, appVersion)] : []),
+      ...(channel ? [channel] : []),
+      ...[web, ...serverRow].map((v) => t.fmt.labeled(v.label, v.value)),
       t.fmt.labeled(tab.system, systemName(shell?.os ?? browserOs()) || tab.unknownSystem),
       t.fmt.labeled(tab.window, `${window.innerWidth} × ${window.innerHeight}`),
     ]
@@ -90,25 +89,25 @@ export default function AboutPanel() {
               </span>
             )}
           </div>
-          <p data-about="version" className="text-sm break-words text-muted-foreground">
+          <p data-about="version" className="text-sm break-words tabular-nums select-text">
             {headline ? tab.version(headline) : '\u00a0'}
+            {info?.build && (
+              <span data-about="build" className="text-muted-foreground">
+                {tab.buildAside(info.build)}
+              </span>
+            )}
           </p>
         </div>
       </div>
 
-      <Rows className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
-        {versions.map((v) => (
+      <Rows className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`}>
+        {rows.map((v) => (
           <li key={v.id} data-about={v.id} className="flex min-h-14 items-center gap-3 px-2 py-1">
             <span className="min-w-0 flex-1">
               <span className="block text-sm/5 font-medium">{v.label}</span>
               <span className="block text-xs/4 text-muted-foreground">{v.note}</span>
             </span>
-            <span className="max-w-1/2 text-right text-sm break-words tabular-nums select-text">
-              <span className="block">{'shown' in v ? v.shown : v.value}</span>
-              {'under' in v && v.under && (
-                <span className="block text-xs/4 text-muted-foreground">{tab.build(v.under)}</span>
-              )}
-            </span>
+            <span className="max-w-1/2 text-right text-sm break-words tabular-nums select-text">{v.value}</span>
           </li>
         ))}
       </Rows>
