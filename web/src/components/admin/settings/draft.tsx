@@ -151,16 +151,25 @@ function LeaveGuard({ count }: { count: number }) {
   useEffect(() => {
     left.current = count
   }, [count])
+  // The person said yes to the app's own question: the browser does not ask it again.
+  const agreed = useRef(false)
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (left.current === 0) return
+      if (left.current === 0 || agreed.current) return
       e.preventDefault()
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
-  useEffect(() => onMayLeave(() => left.current === 0 || window.confirm(ts.leaveUnsaved(left.current))), [])
+  useEffect(
+    () =>
+      onMayLeave(
+        () => left.current === 0 || (agreed.current = window.confirm(ts.leaveUnsaved(left.current))),
+        () => (agreed.current = false),
+      ),
+    [],
+  )
   return router ? <BlockNavigation left={left} /> : null
 }
 

@@ -218,6 +218,20 @@ const subscribeBeside = (cb: () => void) => {
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
 
+// A conflict is open, or text never reached the server: leaving asks first. (Signed out: the sign-in page takes over, and
+// the browser keeps the text.)
+function unsent(c: SaveController): boolean {
+  const s = c.getSnapshot()
+  return s.state === 'conflict' || (s.state === 'error' && !isUnauthenticated(s.error))
+}
+
+// What that question says. `lost`: source text that does not read and could not be stored.
+function leaveMessage(c: SaveController, lost: boolean): string {
+  if (lost) return t.modes.leaveBroken
+  if (!c.keptHere && c.hasUnsaved()) return t.editor.leaveNotKept
+  return c.state === 'conflict' ? t.editor.leaveConflict : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
+}
+
 function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; onChange: (m: EditMode) => void }) {
   const modes = [
     ['rich', t.modes.rich, Type],
@@ -712,8 +726,6 @@ export function EditorSession({
     })
   }
 
-  // Leaving with a conflict open, or with text that never reached the server,
-  // asks first. (Signed out: the sign-in page takes over, and the browser keeps the text.)
   // Source text whose header does not read, if any (set once the source view exists).
   const brokenNow = useRef<() => RawSource | null>(() => null)
   // The last attempt to leave found such text and could not store it.
@@ -723,9 +735,10 @@ export function EditorSession({
     () =>
       onMayLeave(() => {
         const text = brokenNow.current()
-        return text === null || setAsideSource(ref, text).stored || window.confirm(t.modes.leaveBroken)
+        const lost = text !== null && !setAsideSource(ref, text).stored
+        return !lost && !unsent(controller) ? true : window.confirm(leaveMessage(controller, lost))
       }),
-    [ref],
+    [ref, controller],
   )
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     if (!isAsking()) return false
@@ -744,19 +757,11 @@ export function EditorSession({
     // leaving ask first: it would be gone.
     const text = brokenNow.current()
     lostOnLeave.current = text !== null && !setAsideSource(ref, text).stored
-    const s = controller.getSnapshot()
-    return lostOnLeave.current || s.state === 'conflict' || (s.state === 'error' && !isUnauthenticated(s.error))
+    return lostOnLeave.current || unsent(controller)
   })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    const message = lostOnLeave.current
-      ? t.modes.leaveBroken
-      : !controller.keptHere && controller.hasUnsaved()
-        ? t.editor.leaveNotKept
-        : controller.state === 'conflict'
-          ? t.editor.leaveConflict
-          : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
-    if (window.confirm(message)) blocker.proceed()
+    if (window.confirm(leaveMessage(controller, lostOnLeave.current))) blocker.proceed()
     else blocker.reset()
   }, [blocker, controller])
 

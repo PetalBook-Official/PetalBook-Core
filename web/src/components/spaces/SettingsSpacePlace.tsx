@@ -54,6 +54,8 @@ export function SettingsSpacePlace({ children }: { children: ReactNode }) {
     const was = state as SettingsState | null
     // The page behind goes with the organization that is left: what it holds is asked about first.
     if (!mayLeave()) {
+      // A yes that another part was given counts for nothing.
+      didNotLeave()
       if (was?.from) void navigate(-1)
       else void navigate('/', { replace: true })
       return

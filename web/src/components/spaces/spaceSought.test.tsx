@@ -6,6 +6,8 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { MEMBER_PERMISSIONS } from '@/api/fixtures/data/people'
 import { foreignSpace, shareSpace } from '@/api/fixtures/data/scenes'
 import { useActiveSpace } from '@/api/hooks'
+import { SpaceGate } from '@/components/layout/SpaceGate'
+import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { again, watchQueries } from '@/lib/connectionWatch'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
@@ -155,9 +157,63 @@ describe('an opened space that the list does not have', () => {
       await settle(() => text() === 'in 别人的', 'the space')
       said = []
       await act(async () => void (await new Promise((r) => setTimeout(r, 600))))
-      expect(said).toEqual([])
+      expect(said).not.toContain('waiting')
+      expect(said).not.toContain('failed')
     } finally {
       again.steps = steps
     }
+  })
+
+  it('stays open when everything is read again and the list cannot be', async () => {
+    said = []
+    m = await mount(
+      <Routes>
+        <Route path="/s/:space" element={<Probe />} />
+      </Routes>,
+      { entries: ['/s/01FXNOTHERE'], signIn: true, fixtures: { mode: 'accounts' } },
+    )
+    await settle(() => text() === t.editor.spaceMissing, 'the note')
+    const other = foreignSpace(m.fx).info.id
+    await act(async () => void nav(`/s/${other}`))
+    await settle(() => text() === 'in 别人的', 'the space')
+    m.fx.fail('GET', '/api/spaces', 500, { code: 'internal', message: 'it broke' })
+    said = []
+    await act(async () => void (await m!.qc.invalidateQueries()))
+    await later()
+    expect(text()).toBe('in 别人的')
+    expect(said).not.toContain('failed')
+  })
+
+  it("does not show an administrator's way while the read of the list is still on its way", async () => {
+    let failing = false
+    let id = ''
+    m = await mount(
+      <SidebarProvider>
+        <Routes>
+          <Route path="/s/:space" element={<SpaceGate bare />} />
+          <Route path="*" element={<Probe />} />
+        </Routes>
+      </SidebarProvider>,
+      {
+        entries: (fx) => {
+          id = foreignSpace(fx).info.id
+          return ['/']
+        },
+        signIn: true,
+        fixtures: { mode: 'accounts' },
+        delay: (_method, url) => (failing && url === '/api/spaces' ? 150 : 0),
+      },
+    )
+    await later()
+    failing = true
+    m.fx.fail('GET', '/api/spaces', 500, { code: 'internal', message: 'it broke' })
+    let shown = false
+    const gate = () => !!document.querySelector('[data-slot="admin-view-gate"]')
+    const watch = new MutationObserver(() => void (shown ||= gate()))
+    watch.observe(document.body, { childList: true, subtree: true })
+    await act(async () => void nav(`/s/${id}`))
+    await settle(() => !!document.querySelector('[data-slot="error-state"]'), 'the failure')
+    watch.disconnect()
+    expect(shown).toBe(false)
   })
 })

@@ -395,8 +395,8 @@ function useSoughtSpace(id: string | null, list: ReturnType<typeof useSpaces>) {
   }, [id, listed, answered, qc])
   return {
     seeking: seeks && q.data === undefined && !q.isError,
-    // A list read since the failure has answered.
-    unread: seeks && q.isError && q.errorUpdatedAt >= list.dataUpdatedAt ? q : null,
+    // A list read since the failure has answered. A read of it that failed after one that did not takes nothing away.
+    unread: seeks && q.data === undefined && q.isError && q.errorUpdatedAt >= list.dataUpdatedAt ? q : null,
   }
 }
 
@@ -451,17 +451,20 @@ export function useActiveSpace(of: string | null = null): {
   // A space open to the person's organization is opened by its address without being in the list. Whether an
   // administrator may manage it is asked only once it is known not to be one.
   const byOrganization = useOpenedSpace(wanted, outside)
-  const opened = byOrganization.isEnabled ? byOrganization.data : null
-  const viewed = useViewedSpace(wanted, outside && opened === null)
+  const answer = byOrganization.isEnabled ? byOrganization.data : null
+  // The address answers for a space of any of the person's organizations: one that nothing names (the one used last) is
+  // not opened by it, or the tab would be taken to where it is.
+  const opened = answer && !named ? null : answer
+  const viewed = useViewedSpace(wanted, outside && answer === null)
   const place = useContext(SpaceElsewhere)
   const elsewhere = !listed && place?.space === wanted ? place : null
   const away = useSyncExternalStore(onSpaceAway, () => spaceAway)
   const gone = !listed && !elsewhere && !!wanted && away === wanted
   // A view the server says is open adds the permission to read, and nothing else.
   const open = !!openView(viewed.data?.view)
-  // It is not used for a space that is in the list after all, nor while the list could not be read: that may yet show
-  // the space to be the person's own, and the administrator's way in is not a member's.
-  const way = listed || unread ? undefined : viewed.data
+  // It is not used for a space that is in the list after all, nor while the list is being read for it or could not be:
+  // that may yet show the space to be the person's own, and the administrator's way in is not a member's.
+  const way = listed || seeking || unread ? undefined : viewed.data
   const seen =
     way && open && !way.permissions.includes('read')
       ? { ...way, permissions: [...way.permissions, 'read' as const] }
@@ -479,7 +482,7 @@ export function useActiveSpace(of: string | null = null): {
       ? list
       : listed || opened
         ? null
-        : opened === undefined
+        : answer === undefined
           ? byOrganization
           : viewed.data === undefined
             ? viewed

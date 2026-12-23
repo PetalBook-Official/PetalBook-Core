@@ -128,7 +128,36 @@ describe('the settings of a space of another organization', () => {
     await click(document.querySelector('[data-slot="settings-close"]'))
     await settle(() => dialog() === null, 'the settings to close')
     await wait()
-    expect(window.location.pathname).toMatch(/^(\/o\/acme)?\/(s\/.*)?$/)
+    expect(window.location.pathname).toBe(`/o/acme/s/${spaceOf(fx, 'Acme 手册')}`)
+  })
+
+  // Settings that name no space: the one used last is of another organization than the page's.
+  it('stays in the organization of the page when no space is named', async () => {
+    const fx = await boot((fx) => {
+      localStorage.setItem('pb.space', spaceOf(fx, 'Acme 手册'))
+      return '/o/globex/todos'
+    })
+    await wait()
+    await follow('/o/globex/settings/preferences', '/todos')
+    await settle(() => dialog() !== null, 'the settings')
+    await wait()
+    expect(window.location.pathname).toBe('/o/globex/settings/preferences')
+    expect(dialog()!.textContent).not.toContain('Acme 手册')
+    expect(handoffs(fx)).toEqual([])
+  })
+
+  it('stays there after a space of another organization was visited and left', async () => {
+    const fx = await boot(() => '/o/acme/drop')
+    await wait()
+    await follow(`/s/${spaceOf(fx, 'Globex 公告')}`, '/drop')
+    await settle(() => window.location.pathname.startsWith('/o/globex/s/'), "Globex's space")
+    await wait()
+    await follow('/o/acme/drop', '/drop')
+    await wait()
+    await follow('/o/acme/settings/preferences', '/drop')
+    await settle(() => dialog() !== null, 'the settings')
+    await wait()
+    expect(window.location.pathname).toBe('/o/acme/settings/preferences')
   })
 
   it('still says that a space which is nowhere of the person does not exist', async () => {
@@ -169,6 +198,27 @@ describe('an organization served at another host', () => {
     await wait()
     expect(handoffs(fx)).toEqual([nextOf(spaceOf(fx, 'Globex 公告'))])
     expect(assigned).toHaveLength(1)
+  })
+
+  it('goes nowhere on an answer that comes after the settings were closed', async () => {
+    const fx = await boot(() => '/o/acme/', GLOBEX)
+    await settle(() => text().includes('Acme 手册'), "Acme's space")
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    const answer = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      if (input instanceof Request ? false : String(input).includes('/session/handoff')) await held
+      return answer(input, init)
+    }
+    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/drop')
+    await settle(() => !!dialog()?.querySelector('[data-slot="settings-close"]') || !!dialog(), 'the settings')
+    await wait()
+    await click(document.querySelector('[data-slot="settings-close"]'))
+    await settle(() => dialog() === null, 'the settings to close')
+    release()
+    await wait()
+    expect(handoffs(fx)).toHaveLength(1)
+    expect(assigned).toEqual([])
   })
 
   it('says so when the handoff fails, and tries again on request', async () => {
@@ -230,11 +280,53 @@ describe('unsaved values on the page behind', () => {
     expect(handoffs(fx)).toEqual([])
   })
 
+  it('are asked about once when another host is the target', async () => {
+    const fx = await typed(GLOBEX)
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
+    await settle(() => assigned.length === 1, 'the handoff')
+    const left = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(left)
+    expect(left.defaultPrevented).toBe(false)
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
   it('are left on a yes', async () => {
     const fx = await typed({})
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
     await settle(named('Globex 公告'), "the space's settings")
     expect(ask).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('an open page whose save failed, behind the settings', () => {
+  it('is asked about before the tab moves, and kept on a no', async () => {
+    let page = ''
+    const fx = await boot((fx) => {
+      const acme = spaceOf(fx, 'Acme 手册')
+      const made = fx.call('POST', `/api/spaces/${acme}/pages`, { title: 'Plan', folder: '' })
+      page = `/s/${acme}/p/${(made.body as { id: string }).id}`
+      return `/o/acme${page}`
+    })
+    const title = () =>
+      document.querySelector<HTMLTextAreaElement>(`[aria-label="${t.editor.titlePlaceholder}"]`) ?? undefined
+    await settle(() => !!title(), 'the editor')
+    fx.fail('PUT', '/api/spaces/:space/pages/:id/draft', 500, { code: 'internal', message: 'it broke' })
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(title()), 'value')!.set!
+      set.call(title(), 'Typed')
+      title()!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await settle(() => fx.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/draft')), 'the save')
+    await wait()
+    await follow('/o/acme/settings/preferences', page)
+    await settle(() => dialog() !== null, 'the settings')
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, page, true)
+    await settle(() => ask.mock.calls.length > 0, 'the question')
+    await settle(() => window.location.pathname === `/o/acme${page}`, 'the page')
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(title()!.value).toBe('Typed')
   })
 })
