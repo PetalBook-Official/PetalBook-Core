@@ -65,6 +65,9 @@ function wrap(mark: Mark, children: MdNode[]): MdNode[] {
   // the edge of a bold/italic run looks the same outside it, so move it out.
   const before: MdNode[] = []
   const after: MdNode[] = []
+  // Nor next to a line break.
+  while (children[0]?.type === 'break') before.push(children.shift()!)
+  while (children[children.length - 1]?.type === 'break') after.unshift(children.pop()!)
   const first = children[0]
   if (first?.type === 'text') {
     const m = first.value.match(/^\s+/)
@@ -77,7 +80,7 @@ function wrap(mark: Mark, children: MdNode[]): MdNode[] {
   if (last?.type === 'text') {
     const m = last.value.match(/\s+$/)
     if (m) {
-      after.push({ type: 'text', value: m[0] })
+      after.unshift({ type: 'text', value: m[0] })
       last.value = last.value.slice(0, -m[0].length)
     }
   }
@@ -265,15 +268,25 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false } = {}): M
   return out
 }
 
+// A node of a cell as one line of a row can hold it, at any depth (inside a link or bold too).
+function oneLine(node: MdNode): MdNode {
+  if (node.type === 'break') return { type: 'html', value: '<br>' }
+  // HTML is written as it is: a newline would end the row and a bare pipe the cell.
+  if (node.type === 'html') {
+    const value = node.value.replace(/\r\n?|\n/g, ' ')
+    return { ...node, value: value.replace(/\\[\\|]|\|/g, (m: string) => (m === '|' ? '\\|' : m)) }
+  }
+  if (node.type === 'inlineMath') return { ...node, value: node.value.replace(/\r\n?|\n/g, ' ') }
+  return node.children ? { ...node, children: node.children.map(oneLine) } : node
+}
+
 // A GFM table cell is one line of inline content. Paragraphs inside a cell are
 // joined; line breaks become <br>, the only form a table row can carry.
 function cellToMdast(cell: DocJSON): MdNode[] {
   const out: MdNode[] = []
   ;(cell.content ?? []).forEach((para, i) => {
     if (i > 0) out.push({ type: 'html', value: '<br>' })
-    for (const child of trimTrailingBreaks(inlineToMdast(para.content))) {
-      out.push(child.type === 'break' ? { type: 'html', value: '<br>' } : child)
-    }
+    out.push(...trimTrailingBreaks(inlineToMdast(para.content)).map(oneLine))
   })
   return out
 }

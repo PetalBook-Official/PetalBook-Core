@@ -1,20 +1,42 @@
 // The editor features that exist. Each one has a Markdown form in toMdast.ts
 // and fromMdast.ts; adding one here without a form there loses content.
 
-import { Mark, Node, type AnyExtension } from '@tiptap/core'
+import { Mark, Node, type AnyExtension, type Attribute } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
+import { CodeBlock } from '@tiptap/extension-code-block'
 import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table'
 import { TaskList, TaskItem } from '@tiptap/extension-list'
 import { MappedImage, type ResolveSrc } from './imageView'
 import { CjkBold, CjkCode, CjkItalic, CjkStrike } from './inputRules'
+import { parser } from './processors'
+import type { MdNode } from './types'
+
+// Whether the Markdown layer reads `value` as one piece of HTML: a block of its own, or a chip inside a line.
+function isHtml(value: string, inline: boolean): boolean {
+  // Cheap first, for large pastes.
+  if (!(inline ? /^<[\s\S]*>$/ : /^ {0,3}</).test(value)) return false
+  // A chip is read after some text: alone, many tags would be a block.
+  const { children } = parser.parse(inline ? `x ${value}` : value) as MdNode
+  if (children?.length !== 1) return false
+  if (!inline) return children[0].type === 'html'
+  const [, html, more] = children[0].children ?? []
+  return html?.type === 'html' && html.value === value && !more
+}
 
 // Raw HTML is kept verbatim and shown as an opaque chip/block.
+// A copied chip is read back with its HTML, ahead of the plain `pre` and `code` rules; what is not HTML is left to
+// those.
+const rawFromHtml = (tag: string, inline: boolean) => () => [
+  { tag, priority: 100, getAttrs: (el: HTMLElement) => (isHtml(el.textContent ?? '', inline) ? null : false) },
+]
+// From the text only: an attribute named `value` is not the HTML.
+const rawValue = () => ({ value: { default: '', parseHTML: (el: HTMLElement) => el.textContent ?? '' } })
 const RawBlock = Node.create({
   name: 'rawBlock',
   group: 'block',
   atom: true,
-  addAttributes: () => ({ value: { default: '' } }),
-  parseHTML: () => [{ tag: 'pre[data-raw-block]' }],
+  addAttributes: rawValue,
+  parseHTML: rawFromHtml('pre[data-raw-block]', false),
   renderHTML: ({ node }) => ['pre', { 'data-raw-block': '' }, node.attrs.value],
 })
 const RawInline = Node.create({
@@ -22,9 +44,24 @@ const RawInline = Node.create({
   group: 'inline',
   inline: true,
   atom: true,
-  addAttributes: () => ({ value: { default: '' } }),
-  parseHTML: () => [{ tag: 'code[data-raw-inline]' }],
+  addAttributes: rawValue,
+  parseHTML: rawFromHtml('code[data-raw-inline]', true),
   renderHTML: ({ node }) => ['code', { 'data-raw-inline': '' }, node.attrs.value],
+})
+// The words after "```" may be more than a language ("js title=a.js"), which a class name cannot carry: a copied
+// block takes them along whole.
+export const CodeBlockInfo = CodeBlock.extend({
+  addAttributes() {
+    const { language } = this.parent!() as { language: Attribute }
+    return {
+      language: {
+        ...language,
+        rendered: true,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-info') ?? language.parseHTML!(el),
+        renderHTML: (attrs) => (/\s/.test(attrs.language ?? '') ? { 'data-info': attrs.language } : {}),
+      },
+    }
+  },
 })
 // Math notation, kept as written (see math.ts). The formula is an attribute, not text, so that nothing in the
 // editor can reformat it; the page editor draws it with KaTeX and edits it as source. `display` is the `$$...$$`
@@ -81,13 +118,19 @@ export const EscapedDollar = Mark.create({
   parseHTML: () => [{ tag: 'span[data-escaped-dollar]' }],
   renderHTML: () => ['span', { 'data-escaped-dollar': '' }, 0],
 })
+// A footnote label Markdown can write: no spaces or brackets.
+const footnoteTag = (tag: string, attribute: string) => () => [
+  { tag, getAttrs: (el: HTMLElement) => (/^[^\s[\]]+$/.test(el.getAttribute(attribute) ?? '') ? null : false) },
+]
 const FootnoteRef = Node.create({
   name: 'footnoteRef',
   group: 'inline',
   inline: true,
   atom: true,
-  addAttributes: () => ({ id: { default: '' } }),
-  parseHTML: () => [{ tag: 'sup[data-footnote-ref]' }],
+  addAttributes: () => ({
+    id: { default: '', parseHTML: (el) => el.getAttribute('data-footnote-ref') ?? '' },
+  }),
+  parseHTML: footnoteTag('sup[data-footnote-ref]', 'data-footnote-ref'),
   renderHTML: ({ node }) => ['sup', { 'data-footnote-ref': node.attrs.id }, node.attrs.id],
 })
 const FootnoteDef = Node.create({
@@ -95,8 +138,10 @@ const FootnoteDef = Node.create({
   group: 'block',
   content: 'block+',
   defining: true,
-  addAttributes: () => ({ id: { default: '' } }),
-  parseHTML: () => [{ tag: 'aside[data-footnote-def]' }],
+  addAttributes: () => ({
+    id: { default: '', parseHTML: (el) => el.getAttribute('data-footnote-def') ?? '' },
+  }),
+  parseHTML: footnoteTag('aside[data-footnote-def]', 'data-footnote-def'),
   renderHTML: ({ node }) => ['aside', { 'data-footnote-def': node.attrs.id }, 0],
 })
 
@@ -142,14 +187,14 @@ export function createExtensions({
       italic: false,
       strike: false,
       code: false,
-      ...(codeBlock ? { codeBlock: false as const } : {}),
+      codeBlock: false,
       ...(linkOpensOnClick === undefined ? {} : { link: { openOnClick: linkOpensOnClick } }),
     }),
     CjkBold,
     CjkItalic,
     CjkStrike,
     CjkCode,
-    ...(codeBlock ? [codeBlock] : []),
+    codeBlock ?? CodeBlockInfo,
     TableKit.configure({ tableCell: false, tableHeader: false }),
     InlineTableCell,
     InlineTableHeader,

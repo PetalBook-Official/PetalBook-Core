@@ -29,6 +29,27 @@ interface Ctx {
   folder: string
 }
 
+// `out`, inside the link the node sits in, if it has one that may be followed.
+function linked(node: Node, ctx: Ctx, key: number, out: ReactNode): ReactNode {
+  const link = node.marks?.find((m: Mark) => m.type === 'link')
+  const href = String(link?.attrs?.href ?? '')
+  if (link && SAFE_LINK.test(href)) {
+    // A relative address is a file of the space, as it is in the editor.
+    const to = /^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(href) ? href : addressToUrl(ctx.space, ctx.folder, href)
+    out = (
+      <a
+        href={to}
+        title={(link.attrs?.title as string | null) ?? undefined}
+        {...linkOpening(to)}
+        rel="noopener noreferrer"
+      >
+        {out}
+      </a>
+    )
+  }
+  return <Fragment key={key}>{out}</Fragment>
+}
+
 function text(node: Node, ctx: Ctx, key: number): ReactNode {
   let out: ReactNode = node.text ?? ''
   const marks = node.marks ?? []
@@ -37,25 +58,7 @@ function text(node: Node, ctx: Ctx, key: number): ReactNode {
   if (has('bold')) out = <strong>{out}</strong>
   if (has('italic')) out = <em>{out}</em>
   if (has('strike')) out = <s>{out}</s>
-  const link = has('link')
-  if (link) {
-    const href = String(link.attrs?.href ?? '')
-    if (SAFE_LINK.test(href)) {
-      // A relative address is a file of the space, as it is in the editor.
-      const to = /^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(href) ? href : addressToUrl(ctx.space, ctx.folder, href)
-      out = (
-        <a
-          href={to}
-          title={(link.attrs?.title as string | null) ?? undefined}
-          {...linkOpening(to)}
-          rel="noopener noreferrer"
-        >
-          {out}
-        </a>
-      )
-    }
-  }
-  return <Fragment key={key}>{out}</Fragment>
+  return linked(node, ctx, key, out)
 }
 
 function Image({ node, ctx }: { node: Node; ctx: Ctx }) {
@@ -200,7 +203,7 @@ function render(node: Node, ctx: Ctx, key: number): ReactNode {
     case 'hardBreak':
       return <br key={key} />
     case 'image':
-      return <Image key={key} node={node} ctx={ctx} />
+      return linked(node, ctx, key, <Image node={node} ctx={ctx} />)
     case 'table':
       return (
         <div key={key} className="tableWrapper">
@@ -228,19 +231,18 @@ function render(node: Node, ctx: Ctx, key: number): ReactNode {
         </pre>
       )
     case 'rawInline':
-      return (
-        <code key={key} data-raw-inline="">
-          {String(node.attrs?.value ?? '')}
-        </code>
-      )
+      return linked(node, ctx, key, <code data-raw-inline="">{String(node.attrs?.value ?? '')}</code>)
     case 'mathInline': {
       const display = node.attrs?.display === true
-      return (
-        <span key={key} className="pb-math-inline" data-display={display ? '' : undefined}>
+      return linked(
+        node,
+        ctx,
+        key,
+        <span className="pb-math-inline" data-display={display ? '' : undefined}>
           <span className="pb-math-view">
             <MathRender value={String(node.attrs?.value ?? '')} display={display} />
           </span>
-        </span>
+        </span>,
       )
     }
     case 'mathBlock':
@@ -252,10 +254,11 @@ function render(node: Node, ctx: Ctx, key: number): ReactNode {
         </div>
       )
     case 'footnoteRef':
-      return (
-        <sup key={key} data-footnote-ref={String(node.attrs?.id ?? '')}>
-          {String(node.attrs?.id ?? '')}
-        </sup>
+      return linked(
+        node,
+        ctx,
+        key,
+        <sup data-footnote-ref={String(node.attrs?.id ?? '')}>{String(node.attrs?.id ?? '')}</sup>,
       )
     case 'footnoteDef':
       return (

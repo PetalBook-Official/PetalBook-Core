@@ -19,15 +19,20 @@ export function inTableCell($pos: ResolvedPos): boolean {
 // The same as the horizontal rule's own rule (`@tiptap/extension-horizontal-rule`).
 const RULE = /^(?:---|—-|___\s|\*\*\*\s)$/
 
-// The inline content of a text block, as a paragraph can hold it: a code block's lines are joined by line breaks.
+// A text block or a leaf block (a rule, a formula, HTML) as the inline content of a paragraph: the lines of code and
+// HTML are joined by line breaks, and a formula stays one, in its `$$` form on one line.
 function inlineOf(schema: Schema, block: PMNode): PMNode[] {
-  if (!block.type.spec.code) {
-    const out: PMNode[] = []
+  if (block.type.name === 'mathBlock') {
+    const value = String(block.attrs.value).replace(/\r?\n/g, ' ')
+    return [schema.nodes.mathInline.create({ value, display: true })]
+  }
+  const out: PMNode[] = []
+  if (!block.isLeaf && !block.type.spec.code) {
     block.forEach((n) => out.push(n))
     return out
   }
-  const out: PMNode[] = []
-  block.textContent.split('\n').forEach((line, i) => {
+  const text = block.type.name === 'horizontalRule' ? '---' : String(block.attrs.value ?? block.textContent)
+  text.split(/\r?\n/).forEach((line, i) => {
     if (i > 0) out.push(schema.nodes.hardBreak.create())
     if (line) out.push(schema.text(line))
   })
@@ -39,7 +44,7 @@ const isCellRole = (node: PMNode) => {
   return role === 'table' || role === 'row' || role === 'cell' || role === 'header_cell'
 }
 
-// A pasted slice as a cell can hold it: each text block it holds becomes a paragraph of its inline content. Cells
+// A pasted slice as a cell can hold it: each text block or leaf block becomes a paragraph of inline content. Cells
 // and tables are left as they are (the table extension pastes them as cells).
 export function flattenForCell(slice: Slice, schema: Schema): Slice {
   let blocks = false
@@ -52,7 +57,7 @@ export function flattenForCell(slice: Slice, schema: Schema): Slice {
   if (cells || !blocks) return slice
   const paragraphs: PMNode[] = []
   slice.content.descendants((node) => {
-    if (!node.isTextblock) return true
+    if (!node.isTextblock && !(node.isBlock && node.isLeaf)) return true
     const inline = inlineOf(schema, node)
     if (inline.length) paragraphs.push(schema.nodes.paragraph.create(null, inline))
     return false
