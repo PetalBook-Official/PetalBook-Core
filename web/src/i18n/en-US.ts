@@ -96,6 +96,15 @@ export const en: Messages = {
     failed: 'Could not save the source presets',
   },
   // Icons and colors of folders and pages (3.10).
+  longList: {
+    noMatch: 'Nothing matches.',
+    showMore: (n: number) => `Show ${n} more`,
+    showLess: 'Show fewer',
+    members: 'Search members',
+    groups: 'Search groups',
+    organizations: 'Search organizations',
+    options: 'Search options',
+  },
   icons: {
     menu: 'Icon and color',
     title: 'Icon and color',

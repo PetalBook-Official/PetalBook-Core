@@ -46,6 +46,7 @@ import { tmo } from '@/i18n/moderation'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { Reveal, Rows } from '@/components/ui/motion'
 
 // What a refusal means, in plain words.
@@ -179,6 +180,7 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
   const [adding, setAdding] = useState(false)
   const reportable = useReportAvailable() && reportableSpace(space)
   const [reporting, setReporting] = useState<Member | null>(null)
+  const list = useLongList(members, (m) => `${m.name} ${m.username}`, { first: 10, step: 50 })
 
   const change = async (m: Member, role: RoleRef, confirmed = false) => {
     if (role === m.role) return
@@ -218,8 +220,9 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
       <Reveal open={!!error}>
         <FormMessage>{error}</FormMessage>
       </Reveal>
-      <Rows className="divide-y divide-border/60 rounded-lg border">
-        {members.map((m) => (
+      {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={t.longList.members} />}
+      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+        {list.shown.map((m) => (
           <li key={m.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}>
             <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
               <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? mine : undefined} />
@@ -278,6 +281,7 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
           </li>
         ))}
       </Rows>
+      <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
       <AlertDialog open={demoting !== null} onOpenChange={(o) => !o && setDemoting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
