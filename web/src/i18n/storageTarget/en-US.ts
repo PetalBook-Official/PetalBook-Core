@@ -29,6 +29,8 @@ export const storageTargetEn: StorageTargetMessages = {
       'The App was uninstalled from the GitHub organization, or the installation was disconnected here. Installing it again restores the target.',
     not_organization: 'The installation is not on a GitHub organization.',
     host_not_allowed: 'This server does not allow that GitHub host.',
+    'missing_permission:repository_creation':
+      'The installation lacks the Repository creation (write) permission: accept the App’s new permissions on GitHub.',
     'missing_permission:administration':
       'The installation lacks the Administration (write) permission: accept the App’s new permissions on GitHub.',
     'missing_permission:contents':
@@ -38,6 +40,8 @@ export const storageTargetEn: StorageTargetMessages = {
   warnings: {
     repository_selection_selected:
       'The installation reaches only the repositories chosen for it: a new repository must be added to it on GitHub before its space can sync.',
+    administration_missing:
+      'The App may not delete repositories here (Administration permission). The repositories of deleted spaces are emptied, and you delete them on GitHub.',
   },
   save: 'Use this installation',
   change: 'Use this installation instead',
