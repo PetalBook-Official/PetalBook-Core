@@ -1344,7 +1344,6 @@ export const zhCN = {
   auth: {
     otherPerson: (name: string) => `此设备上已登录其他账号，现在显示「${name}」的内容。`,
     username: '用户名',
-    usernameHelp: '2 到 32 个字符：小写字母、数字和 . _ -，以字母或数字开头',
     name: '显示名称',
     nameOptional: '显示名称（可选）',
     password: '密码',
@@ -1387,7 +1386,6 @@ export const zhCN = {
     expires: (when: string) => `有效期至 ${when}`,
     submit: '创建账号',
     submitting: '正在创建…',
-    taken: '该用户名已被使用，请更换。',
   },
   settings: {
     title: '设置',

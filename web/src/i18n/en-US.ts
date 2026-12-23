@@ -1369,7 +1369,6 @@ export const en: Messages = {
   auth: {
     otherPerson: (name) => `Another account has signed in on this device. You now see the content of “${name}”.`,
     username: 'Username',
-    usernameHelp: '2 to 32 characters: lowercase letters, digits and . _ -, starting with a letter or digit',
     name: 'Display name',
     nameOptional: 'Display name (optional)',
     password: 'Password',
@@ -1414,7 +1413,6 @@ export const en: Messages = {
     expires: (when) => `Valid until ${when}`,
     submit: 'Create account',
     submitting: 'Creating…',
-    taken: 'That username is taken. Try another.',
   },
   settings: {
     title: 'Settings',

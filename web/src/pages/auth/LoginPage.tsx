@@ -1118,8 +1118,8 @@ function LoginForm({
   )
 }
 
-// The sign-up a right code opened for an address no account has: an optional name and username, and the agreement
-// to the terms, or to the content rules when the site has no terms (docs/api.md, "POST /api/auth/email/signup").
+// The sign-up a right code opened for an address no account has: an optional name, and the agreement to
+// the terms, or to the content rules when the site has no terms (docs/api.md, "POST /api/auth/email/signup").
 function SignupStep({
   signup,
   onDone,
@@ -1132,12 +1132,10 @@ function SignupStep({
   onExpired: (message: string) => void
 }) {
   const [name, setName] = useState('')
-  const [username, setUsername] = useState('')
   const [accept, setAccept] = useState(false)
   const [busy, setBusy] = useState(false)
   const notice = useNotice()
   const setError = notice.say
-  const [usernameError, setUsernameError] = useState('')
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
@@ -1147,11 +1145,9 @@ function SignupStep({
     }
     setBusy(true)
     notice.hold()
-    setUsernameError('')
     try {
       const r = await api.emailSignup({
         ticket: signup.ticket,
-        ...(username.trim() ? { username: username.trim() } : {}),
         ...(name.trim() ? { name: name.trim() } : {}),
         acceptTerms: accept,
         lang,
@@ -1160,8 +1156,7 @@ function SignupStep({
       else onDone(r)
     } catch (err) {
       setBusy(false)
-      if (err instanceof ApiError && err.code === 'exists') setUsernameError(tm.register.taken)
-      else if (err instanceof ApiError && err.code === 'signup_expired') onExpired(err.message)
+      if (err instanceof ApiError && err.code === 'signup_expired') onExpired(err.message)
       else setError(err instanceof ApiError ? err.message : t.login.failed)
       notice.settle()
     }
@@ -1184,18 +1179,6 @@ function SignupStep({
         autoComplete="name"
         className="h-10"
         autoFocus
-      />
-      <Field
-        label={s.username}
-        help={s.usernameHelp}
-        error={usernameError}
-        value={username}
-        onChange={(e) => setUsername(e.target.value)}
-        autoComplete="username"
-        autoCapitalize="none"
-        autoCorrect="off"
-        spellCheck={false}
-        className="h-10"
       />
       <Agreement
         termsUrl={signup.termsUrl ?? ''}

@@ -439,7 +439,6 @@ describe('the groups of a GitHub provider are ids with their names beside', () =
             email: 'mona@example.test',
             emailTrusted: true,
             name: 'Mona',
-            username: 'mona',
             unresolved: [],
             groups: [
               { value: 'org:1000', label: 'kazuhahub' },

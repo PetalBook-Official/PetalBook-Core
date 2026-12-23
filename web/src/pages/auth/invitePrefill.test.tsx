@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { ts } from '@/i18n/signin'
 import { tu } from '@/i18n/usage'
 import InvitePage from './InvitePage'
 
@@ -27,40 +28,46 @@ const text = () => document.body.textContent ?? ''
 const field = (autocomplete: string) =>
   document.querySelector<HTMLInputElement>(`input[autocomplete="${autocomplete}"]`)!
 
-async function open(fill?: { username: string; name: string; email: string }) {
+async function open(fill?: { name: string; email: string }) {
   window.location.hash = '#inv-fill'
   m = await mount(routes, {
     entries: ['/invite'],
     fixtures: { mode: 'accounts', invite: { token: 'inv-fill', role: 'admin', fill } },
   })
-  await settle(() => document.querySelector('form input[autocomplete="username"]') !== null, 'the form')
+  await settle(() => document.querySelector('form input[autocomplete="name"]') !== null, 'the form')
 }
 
 describe('an invite that fills in the form', () => {
-  it("starts the username and name with what it says, shows the address that will be the account's, and accepts with the password alone", async () => {
-    await open({ username: 'wu', name: 'Wu Wei', email: 'wu@acme.example' })
-    await settle(() => field('username').value === 'wu', 'the username')
-    expect(field('name').value).toBe('Wu Wei')
+  it("starts the name with what it says, shows the address that will be the account's, and accepts with the password alone", async () => {
+    await open({ name: 'Wu Wei', email: 'wu@acme.example' })
+    await settle(() => field('name').value === 'Wu Wei', 'the name')
+    expect(field('username')).toBeNull()
     expect(document.querySelector('[data-slot="invite-prefill"]')!.textContent).toContain(tu.invite.prefilled)
     expect(text()).toContain(tu.invite.email('wu@acme.example'))
     const pw = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')]
     await type(pw[0], 'a-long-password')
     await type(pw[1], 'a-long-password')
     await click(document.querySelector('form button[type="submit"]'))
+    // The address is not verified, so the page says what the person signs in with, then goes to the app.
+    await settle(() => document.querySelector('[data-slot="account-made"]') !== null, 'the username')
+    const made = m!.fx.data.auth.users.at(-1)!.username
+    expect(made).toMatch(/^wu-wei-\d{5}$/)
+    expect(document.querySelector('[data-slot="account-made"]')!.textContent).toBe(ts.accountMade.body(made))
+    await click([...document.querySelectorAll('button')].find((b) => b.textContent === ts.accountMade.go))
     await settle(() => document.querySelector('[data-testid="elsewhere"]') !== null, 'signed in')
     const accept = m!.requests.find((r) => r.url === '/api/invites/accept')!
-    expect(JSON.parse(accept.body!)).toMatchObject({ username: 'wu', name: 'Wu Wei' })
+    expect(JSON.parse(accept.body!)).toMatchObject({ name: 'Wu Wei' })
   })
 
   it('lets the person change what was filled in, and says nothing when the invite fills in nothing', async () => {
-    await open({ username: 'wu', name: 'Wu Wei', email: '' })
-    await settle(() => field('username').value === 'wu', 'the username')
-    await type(field('username'), 'wu2')
-    expect(field('username').value).toBe('wu2')
+    await open({ name: 'Wu Wei', email: '' })
+    await settle(() => field('name').value === 'Wu Wei', 'the name')
+    await type(field('name'), 'Wu')
+    expect(field('name').value).toBe('Wu')
     expect(text()).not.toContain(tu.invite.email(''))
     await m!.unmount()
     await open()
-    expect(field('username').value).toBe('')
+    expect(field('name').value).toBe('')
     expect(document.querySelector('[data-slot="invite-prefill"]')).toBeNull()
   })
 })
