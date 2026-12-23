@@ -84,14 +84,19 @@ const turn = () =>
     }
     port2.postMessage(null)
   })
-// Lets what has arrived be handled (answers, the code of a page), with the clock where it is.
+// Lets what has arrived be handled (answers, the code of a page), with the clock all but where it is.
 async function until(check: () => boolean, what: string) {
   const end = performance.now() + 15_000
+  let moved = performance.now()
   while (!check()) {
     if (performance.now() > end) throw new Error(`never happened: ${what}`)
+    // A timer of no delay that is set while the clock is being moved is due a millisecond later (React Query hands
+    // out its answers with one): the clock moves by that now and then, at most 300 ms in all.
+    const ms = performance.now() - moved < 50 ? 0 : 1
+    if (ms) moved = performance.now()
     await act(async () => {
       await turn()
-      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(ms)
     })
   }
 }
