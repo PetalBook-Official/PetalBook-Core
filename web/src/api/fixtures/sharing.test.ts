@@ -22,6 +22,11 @@ function start(): FixtureServer {
   d.auth.currentTenant = ORG
   return fx
 }
+const MEMBERS = { who: 'members', access: '' }
+const READ = { who: 'organization', access: 'read' }
+const EDIT = { who: 'organization', access: 'edit' }
+const ONLY = { who: 'members', access: [''] }
+const ALL = [ONLY, { who: 'organization', access: ['read', 'edit'] }]
 const site = (fx: FixtureServer, key: string) => fx.data.admin.settings.find((s) => s.key === key)!.site
 const names = (fx: FixtureServer) =>
   (fx.call('GET', '/api/spaces').body.spaces as { name: string }[]).map((s) => s.name)
@@ -41,7 +46,7 @@ describe('a space open to its organization', () => {
       permissions: ['read'],
       viaOrganization: true,
       added: false,
-      openTo: 'read',
+      openTo: READ,
     })
     expect(fx.call('PUT', `/api/spaces/${id}/added`).status).toBe(204)
     expect(names(fx)).toContain('手册')
@@ -67,9 +72,9 @@ describe('a space open to its organization', () => {
     expect(names(fx)).toContain('手册')
     expect(fx.call('GET', `/api/spaces/${id}/sharing`).body).toEqual({
       organization: { id: ORG, name: 'Acme' },
-      access: 'edit',
-      inEffect: 'read',
-      allowed: ['none', 'read'],
+      general: EDIT,
+      inEffect: READ,
+      choices: [ONLY, { who: 'organization', access: ['read'] }],
       reason: { key: 'sharing.maxEdit', by: 'site', mode: 'tighten', note: '' },
       canChange: false,
       narrowOnly: false,
@@ -80,19 +85,26 @@ describe('a space open to its organization', () => {
     const fx = start()
     const id = fx.call('POST', '/api/spaces', { name: '团队' }).body.id as string
     const url = `/api/spaces/${id}/sharing`
-    expect(fx.call('GET', url).body).toMatchObject({ access: 'none', allowed: ['none', 'read', 'edit'], reason: null })
-    expect(fx.call('PUT', url, { access: 'read' }).body).toMatchObject({ access: 'read', inEffect: 'read' })
-    expect(fx.call('GET', `/api/spaces/${id}/members`).body.organization).toEqual({ access: 'read' })
+    expect(fx.call('GET', url).body).toMatchObject({ general: MEMBERS, choices: ALL, reason: null })
+    expect(fx.call('PUT', url, READ).body).toMatchObject({ general: READ, inEffect: READ })
+    for (const bad of [{ access: 'read' }, { who: 'organization' }, { who: 'anyone', access: 'read' }])
+      expect(fx.call('PUT', url, bad).status).toBe(400)
+    expect(fx.call('GET', `/api/spaces/${id}/members`).body.general).toEqual(READ)
     site(fx, 'sharing.maxEdit').value = 'members'
-    expect(fx.call('PUT', url, { access: 'edit' }).body).toMatchObject({ error: 'setting_restricted' })
+    expect(fx.call('PUT', url, EDIT).body).toMatchObject({ error: 'setting_restricted' })
     Object.assign(site(fx, 'sharing.spaceDefault'), { value: 'organizationEdit', lower: { mode: 'lock' } })
-    expect(fx.call('PUT', url, { access: 'none' }).body).toMatchObject({
+    expect(fx.call('PUT', url, MEMBERS).body).toMatchObject({
       error: 'setting_locked',
-      current: { access: 'read', inEffect: 'read', allowed: ['read'], canChange: false },
+      current: {
+        general: READ,
+        inEffect: READ,
+        choices: [{ who: 'organization', access: ['read'] }],
+        canChange: false,
+      },
     })
     // Personal spaces and the personal home are outside of it, locked or not.
-    expect(fx.call('PUT', '/api/spaces/default/sharing', { access: 'read' }).status).toBe(409)
-    expect(fx.call('GET', '/api/spaces/default/sharing').body).toMatchObject({ organization: null, allowed: ['none'] })
+    expect(fx.call('PUT', '/api/spaces/default/sharing', READ).status).toBe(409)
+    expect(fx.call('GET', '/api/spaces/default/sharing').body).toMatchObject({ organization: null, choices: [ONLY] })
   })
 
   it('a new space takes the default of the organization, or what was asked for', () => {
@@ -103,13 +115,13 @@ describe('a space open to its organization', () => {
     )
     expect(setting).toEqual({
       key: 'sharing.spaceDefault',
-      effective: 'read',
-      allowed: ['none', 'read', 'edit'],
+      effective: READ,
+      choices: ALL,
       locked: false,
     })
-    expect(fx.call('POST', '/api/spaces', { name: 'A' }).body.openTo).toBe('read')
-    expect(fx.call('POST', '/api/spaces', { name: 'B', access: 'none' }).body.openTo).toBeNull()
+    expect(fx.call('POST', '/api/spaces', { name: 'A' }).body.openTo).toEqual(READ)
+    expect(fx.call('POST', '/api/spaces', { name: 'B', general: MEMBERS }).body.openTo).toBeNull()
     site(fx, 'sharing.maxOpen').value = 'members'
-    expect(fx.call('POST', '/api/spaces', { name: 'C', access: 'read' }).body.error).toBe('setting_restricted')
+    expect(fx.call('POST', '/api/spaces', { name: 'C', general: READ }).body.error).toBe('setting_restricted')
   })
 })

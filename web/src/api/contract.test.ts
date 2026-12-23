@@ -1569,6 +1569,13 @@ function suite(target: Target) {
           }
         }
         const words = (r: { status: number; json: any }) => [r.status, r.json?.error]
+        const MEMBERS = { who: 'members', access: '' }
+        const READ = { who: 'organization', access: 'read' }
+        const EDIT = { who: 'organization', access: 'edit' }
+        // The choices: members only, those that a limit on editing leaves, and all of them.
+        const ONLY = { who: 'members', access: [''] }
+        const UNDER_LIMIT = [ONLY, { who: 'organization', access: ['read'] }]
+        const ALL = [ONLY, { who: 'organization', access: ['read', 'edit'] }]
 
         it(
           'is read, added to a list, edited and closed again by its settings and its members',
@@ -1585,19 +1592,19 @@ function suite(target: Target) {
               expect(words(await call(mate, 'PUT', `${at}/added`))).toEqual([404, 'not_found'])
               expect((await call(owner, 'GET', `${at}/sharing`)).json).toEqual({
                 organization: { id: org, name: 'Shared' },
-                access: 'none',
-                inEffect: 'none',
-                allowed: ['none', 'read', 'edit'],
+                general: MEMBERS,
+                inEffect: MEMBERS,
+                choices: ALL,
                 reason: null,
                 canChange: true,
                 narrowOnly: false,
               })
-              expect((await call(owner, 'GET', `${at}/members`)).json.organization).toBeNull()
+              expect((await call(owner, 'GET', `${at}/members`)).json.general).toBeNull()
 
               // Open for reading.
-              expect(words(await call(owner, 'PUT', `${at}/sharing`, { access: 'all' }))).toEqual([400, 'invalid'])
-              const opened = await call(owner, 'PUT', `${at}/sharing`, { access: 'read' })
-              expect([opened.status, opened.json.access, opened.json.inEffect]).toEqual([200, 'read', 'read'])
+              expect(words(await call(owner, 'PUT', `${at}/sharing`, { access: 'read' }))).toEqual([400, 'invalid'])
+              const opened = await call(owner, 'PUT', `${at}/sharing`, READ)
+              expect([opened.status, opened.json.general, opened.json.inEffect]).toEqual([200, READ, READ])
               const seen = (await call(mate, 'GET', at)).json.space as SpaceInfo
               expect(seen).toMatchObject({
                 ...NONE,
@@ -1605,23 +1612,18 @@ function suite(target: Target) {
                 role: 'viewer',
                 permissions: ['read'],
                 added: false,
-                openTo: 'read',
+                openTo: READ,
               })
               expect((await call(mate, 'GET', `${at}/sharing`)).json).toMatchObject({
                 canChange: false,
                 narrowOnly: false,
               })
-              expect((await call(owner, 'GET', `${at}/members`)).json.organization).toEqual({ access: 'read' })
-              expect((await call(owner, 'GET', `${at}/members/effective`)).json.organization).toEqual({
-                access: 'read',
-              })
+              expect((await call(owner, 'GET', `${at}/members`)).json.general).toEqual(READ)
+              expect((await call(owner, 'GET', `${at}/members/effective`)).json.general).toEqual(READ)
               expect(
                 words(await call(mate, 'POST', `${at}/pages`, { folder: '', meta: { title: 'X' }, body: '' })),
               ).toEqual([403, 'no_permission'])
-              expect(words(await call(mate, 'PUT', `${at}/sharing`, { access: 'edit' }))).toEqual([
-                403,
-                'no_permission',
-              ])
+              expect(words(await call(mate, 'PUT', `${at}/sharing`, EDIT))).toEqual([403, 'no_permission'])
 
               // Found, not listed; added, and taken out.
               expect(await listed(mate)).toBeUndefined()
@@ -1633,7 +1635,7 @@ function suite(target: Target) {
               expect((await found('?q=nothing')).spaces).toEqual([])
               expect(words(await call(mate, 'GET', `/api/spaces/open?q=${'x'.repeat(81)}`))).toEqual([400, 'invalid'])
               expect((await call(mate, 'PUT', `${at}/added`)).status).toBe(204)
-              expect(await listed(mate)).toMatchObject({ ...NONE, added: true, openTo: 'read' })
+              expect(await listed(mate)).toMatchObject({ ...NONE, added: true, openTo: READ })
               expect((await found()).spaces[0].listed).toBe(true)
               expect((await call(mate, 'DELETE', `${at}/added`)).status).toBe(204)
               expect(await listed(mate)).toBeUndefined()
@@ -1643,14 +1645,11 @@ function suite(target: Target) {
                 canChange: true,
                 narrowOnly: true,
               })
-              expect(words(await call(boss, 'PUT', `${at}/sharing`, { access: 'edit' }))).toEqual([
-                403,
-                'takeover_required',
-              ])
-              expect((await call(boss, 'GET', `/api/admin/spaces/${id}`)).json.openTo).toBe('read')
+              expect(words(await call(boss, 'PUT', `${at}/sharing`, EDIT))).toEqual([403, 'takeover_required'])
+              expect((await call(boss, 'GET', `/api/admin/spaces/${id}`)).json.openTo).toEqual(READ)
 
               // Open for editing, under the organization's limit, and closed.
-              expect((await call(owner, 'PUT', `${at}/sharing`, { access: 'edit' })).status).toBe(200)
+              expect((await call(owner, 'PUT', `${at}/sharing`, EDIT)).status).toBe(200)
               const page = await call(mate, 'POST', `${at}/pages`, {
                 folder: '',
                 meta: { title: 'By a mate' },
@@ -1660,12 +1659,12 @@ function suite(target: Target) {
               const limit = `/api/admin/tenants/${org}/settings/sharing.maxEdit`
               expect((await call(boss, 'PUT', limit, { value: 'members' })).status).toBe(200)
               const cut = (await call(owner, 'GET', `${at}/sharing`)).json
-              expect(cut).toMatchObject({ access: 'edit', inEffect: 'read', allowed: ['none', 'read'] })
+              expect(cut).toMatchObject({ general: EDIT, inEffect: READ, choices: UNDER_LIMIT })
               expect(cut.reason).toEqual({ key: 'sharing.maxEdit', by: 'tenant', mode: 'tighten', note: '' })
-              expect((await call(owner, 'PUT', `${at}/sharing`, { access: 'none' })).status).toBe(200)
-              const refused = await call(owner, 'PUT', `${at}/sharing`, { access: 'edit' })
+              expect((await call(owner, 'PUT', `${at}/sharing`, MEMBERS)).status).toBe(200)
+              const refused = await call(owner, 'PUT', `${at}/sharing`, EDIT)
               expect(words(refused)).toEqual([409, 'setting_restricted'])
-              expect(refused.json.current).toMatchObject({ access: 'none', allowed: ['none', 'read'] })
+              expect(refused.json.current).toMatchObject({ general: MEMBERS, choices: UNDER_LIMIT })
               for (const [method, path] of [
                 ['GET', at],
                 ['GET', `${at}/tree`],
@@ -1680,25 +1679,22 @@ function suite(target: Target) {
           'is asked for with a new space, where there is an organization',
           () =>
             withOrg(async ({ owner }) => {
-              const made = await call(owner, 'POST', '/api/spaces', { name: 'Open one', access: 'edit' })
-              expect([made.status, made.json.openTo, made.json.role]).toEqual([201, 'edit', 'owner'])
+              const made = await call(owner, 'POST', '/api/spaces', { name: 'Open one', general: EDIT })
+              expect([made.status, made.json.openTo, made.json.role]).toEqual([201, EDIT, 'owner'])
               const rule = (await call(owner, 'GET', '/api/settings')).json.settings.find(
                 (s: { key: string }) => s.key === 'sharing.spaceDefault',
               )
-              expect(rule).toMatchObject({ effective: 'none', allowed: ['none', 'read', 'edit'], locked: false })
+              expect(rule).toMatchObject({ effective: MEMBERS, choices: ALL, locked: false })
               // The administrator of this run is in the personal home.
               const at = `/api/spaces/${(await ownedSpace({ browser: admin }, 'At home')).id}`
               try {
                 expect((await call(admin, 'GET', `${at}/sharing`)).json).toMatchObject({
                   organization: null,
-                  allowed: ['none'],
+                  choices: [ONLY],
                   reason: null,
                   canChange: false,
                 })
-                expect(words(await call(admin, 'PUT', `${at}/sharing`, { access: 'read' }))).toEqual([
-                  409,
-                  'no_organization',
-                ])
+                expect(words(await call(admin, 'PUT', `${at}/sharing`, READ))).toEqual([409, 'no_organization'])
               } finally {
                 expect((await call(admin, 'DELETE', at.replace('/api/', '/api/admin/'))).status).toBe(200)
               }

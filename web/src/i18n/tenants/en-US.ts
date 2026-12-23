@@ -579,7 +579,7 @@ export const tenantsEn: TenantsMessages = {
       'publishing.githubPages': 'Spaces may publish through GitHub Pages',
       'sharing.maxOpen': 'Who spaces may be opened to',
       'sharing.maxEdit': 'Who may be allowed to edit',
-      'sharing.spaceDefault': 'Organization access of a new space',
+      'sharing.spaceDefault': 'General access of a new space',
       'exports.members': 'Who may download pages, folders and spaces as files',
       'exports.days': 'Days an export is kept before it is removed',
       'exports.maxBytes': 'Total room all stored exports may take on the server',
@@ -644,11 +644,11 @@ export const tenantsEn: TenantsMessages = {
       'admin.viewAs.approval':
         'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organization approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
       'sharing.maxOpen':
-        'The widest organization access a space may have. With members of the space only, every space is closed to the rest of its organization at once; what was chosen is kept and takes effect again when the limit is loosened. Members of a space are not affected. An organization can only tighten what the site sets.',
+        'The widest general access a space may have. With members of the space only, every space is closed to the rest of its organization at once; what was chosen is kept and takes effect again when the limit is loosened. Members of a space are not affected. An organization can only tighten what the site sets.',
       'sharing.maxEdit':
         'Whether a space may let everyone in its organization edit. With members of the space only, access that was set to editing counts as reading. Members of a space are not affected. An organization can only tighten what the site sets.',
       'sharing.spaceDefault':
-        'The organization access that a new space starts with. Changing it does not open or close existing spaces. When it is locked, every space of the organization has this access, including existing ones. Personal spaces are not affected.',
+        'The general access that a new space starts with. Changing it does not open or close existing spaces. When it is locked, every space of the organization has this access, including existing ones. Personal spaces are not affected.',
       'exports.members':
         'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. No one: no downloads (printing remains available). An organization can only tighten what the site sets.',
       'exports.queueMax':

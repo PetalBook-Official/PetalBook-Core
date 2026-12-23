@@ -213,7 +213,7 @@ function probes(fx: FixtureServer): Call[] {
     ],
     ['GET', `/api/spaces/${OPEN_SPACE}`],
     ['GET', `/api/spaces/${OPEN_SPACE}/sharing`],
-    ['PUT', `/api/spaces/${OPEN_SPACE}/sharing`, { access: 'none' }],
+    ['PUT', `/api/spaces/${OPEN_SPACE}/sharing`, { who: 'members', access: '' }],
     ['PUT', `/api/spaces/${OPEN_SPACE}/added`],
     [
       'DELETE',

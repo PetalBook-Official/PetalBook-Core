@@ -30,6 +30,7 @@ import {
 } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
 import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
+import type { SharingAccess } from '../src/api/fixtures/data/sharing.ts'
 import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
 import { addFolders, addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
 import { revOf } from '../src/api/fixtures/routes/files.ts'
@@ -37,7 +38,7 @@ import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { exportLimits } from '../src/api/fixtures/routes/exports.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
-import type { ApprovalExport, ReverifyMethod, SharingAccess } from '../src/api/types.ts'
+import type { ApprovalExport, ReverifyMethod } from '../src/api/types.ts'
 
 // The body as bytes: an uploaded file must reach the server unchanged. JSON requests read the same bytes as text.
 // It rejects after 30 seconds without a byte, or 2 minutes in all, as the server gives up on one.
@@ -99,6 +100,16 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
     return s
   }
   own.access = 'read'
+  // Its other people: two with an account of their own, and a group.
+  const li = addPerson(d, 'liwen', { name: '李雯' })
+  const chen = addPerson(d, 'chenjia', { name: '陈嘉' })
+  d.area.members[own.info.id] = [
+    { userId: d.auth.users[0].id, role: 'owner' },
+    { userId: li.id, role: 'editor' },
+    { userId: chen.id, role: 'viewer' },
+  ]
+  const team = addGroup(d, '设计组', [li.id, chen.id])
+  d.area.spaceGroups[own.info.id] = [{ groupId: team.id, role: 'viewer' }]
   pages(own, ['欢迎来到 Acme', '请假与报销', '办公室指南'])
   opened('员工手册', 'read', '📘', ['入职第一周', '假期政策', '设备申领'])
   opened('产品路线图', 'edit', '🗺️', ['下一季度目标', '版本计划']).info.added = true

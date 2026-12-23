@@ -1,23 +1,36 @@
-// The Share dialog of a page or a space: its address to copy, what everyone in the organization may do, and who has it
-// as a member. The question before the access becomes wider is a second step of the same dialog.
+// The Share dialog of a space or a page, in three parts: the people with access, general access (who else may open it,
+// and what they may do), and the address to copy. Adding people, and each question before something becomes wider or is
+// taken away, is a second step of the same dialog. A page has no access of its own: its dialog shows that of its space.
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
-import { Check, Copy, Users } from 'lucide-react'
-import { useMembers } from '@/api/hooks'
+import { Check, Copy } from 'lucide-react'
+import { toast } from 'sonner'
+import { useRemoveGroup, useRemoveMember } from '@/api/hooks'
+import { peopleApi, usePickRunner } from '@/api/people'
 import type { SpaceInfo } from '@/api/types'
-import { FormNotice } from '@/components/auth/Field'
+import { FormMessage, FormNotice } from '@/components/auth/Field'
+import { PickBody, type Pick } from '@/components/people/PickBody'
+import { groupMemberError, memberError } from '@/components/settings/memberErrors'
 import { settingsPath } from '@/components/settings/sections'
+import { startRole, useSpaceRoleChoices } from '@/components/settings/SpaceRolePicker'
 import type { SettingsState } from '@/components/settings/useSettings'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Steps } from '@/components/ui/motion'
+import { Label } from '@/components/ui/label'
+import { Reveal, Steps } from '@/components/ui/motion'
+import { NativeSelect } from '@/components/ui/native-select'
 import { can } from '@/lib/permissions'
 import { settingsPreload } from '@/lib/preload'
 import { usePublicOrigin } from '@/lib/publicAddress'
+import { useNotice, type Notice } from '@/lib/useNotice'
+import { t } from '@/i18n'
+import { tg } from '@/i18n/groups'
+import { tp } from '@/i18n/people'
 import { tsh } from '@/i18n/sharing'
-import { AccessControl, question, useAccessControl, type AccessControlState } from './OrganizationAccess'
+import type { Question } from './general'
+import { GeneralAccessField, useGeneralControl, type GeneralControl } from './GeneralAccess'
+import { PeopleList, SpaceMembersRow, useSpaceMembers, type Holder } from './People'
 
 export function ShareDialog({
   open,
@@ -31,7 +44,8 @@ export function ShareDialog({
   // The page shared, by its title; without one it is the space.
   page?: string
 }) {
-  // The first thing to do here is copying the link: the focus is on that button, not in the field beside it.
+  // The first thing to do here is copying the link: the focus is on that button. In a field it would open the keyboard
+  // of a phone over the sheet.
   const copy = useRef<HTMLButtonElement>(null)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -54,38 +68,205 @@ function Body({
   copy: RefObject<HTMLButtonElement | null>
   onClose: () => void
 }) {
-  const control = useAccessControl(space)
-  const asking = control.asking
+  const control = useGeneralControl(space)
+  const people = useNotice()
+  const removal = useRemoval(space, people)
+  const [adding, setAdding] = useState(false)
+  const [all, setAll] = useState(false)
+  // Back on the first step the focus returns to where the second was opened from (`data-return`).
+  const back = useRef('')
+  const step = adding ? 'add' : removal.asking ? 'remove' : control.asking ? 'confirm' : 'main'
+  const org = control.query.data?.inEffect.who === 'organization' ? control.query.data.organization?.name : undefined
   return (
-    <Steps step={asking ? 'confirm' : 'main'} depth={asking ? 1 : 0} className="flex min-w-0 flex-col gap-4">
-      {asking ? (
-        <Confirm key="confirm" control={control} />
+    <Steps step={step} depth={step === 'main' ? 0 : 1} className="flex min-w-0 flex-col gap-4">
+      {step === 'add' ? (
+        <AddPeople key="add" space={space} onBack={() => setAdding(false)} />
+      ) : step === 'remove' ? (
+        <Ask
+          key="remove"
+          question={removalQuestion(removal.asking!, org)}
+          destructive
+          onBack={removal.cancel}
+          onConfirm={() => {
+            back.current = 'add'
+            removal.confirm()
+          }}
+        />
+      ) : step === 'confirm' ? (
+        <Ask
+          key="confirm"
+          question={control.question}
+          busy={control.sent !== null}
+          onBack={control.cancel}
+          onConfirm={control.confirm}
+        />
       ) : (
-        <Main key="main" control={control} page={page} copy={copy} onClose={onClose} />
+        <Main
+          key="main"
+          control={{
+            ...control,
+            choose: (g) => {
+              back.current = g.who === control.query.data?.general.who ? 'general-what' : 'general-who'
+              control.choose(g)
+            },
+          }}
+          page={page}
+          copy={copy}
+          back={back}
+          people={people}
+          leaving={removal.leaving}
+          all={all}
+          onAll={() => setAll(true)}
+          onAdd={() => {
+            back.current = 'add'
+            people.say('')
+            setAdding(true)
+          }}
+          onRemove={(h) => {
+            back.current = h.id
+            removal.ask(h)
+          }}
+          onClose={onClose}
+        />
       )}
     </Steps>
   )
 }
 
-// The question before the access becomes wider. The focus is on the way back.
-function Confirm({ control }: { control: AccessControlState }) {
-  const org = control.query.data?.organization?.name ?? ''
-  const q = question(control.space.name, org, control.asked)
-  const busy = control.sent !== null
+// Taking someone out: asked first, then the list is shown again at once, with their row on its way out.
+function useRemoval(space: SpaceInfo, notice: Notice) {
+  const member = useRemoveMember(space.id)
+  const group = useRemoveGroup(space.id)
+  const [asking, setAsking] = useState<Holder | null>(null)
+  const [leaving, setLeaving] = useState<string | null>(null)
+  const remove = async (h: Holder) => {
+    notice.say('')
+    setLeaving(h.id)
+    try {
+      if (h.kind === 'person') await member.mutateAsync(h.id)
+      else await group.mutateAsync(h.id)
+      toast.success(h.kind === 'person' ? t.members.removed(h.name) : tg.space.removed(h.name))
+    } catch (e) {
+      notice.say(h.kind === 'person' ? memberError(e) : groupMemberError(e))
+    } finally {
+      setLeaving(null)
+    }
+  }
+  return {
+    asking,
+    leaving,
+    ask: setAsking,
+    cancel: () => setAsking(null),
+    confirm: () => {
+      setAsking(null)
+      if (asking) void remove(asking)
+    },
+  }
+}
+
+// `org`: the space is open to it, so who is removed can go on opening the space.
+function removalQuestion(h: Holder, org?: string): Question {
+  if (h.kind === 'group')
+    return { title: tg.space.removeTitle, text: tg.space.removeHelp(h.name), confirm: tg.space.removeConfirm }
+  const text = org ? tsh.removeStill(h.name, org) : t.members.removeHelp(h.name)
+  return { title: t.members.removeTitle, text, confirm: t.members.removeConfirm }
+}
+
+const ACTIONS = 'flex justify-end gap-2 max-sm:pb-[env(safe-area-inset-bottom)] phone:*:flex-1'
+
+// A question of its own step. The focus is on the way back.
+function Ask({
+  question,
+  busy = false,
+  destructive = false,
+  onBack,
+  onConfirm,
+}: {
+  question: Question
+  busy?: boolean
+  destructive?: boolean
+  onBack: () => void
+  onConfirm: () => void
+}) {
   const back = useRef<HTMLButtonElement>(null)
   useEffect(() => back.current?.focus(), [])
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <DialogHeader>
-        <DialogTitle className="pr-8 leading-snug break-words">{q.title}</DialogTitle>
-        <DialogDescription>{q.text}</DialogDescription>
+        <DialogTitle className="pr-8 leading-snug break-words">{question.title}</DialogTitle>
+        <DialogDescription className="break-words">{question.text}</DialogDescription>
       </DialogHeader>
-      <div className="flex justify-end gap-2 max-sm:pb-[env(safe-area-inset-bottom)] phone:*:flex-1">
-        <Button ref={back} type="button" variant="outline" disabled={busy} onClick={control.cancel}>
+      <div className={ACTIONS}>
+        <Button ref={back} type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}
         </Button>
-        <Button type="button" busy={busy} onClick={control.confirm}>
-          {q.confirm}
+        <Button type="button" variant={destructive ? 'destructive' : 'default'} busy={busy} onClick={onConfirm}>
+          {question.confirm}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+// The names chosen, and one role for all of them. Pressing the button is the confirmation.
+function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) {
+  const members = useSpaceMembers(space)
+  const { options } = useSpaceRoleChoices(space.id, true)
+  const [selected, setSelected] = useState<Map<string, Pick>>(new Map())
+  const [chosen, setRole] = useState<string | null>(null)
+  const role = chosen ?? startRole(options, 'viewer')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const add = usePickRunner(
+    (rows, dryRun) => peopleApi.spaceBatch(space.id, rows, dryRun),
+    // Back in the list before it is read again: the new rows come in there.
+    () => {
+      toast.success(tp.addedN(selected.size))
+      onBack()
+    },
+  )
+  const submit = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await add([...selected.values()], role)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tp.failed)
+    }
+    setBusy(false)
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <DialogHeader>
+        <DialogTitle className="pr-8 leading-snug break-words">{tsh.addTitle(space.name)}</DialogTitle>
+      </DialogHeader>
+      <PickBody
+        kind="people"
+        label={tsh.addPeople}
+        selected={selected}
+        setSelected={setSelected}
+        excluded={new Set(members.data?.members.map((m) => m.userId))}
+        scope={{ space: space.id }}
+      />
+      <div className="grid gap-1.5 sm:max-w-56">
+        <Label htmlFor="share-people-role">{tp.role}</Label>
+        <NativeSelect id="share-people-role" value={role} onChange={(e) => setRole(e.target.value)}>
+          {options.map((o) => (
+            <option key={o.value} value={o.value} disabled={o.disabled} title={o.title}>
+              {o.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
+      <Reveal open={!!error}>
+        <FormMessage>{error}</FormMessage>
+      </Reveal>
+      <div className={ACTIONS}>
+        <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
+          {tsh.back}
+        </Button>
+        <Button type="button" busy={busy} disabled={selected.size === 0} onClick={() => void submit()}>
+          {selected.size > 0 ? tp.addSelected(selected.size) : tp.addPeople}
         </Button>
       </div>
     </div>
@@ -96,51 +277,97 @@ function Main({
   control,
   page,
   copy,
+  back,
+  people,
+  leaving,
+  all,
+  onAll,
+  onAdd,
+  onRemove,
   onClose,
 }: {
-  control: AccessControlState
+  control: GeneralControl
   page?: string
   copy: RefObject<HTMLButtonElement | null>
+  back: RefObject<string>
+  people: Notice
+  leaving: string | null
+  all: boolean
+  onAll: () => void
+  onAdd: () => void
+  onRemove: (h: Holder) => void
   onClose: () => void
 }) {
   const { space } = control
-  const shared = control.query.data
+  const ofSpace = page === undefined
+  const manage = can(space, 'members') && !space.personal
   const root = useRef<HTMLDivElement>(null)
-  // Back from the question: the focus returns to the choice it came from.
-  const asked = useRef(false)
   useEffect(() => {
-    if (asked.current) root.current?.querySelector<HTMLElement>('[data-slot="access-select"]')?.focus()
-    asked.current = false
-    return () => void (asked.current = true)
-  }, [])
-  const heading = page === undefined ? tsh.access : tsh.spaceAccess(space.name)
+    if (!back.current) return
+    const from = root.current?.querySelector<HTMLElement>(`[data-return="${CSS.escape(back.current)}"]`)
+    ;(from ?? copy.current)?.focus()
+  }, [back, copy])
+  const heading = ofSpace ? tsh.general : tsh.spaceAccess(space.name)
   return (
-    <div ref={root} className="flex min-w-0 flex-col gap-4 max-sm:pb-[env(safe-area-inset-bottom)]">
+    <div ref={root} className="flex min-w-0 flex-col gap-4">
       <DialogHeader>
         <DialogTitle className="pr-8 leading-snug break-words">{tsh.shareTitle(page ?? space.name)}</DialogTitle>
       </DialogHeader>
-      <CopyLink button={copy} />
-      {!space.personal && (
-        <section className="grid min-w-0 gap-2">
-          <h3 className="text-sm font-medium break-words">{heading}</h3>
-          {page !== undefined && <p className="text-xs text-muted-foreground">{tsh.allPages}</p>}
-          <AccessControl control={control} label={heading} />
-        </section>
+      {/* It looks like the field it opens, which is on a step of its own with what it finds. */}
+      {ofSpace && manage && (
+        <button
+          type="button"
+          data-return="add"
+          onClick={onAdd}
+          className="min-h-9 touch-hit-y w-full min-w-0 cursor-text rounded-lg border border-input bg-background px-2.5 py-1.5 text-left text-sm text-muted-foreground outline-none transition-colors hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:text-base dark:bg-input/30"
+        >
+          {tsh.addPeople}
+        </button>
       )}
       {space.personal ? (
-        <p className="text-xs text-muted-foreground">{tsh.personalSpace}</p>
+        <p className="text-sm text-muted-foreground">{tsh.personalSpace}</p>
       ) : (
-        shared && (
-          <MembersLine space={space} page={page !== undefined} open={shared.inEffect !== 'none'} onClose={onClose} />
-        )
+        <>
+          <section className="grid min-w-0 gap-1" aria-labelledby="share-people-title">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <h3 id="share-people-title" className="text-sm font-medium">
+                {tsh.people}
+              </h3>
+              {manage && (
+                <Link
+                  to={settingsPath('members', space.id)}
+                  state={{ from: window.location.pathname } satisfies SettingsState}
+                  {...settingsPreload}
+                  onClick={onClose}
+                  className="shrink-0 rounded-sm text-sm font-medium underline underline-offset-4 touch-hit"
+                >
+                  {tsh.manageMembers}
+                </Link>
+              )}
+            </div>
+            {ofSpace ? (
+              <PeopleList space={space} notice={people} leaving={leaving} all={all} onAll={onAll} onRemove={onRemove} />
+            ) : (
+              <SpaceMembersRow space={space} />
+            )}
+          </section>
+          <section className="grid min-w-0 gap-2" aria-labelledby="share-general-title">
+            <h3 id="share-general-title" className="text-sm font-medium break-words">
+              {heading}
+            </h3>
+            {!ofSpace && <p className="-mt-1 text-xs text-muted-foreground">{tsh.allPages}</p>}
+            <GeneralAccessField control={control} label={heading} />
+          </section>
+        </>
       )}
+      <Footer button={copy} onClose={onClose} />
     </div>
   )
 }
 
-// The address shown is the one of what is shared: the page or the home of the space, at the address other people reach
-// (lib/publicAddress). Where there is none to give, there is no link.
-function CopyLink({ button }: { button: RefObject<HTMLButtonElement | null> }) {
+// Always in view at the bottom edge. The address copied is the one of what is shared: the page or the home of the space, at
+// the address other people reach (lib/publicAddress). Where there is none to give, there is no link.
+function Footer({ button, onClose }: { button: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const origin = usePublicOrigin()
   const [path] = useState(() => window.location.pathname)
   const url = origin === null ? null : origin + path
@@ -161,65 +388,27 @@ function CopyLink({ button }: { button: RefObject<HTMLButtonElement | null> }) {
       )
   }
   const Icon = copied ? Check : Copy
-  if (url === null) return null
   return (
-    <div className="grid min-w-0 gap-2">
-      <div className="flex min-w-0 gap-2">
-        <Input
-          readOnly
-          value={url}
-          aria-label={tsh.link}
-          onFocus={(e) => e.currentTarget.select()}
-          className="min-w-0 flex-1 text-muted-foreground"
-        />
-        <Button ref={button} type="button" variant="outline" onClick={copy}>
-          <Icon key={String(copied)} aria-hidden="true" className="pb-fade" />
-          {/* Both sets of words take the room of the longer: the field beside it does not move. */}
-          <span className="grid text-center *:[grid-area:1/1]">
-            <span className={copied ? 'invisible' : 'pb-fade'}>{tsh.copyLink}</span>
-            <span className={copied ? 'pb-fade' : 'invisible'}>{tsh.linkCopied}</span>
-          </span>
+    <div className="sticky -bottom-4 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-4 pt-3 pb-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <FormNotice className="mb-3">{failed ? tsh.copyFailed : ''}</FormNotice>
+      <div className="flex min-w-0 justify-between gap-2 phone:*:flex-1">
+        {url !== null && (
+          <Button ref={button} type="button" variant="outline" onClick={copy}>
+            <Icon key={String(copied)} aria-hidden="true" className="pb-fade" />
+            {/* Both sets of words take the room of the longer: the button keeps its width. */}
+            <span className="grid text-center *:[grid-area:1/1]">
+              <span className={copied ? 'invisible' : 'pb-fade'}>{tsh.copyLink}</span>
+              <span className={copied ? 'pb-fade' : 'invisible'}>{tsh.linkCopied}</span>
+            </span>
+          </Button>
+        )}
+        <Button ref={url === null ? button : undefined} type="button" className="ml-auto" onClick={onClose}>
+          {tsh.done}
         </Button>
       </div>
       <span role="status" className="sr-only">
         {copied ? tsh.linkCopied : ''}
       </span>
-      <FormNotice>{failed ? tsh.copyFailed : ''}</FormNotice>
     </div>
-  )
-}
-
-function MembersLine({
-  space,
-  page,
-  open,
-  onClose,
-}: {
-  space: SpaceInfo
-  page: boolean
-  open: boolean
-  onClose: () => void
-}) {
-  const manage = can(space, 'members')
-  const members = useMembers(space.id, can(space, 'read') || manage)
-  if (!members.data) return null
-  // With groups among the members their number is not the number of people.
-  const n = members.data.groups.length === 0 ? members.data.members.length : null
-  return (
-    <p className="pb-fade flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-t pt-3 text-sm text-muted-foreground">
-      <Users aria-hidden="true" className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 basis-48">{tsh.members(page, n, open)}</span>
-      {manage && (
-        <Link
-          to={settingsPath('members', space.id)}
-          state={{ from: window.location.pathname } satisfies SettingsState}
-          {...settingsPreload}
-          onClick={onClose}
-          className="font-medium text-foreground underline underline-offset-4 touch-hit"
-        >
-          {tsh.manageMembers}
-        </Link>
-      )}
-    </p>
   )
 }

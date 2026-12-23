@@ -9,7 +9,7 @@ import { actingTenant, contactOf, currentTenantOf, HOME_ID, membershipsOf, tenan
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { siteUsable } from '../data/siteStorage.ts'
-import { inList, sharingRules } from '../data/sharing.ts'
+import { choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
 import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
 
 // `lang` is the account's language, '' while it is not known (docs/api.md, "The account's language").
@@ -99,7 +99,7 @@ function requireAgreement(c: Ctx) {
 // `sharing.spaceDefault` as GET /api/settings says it: what a new space of the organization starts with.
 function newSpaceSharing(c: Ctx) {
   const r = sharingRules(c.data, actingTenant(c))
-  return { key: 'sharing.spaceDefault', effective: r.start, allowed: r.allowed, locked: r.forced }
+  return { key: 'sharing.spaceDefault', effective: generalOf(r.start), choices: choicesOf(r.allowed), locked: r.forced }
 }
 
 export const authRoutes: Route[] = [

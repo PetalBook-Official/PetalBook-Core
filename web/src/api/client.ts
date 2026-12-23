@@ -154,7 +154,7 @@ import type {
   SavePageInput,
   SessionInfo,
   OpenSpaceList,
-  SharingAccess,
+  GeneralAccess,
   SpaceSharing,
   SpaceInfo,
   RoleRef,
@@ -1820,14 +1820,14 @@ export const api = {
     inbox?: string,
     sync?: NewSync,
     mode?: 'server' | 'own' | 'tenant' | 'site',
-    access?: SharingAccess,
+    general?: GeneralAccess,
   ) =>
     request<SpaceInfo>('/spaces', {
       method: 'POST',
       body: {
         name,
         ...(inbox === undefined ? {} : { inbox }),
-        ...(access === undefined ? {} : { access }),
+        ...(general === undefined ? {} : { general }),
         ...(sync === undefined && mode === undefined
           ? {}
           : { storage: { ...(mode === undefined ? {} : { mode }), ...(sync === undefined ? {} : { sync }) } }),
@@ -1893,8 +1893,8 @@ export const api = {
   addSpace: (id: string) => request<void>(`/spaces/${enc(id)}/added`, { method: 'PUT' }),
   unaddSpace: (id: string) => request<void>(`/spaces/${enc(id)}/added`, { method: 'DELETE' }),
   sharing: (id: string, signal?: AbortSignal) => request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { signal }),
-  setSharing: (id: string, access: SharingAccess) =>
-    request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { method: 'PUT', body: { access } }),
+  setSharing: (id: string, general: GeneralAccess) =>
+    request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { method: 'PUT', body: general }),
   renameSpace: (id: string, name: string) =>
     request<SpaceInfo>(`/spaces/${enc(id)}`, { method: 'PATCH', body: { name } }),
   // Either field or both; the server refuses a body with neither.

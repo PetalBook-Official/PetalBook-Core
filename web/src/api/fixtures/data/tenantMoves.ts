@@ -4,6 +4,7 @@
 
 import type { RoleRef, SpaceMovePlan, Tenant, TenantMergePlan } from '../../types.ts'
 import type { FixtureData, SpaceData } from './model.ts'
+import { generalOf } from './sharing.ts'
 import { DEFAULT_TENANT } from './admin.ts'
 import { modeOfSpace } from './moves.ts'
 
@@ -105,7 +106,7 @@ export function spaceMovePlan(d: FixtureData, s: SpaceData, targetId: string, ow
       site: s.publishing.section.site,
       githubPages: s.publishing.section.githubPages !== null,
     },
-    access: s.access ?? 'none',
+    general: generalOf(s.access ?? 'none'),
   }
 }
 

@@ -69,7 +69,8 @@ export function useBatchRunner(run: BatchRunner) {
 }
 
 // The picker's way of adding: the picked people go in one batch, and a row that did not go in is told in words.
-export function usePickRunner(run: BatchRunner) {
+// `added` is called when all of them are in, before the lists that show them are read again.
+export function usePickRunner(run: BatchRunner, added?: () => void) {
   const changed = useBatchChanged()
   const inScope = useInScope()
   return async (picks: { key: string }[], role?: string) => {
@@ -79,8 +80,9 @@ export function usePickRunner(run: BatchRunner) {
         false,
       ),
     )
-    await changed()
     const bad = answer.results.filter((r) => r.status !== 'ok' && r.status !== 'already_member')
+    if (bad.length === 0) added?.()
+    await changed()
     if (bad.length > 0)
       throw new Error(bad.map((r) => `${r.name || r.user}: ${tp.status[r.status] ?? r.status}`).join('; '))
   }

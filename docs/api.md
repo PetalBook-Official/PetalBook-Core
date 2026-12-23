@@ -2661,8 +2661,8 @@ organization the request names, the answer is the space's.
 Accounts mode. `{"name": "Tang", "inbox": "收件箱"}`: `name` is 1–80
 characters; `inbox` is optional (default: the registry's inbox word for the
 language of the request, `Inbox` or `收件箱`, see "Languages") and must be a
-valid folder path. `access`, optional, is what the space's organization may do in it (`"none"`,
-`"read"` or `"edit"`; left out: the organization's default, see "Sharing: a space open to its
+valid folder path. `general`, optional, is the general access of the space (`{"who": "organization",
+"access": "read"}`; left out: the organization's default, see "Sharing: a space open to its
 organization"). `201` with the space.
 The server makes the Git repository. The caller is its owner. `403 forbidden` when
 the caller already owns as many spaces as the server allows (`--max-spaces`,
@@ -2715,15 +2715,19 @@ least one must be given. `200` with the space.
 
 Accounts mode; single-user mode answers `404` to every route of this section. A space is for its
 members. It can also be **open to its organization**: everyone in the organization can then read it, or
-read and edit it, without being a member. This is the space's **organization access**.
+read and edit it, without being a member. This is the space's **general access**: who may open it beside
+its members, and what they may do.
 
-*Access* is one of three words everywhere in the API:
+General access is a pair everywhere in the API, `{"who": "organization", "access": "read"}`. There are three:
 
-| Access | What everyone in the organization has | Stored (`spaces.org_role`) | Setting `sharing.spaceDefault` |
-|---|---|---|---|
-| `"none"` | nothing: members only | `''` | `members` |
-| `"read"` | exactly the permissions of the built-in `viewer`: `read` | `viewer` | `organizationRead` |
-| `"edit"` | exactly the permissions of the built-in `editor`: `read`, `write` | `editor` | `organizationEdit` |
+| `who` | `access` | What everyone in the organization has | Stored (`spaces.org_role`) | Setting `sharing.spaceDefault` |
+|---|---|---|---|---|
+| `"members"` | `""` | nothing: members only | `''` | `members` |
+| `"organization"` | `"read"` | exactly the permissions of the built-in `viewer`: `read` | `viewer` | `organizationRead` |
+| `"organization"` | `"edit"` | exactly the permissions of the built-in `editor`: `read`, `write` | `editor` | `organizationEdit` |
+
+They are in this order, from the narrowest to the widest. Any other pair is `400 invalid`. A client that is given a
+`who` it does not know shows it by its name and leaves it alone.
 
 It never gives `members` or `manage`, and never a space role. A space is never open beyond its
 organization.
@@ -2731,7 +2735,7 @@ organization.
 ### Who has it
 
 What a person may do in a space is the union of their own role, the roles of their groups, and the
-organization access in effect if they **stand in the space's organization**: they have an active
+general access in effect if they **stand in the space's organization**: they have an active
 membership of it. All of it is cut by their role in the organization, as for members.
 
 | Case | Answer |
@@ -2745,7 +2749,7 @@ membership of it. All of it is cut by their role in the organization, as for mem
 | Personal space | cannot be open (`409 personal_space`) |
 | Shared space of the personal home | cannot be open (`409 no_organization`): that would be every account of the server. No stored value and no lock of the site opens it |
 | Disabled space, disabled organization, archived or evicted space | as for members |
-| Moved to another organization or to the personal home, also by a merger | the move sets the access to `"none"` and takes the space out of the lists of those who added it, in its own transaction |
+| Moved to another organization or to the personal home, also by a merger | the move sets the access to members only and takes the space out of the lists of those who added it, in its own transaction |
 | Recycle bin | nothing opens it; a restore brings the access back, still under the settings |
 
 **An administrator of the organization who is not a member** (no role of their own and none through a
@@ -2779,13 +2783,13 @@ is not audited, and shows nothing while the space is closed (it is back when the
 
 The Space ("Space") gains three fields, always there, in every answer that has a Space:
 
-- `viaOrganization` (boolean): the organization access in effect is part of the caller's permissions. It is
+- `viaOrganization` (boolean): the general access in effect is part of the caller's permissions. It is
   true for a member too, while the space is open and they stand in its organization, also when their own
   role gives as much.
 - `added` (boolean): the caller is not a member (neither directly nor through a group) and added the space
   to their list. False for a member, whatever they added before.
-- `openTo` (`"read"`, `"edit"` or `null`): the access **in effect** for the organization, the same for
-  every caller: it is not cut by the caller's role in the organization (`permissions` is).
+- `openTo` (`{"who": "organization", "access": "read"}`, or `"edit"`; `null` while only members have the space): the
+  general access **in effect**, the same for every caller: it is not cut by the caller's role in the organization (`permissions` is).
 
 For a caller who is not a member, `role` names what they hold (`viewer`, `editor`), `directRole` is `""` and
 `viaGroups` is false. An administrator who is not a member has `role: ""` as before, on an open space too, and
@@ -2840,20 +2844,22 @@ Needs `read`; also answered to an administrator who is not a member and has no v
 members. Index only, like `GET /api/spaces/{space}`; `403 token_scope` for a token.
 
 ```json
-{"organization": {"id": "01JD2M4T8W", "name": "Acme"}, "access": "edit", "inEffect": "read",
- "allowed": ["none", "read"], "reason": {"key": "sharing.maxEdit", "by": "site", "mode": "tighten", "note": ""},
+{"organization": {"id": "01JD2M4T8W", "name": "Acme"},
+ "general": {"who": "organization", "access": "edit"}, "inEffect": {"who": "organization", "access": "read"},
+ "choices": [{"who": "members", "access": [""]}, {"who": "organization", "access": ["read"]}],
+ "reason": {"key": "sharing.maxEdit", "by": "site", "mode": "tighten", "note": ""},
  "canChange": true, "narrowOnly": false}
 ```
 
 | Field | Meaning |
 |---|---|
-| `organization` | the space's organization; `null` for a personal space and for any space of the personal home. Then `access` and `inEffect` are `"none"`, `allowed` is `["none"]`, `reason` is `null` and `canChange` is false |
-| `access` | the choice stored for the space |
-| `inEffect` | what everyone in the organization has now (`"none"`: closed); `openTo` of the Space with `"none"` for `null` |
-| `allowed` | the choices the settings leave, in the order `none`, `read`, `edit`. `"none"` is always among them, except when the access is forced: then it is `[inEffect]` |
+| `organization` | the space's organization; `null` for a personal space and for any space of the personal home. Then `general` and `inEffect` are members only, `choices` has that one, `reason` is `null` and `canChange` is false |
+| `general` | the choice stored for the space |
+| `inEffect` | the general access that counts now; `openTo` of the Space, with members only for `null` |
+| `choices` | the choices the settings leave: each `who` with the `access` it may have, both from the narrowest to the widest. Members only is always among them, except when the access is forced: then `inEffect` is the only one. A `who` that is not allowed is left out |
 | `reason` | what limits the choices, or `null` when all three are allowed |
 | `canChange` | the caller has `members` here, and the access is not forced |
-| `narrowOnly` | the caller is an administrator who is not a member: of `allowed`, only what is narrower than `access` can be saved. Always there |
+| `narrowOnly` | the caller is an administrator who is not a member: of `choices`, only what is narrower than `general` can be saved. Always there |
 
 `reason` names one setting, the first of these that applies: `sharing.spaceDefault` locked (`mode: "lock"`: the
 access is **forced**); `sharing.maxOpen` at `members`; `sharing.maxEdit` at `members`; a `tighten` or `restrict`
@@ -2863,17 +2869,17 @@ rule on `sharing.spaceDefault` that leaves less than all three. `mode` is `lock`
 
 ### `PUT /api/spaces/{space}/sharing`
 
-`{"access": "read"}`. Needs `members` and a session. `200` with what `GET` answers. The checks, in this order:
+`{"who": "organization", "access": "read"}`. Needs `members` and a session. `200` with what `GET` answers. The checks, in this order:
 
-1. `400 invalid`: `access` is not one of the three words. `409 personal_space`: a personal space.
+1. `400 invalid`: the two are not one of the three pairs. `409 personal_space`: a personal space.
    `409 no_organization`: a shared space of the personal home.
 2. The stored choice given again: `200`, nothing written, no audit row (also while the access is forced).
 3. `409 setting_locked`: the access is forced. It is changed in the settings, not in a space.
-4. `403 takeover_required`: an administrator who is not a member would widen it (`none` < `read` < `edit`,
-   compared with the stored `access`), also when the space is open already.
-5. `409 setting_restricted`: the value is not in `allowed`.
+4. `403 takeover_required`: an administrator who is not a member would widen it (in the order of the table
+   above, compared with the stored `general`), also when the space is open already.
+5. `409 setting_restricted`: the pair is not in `choices`.
 6. `403 forbidden` with `reason: "outranked"`: a member must hold what they give or take away. A change to or from
-   `"edit"` needs `write`, by their own role and their groups' as stored; what the organization access gives them does
+   `"edit"` needs `write`, by their own role and their groups' as stored; what the general access gives them does
    not count. It does not apply to an administrator who is not a member.
 
 `setting_locked` and `setting_restricted` carry `current`: what `GET` answers now, so that a client can show the
@@ -2881,18 +2887,18 @@ limit that came in between.
 
 ### Where else it shows
 
-- **`POST /api/spaces`** takes `"access"`, optional. Left out, a new space of an organization gets the default (below).
-  Given, the refusals are `400 invalid`, `409 no_organization` (a value other than `"none"` for a space of the
+- **`POST /api/spaces`** takes `"general"`, a pair, optional. Left out, a new space of an organization gets the default (below).
+  Given, the refusals are `400 invalid`, `409 no_organization` (anything but members only for a space of the
   personal home), `409 setting_locked` (forced, and not the forced value) and `409 setting_restricted`; nothing is
   made. The answer's `openTo` is what is in effect. No `space_sharing_changed` row is written; the row of the new
   space, where there is one, is unchanged.
 - **`GET /api/settings`** has the setting for the new-space dialog (see there).
-- **`GET …/members`** and **`GET …/members/effective`** gain `organization`: `{"access": "read"}` with the access in
-  effect, or `null` when the space is not open. The people of the organization are not listed one by one: `members`,
+- **`GET …/members`** and **`GET …/members/effective`** gain `general`: the general access in effect, as
+  `openTo` of the Space (`null` when the space is not open). The people of the organization are not listed one by one: `members`,
   `groups` and `items` have those with a role, as before. Every page of `effective` has it.
 - **`GET /api/admin/spaces`**, and every other answer with that object, gains `openTo`, as in the Space.
-- **The dry run of `POST /api/admin/spaces/{space}/move-tenant`** gains `access`: the stored choice that the move
-  ends (`"none"`: there is nothing to end).
+- **The dry run of `POST /api/admin/spaces/{space}/move-tenant`** gains `general`: the stored choice that the move
+  ends (members only: there is nothing to end).
 
 ### The settings
 
@@ -2923,8 +2929,8 @@ values for single pages and links; a client shows a value it does not know by it
 
 ### Audit
 
-`space_sharing_changed` (category `admin`, not sensitive, in the space's organization): `space`, `from`, `to` (`none`,
-`read`, `edit`: the stored choices), `via` (`member`, or `admin` for an administrator who is not a member). A change of
+`space_sharing_changed` (category `admin`, not sensitive, in the space's organization): `space`, `from`, `to` (pairs:
+the stored choices), `via` (`member`, or `admin` for an administrator who is not a member). A change of
 a setting is `setting_changed`, as for every key.
 
 ### Error codes
@@ -3023,8 +3029,8 @@ caller holds every permission of it (an administrator who is not a member is nev
 
 ### `GET /api/spaces/{space}/members`
 
-Needs `read`. `{"members": [{…}]}`: owners first, then by name. `organization` beside it is
-`{"access": "read"}` (or `"edit"`) while the space is open to its organization, else `null` (see "Sharing: a
+Needs `read`. `{"members": [{…}]}`: owners first, then by name. `general` beside it is
+the general access in effect, `{"who": "organization", "access": "read"}`, or `null` while only members have the space (see "Sharing: a
 space open to its organization").
 
 ### `POST /api/spaces/{space}/members`
@@ -3281,7 +3287,7 @@ name or a space role's id) and `permissions` is what it gives.
 
 #### `GET /api/spaces/{space}/members`
 
-Needs `read`, as before: `{"members": [{…}], "groups": [{…}], "organization": {"access": "read"} | null}`. `members` is
+Needs `read`, as before: `{"members": [{…}], "groups": [{…}], "general": {"who": "organization", "access": "read"} | null}`. `members` is
 unchanged: the direct members (owners first, then by name). `groups` are the
 groups that are members, by name. Neither is expanded or paged: a space has at
 most 200 groups. Each Member gains `viaGroups` (whether one of their groups is
@@ -3546,7 +3552,7 @@ These rows join those of "Audit log":
 | `groups_claim_missing` | a provider with groups on sent no claim (or an overage) | `provider`, `missing` (`keep` or `clear`), `reason` (`absent`, `overage`) |
 | `groups_claim_truncated` | more values than read, or more groups than a person may be in | `provider`, `limit` (`values`, `group_limit`) |
 | `space_group_added`, `space_group_changed`, `space_group_removed` | a group became a member of a space, changed role, or left | `space`, `group`, `role` (old and new for a change) |
-| `space_sharing_changed` | a space was opened to its organization, closed, or changed between reading and editing (see "Sharing: a space open to its organization") | `space`, `from`, `to` (`none`, `read`, `edit`), `via` (`member`, `admin`) |
+| `space_sharing_changed` | a space was opened to its organization, closed, or changed between reading and editing (see "Sharing: a space open to its organization") | `space`, `from`, `to` (pairs `{who, access}`), `via` (`member`, `admin`) |
 
 `user` is the person a sync or a membership change is about; `actor` the one who
 acted (`null` for a sync).
@@ -10922,7 +10928,7 @@ whole organizations, and the safeguards of administrators' views.
   the old organization's own storage target, `to` the place the target's rules
   would put it, `blocked` when there is none), `quota` (`{ok: true}` or
   `{ok: false, quota, scope: "tenant", limit, used}`), `publishing`
-  (`{off, site, githubPages}`) and `access` (`"none"`, `"read"` or `"edit"`: the organization access the move
+  (`{off, site, githubPages}`) and `general` (`{who, access}`: the general access the move
   ends, see "Sharing: a space open to its organization"). It changes nothing and makes no job.
 - **Quota.** What the space counts (one space, its bytes, its pages) is
   checked against the target's totals `quota.spaces`, `quota.bytes` and
@@ -13006,13 +13012,14 @@ starts at `effective`, and sends `storage.mode` only when the person picks
 another; a space made with a repository is `own` without being told.
 
 `sharing.spaceDefault` is in the list as `{"key": "sharing.spaceDefault", "effective":
-"none", "allowed": ["none", "read", "edit"], "locked": false}`, for a new space of the
-caller's current organization, whatever `space` the request names. Its values are the access words of
+{"who": "members", "access": ""}, "choices": [{"who": "members", "access": [""]}, {"who": "organization",
+"access": ["read", "edit"]}], "locked": false}`, for a new space of the
+caller's current organization, whatever `space` the request names. Its values are the pairs of
 "Sharing: a space open to its organization", not those of the setting, because they are what
-`POST /api/spaces` takes: `effective` is what a space made without `access` gets, `allowed`
+`POST /api/spaces` takes: `effective` is what a space made without `general` gets, `choices`
 what may be asked for (both after `sharing.maxOpen` and `sharing.maxEdit`), and `locked` is
-true when the access is forced (`allowed` is then `[effective]`). In the personal home it is
-`"none"`, `["none"]`, `false`, and the dialog shows nothing. `sharing.maxOpen` and
+true when the access is forced (`effective` is then the only choice). In the personal home
+both are members only, `locked` is `false`, and the dialog shows nothing. `sharing.maxOpen` and
 `sharing.maxEdit` have no space layer and are not in the list.
 
 ### Mail
@@ -20106,7 +20113,7 @@ Every space on the server, in order of creation, one page at a time:
  "next": "01JD3K8Q7Z"}
 ```
 
-`openTo` is `"read"` or `"edit"` while the space is open to its organization, else `null` (see "Sharing: a
+`openTo` is the general access in effect, `{"who": "organization", "access": "read"}`, or `null` while only members have the space (see "Sharing: a
 space open to its organization").
 
 `q` keeps the spaces whose name contains it, ignoring case the same way on SQLite and

@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useState } from 'react'
+import { act, useState } from 'react'
 import { Route, Routes } from 'react-router'
 import { useSpaces } from '@/api/hooks'
+import { REQUEST_HEADER } from '@/api/writeIds'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
+import { t } from '@/i18n'
+import { tp } from '@/i18n/people'
+import { tr } from '@/i18n/roles'
 import { tsh } from '@/i18n/sharing'
-import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
+import { addPerson } from '@/api/fixtures/data/scenes'
 import { ShareDialog } from './ShareDialog'
 
 // The Share dialog of a space, against the fixture server: only widening asks, a refused save puts the old choice back,
@@ -31,15 +36,20 @@ function Opened({ id }: { id: string }) {
 
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="dialog-content"]')
 const text = () => dialog()?.textContent ?? ''
-const trigger = () => dialog()!.querySelector<HTMLButtonElement>('[data-slot="access-select"]')!
-const shown = () => trigger().textContent?.trim()
+const who = () => dialog()!.querySelector<HTMLButtonElement>('[data-slot="general-who"]')!
+const what = () => dialog()!.querySelector<HTMLButtonElement>('[data-slot="general-what"]')
+const org = tsh.whoOrganization('Acme')
+// What the two controls show.
+const shown = () => [who(), what()].filter((e) => !!e && !e.closest('[inert]')).map((e) => e!.textContent?.trim())
 const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
 const button = (label: string) =>
   [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === label)
 const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.endsWith('/sharing'))
+const holders = () =>
+  [...dialog()!.querySelectorAll('[data-slot="share-people"] > li:not([aria-hidden])')].map((e) => e.textContent)
 
-async function choose(label: string) {
-  await click(trigger())
+async function choose(control: () => Element | null, label: string) {
+  await click(control())
   await settle(() => items().length > 0, 'the choices')
   await click(items().find((e) => e.textContent?.startsWith(label)))
 }
@@ -77,42 +87,53 @@ async function open(access: 'none' | 'read' | 'edit' = 'none') {
       },
     },
   )
-  await settle(() => dialog()?.querySelector('[data-slot="access-select"]') !== null && dialog() !== null, 'the access')
+  await settle(() => dialog()?.querySelector('[data-slot="general-who"]') != null, 'the access')
 }
 
 describe('the Share dialog of a space', () => {
   it('asks before the access becomes wider, and Back keeps the old choice', async () => {
     await open()
-    await choose(tsh.read('Acme'))
+    await choose(who, org)
     await settle(() => text().includes(tsh.openText('Acme')), 'the question')
     expect(puts()).toHaveLength(0)
     await click(button(tsh.back))
     await settle(() => !text().includes(tsh.openText('Acme')), 'back')
-    expect(shown()).toBe(tsh.none)
-    await choose(tsh.edit('Acme'))
+    expect(shown()).toEqual([tsh.whoMembers])
+    // The focus is back on the control it came from.
+    expect(document.activeElement).toBe(who())
+    await choose(who, org)
+    await settle(() => text().includes(tsh.openText('Acme')), 'the question')
+    await click(button(tsh.open))
+    await settle(() => puts().length === 1 && !text().includes(tsh.openText('Acme')), 'saved')
+    await settle(() => shown().join() === [org, tsh.canRead].join(), 'who and what')
+    await choose(what, tsh.canEdit)
     await settle(() => text().includes(tsh.editText('Acme')), 'the question')
     await click(button(tsh.allow))
-    await settle(() => puts().length === 1 && !text().includes(tsh.editText('Acme')), 'saved')
-    await settle(() => shown() === tsh.edit('Acme'), 'the new choice')
+    await settle(() => shown().join() === [org, tsh.canEdit].join(), 'the new choice')
+    expect(document.activeElement).toBe(what())
   })
 
   it('narrows at once', async () => {
     await open('edit')
-    await choose(tsh.read('Acme'))
+    await choose(what, tsh.canRead)
     await settle(() => puts().length === 1, 'saved')
-    await settle(() => shown() === tsh.read('Acme'), 'the new choice')
+    await settle(() => shown().join() === [org, tsh.canRead].join(), 'the new choice')
     expect(text()).not.toContain(tsh.openText('Acme'))
+    await choose(who, tsh.whoMembers)
+    await settle(() => puts().length === 2, 'saved')
+    await settle(() => shown().join() === tsh.whoMembers, 'members only, with nothing to give')
+    expect(text()).toContain(tsh.whoMembersAbout)
   })
 
   it('returns to the stored choice when the save is refused', async () => {
     await open('read')
     // A limit that came in between.
     m!.fx.data.admin.settings.find((s) => s.key === 'sharing.maxEdit')!.site.value = 'members'
-    await choose(tsh.edit('Acme'))
+    await choose(what, tsh.canEdit)
     await settle(() => text().includes(tsh.editText('Acme')), 'the question')
     await click(button(tsh.allow))
     await settle(() => text().includes(tsh.saveFailed), 'the failure')
-    expect(shown()).toBe(tsh.read('Acme'))
+    expect(shown()).toEqual([org, tsh.canRead])
   })
 
   it('moves to the question with no motion for who asked for less', async () => {
@@ -130,7 +151,7 @@ describe('the Share dialog of a space', () => {
     )
     try {
       await open()
-      await choose(tsh.read('Acme'))
+      await choose(who, org)
       await settle(() => text().includes(tsh.openText('Acme')), 'the question')
       expect(played).not.toHaveBeenCalled()
     } finally {
@@ -143,9 +164,112 @@ describe('the Share dialog of a space', () => {
   it('shows no level that does not exist yet, and is a sheet on a phone', async () => {
     await open()
     expect(dialog()!.getAttribute('data-sheet')).toBe('')
-    await click(trigger())
+    await click(who())
     await settle(() => items().length > 0, 'the choices')
-    expect(items().map((e) => e.textContent)).toEqual([tsh.none, tsh.read('Acme'), tsh.edit('Acme')])
-    expect(trigger().className).toContain('touch-hit-y')
+    expect(items().map((e) => e.textContent)).toEqual([
+      tsh.whoMembers + tsh.whoMembersAbout,
+      org + tsh.whoOrganizationAbout,
+    ])
+    expect(who().className).toContain('touch-hit-y')
+  })
+})
+
+describe('the people with access', () => {
+  // The organization has Carol too, who is not in the space yet.
+  async function withCarol() {
+    await open('read')
+    const { data } = m!.fx
+    const carol = addPerson(data, 'carol', { name: 'Carol' })
+    data.admin.members[ORG].push({ ...data.admin.members[ORG][0], userId: carol.id })
+    return { carol, data }
+  }
+  async function withCarolInIt() {
+    const made = await withCarol()
+    expect(m!.fx.call('POST', '/api/spaces/01FSHARED1/members', { username: 'carol', role: 'viewer' }).status).toBe(200)
+    await act(() => m!.qc.invalidateQueries())
+    await settle(() => row(made.carol.id) !== null, 'in the list')
+    return made
+  }
+  const row = (id: string) => dialog()!.querySelector(`[data-holder="${id}"]`)
+  const role = (id: string) => row(id)!.querySelector<HTMLButtonElement>('button')!
+
+  it('adds someone on a second step, who is then in the list', async () => {
+    const { carol } = await withCarol()
+    await settle(() => holders().length === 1, 'the one member')
+    // One's own role is not changed here.
+    expect(dialog()!.querySelector('[data-slot="share-people"] button')).toBeNull()
+    await click(button(tsh.addPeople))
+    await settle(() => text().includes(tsh.addTitle('Team')), 'the second step')
+    expect(document.activeElement?.getAttribute('type')).toBe('search')
+    await type(document.activeElement as HTMLInputElement, 'carol')
+    await settle(() => !!dialog()!.querySelector('input[type="checkbox"]'), 'the person')
+    await click(dialog()!.querySelector('input[type="checkbox"]'))
+    await click(button(tp.addSelected(1)))
+    await settle(() => row(carol.id) !== null, 'in the list')
+    expect(text()).not.toContain(tsh.addTitle('Team'))
+    expect(role(carol.id).textContent).toBe(t.roles.viewer)
+    expect(document.activeElement?.textContent).toBe(tsh.addPeople)
+  })
+
+  it('changes a role, and asks before someone is taken out', async () => {
+    const { carol, data } = await withCarolInIt()
+    await choose(() => role(carol.id), t.roles.editor)
+    await settle(() => role(carol.id).textContent === t.roles.editor, 'the new role')
+    const remove = async () => {
+      await click(role(carol.id))
+      await settle(() => items().length > 0, 'the menu')
+      await click([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent === tsh.removeRow))
+      await settle(() => text().includes(t.members.removeTitle), 'the question')
+    }
+    await remove()
+    // The organization still lets them in, and it says so.
+    expect(text()).toContain(tsh.removeStill(carol.name, 'Acme'))
+    await click(button(tsh.back))
+    await settle(() => row(carol.id) !== null, 'still there')
+    expect(document.activeElement).toBe(role(carol.id))
+    await remove()
+    await click(button(t.members.removeConfirm))
+    await settle(() => row(carol.id) === null && holders().length === 1, 'gone')
+    expect(data.area.members['01FSHARED1'].map((x) => x.userId)).not.toContain(carol.id)
+    expect(document.activeElement?.textContent).toBe(tsh.addPeople)
+  })
+
+  it('says why someone could not be taken out, and keeps them', async () => {
+    const { carol } = await withCarolInIt()
+    const real = globalThis.fetch
+    globalThis.fetch = async (input, init) =>
+      init?.method === 'DELETE'
+        ? new Response(JSON.stringify({ error: 'takeover_required', message: 'no' }), {
+            status: 403,
+            // An answer names the request it is for (api/client).
+            headers: {
+              'content-type': 'application/json',
+              [REQUEST_HEADER]: new Headers(init.headers).get(REQUEST_HEADER) ?? '',
+            },
+          })
+        : real(input, init)
+    try {
+      await click(role(carol.id))
+      await settle(() => items().length > 0, 'the menu')
+      await click([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent === tsh.removeRow))
+      await settle(() => text().includes(t.members.removeTitle), 'the question')
+      await click(button(t.members.removeConfirm))
+      await settle(() => text().includes(tr.space.takeover), 'the refusal')
+      expect(row(carol.id)!.getAttribute('aria-busy')).toBeNull()
+    } finally {
+      globalThis.fetch = real
+    }
+  })
+
+  it('shows six of many, and the rest when asked', async () => {
+    await withCarol()
+    const members = m!.fx.data.area.members['01FSHARED1']
+    for (let i = 0; i < 9; i++) members.push({ userId: addPerson(m!.fx.data, `p${i}`).id, role: 'viewer' })
+    await act(() => m!.qc.invalidateQueries())
+    await settle(() => !!button(tsh.showAll(10)), 'the way to the rest')
+    expect(holders()).toHaveLength(6)
+    await click(button(tsh.showAll(10)))
+    await settle(() => holders().length === 10, 'all of them')
+    expect(button(tsh.showAll(10))).toBeUndefined()
   })
 })

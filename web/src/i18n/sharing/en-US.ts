@@ -10,22 +10,44 @@ export const sharingEn: SharingMessages = {
   copyLink: 'Copy link',
   linkCopied: 'Link copied',
   copyFailed: 'The link could not be copied. Try again.',
-  close: 'Close',
   loadFailed: 'The access could not be loaded.',
   retry: 'Try again',
 
-  // What everyone in the organization may do in a space: the control, in the dialog, the members and a new space.
-  access: 'Organization access',
-  none: 'Members of the space only',
+  // The people with a role, as a list in the dialog.
+  people: 'People with access',
+  peopleLoadFailed: 'The members could not be loaded.',
+  addPeople: 'Add people by name or username',
+  addTitle: (space) => `Add people to “${space}”`,
+  showAll: (n) => `Show all ${n}`,
+  // The members of a space as one row, in the dialog of a page.
+  spaceMembers: (space) => `Members of the space “${space}”`,
+  byRole: 'By their role',
+  countByRole: (n) => (n === 1 ? '1 person, by their role' : `${n} people, by their role`),
+  roleOf: (name) => `Role of ${name}`,
+  removeRow: 'Remove',
+  removeStill: (name, org) => `${name} will no longer be a member of the space. Everyone in ${org} can still open it.`,
+  done: 'Done',
+
+  // General access: who may open a space beside those people, and what they may do. In the dialog, the members and a
+  // new space.
+  general: 'General access',
+  who: 'Who has access',
+  whoMembers: 'Members of the space only',
+  whoMembersAbout: 'Only people and groups with a role in the space can access it.',
+  whoOrganization: (org) => `Everyone in ${org}`,
+  whoOrganizationAbout: 'They can open it by its address, or find it under “Open to the organization”.',
+  what: 'What they can do',
+  canReadAbout: 'Read all pages, attachments, and history.',
+  canEditAbout: 'Also add, change, move, and delete pages.',
   read: (org) => `Everyone in ${org} can read`,
   edit: (org) => `Everyone in ${org} can edit`,
   canRead: 'Can read',
   canEdit: 'Can edit',
-  // `now` is what counts in place of the choice kept: one of the three lines above.
+  // `now` is what counts in place of the choice kept: one of these sentences.
   limitedBySite: (now) => `In effect now: ${lowerFirst(now)}. Limited by the site’s administrator.`,
   limitedByOrganization: (now) => `In effect now: ${lowerFirst(now)}. Limited by the organization’s administrator.`,
   // In the dialog of a page: the access is that of the whole space.
-  spaceAccess: (space) => `Organization access to the space “${space}”`,
+  spaceAccess: (space) => `General access to the space “${space}”`,
   allPages: 'Applies to all pages of the space.',
   // A choice that cannot be picked, as the settings are.
   notAllowedBySite: 'Not allowed by the site’s administrator.',
@@ -51,21 +73,11 @@ export const sharingEn: SharingMessages = {
   allow: 'Allow',
   back: 'Back',
   cancel: 'Cancel',
-  saved: 'Organization access changed',
+  saved: 'General access changed',
   closed: 'Only members can access the space now',
-  saveFailed: 'The organization access could not be changed',
+  saveFailed: 'The general access could not be changed',
 
-  // The line about the space in the dialog; `n` is null where the members are not all counted (groups).
-  // `open`: the organization has access too, so the members are named as an addition to it.
-  members: (page, n, open) => {
-    const who =
-      n === null ? 'Members of this space' : n === 1 ? 'The 1 member of this space' : `The ${n} members of this space`
-    if (open) return `${who} also ${n === 1 ? 'has' : 'have'} access, by their role.`
-    if (page) return `${who} can open this page.`
-    return n === null ? 'This space has members and groups.' : `This space has ${n} ${n === 1 ? 'member' : 'members'}.`
-  },
   manageMembers: 'Manage members',
-  link: 'Link',
   // Over the pages of a space the person is no member of.
   notMember: 'You are not a member of this space.',
   // Where the organization's name is not known (a view as a person).
@@ -93,7 +105,6 @@ export const sharingEn: SharingMessages = {
   openTo: (org) => `Open to ${org}`,
 
   // The console: the card of the three settings, and the questions before one of them opens something.
-  card: 'Sharing',
   cardNote: 'How far spaces may be opened to their organization, and what a new space starts with.',
   forceTitle: (org) => `Open every space of ${org}?`,
   forceTitleSite: 'Open every space of every organization?',

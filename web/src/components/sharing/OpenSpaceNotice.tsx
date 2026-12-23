@@ -11,7 +11,7 @@ import { failureText } from '@/lib/failure'
 import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
 import { viewAsId } from '@/lib/viewAs'
-import { ACCESS_ICON } from './AccessSelect'
+import { LEVELS } from './general'
 
 // Whether the organization is the only way the person is in the space.
 export const viaOrganizationOnly = (s: SpaceInfo | undefined): boolean =>
@@ -21,8 +21,8 @@ export function OpenSpaceNotice({ space }: { space: SpaceInfo }) {
   const { current, places } = useTenant()
   const org = places.find((p) => p.id === current)?.name ?? ''
   const toggle = useAddSpace()
-  const access = space.openTo === 'edit' && space.permissions.includes('write') ? 'edit' : 'read'
-  const Icon = ACCESS_ICON[access]
+  const access = space.openTo?.access === 'edit' && space.permissions.includes('write') ? 'edit' : 'read'
+  const Icon = LEVELS[access].icon
   const add = !space.added
   // A view as a person changes nothing, and does not know the organization's name. A space that is in the list already
   // is taken out under "All spaces"; one added just now keeps the button, to take it back.

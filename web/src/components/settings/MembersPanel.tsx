@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Flag, LogOut, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError } from '@/api/client'
 import {
   forgetSpace,
   putMember,
@@ -37,7 +36,6 @@ import { tp } from '@/i18n/people'
 import { tg } from '@/i18n/groups'
 import { useQueryClient } from '@tanstack/react-query'
 import { spaceRoleName } from '@/lib/roleNames'
-import { tr } from '@/i18n/roles'
 import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
@@ -45,35 +43,10 @@ import { useNotSaved, useRefusal } from '@/components/layout/useSpaceState'
 import { tmo } from '@/i18n/moderation'
 import { MembersAccess } from '@/components/sharing/MembersAccess'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
+import { memberError } from './memberErrors'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
-
-// What a refusal means, in plain words.
-export function memberError(e: unknown): string {
-  if (!(e instanceof ApiError)) return t.members.failed
-  switch (e.code) {
-    case 'user_not_found':
-      return t.members.errors.userNotFound
-    case 'exists':
-      return t.members.errors.exists
-    case 'last_owner':
-      return t.members.errors.lastOwner
-    case 'personal_space':
-      return t.members.errors.personalSpace
-    case 'member_via_group':
-      return e.message
-    case 'space_disabled':
-      return t.spaces.disabledTitle
-    // A role the caller may not give in this space, or a member who holds more than they do.
-    case 'forbidden':
-      return (e.body as { reason?: unknown } | undefined)?.reason === 'outranked' ? tr.space.outranked : e.message
-    case 'takeover_required':
-      return tr.space.takeover
-    default:
-      return e.message || t.members.failed
-  }
-}
 
 // The people of a space. Anyone who can read the space sees the list and may
 // leave; changing it (adding, roles, removing others) is for the `members`

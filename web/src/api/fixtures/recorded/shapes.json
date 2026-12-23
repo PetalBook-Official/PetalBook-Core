@@ -2521,7 +2521,15 @@
     "location": "string",
     "members": "number",
     "name": "string",
-    "openTo": "null|string",
+    "openTo": {
+     "$or": [
+      "null",
+      {
+       "access": "string",
+       "who": "string"
+      }
+     ]
+    },
     "owner": {
      "id": "string",
      "name": "string",
@@ -2598,7 +2606,15 @@
   "location": "string",
   "members": "number",
   "name": "string",
-  "openTo": "null|string",
+  "openTo": {
+   "$or": [
+    "null",
+    {
+     "access": "string",
+     "who": "string"
+    }
+   ]
+  },
   "owner": {
    "id": "string",
    "name": "string",
@@ -2848,7 +2864,15 @@
     "location": "string",
     "members": "number",
     "name": "string",
-    "openTo": "null|string",
+    "openTo": {
+     "$or": [
+      "null",
+      {
+       "access": "string",
+       "who": "string"
+      }
+     ]
+    },
     "owner": {
      "id": "string",
      "name": "string",
@@ -3932,7 +3956,15 @@
     "id": "string",
     "inbox": "string",
     "name": "string",
-    "openTo": "null|string",
+    "openTo": {
+     "$or": [
+      "null",
+      {
+       "access": "string",
+       "who": "string"
+      }
+     ]
+    },
     "permissions": [
      "string"
     ],
@@ -4271,7 +4303,23 @@
     "allowed?": [
      "string"
     ],
-    "effective": "boolean|number|string",
+    "choices?": [
+     {
+      "access": [
+       "string"
+      ],
+      "who": "string"
+     }
+    ],
+    "effective": {
+     "$or": [
+      "boolean|number|string",
+      {
+       "access": "string",
+       "who": "string"
+      }
+     ]
+    },
     "key": "string",
     "locked?": "boolean",
     "missing?": [
@@ -4306,7 +4354,15 @@
     "id": "string",
     "inbox": "string",
     "name": "string",
-    "openTo": "null|string",
+    "openTo": {
+     "$or": [
+      "null",
+      {
+       "access": "string",
+       "who": "string"
+      }
+     ]
+    },
     "permissions": [
      "string"
     ],
@@ -5125,7 +5181,15 @@
    "id": "string",
    "inbox": "string",
    "name": "string",
-   "openTo": "null|string",
+   "openTo": {
+    "$or": [
+     "null",
+     {
+      "access": "string",
+      "who": "string"
+     }
+    ]
+   },
    "permissions": [
     "string"
    ],
@@ -5382,6 +5446,15 @@
   "message": "string"
  },
  "GET /api/spaces/{}/members 200": {
+  "general": {
+   "$or": [
+    "null",
+    {
+     "access": "string",
+     "who": "string"
+    }
+   ]
+  },
   "groups": [
    {
     "groupId": "string",
@@ -5414,15 +5487,7 @@
     "viaGroups": "boolean",
     "you": "boolean"
    }
-  ],
-  "organization": {
-   "$or": [
-    "null",
-    {
-     "access": "string"
-    }
-   ]
-  }
+  ]
  },
  "GET /api/spaces/{}/members 403": {
   "error": "string",
@@ -5433,6 +5498,15 @@
   "message": "string"
  },
  "GET /api/spaces/{}/members/effective 200": {
+  "general": {
+   "$or": [
+    "null",
+    {
+     "access": "string",
+     "who": "string"
+    }
+   ]
+  },
   "items": [
    {
     "directRole": "string",
@@ -5456,15 +5530,7 @@
     "you": "boolean"
    }
   ],
-  "next": "string",
-  "organization": {
-   "$or": [
-    "null",
-    {
-     "access": "string"
-    }
-   ]
-  }
+  "next": "string"
  },
  "GET /api/spaces/{}/pages 200": {
   "drafts?": [
@@ -6007,12 +6073,23 @@
   ]
  },
  "GET /api/spaces/{}/sharing 200": {
-  "access": "string",
-  "allowed": [
-   "string"
-  ],
   "canChange": "boolean",
-  "inEffect": "string",
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
   "narrowOnly": "boolean",
   "organization": {
    "$or": [
@@ -6924,7 +7001,15 @@
   "id": "string",
   "inbox": "string",
   "name": "string",
-  "openTo": "null|string",
+  "openTo": {
+   "$or": [
+    "null",
+    {
+     "access": "string",
+     "who": "string"
+    }
+   ]
+  },
   "permissions": [
    "string"
   ],
@@ -8497,7 +8582,15 @@
   "id": "string",
   "inbox": "string",
   "name": "string",
-  "openTo": "null|string",
+  "openTo": {
+   "$or": [
+    "null",
+    {
+     "access": "string",
+     "who": "string"
+    }
+   ]
+  },
   "permissions": [
    "string"
   ],
@@ -10145,7 +10238,15 @@
   "location": "string",
   "members": "number",
   "name": "string",
-  "openTo": "null|string",
+  "openTo": {
+   "$or": [
+    "null",
+    {
+     "access": "string",
+     "who": "string"
+    }
+   ]
+  },
   "owner": {
    "id": "string",
    "name": "string",
@@ -11620,12 +11721,23 @@
   "require": "string"
  },
  "PUT /api/spaces/{}/sharing 200": {
-  "access": "string",
-  "allowed": [
-   "string"
-  ],
   "canChange": "boolean",
-  "inEffect": "string",
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
   "narrowOnly": "boolean",
   "organization": {
    "$or": [
@@ -11658,12 +11770,23 @@
  },
  "PUT /api/spaces/{}/sharing 409": {
   "current?": {
-   "access": "string",
-   "allowed": [
-    "string"
-   ],
    "canChange": "boolean",
-   "inEffect": "string",
+   "choices": [
+    {
+     "access": [
+      "string"
+     ],
+     "who": "string"
+    }
+   ],
+   "general": {
+    "access": "string",
+    "who": "string"
+   },
+   "inEffect": {
+    "access": "string",
+    "who": "string"
+   },
    "narrowOnly": "boolean",
    "organization": {
     "id": "string",

@@ -116,7 +116,7 @@ describe('the new space dialog where every space is forced open', () => {
     })
     await settle(() => body().includes(tsh.read('Acme')), 'who can read')
     expect(body()).toContain(tsh.forced)
-    expect(document.querySelector('[data-slot="access-select"]')).toBeNull()
+    expect(document.querySelector('[data-slot="general-who"]')).toBeNull()
   })
 })
 
@@ -128,17 +128,45 @@ describe('a limited space', () => {
       (fx) => void (site(fx, 'sharing.maxEdit').value = 'members'),
     )
     await settle(() => body().includes(tsh.limitedBySite(tsh.read('Acme'))), 'what counts')
+    // The choice kept is shown; in its menu it cannot be made, and says why.
+    const what = document.querySelector('[data-slot="general-what"]')
+    expect(what!.textContent).toBe(tsh.canEdit)
+    await click(what)
+    await settle(() => document.querySelector('[role="menuitemradio"]') !== null, 'the choices')
+    const edit = [...document.querySelectorAll('[role="menuitemradio"]')].at(-1)!
+    expect(edit.textContent).toBe(tsh.canEdit + tsh.notAllowedBySite)
+    expect(edit.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('keeps the step that is not allowed in the menu, with the reason', async () => {
+    await mountSpace(
+      'none',
+      (s) => <Shared space={s} />,
+      (fx) => {
+        fx.data.admin.tenantRules[ORG] = {
+          'sharing.maxOpen': { value: 'members', lower: { mode: 'tighten' }, inEffect: true, siteLocked: false },
+        }
+      },
+    )
+    await settle(() => document.querySelector('[data-slot="general-who"]') !== null, 'the access')
+    await click(document.querySelector('[data-slot="general-who"]'))
+    await settle(() => document.querySelector('[role="menuitemradio"]') !== null, 'the choices')
+    const org = [...document.querySelectorAll('[role="menuitemradio"]')].at(-1)!
+    expect(org.textContent).toBe(tsh.whoOrganization('Acme') + tsh.notAllowedByOrganization)
+    expect(org.getAttribute('aria-disabled')).toBe('true')
   })
 })
 
 describe('the Share dialog of a page', () => {
   it('says the access is for the whole space', async () => {
     await mountSpace('read', (s) => <Shared space={s} page="Plan" />)
-    await settle(() => document.querySelector('[data-slot="access-select"]') !== null, 'the access')
+    await settle(() => document.querySelector('[data-slot="general-who"]') !== null, 'the access')
     expect(body()).toContain(tsh.spaceAccess('Team'))
     expect(body()).toContain(tsh.allPages)
-    expect(document.querySelector('[data-slot="access-select"]')!.getAttribute('aria-label')).toContain('Team')
-    await settle(() => body().includes(tsh.members(true, 1, true)), 'the members, as an addition')
+    expect(document.querySelector('[data-slot="general-who"]')!.getAttribute('aria-label')).toContain('Team')
+    await settle(() => body().includes(tsh.spaceMembers('Team')), 'the members, as one row')
+    expect(body()).toContain(tsh.countByRole(1))
+    expect(document.querySelector('[data-slot="share-people"]')).toBeNull()
   })
 })
 
@@ -150,18 +178,16 @@ describe('the question in the members of a space', () => {
     })
     onTestFinished(() => void delete (Element.prototype as { getAnimations?: unknown }).getAnimations)
     await mountSpace('none', (s) => <MembersAccess space={s} />)
-    await settle(() => document.querySelector('[data-slot="access-select"]') !== null, 'the access')
-    await click(document.querySelector('[data-slot="access-select"]'))
+    await settle(() => document.querySelector('[data-slot="general-who"]') !== null, 'the access')
+    await click(document.querySelector('[data-slot="general-who"]'))
     await settle(() => document.querySelector('[role="menuitemradio"]') !== null, 'the choices')
-    const edit = [...document.querySelectorAll('[role="menuitemradio"]')].find((e) =>
-      e.textContent?.startsWith(tsh.edit('Acme')),
-    )
-    await click(edit)
-    await settle(() => body().includes(tsh.editText('Acme')), 'the question')
+    const all = [...document.querySelectorAll('[role="menuitemradio"]')]
+    await click(all.find((e) => e.textContent?.startsWith(tsh.whoOrganization('Acme'))))
+    await settle(() => body().includes(tsh.openText('Acme')), 'the question')
     await click(button(tsh.cancel))
     await act(async () => new Promise((r) => setTimeout(r, 50)))
     const dialog = document.querySelector('[role="alertdialog"]')
-    expect(dialog?.textContent).toContain(tsh.editText('Acme'))
+    expect(dialog?.textContent).toContain(tsh.openText('Acme'))
   })
 })
 
@@ -242,7 +268,7 @@ describe('the notice in a view as a person', () => {
     permissions: ['read'],
     personal: false,
     viaOrganization: true,
-    openTo: 'read',
+    openTo: { who: 'organization', access: 'read' },
   } as SpaceInfo
 
   it('names no organization it does not know, and offers nothing to change', async () => {

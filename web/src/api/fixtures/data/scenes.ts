@@ -1,7 +1,8 @@
 // Scenes a test sets up in the fixture's data before the page opens: other people, a space someone else owns, groups.
 // Nothing here goes through a route, so none of it is checked.
 
-import type { SharingAccess, SpaceRole } from '../../types.ts'
+import type { SpaceRole } from '../../types.ts'
+import type { SharingAccess } from './sharing.ts'
 import { newId } from '../kit.ts'
 import type { FixtureServer } from '../server.ts'
 import type { GroupRec } from './admin.ts'

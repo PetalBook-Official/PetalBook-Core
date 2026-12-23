@@ -1,4 +1,4 @@
-// Organization access among the members of a space: the same choice as in the Share dialog, its question in a dialog of
+// General access among the members of a space: the same choice as in the Share dialog, its question in a dialog of
 // its own. Nothing for a space that belongs to no organization.
 
 import type { SpaceInfo } from '@/api/types'
@@ -15,23 +15,22 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { tsh } from '@/i18n/sharing'
-import { AccessControl, question, useAccessControl } from './OrganizationAccess'
+import { GeneralAccessField, useGeneralControl } from './GeneralAccess'
 
 export function MembersAccess({ space }: { space: SpaceInfo }) {
   // Only in an organization: its section is there from the start, so the members below do not move when it is read.
   const { current, places } = useTenant()
   const inOrg = !space.personal && places.some((p) => p.id === current && !p.home)
-  const control = useAccessControl(space, inOrg)
+  const control = useGeneralControl(space, inOrg)
   const shared = control.query.data
-  const org = shared?.organization?.name ?? ''
-  const q = question(space.name, org, control.asked)
+  const q = control.question
   const busy = control.sent !== null
   if (!inOrg || (shared && !shared.organization)) return null
   return (
     <>
-      <SettingsSection title={tsh.access} id="organization-access-heading">
+      <SettingsSection title={tsh.general} id="general-access-heading">
         <div className="max-w-md">
-          <AccessControl control={control} />
+          <GeneralAccessField control={control} />
         </div>
       </SettingsSection>
       <AlertDialog open={control.asking !== null} onOpenChange={(o) => !o && !busy && control.cancel()}>

@@ -1,8 +1,18 @@
 // A space open to its organization (docs/api.md, "Sharing: a space open to its organization"). The refusals are those a
 // page has to show: the settings', the ones of a space without an organization, and an administrator who widens.
 
-import type { OpenSpaceList, SharingAccess } from '../../types.ts'
-import { ACCESS, inList, isMember, openToOf, sharingOf, withSharing } from '../data/sharing.ts'
+import type { OpenSpaceList } from '../../types.ts'
+import {
+  ACCESS,
+  accessOfGeneral,
+  accessOf,
+  inList,
+  isMember,
+  openToOf,
+  sharingOf,
+  sharingRules,
+  withSharing,
+} from '../data/sharing.ts'
 import type { SpaceData } from '../data/model.ts'
 import { Refusal, reply, type Ctx, type Route } from '../kit.ts'
 import { actingTenant, HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
@@ -42,8 +52,8 @@ export const sharingRoutes: Route[] = [
               .filter((s) => tenantOfSpace(s) === here && !s.info.disabled && s.info.name.toLowerCase().includes(q))
               .sort((a, b) => a.info.name.localeCompare(b.info.name) || a.info.id.localeCompare(b.info.id))
       const spaces = all.flatMap((s) => {
-        const access = openToOf(c.data, s)
-        return access
+        const access = accessOf(c.data, s)
+        return access !== 'none'
           ? [{ id: s.info.id, name: s.info.name, icon: s.info.icon ?? null, access, listed: inList(c.data, s) }]
           : []
       })
@@ -94,17 +104,18 @@ export const sharingRoutes: Route[] = [
     '/api/spaces/:space/sharing',
     (c) => {
       const s = readable(c)
-      const access = c.body.access as SharingAccess
-      if (!ACCESS.includes(access)) throw new Refusal(400, 'invalid', 'access is none, read or edit.')
+      const access = accessOfGeneral(c.body)
+      if (!access) throw new Refusal(400, 'invalid', 'who and access are not a general access.')
       if (s.info.personal) throw new Refusal(409, 'personal_space', 'A personal space cannot be opened.')
       const now = sharingOf(c.data, s)
       if (!now.organization) throw new Refusal(409, 'no_organization', 'The space belongs to no organization.')
-      if (access === now.access) return now
+      const stored = accessOfGeneral(now.general)!
+      if (access === stored) return now
       if (now.reason?.mode === 'lock')
         throw new Refusal(409, 'setting_locked', 'An administrator set this for every space.', { current: now })
-      if (now.narrowOnly && ACCESS.indexOf(access) > ACCESS.indexOf(now.access))
+      if (now.narrowOnly && ACCESS.indexOf(access) > ACCESS.indexOf(stored))
         throw new Refusal(403, 'takeover_required', 'An administrator takes the space over first.')
-      if (!now.allowed.includes(access))
+      if (!sharingRules(c.data, tenantOfSpace(s)).allowed.includes(access))
         throw new Refusal(409, 'setting_restricted', 'The settings do not allow this.', { current: now })
       s.access = access
       return sharingOf(c.data, s)

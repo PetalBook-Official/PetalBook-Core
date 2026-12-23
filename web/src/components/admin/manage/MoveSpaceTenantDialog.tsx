@@ -239,7 +239,7 @@ function Plan({ plan, owner, from }: { plan: SpaceMovePlan; owner: User | null; 
         </p>
       )}
       <QuotaLine quota={plan.quota} slot="move-quota" />
-      {plan.access && plan.access !== 'none' && from && (
+      {plan.general && plan.general.who !== 'members' && from && (
         <p className="text-xs" data-slot="move-access">
           {tsh.moveEnds(from)}
         </p>

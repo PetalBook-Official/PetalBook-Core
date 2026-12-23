@@ -1,13 +1,12 @@
-// What everyone in the organization may do in a space, as the Share dialog and the members of a space show it
-// (docs/api.md, "Sharing: a space open to its organization"): the choice, what limits it, and the question before it
-// becomes wider. Narrowing applies at once. The question is drawn by the caller (a second step of its dialog, or a
-// dialog of its own).
+// The general access of a space, as the Share dialog and the members of a space show it (docs/api.md, "Sharing: a space
+// open to its organization"): the choice, what limits it, and the question before it becomes wider. Narrowing applies at
+// once. The question is drawn by the caller (a second step of its dialog, or a dialog of its own).
 
 import { useId, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useSetSharing, useSharing } from '@/api/hooks'
-import type { SharingAccess, SharingReason, SpaceInfo, SpaceSharing } from '@/api/types'
+import type { GeneralAccess, SharingReason, SpaceInfo, SpaceSharing } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
@@ -17,27 +16,26 @@ import { useNotice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
 import { tsh } from '@/i18n/sharing'
-import { ACCESS_ICON, accessLabel, AccessSelect } from './AccessSelect'
+import { allows, generalLabel, MEMBERS_ONLY, sameGeneral, stepOf, widens, type Question } from './general'
+import { GeneralSelect } from './GeneralSelect'
 
-const RANK: Record<SharingAccess, number> = { none: 0, read: 1, edit: 2 }
-
-export function useAccessControl(space: SpaceInfo, enabled = true) {
+export function useGeneralControl(space: SpaceInfo, enabled = true) {
   const query = useSharing(space.id, enabled)
   const save = useSetSharing(space.id)
   // The wider access asked about, not yet saved.
-  const [asking, setAsking] = useState<SharingAccess | null>(null)
+  const [asking, setAsking] = useState<GeneralAccess | null>(null)
   // What is on its way: the choice shows it, and the stored one again if it is refused.
-  const [sent, setSent] = useState<SharingAccess | null>(null)
+  const [sent, setSent] = useState<GeneralAccess | null>(null)
   // The last one asked about: the question keeps its words while it closes.
-  const [asked, setAsked] = useState<SharingAccess>('read')
+  const [asked, setAsked] = useState<GeneralAccess>({ who: 'organization', access: 'read' })
   const notice = useNotice()
 
-  const send = async (access: SharingAccess) => {
+  const send = async (general: GeneralAccess) => {
     notice.say('')
-    setSent(access)
+    setSent(general)
     try {
-      await save.mutateAsync(access)
-      toast.success(access === 'none' ? tsh.closed : tsh.saved)
+      await save.mutateAsync(general)
+      toast.success(general.who === 'members' ? tsh.closed : tsh.saved)
     } catch (e) {
       const outranked = e instanceof ApiError && (e.body as { reason?: unknown } | undefined)?.reason === 'outranked'
       notice.say(t.fmt.labeled(tsh.saveFailed, outranked ? tr.space.outranked : failureText(e)))
@@ -46,19 +44,19 @@ export function useAccessControl(space: SpaceInfo, enabled = true) {
       setAsking(null)
     }
   }
-  const choose = (access: SharingAccess) => {
-    const stored = query.data?.access ?? 'none'
-    if (RANK[access] > RANK[stored]) {
+  const choose = (general: GeneralAccess) => {
+    if (widens(query.data?.general ?? MEMBERS_ONLY, general)) {
       notice.say('')
-      setAsked(access)
-      setAsking(access)
-    } else void send(access)
+      setAsked(general)
+      setAsking(general)
+    } else void send(general)
   }
   return {
     space,
     query,
     asking,
-    asked,
+    // The words of the question, for whoever draws it.
+    question: questionOf(asked, space.name, query.data?.organization?.name ?? ''),
     sent,
     notice,
     choose,
@@ -67,27 +65,24 @@ export function useAccessControl(space: SpaceInfo, enabled = true) {
   }
 }
 
-export type AccessControlState = ReturnType<typeof useAccessControl>
+export type GeneralControl = ReturnType<typeof useGeneralControl>
 
-// The words of the question, for whoever draws it.
-export function question(space: string, org: string, access: SharingAccess) {
-  return access === 'edit'
-    ? { title: tsh.editTitle(space, org), text: tsh.editText(org), confirm: tsh.allow }
-    : { title: tsh.openTitle(space, org), text: tsh.openText(org), confirm: tsh.open }
-}
+const questionOf = (g: GeneralAccess, space: string, org: string): Question =>
+  stepOf(g.who).question?.(g.access, space, org) ?? { title: '', text: '', confirm: '' }
 
 // Why the choice kept is not what counts, or not every choice can be picked.
 const bySite = (r: SharingReason | null) => r?.by !== 'tenant'
 const notAllowed = (r: SharingReason | null) => (bySite(r) ? tsh.notAllowedBySite : tsh.notAllowedByOrganization)
 
 // `label` names the control where the plain words would not say what it is for.
-export function AccessControl({ control, label }: { control: AccessControlState; label?: string }) {
+export function GeneralAccessField({ control, label }: { control: GeneralControl; label?: string }) {
   const { query, sent, notice } = control
   const notes = useId()
   if (query.isPending)
     return (
       <div className="pb-late">
         <Skeleton className="h-9 w-full rounded-lg" />
+        <Skeleton className="mt-2 h-3 w-1/2" />
       </div>
     )
   if (query.isError)
@@ -107,18 +102,18 @@ export function AccessControl({ control, label }: { control: AccessControlState;
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {forced || !v.canChange ? (
-        <FixedAccess access={forced ? v.inEffect : v.access} org={org.name} />
+        <FixedAccess general={forced ? v.inEffect : v.general} org={org.name} />
       ) : (
-        <AccessSelect
-          value={sent ?? v.access}
+        <GeneralSelect
+          value={sent ?? v.general}
           org={org.name}
           label={label}
           busy={sent !== null}
           describedBy={lines.length ? notes : undefined}
-          reason={(a) =>
-            v.narrowOnly && RANK[a] > RANK[v.access]
+          why={(g) =>
+            v.narrowOnly && widens(v.general, g)
               ? tsh.narrowOnlyShort
-              : v.allowed.includes(a)
+              : allows(v.choices, g)
                 ? undefined
                 : notAllowed(v.reason)
           }
@@ -144,9 +139,9 @@ function noteLines(v: SpaceSharing, org: string): string[] {
   const lines: string[] = []
   if (forced) lines.push(tsh.forced)
   else {
-    if (v.inEffect !== v.access) {
+    if (!sameGeneral(v.inEffect, v.general)) {
       const limited = bySite(v.reason) ? tsh.limitedBySite : tsh.limitedByOrganization
-      lines.push(limited(accessLabel(v.inEffect, org)))
+      lines.push(limited(generalLabel(v.inEffect, org)))
     }
     if (!v.canChange) lines.push(tsh.readOnly)
     else if (v.narrowOnly) lines.push(tsh.narrowOnly)
@@ -155,16 +150,16 @@ function noteLines(v: SpaceSharing, org: string): string[] {
   return lines
 }
 
-// The access of someone who cannot change it: the same field, without the arrow.
-export function FixedAccess({ access, org }: { access: SharingAccess; org: string }) {
-  const Icon = ACCESS_ICON[access]
+// The access where it cannot be changed: who and what in one sentence, without the arrow.
+export function FixedAccess({ general, org }: { general: GeneralAccess; org: string }) {
+  const { icon: Icon } = stepOf(general.who)
   return (
     <p
-      data-slot="access-fixed"
+      data-slot="general-fixed"
       className="flex min-h-9 min-w-0 items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-1.5 text-sm"
     >
       <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 break-words">{accessLabel(access, org)}</span>
+      <span className="min-w-0 break-words">{generalLabel(general, org)}</span>
     </p>
   )
 }

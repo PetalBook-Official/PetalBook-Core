@@ -8,12 +8,12 @@ import { fits, folderTypeName, partialPropsOf, propsOfMeta } from '../../../lib/
 import type {
   Favorite,
   FieldKind,
+  GeneralAccess,
   Page,
   PageMeta,
   PageSummary,
   PageType,
   PageTemplate,
-  SharingAccess,
   SpaceInfo,
   TypeField,
 } from '../../types.ts'
@@ -22,7 +22,7 @@ import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ct
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
 import { publicOf } from './publish.ts'
 import { memberInfo } from '../data/archive.ts'
-import { inList, openToOf, sharingRules } from '../data/sharing.ts'
+import { accessOfGeneral, inList, openToOf, sharingRules } from '../data/sharing.ts'
 import { siteUsable } from '../data/siteStorage.ts'
 import { pausedByStorage } from './pressure.ts'
 import { addToList } from './sharing.ts'
@@ -598,8 +598,10 @@ export const fileRoutes: Route[] = [
       }
       // What the organization may do in it: what was asked for, as far as the settings allow, else their default.
       const rules = sharingRules(c.data, tenantOfSpace(s))
-      const access = (c.body as { access?: SharingAccess }).access
-      if (access !== undefined && !rules.allowed.includes(access)) {
+      const asked = (c.body as { general?: GeneralAccess }).general
+      const access = asked && accessOfGeneral(asked)
+      if (asked && !access) throw new Refusal(400, 'invalid', 'general is not a general access.')
+      if (access && !rules.allowed.includes(access)) {
         if (rules.home) throw new Refusal(409, 'no_organization', 'The space belongs to no organization.')
         throw new Refusal(
           409,

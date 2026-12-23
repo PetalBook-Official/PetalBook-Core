@@ -3,10 +3,10 @@
 // permission is checked; the settings are applied, since the pages show what they do.
 
 import type {
+  GeneralAccess,
+  GeneralChoice,
   OpenTo,
-  OrganizationAccess,
   Permission,
-  SharingAccess,
   SharingReason,
   SpaceInfo,
   SpaceSharing,
@@ -14,7 +14,23 @@ import type {
 import { HOME_ID, tenantOfSpace } from '../places.ts'
 import type { FixtureData, SpaceData } from './model.ts'
 
+// The choice as the fixtures keep it: one word, as the server stores one role.
+export type SharingAccess = 'none' | 'read' | 'edit'
 export const ACCESS: SharingAccess[] = ['none', 'read', 'edit']
+// The word as the pair the API says, and back (undefined: no such pair).
+export const generalOf = (a: SharingAccess): GeneralAccess =>
+  a === 'none' ? { who: 'members', access: '' } : { who: 'organization', access: a }
+export const accessOfGeneral = (g: Partial<GeneralAccess> | null | undefined) =>
+  ACCESS.find((a) => generalOf(a).who === g?.who && generalOf(a).access === g?.access)
+export function choicesOf(allowed: SharingAccess[]): GeneralChoice[] {
+  const out: GeneralChoice[] = []
+  for (const { who, access } of allowed.map(generalOf)) {
+    const last = out.at(-1)
+    if (last?.who === who) last.access.push(access)
+    else out.push({ who, access: [access] })
+  }
+  return out
+}
 const OF_SETTING: Record<string, SharingAccess> = {
   members: 'none',
   organizationRead: 'read',
@@ -110,11 +126,7 @@ const rulesOf = (d: FixtureData, s: SpaceData) => sharingRules(d, tenantOfSpace(
 export const accessOf = (d: FixtureData, s: SpaceData): SharingAccess => rulesOf(d, s).effect(s.access ?? 'none')
 export const openToOf = (d: FixtureData, s: SpaceData): OpenTo => {
   const a = accessOf(d, s)
-  return a === 'none' ? null : a
-}
-export const organizationOf = (d: FixtureData, s: SpaceData): OrganizationAccess => {
-  const access = openToOf(d, s)
-  return access && { access }
+  return a === 'none' ? null : generalOf(a)
 }
 
 // The role kept for a space is the person's own or their groups'; '' for a space they are no member of.
@@ -125,14 +137,15 @@ const standsIn = (d: FixtureData, tenant: string) =>
 // The Space with what its organization adds. For a person who is no member the role names what they hold.
 export function withSharing(d: FixtureData, s: SpaceData, info: SpaceInfo): SpaceInfo {
   const openTo = d.auth.local ? null : openToOf(d, s)
+  const access = d.auth.local ? 'none' : accessOf(d, s)
   const via = openTo !== null && standsIn(d, tenantOfSpace(s))
   const member = isMember(s)
   const out: SpaceInfo = { ...info, viaOrganization: via, added: !member && !!info.added, openTo }
   if (!via || member) return out
   // An administrator who is no member keeps the role '' and their own permissions beside the organization's.
   if (info.permissions.includes('members'))
-    return { ...out, permissions: [...new Set([...PERMISSIONS[openTo], ...info.permissions])] }
-  return { ...out, role: openTo === 'edit' ? 'editor' : 'viewer', permissions: PERMISSIONS[openTo] }
+    return { ...out, permissions: [...new Set([...PERMISSIONS[access], ...info.permissions])] }
+  return { ...out, role: access === 'edit' ? 'editor' : 'viewer', permissions: PERMISSIONS[access] }
 }
 
 // Whether the space is in the person's list: as a member, or added and open now.
@@ -145,9 +158,9 @@ export function sharingOf(d: FixtureData, s: SpaceData): SpaceSharing {
   const { permissions } = withSharing(d, s, s.info)
   return {
     organization: r.home || !tenant ? null : { id: tenant.id, name: tenant.name },
-    access: r.home ? 'none' : (s.access ?? 'none'),
-    inEffect: accessOf(d, s),
-    allowed: r.allowed,
+    general: generalOf(r.home ? 'none' : (s.access ?? 'none')),
+    inEffect: generalOf(accessOf(d, s)),
+    choices: choicesOf(r.allowed),
     reason: r.reason,
     canChange: !r.home && !r.forced && permissions.includes('members'),
     narrowOnly: s.info.role === '' && permissions.includes('members'),

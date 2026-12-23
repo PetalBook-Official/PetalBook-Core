@@ -70,7 +70,7 @@ import type {
   Remote,
   SessionInfo,
   SignInAnswer,
-  SharingAccess,
+  GeneralAccess,
   SpaceSharing,
   SpaceInfo,
   RoleRef,
@@ -1169,7 +1169,7 @@ export function useCreateSpace() {
     mutationFn: (input: string | CreateSpaceInput) =>
       typeof input === 'string'
         ? api.createSpace(input)
-        : api.createSpace(input.name, input.inbox, input.sync, input.mode, input.access),
+        : api.createSpace(input.name, input.inbox, input.sync, input.mode, input.general),
     // Another space, in the same list order the server gives: personal first, then by name.
     onSuccess: (space, input) => {
       qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
@@ -2584,7 +2584,7 @@ export function useSetSharing(space: string) {
     void qc.invalidateQueries({ queryKey: keys.members(space) })
   }
   return useMutation({
-    mutationFn: (access: SharingAccess) => api.setSharing(space, access),
+    mutationFn: (general: GeneralAccess) => api.setSharing(space, general),
     onSuccess: (v) => {
       qc.setQueryData(keys.sharing(space), v)
       changed()

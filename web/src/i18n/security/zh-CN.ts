@@ -504,7 +504,7 @@ export const securityZhCN = {
       space_member_added: '向空间添加成员',
       space_member_role_changed: '空间成员的角色已更改',
       space_member_removed: '从空间移除成员',
-      space_sharing_changed: '空间的组织访问权限已更改',
+      space_sharing_changed: '空间的常规访问权限已更改',
       members_batch: '按文件向空间添加成员',
       group_members_batch: '按文件向组添加成员',
       invites_batch: '按文件邀请',

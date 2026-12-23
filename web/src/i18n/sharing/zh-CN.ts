@@ -7,22 +7,45 @@ export const sharingZhCN = {
   copyLink: '复制链接',
   linkCopied: '已复制链接',
   copyFailed: '无法复制链接。请重试。',
-  close: '关闭',
   loadFailed: '无法加载访问权限。',
   retry: '重试',
 
-  // What everyone in the organization may do in a space: the control, in the dialog, the members and a new space.
-  access: '组织访问权限',
-  none: '仅空间成员',
+  // The people with a role, as a list in the dialog.
+  people: '有权访问的人',
+  peopleLoadFailed: '无法加载成员。',
+  addPeople: '按姓名或用户名添加',
+  addTitle: (space: string) => `向「${space}」添加成员`,
+  showAll: (n: number) => `显示全部 ${n} 项`,
+  // The members of a space as one row, in the dialog of a page.
+  spaceMembers: (space: string) => `空间「${space}」的成员`,
+  byRole: '按各自的角色访问',
+  countByRole: (n: number) => `${n} 人，按各自的角色访问`,
+  roleOf: (name: string) => withName('', name, '的角色'),
+  removeRow: '移除',
+  removeStill: (name: string, org: string) =>
+    withName('', name, '将不再是空间成员。') + withName('', org, '的所有成员仍可以打开此空间。'),
+  done: '完成',
+
+  // General access: who may open a space beside those people, and what they may do. In the dialog, the members and a
+  // new space.
+  general: '常规访问权限',
+  who: '谁可以访问',
+  whoMembers: '仅空间成员',
+  whoMembersAbout: '只有在空间中有角色的人和组可以访问。',
+  whoOrganization: (org: string) => withName('', org, '的所有成员'),
+  whoOrganizationAbout: '可以通过地址打开，也可以在「对组织开放」列表中找到。',
+  what: '可以做什么',
+  canReadAbout: '阅读全部页面、附件和历史版本。',
+  canEditAbout: '还可以新建、更改、移动和删除页面。',
   read: (org: string) => withName('', org, '的所有成员可以阅读'),
   edit: (org: string) => withName('', org, '的所有成员可以编辑'),
   canRead: '可以阅读',
   canEdit: '可以编辑',
-  // `now` is what counts in place of the choice kept: one of the three lines above.
+  // `now` is what counts in place of the choice kept: one of these sentences.
   limitedBySite: (now: string) => `当前生效：${now}。受站点管理员限制。`,
   limitedByOrganization: (now: string) => `当前生效：${now}。受组织管理员限制。`,
   // In the dialog of a page: the access is that of the whole space.
-  spaceAccess: (space: string) => `空间「${space}」的组织访问权限`,
+  spaceAccess: (space: string) => `空间「${space}」的常规访问权限`,
   allPages: '适用于此空间的全部页面。',
   // A choice that cannot be picked, as the settings are.
   notAllowedBySite: '站点管理员不允许此选项。',
@@ -47,20 +70,11 @@ export const sharingZhCN = {
   allow: '允许',
   back: '返回',
   cancel: '取消',
-  saved: '已更改组织访问权限',
+  saved: '已更改常规访问权限',
   closed: '空间已改为仅成员可以访问',
-  saveFailed: '无法更改组织访问权限',
+  saveFailed: '无法更改常规访问权限',
 
-  // The line about the space in the dialog; `n` is null where the members are not all counted (groups).
-  // `open`: the organization has access too, so the members are named as an addition to it.
-  members: (page: boolean, n: number | null, open: boolean) => {
-    const who = n === null ? '这个空间的成员' : `这个空间的 ${n} 名成员`
-    if (open) return `${who}也可以按其角色访问。`
-    if (page) return `${who}可以打开此页面。`
-    return n === null ? '此空间有成员和群组。' : `此空间有 ${n} 名成员。`
-  },
   manageMembers: '管理成员',
-  link: '链接',
   // Over the pages of a space the person is no member of.
   notMember: '你不是此空间的成员。',
   // Where the organization's name is not known (a view as a person).
@@ -88,7 +102,6 @@ export const sharingZhCN = {
   openTo: (org: string) => withName('对', org, '开放'),
 
   // The console: the card of the three settings, and the questions before one of them opens something.
-  card: '分享',
   cardNote: '空间可对组织开放的范围，以及新空间的默认设置。',
   forceTitle: (org: string) => withName('开放', org, '的所有空间？'),
   forceTitleSite: '开放所有组织的所有空间？',

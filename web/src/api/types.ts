@@ -75,9 +75,21 @@ export interface SpaceInfo {
 
 // --- sharing (docs/api.md, "Sharing: a space open to its organization") -------------------------------------------------
 
-// What everyone in the organization may do in a space.
-export type SharingAccess = 'none' | 'read' | 'edit'
-export type OpenTo = 'read' | 'edit' | null
+// Who may open a space beside the people with a role in it, and what they may do there: '' with `members` (nobody
+// else), 'read' or 'edit' with every other. Later steps (people who have a link) are further values of `who`.
+export type GeneralWho = 'members' | 'organization'
+export type GeneralLevel = '' | 'read' | 'edit'
+export interface GeneralAccess {
+  who: GeneralWho
+  access: GeneralLevel
+}
+// One step of `who` that the settings leave, with what may be given at it.
+export interface GeneralChoice {
+  who: GeneralWho
+  access: GeneralLevel[]
+}
+// The general access in effect; null while the space is for its members only.
+export type OpenTo = GeneralAccess | null
 // What limits the choices: the setting, whose value or rule it is, and that layer's note ('' for none).
 export interface SharingReason {
   key: string
@@ -90,13 +102,13 @@ export interface SpaceSharing {
   // null for a personal space and for any space of the personal home: it cannot be open.
   organization: { id: string; name: string } | null
   // The choice stored for the space, and what counts now.
-  access: SharingAccess
-  inEffect: SharingAccess
-  // The choices the settings leave, in the order none, read, edit; only `inEffect` while the access is forced.
-  allowed: SharingAccess[]
+  general: GeneralAccess
+  inEffect: GeneralAccess
+  // The choices the settings leave, narrowest first; only `inEffect` while the access is forced.
+  choices: GeneralChoice[]
   reason: SharingReason | null
   canChange: boolean
-  // An administrator who is not a member: only what is narrower than `access` can be saved.
+  // An administrator who is not a member: only what is narrower than `general` can be saved.
   narrowOnly: boolean
 }
 // One space of GET /api/spaces/open; `access` is the caller's own, `listed` says it is in their list already.
@@ -111,8 +123,6 @@ export interface OpenSpaceList {
   spaces: OpenSpace[]
   next: string
 }
-// What GET …/members and …/members/effective say of the organization; null while the space is not open to it.
-export type OrganizationAccess = { access: 'read' | 'edit' } | null
 
 // The quota a space is read only over, and whose it is: the first owner's own limit (person) or the organization's
 // total (tenant).
@@ -1170,8 +1180,8 @@ export interface CreateSpaceInput {
   sync?: NewSync
   // Where the space is stored (`storage.mode`); left out, the default in effect (or "own" for a space with a remote).
   mode?: 'server' | 'own' | 'tenant' | 'site'
-  // What everyone in the organization may do there; left out: the organization's default.
-  access?: SharingAccess
+  // Who may open it beside its members; left out: the organization's default.
+  general?: GeneralAccess
 }
 
 // The settings of the server's one GitHub App as an administrator sees them: never a secret.
@@ -2492,7 +2502,7 @@ export interface MembersResponse {
   members: Member[]
   groups: GroupMember[]
   // Absent from a server that does not say.
-  organization?: OrganizationAccess
+  general?: OpenTo
 }
 
 // --- custom roles (docs/api.md, "Custom roles of an organization" and "Space roles") ----------------------------------
@@ -2597,7 +2607,7 @@ export interface EffectiveMember {
 export interface EffectiveMemberList {
   items: EffectiveMember[]
   next: string
-  organization?: OrganizationAccess
+  general?: OpenTo
 }
 // What a provider does with its groups claim.
 export interface GroupsMapping {
@@ -3791,9 +3801,10 @@ export interface MySetting {
   effective: unknown
   space?: { canChange: boolean; inEffect: boolean; source?: 'site' | 'tenant' }
   person?: { canChange: boolean; inEffect: boolean; source?: 'site' | 'tenant' }
-  // storage.assets, storage.mode and sharing.spaceDefault (as SharingAccess): what a person may ask for when they make a
-  // space, and whether a lock leaves no choice.
+  // storage.assets and storage.mode, and as `choices` sharing.spaceDefault (its `effective` is a GeneralAccess): what a
+  // person may ask for when they make a space, and whether a lock leaves no choice.
   allowed?: string[]
+  choices?: GeneralChoice[]
   locked?: boolean
   // storage.mode only: the allowed modes that cannot be used now ("tenant" while the organization has no storage target).
   missing?: string[]
@@ -4586,8 +4597,8 @@ export interface SpaceMovePlan {
   storage: { move: boolean; from: string; to: string; blocked: boolean; bytes: number }
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
   publishing: { off: boolean; site: boolean; githubPages: boolean }
-  // The organization access the move ends ('none': there is none). Absent from a server that does not say.
-  access?: SharingAccess
+  // The general access the move ends (`members`: there is nothing to end). Absent from a server that does not say.
+  general?: GeneralAccess
 }
 export interface SpaceMoveRequest {
   // An organization's id, or `personal`.
