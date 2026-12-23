@@ -59,6 +59,9 @@ type Options struct {
 	// gitstore.ErrNoRepository. It is closed with the space when it can be
 	// (io.Closer). nil is the repository.
 	Store gitstore.Store
+	// Index bounds the memory a rebuild of the index takes, for a phone; the zero
+	// value is that of a computer.
+	Index index.Limits
 	// Committer is the Git committer of automatic commits, "Name <email>"; it
 	// is their author too unless Author is given.
 	Committer string
@@ -529,7 +532,7 @@ func Open(opt Options) (*Space, error) {
 		log.Info("recovered uncommitted changes from the journal", "paths", len(recovered))
 	}
 
-	idx, err := index.Open(filepath.Join(stateDir, indexFile), root)
+	idx, err := index.OpenWith(filepath.Join(stateDir, indexFile), root, opt.Index)
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@ package index
 import (
 	"database/sql"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -25,6 +26,28 @@ func cacheOf(t *testing.T, q interface {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// The limits given at the opening hold for every big sync.
+func TestABigSyncKeepsToItsLimits(t *testing.T) {
+	x, err := OpenWith(filepath.Join(t.TempDir(), "index.db"), t.TempDir(), Limits{BulkCacheKiB: 3000, Readers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { x.Close() })
+	x.bigFiles = 3
+	var during []int64
+	x.bigSyncHook = func(tx *sql.Tx) { during = append(during, cacheOf(t, tx)) }
+	syncAll(t, x, bigSource(5), false)
+	if len(during) != 1 || during[0] != -3000 {
+		t.Fatalf("cache during the big sync %v", during)
+	}
+	if x.limits.readers() != 1 || (Limits{}).readers() < 1 {
+		t.Fatal("readers")
+	}
+	if got := cacheOf(t, x.wdb); got != writeCacheKiB {
+		t.Fatalf("writer cache after %d", got)
+	}
 }
 
 // A sync that reads many files runs with the large writer cache, and the cache

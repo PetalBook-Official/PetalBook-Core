@@ -597,7 +597,7 @@ func (s *Space) committedAdds(ctx context.Context, rels []string) (adds map[stri
 	}
 	old, err := s.cm.git.versions()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, &NotCachedError{Err: err}
 	}
 	adds, err = old.AddedTimes(ctx, AssetsDir)
 	if err != nil {
@@ -1044,7 +1044,7 @@ func (s *Space) removals(ctx context.Context, withExisting bool) ([]RemovedAttac
 	} else if s.Assets() == nil {
 		repo, err := s.cm.git.versions()
 		if err != nil {
-			return nil, nil // no older versions, so nothing to put back from them
+			return nil, &NotCachedError{Err: err} // there may be some, on the server
 		}
 		all, err := repo.Removals(ctx, AssetsDir, RemovedMarker+":")
 		if err != nil {
