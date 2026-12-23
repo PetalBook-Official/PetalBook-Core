@@ -148,7 +148,7 @@ describe('the window’s buttons', () => {
     expect(headLine().map((e) => e.getAttribute('data-slot'))).toContain('switcher')
     expect(group('header[data-fold]')).toEqual(steps())
     // As tall as the top bar beside it, so that the buttons of both stand level.
-    expect(q('[data-slot="sidebar-head"]')!.className).toMatch(/(^| )h-14( |$)/)
+    expect(q('[data-slot="sidebar-head"]')!.className).toMatch(/(^| )h-\(--topbar-row\)( |$)/)
     expect(q('[data-slot="sidebar-head"]')!.hasAttribute('data-titlebar-row')).toBe(false)
   })
 
