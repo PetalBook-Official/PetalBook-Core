@@ -81,6 +81,31 @@ describe('what lies over the page', () => {
         expect(rules, html).toContain(edge)
     }
   })
+  it('has the tint of a foot go on to the edge, and no foot of another color than its side strips in a shared window', () => {
+    for (const kind of ['data-sheet', 'data-full']) {
+      const layer = put(`<div data-layer="dialog" ${kind}><div data-slot="dialog-footer"></div></div>`)
+      const foot = layer.firstElementChild!
+      expect(said(layer, PHONE), kind).toMatch(/border-bottom-color: color-mix\([^;]*var\(--muted\)/)
+      expect(said(foot, PHONE), kind).toContain('border-radius: 0')
+      root.setAttribute('data-edges', '')
+      expect(said(layer, PHONE), kind).toMatch(/border-bottom-color: transparent/)
+      expect(said(foot, PHONE), kind).toMatch(/background(-color)?: transparent/)
+      root.removeAttribute('data-edges')
+    }
+  })
+  it('leaves room for what is between the head and the foot over a keyboard, and scrolls as a whole instead', () => {
+    const body = put('<div data-layer="dialog"><div data-slot="dialog-body"></div></div>').firstElementChild!
+    expect(said(body)).not.toContain('min-height')
+    root.setAttribute('data-keyboard', '')
+    expect(said(body)).toContain('min-height: 8rem')
+    expect(said(body.parentElement!)).toContain('overflow-y: auto')
+  })
+  it('has a popover no taller than what the keyboard leaves', () => {
+    const popover = put('<div data-slot="popover-content"></div>')
+    expect(said(popover)).toBe('')
+    root.setAttribute('data-keyboard', '')
+    expect(said(popover)).toMatch(/max-height: [^;]*var\(--view-h\) - var\(--safe-top\)/)
+  })
 })
 
 describe("the row shared with the system's status", () => {
@@ -103,6 +128,22 @@ describe("the row shared with the system's status", () => {
     root.removeAttribute('data-scoped')
     el.insertAdjacentHTML('afterend', '<div data-full-height></div>')
     expect(hidden(el)).toBe(false)
+  })
+})
+
+describe('a layer lower or narrower than what is in it', () => {
+  const classes = (path: string) => sources[`/src/${path}`]!
+  it('has a dialog take its column no wider than itself, so that nothing scrolls sideways', () => {
+    for (const path of ['components/ui/dialog.tsx', 'components/ui/alert-dialog.tsx'])
+      expect(classes(path), path).toMatch(/grid-cols-\[minmax\(0,1fr\)\] [^']*overflow-y-auto/)
+  })
+  it('has the search scroll as a whole, with room left for what it finds', () => {
+    const search = classes('components/search/SearchDialog.tsx')
+    expect(search).toMatch(/data-layer="window"[\s\S]{0,200}overflow-x-hidden overflow-y-auto/)
+    expect(search).toContain('flex min-h-40 flex-1')
+  })
+  it('has the icons scroll before the rows around them run into each other', () => {
+    expect(classes('components/icons/IconPickerBody.tsx')).toMatch(/-m-1 flex min-h-56 flex-1 [^"]*overflow-y-auto p-1/)
   })
 })
 
@@ -160,6 +201,16 @@ describe('the sources', () => {
       for (const [tag] of source.matchAll(/<(?:Alert)?(?:Dialog|Sheet)Content\b(?:=>|[^>])*>/g))
         if (/\bmax-h-\[[^\]]*\d[sdl]?vh|\bh-[sd]?vh|\bh-\[[^\]]*\d[sdl]?vh/.test(tag)) own.push(path)
     expect(own).toEqual([])
+  })
+  it('are joined to the edges where the page starts, in every layer, menu and top bar', () => {
+    const has = (path: string, what: RegExp) => expect(sources[`/src/${path}`], path).toMatch(what)
+    has('main.tsx', /installWindowEdges\(\)[\s\S]*createRoot\(/)
+    for (const layer of ['dialog', 'alert-dialog', 'sheet'])
+      has(`components/ui/${layer}.tsx`, /function \w*Overlay\([\s\S]{0,260}?useLayerEdges\(\)/)
+    for (const menu of ['popover', 'tooltip', 'context-menu', 'dropdown-menu'])
+      has(`components/ui/${menu}.tsx`, /collisionPadding=\{(collisionPadding \?\? )?edges\}/)
+    has('components/layout/topBarStyles.ts', /topBarFrame =[^;]*bar-line [^;]*pr-\[max\([^\]]*var\(--row-end\)/)
+    has('components/admin/AdminLayout.tsx', /bar-line [^`]*var\(--row-end\)/)
   })
   it('has every exception still there', () => {
     for (const path of Object.keys(FREE)) expect(sources[`/src/${path}`], path).toMatch(/\bfixed\b/)

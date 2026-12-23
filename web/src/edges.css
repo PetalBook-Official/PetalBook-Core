@@ -212,9 +212,32 @@ html:not([data-titlebar])
         max-height: none;
     }
     /* The foot's tint goes on to the edge. */
-    [data-layer="dialog"][data-sheet]:has([data-slot="dialog-footer"]) {
+    [data-layer="dialog"]:is([data-sheet], [data-full]):has([data-slot="dialog-footer"]) {
         border-bottom-color: color-mix(in oklab, var(--muted) 50%, transparent);
     }
+    [data-layer="dialog"]:is([data-sheet], [data-full]) [data-slot="dialog-footer"] {
+        border-radius: 0;
+    }
+    /* Beside a column of the shell it would end in a hard edge: there the foot has the ground of the rest. */
+    html[data-edges] [data-layer="dialog"]:is([data-sheet], [data-full]):has([data-slot="dialog-footer"]) {
+        border-bottom-color: transparent;
+    }
+    html[data-edges] [data-layer="dialog"]:is([data-sheet], [data-full]) [data-slot="dialog-footer"] {
+        background-color: transparent;
+    }
+}
+
+/* Over a keyboard the head and the foot can take all the room. What is between them keeps some, and the whole dialog
+   scrolls when that is too much. */
+html[data-keyboard] [data-layer="dialog"] {
+    overflow-y: auto;
+}
+html[data-keyboard] [data-layer="dialog"] [data-slot="dialog-body"] {
+    min-height: 8rem;
+}
+html[data-keyboard] [data-slot="popover-content"] {
+    max-height: min(32rem, calc(var(--view-h) - var(--safe-top) - 1rem));
+    overflow-y: auto;
 }
 
 [data-layer="sheet"] {

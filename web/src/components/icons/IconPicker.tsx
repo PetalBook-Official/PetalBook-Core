@@ -169,7 +169,11 @@ function PickerForm({
 // does not jump when they arrive. The words are there for a screen reader.
 function PickerLoading() {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" data-slot="icon-picker-loading" aria-busy="true">
+    <div
+      className="flex min-h-56 flex-1 flex-col gap-3 overflow-hidden"
+      data-slot="icon-picker-loading"
+      aria-busy="true"
+    >
       <span className="sr-only" role="status">
         {t.icons.loading}
       </span>

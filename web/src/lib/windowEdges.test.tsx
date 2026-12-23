@@ -31,6 +31,7 @@ beforeEach(() => {
   Object.assign(view, { height: 874, width: 402, offsetTop: 0, scale: 1 })
   Object.defineProperty(window, 'visualViewport', { value: view, configurable: true })
   Object.defineProperty(root, 'clientHeight', { value: 874, configurable: true })
+  vi.stubGlobal('innerHeight', 874)
 })
 afterEach(async () => {
   await act(async () => ui?.unmount())
@@ -38,6 +39,7 @@ afterEach(async () => {
   shell?.remove()
   ui = stop = shell = undefined
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
   Reflect.deleteProperty(window, 'visualViewport')
   Reflect.deleteProperty(root, 'clientHeight')
 })
@@ -173,6 +175,15 @@ describe('the keyboard', () => {
     expect([v('--keyboard'), v('--view-h'), v('--view-top')]).toEqual(['', '', ''])
   })
 
+  it('is measured from the bottom of the window, which a hidden bar of the browser moves down', () => {
+    start()
+    vi.stubGlobal('innerHeight', 930)
+    see({ height: 930 })
+    expect(root.hasAttribute('data-keyboard')).toBe(false)
+    see({ height: 594 })
+    expect([v('--keyboard'), v('--view-h')]).toEqual(['336px', '594px'])
+  })
+
   it('is not a zoom with two fingers', () => {
     start()
     see({ height: 437, scale: 2 })
@@ -183,6 +194,7 @@ describe('the keyboard', () => {
     start()
     see({ height: 538 })
     Object.defineProperty(root, 'clientHeight', { value: 402, configurable: true })
+    vi.stubGlobal('innerHeight', 402)
     see({ height: 202 })
     expect([v('--keyboard'), v('--view-h')]).toEqual(['200px', '202px'])
   })
