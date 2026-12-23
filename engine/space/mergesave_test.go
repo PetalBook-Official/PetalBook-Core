@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -266,4 +267,31 @@ func TestAMergeOfAFileWithOtherLineEnds(t *testing.T) {
 	if a.Body != "One, by Bo.\n\nTwo, by Ann.\n" {
 		t.Fatalf("%q", a.Body)
 	}
+}
+
+// In a space that follows a remote the change can arrive while the save is
+// being pushed: the save is made again on the new tip, and merges there.
+func TestASaveMergesWithAChangeThatCameBeforeItsPush(t *testing.T) {
+	t.Parallel()
+	f := newRemoteSpace(t)
+	p := mustCreate(t, f.s, "", meta("title", "Shared"), "One.\n\nTwo.\n")
+	o := f.theirs()
+	var once sync.Once
+	f.net.beforePush = func() {
+		once.Do(func() {
+			o.write(p.Path, pageText(p.ID, "Shared", "One, by them.\n\nTwo.\n"))
+			o.push("their edit")
+		})
+	}
+	a, err := f.s.Save(Author{}, p.ID, p.Rev, meta("title", "Shared"), "One.\n\nTwo, by me.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Body != "One, by them.\n\nTwo, by me.\n" || !a.Merged {
+		t.Fatalf("%v %q", a.Merged, a.Body)
+	}
+	if git(t, f.root, "rev-parse", "HEAD") != f.tip() {
+		t.Fatal("not at the tip")
+	}
+	consistent(t, f.s)
 }
