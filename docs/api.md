@@ -3126,6 +3126,7 @@ Pages of a personal space and of the personal home can be shared too; they have 
 - **Every change acts at the next request**, for those who came by the link too: a new link, an end, a block, a narrower
   access, a tightened setting, a takedown, leaving the organization, a deleted page.
 - A deleted page loses its sharing and its link before the deletion is answered; a page that comes back is for members.
+- A page that a pull or a change outside the server removed keeps its sharing if it returns within 30 days.
 - A space that moves to another organization loses the links, the general access of its pages and the record of who
   opened them, in the move's transaction.
 - A copy of a page, and a conflict copy, is not shared.
@@ -3213,7 +3214,8 @@ the switch `site` here, not a second access:
   `publish: false` takes it off the site and leaves the access.
 - What is taken off the site another way (a pull, a restore from the bin, the space's own switch) stays open by its link.
 - The public site and GitHub Pages need `sharing.maxOpen: anyone` beside their own settings. While it is stricter,
-  `publish: true` is `409 setting_restricted`.
+  `publish: true` is `409 setting_restricted`. What GitHub Pages lost to a setting is pushed again within about a minute
+  once the setting allows it.
 - An administrator's takedown stops the links of the space's pages too, and lifting it brings them back.
 
 ### The routes of the link
@@ -3270,7 +3272,10 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
     most 200 links are looked up; the others are hidden;
   - **a file** under `assets/` is `/assets/…`; any other file of the space is `/_/{code}/{name}`. Both are used as they
     are under `files/`. Any other address (a folder, one of the app, a file that is gone) is `hidden:{code}` too. `cover` has the same form, or is an `http(s)` address;
-  - an address outside the space stays.
+  - an absolute address of the app, on its own host or an organization's, is hidden like the relative one, except a link to
+    a page (`/l/…`) and a public page (`/p/…`). Where it is only written out, it becomes a link with the host as its text,
+    `[https://notes.example.com/…](hidden:{code})`; in the text of another link, in a title and in HTML only that text is left;
+  - an address outside the space stays. Comments are emptied, and code is words: it stays as it is.
   A `code` is the same for the same target in every answer of the space, and tells nothing of it.
 - A person who can read the space gets `{"redirect": "/s/{space}/p/{id}"}` and nothing else.
 

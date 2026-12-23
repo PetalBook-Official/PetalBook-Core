@@ -13,6 +13,9 @@ import (
 func testHider(open map[string]string) Hider {
 	return Hider{
 		Page: func(p, _ string) string { return open[p] },
+		Own: func(host string) bool {
+			return strings.TrimSuffix(host, ".") == "app.test" || host == "www.acme.test:8443"
+		},
 		File: func(rel string) bool { return strings.HasSuffix(rel, ".png") },
 		Code: func(s string) string { f := fnv.New32a(); f.Write([]byte(s)); return fmt.Sprintf("c%08x", f.Sum32()) },
 	}
@@ -43,10 +46,117 @@ func TestHiderReplacesEveryTargetInTheSpace(t *testing.T) {
 		"leaves the space":    {`[a](../../../../HR/x.md)`, `[a](hidden:` + code("other\x00../../../../HR/x.md") + `)`},
 		"a hidden file":       {`[a](../.git/config)`, `[a](hidden:` + code("other\x00../.git/config") + `)`},
 		"code stays":          {"`[a](../Layoffs.md)`\n\n```\n[a](../Layoffs.md)\n```\n", "`[a](../Layoffs.md)`\n\n```\n[a](../Layoffs.md)\n```\n"},
+		"a title below":       {"> [x](../Layoffs.md\n> \"01JAAAAAAA\") on\n", "> [x](" + secret + ") on\n"},
+		"a quoted definition": {"> [x][r]\n>\n> [r]: ../Layoffs.md\n> \"01JAAAAAAA\"\n", "> [x][r]\n>\n> [r]: " + secret + "\n"},
+		"not a title":         {"[x][r]\n\n[r]: ../Layoffs.md\n\n> \"01JAAAAAAA\"\n", "[x][r]\n\n[r]: " + secret + "\n\n> \"01JAAAAAAA\"\n"},
 		"html":                {`<a href="../Layoffs.md">x</a>`, `<a href="` + secret + `">x</a>`},
 	} {
 		if got, _ := h.Targets(c.in, "HR/Plans"); got != c.want {
 			t.Errorf("%s\n got %q\nwant %q", name, got, c.want)
+		}
+	}
+}
+
+// An absolute address of the app says as much as the relative one.
+func TestHiderHidesTheAppsOwnAddresses(t *testing.T) {
+	h := testHider(nil)
+	const at = "https://app.test/s/01JD3K8Q7Z/f/Personnel/Layoffs"
+	code := func(d string) string { return "hidden:" + h.Code("other\x00"+d) }
+	host := func(d string) string { return "[https://app.test/…](" + code(d) + ")" }
+	pg := "https://app.test/s/01JD3K8Q7Z/p/01JAAAAAAA"
+	for name, c := range map[string]struct{ in, want string }{
+		"a link":              {`[x](` + at + `)`, `[x](` + code(at) + `)`},
+		"in brackets":         {`[x](<` + at + `> "t")`, `[x](` + code(at) + ` "t")`},
+		"an image":            {`![x](` + at + `)`, `![x](` + code(at) + `)`},
+		"a definition":        {"[x]\n\n[x]: " + at + "\n", "[x]\n\n[x]: " + code(at) + "\n"},
+		"no scheme":           {`[x](//app.test/s/1/f/HR)`, `[x](` + code("//app.test/s/1/f/HR") + `)`},
+		"one slash":           {`[x](https:/s/1/f/HR)`, `[x](` + code("https:/s/1/f/HR") + `)`},
+		"written oddly":       {`[x](HTTPS://me@APP.test./s/1/f/HR)`, `[x](` + code("HTTPS://me@APP.test./s/1/f/HR") + `)`},
+		"escaped":             {`[x](https&#58;//app.test/s/1/f/H\_R)`, `[x](` + code("https://app.test/s/1/f/H_R") + `)`},
+		"an organisation's":   {`[x](https://www.acme.test:8443/s/1/f/HR)`, `[x](` + code("https://www.acme.test:8443/s/1/f/HR") + `)`},
+		"an autolink":         {`a <` + at + `> b`, `a ` + host(at) + ` b`},
+		"bare":                {`See ` + at + `.`, `See ` + host(at) + `.`},
+		"bare, bold":          {`**` + at + `** and`, `**` + host(at) + `** and`},
+		"bare, in brackets":   {`(` + at + `) and`, `(` + host(at) + `) and`},
+		"bare, escaped":       {`https\://app.test/s/1/f/H\_R b`, host("https://app.test/s/1/f/H_R") + ` b`},
+		"bare www":            {`www.acme.test:8443/s/1/f/HR b`, `[http://www.acme.test:8443/…](` + code("http://www.acme.test:8443/s/1/f/HR") + `) b`},
+		"a page, then words":  {`见` + pg + `，然后`, `见` + host(pg) + `，然后`},
+		"a table":             {"| a | b |\n|---|---|\n|" + at + "|b|\n", "| a | b |\n|---|---|\n|" + host(at) + "|b|\n"},
+		"the text of a link":  {`[` + at + `](https://example.com)`, `[https://app.test/…](https://example.com)`},
+		"text and address":    {`[` + at + `](` + at + `)`, `[https://app.test/…](` + code(at) + `)`},
+		"a title":             {`[x](https://example.com "` + at + `")`, `[x](https://example.com "https://app.test/…")`},
+		"html":                {`<a href="` + at + `">x</a>`, `<a href="` + code(at) + `">x</a>`},
+		"text in html":        {"<div>\n" + at + "\n</div>\n", "<div>\nhttps://app.test/…\n</div>\n"},
+		"code stays":          {"`" + at + "`\n\n    " + at + "\n", "`" + at + "`\n\n    " + at + "\n"},
+		"a link to a page":    {`[x](https://app.test/l/01JD3K8Q7Z#key) https://app.test/l/01JD3K8Q7Z#key`, `[x](https://app.test/l/01JD3K8Q7Z#key) https://app.test/l/01JD3K8Q7Z#key`},
+		"a public page":       {`<https://app.test/p/acme/intro>`, `<https://app.test/p/acme/intro>`},
+		"out of a link again": {`[x](https://app.test/l/../s/1/f/HR)`, `[x](` + code("https://app.test/l/../s/1/f/HR") + `)`},
+		"the app itself":      {`https://app.test and https://app.test/`, `https://app.test and https://app.test/`},
+		"another host":        {`https://app.test.example.com/s/1/f/x [x](https://app.test:81/s/1)`, `https://app.test.example.com/s/1/f/x [x](https://app.test:81/s/1)`},
+	} {
+		if got, _ := h.Targets(c.in, "HR/Plans"); got != c.want {
+			t.Errorf("%s\n got %q\nwant %q", name, got, c.want)
+		}
+	}
+	h.Own = nil
+	if got, _ := h.Targets(at, ""); got != at {
+		t.Error("without a host of its own", got)
+	}
+}
+
+// Raw HTML names a place in more than its links.
+func TestHiderReadsTheWholeOfRawHTML(t *testing.T) {
+	h := testHider(nil)
+	for name, in := range map[string]string{
+		"an object":       `<object data="SECRET/x.pdf"></object>`,
+		"unquoted":        `a <object data=SECRET/x.pdf> b`,
+		"a form":          `<form action='SECRET/x.md'>`,
+		"a style":         `<p style="background: url(SECRET/x.png)">hi</p>`,
+		"a quoted style":  `<p style="background: url('SECRET/x.png')">hi</p>`,
+		"a style sheet":   "<style>\np { background: url( \"SECRET/x.png\" ) }\n</style>\n",
+		"a comment":       "a <!-- SECRET/x.md --> b",
+		"a comment block": "<!-- see\n\nSECRET -->\n\nafter\n",
+		"a quoted one":    "> <!-- see\n> SECRET\n> -->\n>\n> after\n",
+		"an open one":     "before\n\n<!-- SECRET\n\nSECRET",
+	} {
+		got, files := h.Targets(in, "SECRET")
+		if strings.Contains(got, "SECRET") || len(files) != 0 || got == "" {
+			t.Errorf("%s: %q %v", name, got, files)
+		}
+		for _, w := range []string{"before", "after"} {
+			if strings.Contains(in, w) != strings.Contains(got, w) {
+				t.Errorf("%s: %q is lost: %q", name, w, got)
+			}
+		}
+	}
+	// Words that look like it, and samples of it, are words.
+	for _, in := range []string{"the data = SECRET is, url(x)", "`<!-- a -->`", "```html\n<!-- a --> <a href=\"../x.md\">\n```\n"} {
+		if got, _ := h.Targets(in, "F"); got != in {
+			t.Errorf("%q became %q", in, got)
+		}
+	}
+}
+
+// Where code begins and ends is for the parser to say: no text around it is lost, and its pictures are found.
+func TestHiderKeepsTheTextAroundCode(t *testing.T) {
+	h := testHider(nil)
+	hid := "hidden:" + h.Code("page\x00x.md")
+	for name, c := range map[string]struct{ in, want string }{
+		"a fence in an item":  {"- ```\n  [c](../x.md)\n  ```\n\nSee [a](../x.md).\n\n![p](/assets/1/p.png)\n", "- ```\n  [c](../x.md)\n  ```\n\nSee [a](" + hid + ").\n\n![p](/assets/1/p.png)\n"},
+		"in a quote":          {"> ~~~\n> [c](../x.md)\n> ~~~\n\nSee [a](../x.md).\n", "> ~~~\n> [c](../x.md)\n> ~~~\n\nSee [a](" + hid + ").\n"},
+		"a span on two lines": {"a `b [c](../x.md)\nd` e [a](../x.md) f `g` [b](../x.md)\n", "a `b [c](../x.md)\nd` e [a](" + hid + ") f `g` [b](" + hid + ")\n"},
+		"ticks alone":         {"a ` b [a](../x.md)\n\nc ` [b](../x.md)\n", "a ` b [a](" + hid + ")\n\nc ` [b](" + hid + ")\n"},
+		"an open fence":       {"[a](../x.md)\n\n```\n[c](../x.md)", "[a](" + hid + ")\n\n```\n[c](../x.md)"},
+		"a long fence":        {"````\n```\n[c](../x.md)\n````\n[a](../x.md)", "````\n```\n[c](../x.md)\n````\n[a](" + hid + ")"},
+		"on the next line":    {"> [a](\n> ../x.md) b", "> [a](\n> " + hid + ") b"},
+		"a definition there":  {"- [a]\n\n  [a]:\n    ../x.md\n", "- [a]\n\n  [a]:\n    " + hid + "\n"},
+	} {
+		got, files := h.Targets(c.in, "F")
+		if got != c.want {
+			t.Errorf("%s\n got %q\nwant %q", name, got, c.want)
+		}
+		if strings.Contains(c.in, "![p]") && files["assets/1/p.png"] == "" {
+			t.Errorf("%s: the picture is not among the files", name)
 		}
 	}
 }
@@ -66,6 +176,8 @@ func FuzzHiderLeavesNoTarget(f *testing.F) {
 		"[a](SECRET/x.md)", "[a](\nSECRET/x.md\n'01JAAAAAAA')", "> [a](\n> SECRET/x.md)", "[a](<SECRET/x y.md> \"t\")", "![a [b](SECRET/x.md)](SECRET/y.png)",
 		"[a]: <SECRET/x.md>\n'01JAAAAAAA'", "[a]:\n  SECRET/x.md\n\n[a]", "- [a]:\n  SECRET/x.md", "| a |\n|---|\n| [a](SECRET/x.md) |", "[a`](SECRET/x.md)`", "[^1]: [a](SECRET/x.md)\n\nx[^1]",
 		"[a](&#83;ECRET/x.md)", "\\[a](SECRET/x.md) [b\\](SECRET/x.md)](SECRET/z.md)", "~~~\n[a](SECRET/x.md)", "\t[a](SECRET/x.md)\n- \t[a](SECRET/x.md)", "[SECRET:a](SECRET:/x.md)",
+		"<https://app.test/SECRET>", "https://app.test/SECRET/x", "[https://app.test/SECRET](https://app.test/SECRET 'https://app.test/SECRET')", "- ```\n  a\n  ```\n[a](SECRET/x.md)", "`a\nb` [a](SECRET/x.md)",
+		"<!-- a\n[a](SECRET/x.md) --> [b](SECRET/x.md)", "|a|\n|-|\n|https://app.test/SECRET|", "&#104;ttps://app.test/SECRET",
 	} {
 		f.Add(s)
 	}
@@ -80,12 +192,15 @@ func FuzzHiderLeavesNoTarget(f *testing.F) {
 				t.Fatalf("%q\n-> %q\nhas %q", body, out, d)
 			}
 		}
+		if e := h.written(out, links.Look(out), nil); len(e) != 0 {
+			t.Fatalf("%q\n-> %q\nhas %v", body, out, e)
+		}
 	})
 }
 
 func links2(body string) []string {
 	var out []string
-	for _, d := range links.Dests(body) {
+	for _, d := range links.Look(body).Dests {
 		out = append(out, d.Dest)
 	}
 	return out
@@ -94,7 +209,8 @@ func links2(body string) []string {
 // A text made to be slow is not, and one with many odd links keeps its other paragraphs.
 func TestHiderBounds(t *testing.T) {
 	h := testHider(nil)
-	for _, unit := range []string{"[a](../x.md 'q ", "](", "`a](x.md)``b", "[a]: ../x.md\n", "<a href=../x.md>", "![a](x.png)\n\n", "[a\\](SECRET/x.md) [b](\nSECRET/x.md\n'01JAAAAAAA')\n\n"} {
+	for _, unit := range []string{"[a](../x.md 'q ", "](", "`a](x.md)``b", "[a]: ../x.md\n", "<a href=../x.md>", "![a](x.png)\n\n", "https://", "https://app.test/s/x", "https://app.test/s/x)", "https://app.test/s/01JD3K8Q7Z/p/01JAAAAAAA。", ")", "https://app.test/f ", "&amp;https://app.test/f ",
+		"<!-- ", "<!-- -->", "`a\n", "- ```\n", "url(", "> [a](\n> x.md\n> 'q", "| https://app.test/f |\n|---|\n", "[a\\](SECRET/x.md) [b](\nSECRET/x.md\n'01JAAAAAAA')\n\n"} {
 		body := strings.Repeat(unit, 200_000/len(unit))
 		start := time.Now()
 		h.Targets(body, "F")

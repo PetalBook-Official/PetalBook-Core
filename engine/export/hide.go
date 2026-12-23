@@ -1,6 +1,7 @@
 package export
 
 import (
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -27,6 +28,12 @@ type Hider struct {
 	// hidden whole, for its last part names something else than a file of this
 	// page. Without it none is taken for a file.
 	File func(rel string) bool
+	// Own says whether a host, as an address has it but in lower case (it can
+	// have a port, or end in a dot), is one of the app. An absolute address
+	// there is hidden as the relative one is, but for a link (/l/…) and a public
+	// page (/p/…).
+	// Without it every absolute address leads out.
+	Own func(host string) bool
 }
 
 // Where the files outside assets/ are, as the reader sees them.
@@ -54,64 +61,22 @@ func (h Hider) FileLink(rel string) string { return "/" + escapePath(h.FileAddre
 //     as its title only when the reader may open it;
 //   - a file is /<FileAddress>; files says which file of the space each of these
 //     addresses is;
-//   - an address outside the space stays, and so do all the words.
+//   - an address of the app (Own) is hidden the same way, also where it is
+//     only written out: there its host stays, as the text of the link;
+//   - an address outside the space stays, and so do all the words;
+//   - comments are emptied.
 //
-// The parser reads the result again. A destination that could not be found in
-// the text as it is written takes its whole paragraph with it: nothing is let
-// through because it was written oddly.
+// Code is words. The parser reads the result again. A destination that could
+// not be found in the text as it is written takes its whole paragraph with it:
+// nothing is let through because it was written oddly.
 func (h Hider) Targets(body, folder string) (out string, files map[string]string) {
 	files = map[string]string{}
-	refs := scan(body)
-	var b strings.Builder
-	last := 0
-	for _, r := range refs {
-		if r.start < last {
-			continue
-		}
-		// The title of a link to a page is the page's id.
-		title, id := 0, ""
-		if m := linkTitle.FindStringSubmatchIndex(body[r.end:]); m != nil {
-			title = m[1]
-			if t := body[r.end+m[2]+1 : r.end+m[3]-1]; page.ValidID(t) {
-				id = t
-			}
-		}
-		dest, open, change := h.dest(r.dest, id, folder, files)
-		if !change {
-			continue
-		}
-		b.WriteString(body[last:r.start])
-		b.WriteString(dest)
-		last = r.end
-		if strings.HasPrefix(dest, "hidden:") {
-			if open != "" || id != "" {
-				last += title
-			}
-			if open != "" {
-				b.WriteString(` "` + open + `"`)
-			}
-		}
-	}
-	b.WriteString(body[last:])
-	out = tagAddress.ReplaceAllStringFunc(b.String(), func(m string) string {
-		i := strings.IndexByte(m, '=') + 1
-		for i < len(m) && (m[i] == ' ' || m[i] == '\t' || m[i] == '\n') {
-			i++
-		}
-		value := strings.Trim(m[i:], `"'`)
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(m)), "srcset") {
-			return m[:i] + `""`
-		}
-		// HTML is shown as text, so no file is given for it.
-		dest, _, change := h.dest(value, "", folder, map[string]string{})
-		if !change {
-			return m
-		}
-		return m[:i] + `"` + dest + `"`
-	})
+	sh := links.Look(body)
+	out = apply(body, append(h.links(body, folder, sh, files), h.html(body, folder, sh)...))
 	for range 4 {
 		var cuts []links.Dest
-		for _, d := range links.Dests(out) {
+		sh = links.Look(out)
+		for _, d := range sh.Dests {
 			if h.safe(d.Dest, files) {
 				continue
 			}
@@ -121,7 +86,12 @@ func (h Hider) Targets(body, folder string) (out string, files map[string]string
 			cuts = append(cuts, d)
 		}
 		if len(cuts) == 0 {
-			return out, files
+			edits := h.written(out, sh, nil)
+			if len(edits) == 0 {
+				return out, files
+			}
+			out = apply(out, edits)
+			continue
 		}
 		// From the end, each up to where the one after it began.
 		slices.SortFunc(cuts, func(a, b links.Dest) int { return b.Start - a.Start })
@@ -136,17 +106,378 @@ func (h Hider) Targets(body, folder string) (out string, files map[string]string
 	return "", map[string]string{}
 }
 
-// linkTitle is the title after a destination.
-var linkTitle = regexp.MustCompile(`^[ \t]*\n?[ \t]*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))`)
+// edit puts text in place of the bytes [start, end).
+type edit struct {
+	start, end int
+	text       string
+}
 
-// tagAddress is an attribute that holds an address, in raw HTML.
-var tagAddress = regexp.MustCompile(`(?i)\b(?:href|src|srcset|poster)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+)`)
+// apply makes the edits; of two that overlap, the one that begins first.
+func apply(s string, edits []edit) string {
+	slices.SortStableFunc(edits, func(a, b edit) int { return a.start - b.start })
+	var b strings.Builder
+	last := 0
+	for _, e := range edits {
+		if e.start < last {
+			continue
+		}
+		b.WriteString(s[last:e.start])
+		b.WriteString(e.text)
+		last = e.end
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// links hides the destinations of the Markdown, and the addresses of the app
+// that are written out.
+func (h Hider) links(body, folder string, sh links.Shape, files map[string]string) []edit {
+	var edits []edit
+	var titles []links.Span
+	add := func(start, end int, dest string, titleAt links.Span) {
+		id := ""
+		if titleAt.End > titleAt.Start {
+			// The title of a link to a page is the page's id.
+			if t := body[titleAt.Start+1 : titleAt.End-1]; page.ValidID(t) {
+				id = t
+			}
+		}
+		to, open, change := h.dest(dest, id, folder, files)
+		if change {
+			if strings.HasPrefix(to, "hidden:") {
+				if open != "" || id != "" {
+					end = max(end, titleAt.End)
+					titleAt = links.Span{}
+				}
+				if open != "" {
+					to += ` "` + open + `"`
+				}
+			}
+			edits = append(edits, edit{start, end, to})
+		}
+		if titleAt.End > titleAt.Start {
+			titles = append(titles, titleAt)
+		}
+	}
+	at := map[int]bool{}
+	for _, d := range sh.Dests {
+		if d.DestStart >= 0 {
+			at[d.DestStart] = true
+			add(d.DestStart, d.DestEnd, d.Dest, links.Span{Start: d.TitleStart, End: d.TitleEnd})
+		}
+	}
+	for _, r := range refs(body, sh.Code) {
+		if at[r.start] {
+			continue
+		}
+		var title links.Span
+		re := linkTitle
+		if quoted.MatchString(body[strings.LastIndexByte(body[:r.start], '\n')+1 : r.start]) {
+			re = quotedTitle
+		}
+		if m := re.FindStringSubmatchIndex(body[r.end:]); m != nil {
+			title = links.Span{Start: r.end + m[2], End: r.end + m[3]}
+		}
+		add(r.start, r.end, r.dest, title)
+	}
+	slices.SortFunc(titles, func(a, b links.Span) int { return a.Start - b.Start })
+	return append(edits, h.written(body, sh, titles)...)
+}
+
+// linkTitle is the title after a destination, and quotedTitle the same in a
+// block quote, where the next line begins with its marks.
+var (
+	linkTitle   = regexp.MustCompile(`^[ \t]*\n?[ \t]*` + aTitle)
+	quotedTitle = regexp.MustCompile(`^[ \t]*(?:\n[ \t]*(?:>[ \t]*)*)?` + aTitle)
+	quoted      = regexp.MustCompile(`^[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*>`)
+)
+
+const aTitle = `("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))`
+
+// refs are the destinations of the inline links in a body, where no code is,
+// read from the text and not from a tree: what is not a link after all is
+// words, and what is one and is not found here is cut later. Definitions are
+// among them only as far as scanLine sees them.
+func refs(body string, code []links.Span) []ref {
+	var out []ref
+	pending := false // the last line ended in "](": the destination may start the next one
+	for pos := 0; pos < len(body); {
+		end := len(body)
+		if nl := strings.IndexByte(body[pos:], '\n'); nl >= 0 {
+			end = pos + nl
+		}
+		if pending {
+			line := body[pos:end]
+			if r, ok := destAt(line, len(line)-len(strings.TrimLeft(line, " \t>"))); ok {
+				r.start += pos
+				r.end += pos
+				out = append(out, r)
+			}
+			pending = false
+		}
+		// The parts of the line between its code.
+		for from := pos; from <= end; {
+			for len(code) > 0 && code[0].End <= from {
+				code = code[1:]
+			}
+			to := end
+			next := end + 1
+			if len(code) > 0 && code[0].Start < end {
+				to, next = max(code[0].Start, from), max(code[0].End, from+1)
+			}
+			out, pending = scanPart(body[from:to], from, out)
+			from = next
+		}
+		pos = end + 1
+	}
+	return out
+}
+
+// scanPart finds the destinations in a line, or in a part of one, without code.
+func scanPart(part string, base int, out []ref) ([]ref, bool) {
+	for i := 0; i < len(part); i++ {
+		switch part[i] {
+		case '\\':
+			i++
+		case ']':
+			if i+1 >= len(part) || part[i+1] != '(' {
+				continue
+			}
+			if r, ok := destAt(part, i+2); ok {
+				i = r.end - 1
+				r.start += base
+				r.end += base
+				out = append(out, r)
+			} else if strings.TrimSpace(part[i+2:]) == "" {
+				return out, true
+			}
+		}
+	}
+	return out, false
+}
+
+// --- addresses that are written out ---------------------------------------------
+
+// address begins an address that a reader's editor makes a link of.
+var address = regexp.MustCompile(`(?i)https?://|\bwww\.`)
+
+// aPage is an address of a page, which ends with the page's id.
+var aPage = regexp.MustCompile(`^/s/[0-9A-Za-z]{10}/p/[0-9A-Za-z]{10}`)
+
+// written are the edits that hide the addresses of the app in the text, in
+// angle brackets or bare. In a title, in the text of a link and in HTML, where
+// no link can be, only the host stays.
+func (h Hider) written(body string, sh links.Shape, titles []links.Span) []edit {
+	if h.Own == nil {
+		return nil
+	}
+	var html []links.Span
+	for _, l := range sh.HTML {
+		html = append(html, l...)
+	}
+	slices.SortFunc(html, func(a, b links.Span) int { return a.Start - b.Start })
+	var edits []edit
+	var auto []links.Span
+	put := func(start, end int, d string, link bool) {
+		text := hostOf(d) + "/…"
+		if link {
+			text = "[" + text + "](hidden:" + h.Code("other\x00"+d) + ")"
+		}
+		edits = append(edits, edit{start, end, text})
+	}
+	for _, d := range sh.Dests {
+		if d.Auto && d.Start >= 0 {
+			auto = append(auto, links.Span{Start: d.Start, End: d.End})
+			if h.Inside(d.Dest) {
+				put(d.Start, d.End, d.Dest, !within(sh.Inner, d.Start) && !within(html, d.Start))
+			}
+		}
+	}
+	slices.SortFunc(auto, func(a, b links.Span) int { return a.Start - b.Start })
+	plain, at := links.Plain(body)
+	src := func(i int) int {
+		if at == nil {
+			return i
+		}
+		return at[i]
+	}
+	foreign := 0 // where the last address that is not the app's ends
+	run := 0     // where the characters without a blank end
+	for i := 0; i < len(plain); {
+		m := address.FindStringIndex(plain[i:])
+		if m == nil {
+			break
+		}
+		start := i + m[0]
+		i += m[1]
+		from := src(start)
+		if within(sh.Code, from) || within(auto, from) {
+			continue
+		}
+		if start >= run {
+			for run = start; run < len(plain) && strings.IndexByte(" \t\r\n<`", plain[run]) < 0; run++ {
+			}
+		}
+		// The start of it says whose it is: a text of nothing but addresses is not read again for each.
+		if !h.Inside(withScheme(plain[start:min(run, start+maxHost)])) {
+			foreign = run
+			continue
+		}
+		end := run
+		if c := spanAt(sh.Cells, from); c != nil {
+			for end > i && src(end) > c.End {
+				end--
+			}
+		}
+		d := plain[start:end]
+		if k := strings.Index(d, "]("); k > 0 {
+			d = d[:k]
+		}
+		inText := !within(html, from) && !within(titles, from)
+		if !inText {
+			if k := strings.IndexAny(d, `"'>`); k > 0 {
+				d = d[:k]
+			}
+		}
+		p := len(hostOf(withScheme(d))) - (len(withScheme(d)) - len(d))
+		if m := aPage.FindString(d[p:]); m != "" && len(d) > p+len(m) && d[p+len(m)] >= 0x80 {
+			d = d[:p+len(m)] // words that follow the address with no space between
+		}
+		d = trimAddress(d)
+		if !h.Inside(withScheme(d)) {
+			continue
+		}
+		end = start + len(d)
+		i = max(i, end)
+		put(from, src(end), withScheme(d), inText && start >= foreign && !within(sh.Inner, from))
+	}
+	return edits
+}
+
+// maxHost is how much of an address is read to find its host.
+const maxHost = 512
+
+func withScheme(d string) string {
+	if strings.Contains(d, "://") {
+		return d
+	}
+	return "http://" + d
+}
+
+// hostOf is an address up to the end of its host.
+func hostOf(d string) string {
+	i := strings.Index(d, "://") + 3
+	if j := strings.IndexAny(d[i:], `/\?#`); j >= 0 {
+		return d[:i+j]
+	}
+	return d
+}
+
+// trimAddress leaves out the marks that end a sentence, as GFM does.
+func trimAddress(d string) string {
+	round, square := strings.Count(d, ")")-strings.Count(d, "("), strings.Count(d, "]")-strings.Count(d, "[")
+	for d != "" {
+		c := d[len(d)-1]
+		switch {
+		case strings.IndexByte("?!.,:;*_~'\"", c) >= 0:
+		case c == ')' && round > 0:
+			round--
+		case c == ']' && square > 0:
+			square--
+		default:
+			return d
+		}
+		d = d[:len(d)-1]
+	}
+	return d
+}
+
+// spanAt is the span the place is in, of spans in order; nil for none.
+func spanAt(l []links.Span, at int) *links.Span {
+	i, _ := slices.BinarySearchFunc(l, at, func(s links.Span, at int) int { return s.Start - at - 1 })
+	// i is the first that begins after the place. Few spans contain others.
+	for i--; i >= 0; i-- {
+		if at < l[i].End {
+			return &l[i]
+		}
+		if l[i].Start < at {
+			break
+		}
+	}
+	return nil
+}
+
+func within(l []links.Span, at int) bool { return spanAt(l, at) != nil }
+
+// --- HTML -------------------------------------------------------------------------
+
+// html hides the addresses in attributes and styles of the raw HTML, and
+// empties its comments. HTML is shown as text, so no file is given for it.
+func (h Hider) html(body, folder string, sh links.Shape) []edit {
+	var edits []edit
+	value := func(start, end int, quote string) {
+		v := body[start:end]
+		dest, _, change := h.dest(strings.Trim(v, `"'`), "", folder, map[string]string{})
+		if change {
+			edits = append(edits, edit{start, end, quote + dest + quote})
+		}
+	}
+	for _, l := range sh.HTML {
+		if len(l) == 0 {
+			continue
+		}
+		start, end := l[0].Start, l[len(l)-1].End
+		piece := body[start:end]
+		for i := 0; ; {
+			k := strings.Index(piece[i:], "<!--")
+			if k < 0 {
+				break
+			}
+			from := i + k + len("<!--")
+			i = len(piece)
+			if k = strings.Index(piece[from:], "-->"); k >= 0 {
+				i = from + k
+				edits = append(edits, edit{start + from, start + i, " "})
+			} else {
+				edits = append(edits, edit{start + from, end, " -->\n"})
+			}
+		}
+		for _, m := range moreAddress.FindAllStringSubmatchIndex(piece, -1) {
+			value(start+m[2], start+m[3], `"`)
+		}
+		for _, m := range styleAddress.FindAllStringSubmatchIndex(piece, -1) {
+			value(start+m[2], start+m[3], "")
+		}
+	}
+	for _, m := range tagAddress.FindAllStringSubmatchIndex(body, -1) {
+		if within(sh.Code, m[0]) {
+			continue
+		}
+		if name := strings.ToLower(body[m[2]:m[3]]); strings.HasSuffix(name, "srcset") {
+			edits = append(edits, edit{m[4], m[5], `""`})
+			continue
+		}
+		value(m[4], m[5], `"`)
+	}
+	return edits
+}
+
+const attrValue = `\s*=\s*("[^"]*"|'[^']*'|[^\s"'<>]+)`
+
+var (
+	// tagAddress is an attribute that holds an address, wherever it is written.
+	tagAddress = regexp.MustCompile(`(?i)\b(href|src|srcset|imagesrcset|poster)` + attrValue)
+	// moreAddress are those whose names are words too, for raw HTML only.
+	moreAddress = regexp.MustCompile(`(?i)[\s"'/](?:data|action|formaction|cite|background|longdesc|ping|manifest)` + attrValue)
+	// styleAddress is an address in a style.
+	styleAddress = regexp.MustCompile(`(?i)\burl\(\s*("[^"]*"|'[^']*'|[^)"']*?)\s*\)`)
+)
 
 // dest is what is written for a destination; change is false for one that
 // stays.
 func (h Hider) dest(dest, id, folder string, files map[string]string) (out, open string, change bool) {
 	d := links.Unescape(dest)
-	if outside(d) {
+	if h.outside(d) {
 		return "", "", false
 	}
 	from := path.Join(folder, "page.md")
@@ -186,9 +517,66 @@ func outside(d string) bool {
 	return d == "" || strings.HasPrefix(d, "//") || strings.Contains(p, "://") || !strings.EqualFold(path.Ext(p), ".md")
 }
 
+// outside is the same for this app: an absolute address of its own is inside.
+func (h Hider) outside(d string) bool { return outside(d) && !h.Inside(d) }
+
+var aLink = regexp.MustCompile(`^/l/[0-9A-Za-z]+/?$`)
+
+// Inside says that an absolute address is one of the app and names something
+// in it, read as a browser does.
+func (h Hider) Inside(d string) bool {
+	if h.Own == nil {
+		return false
+	}
+	d = strings.Map(func(r rune) rune {
+		switch r {
+		case '\t', '\r', '\n':
+			return -1
+		case '\\':
+			return '/'
+		}
+		return r
+	}, strings.TrimSpace(d))
+	web := false
+	for _, scheme := range []string{"https:", "http:"} {
+		if len(d) >= len(scheme) && strings.EqualFold(d[:len(scheme)], scheme) {
+			d, web = d[len(scheme):], true
+			break
+		}
+	}
+	rest := strings.TrimLeft(d, "/")
+	if len(d)-len(rest) < 2 {
+		return web // https:/s/…, which is read from the app's own address
+	}
+	host, tail := rest, ""
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		host, tail = rest[:i], rest[i:]
+	}
+	host = host[strings.LastIndexByte(host, '@')+1:]
+	if p, err := url.PathUnescape(host); err == nil {
+		host = p
+	}
+	if !h.Own(strings.ToLower(host)) || tail == "" || tail == "/" || tail == "/…" {
+		return false
+	}
+	at := tail
+	if i := strings.IndexAny(at, "?#"); i >= 0 {
+		at = at[:i]
+	}
+	if p, err := url.PathUnescape(at); err == nil {
+		at = p
+	}
+	for _, seg := range strings.Split(at, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return !aLink.MatchString(at) && !strings.HasPrefix(at, "/p/")
+}
+
 // safe says that a destination of the finished text tells nothing.
 func (h Hider) safe(d string, files map[string]string) bool {
-	if strings.HasPrefix(d, "hidden:") || outside(links.Unescape(d)) {
+	if strings.HasPrefix(d, "hidden:") || h.outside(links.Unescape(d)) {
 		return true
 	}
 	rel, ok := publish.ResolveFile("", links.Unescape(d))
