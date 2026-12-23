@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
@@ -43,6 +44,7 @@ const (
 	Stage      = "stage"
 	Apply      = "apply"
 	Files      = "files"
+	Changes    = "changes"
 	Removed    = "removed"
 )
 
@@ -154,6 +156,7 @@ func New(t testing.TB) *Server {
 		"PUT /api/app/blobs/{sum}":                  {Stage, s.stage},
 		"POST /api/app/spaces/{space}/apply":        {Apply, s.apply},
 		"POST /api/app/spaces/{space}/files":        {Files, s.files},
+		"GET /api/app/spaces/{space}/changes":       {Changes, s.changes},
 	} {
 		mux.HandleFunc(pattern, s.route(r.name, r.h))
 	}
@@ -407,6 +410,12 @@ func (p *Space) git(args ...string) string {
 	return strings.TrimSpace(out)
 }
 
+// has reports whether a commit is in the history of the space.
+func (p *Space) has(commit string) bool {
+	_, _, err := gitstore.RunReal(context.Background(), gitstore.Cmd{Dir: p.Root, Args: []string{"merge-base", "--is-ancestor", commit, "HEAD"}})
+	return err == nil
+}
+
 // answer is an http.ResponseWriter that a fault can cut.
 type answer struct {
 	http.ResponseWriter
@@ -495,6 +504,7 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 			if f.Cut {
 				w.Header().Set("Content-Length", strconv.Itoa(a.hold.Len()))
 				w.Write(a.hold.Bytes()[:a.hold.Len()/2])
+				http.NewResponseController(w).Flush() // or a short half stays here, and the client asks again
 			}
 			panic(http.ErrAbortHandler)
 		}
@@ -812,10 +822,22 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 		deny(w, 400, "invalid", "")
 		return
 	}
+	if in.Form != copies.ApplyForm {
+		deny(w, 400, "form_unknown", "")
+		return
+	}
 	key := sp.ID + "/" + c.Person + "/" + in.Change
 	s.mu.Lock()
 	was := s.applies[key]
 	s.mu.Unlock()
+	if was != nil {
+		// The answer that was kept holds while its commit is there: a server put
+		// back to an older state may still have the answer, and not the text.
+		var a struct{ Commit string }
+		if json.Unmarshal(was, &a) != nil || !sp.has(a.Commit) {
+			was = nil
+		}
+	}
 	if was != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(was)
@@ -906,6 +928,52 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(b)
 	}
+}
+
+// changes gives a device without Git what changed.
+func (s *Server) changes(w http.ResponseWriter, r *http.Request, c *Credential) {
+	sp, done, ok := s.enter(w, r, c, false)
+	if !ok {
+		return
+	}
+	defer done()
+	q := r.URL.Query()
+	list := func(name string) []string {
+		return strings.FieldsFunc(q.Get(name), func(c rune) bool { return c == ',' })
+	}
+	if v := q.Get("contents"); v != "" && v != "all" && v != "none" {
+		deny(w, 400, "invalid", "")
+		return
+	}
+	sp.sp.Flush()
+	w.Header().Set("Content-Type", space.ChangesType)
+	a := &counted{w: w}
+	err := sp.sp.Changes(r.Context(), space.ChangesRequest{Since: q.Get("since"), At: q.Get("at"), After: q.Get("after"),
+		NoText: q.Get("contents") == "none", Ask: list("ask"), Change: q.Get("change"), Also: list("also")}, a)
+	switch {
+	case err == nil:
+	case a.n > 0:
+		panic(http.ErrAbortHandler)
+	case errors.Is(err, space.ErrChangesRequest):
+		deny(w, 400, "invalid", "")
+	case errors.Is(err, space.ErrChangesAt):
+		deny(w, 409, "at_unknown", "")
+	default:
+		s.t.Logf("the server's changes: %v", err)
+		deny(w, 503, "unavailable", "")
+	}
+}
+
+// counted says whether anything was written.
+type counted struct {
+	w io.Writer
+	n int
+}
+
+func (c *counted) Write(b []byte) (int, error) {
+	n, err := c.w.Write(b)
+	c.n += n
+	return n, err
 }
 
 func (s *Server) files(w http.ResponseWriter, r *http.Request, c *Credential) {

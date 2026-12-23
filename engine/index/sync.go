@@ -1087,3 +1087,25 @@ func (x *Index) refresh(src Source, forget, forgetDirs, paths, dirs []string) (S
 	st.Elapsed = time.Since(start)
 	return st, nil
 }
+
+// PageRevs maps the blob id of each page's text to the page's id: which page a
+// text is can be told without reading it.
+func (x *Index) PageRevs() (map[string]string, error) {
+	out := map[string]string{}
+	err := x.one(func(db querier) error {
+		rows, err := db.Query(`SELECT rev, id FROM pages`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var rev, id string
+			if err := rows.Scan(&rev, &id); err != nil {
+				return err
+			}
+			out[rev] = id
+		}
+		return rows.Err()
+	})
+	return out, err
+}
