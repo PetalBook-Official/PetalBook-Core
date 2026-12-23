@@ -222,8 +222,8 @@
         &
             :is(button, a):not([data-slot="bar-title"] *, [data-slot="bar-status"] *, [data-slot="window-buttons"] *)
             > svg {
-            width: 1.25rem !important;
-            height: 1.25rem !important;
+            width: min(1.25rem, 6.5vw) !important;
+            height: min(1.25rem, 6.5vw) !important;
         }
     }
 }

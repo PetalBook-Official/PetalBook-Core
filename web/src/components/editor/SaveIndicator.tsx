@@ -88,7 +88,7 @@ export function SaveIndicator({
         {...keep}
         className={`flex size-9 shrink-0 touch-hit items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${TONES[tone]} ${className}`}
       >
-        <Icon aria-hidden="true" className="size-4 pointer-coarse:size-5" />
+        <Icon aria-hidden="true" className="size-4 pointer-coarse:size-[min(1.25rem,6.5vw)]" />
       </PopoverTrigger>
       <PopoverContent
         contain={false}

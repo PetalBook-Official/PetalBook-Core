@@ -189,6 +189,21 @@
     }
 }
 
+/* A phone with large text: a round button of the top bar takes no more of the screen's width than this (it changes
+   nothing at a normal size), so that Back, the buttons and the save state still fit side by side. */
+@media (pointer: coarse) and (max-width: 767px) {
+    header[data-fold] {
+        --bar-button: min(2.25rem, 12vw);
+    }
+    header[data-fold] :is(.bar-button, [data-slot="save-state"]) {
+        max-width: var(--bar-button);
+        max-height: var(--bar-button);
+    }
+    header[data-fold] [data-slot="bar-page-title"][data-end] {
+        height: var(--bar-button);
+    }
+}
+
 /* With the system's own colors there is no shadow and no fade: lines come back, and what is on is said by the system's
    color for it. */
 @media (pointer: coarse) and (forced-colors: active) {

@@ -55,6 +55,13 @@ describe('the floating bars', () => {
     expect(by['@media (pointer: coarse) and (forced-colors: active)']).toContain(`${on} {`)
   })
 
+  it('cap a phone’s round buttons by the width of the screen, so that large text leaves room for the save state', () => {
+    const phone = by['@media (pointer: coarse) and (max-width: 767px)']!
+    expect(phone).toContain('--bar-button: min(2.25rem, 12vw);')
+    expect(phone).toMatch(/max-width: var\(--bar-button\);\s*max-height: var\(--bar-button\);/)
+    expect(css.split('--bar-button:')).toHaveLength(2)
+  })
+
   it('have lines, not shadows and fades, with the system’s colors', () => {
     const forced = by['@media (pointer: coarse) and (forced-colors: active)']!
     expect(forced).toMatch(/\.bar-strip::after\s*\{\s*content: none/)

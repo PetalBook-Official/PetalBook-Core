@@ -118,7 +118,9 @@ describe('the buttons of the bar on a touch screen', () => {
   it('have icons of 20 px whoever draws them: the bar says it, not each button', () => {
     const rule = css.slice(css.indexOf('@utility bar-icons {')).split('\n}')[0]!
     expect(rule).toContain('@media (pointer: coarse)')
-    expect(rule).toMatch(/:is\(button, a\)[^{]*> svg \{\s*width: 1\.25rem !important;\s*height: 1\.25rem !important;/)
+    expect(rule).toMatch(
+      /:is\(button, a\)[^{]*> svg \{\s*width: min\(1\.25rem, 6\.5vw\) !important;\s*height: min\(1\.25rem, 6\.5vw\) !important;/,
+    )
     for (const frame of [topBarFrame, topBarPanelFrame]) expect(frame.split(' ')).toContain('bar-icons')
   })
 

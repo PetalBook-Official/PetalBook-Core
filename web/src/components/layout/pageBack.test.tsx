@@ -406,7 +406,9 @@ describe('the least widths on the bar’s last step', () => {
     app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
     await editor()
     const slot = document.querySelector('header [data-slot="bar-title"]')!.className
-    expect(slot).toContain('fold-4:min-w-[min(7rem,max(4rem,33vw))]')
+    expect(slot.split(' ')).toContain('min-w-48')
+    // On the last step: room for Back and the save state still, whatever the size of the text.
+    expect(slot).toContain('fold-4:min-w-[min(7rem,max(calc(var(--bar-button,2.25rem)*2+0.5rem),30vw))]')
   })
 })
 
