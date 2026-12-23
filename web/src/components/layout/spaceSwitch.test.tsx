@@ -231,6 +231,12 @@ describe('a dialog belongs to the space it was opened in', () => {
     expect(dialogs).toBeGreaterThanOrEqual(3)
   })
 
+  it('space menu, the settings: the address names the space, for a new tab or a reload', async () => {
+    await open()
+    await act(async () => actions.find((a) => a.key === 'settings')!.run())
+    await settle(() => locationText() === `/settings/general?space=${A}`, 'the settings of A')
+  })
+
   it('tag menu, every dialog it opens: closed by a switch', async () => {
     await open()
     await tagMenu()

@@ -10,7 +10,7 @@ import type { SessionInfo } from '@/api/types'
 import { isEngineManaged, isLocalMulti } from '@/lib/localSpaces'
 import { t } from '@/i18n'
 import { apiErrorText } from '@/i18n/apiErrors'
-import { click, installDomShims, settle, type } from '@/testing/harness'
+import { click, installDomShims, press, settle, type } from '@/testing/harness'
 import { expectCompactHit } from '@/testing/touch'
 
 // The engine of several local spaces (`serve --data`) in the real app shell, against the fixture server that plays
@@ -329,6 +329,143 @@ describe('removing', () => {
       'the second refusal',
     )
     expect(fx.data.spaces).toHaveLength(2)
+  })
+})
+
+describe('removing, with the answer still on its way', () => {
+  // Holds back the removal; what is returned lets it be answered.
+  function holdRemoval() {
+    const real = globalThis.fetch
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === 'DELETE') await held
+      return real(input, init)
+    }
+    return () => act(async () => letGo())
+  }
+  const go = (path: string) =>
+    act(async () => {
+      window.history.pushState({}, '', path)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+  // By what only it has: the guide of a first visit is a dialog too.
+  const closed = () => document.querySelector('[data-slot="space-path"]') === null
+  const later = () => act(async () => void (await new Promise((r) => setTimeout(r, 100))))
+  async function confirm() {
+    const fx = await boot({ path: '/s/01FSRESEAR' })
+    await openMenu(t.spaces.removeFromApp)
+    await click(item(t.spaces.removeFromApp))
+    await settle(() => button(t.spaces.remove) !== undefined, 'the dialog')
+    const answer = holdRemoval()
+    await click(button(t.spaces.remove))
+    return { fx, answer }
+  }
+  const left = async (fx: FixtureServer) => {
+    await settle(() => fx.data.spaces.length === 1, 'the space is gone')
+    await settle(() => where() === '/s/default', 'the space left')
+    await later()
+    expect(text()).not.toContain(t.editor.spaceMissing)
+  }
+
+  it('goes to the space left when the dialog was closed by Esc', async () => {
+    const { fx, answer } = await confirm()
+    await press(document.activeElement ?? document.body, 'Escape')
+    await settle(closed, 'the dialog closed')
+    await answer()
+    await left(fx)
+  })
+
+  it('goes to the space left when the dialog was canceled', async () => {
+    const { fx, answer } = await confirm()
+    await click(button(t.spaces.cancel))
+    await settle(closed, 'the dialog closed')
+    await answer()
+    await left(fx)
+  })
+
+  it('goes to the space left after the person went to another and came back', async () => {
+    const { fx, answer } = await confirm()
+    await go('/s/default')
+    await go('/s/01FSRESEAR')
+    await answer()
+    await left(fx)
+  })
+
+  it('leaves the person in the other space they have gone to', async () => {
+    const { fx, answer } = await confirm()
+    await go('/s/default/recent')
+    await answer()
+    await settle(() => fx.data.spaces.length === 1, 'the space is gone')
+    await later()
+    expect(where()).toBe('/s/default/recent')
+  })
+
+  it('leaves the settings of another space open, though the page behind them is of the removed one', async () => {
+    const { fx, answer } = await confirm()
+    await go('/settings/general?space=default')
+    await answer()
+    await settle(() => fx.data.spaces.length === 1, 'the space is gone')
+    await later()
+    expect(where()).toMatch(/^\/settings\/general/)
+  })
+
+  it('leaves the settings of the removed space', async () => {
+    const { fx, answer } = await confirm()
+    await go('/settings/general?space=01FSRESEAR')
+    await answer()
+    await left(fx)
+  })
+
+  it('leaves the space removed from "Me" when the person has opened it since', async () => {
+    setWidth(375)
+    localStorage.setItem('pb.space', '01FSRESEAR')
+    const fx = await boot({ path: '/me' })
+    const more = () =>
+      document.querySelector<HTMLElement>(
+        `[data-slot="me-page"] button[aria-label="${t.fmt.labeled(t.spaces.current, 'Research')}"]`,
+      )
+    await settle(() => more() !== null, 'the menu of the space')
+    await click(more())
+    await settle(() => item(t.spaces.removeFromApp) !== undefined, 'the menu item')
+    await click(item(t.spaces.removeFromApp))
+    await settle(() => button(t.spaces.remove) !== undefined, 'the dialog')
+    const answer = holdRemoval()
+    await click(button(t.spaces.remove))
+    await click(button(t.spaces.cancel))
+    await settle(closed, 'the dialog closed')
+    // By its own row.
+    await click(document.querySelector('[data-slot="me-page"] a[href="/s/01FSRESEAR/"]'))
+    await settle(() => document.querySelector('[data-slot="me-page"]') === null, 'its home')
+    await answer()
+    await left(fx)
+  })
+
+  it('leaves the person who went on from "Me" where they are', async () => {
+    setWidth(375)
+    // "Me" has no space in its address: it is of the one used last.
+    localStorage.setItem('pb.space', '01FSRESEAR')
+    const fx = await boot({ path: '/me' })
+    const more = () =>
+      document.querySelector<HTMLElement>(
+        `[data-slot="me-page"] button[aria-label="${t.fmt.labeled(t.spaces.current, 'Research')}"]`,
+      )
+    await settle(() => more() !== null, 'the menu of the space')
+    await click(more())
+    await settle(() => item(t.spaces.removeFromApp) !== undefined, 'the menu item')
+    await click(item(t.spaces.removeFromApp))
+    await settle(() => button(t.spaces.remove) !== undefined, 'the dialog')
+    const answer = holdRemoval()
+    await click(button(t.spaces.remove))
+    // By the other space's own row.
+    await click(document.querySelector('[data-slot="me-page"] a[href="/s/default/"]'))
+    await settle(() => document.querySelector('[data-slot="me-page"]') === null, 'the other space')
+    // A page of it that is not its home, where leaving the removed space would go.
+    await go('/s/default/recent')
+    await answer()
+    await settle(() => fx.data.spaces.length === 1, 'the space is gone')
+    await later()
+    expect(where()).toBe('/s/default/recent')
   })
 })
 

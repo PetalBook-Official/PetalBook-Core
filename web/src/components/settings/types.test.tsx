@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import type { FixtureServer } from '@/api/fixtures/server'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { tp } from '@/i18n/props'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { shareSpace } from '@/api/fixtures/data/scenes'
@@ -17,13 +19,39 @@ vi.mock('./TypesPanel', async (importOriginal) => {
 })
 
 beforeAll(installDomShims)
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  hold = () => 0
+})
+
+// Which requests are held back, and until when; a test sets it while the section is open.
+let hold: (method: string, url: string) => number | Promise<unknown> = () => 0
 
 let m: FxMounted | undefined
+let still: (() => void) | undefined
 afterEach(async () => {
+  still?.()
+  still = undefined
   await m?.unmount()
   m = undefined
 })
+
+// Motions run and none of them ends: a form that is being closed is still there.
+function endlessMotion() {
+  const running = () => ({
+    onfinish: null,
+    finished: new Promise(() => {}),
+    cancel: () => {},
+    finish: () => {},
+    effect: { getComputedTiming: () => ({ progress: 0.5 }) },
+  })
+  exitGhostSwitch.off = false
+  Object.assign(Element.prototype, { animate: running })
+  return () => {
+    exitGhostSwitch.off = true
+    delete (Element.prototype as { animate?: unknown }).animate
+  }
+}
 
 const routes = (
   <Routes>
@@ -53,7 +81,11 @@ const TASK = {
 }
 
 async function openSingle(seed: (server: FixtureServer) => void = (s) => void send(s, 'PUT', '/types/task', TASK)) {
-  m = await mount(routes, { entries: (server) => (seed(server), ['/settings/types']), fixtures: { mode: 'single' } })
+  m = await mount(routes, {
+    entries: (server) => (seed(server), ['/settings/types']),
+    fixtures: { mode: 'single' },
+    delay: (method, url) => hold(method, url),
+  })
   await settle(() => dialog() !== null && panelText().includes(tp.types.title), 'the section')
 }
 
@@ -229,6 +261,87 @@ describe('the types section: someone who manages the space', () => {
     await settle(() => dialog().querySelector('li[data-binding]') === null, 'the binding gone')
     expect(panelText()).toContain(tp.types.none)
     expect(panelText()).toContain(tp.types.noneExample)
+  })
+
+  it('leaves what is being typed on another type when a deletion closed early is done', async () => {
+    await openSingle((s) => {
+      send(s, 'PUT', '/types/task', TASK)
+      send(s, 'PUT', '/types/note', { title: 'Note', fields: [] })
+    })
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    hold = (method) => (method === 'DELETE' ? held : 0)
+    const question = () => document.querySelector('[role="alertdialog"]')
+    const ask = (label: string) => [...question()!.querySelectorAll('button')].find((b) => b.textContent === label)
+    const title = () => dialog().querySelector<HTMLInputElement>('#type-title')
+    await click(typeRow('task')!.querySelector('button'))
+    await click(button(tp.types.delete))
+    await settle(() => question() !== null, 'the question')
+    await click(ask(tp.types.deleteConfirm))
+    if (question()) await click(ask(tp.cancel))
+    await settle(() => question() === null, 'the question closed')
+    await click(typeRow('note')!.querySelector('button'))
+    await type(title()!, 'my long typed text')
+    await act(async () => letGo())
+    await settle(() => typeRow('task') === null, 'the deletion')
+    expect(title()?.value).toBe('my long typed text')
+  })
+
+  it.each([
+    ['nothing', false],
+    ['another new one', true],
+  ])('opens and closes nothing when the form that made a type was left: %s is open', async (_, again) => {
+    await openSingle()
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    const name = () => dialog().querySelector<HTMLInputElement>('#type-name')
+    await click(button(tp.types.newType))
+    await type(name()!, 'fresh')
+    hold = (method) => (method === 'PUT' ? held : 0)
+    await click(button(tp.types.create))
+    await click(button(tp.cancel))
+    if (again) {
+      await click(button(tp.types.newType))
+      await type(name()!, 'second')
+    }
+    await act(async () => letGo())
+    await settle(() => typeRow('fresh') !== null, 'the new type')
+    expect(typeRow('fresh')!.querySelector('button')!.getAttribute('aria-expanded')).toBe('false')
+    expect(name()?.value).toBe(again ? 'second' : undefined)
+  })
+
+  it('leaves what is being typed on another type when a new one is made meanwhile', async () => {
+    await openSingle()
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    const title = () => dialog().querySelector<HTMLInputElement>('#type-title')
+    await click(button(tp.types.newType))
+    await type(dialog().querySelector<HTMLInputElement>('#type-name')!, 'fresh')
+    hold = (method) => (method === 'PUT' ? held : 0)
+    await click(button(tp.types.create))
+    await click(typeRow('task')!.querySelector('button'))
+    await type(title()!, 'my long typed text')
+    await act(async () => letGo())
+    await settle(() => typeRow('fresh') !== null, 'the new type')
+    expect(title()?.value).toBe('my long typed text')
+  })
+
+  it('leaves what is being typed on another type when a new one is made while its form still closes', async () => {
+    await openSingle()
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    const title = () => dialog().querySelector<HTMLInputElement>('#type-title')
+    await click(button(tp.types.newType))
+    await type(dialog().querySelector<HTMLInputElement>('#type-name')!, 'fresh')
+    hold = (method) => (method === 'PUT' ? held : 0)
+    await click(button(tp.types.create))
+    still = endlessMotion()
+    await click(typeRow('task')!.querySelector('button'))
+    await type(title()!, 'my long typed text')
+    await act(async () => letGo())
+    await settle(() => typeRow('fresh') !== null, 'the new type')
+    expect(title()?.value).toBe('my long typed text')
+    expect(typeRow('task')!.querySelector('button')!.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('does not save over a change someone else made meanwhile: it says so, and the type is read again', async () => {

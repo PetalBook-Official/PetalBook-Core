@@ -6,7 +6,7 @@
 
 The conditions:
 
-1. **The app must draw behind the system bars, and the page must learn of the keyboard.** From WebView 139 on it notices by itself. For older ones Core has to listen to `keyboard.frame`, a small change that was tried and works from 113 to 149. Below 111 the interface loses its colors, and 113 still loses blurs and most of what shows the keyboard focus.
+1. **The app needs Android 11 and WebView 139 or later, and must draw behind the system bars.** The page then notices the keyboard by itself. With an older WebView the app shows a page that asks to update it. [The lowest versions](#the-lowest-versions).
 2. **Core must make every open layer a step of the history on a narrow screen.** Today going back leaves the page under an open menu, dialog or sidebar, and sometimes keeps the dialog. Once that is done the app only goes back in the history, and leaves back to the system where there is none.
 3. **The app cannot stop redirects of what the page fetches.** The WebView follows them by itself and does not ask. What protects here is the page's own security policy, which must stay as strict in the package as it is on the server.
 4. **The app downloads the server's files itself, and refuses every answer of `/api` as a page or a frame.**
@@ -31,7 +31,7 @@ The conditions:
 | 11 | Canceled, broken off, no answer | Works; ending a wait is up to the page | Canceled by the page or by `AbortSignal.timeout`: it ends at once and the server sees the connection closed. Broken off in the middle: `TypeError: Failed to fetch`. No answer, or half of one: the WebView was still waiting after 100 s, so only a limit set by the page ends it. Core sets one for every request (`web/src/api/limits.ts`): for a read 15 s to the first byte, then one repeat of up to 60 s where the server is there. That is from the code; the waiting was measured with requests of the test page (WebView 133) |
 | 12 | The page's process ended | Works | Killed by the system's `kill -9`: the app opened the same page again by itself, with the text typed 3 s before |
 | 13 | Five starts from the package and from the address | Works | Table below |
-| 14 | The bar above the keyboard | Works from WebView 139 on; does not work before without a change | [Older WebViews](#older-webviews). WebView 149: the visual viewport shrinks from 890 to 610 px and the bar appears. The version is [Google's statement](https://developer.android.com/develop/ui/views/layout/webapps/understand-window-insets); 109, 113, 133 and 149 were tried |
+| 14 | The bar above the keyboard | Works from WebView 139 on, on Android 11 and later | [The lowest versions](#the-lowest-versions). WebView 149: the visual viewport shrinks from 890 to 610 px and the bar appears. The version is [Google's statement](https://developer.android.com/develop/ui/views/layout/webapps/understand-window-insets); 109, 113, 133, 139, 140 and 149 were tried |
 | 15 | The page stays where it is when the keyboard opens | Does not work; fixed in [PR 232](https://github.com/PetalBook-Official/PetalBook-Core/pull/232) | The page was panned by 210 to 280 px. It is the same in Chrome. With the fix: 0 |
 | 16 | Writing Chinese | Works | A small Pinyin keyboard of the test app composed and committed 你好，世界 in WebView 133 and 149, and 你好 in 109 and 113. Gboard and Samsung's keyboard: not tested |
 | 17 | The system's back, by the gesture | Does not work with the history alone, nor in Chrome except for the search | Below |
@@ -39,7 +39,7 @@ The conditions:
 | 19 | Large system text (200 %) | Works | The text doubles and wraps, and nothing overflows sideways. In the bottom bar "Notifications" is cut to "Notific…" |
 | 20 | Turning the phone | Works, with little room | In landscape 107 px of the page are left above a keyboard of 280 dp in the app, and 51 px in Chrome, where the cursor is out of view after typing. That was so before PR 232 too |
 | 21 | Phone, tablet and the widths while unfolding | Works | Below |
-| 22 | Older WebViews | Works from 113 on, without blurs and most focus marks in 113; the keyboard needs a change before 139 | [Below](#older-webviews) |
+| 22 | Older WebViews | Not supported before WebView 139 (decided) | [Below](#older-webviews) |
 | 23 | New windows (`target="_blank"`) | Works, by the app | The app is told and learns the address: other sites go to the browser |
 | 24 | First start without a network | Works | Installed anew, airplane mode on, no way to the server. Within 5 s: "Could not read the sign-in state: PetalBook cannot be reached…" with "Try again", and 3 s later "Not connected". With the network back the page recovered by itself: the first change after 1.5 s, home after 4.8 s. `navigator.onLine` said `true` all the time. A network that swallows requests instead of refusing them: not tested |
 | 25 | Printing | Does not work; no longer offered with [PR 253](https://github.com/PetalBook-Official/PetalBook-Core/pull/253) | `window.print` exists and does nothing: no window, no `beforeprint`, no `afterprint`. Core takes its existence for "can print" and offers it. With PR 253, tried in the test app, the export dialog and the print view offer it no more. An app can print a WebView through the system (`createPrintDocumentAdapter`): not tested |
@@ -97,7 +97,25 @@ The gesture was a swipe from the left edge, on a page opened from home. In Chrom
 - The Escape key does the right thing with every layer, but the app does not learn whether there was anything to close.
 - The system's preview: with the finger held during the swipe, only the arrow at the edge was seen, in Chrome between two views of the page as well as in the app. The test app answers back itself and draws no preview; one left to the system is not tested.
 
+### The lowest versions
+
+**WebView 139 on Android 11.** Decided: nothing is written for older ones. The page then learns of the keyboard by itself, and blurs and focus rings are right.
+
+| System | WebView | The view when the keyboard opens | Bar above the keyboard |
+|---|---|---|---|
+| Android 11 | 139.0.7258.0 | 842 → 547 px | Works |
+| Android 11 | 140.0.7339.0 | 842 → 547 px | Works |
+| Android 10 | 139.0.7258.0 | 890 px, unchanged after minutes | **None; the keyboard covers the page** |
+| Android 10 | 140.0.7339.0 | 890 px, unchanged after 4 s | **None; the keyboard covers the page** |
+
+- **Android 10 is not enough,** though WebView 139 installs on it: its lowest version is API 29 ([source](https://chromium.googlesource.com/chromium/src/+/refs/tags/139.0.7258.160/build/config/android/config.gni), [announcement](https://groups.google.com/a/chromium.org/g/chromium-dev/c/vEZz0721rUY)). WebView's own code leaves the keyboard alone before Android 11 ([140's source](https://chromium.googlesource.com/chromium/src/+/refs/tags/140.0.7339.51/android_webview/java/src/org/chromium/android_webview/AwDisplayCutoutController.java)). Google's page on insets does not say so.
+- **Blurs and focus rings in 139:** right. With the Tab key 8 controls that have a ring of Tailwind's were reached, and each showed it. (Measured on Android 10.)
+- 139 and 140 are Chromium's own builds from the point where each version was branched, put into a plain emulator system. A phone gets a later build of the same version from Google.
+- As the keyboard opened, the page was pushed up and then put back. On the busy test machine that took seconds. Whether it can be seen on a phone is to be checked on one.
+
 ### Older WebViews
+
+Measured before the lowest version was decided, and kept as the reason for it.
 
 Core as it is now, with the WebViews that came with the emulator's systems. "Shortened" means that the app makes the WebView shorter by the keyboard's height; "left alone" that it leaves the keyboard to the WebView.
 
@@ -110,10 +128,9 @@ Core as it is now, with the WebViews that came with the emulator's systems. "Sho
 | Keyboard, shortened, with `keyboard.frame` | Not tested | Works, with the bar | Works, with the bar | Works, with the bar |
 
 - **How bad it is before 139:** if the app leaves the keyboard to the WebView, one types without seeing it. If the app shortens the WebView, writing works, and what is missing is the bar with bold, italic, code, link, moving a block, undo and "close the keyboard". The bar at the top stays.
-- **What `keyboard.frame` takes:** the version tried added 21 lines in two files (`lib/shell.ts` and `hooks/use-visual-viewport.ts`). The final change is written, with tests, and gets a pull request of its own (`feat/keyboard-frame`). The iPhone's app does not send the event, so nothing changes there. The app then does the same on every version and need not ask for 139.
+- **`keyboard.frame` is not needed.** It gave the bar back in 113 and 133. A finished change stays on the branch `feat/keyboard-frame`, unused.
 - **Why 113 has no blurs and focus rings:** Tailwind registers its variables (`@property`) and reads them with an empty fallback, `var(--tw-blur, )`. WebView 113 takes the whole declaration for invalid. The computed style was `none` for `backdrop-blur`, `blur`, `invert` and `ring-2`, and `normal` for `tabular-nums`; in 133 all of them were right. With the Tab key, 133 reached 8 controls that have such a ring, and each showed it. 113 reached 9, and none did; 3 of them still changed the color of their border, and 6 showed neither a ring, an outline nor another border.
-- **What would mend it:** in 113 the rule held where the variables were not registered, or where they had an initial value and were read without a fallback. An initial value alone did not help. So the build would have to change Tailwind's output, which is more than a line or two, and it was not tried on the whole stylesheet.
-- **The lower limit is 111**, the first with `oklch()` colors, if the missing blurs and focus rings are accepted or mended. That number is Chrome's; 109 and 113 were tried. From which version the rings are right is not known, only that it is after 113 and not after 133.
+- 111 is the first version with `oklch()` colors. That number is Chrome's; 109 and 113 were tried.
 - The emulator's Android 14 reports no touch pointer (`pointer: coarse` is false), so there Core also uses the spacing it has for a mouse. Android 16 reports one. Whether the system or its WebView makes the difference is not known.
 - **How many phones have an older one: no data.** No public figures on WebView versions were found, only on Android versions, which do not tell: the WebView is updated apart from the system.
 
@@ -148,12 +165,10 @@ Without the page's policy, a fetch to another site was followed too, and a heade
 
 ### In Core
 
-1. **Listen to `keyboard.frame`** ([apps.md §7.2](apps.md#72-calls-and-events-version-1)) if WebViews from 111 to 138 are to be supported. The event is in the contract, and nothing in Core receives it yet. The change is on the branch `feat/keyboard-frame`.
-2. **Hide passkeys where the browser has no `PublicKeyCredential`**, or take them through `passkey.get` and `passkey.create`.
-3. **Make every layer on a narrow screen a step of the history**, so that back closes only the topmost one. This is decided, and does not rest on `CloseWatcher`, which the WebView does not answer. The table above is to be measured again when it is done.
-4. **Keep the security policy in the packaged page**, `connect-src 'self'` above all.
-5. **Do not offer printing where it does nothing.** [PR 253](https://github.com/PetalBook-Official/PetalBook-Core/pull/253) does this, and names the call `page.print` for the apps to make later.
-6. **Decide on the blurs and focus rings that WebView 113 drops**, and perhaps later ones before 133: mend them in the build, or accept that they are missing.
+1. **Hide passkeys where the browser has no `PublicKeyCredential`**, or take them through `passkey.get` and `passkey.create`.
+2. **Make every layer on a narrow screen a step of the history**, so that back closes only the topmost one. This is decided, and does not rest on `CloseWatcher`, which the WebView does not answer. The table above is to be measured again when it is done.
+3. **Keep the security policy in the packaged page**, `connect-src 'self'` above all.
+4. **Do not offer printing where it does nothing.** [PR 253](https://github.com/PetalBook-Official/PetalBook-Core/pull/253) does this, and names the call `page.print` for the apps to make later.
 
 ### In the contract
 
@@ -163,11 +178,12 @@ Without the page's policy, a fetch to another site was followed too, and a heade
 
 ### In the app
 
-1. Draw behind the bars, and pass the insets on to the WebView without consuming them. With `keyboard.frame`: shorten the WebView by the keyboard, pass that inset on as zero, and send the event.
-2. Handle downloads, `blob:` files, the file chooser with the camera, new windows and the end of the page's process. The WebView does none of these by itself.
-3. Choose the color of the status bar's icons.
-4. Switch passkeys on (`setWebAuthenticationSupport`) where the WebView supports it, and have the server's address name the app. Whether that is enough is to be tried with a real server.
-5. Expect no live updates in the background: Core closes its stream there, and in the one run of 10 minutes the page itself stopped after about a minute. What must arrive on time needs a push message.
+1. Draw behind the bars, and pass the insets on to the WebView without consuming them, the keyboard's too.
+2. Ask for Android 11 (`minSdk` 30), and look at the WebView's version at the start: before 139 show a page that asks to update it, in place of the interface.
+3. Handle downloads, `blob:` files, the file chooser with the camera, new windows and the end of the page's process. The WebView does none of these by itself.
+4. Choose the color of the status bar's icons.
+5. Switch passkeys on (`setWebAuthenticationSupport`) where the WebView supports it, and have the server's address name the app. Whether that is enough is to be tried with a real server.
+6. Expect no live updates in the background: Core closes its stream there, and in the one run of 10 minutes the page itself stopped after about a minute. What must arrive on time needs a push message.
 
 ## How it was measured
 

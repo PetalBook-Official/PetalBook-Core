@@ -305,7 +305,19 @@ describe('the notices of public pages', () => {
     } as never)
     expect(d.title).toBe(tp.notify.takenDown.title('Tang'))
     expect(d.body).toBe(tp.notify.takenDown.body('a complaint'))
-    expect(d.to).toBe('/s/SP1/settings/publishing')
+    expect(d.to).toBe('/settings/publishing?space=SP1')
+  })
+
+  it('a push that keeps failing leads there too', () => {
+    const d = describeNotification({
+      id: 'N2',
+      kind: 'publishing_failed',
+      ref: 'SP1',
+      payload: { space: 'Tang', target: 'github', error: 'denied' },
+      read: false,
+      created: '2026-12-10T00:00:00Z',
+    } as never)
+    expect(d.to).toBe('/settings/publishing?space=SP1')
   })
 })
 

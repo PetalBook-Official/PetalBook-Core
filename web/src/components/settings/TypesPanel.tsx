@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { errorMessage, useBindFolder, useDeleteType, useSaveType, useTypes } from '@/api/hooks'
 import type { FieldKind, FolderBinding, PageType, SettingsNotice, SettingsVersion, TypeInput } from '@/api/types'
@@ -21,6 +20,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { useRefusal, useToldByToast } from '@/components/layout/useSpaceState'
+import { useOwnToast } from '@/lib/ownToast'
 import { FIELD_KINDS, fieldKeyProblem, typeNameProblem } from '@/lib/pageTypes'
 import { absoluteTime } from '@/lib/time'
 import { tp } from '@/i18n/props'
@@ -38,12 +39,15 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
   const types = useTypes()
   // The type being edited, or `new`.
   const [open, setOpen] = useState<string | 'new' | null>(null)
-  // One just made: its form closes, and its row opens once it is in the list.
+  // One just made: its form closes, and its row opens once it is in the list, unless another was opened.
   const [made, setMade] = useState<string | null>(null)
   if (made !== null && types.data?.types.some((x) => x.name === made)) {
     setMade(null)
-    setOpen(made)
+    if (open === null) setOpen(made)
   }
+
+  // Only itself: a deletion answered late leaves what has been opened since.
+  const close = (name: string) => setOpen((now) => (now === name ? null : now))
 
   if (types.isPending) return <SectionSkeleton />
   if (types.isError) return <ErrorState message={tp.types.loadFailed} onRetry={() => void types.refetch()} />
@@ -86,7 +90,12 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
                 {open === type.name && (
                   <div className={`border-t p-3 ${CARD_EDGE}`}>
                     {type.error ? (
-                      <BrokenType type={type} canManage={canManage} bindings={bindings} onGone={() => setOpen(null)} />
+                      <BrokenType
+                        type={type}
+                        canManage={canManage}
+                        bindings={bindings}
+                        onGone={() => close(type.name)}
+                      />
                     ) : (
                       <TypeEditor
                         key={JSON.stringify(type)}
@@ -94,8 +103,8 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
                         others={list.map((x) => x.name)}
                         bindings={bindings}
                         canManage={canManage}
-                        onClose={() => setOpen(null)}
-                        onGone={() => setOpen(null)}
+                        onClose={() => close(type.name)}
+                        onGone={() => close(type.name)}
                       />
                     )}
                   </div>
@@ -115,7 +124,8 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
                 onClose={() => setOpen(null)}
                 onGone={() => setOpen(null)}
                 onCreated={(name) => {
-                  setOpen(null)
+                  // Only the new form closes: this one may be on its way out, with another entry opened since.
+                  setOpen((now) => (now === 'new' ? null : now))
                   setMade(name)
                 }}
               />
@@ -190,6 +200,7 @@ function BindingsSection({
   bindings: FolderBinding[]
   canManage: boolean
 }) {
+  const toast = useOwnToast()
   const bind = useBindFolder()
   const title = (name: string) => types.find((x) => x.name === name)?.title || name
   return (
@@ -218,10 +229,9 @@ function BindingsSection({
                 disabled={bind.isPending}
                 aria-label={tp.bindings.unbindOf(b.folder === '' ? tp.bindings.root : b.folder)}
                 onClick={() =>
-                  bind.mutate(
-                    { folder: b.folder, type: '' },
-                    { onError: (e) => toast.error(errorMessage(e, tp.bindings.failed)) },
-                  )
+                  void bind
+                    .mutateAsync({ folder: b.folder, type: '' })
+                    .catch((e) => toast.error(errorMessage(e, tp.bindings.failed)))
                 }
               >
                 {tp.bindings.unbind}
@@ -261,6 +271,7 @@ function BrokenType({
 // --- delete ----------------------------------------------------------------------------
 
 function DeleteType({ type, bindings, onGone }: { type: PageType; bindings: FolderBinding[]; onGone: () => void }) {
+  const toast = useOwnToast()
   const del = useDeleteType()
   const [asking, setAsking] = useState(false)
   const bound = bindings.filter((b) => b.type === type.name).length
@@ -282,20 +293,17 @@ function DeleteType({ type, bindings, onGone }: { type: PageType; bindings: Fold
               variant="destructive"
               disabled={del.isPending}
               onClick={() =>
-                del.mutate(
-                  { name: type.name, baseRev: type.rev },
-                  {
-                    onSuccess: () => {
-                      toast.success(tp.types.deleted)
-                      onGone()
-                    },
-                    onError: (e) =>
-                      toast.error(
-                        e instanceof ApiError && e.code === 'conflict'
-                          ? tp.types.deleteChanged
-                          : errorMessage(e, tp.types.deleteFailed),
-                      ),
+                void del.mutateAsync({ name: type.name, baseRev: type.rev }).then(
+                  () => {
+                    toast.success(tp.types.deleted)
+                    onGone()
                   },
+                  (e) =>
+                    toast.error(
+                      e instanceof ApiError && e.code === 'conflict'
+                        ? tp.types.deleteChanged
+                        : errorMessage(e, tp.types.deleteFailed),
+                    ),
                 )
               }
             >
@@ -370,11 +378,13 @@ function TypeEditor({
   onGone: () => void
   onCreated?: (name: string) => void
 }) {
+  const toast = useOwnToast()
   const save = useSaveType()
   const [name, setName] = useState('')
   const [title, setTitle] = useState(type?.title ?? '')
   const [fields, setFields] = useState<FieldDraft[]>(() => draftsOf(type))
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
+  const { gone } = useToldByToast()
   const isNew = type === null
 
   const before = useMemo(() => JSON.stringify(inputOf(type?.title ?? '', draftsOf(type))), [type])
@@ -423,7 +433,8 @@ function TypeEditor({
     try {
       const saved = await save.mutateAsync({ name: isNew ? name.trim() : type.name, input: body })
       toast.success(tp.types.saved)
-      if (isNew) onCreated?.(saved.name)
+      // A form that has gone opens and closes nothing: another new one may be open by now.
+      if (isNew && !gone.current) onCreated?.(saved.name)
     } catch (e) {
       // The type is read again by the hook, and the form is made again from it (it is keyed by the type),
       // so what was typed is not kept: the message says so, where it outlives the form.

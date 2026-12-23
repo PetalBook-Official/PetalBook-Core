@@ -206,6 +206,32 @@ describe('an organization that needs verification', () => {
     expect(fx.data.auth.gates?.[globex.id]).toBeUndefined()
   })
 
+  it('opens the space after the step, though the list was refused before it', async () => {
+    const fx = await boot(scene(SSO), '/', (d) => void (d.auth.gates = {}))
+    await settle(() => text().includes('Acme 手册'), "Acme's space")
+    ;(globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential = function () {}
+    const raw = new Uint8Array([1, 2, 3]).buffer
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true,
+      value: {
+        get: async () => ({
+          id: 'AQID',
+          rawId: raw,
+          type: 'public-key',
+          response: { clientDataJSON: raw, authenticatorData: raw, signature: raw, userHandle: null },
+          getClientExtensionResults: () => ({}),
+        }),
+      },
+    })
+    const row = await openPlaces()
+    // Globex's proof ends after the session was read: the list of its spaces is what says so.
+    fx.data.auth.gates = { [globexOf(fx).id]: { ...PASSKEY, code: 'session_expired_for_tenant' } }
+    await click(row)
+    await settle(() => text().includes(t.tenantVerify.expiredTitle('Globex')), 'the verification step')
+    await click(button(t.tenantVerify.usePasskey))
+    await settle(() => text().includes('Globex 公告'), "Globex's space")
+  })
+
   it('shows the step in place of the pages when the organization they are in asks, and keeps them signed in', async () => {
     // Globex is where the session is, and its proof has ended: every request there answers 401 with its code.
     const fx = await boot(
