@@ -12012,6 +12012,12 @@ The answer:
 - `files` has every file that was sent, in the same order, as it is in `commit`:
   its path and blob, or `deleted`. `content` comes only where the text there is
   not the one that was sent. A page is the device's base from then on, at `commit`.
+- **A path holds one file on the device too.** Two files can have one page id, and a
+  device knows the second by its path. When the answer, or what the device compares
+  after `base_unknown`, puts the page at the path of such a second file, that file
+  **is** the page from then on: the device drops what it noted of it as a second one,
+  also a deletion that is not sent yet. Sent all the same, that deletion names no
+  page and has the right `blob`, so the server removes the page itself.
 - `conflicts` are the versions kept beside the pages, `written` how many files the
   commit changed.
 - A `change` stands for one set of files. **The same one with other files is `409 conflict`**, and

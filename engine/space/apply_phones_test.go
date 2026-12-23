@@ -30,6 +30,10 @@ var phoneSeeds = flag.Int("phones", 10, "how many runs TestTwoPhonesRandomly mak
 // Two things are no loss: a line on a phone that is not sent yet, and a line that
 // only commits had which the server lost, when no phone had anything unsent of its
 // page (a phone keeps those aside, which is not the server's part).
+//
+// In the runs with an odd number the phones send one after the other, and such a
+// run is the same every time: -run 'TestTwoPhonesRandomly/^7$'. In the others
+// they send at the same time.
 func TestTwoPhonesRandomly(t *testing.T) {
 	t.Parallel()
 	for seed := 1; seed <= *phoneSeeds; seed++ {
@@ -41,6 +45,52 @@ func TestTwoPhonesRandomly(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The shortest way in which a line was lost, when the phone went on having a
+// second file where the answer had put the page: others deleted the file it had
+// as the page, what it wrote there was merged into the other one, and then it
+// deleted that one as the second, without saying that it is the page.
+func TestAnswerPutsThePageWhereASecondFileWas(t *testing.T) {
+	t.Parallel()
+	const id, first, second = "N000000001", "New.md", "Sub/New.md"
+	w := &phoneWorld{t: t, rnd: rand.New(rand.NewSource(1)), s: open(t), last: map[string]string{},
+		alive: map[string]bool{"m1-web": true, "m2-phone0": true}, marks: 2}
+	writeRaw(t, w.s, first, titled(id, "New", ""))
+	writeRaw(t, w.s, second, titled(id, "New", "m1-web\n"))
+	commitRaw(t, w.s, "a page and a second file with its id")
+	w.s.resyncNow()
+	had := func(f string) *simPage {
+		text := readDisk(t, w.s, f)
+		return &simPage{path: f, text: text, was: text, base: fromCommit(t, w.s, f)}
+	}
+	p := &simPhone{pages: map[string]*simPage{id: had(first)}, extra: map[string]*simPage{second: had(second)}}
+	w.phones = []*simPhone{p}
+	gitO(t, w.s.Root(), "rm", "-q", "--", first)
+	gitO(t, w.s.Root(), "commit", "-qm", "deleted by hand")
+	w.s.resyncNow()
+
+	p.pages[id].text = titled(id, "New", "m2-phone0\n")
+	send := func() {
+		w.change(p)
+		if p.on == nil {
+			return
+		}
+		res, err := w.apply(p.on)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.answer(p, res)
+		w.check("sent")
+	}
+	send()
+	if at := p.pages[id].path; at != second {
+		t.Fatalf("the page is at %s", at)
+	}
+	if x := p.extra[second]; x != nil {
+		x.gone = true // the person deletes "the other one"
+	}
+	send()
 }
 
 type phoneWorld struct {
@@ -56,7 +106,8 @@ type phoneWorld struct {
 	half   map[string]map[int]bool
 	phones []*simPhone
 	log    []string
-	last   map[string]string // the files when they were looked at last
+	last   map[string]string // where each line was when it was looked for last
+	repeat bool              // the phones send one after the other
 }
 
 type simPhone struct {
@@ -89,9 +140,9 @@ var markRe = regexp.MustCompile(`(?m)^m\d+-\w+$`)
 func marksOf(text string) []string { return markRe.FindAllString(text, -1) }
 
 func newPhoneWorld(t *testing.T, seed int64) *phoneWorld {
-	w := &phoneWorld{t: t, rnd: rand.New(rand.NewSource(seed)), s: open(t), alive: map[string]bool{}, half: map[string]map[int]bool{}}
+	w := &phoneWorld{t: t, rnd: rand.New(rand.NewSource(seed)), s: open(t), alive: map[string]bool{}, half: map[string]map[int]bool{}, last: map[string]string{}, repeat: seed%2 == 1}
 	for i := range 4 {
-		mustCreate(t, w.s, []string{"", "Sub"}[i%2], meta("title", fmt.Sprintf("P%d", i)), lines)
+		w.create([]string{"", "Sub/"}[i%2], i, fmt.Sprintf("P%d", i), lines)
 	}
 	for n := range 2 {
 		p := &simPhone{n: n, pages: map[string]*simPage{}, extra: map[string]*simPage{}}
@@ -101,13 +152,21 @@ func newPhoneWorld(t *testing.T, seed int64) *phoneWorld {
 	return w
 }
 
+// create makes a page at the server, with an id that is the same in every run.
+func (w *phoneWorld) create(folder string, n int, title, body string) {
+	flushedAt(w.t, w.s)
+	writeRaw(w.t, w.s, folder+title+".md", titled(fmt.Sprintf("A%09d", n), title, body))
+	commitRaw(w.t, w.s, "a page")
+	w.s.resyncNow()
+}
+
 func (w *phoneWorld) note(f string, a ...any) {
 	w.log = append(w.log, fmt.Sprintf("%d: ", w.round)+fmt.Sprintf(f, a...))
 }
 
 func (w *phoneWorld) fail(f string, a ...any) {
 	w.t.Helper()
-	w.t.Fatalf("round %d: %s\n%s", w.round, fmt.Sprintf(f, a...), strings.Join(w.log[max(0, len(w.log)-60):], "\n"))
+	w.t.Fatalf("round %d: %s\n%s", w.round, fmt.Sprintf(f, a...), strings.Join(w.log, "\n"))
 }
 
 // put writes a line of who somewhere into a page.
@@ -415,6 +474,11 @@ func (w *phoneWorld) answer(p *simPhone, res *ApplyResult) {
 			continue
 		}
 		c, sent := p.pages[f.Page], on.sent[f.Page]
+		if !f.Deleted {
+			// A path holds one file: what was a second file there is the page now,
+			// and is not deleted as the other any more (docs/api.md).
+			delete(p.extra, f.Path)
+		}
 		if c.text == sent.text && c.path == sent.path && c.gone == sent.gone {
 			if f.Deleted {
 				delete(p.pages, f.Page)
@@ -478,6 +542,7 @@ func (w *phoneWorld) lost(p *simPhone, named []ApplyFile) {
 				break
 			}
 		}
+		delete(p.extra, now) // as in answer
 		base := &ApplyBase{Commit: tip, Path: now, Blob: blobOf(texts[now])}
 		if texts[now] == c.was {
 			if !c.moved() {
@@ -535,7 +600,7 @@ func (w *phoneWorld) back() {
 		}
 	}
 	// Somebody writes, so that no commit is made a second time.
-	mustCreate(t, w.s, "", meta("title", fmt.Sprintf("After %d", w.round)), "x\n")
+	w.create("", 100+w.round, fmt.Sprintf("After %d", w.round), "x\n")
 	flushedAt(t, w.s)
 }
 
@@ -558,17 +623,26 @@ func (w *phoneWorld) check(when string) {
 	for _, text := range now {
 		has += text + "\n"
 	}
-	for m := range w.alive {
-		if !strings.Contains(has, m+"\n") {
-			for p, text := range w.last {
-				if strings.Contains(text, m+"\n") {
-					w.note("it was at %s, page %s", p, page.Parse([]byte(text)).Meta().ID())
-				}
+	at := map[string][]string{}
+	for _, p := range slices.Sorted(maps.Keys(now)) {
+		for _, m := range marksOf(now[p]) {
+			at[m] = append(at[m], fmt.Sprintf("%s (%s)", p, page.Parse([]byte(now[p])).Meta().ID()))
+		}
+	}
+	for n := 1; n <= w.marks; n++ {
+		for _, who := range []string{"phone0", "phone1", "web"} {
+			m := fmt.Sprintf("m%d-%s", n, who)
+			if is := strings.Join(at[m], ", "); is != w.last[m] {
+				w.note("%s: %s is at [%s]", when, m, is)
+				w.last[m] = is
 			}
+		}
+	}
+	for _, m := range slices.Sorted(maps.Keys(w.alive)) {
+		if !strings.Contains(has, m+"\n") {
 			w.fail("%s: %s is lost", when, m)
 		}
 	}
-	w.last = now
 }
 
 // kept has every page be there that a change names and does not delete, when it
@@ -596,7 +670,7 @@ func (w *phoneWorld) play() {
 		w.back()
 		w.check("the server went back")
 	}
-	// Both send, at the same time.
+	// Both send, at the same time, or one after the other: then a seed repeats.
 	had, _ := w.where()
 	var wg sync.WaitGroup
 	res, errs := make([]*ApplyResult, len(w.phones)), make([]error, len(w.phones))
@@ -604,6 +678,9 @@ func (w *phoneWorld) play() {
 		if w.change(p); p.on != nil && w.rnd.Intn(4) > 0 {
 			wg.Add(1)
 			go func() { defer wg.Done(); res[i], errs[i] = w.apply(p.on) }()
+			if w.repeat {
+				wg.Wait()
+			}
 		}
 	}
 	wg.Wait()
