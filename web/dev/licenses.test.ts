@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { allowed, collectLicenses } from './licenses.ts'
+import { allowed, collectLicenses, owner } from './licenses.ts'
 
 let root: string
 const put = (file: string, text: string) => {
@@ -84,6 +84,15 @@ describe('the list of third-party licenses', () => {
     expect(() => run(ids)).toThrow(/e@1\.0\.0: licenses\/GPL-3\.0\.txt/)
     put('licenses/GPL-3.0.txt', 'GNU GPL')
     expect(run(ids)[0]!.text).toBe('EPL text\n\nNotices\n\nGNU GPL')
+  })
+
+  it('finds the package of a path with either kind of separator', () => {
+    expect(owner('D:\\w\\node_modules\\@s\\b\\i.js')).toEqual({ name: '@s/b', dir: 'D:/w/node_modules/@s/b' })
+    expect(owner('/w/node_modules/a/node_modules/b/i.js')).toEqual({
+      name: 'b',
+      dir: '/w/node_modules/a/node_modules/b',
+    })
+    expect(owner('D:\\w\\src\\i.js')).toBeNull()
   })
 
   it('reads a license expression', () => {

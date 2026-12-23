@@ -143,7 +143,8 @@ func textFiles(t *testing.T, m *module) []string {
 			}
 		}
 	}
-	slices.Sort(out)
+	// The same order on Windows, whose separator sorts after the digits and capitals.
+	slices.SortFunc(out, func(a, b string) int { return strings.Compare(filepath.ToSlash(a), filepath.ToSlash(b)) })
 	return out
 }
 

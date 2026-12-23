@@ -34,8 +34,8 @@ const ALLOWED = new Set([
 const UNNAMED: Record<string, string> = { 'khroma@2.1.0': 'MIT' }
 
 // Packages that others have built into their published files and that are not installed (mermaid's): their texts are in
-// licenses/<name>@<version>.txt, copied from the published package of that version (with LF at the ends of lines), and their licenses are
-// those its package.json names. Any other one, or another version, fails the build until its text is added.
+// licenses/<name>@<version>.txt, copied from the published package of that version (with LF at the ends of lines), and
+// their licenses are those its package.json names. Any other one, or another version, fails the build until its text is added.
 const EMBEDDED: Record<string, string> = {
   'chevrotain-allstar@0.5.0': 'MIT',
   'fastdom@1.0.12': 'MIT',
@@ -57,8 +57,10 @@ export function allowed(expression: string): boolean {
 const TEXT_FILE = /^(licen[cs]e|copying|notice|third[-_]?party)/i
 const CODE_FILE = /\.([cm]?[jt]sx?|json)$/i
 
-// The package a path inside node_modules belongs to: its name, and its folder.
-function owner(file: string): { name: string; dir: string } | null {
+// The package a path inside node_modules belongs to: its name, and its folder. On Windows a joined path has
+// backslashes, a module's id has not.
+export function owner(given: string): { name: string; dir: string } | null {
+  const file = given.replaceAll('\\', '/')
   const at = file.lastIndexOf('node_modules/')
   if (at < 0) return null
   const parts = file.slice(at + 'node_modules/'.length).split('/')
