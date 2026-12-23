@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { KeyRound, Mail } from 'lucide-react'
-import { api, ApiError, setReverifyHost } from '@/api/client'
+import { api, ApiError, onNextPerson, setReverifyHost } from '@/api/client'
 import type { ReverifyOffer } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { Steps } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
+import { keepMadeFor } from '@/lib/currentTenant'
 import { ts } from '@/i18n/signin'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
@@ -96,10 +97,11 @@ export function ReverifyDialog({
     if (!passkeysSupported()) return setError(tr.passkeyUnsupported)
     setBusy('passkey')
     hold()
+    const madeFor = keepMadeFor()
     try {
       const { ceremony, options } = await api.reverifyPasskeyBegin()
       const credential = await getCredential(options)
-      await api.reverifyPasskeyFinish(ceremony, credential)
+      await madeFor(() => api.reverifyPasskeyFinish(ceremony, credential))
       return onVerified()
     } catch (e) {
       if (e instanceof ApiError) setError(failed(e, tr.passkeyFailed))
@@ -369,6 +371,16 @@ export function ReverifyHost() {
         waiting.current = { promise, resolve }
         setOffer(o)
         return promise
+      }),
+    [],
+  )
+  // What was asked of one person is not put to the next, whose session the buttons here would act on.
+  useEffect(
+    () =>
+      onNextPerson(() => {
+        waiting.current?.resolve(false)
+        waiting.current = null
+        setOffer(null)
       }),
     [],
   )

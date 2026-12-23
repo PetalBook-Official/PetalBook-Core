@@ -503,7 +503,12 @@ when both changed, the two are merged page by page (the pages are paired by
 their id, the path and each header field and the body line by line are merged).
 What cannot be combined is kept twice, never dropped: the page keeps this
 side's version and the other side's is saved next to it as a *conflict copy*, a
-page of its own. A change beats a deletion. Nothing is ever forced or rewritten
+page of its own. A conflict copy is never public by itself, also when the page
+is: it has neither `publish` nor `slug`, and the page keeps both. A change beats
+a deletion. Where one side has a file and the other a folder of the same name,
+the folder keeps it and the file moves aside under the name of a conflict copy: a
+page is listed in `conflicts` (kind `name`) and is not public there, another file
+in `files`. Nothing is ever forced or rewritten
 on the repository. The engine's `Space.Sync` is in `engine/space/sync.go`; the
 design is in `docs/design/local-spaces.md`.
 
@@ -845,8 +850,8 @@ memory, without a database query.
   site's enabled providers, as before; a tenant's own are never listed there.
 - `identifierFirst` and `ssoEntry`: whether the page asks for the address (or
   username) first (`signin.emailFirst`, on by default, or a routed domain; see
-  "The sign-in page: the address first") and offers "Sign in with SSO" (a
-  routed domain; see "Email domains and the SSO entry"). A tenant that requires its own single sign-on
+  "The sign-in page: the address first") and whether some domain is routed to
+  a single sign-on (see "Email domains and the SSO entry"). A tenant that requires its own single sign-on
   (`signin.ssoOnly`) is listed without the site's social providers.
 - `emailCode`: whether the page offers signing in with a code mailed to the
   address (see "Signing in with a mailed code"): `signin.emailCode` is on for
@@ -866,7 +871,10 @@ What the page draws comes only from the answer above:
    it "or sign in with" and one "Sign in with {name}" button per provider; the
    passkey button when `passkey`.
 2. `sso_first`: the provider buttons first; the password form is folded into a
-   link "Use a password instead" and opens when it is clicked.
+   link "Use a password instead" and opens when it is clicked. Where
+   `ssoEntry` is true the link says "Continue with your email or username",
+   here and in `sso_redirect`: it is also the way to an organization's single
+   sign-on.
 3. `sso_redirect`: with exactly one provider the page goes straight to its
    `start` and shows "Going to {name}…"; with several it does not go anywhere
    and lists the buttons. Either way there is a link "Use a password instead"
@@ -875,16 +883,26 @@ What the page draws comes only from the answer above:
    sign-in does not bounce back and forth.
 4. `local_only`: the form only.
 
+With more than three ways in (the providers and the passkey) the page lists
+three and "More ways to sign in" opens the rest, in every mode. Google and Apple
+are always among those that show, as large as the others: Apple asks for a
+prominent button that needs no scrolling, Google for one as prominent as the
+other providers'. An organization's own row under the password is one of
+the three. On the step of an organization's single sign-on and on the code step
+the same button opens the whole list.
+
 A button is a full-page navigation to `GET /api/auth/{kind}/{slug}/start`.
 In every mode the form, when shown, is the address step below while
-`identifierFirst` is true, and the username and password together otherwise.
+`identifierFirst` or `ssoEntry` is true, and the username and password together
+otherwise.
 
 #### The sign-in page: the address first
 
 `signin.emailFirst` (boolean, site and tenant, on by default, the site's rule
 `allow`) makes the page ask for the address (or a username) alone, with
-"Continue", the way Notion does; the other ways in (the providers, the passkey,
-"Sign in with SSO") stay below it. An organization's own page (`?tenant=`, or its
+"Continue", the way Notion does; the other ways in (the providers, the passkey)
+stay below it. There is no button for single sign-on: Continue finds the
+organization by the domain of the address. An organization's own page (`?tenant=`, or its
 host) follows the organization's value, its `signin.emailCode` and its
 `signin.ssoOnly`. Off, the page is the username and the password together,
 unless a routed domain asks for the address first (as in 3.6 d4).
@@ -897,19 +915,23 @@ whether an account has the address, so the page shows nothing that tells:
    `"route": true` (when `ssoEntry` is true; without it no domain is routed and
    `route` is left out). A domain routed to a single sign-on answers where
    (`200 {"sso"}`, no code is sent) or `409 sso_required`, and the page goes to
-   it: "Continue with {name}", with the address as the provider's login hint;
-   where the organization does not require it, the step also offers a mailed code
-   and the password. Otherwise a code is sent where one would be (the answer is
+   it, with the address as the provider's login hint. Where the organization
+   requires it, the browser leaves at once; after Cancel or a failure
+   (`?sso_error=`) the page shows why, the main button "Sign in with
+   {organization} SSO" and a quiet "Sign in with a password". Where it is
+   optional, the step has the same main button and, below it, "More ways to sign in",
+   which opens one list of the other ways that are on: a mailed code, the
+   password, the providers, the passkey. Otherwise a code is sent where one would be (the answer is
    the same for every address), and the code step is shown: "A code was sent to
    {address}", the code field (`autocomplete="one-time-code"`, numeric, no
    length limit: the digits of what is typed or pasted are taken, so "Code:
    123456" is the code, and a whole code is checked at once), "Send the code
    again" after the wait `resendAfter` says (the countdown is not a live region;
    only "you can send the code again" is read out), "Use a password" (the
-   password step for the same address), "Use another address" and "Other ways
-   to sign in" (the providers and the passkey). `400 captcha_failed` shows the
-   captcha on the step that asked (the address step, or the code step for
-   another code; the `login` context, the address as its account);
+   password step for the same address), "Another address" and "More ways to sign in" (the
+   providers and the passkey), these three in one quiet row, which wraps where the words need it. `400 captcha_failed` shows the
+   captcha on the step that asked (the address step, the single sign-on step's
+   other ways, or the code step for another code; the `login` context, the address as its account);
    `403 email_code_off` and `409 mail_not_configured` (codes went off since the
    page was read) go on as in 3.
 3. Otherwise, only where `ssoEntry` is true, `POST /api/auth/discover`, about
@@ -2569,7 +2591,8 @@ never merged into one ranked list.
 ```json
 {"groups": [{"space": {"id": "…", "name": "…", "icon": null},
              "items": [/* page summaries, by relevance, at most 5 */],
-             "more": true}],
+             "more": true,
+             "drafts": [/* at most 5 */]}],
  "searched": 12, "total": 40, "next": "opaque-or-empty",
  "skipped": {"archived": 2, "disabled": 1}}
 ```
@@ -2577,6 +2600,11 @@ never merged into one ranked list.
 - `q` is 2 to 200 characters (`400 invalid` otherwise). A space with no match
   has no group. `more` says the space has more matches: the client links to
   that space's own search (`GET /api/spaces/{space}/pages?q=`).
+- **Own drafts**: a group may have `drafts`, as in "Drafts: in search", at most
+  5; the field is absent when there are none. They do not take the place of
+  `items`. `more` is also true when there are more than 5. A space where only
+  drafts match has a group with empty `items`. The limits on drafts are for the
+  whole request, over the readable spaces it has still to reach.
 - **Order of the spaces**: those the caller visited, the most recent first; then
   their pinned ones (see "Pinned and recent spaces"); then the rest by name.
 - **Bounded cost**: the server searches up to 4 spaces at a time and stops
@@ -2598,7 +2626,8 @@ never merged into one ranked list.
   per request; requests by one person are not run in parallel (a second waits
   for the first).
 - Tokens: the `read` scope, over the spaces the token reaches (a token bound to one space searches that one); MCP gets
-  `pages_search_all` with the same arguments and answer.
+  `pages_search_all` with the same arguments and answer. Neither searches
+  drafts.
 - The local engine (`--data`) answers the same over its spaces (none is ever
   evicted or archived there); with `--space` it is the one space's search in
   this shape.
@@ -5321,7 +5350,7 @@ Query parameters, all optional:
 | `folder` | only pages directly in this folder (empty string = root) |
 | `recursive` | `true` to include subfolders of `folder` |
 | `tag` | only pages with this tag (repeatable: all must match; at most 10 different tags, repeats count once, more is `400 invalid`) |
-| `q` | full-text search over title, subtitle, source and body |
+| `q` | full-text search over title, subtitle, source and body; the caller's own drafts are searched too (see "Drafts: in search") |
 | `in` | with `q`: `title` searches titles only |
 | `updatedFrom`, `updatedTo` | only pages last written on or after / on or before this day (`2026-11-01`, UTC) |
 | `createdFrom`, `createdTo` | the same for the `created` date of the header; a page without one never matches |
@@ -5355,11 +5384,17 @@ page pinned meanwhile would be in neither and one unpinned meanwhile in both.
 List again from the first page (no `cursor`). A cursor of a listing without
 `pins=first` is `400 invalid` with it, and the other way round.
 
+With `q`, the first page (no `cursor`) also has `"drafts": [/* page summaries */]`
+when pages match by the caller's own draft and not by their file (see "Drafts:
+in search"). They are not in `items`, do not count toward `limit`, and do not
+affect `next`. The field is absent when there are none.
+
 `next` is an empty string when there are no more results. Sorting by title
 puts untitled pages last in both directions, ordered by `created`; titles
-compare by code point, case-insensitively. The titles sorted by and the text
-searched are the files', also for a page the caller has a draft of, whose
-summary names it by the draft (see "Drafts: in listings"). Search terms separated by spaces
+compare by code point, case-insensitively. The titles sorted by, and the text
+that puts a page in `items`, are the files', also for a page the caller has a
+draft of, whose summary names it by the draft (see "Drafts: in listings").
+Search terms separated by spaces
 must all match; a term matches as a run of adjacent characters and does not
 match across punctuation or a line break.
 
@@ -5493,6 +5528,9 @@ The page, or `404 not_found`. With the caller's draft, if any:
 {"id": "…", "rev": "3b18e5…", "meta": {…}, "body": "…", "…": "…",
  "draft": {"version": "k3f9…", "baseRev": "3b18e5…", "meta": {…}, "body": "…", "updated": "2026-11-21T08:31:10Z", "stale": false}}
 ```
+
+`draft` and `committed` are for the person themselves: an API token and an
+administrator's view as a person get neither.
 
 When the caller has no draft because the server applied it (see "Drafts"), and
 the file is still as that left it, the page carries `committed` instead:
@@ -5640,9 +5678,10 @@ While someone edits, the app does not rewrite the page file on every pause. It
 stores a draft 1.5 seconds after the last edit, and while somebody types
 without such a pause about every 5 seconds (at most every 30 on a page so large
 that turning it into Markdown is slow). There is one draft per page and user,
-kept in the server's database, not in the space. Nobody else sees it. Lists and
-search keep showing the file, except that the person's own listings name a page
-they have a draft of by the draft (see "In listings" below).
+kept in the server's database, not in the space. Nobody else sees it. Lists keep
+showing the file, except that the person's own listings name a page they have a
+draft of by the draft (see "In listings" below), and their own search also finds
+what only their draft says (see "In search").
 A draft becomes the file's content, and a Git commit, when it is committed:
 
 - the app asks for it (the user leaves the page or chooses to save a version);
@@ -5667,8 +5706,8 @@ that has text, cut as a file's is. So a title typed into a new page shows in
 the person's own listings as soon as its draft is stored, not only once the
 server writes it to the file minutes later. Nothing else changes:
 
-- Only the caller's own drafts, in that space. Another person, and an
-  administrator's view as a person, see the file.
+- Only the caller's own drafts, in that space. Another person, an
+  administrator's view as a person, and an API token see the file.
 - The rest of a summary (`excerpt`, `tags`, `props`, `updated`, …) is the
   file's. With `body=1` a row shows the draft's title over the file's body:
   `body` is read from the file.
@@ -5678,9 +5717,9 @@ server writes it to the file minutes later. Nothing else changes:
   can stand among the pages without a title while showing the title of its
   draft; the cursors of a listing name places in that order and stay valid
   however the caller's drafts change between pages of it.
-- A search matches the text of the files (the index): a page is found by what
-  its file says, and shown with its draft's name; a word only the draft has
-  does not find it.
+- In a search, `items` are the pages whose files match, shown with their
+  drafts' names. Pages that only the draft matches are in `drafts` (see "In
+  search").
 - The shape of the answers is the same; nothing says a name comes from a draft.
 
 The cost is one query of the state database for the listing: the caller's
@@ -5700,6 +5739,35 @@ folder's 300 pages (before the query was by page): about 1.7 ms without it,
 The web app reads the listings on screen again after it stores or drops a
 draft that changes the page's name, and only then; with them the links and
 backlinks of pages on screen.
+
+#### In search
+
+`GET …/pages?q=` and `GET /api/search` also search the caller's own stored
+drafts, with the same matching as pages: title, subtitle, source and body, or
+the title alone with `in=title`. A page whose draft matches and whose file does
+not is answered in `drafts`, apart from `items`.
+
+- **Whose**: only the caller's own drafts, in spaces they may read now. No one
+  else's answer changes in any way. An API token, MCP, an administrator's view
+  as a person and public pages never search drafts.
+- **What a row shows**: a page summary whose `title`, `label`, `untitled`,
+  `subtitle`, `source` and `excerpt` are the draft's. Everything else, `props`
+  and `rev` included, is the file's. With `body=1` these rows have no `body`.
+- **Order**: by relevance among the drafts, whatever `sort` is.
+- **Filters**: `folder`, `tag`, `filter` and the dates are judged by the file.
+- **A page whose file matches** is in `items` as always, whether or not its
+  draft still has the words.
+- **Between pages**: a draft committed while a listing is read can make its page
+  appear in a later page's `items` as well; a client drops the repeat by `id`.
+- **Limits**: the newest 200 drafts and 2 MiB of their headers and bodies in all
+  for each request. A draft that does not fit is passed over, so one larger than
+  2 MiB is found by its text only once it is saved to the page.
+- **Cost**: one query by person when they have no drafts (about 0.03 ms on
+  SQLite); about 2 ms for one draft of 5 KB, 8 ms for three of 10 KB, 65 ms for
+  three of 100 KB. At the limits it is about a second of one processor for
+  ordinary text, and several seconds for one very large draft made of short
+  lines (a long table). A canceled request stops between drafts, not within
+  one. Storing a draft costs nothing more.
 
 #### `PUT /api/spaces/{space}/pages/{id}/draft`
 
@@ -10893,6 +10961,11 @@ attachments by relative path).
   the space's publishing off, deleting or moving the page out of the space, or
   an administrator's takedown makes it unreachable at once (`404`, the same
   answer as a page that never existed).
+- **A conflict copy is never public by itself**, whichever way it was made (a
+  sync with a repository of one's own, or changes a device made offline), also
+  when the page it is a copy of is public. It is written without `publish` and
+  `slug`; the page keeps its state and its address. Making the copy public is
+  its own action, as for any page, and it then gets an address of its own.
 - **What of a page is shown**: its title, its body, its cover, and when it was
   last changed. No other header field is shown unless the space lists it in
   `publish.fields` (for example `tags`, `author`); never who edited it, its
@@ -11344,7 +11417,9 @@ server keeps only its SHA-256, never the secret; the first 12 characters
   `"token": {"id", "name", "access", "spaces": ["…"]}` (`null` for a session);
 - `/mcp` (see "MCP").
 
-The drafts are not among them: `PUT` and `DELETE …/pages/{id}/draft` and
+A token never reaches drafts. No answer to a token has a draft's text, title or
+name, or says that there is one: pages, listings, searches, favorites, links and
+backlinks show the files. `PUT` and `DELETE …/pages/{id}/draft` and
 `POST …/pages/{id}/commit` answer `403 token_scope` to a token. A draft is a
 person's, kept for the browser; what a token writes goes straight to a commit
 (with its own `via`, like `/mcp`), so the server never commits a token's draft
@@ -11910,6 +11985,7 @@ with the folders bound to the type, so a client knows which fields
 
 `{"space", "q", "in": "title"?, "folder"?, "recursive"?, "tag": [...]?, "cursor", "limit"}`:
 full-text search, as `GET …/pages?q=` (same matching, ordered by relevance).
+Drafts are not searched.
 `q` is required, at most 500 characters. `limit` 1–50, default 20.
 `{"items": [Page item], "next"}`.
 
@@ -16542,12 +16618,13 @@ fields:
 
 - `identifierFirst`: `signin.emailFirst` is on for the page's tenant, or a
   routed domain exists and the stored `signin.mode` is `dual` or `sso_first`
-  (a mode of `sso_redirect` does not ask first). The
+  (in `sso_redirect` this field is not set by a routed domain; `ssoEntry` is). The
   stored mode counts, not the effective one: a server whose only single
   sign-on is an organization's own has no site provider, so its effective mode
   is `local_only`, and its page still asks for the address first.
 - `ssoEntry`: a routed domain exists and the stored mode is not `local_only`.
-  The page then links to the "Sign in with SSO" entry (`/login/sso`).
+  The page then asks for the address first in every mode that shows its form,
+  since Continue is the way to the organization.
 
 `ssoEntry` is `false` when no domain is routed, and so is `identifierFirst`
 while `signin.emailFirst` is off. They are answered from memory, as the rest of
@@ -16562,7 +16639,11 @@ Public. `{"email": "tang@acme.example"}`.
          "start": "/api/auth/oidc/acme-entra/start", "enforced": true}}
 ```
 
-or `{"sso": null}`.
+or `{"sso": null}`. `sso` may also have `organization: {"name"}` (**not sent by
+the server yet**, see `docs/design/milestones/native-sign-in.md` §9.5), the
+organization that the domain belongs to: the page's button is then "Sign in
+with {organization} SSO". Without it the button has the provider's `name`,
+less an "SSO" at its end.
 
 - It looks only at the **domain** of a value that contains `@`: whether a
   verified claim routes it to a provider that can sign in now. It never looks
@@ -16583,11 +16664,20 @@ or `{"sso": null}`.
   `providers`, the site's SSO offered to the tenant as `offered`
   (`[{id, slug, kind, name, icon, enabled}]`, read only), for the route's list.
 - `enforced` is whether the routed tenant itself requires single sign-on (its
-  `signin.ssoOnly`, below). The page then shows only "Continue with <name>",
-  focused, and "Use a password instead", which opens the password step:
-  administrators keep the password back door, and the server refuses everyone
-  else after the password (`403 local_login_refused`). Without `enforced`, the
-  password step shows the button above the password field.
+  `signin.ssoOnly`, below). The page then goes there at once. After Cancel or a
+  failure it shows the reason, the same button, focused, and "Sign in with a
+  password", which opens the password step and says nothing of who may use it.
+  The organization's `signin.ssoOnly` holds the entry to that organization, not
+  the account: a right password signs the person in to their account, and
+  entering the organization is `403 tenant_sso_required` until its single
+  sign-on is done. At sign-in only the site's own `signin.ssoOnly`
+  refuses the password itself, from everyone but the server's administrators and
+  only once it was right (`403 local_login_refused`); the page then says so and
+  goes back to the button. Where the browser left for is kept in `sessionStorage` with the
+  address, so that a failure, or the browser's Back, comes back to this step.
+  The page's `return`, `tenant` and `other` are kept with it, and for a site's
+  own provider too, and put back after a failure. It is used for at most 15 minutes,
+  and removed when the page next reads it after that.
 - The start carries the address as the hint: the page adds `login_hint` to
   `start` (`GET …/start?login_hint=`; a hint over 254 bytes or with a control
   character is dropped, for both kinds). An OpenID
@@ -16604,9 +16694,9 @@ or `{"sso": null}`.
   domains' map (with each domain's route), the providers in memory and the
   settings' cache; no query.
 
-The **"Sign in with SSO"** entry (`/login/sso`) asks only for a work address
-and sends the browser to `start` with the hint; an address that routes nowhere
-is told so ("no single sign-on is set up for this address").
+There is no entry of its own for single sign-on: the old address `/login/sso`
+leads to `/login?local=1`, with its `return`: the address is asked for in every
+mode.
 
 **Usernames still sign in with a password** as before, in every mode.
 
@@ -16634,12 +16724,12 @@ tenant with a rule, as for any key.
   rule for the tenant.
 - **In effect** while it is on (in the tenant's own layer, or by the site's
   rule for the tenant) and the tenant has such a single sign-on; it is read
-  from the cached settings by the account's tenant. It then refuses to the
-  tenant's people, as the site's `ssoOnly` does: a password and a passkey
-  (`403 local_login_refused`), accepting a member's invite with a password
-  (`403 local_login_refused`), a password reset link, and **the site's social
-  sign-in** (`?sso_error=sso_required`; the social buttons are left off the
-  tenant's page). It is met by the tenant's own SSO and by a site SSO offered to
+  from the cached settings. It then holds the entry to the organization
+  (`403 tenant_sso_required`), not the account: a password, a passkey and **the
+  site's social sign-in** still sign its people in to their own account, and a
+  password reset link still works, but none of them enters the organization (the
+  social buttons are left off the tenant's page). Accepting a member's invite
+  with a password is refused (`403 local_login_refused`). It is met by the tenant's own SSO and by a site SSO offered to
   the tenant.
 - **Administrators are held too.** Under 3.7 every administrator of the
   organization is held to its single sign-on, to enter it (sessions, tokens and

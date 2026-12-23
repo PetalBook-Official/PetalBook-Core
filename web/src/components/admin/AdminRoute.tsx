@@ -244,10 +244,11 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
         ) : undefined
       }
     >
+      {/* Keyed: nothing typed or asked for one person or organization stays on another's page. */}
       {person ? (
-        <PersonPage id={second} tab={third} />
+        <PersonPage key={second} id={second} tab={third} />
       ) : ofTenant ? (
-        <TenantPage id={second} tab={third} />
+        <TenantPage key={second} id={second} tab={third} />
       ) : (
         <AdminPage
           title={section.label}

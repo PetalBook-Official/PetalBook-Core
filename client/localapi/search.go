@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/space"
 )
@@ -48,6 +49,9 @@ type SearchGroup struct {
 	Space SearchSpaceInfo `json:"space"`
 	Items []SummaryResp   `json:"items"`
 	More  bool            `json:"more"`
+	// Drafts are pages that only the caller's own draft of them matches, at
+	// most SearchPerSpace, apart from Items.
+	Drafts []SummaryResp `json:"drafts,omitempty"`
 }
 
 // SearchSkipped counts the spaces a search did not look in, by why.
@@ -83,6 +87,12 @@ type SearchRun struct {
 	// From is the position in Spaces to start at (a cursor's, see
 	// DecodeSearchCursor).
 	From int
+	// Drafts are the caller's own drafts that match Q, by space id (what
+	// drafts.Service.Search answers for the spaces from From on, with Q and
+	// not in titles only). The host sets it before it calls Search, only for a
+	// caller who may read their drafts, and fails the request when it cannot;
+	// nil has no group carry drafts.
+	Drafts map[string][]drafts.Hit
 	// Now is the clock (time.Now when nil) and Budget how long new searches
 	// are started (SearchBudget when 0); Parallel is the most at once
 	// (SearchParallel when 0). They are for tests.
@@ -91,6 +101,9 @@ type SearchRun struct {
 	Parallel int
 	// OnError is told of a space whose search failed. May be nil.
 	OnError func(id string, err error)
+	// step, if set, is called in the search of a space between the look at the
+	// drafts' pages and the listing (tests).
+	step func(id string)
 }
 
 // SearchResult is what Search found. Position is where the next request
@@ -134,8 +147,8 @@ func SearchSpace(sp *space.Space, q string) ([]SummaryResp, bool, error) {
 // Search searches the spaces from run.From, at most run.Parallel at a time,
 // and starts no new one once run.Budget has passed since it began (the first
 // is always started, so a request makes progress). Searches that began are
-// finished. The groups are in the order of run.Spaces, spaces with no match
-// have none.
+// finished. The groups are in the order of run.Spaces, spaces with no match,
+// saved or in run.Drafts, have none.
 func Search(ctx context.Context, run SearchRun) SearchResult {
 	now := run.Now
 	if now == nil {
@@ -204,17 +217,32 @@ func (run SearchRun) one(ctx context.Context, info SearchSpaceInfo) *SearchGroup
 		return nil
 	}
 	defer release()
-	items, more, err := SearchSpace(sp, run.Q)
+	// The drafts' pages first: see draftRows.
+	only, err := draftRows(sp, index.Query{Text: run.Q}, run.Drafts[info.ID])
+	var (
+		items []SummaryResp
+		more  bool
+	)
+	if err == nil {
+		if run.step != nil {
+			run.step(info.ID)
+		}
+		items, more, err = SearchSpace(sp, run.Q)
+	}
 	if err != nil {
 		if run.OnError != nil && ctx.Err() == nil {
 			run.OnError(info.ID, err)
 		}
 		return nil
 	}
-	if len(items) == 0 {
+	only = withoutListed(only, items)
+	if len(only) > SearchPerSpace {
+		only, more = only[:SearchPerSpace], true
+	}
+	if len(items) == 0 && len(only) == 0 {
 		return nil
 	}
-	return &SearchGroup{Space: info, Items: items, More: more}
+	return &SearchGroup{Space: info, Items: items, More: more, Drafts: only}
 }
 
 // The cursor of a search is the position in the list of spaces and a MAC of

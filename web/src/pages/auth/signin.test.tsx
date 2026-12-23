@@ -19,7 +19,10 @@ import SetupPage from './SetupPage'
 import InvitePage from './InvitePage'
 
 beforeAll(installDomShims)
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+})
 
 let m: FxMounted | undefined
 afterEach(async () => {

@@ -13,6 +13,8 @@ import { UNSAFE_DataRouterContext, useBlocker } from 'react-router'
 import { toast } from 'sonner'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { ApiError } from '@/api/client'
+import { isAsking, onMayLeave } from '@/lib/leaving'
+import { addressSlug } from '@/lib/orgAddress'
 import { UnsendableValueError, usePutSetting } from '@/api/admin'
 import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
 import { tt } from '@/i18n/tenants'
@@ -144,6 +146,7 @@ function LeaveGuard({ count }: { count: number }) {
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
+  useEffect(() => onMayLeave(() => left.current === 0 || window.confirm(ts.leaveUnsaved(left.current))), [])
   return router ? <BlockNavigation left={left} /> : null
 }
 
@@ -151,11 +154,16 @@ function BlockNavigation({ left }: { left: { current: number } }) {
   // Only a move to another page asks, or to another group of a tenant's settings (`group`, whose rows are not drawn
   // together): a change of any other query (the category to bring into view) stays on this page.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    if (left.current === 0) return false
+    if (!isAsking() || left.current === 0) return false
     // Personal settings open over this page and close back to it: nothing is left.
     if (isSettingsHop(currentLocation, nextLocation)) return false
     const group = (l: { search: string }) => new URLSearchParams(l.search).get('group')
-    return currentLocation.pathname !== nextLocation.pathname || group(currentLocation) !== group(nextLocation)
+    // The same page of another organization is another page: its tree is made again (TenantProvider).
+    return (
+      currentLocation.pathname !== nextLocation.pathname ||
+      group(currentLocation) !== group(nextLocation) ||
+      addressSlug(currentLocation.key) !== addressSlug(nextLocation.key)
+    )
   })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
@@ -172,11 +180,14 @@ export function SettingsDraft({
   children,
   className,
   slot = 'settings-draft',
+  organization,
 }: {
   children: ReactNode
   className?: string
   // What the wrapper is called to tests and styles, where a page has a name of its own for it.
   slot?: string
+  // The organization picked on the page, where one is: the page's question is not kept, or asked, for one left.
+  organization?: string
 }) {
   const rows = useRef(new Map<string, Registered>())
   const [store] = useState(() => new RowStore())
@@ -207,10 +218,20 @@ export function SettingsDraft({
     () => settle(false),
   )
   const ask = useRef(capability.ask)
+  const withdraw = useRef(capability.withdraw)
   useEffect(() => {
     ask.current = capability.ask
+    withdraw.current = capability.withdraw
   })
-  useEffect(() => () => settle(false), [settle])
+  // Goes up when the page goes, or turns to another organization.
+  const turn = useRef(0)
+  useEffect(
+    () => () => {
+      turn.current++
+      withdraw.current()
+    },
+    [organization],
+  )
   const confirmChange = useCallback(
     (change: RowChange) =>
       new Promise<boolean>((resolve) => {
@@ -251,6 +272,7 @@ export function SettingsDraft({
     if (busy.current) return
     busy.current = true
     setSaving(true)
+    const at = turn.current
     try {
       const done: string[] = []
       const failed: string[] = []
@@ -327,7 +349,7 @@ export function SettingsDraft({
       }
       // A feature in use asks for its confirmation, one at a time, once the rest is saved.
       for (const [id, change] of asks) {
-        if (await confirmChange(change)) saved(id)
+        if (turn.current === at && (await confirmChange(change))) saved(id)
         else failed.push(id)
       }
       const attention = failed.length

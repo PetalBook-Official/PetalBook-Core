@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { MAX_BULK_TAGS, parseTags, refusedPagesOf, tagsProblem } from '@/lib/bulk'
 import { t } from '@/i18n'
 import { tbk } from '@/i18n/bulk'
@@ -31,6 +32,7 @@ export default function TagsDialog({
   onClose: () => void
 }) {
   const batch = useBatchPages()
+  const { told } = useToldByToast()
   const known = useTags()
   const [add, setAdd] = useState('')
   const [remove, setRemove] = useState('')
@@ -63,6 +65,7 @@ export default function TagsDialog({
       onDone()
       onClose()
     } catch (e) {
+      if (told(e, tbk.failed)) return
       const named = refusedPagesOf(e)
       if (named.length > 0) setRefused(named)
       else toast.error(t.fmt.labeled(tbk.failed, errorMessage(e, '')))

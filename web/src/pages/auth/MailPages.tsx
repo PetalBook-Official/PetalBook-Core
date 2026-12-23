@@ -16,6 +16,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { forgetFragmentToken, fragmentToken, passFragmentToken } from '@/lib/auth'
+import { setPendingMethod } from '@/lib/lastAccount'
 import type { DiscoveredSSO, RegisteredOrg, RegisterInfo, RegisterOrg } from '@/api/types'
 import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
@@ -235,7 +236,16 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
         {ssoFor && (
           <a
             href={providerStartUrl(ssoFor.sso.kind, ssoFor.sso.slug, '/', ssoFor.email)}
-            onClick={(e) => going.follow(e, 'sso', { ...ssoFor.sso, org: true })}
+            onClick={(e) => {
+              const { sso, email } = ssoFor
+              // Whoever signs up is not the person this browser knew last.
+              setPendingMethod(
+                { type: 'sso', kind: sso.kind, slug: sso.slug, name: sso.name },
+                { other: '1', ...(tenant ? { tenant } : {}) },
+                { address: email, sso },
+              )
+              going.follow(e, 'sso', { ...sso, org: true })
+            }}
             className={`${buttonVariants({ variant: 'outline' })} h-10 w-full min-w-0`}
           >
             {going.pressed && <Spinner />}

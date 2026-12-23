@@ -15,9 +15,8 @@ import { tmo } from '@/i18n/moderation'
 export interface Described {
   title: string
   body: string
-  // Where clicking goes ('' for nowhere), and the space that settings address then (the one the notice is about).
+  // Where clicking goes ('' for nowhere).
   to: string
-  space?: string
 }
 
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback)
@@ -67,14 +66,13 @@ export function describeNotification(n: NotificationItem): Described {
     case 'sync': {
       const space = str(p.space)
       if (p.event === 'ok')
-        return { title: p2.sync.okTitle(space), body: p2.sync.okBody, to: settingsPath('sync'), space: n.ref }
+        return { title: p2.sync.okTitle(space), body: p2.sync.okBody, to: settingsPath('sync', n.ref) }
       const bodies = p2.sync.failedBody as Record<string, string>
       const key = str(p.state) === 'rewritten' ? 'rewritten' : str(p.kind)
       return {
         title: p2.sync.failedTitle(space),
         body: bodies[key] ?? bodies.fallback,
-        to: settingsPath('sync'),
-        space: n.ref,
+        to: settingsPath('sync', n.ref),
       }
     }
     // Someone proved an address the person held unverified (3.6).

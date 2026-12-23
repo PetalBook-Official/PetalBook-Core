@@ -229,7 +229,12 @@ text:
      only the person's own edits are left to send. `409 base_unknown` leads
      here too.
 
-   The merged local tip is `L`. A sync never pushes.
+   The merged local tip is `L`. A sync never pushes. The move of the files is noted
+   in the engine's state database before it begins, and the note goes, together with
+   the new shared commit, only when every moved file is on the disk. A note that is
+   found has the files looked at and put right, also when the branch is at `L`
+   already: after a power cut, files that did not come to the disk are not taken for
+   the person's edits and deletions.
 6. **Apply** the difference between the trees of `T` and `L`, with `base = T`.
    Before the first byte is sent, the device saves
    `{change, base, cut commit}`, where the cut commit is `L`. Blobs go first,
@@ -315,12 +320,25 @@ person who was offline is the one told, and the one who resolves it.
   derived from the page and its text (`merge.copyID`), so the device's merge
   and the server's merge of the same input make the same copy, and a repeated
   apply makes no second one.
+- **A conflict copy is never public by itself**, also when the page is. It is
+  written without `publish` and `slug`, on the device and on the server alike;
+  the page keeps its public state and its address. Making the copy public is a
+  separate action. A draft that is exported (§3.4) is not public either.
 - **A change beats a deletion**, either way round.
 - **Two pages at one path** (compared as file systems compare) give the later
   one a numbered name.
 - **Files that are not pages** (attachments): the side that changed one wins.
   If both changed it, the server's stays and the device's is kept next to it
   as `<name> (conflict copy <7 hex>)<ext>`.
+- **A file and a folder of one name**: on the device the folder keeps the name
+  and the file moves aside, also when it is the server's: a page to
+  `<name> (conflict copy).md`, with its id but not public, another file as
+  above. The server's own rule is another one: it takes no folder in place of a
+  file, so what the device has in such a folder stays on the device and is
+  shown as not sent. What moved aside stays with it, and follows the server's
+  file: there is one copy on the device, however often the server's file is
+  edited, and none on the server. A copy that the person edited is a file of
+  its own, and is sent.
 
 ### 2.2 What is new in the merge
 
@@ -801,6 +819,8 @@ The server's index is never shipped:
 - **After a fetch:** only the changed files are indexed, as E2 does.
 - **After an app update that changes the index version:** a rebuild from the
   work tree, with no network.
+- **Drafts:** a copy's search covers the drafts stored in that copy; those on
+  the server are found when online.
 
 ## 5. The server side
 

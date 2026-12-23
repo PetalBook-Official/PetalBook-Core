@@ -458,6 +458,10 @@ func TestKeyKinds(t *testing.T) {
 	if !IsReservedKey("publish") || !IsReservedKey("slug") || !IsReservedKey("cover_position") || !IsReservedKey("conflict_of") || IsReservedKey("status") || IsReservedKey("cover") {
 		t.Error("publish, slug, cover_position and conflict_of are reserved, nothing else")
 	}
+	m := Meta{{"publish", true}, {"title", "A"}, {"slug", "a"}, {"publish", true}, {"tags", []any{"x"}}}
+	if got := m.WithoutPublish(); !MetaEqual(got, Meta{{"title", "A"}, {"tags", []any{"x"}}}) || len(m) != 5 {
+		t.Errorf("without the fields that make it public: %v, of %v", got, m)
+	}
 	if IsBuiltinKey("cover_position") {
 		t.Error("cover_position is kept back, not a field with a meaning yet")
 	}

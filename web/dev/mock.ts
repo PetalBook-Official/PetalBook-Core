@@ -247,6 +247,7 @@ const SSO_DOMAINS: NonNullable<FixtureOptions['ssoDomains']> = {
     icon: '',
     start: '/api/auth/saml/beta-sso/start',
     enforced: false,
+    organization: { name: 'Beta Corp' },
   },
 }
 

@@ -12,7 +12,6 @@ Tasks in Core and Server that anyone, on any machine, can take. The apps for iPh
 
 | # | Task | Repository | Best on |
 |---|---|---|---|
-| 1 | The steps of signing in | Core | Any |
 | 2 | Count what public sites send | Server, Core | Linux |
 | 3 | Offer interface updates | Core, Server | Linux |
 | 4 | Tests that fail now and then | Core, Server | Linux |
@@ -20,16 +19,6 @@ Tasks in Core and Server that anyone, on any machine, can take. The apps for iPh
 | 6 | The interface in Firefox and WebKit | Core | Linux |
 | 7 | The desktop app on Linux | Desktop | Linux with a screen |
 | 8 | Our interface in an Android app: a trial | Core (the report) | Linux with KVM |
-
-## 1. The steps of signing in
-
-Branch `feat/sign-in-steps`. `web/src/pages/auth/`.
-
-- **No button for single sign-on on the first step.** Continue finds the organization by the domain of the address. Remove the button and its texts; `/login/sso` leads to `/login`. The passkey has a whole row again.
-- **An organization where single sign-on is optional:** the address with Change; the main button "Sign in with {organization} SSO" (通过{组织} SSO 登录); a divider; then one list that looks like the first step: mailed code, password, the providers, passkey, each only where it is on. No loose links below the button.
-- **Where it is required,** after a canceled or failed transition: the reason, the same main button, and one quiet button "Sign in with a password" (使用密码登录), with no remark about who may use it. A refusal after the password names the reason and leads back to the main button. The page must not reveal before that which accounts may use a password.
-- **The code step:** its links ("Use a password instead", "Use another address", "Other ways to sign in") stand in one quiet row.
-- **On phones no card frame:** the page is the card. Frames are for wide windows.
 
 ## 2. Count what public sites send
 
@@ -50,7 +39,7 @@ Branch `feat/publish-traffic` in both repositories. Counting only: nothing is li
 Branch `feat/interface-updates`. The rules are [`apps.md`](design/apps.md#10-updates-and-compatibility) §10; the app's half is in the iOS plan.
 
 - **Core:** a command in `scripts/` that packs a built interface, writes the list for a platform (`serial`, one interface for each line of app versions, size and hash) and signs its exact bytes with Ed25519. The private key is a file named on the command line; it is never in a repository, a log or on the server. A second mode checks a list and its packages the way an app does.
-- **Server:** serves `/app/ui/<platform>.json`, its `.sig` and the packages from a directory given by a setting, off by default. Only names the list may have, never a path outside the directory; the right types and caching (the list for minutes, a package for good); whole files only appear when complete.
+- **Server:** serves `/app/ui/<platform>.list` (signature and list in one file) and the packages from a directory given by a setting, off by default. Only names the list may have, never a path outside the directory; the right types and caching (the list for minutes, a package for good); whole files only appear when complete.
 - Tests with a key made in the test: every refusal that §10 names, a list replaced while it is read, and a request for a file that is not offered.
 
 ## 4. Tests that fail now and then
@@ -67,7 +56,6 @@ One branch for each.
 
 - `FeedbackDialog.tsx` works out the keyboard's height from `innerHeight`, which is wrong inside an iPhone app. Use the shared `use-visual-viewport`.
 - Errors of the local engine speak of a server. In the local app they name this computer.
-- A copy that synchronization makes of a page in conflict should never be public, even when the page is. Check every way such a copy is made, with a test for each.
 
 ## 6. The interface in Firefox and WebKit
 

@@ -16,10 +16,9 @@ import (
 
 // draftLabels are the labels of the caller's own drafts of the listed pages
 // in the space, by page id; nil when there are none, for no listed page (no
-// query then), and for a view as a person, which never reads the person's
-// drafts.
+// query then), and for a call without OwnDrafts.
 func (h *Handlers) draftLabels(c *Call, ids []string) (map[string]drafts.Label, error) {
-	if len(ids) == 0 || c.ViewAs || h.drafts == nil || c.UserID == "" || c.Space == nil {
+	if len(ids) == 0 || !c.OwnDrafts || h.drafts == nil || c.UserID == "" || c.Space == nil {
 		return nil, nil
 	}
 	return h.drafts.Labels(c.R.Context(), c.Space.ID, c.UserID, ids)

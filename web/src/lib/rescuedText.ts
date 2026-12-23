@@ -29,6 +29,10 @@ export function dismissRescued(item: RescuedText): void {
   emit()
 }
 
+// Whether the text was typed by this person (the reference starts with whose it is, editor/draftStore).
+export const ownerIs = (item: RescuedText, userId: string): boolean =>
+  item.ref.startsWith(`${encodeURIComponent(userId)}/`)
+
 export const rescuedTexts = (): readonly RescuedText[] => items
 
 export function useRescuedTexts(): readonly RescuedText[] {
