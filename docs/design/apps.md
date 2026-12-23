@@ -1276,7 +1276,9 @@ In an app the shell draws it natively; in a browser the web draws it
     that the page or the layer would ask first, as far as is known without trying.
     The shell needs it for pages, and there it is told on every change. For a layer
     whose answer follows what is typed it is brought up to date only when a finger
-    comes down; how the layer moves is the web's in any case.
+    comes down; how the layer moves is the web's in any case. `asks` may be true
+    although no question follows (the page before is the same one with another
+    query): the shell then only waits for nothing.
   - **Where a shell lists both, `nav.back.state` counts** for what its gesture does,
     and `nav.layers` is sent as well. They never contradict each other: while
     `open` is true, `does` is `web`; `does` may be `web` with `open` false.
@@ -1290,7 +1292,8 @@ In an app the shell draws it natively; in a browser the web draws it
     one. The web keeps `does` at `web` for as long as such a touch lasts, or 3 s
     where the system has taken the touch over and its end is not told.
   - `nav.back` with no layer open is one step back in the web view's history, and
-    never past the app's first page, also when two come at once. The rule of
+    never past the app's first page, also when two come at once: they are two
+    steps. Where the first comes to a question, the second is for nothing. The rule of
     `began` holds here too. The shell never goes back by itself.
   - **Decided for whole pages, and made with them:** the web sends `nav.page` when
     another entry of the history is on the screen and when its scroll has come to
