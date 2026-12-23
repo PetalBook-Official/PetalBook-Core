@@ -290,6 +290,12 @@ the keyboard on the screen is put away; the shell is then as tall as the window.
 From 768 px the format bar is at the top, and gives way to this bar only while the
 keyboard is on the screen.
 
+Where the keyboard leaves less than 300 px, as on a phone held sideways, the top bar
+goes away while the text is typed, and is back when the keyboard is gone. The text
+stays where it is on the screen. "Not saved", a failed save and a conflict are then
+said in a small mark at the top right corner; the connection is said at the bottom as
+always.
+
 The bar is one row of 44 px targets that is swiped sideways, with a fade. Every
 tool of the format bar is in it or in one of its two sheets:
 

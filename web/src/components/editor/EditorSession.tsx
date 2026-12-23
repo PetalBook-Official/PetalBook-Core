@@ -46,6 +46,7 @@ import {
   type ConflictInfo,
   type Fields,
 } from '@/editor/saveController'
+import type { SaveSnapshot } from '@/editor/saveController'
 import type { SourceHandle } from '@/source/SourceEditor'
 import {
   dropOldSource,
@@ -102,6 +103,7 @@ import { ConflictDialog } from '@/components/editor/ConflictDialog'
 import { EditorTools } from '@/components/editor/EditorTools'
 import type { Under } from '@/lib/scrolledUnder'
 import { useTouchPhone } from '@/hooks/use-mobile'
+import { useLowView } from '@/hooks/use-visual-viewport'
 import { useKeyboardBar } from '@/components/editor/KeyboardBar'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
 import type { EditorFrame } from '@/components/editor/editorFrame'
@@ -277,6 +279,9 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string) {
 
 // What scrolls under a bar of the editor: the source text, the rich pane beside it, the panel of a peek, or the page (which
 // does so in the window, or in its own scroller while the bar at the bottom is up).
+// Without the top bar (`low`) only these are still said.
+const LOUD = new Set<SaveSnapshot['state']>(['dirty', 'error', 'conflict'])
+
 const underNothing: Under = () => null
 const underSource: Under = (bar) => ({
   box: bar.closest('[data-editor-shell]')?.querySelector('.cm-scroller'),
@@ -834,7 +839,9 @@ export function EditorSession({
   const pageScroller = useRef<HTMLDivElement>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   // In a peek the shell takes the panel's place, not the listing's.
-  useKeyboardShell(shellRef, pageScroller, keyboardBar, peek?.frameRef)
+  // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
+  const low = useLowView() && keyboardBar
+  useKeyboardShell(shellRef, pageScroller, keyboardBar, low, peek?.frameRef)
   // In a peek the page scrolls in the panel, not the window: what is placed against the text (the bubble over a
   // selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself while on).
   useEffect(() => {
@@ -1241,8 +1248,23 @@ export function EditorSession({
       <div
         ref={shellRef}
         data-editor-shell
+        data-low={low || undefined}
         className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-0 data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-(--vvh) data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
       >
+        {/* What the bar says that must not go unseen: that the text is not saved, or that nothing gets through. */}
+        {low && LOUD.has(snapshot.state) && (
+          <div
+            data-slot="low-status"
+            className="absolute top-[calc(var(--app-top)+0.25rem)] right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) px-3 py-1.5 shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in"
+          >
+            <SaveIndicator
+              snapshot={snapshot}
+              draftSafe={!controller.hasUnsaved()}
+              onRetry={() => void controller.retry()}
+              onOpenConflict={() => setConflictOpen(true)}
+            />
+          </div>
+        )}
         <TopBar
           variant={peek ? 'panel' : 'page'}
           under={underBar}

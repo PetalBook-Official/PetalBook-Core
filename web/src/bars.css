@@ -64,6 +64,28 @@
         content: none;
     }
 
+    /* Typing on a phone held sideways: the bar slides out of the top, and back in when the keyboard goes. It takes no room
+       meanwhile, and nothing in it can be reached. */
+    [data-editor-shell] > header {
+        transition:
+            translate var(--transition-duration-base) var(--ease-move),
+            visibility var(--transition-duration-base);
+    }
+    [data-editor-shell][data-low] {
+        padding-top: var(--app-top);
+    }
+    [data-editor-shell][data-low] > header {
+        position: absolute;
+        inset: 0 0 auto;
+        translate: 0 -100%;
+        visibility: hidden;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        [data-editor-shell] > header {
+            transition: none;
+        }
+    }
+
     /* ---- what floats ---- */
     .bar-button:not(.bar-group *, [data-slot="window-buttons"] *),
     .bar-group,

@@ -53,6 +53,8 @@ export function useKeyboardShell(
   shellRef: RefObject<HTMLElement | null>,
   scrollerRef: RefObject<HTMLElement | null>,
   on: boolean,
+  // The top bar is out of the way: the page has the shell's whole height.
+  low: boolean,
   hostRef?: RefObject<HTMLElement | null>,
 ) {
   // Only asked as the shell comes: it stays as it is while the keyboard comes and goes under the bar of a phone.
@@ -62,6 +64,18 @@ export function useKeyboardShell(
   useLayoutEffect(() => {
     now.current = keyboard
   }, [keyboard])
+  const moved = useRef(0)
+  // The bar going or coming back while the shell is on moves the scroller by its height, and not the text in it. (Before
+  // the effect below, which as it turns the shell on finds the bar as it is by then.)
+  useLayoutEffect(() => {
+    const shell = shellRef.current
+    const scroller = scrollerRef.current
+    const bar = shell?.querySelector<HTMLElement>(':scope > header')
+    if (!bar || !scroller || !shell?.hasAttribute(SHELL_ATTR)) return
+    if (low) moved.current = bar.offsetHeight - (parseFloat(getComputedStyle(shell).paddingTop) || 0)
+    scroller.scrollTop += low ? -moved.current : moved.current
+    if (!low) moved.current = 0
+  }, [low, shellRef, scrollerRef])
   useLayoutEffect(() => {
     const shell = shellRef.current
     const scroller = scrollerRef.current

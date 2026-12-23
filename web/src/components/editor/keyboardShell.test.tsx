@@ -41,7 +41,7 @@ function Page({ withHost, contents }: { withHost: boolean; contents?: boolean })
   const host = useRef<HTMLDivElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  useKeyboardShell(shell, scroller, true, withHost ? host : undefined)
+  useKeyboardShell(shell, scroller, true, false, withHost ? host : undefined)
   return (
     <div
       data-testid="host"
@@ -115,7 +115,7 @@ describe('the page as the keyboard shell takes it in', () => {
     const shell = useRef<HTMLDivElement>(null)
     const scroller = useRef<HTMLDivElement>(null)
     const keyboard = useKeyboardOpen()
-    useKeyboardShell(shell, scroller, on && keyboard)
+    useKeyboardShell(shell, scroller, on && keyboard, false)
     return (
       <div ref={shell}>
         <div

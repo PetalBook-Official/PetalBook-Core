@@ -757,6 +757,24 @@ describe('on a phone', () => {
     expect(root.style.getPropertyValue('--vvh')).toBe('400px')
   })
 
+  it('the top bar goes away where the keyboard leaves little height, and is back after it; what is not saved is said', async () => {
+    const { resize } = await up('正文')
+    const low = () => document.querySelector('[data-editor-shell]')!.hasAttribute('data-low')
+    const mark = () => document.querySelector('[data-slot="low-status"]')
+    expect(low()).toBe(false)
+    await resize({ height: 200 })
+    expect(low()).toBe(true)
+    expect(bar()).not.toBeNull()
+    expect(mark()).toBeNull()
+    await act(async () => void editorOf().commands.insertContent('甲'))
+    await settle(() => mark() !== null, 'the mark')
+    expect(mark()!.textContent).toMatch(/未保存/)
+    await resize({ height: 800 })
+    await wait(500)
+    expect(low()).toBe(false)
+    expect(mark()).toBeNull()
+  })
+
   it('has every tool of the format bar, in the row or in one of its sheets', async () => {
     await up('甲\n\n乙\n')
     await selectIn(0)
