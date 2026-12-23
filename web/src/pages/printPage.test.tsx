@@ -14,6 +14,7 @@ import { createFixtureServer } from '@/api/fixtures/server'
 import { forceLight, installPrintLight, pendingDrawing, printReady } from '@/lib/printReady'
 import { t } from '@/i18n'
 import { addPage } from '@/testing/adminScene'
+import { installFakeShell } from '@/testing/fakeShell'
 import { APP_PAGES, pageAt } from '@/testing/pageAddress'
 import { click, installDomShims, settle } from '@/testing/harness'
 
@@ -193,6 +194,35 @@ describe('the print view', () => {
     expect(write).toHaveBeenCalledWith(window.location.href)
     await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
     expect(print).not.toHaveBeenCalled()
+  })
+
+  it('in a phone app that does not print, says to open it in a browser', async () => {
+    const shell = installFakeShell({ platform: 'android', calls: [] })
+    try {
+      gate.ready = () => Promise.resolve()
+      const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+      await openPrint()
+      expect(q('[data-slot="print-unavailable"]')!.textContent).toContain(t.exporting.unavailableInApp)
+      expect(q('[data-slot="print-tools"]')!.textContent).not.toContain(t.exporting.printAction)
+      await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+      expect(print).not.toHaveBeenCalled()
+    } finally {
+      shell.remove()
+    }
+  })
+
+  it('in a phone app that prints, asks the shell once the page is ready', async () => {
+    const shell = installFakeShell({ platform: 'ios', calls: ['page.print'] })
+    try {
+      gate.ready = () => Promise.resolve()
+      const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+      await openPrint()
+      await settle(() => shell.calls.length === 1, 'the call')
+      expect(shell.calls).toEqual([{ name: 'page.print', payload: {} }])
+      expect(print).not.toHaveBeenCalled()
+    } finally {
+      shell.remove()
+    }
   })
 
   it('is light whatever the theme, and gives the theme back', async () => {
