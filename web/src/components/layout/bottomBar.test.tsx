@@ -272,6 +272,50 @@ describe('in a shell that draws the bar', () => {
     expect(told().at(-1)?.visible).toBe(false)
   })
 
+  const go = (path: string) =>
+    act(async () => {
+      window.history.pushState({}, '', path)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+  const insets = (more: object) =>
+    act(async () => shell!.emit('insets', { top: 0, right: 84, bottom: 34, left: 0, ...more }))
+  const visible = () => told().at(-1)?.visible
+  const document_ = () => `/s/${where().split('/')[2]}/p/01ANYPAGE`
+
+  it('is to hide it in a document and in the settings while it is at the bottom', async () => {
+    shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select', 'insets'], controls: 'none' })
+    app = await openApp(home)
+    await settle(() => visible() === true, 'the bar')
+    const page = document_()
+    // A shell that says nothing of the place has it at the bottom.
+    await insets({})
+    expect(visible()).toBe(true)
+    await go(page)
+    await settle(() => visible() === false, 'the document')
+    await go('/me')
+    await settle(() => visible() === true, 'the first page')
+    await go('/settings/account')
+    await settle(() => visible() === false, 'the settings')
+  })
+
+  it('is to keep it in both while it is at the side, but not under a dialog, and says so as the place changes', async () => {
+    shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select', 'insets'], controls: 'none' })
+    app = await openApp(home)
+    await settle(() => visible() === true, 'the bar')
+    await go(document_())
+    await settle(() => visible() === false, 'the document')
+    const before = told().length
+    await insets({ bar: 'side' })
+    expect(told().length).toBe(before + 1)
+    expect(visible()).toBe(true)
+    await insets({ bar: 'bottom' })
+    expect(visible()).toBe(false)
+    await insets({ bar: 'side' })
+    await go('/me')
+    await act(async () => shell!.emit('nav.select', { id: 'search' }))
+    await settle(() => visible() === false, 'the search over the page')
+  })
+
   it('is not to show it beside the sidebar of a wider page', async () => {
     shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select'], controls: 'none' })
     app = await openApp(home, { width: 1024 })

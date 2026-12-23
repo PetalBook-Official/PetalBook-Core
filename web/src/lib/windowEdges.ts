@@ -33,6 +33,15 @@ function pad(next: Padding | undefined) {
   listeners.forEach((notify) => notify())
 }
 
+// Where a shell draws its bar.
+let barPlace: Insets['bar'] = 'bottom'
+export const useShellBarPlace = () => useSyncExternalStore(subscribe, () => barPlace)
+function place(next: Insets['bar']) {
+  if (next === barPlace) return
+  barPlace = next
+  listeners.forEach((notify) => notify())
+}
+
 const SIDES = ['top', 'right', 'bottom', 'left'] as const
 
 function take(insets: Insets | null, whole: boolean) {
@@ -48,6 +57,7 @@ function take(insets: Insets | null, whole: boolean) {
   set('--corner', corner || null)
   root().toggleAttribute('data-corner', corner > 0)
   scrolled()
+  place(insets?.bar ?? 'bottom')
   pad(
     insets && whole
       ? { top: insets.top + GAP, right: insets.right + GAP, bottom: insets.bottom + GAP, left: insets.left + GAP }

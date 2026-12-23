@@ -998,7 +998,7 @@ them on desktop):
 | `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
-| `insets` | event | `{top, right, bottom, left, row?, corner?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
+| `insets` | event | `{top, right, bottom, left, row?, corner?, bar?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
@@ -1149,15 +1149,24 @@ In an app the shell draws it natively; in a browser the web draws it
   change:
   - `active`: the id of the entry that the page belongs to.
   - `visible`: whether the bar is on the screen. False on the pages around the app
-    (sign-in, consent, print), in the settings, under a dialog or a sheet, while
-    the keyboard is up, and from 768 px. The shell keeps its bar hidden until the
-    first `nav.bar`.
+    (sign-in, consent, print), under a dialog or a sheet, while the keyboard is
+    up, and from 768 px. With the bar at the bottom it is false in a document and
+    in the settings too, and while a document is written in without a keyboard on
+    the screen; at the side it stays true there. The shell keeps its bar hidden
+    until the first `nav.bar`.
   - `unread`: the count on Notifications; 0 shows none, and from 100 it reads
     "99+".
   - `canCreate`: whether a quick note can be made here. The shell dims New
     when it is false and still sends the press: the web then says why.
 - **What the shell tells the web**: `nav.select` for every press, and `insets` with
   the height of its bar in `bottom`. Pages, notices and floating bars end above it.
+- **Where the bar is** is the shell's: `bar` in `insets` is `side` where the
+  entries stand in a strip beside the page (a folded phone whose clock and camera
+  take that strip anyway), else `bottom`, which is also what a shell that does not
+  send it has. Hiding a bar at the side would give the page no room, so it stays
+  in a document and in the settings, however deep. The rule is the web's alone:
+  when `bar` changes, the web works out `visible` again and sends it. The shell
+  tells nothing else apart.
 - **What a press does** is the web's part, the same in both: another entry comes back
   to where the person was in it, with its scroll; the entry that is on goes to its
   first page, and from there to the top.
@@ -1231,6 +1240,7 @@ its own.
 | `top`, `right`, `bottom`, `left` | How far in from that edge the shell or the system covers the page. A column of the shell beside the page is in `right`, or in `left` where the window is mirrored |
 | `row` | Only where the status lies flat at the end of the top row and leaves room beside it: `top` and `height` of that row, and `right`, how much of its end the status takes. Absent or null elsewhere |
 | `corner` | How far in the round corners reach at the height of that row. Sent with `row` |
+| `bar` | Where the shell draws its bar: `side` or `bottom` (§7.6). Absent: `bottom` |
 
 The shell sends the whole set together, once the window has come to rest, and
 again whenever one of them changes.

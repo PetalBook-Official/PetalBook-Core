@@ -5,6 +5,8 @@ import { useActiveSpace, useSession, useUnreadCount, useUrls } from '@/api/hooks
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useKeyboardOpen } from '@/hooks/use-keyboard-open'
+import { useKeyboardOpen as useScreenKeyboard } from '@/hooks/use-visual-viewport'
+import { useShellBarPlace } from '@/lib/windowEdges'
 import {
   activeEntry,
   isNavId,
@@ -33,7 +35,16 @@ export function BottomBar() {
   const { active, unread, canCreate, press, roots } = useBar(mobile)
   const keyboard = useKeyboardOpen()
   if (byShell)
-    return <ShellBar active={active} unread={unread} canCreate={canCreate} press={press} shown={mobile && !keyboard} />
+    return (
+      <ShellBar
+        active={active}
+        unread={unread}
+        canCreate={canCreate}
+        press={press}
+        mobile={mobile}
+        editing={keyboard}
+      />
+    )
   if (!mobile) return null
   return <Bar active={active} unread={unread} press={press} roots={roots} away={keyboard} />
 }
@@ -177,6 +188,9 @@ function Count({ n }: { n: number }) {
   )
 }
 
+// A page of a space, opened (App, `s/:space/p/:id`).
+const isDocumentPath = (pathname: string) => /^\/s\/[^/]+\/p\/[^/]+\/?$/.test(pathname)
+
 // A dialog, a sheet or the settings has the screen: the web's own bar is under it, and a shell's is to go.
 const overlaid = () => document.querySelector('[data-slot$="-overlay"]') !== null
 function subscribeOverlaid(changed: () => void) {
@@ -191,17 +205,25 @@ function ShellBar({
   unread,
   canCreate,
   press,
-  shown,
+  mobile,
+  editing,
 }: {
   active: NavId
   unread: number
   canCreate: boolean
   press: (id: NavId) => void
-  shown: boolean
+  mobile: boolean
+  // The keyboard is up, or the editor's own bar is at the bottom without one.
+  editing: boolean
 }) {
-  const settings = isSettingsPath(useLocation().pathname)
+  const { pathname } = useLocation()
+  // At the side the bar covers nothing of the page: it stays in a document and in the settings, and while a page is
+  // written in with no keyboard on the screen. At the bottom it makes room there.
+  const side = useShellBarPlace() === 'side'
+  const keyboard = useScreenKeyboard()
+  const makesRoom = side ? keyboard : editing || isSettingsPath(pathname) || isDocumentPath(pathname)
   const under = useSyncExternalStore(subscribeOverlaid, overlaid, () => false)
-  const visible = shown && !settings && !under
+  const visible = mobile && !makesRoom && !under
   useEffect(() => setNavBar({ active, visible, unread, canCreate }), [active, visible, unread, canCreate])
   // The pages around signing in have no bar.
   useEffect(() => () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false }), [])

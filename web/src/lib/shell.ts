@@ -98,6 +98,7 @@ export function onNavSelect(handler: (id: string) => void): (() => void) | null 
 
 // What the page keeps clear, in CSS px (apps.md §7.8). `row` is the row at the top that the system's status lies in and
 // the top bar can share: the status takes `right` of it. `corner` is how far in the round corners of the screen reach.
+// `bar` is where the shell draws its bar (`nav.bar`): at the bottom, over the page, or in a strip at the side.
 export interface Insets {
   top: number
   right: number
@@ -105,6 +106,7 @@ export interface Insets {
   left: number
   row: { top: number; height: number; right: number } | null
   corner: number
+  bar: 'side' | 'bottom'
 }
 const length = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 
@@ -121,6 +123,7 @@ function insetsOf(payload: unknown): Insets | null {
     left: or0(all.left),
     row: length(top) && length(height) && height > 0 && length(right) ? { top, height, right } : null,
     corner: or0(all.corner),
+    bar: all.bar === 'side' ? 'side' : 'bottom',
   }
 }
 
