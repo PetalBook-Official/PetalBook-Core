@@ -511,6 +511,9 @@ function startOverEverywhere(qc: QueryClient) {
 
 // Another person signed in in another tab (api/client): the cache starts over, with their session.
 export function applyOtherPerson(qc: QueryClient, session: SessionInfo) {
+  // As after a sign-in here (applySignIn): what the one before left for the next sign-in or sign-out is over.
+  clearPendingMethod()
+  signOutTo(null)
   startOverEverywhere(qc).setQueryData<SessionInfo>(keys.session, session)
 }
 

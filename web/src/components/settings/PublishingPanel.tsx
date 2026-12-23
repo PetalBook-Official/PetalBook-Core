@@ -26,6 +26,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { useRefusal } from '@/components/layout/useSpaceState'
+import { useOwnToast } from '@/lib/ownToast'
 import { useDebounced } from '@/lib/useDebounced'
 import { usePublicOrigin } from '@/lib/publicAddress'
 import { spaceUrls } from '@/lib/urls'
@@ -146,6 +147,7 @@ function useNameSay(name: string, saved: string, ask: boolean): NameSay {
 }
 
 function Form({ v, manage }: { v: Publishing; manage: boolean }) {
+  const toast = useOwnToast()
   const put = usePutPublishing()
   const s = v.publish
   const [site, setSite] = useState(s.site)
@@ -606,6 +608,7 @@ function dnsRecords(domain: string, owner: string, w: { host: string; type: stri
 // What the pushes to GitHub Pages did: the last one, the last failure, the address of the site, and the note when
 // GitHub's own setting is not on. "Publish now" asks for a push at once.
 function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
+  const toast = useOwnToast()
   const now = usePublishGithubPages()
   const when = (iso: string) => new Date(iso).toLocaleString()
   return (
@@ -749,6 +752,7 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
 }
 
 function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; manage: boolean; onGone: () => void }) {
+  const toast = useOwnToast()
   const unpublish = usePublishPage()
   const copy = () =>
     navigator.clipboard.writeText(p.url).then(

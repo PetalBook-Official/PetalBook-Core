@@ -401,29 +401,29 @@ function personChanged(session: SessionInfo & { user: User }) {
 
 // Puts right a tab that shows one person while it knows of another, or of nobody: what it shows asks in the name of the
 // first, every such request is refused here, and no answer would ever tell. A page brought back by the browser's Back
-// after a sign-out that left it is one. `shown`: whom the app shows. The refusal asks the session, one read at a time.
+// after a sign-out that left it is one. `shown`: whom the app shows. A request made in that state waits for the session
+// to be read, one read for all of them.
 let shownPerson: () => string | null = () => null
 export function watchShownPerson(shown: () => string | null): () => void {
   shownPerson = shown
   return () => void (shownPerson = () => null)
 }
-let puttingRight = false
-async function putRight() {
-  const apart = () => !signedOut && viewAsId() === null && shownPerson() !== null && shownPerson() !== currentPersonId()
-  if (puttingRight || !apart()) return
-  puttingRight = true
-  try {
+const apart = () => !signedOut && viewAsId() === null && shownPerson() !== null && shownPerson() !== currentPersonId()
+let puttingRight: Promise<void> | null = null
+// Fails when the session cannot be read; the next request asks again.
+function putRight(): Promise<void> {
+  if (!apart()) return Promise.resolve()
+  puttingRight ??= (async () => {
     const before = learned
     const { user, ...s } = await api.session(undefined, { tenant: null })
     if (user) {
       if (shownPerson() !== null && shownPerson() !== user.id && currentPersonId() === user.id)
         personChanged({ ...s, user })
     } else if (learned === before && apart()) markSignedOut(undefined)
-  } catch {
-    // The next refused request asks again.
-  } finally {
-    puttingRight = false
-  }
+  })().finally(() => {
+    puttingRight = null
+  })
+  return puttingRight
 }
 
 // Looks for another person when another tab says one signed in, and when this tab is looked at again (a frozen or
@@ -689,6 +689,8 @@ interface RequestOptions {
   background?: boolean
   // The person it is made for, when that was decided before the request (spaceApi); else the one signed in now.
   who?: string | null
+  // Made in the name of whoever the browser is signed in as, whomever the app shows: the end of a view as a person.
+  anyone?: boolean
   // Made for no organization, whatever the one the tab is in.
   tenant?: null
 }
@@ -922,16 +924,19 @@ async function send<T>(s: Sending): Promise<T> {
   const { signal, contentType } = opts
   const isSignIn = SIGN_IN_PATHS.test(barePath)
   if (!isSignIn || s.bound) {
-    if (!signedOut && namesAnother())
-      await checkPerson().catch(() => {
-        const unsent = new ApiError(0, 'network', tcn.write.notSent)
-        unsent.lost = 'notSent'
-        throw unsent
-      })
+    const notSent = () => {
+      const unsent = new ApiError(0, 'network', tcn.write.notSent)
+      unsent.lost = 'notSent'
+      throw unsent
+    }
+    if (!signedOut && namesAnother()) await checkPerson().catch(notSent)
+    // While the tab does not know who is signed in, what a page asks is asked by the person it shows.
+    const who = s.who ?? (apart() && currentPersonId() === null && !opts.anyone ? shownPerson() : null)
+    // Whether that is the one signed in is asked before the request is refused or sent.
+    if (who !== null && who === shownPerson()) await putRight().catch(notSent)
     // What was made for a person who is not the one signed in now is not sent in the other's name.
     // A step of signing in (a sign-out above all) goes out also when the session is gone.
-    const another = s.who !== null && s.who !== currentPersonId()
-    if (another) void putRight()
+    const another = who !== null && who !== currentPersonId()
     if ((signedOut && !isSignIn) || another) throw new ApiError(401, 'unauthenticated', t.errors.signedOut)
   }
   // A file goes out as its bytes: every fetch implementation sends those the

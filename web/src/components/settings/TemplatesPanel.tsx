@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Save, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import {
   errorMessage,
@@ -34,6 +33,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useRefusal } from '@/components/layout/useSpaceState'
+import { useOwnToast } from '@/lib/ownToast'
 import {
   draftOf,
   FORM_KEYS,
@@ -206,6 +206,7 @@ function DeleteTemplate({
   defaults: TemplateDefaults
   onGone: () => void
 }) {
+  const toast = useOwnToast()
   const del = useDeleteTemplate()
   const [asking, setAsking] = useState(false)
   const folders = Object.values(defaults.folders).filter((x) => x === template.name).length
@@ -326,6 +327,7 @@ function TemplateEditor({
   onClose: () => void
   onCreated?: (name: string) => void
 }) {
+  const toast = useOwnToast()
   const save = useSaveTemplate()
   const types = useTypes()
   const space = useSpaceId()
@@ -657,6 +659,7 @@ function DefaultsSection({
   defaults: TemplateDefaults
   canManage: boolean
 }) {
+  const toast = useOwnToast()
   const setFolder = useSetFolderTemplate()
   const setQuick = useSetQuickNoteTemplate()
   const tree = useTree()

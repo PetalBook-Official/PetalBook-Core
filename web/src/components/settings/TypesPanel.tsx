@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { errorMessage, useBindFolder, useDeleteType, useSaveType, useTypes } from '@/api/hooks'
 import type { FieldKind, FolderBinding, PageType, SettingsNotice, SettingsVersion, TypeInput } from '@/api/types'
@@ -22,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useRefusal } from '@/components/layout/useSpaceState'
+import { useOwnToast } from '@/lib/ownToast'
 import { FIELD_KINDS, fieldKeyProblem, typeNameProblem } from '@/lib/pageTypes'
 import { absoluteTime } from '@/lib/time'
 import { tp } from '@/i18n/props'
@@ -179,6 +179,7 @@ function BindingsSection({
   bindings: FolderBinding[]
   canManage: boolean
 }) {
+  const toast = useOwnToast()
   const bind = useBindFolder()
   const title = (name: string) => types.find((x) => x.name === name)?.title || name
   return (
@@ -248,6 +249,7 @@ function BrokenType({
 // --- delete ----------------------------------------------------------------------------
 
 function DeleteType({ type, bindings, onGone }: { type: PageType; bindings: FolderBinding[]; onGone: () => void }) {
+  const toast = useOwnToast()
   const del = useDeleteType()
   const [asking, setAsking] = useState(false)
   const bound = bindings.filter((b) => b.type === type.name).length
@@ -354,6 +356,7 @@ function TypeEditor({
   onGone: () => void
   onCreated?: (name: string) => void
 }) {
+  const toast = useOwnToast()
   const save = useSaveType()
   const [name, setName] = useState('')
   const [title, setTitle] = useState(type?.title ?? '')

@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { Save } from 'lucide-react'
-import { toast } from 'sonner'
 import { errorMessage, useAutoCleanup, usePutAutoCleanup, useSpacePermissions } from '@/api/hooks'
 import type { AutoCleanup, AutoCleanupInput } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
@@ -9,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useRefusal } from '@/components/layout/useSpaceState'
+import { useOwnToast } from '@/lib/ownToast'
 import { t } from '@/i18n'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 
@@ -33,6 +33,7 @@ export function AutoCleanupSection() {
 }
 
 function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
+  const toast = useOwnToast()
   const put = usePutAutoCleanup()
   const [days, setDays] = useState(String(v.days ?? v.effective.days))
   const [error, setError] = useRefusal()

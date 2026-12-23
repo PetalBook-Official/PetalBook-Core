@@ -119,7 +119,7 @@ export const manageApi = {
     request<ViewAsStart>(`/admin/users/${enc(user)}/view-as`, { method: 'POST', body: { reason } }),
   viewAsStatus: (user: string, signal?: AbortSignal) =>
     request<ViewAsStatus>(`/admin/users/${enc(user)}/view-as`, { signal }),
-  endViewAs: (user: string) => request<void>(`/admin/users/${enc(user)}/view-as`, { method: 'DELETE' }),
+  endViewAs: (user: string) => request<void>(`/admin/users/${enc(user)}/view-as`, { method: 'DELETE', anyone: true }),
 }
 
 // The address a ready export is downloaded from: a plain link, so the browser saves it.
