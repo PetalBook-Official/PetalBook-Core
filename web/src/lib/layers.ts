@@ -11,7 +11,9 @@ import {
   letGo as letGoOfLayer,
   type LayerParts,
 } from './backing'
+import { backAsked, backDone, backLeft, backUnmoved, forgetBack } from './pageBack'
 import { onNavBack, setNavBackState, setNavLayers, shellGoesBack, shellGoesBackPages, type NavBackState } from './shell'
+import { ownStep } from './swiped'
 
 // On a narrow screen, and on a wide one that is touched, every open layer (a dialog, a sheet, a menu, a popover, the
 // search, the version history) is a step of the browser's history, so that the system's back closes the topmost one and
@@ -106,6 +108,8 @@ let undoing: number | undefined
 let undone = 0
 // Entries under an open layer whose page changed its own address meanwhile (a filter in a popover): written when come to.
 const owed = new Map<string, { state: State; url: string }>()
+// What back would have done when the finger came down: whether a `nav.back` with that finger was for a page.
+let aimedAtPage = false
 // Another document is being loaded (another host, a sign-in): a step back now would call that off, one more does not.
 let leaving = false
 let stayed: ReturnType<typeof setTimeout> | undefined
@@ -172,16 +176,21 @@ function goBy(by: number) {
     clearTimeout(gaveUp)
     gaveUp = setTimeout(() => {
       moving = false
+      backDone('stayed')
       release()
       // What opened meanwhile gets its step; none is taken back while this one may only be slow.
       if (count(layers) >= steps) settle()
     }, 1000)
   }
   if (steps > 0) askedFor = (pageIdx ?? NaN) + by
+  ownStep()
   win?.history.go(by < 0 ? by - steps : by)
 }
 
 const whenStill = (act: () => void) => (moving || waiting.length > 0 ? void waiting.push(act) : act())
+
+/** Whether a step in the history was asked for and has not arrived. */
+export const onItsWay = () => moving || waiting.length > 0
 
 function release() {
   while (!moving && waiting.length > 0) waiting.shift()!()
@@ -256,6 +265,7 @@ function onTouch(e: Event) {
     edge ||= atEdge(clientX)
     // The shell goes by what it was told when the finger came down: what was typed meanwhile may make a layer ask.
     tell()
+    if (isPrimary) aimedAtPage = saidBack?.does === 'shell'
   } else if (type === 'pointerup' || type === 'pointercancel') down.delete(pointerId)
   // One finger of several, or what is left of a touch the system took over.
   if (type === 'pointerup' && (down.size > 0 || lifted)) return
@@ -320,9 +330,12 @@ function backState(some: boolean): NavBackState {
   if (some) return { does: 'web', asks: topmost()?.stays() ?? false }
   if (closedByTouch()) return { does: 'web', asks: false }
   if (!((stateNow().idx ?? 0) > 0)) return { does: 'none', asks: false }
+  // The settings by their address too: it is there before they are drawn, and they are a step in the page all the same.
+  if (SETTINGS.test(win?.location.pathname ?? '')) return { does: 'web', asks: false }
   const steps = [...inPage]
   return { does: steps.length > 0 ? 'web' : 'shell', asks: askers.size > 0 && !steps.some((s) => s.keeps) }
 }
+const SETTINGS = /^(?:\/o\/[^/]+)?\/settings(?:\/[^/]+)?\/?$/
 
 function settle() {
   asked = false
@@ -389,9 +402,19 @@ function shellBack(began?: number) {
   trace?.('nav.back', { began, wentAt })
   const aimed = aimedAt()
   const top = topmost()
+  // For a page, by what the shell knew as the gesture began, or knows now.
+  const now = top || aimed !== undefined ? null : backState(false).does
+  const forPage = (began !== undefined && aimedAtPage) || now === 'shell'
+  aimedAtPage = false
   touchedAt = Infinity
   changed()
-  if (began !== undefined && began <= wentAt && wentAt <= Date.now()) return letGoOfLayer()
+  const spent = began !== undefined && began <= wentAt && wentAt <= Date.now()
+  if (forPage) {
+    backAsked(began !== undefined)
+    // A layer has opened since, or closed: the page stays.
+    if ((spent || now !== 'shell') && backUnmoved()) backDone('stayed')
+  }
+  if (spent) return letGoOfLayer()
   if (aimed !== undefined && aimed !== top) return letGoOfLayer()
   if (top)
     return closeBy(top, () => {
@@ -402,7 +425,12 @@ function shellBack(began?: number) {
   // Looked at when it is its turn: one before it may have come to the first page. Or to a question, which was not there to
   // be seen when this one was made: then it is for nothing.
   const before = undone
-  whenStill(() => undone === before && (stateNow().idx ?? 0) > 0 && goBy(-1))
+  whenStill(() => {
+    if (undone === before && (stateNow().idx ?? 0) > 0) {
+      if (forPage) backLeft()
+      goBy(-1)
+    } else if (backUnmoved()) backDone('stayed')
+  })
 }
 
 // For lib/backing, as a gesture begins: the touch is held to be down until that has ended, however long it takes.
@@ -534,6 +562,8 @@ export function throughLayers(w: Window) {
   held = returning = askedFor = said = saidBack = undefined
   wentAt = touchedAt = -Infinity
   undoing = undefined
+  aimedAtPage = false
+  forgetBack()
   inPage.clear()
   askers.clear()
   offBack?.()
@@ -602,6 +632,8 @@ export function throughLayers(w: Window) {
       if (by !== undoing || moving) return whenStill(() => goBy(by))
       undoing = undefined
       undone++
+      // Before the question: a browser's own stops everything on the page, and all that is said to the shell.
+      backDone('asking')
       goBy(by)
     },
   }

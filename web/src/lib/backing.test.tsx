@@ -14,6 +14,7 @@ import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { installDomShims } from '@/testing/harness'
 import { useAsksToLeave, useLayer, useStepInPage } from './layers'
 import { createOrgRouter } from './orgAddress'
+import { underPicture } from './pageBack'
 
 // The layer that back would close goes with the finger. The shell is the stand-in, and `animate` is recorded: what is
 // held where, what goes on from there when the finger lets go, and that nothing is left.
@@ -197,6 +198,17 @@ function Other() {
   return <main data-other />
 }
 
+// Drawn a little after its address is there, as code that is still read.
+function Settings() {
+  const [on, set] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => set(true), 20)
+    return () => clearTimeout(timer)
+  }, [])
+  useStepInPage(on, true)
+  return <main />
+}
+
 // Asks before it is left, as the settings of the administration do.
 let answer = false
 let questions = 0
@@ -223,6 +235,7 @@ async function boot({ calls = ['nav.layers'], events = EVENTS } = {}) {
     { path: '/two', element: <Other /> },
     { path: '/three', element: <main data-three /> },
     { path: '/ask', element: <Asking /> },
+    { path: '/settings/:section', element: <Settings /> },
   ])
   away = (to) => void router.navigate(to as string)
   await act(async () => root!.render(<RouterProvider router={router} />))
@@ -932,5 +945,107 @@ describe('what back would do, told to a shell that goes back from page to page',
     await boot({ calls: ['nav.back.state'] })
     await press('open dialog')
     expect(told()).toEqual([])
+  })
+
+  it('is never told of another page while the settings open, nor when they are loaded again', async () => {
+    await boot({ calls })
+    await goTo('/two')
+    shell!.calls.length = 0
+    await goTo('/settings/profile')
+    expect(told()).toEqual([{ does: 'web', asks: false }])
+    // Loaded again: the entry has a page before it.
+    await act(async () => root!.unmount())
+    shell!.calls.length = 0
+    const router = createOrgRouter([{ path: '/settings/:section', element: <Settings /> }])
+    root = createRoot(host)
+    await act(async () => root!.render(<RouterProvider router={router} />))
+    await wait(40)
+    expect(told()).toEqual([{ does: 'web', asks: false }])
+  })
+})
+
+describe('what became of a nav.back that was for a page', () => {
+  const calls = ['nav.layers', 'nav.back.state', 'nav.back.done']
+  const done = () =>
+    shell!.calls.filter((c) => c.name === 'nav.back.done').map((c) => (c.payload as { result: string }).result)
+  const goTo = async (to: number | string) => {
+    await act(async () => away(to))
+    await wait(40)
+  }
+  const fingerDown = async () => {
+    const began = Date.now()
+    await act(
+      async () =>
+        void window.dispatchEvent(
+          Object.assign(new Event('pointerdown'), { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 4 }),
+        ),
+    )
+    await wait(5)
+    return began
+  }
+
+  it.each([true, false])('asking, before the question, whatever the answer (%s)', async (agrees) => {
+    answer = agrees
+    questions = 0
+    await boot({ calls })
+    await goTo('/two')
+    await goTo('/ask')
+    const call = shell!.calls
+    const atQuestion: string[][] = []
+    const push = call.push.bind(call)
+    call.push = (...c) => {
+      if (c[0].name === 'nav.back.done') atQuestion.push([String(questions)])
+      return push(...c)
+    }
+    await navBack(await fingerDown())
+    for (let n = 0; n < 4; n++) await wait(40)
+    expect(done()).toEqual(['asking'])
+    expect(atQuestion).toEqual([['0']])
+    expect(underPicture()).toBe(false)
+    expect(window.location.pathname).toBe(agrees ? '/two' : '/ask')
+  })
+
+  it('stayed, where a layer has opened since the finger came down, or there is nothing before', async () => {
+    await boot({ calls })
+    await goTo('/two')
+    await goTo('/one')
+    const began = await fingerDown()
+    await act(async () => setB(true))
+    await navBack(began)
+    await wait(20)
+    expect(done()).toEqual(['stayed'])
+    expect(window.location.pathname).toBe('/one')
+    expect(underPicture()).toBe(false)
+  })
+
+  it('nothing is said of a layer, nor of a back of the page’s own', async () => {
+    await boot({ calls })
+    await goTo('/two')
+    await goTo('/one')
+    await press('open dialog')
+    await navBack(await fingerDown())
+    await wait(20)
+    await goTo(-1)
+    expect(done()).toEqual([])
+  })
+
+  it('has the page moved already only when a finger went back, and the shell says what became of it', async () => {
+    await boot({ calls })
+    await goTo('/two')
+    await goTo('/three')
+    await navBack()
+    expect(underPicture()).toBe(false)
+    await wait(40)
+    await navBack(await fingerDown())
+    expect(underPicture()).toBe(true)
+    await act(async () => root!.unmount())
+    root = undefined
+    shell!.remove()
+    host.remove()
+    await boot({ calls: ['nav.layers', 'nav.back.state'] })
+    await goTo('/two')
+    await navBack(await fingerDown())
+    expect(underPicture()).toBe(false)
+    expect(done()).toEqual([])
   })
 })

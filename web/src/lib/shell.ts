@@ -219,6 +219,16 @@ export interface NavBackState {
 export const shellGoesBackPages = () => shellGoesBack() && has('nav.back.state')
 export const setNavBackState = (state: NavBackState) => void call('nav.back.state', state)
 
+// For a shell that keeps pictures of pages (apps.md §7.6): which entry of the history is on the screen, how far down, and
+// a text that changes with whatever makes older pictures wrong. And what became of a `nav.back` that was for a page.
+export interface NavPage {
+  key: string
+  scroll: number
+  scope: string
+}
+export const setNavPage = (page: NavPage) => void call('nav.page', page)
+export const setNavBackDone = (result: 'arrived' | 'stayed' | 'asking') => void call('nav.back.done', { result })
+
 // The downloads are the shell's (apps.md §7.7): it keeps the list and draws it, and the web draws an icon that opens it.
 export const keepsDownloads = () => has('downloads.show') && hasEvent('downloads.changed')
 export function onDownloadsChanged(handler: (payload: unknown) => void): (() => void) | null {

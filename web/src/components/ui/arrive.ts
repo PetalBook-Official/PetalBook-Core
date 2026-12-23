@@ -36,6 +36,22 @@ onUncover(() => {
   }
 })
 
+// Told when a placeholder has left and what follows it is in the page (lib/navPlaces).
+const landed = new Set<() => void>()
+export function onLanded(f: () => void): () => void {
+  landed.add(f)
+  return () => void landed.delete(f)
+}
+
+// A page was opened, and nothing of it but placeholders was there: what comes in their place before they were well seen
+// comes the way the page does. Later they have come that way, and the content fades in where they are.
+let opening: { from: string; at: number } | null = null
+const WELL_SEEN_MS = LATE_MS + 100
+function openedFrom(began: number): string | undefined {
+  const now = performance.now()
+  return opening && now - Math.max(began, opening.at) < WELL_SEEN_MS ? opening.from : undefined
+}
+
 // The placeholders that left in this commit, each with its way up to the page, and what stood in every element on
 // those ways before.
 let left: Element[][] = []
@@ -147,7 +163,7 @@ function land() {
   for (const [place, began] of places) {
     const come = [...place.children].filter((el) => drawn(el) && !before.get(place)!.has(el))
     if (come.length === 0) gap = { began, at: performance.now() }
-    arrive(come, began, !typing())
+    arrive(come, began, !typing(), openedFrom(began))
   }
   // One place in another: the inner one first, and the outer one has what is left.
   const depth = (el: Element) => {
@@ -159,6 +175,7 @@ function land() {
     const spot = was.get(el)
     if (spot) follow(spot)
   }
+  landed.forEach((f) => f())
 }
 
 // The name of a page in the bar that has just left (layout/TopBar), and how far it had come in: the bar that takes its
@@ -176,20 +193,49 @@ const UNSEEN_MS = 20
 interface Begun {
   el: Element
   motion: Animation
+  // Where it comes from, for a page that travels.
+  from?: string
 }
 let begun: Begun[] = []
-function begin(el: Element, at = 0) {
-  const motion = flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' })
+function begin(el: Element, at = 0, from?: string) {
+  const motion = from
+    ? flow(el, { opacity: 0, translate: from }, { ms: MS.base, ease: EASE.enter })
+    : flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' })
   if (at > 0) motion.currentTime = at
-  begun.push({ el, motion })
+  if (from) keepWidth(el, motion)
+  begun.push({ el, motion, from })
 }
-function fade(el: Element) {
+
+// What comes from the right is wider than the screen for a moment: the page is not to scroll sideways for it.
+const clipped = new Map<HTMLElement, number>()
+function keepWidth(el: Element, motion: Animation) {
+  const page = el.closest('main')
+  if (!page || !motion.finished) return
+  clipped.set(page, (clipped.get(page) ?? 0) + 1)
+  page.style.overflowX = 'clip'
+  const done = () => {
+    const left = clipped.get(page)! - 1
+    clipped.set(page, left)
+    if (left > 0) return
+    clipped.delete(page)
+    page.style.overflowX = ''
+  }
+  motion.finished.then(done, done)
+}
+
+// Something in it is fixed to the window, and would go with it, and be placed by it, if it were moved.
+const holdsFixed = (el: Element) =>
+  [el, ...el.querySelectorAll('[class*="fixed"], [style*="fixed"]')].some(
+    (e) => getComputedStyle(e).position === 'fixed',
+  )
+
+function fade(el: Element, from?: string) {
   begun = begun.filter((b) => b.el.isConnected && b.motion.playState === 'running')
   const around = begun.find((b) => b.el.contains(el))
   if (around && Number(around.motion.currentTime ?? 0) < UNSEEN_MS) return
   if (around && around.el !== el) part(around, el)
   for (const b of begun) if (el.contains(b.el)) b.motion.cancel()
-  begin(el)
+  begin(el, 0, from)
 }
 
 // What comes into a part that is itself still fading in would fade twice over. The rest of the part goes on by itself
@@ -207,7 +253,8 @@ function part(around: Begun, el: Element) {
   const at = Number(around.motion.currentTime ?? 0)
   around.motion.cancel()
   for (const place of way)
-    for (const c of place.children) if (!c.contains(el) && !c.hasAttribute('data-motion-ghost')) begin(c, at)
+    for (const c of place.children)
+      if (!c.contains(el) && !c.hasAttribute('data-motion-ghost')) begin(c, at, around.from)
 }
 
 // The fades of the stylesheet (`pb-fade`) that begin in what comes to light in another way are at their end at once.
@@ -222,12 +269,21 @@ export function settleFades(within: Element[]) {
 // Fades in what has just been put in the page. What stands from one page to the next does not take part
 // (`data-stands`: "all" of it, the "frame" alone and not what is in it, or a "name" for as long as it is the same), and another placeholder does not start
 // over: it goes on with the wait that began at `began`. Under a copy of the page that was left (ui/cover) nothing plays: the
-// copy that fades off it is the motion, and a second one would show the ground between the two.
-export function arrive(els: Element[], began?: number, moving = true) {
+// copy that fades off it is the motion, and a second one would show the ground between the two. `from`: they are of a page
+// that is opened, and travel from there; not what is in the bar, which stands.
+export function arrive(els: Element[], began?: number, moving = true, from?: string) {
   const moves = moving && motionOk() && !covered()
   const parts: Element[] = []
-  const look = (el: Element) => {
+  const travels = new Set<Element>()
+  let waits = false
+  const look = (el: Element, inBar = false) => {
     if (since.has(el)) {
+      waits = true
+      // It shows late, and comes the way the page does then.
+      if (from && moves && !inBar && !holdsFixed(el)) {
+        const delay = Math.max(0, since.get(el)! + LATE_MS - performance.now())
+        keepWidth(el, flow(el, { translate: from }, { ms: MS.base, ease: EASE.enter, delay }))
+      }
       if (began === undefined || began >= since.get(el)!) return
       since.set(el, began)
       ;(el as HTMLElement).style.setProperty('--pb-late', lateOf(began))
@@ -247,13 +303,23 @@ export function arrive(els: Element[], began?: number, moving = true) {
       return
     }
     if (stands === 'frame' || el.querySelector('[data-placeholder], [data-stands]'))
+      for (const c of el.children) look(c, inBar || stands === 'frame')
+    else if (moves && getComputedStyle(el).display === 'contents') for (const c of el.children) look(c, inBar)
+    else if (from && moves && !inBar && holdsFixed(el) && getComputedStyle(el).position !== 'fixed')
       for (const c of el.children) look(c)
-    else if (moves && getComputedStyle(el).display === 'contents') for (const c of el.children) look(c)
-    else parts.push(el)
+    else {
+      parts.push(el)
+      if (from && !inBar && getComputedStyle(el).position !== 'fixed') travels.add(el)
+    }
   }
-  els.forEach(look)
+  els.forEach((el) => look(el, el.parentElement?.closest('[data-stands]') != null))
+  if (from)
+    opening =
+      moves && waits && travels.size === 0
+        ? { from, at: opening?.from === from ? opening.at : performance.now() }
+        : null
   if (moves && parts.length > 0) {
-    parts.slice(0, MOST).forEach(fade)
+    parts.slice(0, MOST).forEach((el) => fade(el, travels.has(el) ? from : undefined))
     // What was waited for comes while the copy is still going.
     if (began !== undefined) meetCover()
   }

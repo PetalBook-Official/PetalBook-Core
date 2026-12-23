@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, useEffect, useState } from 'react'
+import { act, useEffect, useLayoutEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import {
@@ -13,12 +13,20 @@ import {
   usePlaceGone,
 } from './navPlaces'
 import type { NavPlace } from './navEntries'
+import { Skeleton } from '@/components/ui/skeleton'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import { backAsked, backLeft, forgetBack, underPicture } from './pageBack'
+import type { NavPage } from './shell'
 
 // Where a press on the phone's bar goes, and what is on the screen then. The window's scroll is made up: jsdom has none.
 
 let y = 0
 // What the shell of the app last drew with.
-const now: { press?: (p: NavPlace, root: string) => void; setSpace?: (s: string) => void } = {}
+const now: {
+  press?: (p: NavPlace, root: string) => void
+  setSpace?: (s: string) => void
+  setLook?: (s: string) => void
+} = {}
 // Whether the screen is narrow enough for the bar, whose places are kept only there.
 let narrow = true
 let root: Root
@@ -41,8 +49,9 @@ function Gone() {
 }
 function Shell() {
   const [space, setSpace] = useState('a')
-  const press = useNavPlaces({ places: narrow, person: 'u1', tenant: 't1', space })
-  useEffect(() => void Object.assign(now, { press, setSpace }), [press])
+  const [look, setLook] = useState('light')
+  const press = useNavPlaces({ places: narrow, person: 'u1', tenant: 't1', space, look })
+  useEffect(() => void Object.assign(now, { press, setSpace, setLook }), [press])
   const { pathname } = useLocation()
   return pathname.endsWith('/gone') ? <Gone /> : <Outlet />
 }
@@ -55,6 +64,7 @@ beforeEach(async () => {
   narrow = true
   scrolls.mockClear()
   forgetPlaces()
+  forgetBack()
   forgetAdminReturn()
   Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y })
   window.scrollTo = ((o: { top: number; behavior?: string }) => {
@@ -82,7 +92,9 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount())
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   vi.useRealTimers()
+  window.history.replaceState(null, '')
 })
 
 describe('a press on another entry', () => {
@@ -275,11 +287,217 @@ describe('putting a scroll back', () => {
     vi.unstubAllGlobals()
   })
 
-  it('ends at once when the person does something', () => {
+  const finger = (type: string, clientY: number) =>
+    window.dispatchEvent(Object.assign(new Event(type), { touches: [{ clientY }] }))
+
+  it('is not ended by a finger that only lies on the page', () => {
     restoreScroll(800)
-    window.dispatchEvent(new Event('touchstart'))
+    finger('touchstart', 300)
+    finger('touchmove', 303)
+    y = 10
+    window.dispatchEvent(new Event('scroll'))
+    resized()
+    expect(y).toBe(800)
+  })
+
+  it('ends when the person scrolls', () => {
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000)
+    for (const hand of [() => finger('touchmove', 200), () => window.dispatchEvent(new Event('wheel'))]) {
+      restoreScroll(800)
+      finger('touchstart', 300)
+      hand()
+      scrollBy(700)
+      resized()
+      expect(y).toBe(700)
+    }
+  })
+
+  it('ends when something is written', () => {
+    restoreScroll(800)
+    const field = document.body.appendChild(document.createElement('input'))
+    field.dispatchEvent(new Event('keydown', { bubbles: true }))
     y = 10
     resized()
     expect(y).toBe(10)
+    field.remove()
+  })
+})
+
+describe('coming back to a page whose content is read again', () => {
+  // The page is as long as what is in it: a placeholder is a screen and a little.
+  let tall = 5000
+  let show: (on: boolean) => void
+  function Late() {
+    const [on, set] = useState(false)
+    useEffect(() => void (show = set), [])
+    useLayoutEffect(() => {
+      tall = on ? 5000 : 1000
+      return () => void (tall = 5000)
+    }, [on])
+    return on ? <p>content</p> : <Skeleton />
+  }
+  const clamp = () => {
+    const most = tall - window.innerHeight
+    if (y > most) scrollBy(most)
+  }
+  beforeEach(async () => {
+    await act(async () => root.unmount())
+    window.scrollTo = ((o: { top: number }) => {
+      y = Math.min(o.top, tall - window.innerHeight)
+    }) as unknown as typeof window.scrollTo
+    router = createMemoryRouter(
+      [
+        {
+          element: <Shell />,
+          children: [
+            { path: '/late', element: <Late /> },
+            { path: '*', element: <p>page</p> },
+          ],
+        },
+      ],
+      { initialEntries: ['/late'] },
+    )
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => root.render(<RouterProvider router={router} />))
+    await act(async () => show(true))
+    scrollBy(3000)
+    await go('/s/a/p/1')
+    vi.useFakeTimers()
+  })
+  const back = async () => {
+    await go(-1)
+    // The browser says that the page, shorter now, is at its end.
+    clamp()
+    window.dispatchEvent(new Event('scroll'))
+  }
+
+  it('ends at its place, however late the content is', async () => {
+    await back()
+    expect(y).toBeLessThan(300)
+    await act(async () => vi.advanceTimersByTime(5000))
+    await act(async () => show(true))
+    resized()
+    expect(y).toBe(3000)
+    // From then on it has a second.
+    await act(async () => vi.advanceTimersByTime(1100))
+    y = 10
+    resized()
+    expect(y).toBe(10)
+  })
+
+  it('does so also when the person has touched the page meanwhile, which was too short to scroll', async () => {
+    await back()
+    for (const [type, clientY] of [
+      ['touchstart', 300],
+      ['touchmove', 200],
+    ] as const)
+      window.dispatchEvent(Object.assign(new Event(type), { touches: [{ clientY }] }))
+    await act(async () => vi.advanceTimersByTime(2000))
+    await act(async () => show(true))
+    resized()
+    expect(y).toBe(3000)
+  })
+
+  it('keeps the place where it was left again before its content was there', async () => {
+    await back()
+    await go('/s/a/p/2')
+    await back()
+    await act(async () => show(true))
+    resized()
+    expect(y).toBe(3000)
+  })
+})
+
+describe('a shell that keeps pictures of pages', () => {
+  let shell: FakeShell
+  const start = async (calls: string[]) => {
+    await act(async () => root.unmount())
+    shell = installFakeShell({ platform: 'android', calls, events: ['nav.back'] })
+    root = createRoot(document.createElement('div'))
+    await act(async () => root.render(<RouterProvider router={router} />))
+    vi.useFakeTimers()
+  }
+  const all = ['nav.layers', 'nav.back.state', 'nav.page', 'nav.back.done']
+  const pages = () => shell.calls.filter((c) => c.name === 'nav.page').map((c) => c.payload as NavPage)
+  const done = () => shell.calls.filter((c) => c.name === 'nav.back.done').map((c) => c.payload)
+  afterEach(() => shell.remove())
+
+  it('is told the entry that is on the screen, and its scroll when that has come to rest', async () => {
+    await start(all)
+    shell.calls.length = 0
+    await go('/s/a/recent')
+    const { key } = router.state.location
+    expect(pages()).toEqual([{ key, scroll: 0, scope: expect.any(String) }])
+    scrollBy(200)
+    scrollBy(300.4)
+    expect(pages()).toHaveLength(1)
+    vi.advanceTimersByTime(200)
+    expect(pages().at(-1)).toEqual({ ...pages()[0], scroll: 300 })
+    await go('/s/a/p/1')
+    await go(-1)
+    expect(pages().at(-1)).toEqual({ ...pages()[0], scroll: 300 })
+  })
+
+  it('is told another scope, that says nothing, when whose the page is or how it looks changes', async () => {
+    await start(all)
+    const scopes = () => pages().map((p) => p.scope)
+    const first = scopes().at(-1)!
+    await go('/s/a/recent')
+    expect(scopes().at(-1)).toBe(first)
+    await act(async () => now.setSpace!('b'))
+    const second = scopes().at(-1)!
+    expect(second).not.toBe(first)
+    await act(async () => now.setLook!('dark'))
+    const third = scopes().at(-1)!
+    expect(third).not.toBe(second)
+    // The app is left (the person signs out).
+    await act(async () => root.unmount())
+    expect(new Set([first, second, third, scopes().at(-1)]).size).toBe(4)
+    for (const s of scopes()) expect(s).not.toMatch(/u1|t1|dark/)
+    root = createRoot(document.createElement('div'))
+  })
+
+  it('is told nothing where it does not list it', async () => {
+    await start(['nav.layers'])
+    await go('/s/a/recent')
+    scrollBy(300)
+    vi.advanceTimersByTime(200)
+    await go(-1)
+    expect(shell.calls).toEqual([])
+  })
+
+  it('is told that a page it went back to has arrived once it is there, and once only', async () => {
+    await start(all)
+    await go('/s/a/recent')
+    scrollBy(400)
+    await go('/s/a/p/1')
+    backAsked(true)
+    expect(underPicture()).toBe(true)
+    backLeft()
+    await go(-1)
+    // (The browser's own entry, which a router in memory does not write.)
+    window.history.replaceState({ key: router.state.location.key }, '')
+    expect(done()).toEqual([])
+    await act(async () => vi.advanceTimersByTime(300))
+    expect(done()).toEqual([{ result: 'arrived' }])
+    expect(y).toBe(400)
+    expect(underPicture()).toBe(false)
+    await go(-1)
+    await act(async () => vi.advanceTimersByTime(300))
+    expect(done()).toHaveLength(1)
+  })
+
+  it('is not listened to by a hand while its picture lies over the page', async () => {
+    await start(all)
+    backAsked(true)
+    restoreScroll(800)
+    window.dispatchEvent(new Event('wheel'))
+    scrollBy(10)
+    resized()
+    expect(y).toBe(800)
+    // It is gone by then, whatever becomes of the page.
+    vi.advanceTimersByTime(4000)
+    expect(underPicture()).toBe(false)
   })
 })

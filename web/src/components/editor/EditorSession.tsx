@@ -19,6 +19,7 @@ import { isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
 import { useAsksToLeave } from '@/lib/layers'
+import { isRestoring } from '@/lib/navPlaces'
 import { isAsking, onMayLeave } from '@/lib/leaving'
 import { MS } from '@/lib/motion'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
@@ -708,7 +709,8 @@ export function EditorSession({
   const hashKey = location.key
   useEffect(() => {
     const anchor = anchorOfHash(hash)
-    if (!editor || peek || !anchor) return
+    // (A page that is come back to stands where it was left.)
+    if (!editor || peek || !anchor || isRestoring()) return
     // The editor may not be on the page yet when it exists: try again on the next frames (for half a second at most).
     let frame = 0
     let tries = 0
