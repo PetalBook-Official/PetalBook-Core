@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { PHONE_MAX, TABLET_MAX, type WidthClass } from '@/lib/sidebarMemory'
+import { PHONE_MAX, TABLET_MAX, WIDE_TOUCH, type WidthClass } from '@/lib/sidebarMemory'
 
 // The viewport's width class (phone, tablet, desktop): for what depends on the screen itself, as the sidebar's
 // starting state does. What lives inside the page is decided by the width of its own container, not by this.
@@ -24,3 +24,17 @@ export function useWidthClass(): WidthClass {
     () => 'desktop',
   )
 }
+
+// Whether a touch screen is wide enough for the sidebar to start open (lib/sidebarMemory). Of the width alone: a keyboard
+// that makes the window lower is no reason to shut it.
+const subscribeWide = (onChange: () => void) => {
+  const list = window.matchMedia(WIDE_TOUCH)
+  list.addEventListener('change', onChange)
+  return () => list.removeEventListener('change', onChange)
+}
+export const useWideTouch = () =>
+  useSyncExternalStore(
+    subscribeWide,
+    () => window.matchMedia(WIDE_TOUCH).matches,
+    () => false,
+  )

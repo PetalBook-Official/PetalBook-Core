@@ -211,7 +211,10 @@ here). The UI supports Chinese and English from the first phase.
 ### 8.2 Layout
 
 - **Left column**: space switcher, quick capture, search (⌘K),
-  inbox/recent/favorites, folder tree, tags. Can be collapsed.
+  inbox/recent/favorites, folder tree, tags. Can be collapsed. It starts open from
+  1024 px, and on a touch screen from 900 px where the window is more than 480 px
+  high; below that, and from 768 px, it starts collapsed. What a person chooses is
+  kept in the browser and wins.
 - **Middle**: folder view or the editor.
 - **Right column** (expanded on demand): properties, outline, backlinks, version
   history.
