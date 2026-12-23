@@ -166,16 +166,21 @@ func (h Hider) links(body, folder string, sh links.Shape, files map[string]strin
 			add(d.DestStart, d.DestEnd, d.Dest, links.Span{Start: d.TitleStart, End: d.TitleEnd})
 		}
 	}
+	line, seen := 0, 0
 	for _, r := range refs(body, sh.Code) {
+		if i := strings.LastIndexByte(body[seen:r.start], '\n'); i >= 0 {
+			line = seen + i + 1
+		}
+		seen = r.start
 		if at[r.start] {
 			continue
 		}
 		var title links.Span
 		re := linkTitle
-		if quoted.MatchString(body[strings.LastIndexByte(body[:r.start], '\n')+1 : r.start]) {
+		if quoted.MatchString(body[line:r.start]) {
 			re = quotedTitle
 		}
-		if m := re.FindStringSubmatchIndex(body[r.end:]); m != nil {
+		if m := re.FindStringSubmatchIndex(body[r.end:min(len(body), r.end+maxTitle)]); m != nil {
 			title = links.Span{Start: r.end + m[2], End: r.end + m[3]}
 		}
 		add(r.start, r.end, r.dest, title)
@@ -183,6 +188,9 @@ func (h Hider) links(body, folder string, sh links.Shape, files map[string]strin
 	slices.SortFunc(titles, func(a, b links.Span) int { return a.Start - b.Start })
 	return append(edits, h.written(body, sh, titles)...)
 }
+
+// maxTitle is how far a title is looked for; one that is longer is words.
+const maxTitle = 4096
 
 // linkTitle is the title after a destination, and quotedTitle the same in a
 // block quote, where the next line begins with its marks.
