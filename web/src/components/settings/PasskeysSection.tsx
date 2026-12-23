@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { Fingerprint, Pencil, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -120,7 +120,8 @@ function useSetPasskeys() {
 // Renaming and deleting a passkey: the two dialogs, and `rename` / `remove` to open them for one. `error` is the
 // refusal of a delete (the only way in), for the caller to show.
 export function usePasskeyActions(account: AccountInfo): {
-  rename: (p: Passkey) => void
+  // `from` is what gets focus back when the dialog closes.
+  rename: (p: Passkey, from?: HTMLElement | null) => void
   remove: (p: Passkey) => void
   error: string
   dialogs: ReactNode
@@ -131,6 +132,7 @@ export function usePasskeyActions(account: AccountInfo): {
   const [renaming, setRenaming] = useState<Passkey | null>(null)
   const [removing, setRemoving] = useState<Passkey | null>(null)
   const list = account.passkeys ?? []
+  const opener = useRef<HTMLElement | null>(null)
 
   const confirmRemove = async () => {
     if (!removing) return
@@ -150,7 +152,10 @@ export function usePasskeyActions(account: AccountInfo): {
   }
 
   return {
-    rename: (p) => setRenaming(p),
+    rename: (p, from) => {
+      opener.current = from ?? null
+      setRenaming(p)
+    },
     remove: (p) => {
       setError('')
       setRemoving(p)
@@ -160,6 +165,7 @@ export function usePasskeyActions(account: AccountInfo): {
       <>
         <RenameDialog
           passkey={renaming}
+          finalFocus={opener}
           onClose={() => setRenaming(null)}
           onSaved={(p) => {
             setList(list.map((x) => (x.id === p.id ? p : x)))
@@ -239,9 +245,15 @@ export function AddPasskey({
       <Button
         type="button"
         variant="outline"
-        className={cn('self-start', className)}
+        // Focus stays on it while the person is asked about, for the dialog to give it back to.
+        focusableWhenDisabled
+        className={cn('self-start data-disabled:opacity-50', className)}
         disabled={asking}
-        onClick={() => void start()}
+        onClick={(e) => {
+          // Not every browser focuses a button that is clicked.
+          e.currentTarget.focus()
+          void start()
+        }}
       >
         <Fingerprint aria-hidden="true" />
         {ts.passkeys.add}
@@ -333,7 +345,6 @@ function AddPasskeyDialog({
           maxLength={64}
           placeholder={ts.passkeys.defaultName}
           autoComplete="off"
-          autoFocus
         />
         <div role="status">
           <Reveal open={busy}>
@@ -361,16 +372,18 @@ function addFailure(err: unknown): string {
 
 function RenameDialog({
   passkey,
+  finalFocus,
   onClose,
   onSaved,
 }: {
   passkey: Passkey | null
+  finalFocus: RefObject<HTMLElement | null>
   onClose: () => void
   onSaved: (p: Passkey) => void
 }) {
   return (
     <Dialog open={passkey !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent finalFocus={() => finalFocus.current ?? true}>
         <DialogHeader>
           <DialogTitle>{ts.passkeys.renameTitle}</DialogTitle>
           <DialogDescription className="sr-only">{passkey?.name}</DialogDescription>
@@ -418,7 +431,6 @@ function RenameForm({
             onChange={(e) => setName(e.target.value)}
             maxLength={64}
             autoComplete="off"
-            autoFocus
             required
           />
           <Reveal open={!!error}>

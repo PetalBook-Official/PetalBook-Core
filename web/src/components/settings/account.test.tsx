@@ -112,6 +112,28 @@ describe('the passkeys of the account', () => {
     expect(rows()[0].textContent).toContain(ts.methods.neverUsed)
   })
 
+  it('gives focus back to the button that opened the dialog, for adding and for renaming', async () => {
+    stubCreate()
+    await open()
+    const add = buttonWith(ts.passkeys.add)! as HTMLButtonElement
+    await click(add)
+    await settle(() => nameField() !== null, 'the dialog')
+    await settle(() => document.activeElement === nameField(), 'focus in the field')
+    await click(buttonWith(ts.passkeys.cancel, nameField()!.closest('[role="dialog"]')!))
+    await settle(() => nameField() === null, 'closed')
+    await settle(() => document.activeElement === add, 'focus back on "add"')
+    await addPasskey('MacBook')
+    await settle(() => rows().length === 1, 'the passkey')
+    const row = document.querySelector('tbody [data-method^="passkey:"]')!
+    const more = row.querySelector<HTMLButtonElement>(`[aria-label="${ts.methods.actionsFor('MacBook')}"]`)!
+    await pickFromMenu(row, ts.passkeys.rename)
+    const field = () => document.querySelector<HTMLInputElement>('#rename-passkey-form input')
+    await settle(() => field() !== null && document.activeElement === field(), 'focus in the field')
+    await click(buttonWith(ts.passkeys.cancel, field()!.closest('[role="dialog"]')!))
+    await settle(() => field() === null, 'closed')
+    await settle(() => document.activeElement === more, 'focus back on the menu button')
+  })
+
   it('renames one', async () => {
     await open()
     stubCreate()

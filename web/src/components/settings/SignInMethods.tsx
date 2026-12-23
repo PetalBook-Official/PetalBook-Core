@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Fingerprint, KeyRound, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
@@ -36,7 +36,8 @@ interface Action {
   // What a screen reader hears for the item: the action and the method.
   aria: string
   icon: ReactNode
-  onClick: () => void
+  // `from` is the "…" button, for what the action opens to give focus back to (its item is gone by then).
+  onClick: (from: HTMLElement | null) => void
   disabled?: boolean
   destructive?: boolean
 }
@@ -181,7 +182,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
               label: ts.passkeys.rename,
               aria: t.fmt.labeled(ts.passkeys.rename, name),
               icon: <Pencil aria-hidden="true" />,
-              onClick: () => passkeyActions.rename(passkey),
+              onClick: (from) => passkeyActions.rename(passkey, from),
             },
             {
               id: 'delete',
@@ -343,11 +344,13 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
 
 // A method's actions, in the table and on the card alike: one "…" menu, the actions as its items (44 px to touch).
 function RowMenu({ row }: { row: Row }) {
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button
+            ref={trigger}
             type="button"
             variant="outline"
             size="icon-sm"
@@ -365,7 +368,7 @@ function RowMenu({ row }: { row: Row }) {
             disabled={a.disabled}
             variant={a.destructive ? 'destructive' : undefined}
             aria-label={a.aria}
-            onClick={a.onClick}
+            onClick={() => a.onClick(trigger.current)}
           >
             {a.icon}
             {a.label}

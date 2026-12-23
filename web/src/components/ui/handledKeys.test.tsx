@@ -61,6 +61,27 @@ describe('a key that is already handled', () => {
     expect(state()).toBe('collapsed')
   })
 
+  it('does not toggle the sidebar from inside an editor, where ⌘B is bold or nothing', async () => {
+    await open(
+      <SidebarProvider>
+        <State />
+      </SidebarProvider>,
+    )
+    // As in a code block: nothing there handles the key.
+    const editor = document.createElement('div')
+    editor.setAttribute('contenteditable', 'true')
+    editor.innerHTML = '<pre><code>x</code></pre>'
+    document.body.appendChild(editor)
+    for (const init of [{ ctrlKey: true }, { metaKey: true }]) {
+      const e = new KeyboardEvent('keydown', { key: 'b', bubbles: true, cancelable: true, ...init })
+      await act(async () => void editor.querySelector('code')!.dispatchEvent(e))
+      // Nor is it left to the browser, which would format the text itself or open its bookmarks.
+      expect(e.defaultPrevented).toBe(true)
+      expect(document.querySelector('output')!.textContent).toBe('expanded')
+    }
+    editor.remove()
+  })
+
   it('does not open the search as well (Ctrl+K is the link box in the editor)', async () => {
     await open(<SearchDialogProvider>page</SearchDialogProvider>)
     await key({ key: 'k', ctrlKey: true }, true)

@@ -95,6 +95,8 @@ function SidebarProvider({
       if (event.defaultPrevented) return
       if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
         event.preventDefault()
+        // With the cursor in an editor it is bold, or nothing where bold does not apply (a code block): never this.
+        if ((event.target as Element | null)?.closest?.('[contenteditable="true"]')) return
         toggleSidebar()
       }
     }
