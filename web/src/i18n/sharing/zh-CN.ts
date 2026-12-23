@@ -28,6 +28,8 @@ export const sharingZhCN = {
   note: (text: string) => `说明：${text}`,
   readOnly: '你可以查看访问权限。管理此空间成员的人可以更改。',
   narrowOnly: '你不是此空间的成员，因此只能缩小访问范围。如需扩大，请先接管空间。',
+  // The same, under a choice that would widen it.
+  narrowOnlyShort: '需要先接管空间。',
   personalSpace: '个人空间只属于你，不能对组织开放。',
   noOrganization: '这个空间不属于任何组织，不能对组织开放。',
 
@@ -44,6 +46,14 @@ export const sharingZhCN = {
   saved: '已更改组织访问权限',
   closed: '空间已改为仅成员可以访问',
   saveFailed: '无法更改组织访问权限',
+
+  // The line about the space in the dialog; `n` is null where the members are not all counted (groups).
+  members: (page: boolean, n: number | null) =>
+    `${n === null ? '这个空间的成员' : `这个空间的 ${n} 名成员`}可以打开此${page ? '页面' : '空间'}。`,
+  manageMembers: '管理成员',
+  link: '链接',
+  // Over the pages of a space the person is no member of.
+  notMember: '你不是此空间的成员。',
 
   // "All spaces": the tabs, and the list of the spaces that are open.
   mine: '我的空间',

@@ -9,6 +9,7 @@ import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { t } from '@/i18n'
+import { tsh } from '@/i18n/sharing'
 import { tmo } from '@/i18n/moderation'
 import { ttd } from '@/i18n/todos'
 import { en } from '@/i18n/en-US'
@@ -117,6 +118,7 @@ describe('the page menu on a computer', () => {
     expect(f.getAttribute('aria-label')).toBe(t.pageMenu.search)
     // The bar has room, so what it shows itself is not in the list (no star, no backlinks, no save).
     expect(labels()).toEqual([
+      tsh.share,
       t.history.open,
       t.pins.pin,
       t.icons.menu,
@@ -127,7 +129,7 @@ describe('the page menu on a computer', () => {
       tmo.report.page,
       t.editor.delete,
     ])
-    expect(list.querySelectorAll('[role="option"]').length).toBe(9)
+    expect(list.querySelectorAll('[role="option"]').length).toBe(10)
     // Nothing is active until the arrows or a query say so.
     expect(f.getAttribute('aria-activedescendant')).toBeNull()
     // The delete is last, alone, in its own color.
@@ -218,19 +220,19 @@ describe('the page menu on a computer', () => {
     await openEditorPage('正文')
     await open()
     await key('ArrowDown')
-    expect(activeText()).toBe(t.history.open)
+    expect(activeText()).toBe(tsh.share)
     await key('ArrowDown')
-    expect(activeText()).toBe(t.pins.pin)
+    expect(activeText()).toBe(t.history.open)
     await key('ArrowUp')
     await key('ArrowUp')
     // Up from the first goes to the last.
     expect(activeText()).toBe(t.editor.delete)
     await key('ArrowDown')
-    expect(activeText()).toBe(t.history.open)
+    expect(activeText()).toBe(tsh.share)
     await key('End')
     expect(activeText()).toBe(t.editor.delete)
     await key('Home')
-    expect(activeText()).toBe(t.history.open)
+    expect(activeText()).toBe(tsh.share)
     // The first Up with nothing active goes to the last.
     await typeInto('x')
     await typeInto('')
@@ -274,7 +276,7 @@ describe('the page menu on a computer', () => {
     await key('Escape')
     expect(dialog()).not.toBeNull()
     expect(field().value).toBe('')
-    expect(options().length).toBe(9)
+    expect(options().length).toBe(10)
     await key('Escape')
     await closed()
     await settle(() => document.activeElement === trigger(), 'the focus back on the button')
@@ -399,6 +401,7 @@ describe('the page menu, when the bar is narrow', () => {
     await openEditorPage('正文')
     await open()
     expect(labels()).toEqual([
+      tsh.share,
       t.history.open,
       t.pageLinks.backlinksOpen,
       t.fav.addPage,
@@ -426,6 +429,7 @@ describe('the page menu, when the bar is narrow', () => {
     await openEditorPage('正文')
     await open()
     expect(labels()).toEqual([
+      tsh.share,
       t.history.open,
       t.pageLinks.backlinksOpen,
       t.fav.addPage,
@@ -529,6 +533,7 @@ describe('the page menu for someone who cannot write', () => {
     await openEditorPage('正文', 'viewer')
     await open()
     expect(labels()).toEqual([
+      tsh.share,
       t.history.open,
       t.pageLinks.backlinksOpen,
       t.fav.addPage,
@@ -565,7 +570,7 @@ describe('the page menu on a phone', () => {
     expect(sheet.contains(document.activeElement)).toBe(true)
     // The arrows work from there too.
     await press(sheet, 'ArrowDown')
-    expect(activeText()).toBe(t.history.open)
+    expect(activeText()).toBe(tsh.share)
   })
 
   it('runs an action by a tap and closes', async () => {

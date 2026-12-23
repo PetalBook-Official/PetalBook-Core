@@ -29,6 +29,8 @@ export const sharingEn: SharingMessages = {
   readOnly: 'You can see who has access. People who manage the members of this space can change it.',
   narrowOnly:
     'You are not a member of this space, so you can only reduce its access. To widen it, take the space over first.',
+  // The same, under a choice that would widen it.
+  narrowOnlyShort: 'Take the space over first.',
   personalSpace: 'A personal space is yours alone and cannot be opened to an organization.',
   noOrganization: 'This space belongs to no organization, so it cannot be opened to one.',
 
@@ -45,6 +47,14 @@ export const sharingEn: SharingMessages = {
   saved: 'Organization access changed',
   closed: 'Only members can access the space now',
   saveFailed: 'The organization access could not be changed',
+
+  // The line about the space in the dialog; `n` is null where the members are not all counted (groups).
+  members: (page: boolean, n: number | null) =>
+    `${n === null ? 'Members of this space' : n === 1 ? 'The 1 member of this space' : `The ${n} members of this space`} can open this ${page ? 'page' : 'space'}.`,
+  manageMembers: 'Manage members',
+  link: 'Link',
+  // Over the pages of a space the person is no member of.
+  notMember: 'You are not a member of this space.',
 
   // "All spaces": the tabs, and the list of the spaces that are open.
   mine: 'My spaces',

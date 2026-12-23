@@ -42,6 +42,7 @@ import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePick
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { tmo } from '@/i18n/moderation'
+import { MembersAccess } from '@/components/sharing/MembersAccess'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
@@ -96,6 +97,7 @@ export function MembersPanel({ space }: { space: string }) {
   const manage = can(current, 'members')
   return (
     <div className={SECTION_STACK_Y}>
+      <MembersAccess space={current} />
       <MemberList space={current} members={members.data.members} manage={manage} />
       {current.personal ? (
         <SettingsNote>{t.members.personalNote}</SettingsNote>

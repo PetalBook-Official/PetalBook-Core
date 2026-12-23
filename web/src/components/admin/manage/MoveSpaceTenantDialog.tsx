@@ -22,6 +22,7 @@ import { Reveal } from '@/components/ui/motion'
 import { administeredTenants } from '@/lib/access'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { formatBytes } from '@/lib/bytes'
+import { tsh } from '@/i18n/sharing'
 import { tmv } from '@/i18n/tenantMoves'
 import { JobView } from './BulkDialog'
 import { moveError, QuotaLine } from './moveParts'
@@ -53,6 +54,9 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
     return list.filter((t) => !t.default && t.id !== space.tenant)
   }, [site, tenants.data, session.data, space.tenant])
   const home = !space.tenant || space.tenant === HOME_TENANT
+  const from = (site ? (tenants.data ?? []) : administeredTenants(session.data?.user)).find(
+    (t) => t.id === space.tenant,
+  )?.name
   const loading = site && tenants.isPending
 
   const req = target ? { tenant: target, ...(owner ? { owner: owner.id } : {}) } : null
@@ -147,7 +151,7 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
                       {tmv.space.checkFailed}: {manageError(plan.error, '')}
                     </p>
                   ) : data && !plan.isFetching ? (
-                    <Plan plan={data} owner={owner} />
+                    <Plan plan={data} owner={owner} from={from} />
                   ) : (
                     <p className="flex items-center gap-2 text-sm text-muted-foreground" data-slot="move-checking">
                       <Spinner /> {tmv.space.checking}
@@ -182,7 +186,7 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
 }
 
 // What the dry run says, in words.
-function Plan({ plan, owner }: { plan: SpaceMovePlan; owner: User | null }) {
+function Plan({ plan, owner, from }: { plan: SpaceMovePlan; owner: User | null; from?: string }) {
   const t = tmv.space
   const more = plan.removedCount - plan.removed.length
   return (
@@ -235,6 +239,11 @@ function Plan({ plan, owner }: { plan: SpaceMovePlan; owner: User | null }) {
         </p>
       )}
       <QuotaLine quota={plan.quota} slot="move-quota" />
+      {plan.access && plan.access !== 'none' && from && (
+        <p className="text-xs" data-slot="move-access">
+          {tsh.moveEnds(from)}
+        </p>
+      )}
       {plan.publishing.off && (
         <p className="text-xs" data-slot="move-publishing">
           {t.publishingOff}

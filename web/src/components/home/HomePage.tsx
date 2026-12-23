@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react'
+import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
+import { ShareDialog } from '@/components/sharing/ShareDialog'
 import { HOME_COLUMN } from '@/components/layout/frames'
 import { Link } from 'react-router'
 import { ArrowRight, FileText, Inbox as InboxIcon } from 'lucide-react'
@@ -103,6 +105,8 @@ export default function HomePage() {
   const { read, write } = useSpacePermissions()
   const session = useSession().data
   const urls = useUrls()
+  const canShare = useCanShare()
+  const [shareOpen, setShareOpen] = useState(false)
   useDocumentTitle(`${th.title} · ${current?.name ?? t.appName}`)
 
   // The clock is read once: the page does not change its greeting under the person while it stays open.
@@ -128,7 +132,8 @@ export default function HomePage() {
 
   return (
     <>
-      <TopBar>
+      {canShare && <ShareDialog key={current.id} open={shareOpen} onOpenChange={setShareOpen} space={current} />}
+      <TopBar actions={canShare && <ShareButton onClick={() => setShareOpen(true)} />}>
         <h1 className="sr-only">{th.title}</h1>
         <span className="truncate text-sm font-medium">{current.name}</span>
       </TopBar>
