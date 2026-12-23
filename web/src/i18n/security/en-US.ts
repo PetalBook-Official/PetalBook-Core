@@ -116,6 +116,8 @@ export const securityEn: SecurityMessages = {
     title: 'Worth a look',
     secret_unreadable: 'A stored secret cannot be opened with this server’s key. Enter it again.',
     passkey_host_changed: 'The host of the public address changed, so passkeys registered before no longer work.',
+    passkeys_off_public_url:
+      'Passkeys are off because the public address is not a host name over https. Nobody can sign in with a passkey, and a requirement to use one is not enforced.',
   },
   noticeFor: (message: string, slug?: string, field?: string) =>
     [message, slug ? ` (${slug}${field ? ` · ${field}` : ''})` : field ? ` (${field})` : ''].join(''),

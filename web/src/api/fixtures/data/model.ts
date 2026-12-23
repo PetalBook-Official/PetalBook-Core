@@ -128,7 +128,12 @@ export interface SpaceData {
     gh?: {
       pushedAt: number
       files: number
-      notPublished?: { path: string; reason: 'taken' | 'changed' | 'too_large'; id: string; title: string }[]
+      notPublished?: {
+        path: string
+        reason: 'taken' | 'changed' | 'too_large' | 'missing' | 'unavailable'
+        id: string
+        title: string
+      }[]
       error?: { code: string; message: string; since: number; attempts: number }
     }
   }
