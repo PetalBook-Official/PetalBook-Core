@@ -61,6 +61,21 @@ describe('a document page on a phone', () => {
     expect(document.querySelector(`header nav[aria-label="${t.manage.trail}"]`)).toBeNull()
   })
 
+  it('is three parts of their own: Back, the name, and the actions', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
+    await editor()
+    const part = (slot: string) => document.querySelector<HTMLElement>(`header [data-slot="${slot}"]`)!
+    const [back, name, actions] = ['bar-back', 'bar-name', 'bar-actions'].map(part)
+    for (const [a, b] of [
+      [back, name],
+      [name, actions],
+      [back, actions],
+    ])
+      expect(a.contains(b) || b.contains(a)).toBe(false)
+    expect(back.nextElementSibling).toBe(name)
+    expect(name.parentElement!.nextElementSibling).toBe(actions)
+  })
+
   it('has it while the page is loading', async () => {
     app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
     await settle(() => document.querySelector('header') !== null, 'the bar')

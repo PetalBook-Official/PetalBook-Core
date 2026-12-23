@@ -189,6 +189,7 @@ export function TopBar({
       {grab && <div aria-hidden="true" data-slot="grab-room" className="w-20 shrink-0 self-stretch fold-4:shrink" />}
       <div
         ref={end}
+        data-slot="bar-actions"
         data-stands="frame"
         className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''} ${centred ? 'col-start-3 row-start-1 justify-self-end' : ''}`}
       >
