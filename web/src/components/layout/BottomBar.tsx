@@ -36,7 +36,7 @@ export function BottomBar() {
   const byShell = has('nav.bar')
   const { active, unread, canCreate, press, roots } = useBar(mobile)
   const keyboard = useKeyboardOpen()
-  const doc = useOnDocument()
+  const doc = useOnDocument(mobile)
   if (byShell)
     return (
       <ShellBar
@@ -53,16 +53,23 @@ export function BottomBar() {
   return <Bar active={active} unread={unread} press={press} roots={roots} keyboard={keyboard} doc={doc} />
 }
 
-// Whether the page is a document: with the settings open over it, still the page under them.
-function useOnDocument() {
-  const { pathname, state } = useLocation()
+// Whether the page is a document: with the settings open over it, still the page under them. In a narrow window a page
+// opened beside a list (`?peek=`) covers the list, so it is one too.
+type Under = 'document' | 'peek' | null
+function documentAt(pathname: string, search: string): Under {
+  if (isDocumentPath(pathname)) return 'document'
+  return new URLSearchParams(search).get('peek') ? 'peek' : null
+}
+function useOnDocument(mobile: boolean) {
+  const { pathname, search, state } = useLocation()
   // Loaded again with the settings open, the page under them is the one their entry came from.
-  const [under, setUnder] = useState(() =>
-    isDocumentPath(((state as SettingsState | null)?.from ?? '').split(/[?#]/)[0]),
-  )
-  const here = isSettingsPath(pathname) ? under : isDocumentPath(pathname)
+  const [under, setUnder] = useState<Under>(() => {
+    const [path, query = ''] = ((state as SettingsState | null)?.from ?? '').split('#')[0].split('?')
+    return documentAt(path, query)
+  })
+  const here = isSettingsPath(pathname) ? under : documentAt(pathname, search)
   if (here !== under) setUnder(here)
-  return here
+  return here === 'document' || (mobile && here === 'peek')
 }
 
 // What the bar shows and does, whoever draws it.
