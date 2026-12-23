@@ -414,8 +414,9 @@ stylesheet, `web/src/bars.css`.
   list have their name over the list for that (under 768 px), and home its greeting.
   Nothing stands in the middle of the bar. A wide touch screen has the sidebar's
   button, Back and the path. A button alone is a circle of 36 px. Buttons that belong
-  together share one capsule (`BarGroup`): 38 px high, buttons of 36 px with 4 px
-  between them and 5 px at the ends, with no border or ground of their own. The bell
+  together share one capsule (`BarGroup`): 38 px high, buttons of 36 px with 8 px
+  between them, so that each has 44 px to a finger, and 5 px at the ends, with no
+  border or ground of their own. The bell
   is a circle, and shares a capsule with the downloads where there are any. The save
   state is an icon in the title's capsule (8.3). What is selected in a capsule is told
   by its icon, in the theme's color with bolder lines (the star solid), with no
