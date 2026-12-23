@@ -8,11 +8,15 @@ import { showDownloads } from '@/lib/shell'
 import { t } from '@/i18n'
 
 // The downloads of a shell that keeps them (apps.md §7.7), beside the bell: an icon with a ring for how far they are.
-// The list, its files and their names are the shell's. With nothing to show there is no icon and no room for one. It
-// never folds with the bar.
+// The list, its files and their names are the shell's. It stays, a plain arrow, for as long as the list has anything;
+// with the list empty there is no icon and no room for one. It never folds with the bar.
 
-const COLOR: Record<Downloads['state'], string> = {
-  none: 'stroke-brand',
+// The states that have something to say, with a ring and a mark of their own.
+type UnderWay = Downloads & { state: Exclude<Downloads['state'], 'none' | 'idle'> }
+
+const underWay = (d: Downloads): d is UnderWay => d.state !== 'none' && d.state !== 'idle'
+
+const COLOR: Record<UnderWay['state'], string> = {
   active: 'stroke-brand',
   paused: 'stroke-muted-foreground',
   attention: 'stroke-destructive',
@@ -27,6 +31,7 @@ function name({ state, progress }: Downloads): string {
   if (state === 'paused') return names.paused
   if (state === 'attention') return names.attention
   if (state === 'done') return names.done
+  if (state === 'idle') return names.idle
   return progress === null ? names.running : names.percent(percent(progress))
 }
 
@@ -43,7 +48,7 @@ const circle = {
 
 // A part that turns while nobody knows how much there is to come, else a part as long as what is there. They are two
 // elements, and one fades in for the other: a part that turned could only jump to where the other starts.
-function Ring({ state, progress }: Downloads) {
+function Ring({ state, progress }: UnderWay) {
   const turns = state === 'active' && progress === null
   const part = state === 'done' ? 1 : (progress ?? 0)
   return (
@@ -85,25 +90,29 @@ const BADGE =
   'absolute right-0 bottom-0 flex size-3.5 items-center justify-center rounded-full ring-2 ring-background text-background'
 
 // What tells the states apart without their colors: two bars, an exclamation mark, a tick.
+function Badge({ state }: { state: UnderWay['state'] }) {
+  if (state === 'attention')
+    return (
+      <span data-mark="attention" className={`${BADGE} bg-destructive text-[0.625rem] leading-none font-bold`}>
+        !
+      </span>
+    )
+  if (state === 'done')
+    return (
+      <span data-mark="done" className={`${BADGE} bg-success`}>
+        <Check className="size-2.5!" strokeWidth={4} />
+      </span>
+    )
+  return null
+}
+
 function Mark({ state }: { state: Downloads['state'] }) {
   if (state === 'paused') return <Pause data-mark="paused" className="size-3!" />
   if (state === 'active') return <Download className="size-3.5!" />
-  return (
-    <>
-      {/* Without its tray: the badge would leave a crumb of it. */}
-      <ArrowDown className="size-3.5!" />
-      {state === 'attention' && (
-        <span data-mark="attention" className={`${BADGE} bg-destructive text-[0.625rem] leading-none font-bold`}>
-          !
-        </span>
-      )}
-      {state === 'done' && (
-        <span data-mark="done" className={`${BADGE} bg-success`}>
-          <Check className="size-2.5!" strokeWidth={4} />
-        </span>
-      )}
-    </>
-  )
+  // With no ring round it, it is as large as the bell.
+  if (state === 'idle') return <Download className="size-[18px]!" />
+  // Without its tray: the badge would leave a crumb of it.
+  return <ArrowDown className="size-3.5!" />
 }
 
 export function DownloadsButton() {
@@ -112,6 +121,11 @@ export function DownloadsButton() {
   // What it showed last, which it keeps while it leaves.
   const [last, setLast] = useState(now)
   if (shown && last !== now) setLast(now)
+  // The last ring and badge, which stay as they were, out of sight, once all has been looked at: they fade rather than
+  // vanish. What is under way after that draws a new ring (`run`), which does not run back from the old one.
+  const [ringed, setRinged] = useState({ of: underWay(now) ? now : null, run: 0 })
+  if (underWay(now) && ringed.of !== now) setRinged({ of: now, run: ringed.run + (last.state === 'idle' ? 1 : 0) })
+  const idle = last.state === 'idle'
   const [there, setThere] = useState(shown)
   if (shown && !there) setThere(true)
   if (!shown && there && !motionOk()) setThere(false)
@@ -185,10 +199,25 @@ export function DownloadsButton() {
           })
         }}
       >
-        <Ring {...last} />
         <Swap on={last.state} className="absolute inset-0 flex items-center justify-center">
           <Mark state={last.state} />
         </Swap>
+        {/* There even while empty, so that the first ring fades in too. */}
+        <span
+          data-slot="downloads-under-way"
+          className={`absolute inset-0 transition-opacity duration-base motion-reduce:transition-none ${
+            idle ? 'opacity-0 [&_.animate-spin]:[animation-play-state:paused]' : ''
+          }`}
+        >
+          {ringed.of && (
+            <>
+              <Ring key={ringed.run} {...ringed.of} />
+              <Swap on={ringed.of.state} className="absolute inset-0">
+                <Badge state={ringed.of.state} />
+              </Swap>
+            </>
+          )}
+        </span>
       </button>
     </div>
   )

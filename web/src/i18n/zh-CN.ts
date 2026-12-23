@@ -38,6 +38,7 @@ export const zhCN = {
       paused: '下载，已暂停',
       attention: '下载，需要处理',
       done: '下载，已完成',
+      idle: '下载',
     },
     import: '导入 Markdown…',
     search: '搜索',

@@ -983,7 +983,7 @@ Events (shell to web):
 | `nav.open` | `{path}` | A deep link, a notice clicked, a menu item that opens a page |
 | `menu.command` | `{id}`: `newPage`, `search`, `quickCapture`, `preferences` | A menu item or its shortcut |
 | `app.quitting` | none | Before quit or update; the web saves what is pending, then calls `app.readyToQuit` |
-| `downloads.changed` | `{state: 'none' \| 'active' \| 'paused' \| 'attention' \| 'done', progress: 0..1 or null}` | What the download icon shows changed (§7.7) |
+| `downloads.changed` | `{state: 'none' \| 'idle' \| 'active' \| 'paused' \| 'attention' \| 'done', progress: 0..1 or null}` | What the download icon shows changed (§7.7) |
 | `app.focus` | `{focused}` | The window gained or lost focus (the web refetches as on `visibilitychange`) |
 | `account.changed` | `{signedIn}` | After sign-in, renewal failure, sign-out |
 | `net.changed` | `{online}` | The system's network changed: a hint, never proof (§9.6) |
@@ -1181,7 +1181,8 @@ the shell's choice.
 
 | `state` | Meaning | The icon |
 |---|---|---|
-| `none` | Nothing to show | Not there, and no room is taken |
+| `none` | The list is empty | Not there, and no room is taken |
+| `idle` | The list has something; nothing is under way and all of it has been looked at | The plain arrow, with no ring and no badge, in the color of its neighbors |
 | `active` | Something is coming | A ring as far as `progress`; with `progress` null, a part of a ring that turns (broken all the way round with less motion) |
 | `paused` | Stopped, can go on | Two bars in place of the arrow, the ring muted |
 | `attention` | The person has to do something | A badge with an exclamation mark, the ring in the color of danger |
@@ -1189,12 +1190,14 @@ the shell's choice.
 
 `progress` is a number from 0 to 1, or null where the size is not known. The
 shell sends an event on every change of either, and no more often than a person
-can follow (a few times a second is enough). It sends `none` when the icon is
-to go.
+can follow (a few times a second is enough). It sends `none` only when the
+list is empty: once everything has finished and been looked at, it sends
+`idle`, and the icon stays, so that the list can be opened again.
 
 **The names** of the icon are "Downloads, 45%", "Downloads, in progress",
-"Downloads, paused", "Downloads, needs attention" and "Downloads, complete"
-("下载，45%", "下载，进行中", "下载，已暂停", "下载，需要处理", "下载，已完成").
+"Downloads, paused", "Downloads, needs attention", "Downloads, complete" and,
+for `idle`, "Downloads" ("下载，45%", "下载，进行中", "下载，已暂停",
+"下载，需要处理", "下载，已完成", "下载").
 
 **A press** sends `downloads.show` with the rectangle of the icon, four numbers
 and nothing more; the shell multiplies them by the window's zoom factor and
@@ -1204,7 +1207,8 @@ list that closes when it loses the focus must not open again at once). The
 shell answers `denied` to a window that is not in front; the web says nothing.
 
 The icon does not take part in the folding of the top bar. It comes and goes in
-200 ms, its ring moves in 250 ms, both at once with less motion.
+200 ms, its ring moves in 250 ms, and from `done` to `idle` the ring and the
+badge fade out in 200 ms; all at once with less motion.
 
 ## 8. Sign-in for native clients
 

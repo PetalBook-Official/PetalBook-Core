@@ -37,6 +37,7 @@ export const en: Messages = {
       paused: 'Downloads, paused',
       attention: 'Downloads, needs attention',
       done: 'Downloads, complete',
+      idle: 'Downloads',
     },
     import: 'Import Markdown…',
     search: 'Search',

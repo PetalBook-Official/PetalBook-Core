@@ -4,12 +4,13 @@ import { downloadsState, keepsDownloads, onDownloadsChanged, shellNow } from './
 // What the shell says of its downloads (apps.md §7.7), kept for as long as the page: a top bar that is drawn anew has it
 // in its first frame.
 export interface Downloads {
-  state: 'none' | 'active' | 'paused' | 'attention' | 'done'
+  // 'idle': the list has something, nothing is under way and all of it has been looked at. 'none': the list is empty.
+  state: 'none' | 'idle' | 'active' | 'paused' | 'attention' | 'done'
   // From 0 to 1; null while how much there is to come is not known.
   progress: number | null
 }
 
-const STATES: readonly string[] = ['none', 'active', 'paused', 'attention', 'done']
+const STATES: readonly string[] = ['none', 'idle', 'active', 'paused', 'attention', 'done']
 const NONE: Downloads = { state: 'none', progress: null }
 
 let of: object | null = null

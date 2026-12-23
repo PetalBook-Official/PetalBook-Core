@@ -1,10 +1,12 @@
 // A stand-in for a desktop shell that keeps downloads (apps.md §7.7), for the mock dev server only: it puts
 // `window.petalbookShell` in the page before the app's scripts. MOCK_DOWNLOADS says what there is at the start:
-// none, active, unknown (active, with no known size), paused, attention, done, or cycle (they take turns). In the
+// none, idle, active, unknown (active, with no known size), paused,
+// attention, done, or cycle (they take turns). In the
 // browser's console `petalbookDownloads('paused', 0.4)` changes it; a press on the icon is written there.
 
 const START: Record<string, [string, number | null]> = {
   none: ['none', null],
+  idle: ['idle', null],
   active: ['active', 0.45],
   unknown: ['active', null],
   paused: ['paused', 0.45],
@@ -45,7 +47,7 @@ export function downloadsShell(scene: string): string {
     const turns = [
       ...[0, 0.2, 0.4, 0.6, 0.8].map((p) => ['active', p]),
       ['active', null], ['active', null], ['paused', 0.8], ['paused', 0.8], ['attention', 0.8], ['attention', 0.8],
-      ['done', 1], ['done', 1], ['none', null], ['none', null],
+      ['done', 1], ['done', 1], ['idle', null], ['idle', null], ['none', null], ['none', null],
     ]
     let i = 0
     setInterval(() => set(...turns[++i % turns.length]), 900)

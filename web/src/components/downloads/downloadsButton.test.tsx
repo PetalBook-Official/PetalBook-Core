@@ -48,13 +48,14 @@ const ring = () => host!.querySelector('[data-slot="downloads-ring"]')
 
 describe('the download icon', () => {
   it('has a name of one form for every state, in both languages', () => {
-    const all = (n: typeof en.nav.downloads) => [n.percent(45), n.running, n.paused, n.attention, n.done]
+    const all = (n: typeof en.nav.downloads) => [n.percent(45), n.running, n.paused, n.attention, n.done, n.idle]
     expect(all(en.nav.downloads)).toEqual([
       'Downloads, 45%',
       'Downloads, in progress',
       'Downloads, paused',
       'Downloads, needs attention',
       'Downloads, complete',
+      'Downloads',
     ])
     expect(all(zhCN.nav.downloads)).toEqual([
       '下载，45%',
@@ -62,6 +63,7 @@ describe('the download icon', () => {
       '下载，已暂停',
       '下载，需要处理',
       '下载，已完成',
+      '下载',
     ])
   })
 
@@ -109,6 +111,43 @@ describe('the download icon', () => {
     expect(host!.querySelector('[data-mark="done"]')).not.toBeNull()
     await send('none')
     expect(icon()).toBeNull()
+  })
+
+  it('stays as a plain arrow while the list has something and nothing is left to say', async () => {
+    shell({ answers: { 'downloads.state': { state: 'idle', progress: null } } })
+    await mount()
+    expect(icon()!.getAttribute('aria-label')).toBe(names.idle)
+    expect(icon()!.getAttribute('title')).toBe(names.idle)
+    expect(ring()).toBeNull()
+    expect(host!.querySelector('[data-mark]')).toBeNull()
+    expect(icon()!.querySelectorAll('svg')).toHaveLength(1)
+    // Its color is the button's own, as its neighbors'.
+    expect(icon()!.innerHTML).not.toMatch(/(text|stroke)-(brand|success|destructive)/)
+    await send('none')
+    expect(icon()).toBeNull()
+  })
+
+  it('takes the ring and the badge out of sight once everything has been looked at', async () => {
+    shell()
+    await mount()
+    await send('done', 1)
+    const under = () => host!.querySelector('[data-slot="downloads-under-way"]')!
+    expect(under().className).not.toContain('opacity-0')
+    await send('idle')
+    expect(icon()!.getAttribute('aria-label')).toBe(names.idle)
+    // Both are still drawn as they were, to fade: a full ring and a tick, and nothing of it left to see.
+    expect(under().className).toContain('opacity-0')
+    expect(under().className).toContain('transition-opacity duration-base')
+    expect(under().className).toContain('motion-reduce:transition-none')
+    expect(ring()!.getAttribute('stroke-dashoffset')).toBe('0')
+    expect(under().querySelector('[data-mark="done"]')).not.toBeNull()
+    const old = ring()
+    await send('active', 0.1)
+    expect(under().className).not.toContain('opacity-0')
+    expect(under().querySelector('[data-mark]')).toBeNull()
+    // A new ring, which does not run back from the full one.
+    expect(ring()).not.toBe(old)
+    expect(ring()!.getAttribute('stroke-dashoffset')).toBe('90')
   })
 
   it('works without downloads.state, and ignores what is not a state', async () => {
@@ -255,6 +294,16 @@ describe('the download icon', () => {
       )
       await send('none')
       expect(rooms()[1]![0][1]).toMatchObject({ marginRight: '-6px' })
+    })
+
+    it('fades from done to the plain arrow, where it stands', async () => {
+      shell()
+      await mount()
+      await send('done', 1)
+      animate.mockClear()
+      await send('idle')
+      expect(animate.mock.calls.map(([f, how]) => [f[0], how.duration])).toEqual([[{ opacity: 0 }, 150]])
+      expect(rooms()).toHaveLength(0)
     })
 
     it('fades from a ring that turns to one that fills, which starts as far as it is', async () => {
