@@ -302,8 +302,10 @@ function recheck(qc: QueryClient, key: readonly unknown[], notFound: boolean) {
 export function refreshSpaceAccess(qc: QueryClient, space: string | null, notFound: boolean) {
   // The viewed space is only ever asked for by an administrator, and is one request.
   if (space) recheck(qc, keys.viewedSpace(space), notFound)
-  // Only where it was asked: most spaces are in the list and never were.
-  if (space && qc.getQueryState(keys.openedSpace(space))) recheck(qc, keys.openedSpace(space), notFound)
+  // Only where it was asked: most spaces are in the list and never were. Not while it is being asked: the refusal may be
+  // that request's own answer, and asking again would cancel it and start over without end.
+  if (space && qc.getQueryState(keys.openedSpace(space))?.fetchStatus === 'idle')
+    recheck(qc, keys.openedSpace(space), notFound)
   recheck(qc, keys.spaces, notFound)
 }
 
