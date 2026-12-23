@@ -6436,6 +6436,10 @@ layer: what the organization allows applies to every space in it.
 | `managers` | those who can manage the space |
 | `off` | nobody; `GET …/export` answers `403 export_forbidden` |
 
+An administrator of the organization who is not a member of the space does not count as one who can manage it here: a
+space open to its organization is exported by them as by everyone there, so with `managers` they are refused, in every
+way to export (`canExport` is false). In a view of a space they export nothing, whatever the value.
+
 The space object (`GET /api/spaces`, `GET /api/meta`) has `canExport`, true while the caller may export from it; it is
 the result of this setting and of the caller's role, never a permission a role is given. The web hides the download
 choices when it is false (print stays). The setting cannot stop a reader from printing, copying
