@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
-import { topBarTextButton } from '@/components/layout/topBarStyles'
+import { topBarButton, topBarTextButton } from '@/components/layout/topBarStyles'
 import { useSearchParams } from 'react-router'
 import { CheckCheck } from 'lucide-react'
 import { useMarkAllNotificationsRead, useNotificationList } from '@/api/hooks'
@@ -10,6 +10,7 @@ import { ListSkeleton } from '@/components/skeletons'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { BarGroup } from '@/components/layout/BarStrip'
+import { HiddenTitle, useNamedBelow } from '@/components/layout/PhoneTitle'
 import { TopBar } from '@/components/layout/TopBar'
 import { hideFrom } from '@/components/layout/topBarFold'
 import { Button } from '@/components/ui/button'
@@ -42,6 +43,9 @@ export default function NotificationsPage() {
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data])
   const unread = list.data?.pages[0]?.unread ?? 0
   const moreProblems = list.data?.pages[0]?.moreProblems ?? 0
+  const markNone = unread === 0 || markAll.isPending
+  const markRead = () => markAll.mutate(kind || undefined)
+  const named = useNamedBelow()
   const pick = (f: Filter) =>
     setParams(
       (p) => {
@@ -54,44 +58,62 @@ export default function NotificationsPage() {
     )
   return (
     <div className="flex min-h-svh flex-col" data-slot="notifications-page">
-      <TopBar
-        actions={
-          <BarGroup>
+      {named ? (
+        <HiddenTitle>{tn.title}</HiddenTitle>
+      ) : (
+        <TopBar
+          actions={
+            <BarGroup>
+              <Button
+                variant="ghost"
+                className={`${topBarTextButton} fold-4:w-9 fold-4:px-0`}
+                aria-label={tn.markAll}
+                title={tn.markAll}
+                disabled={markNone}
+                onClick={markRead}
+              >
+                <CheckCheck aria-hidden="true" />
+                <span className={hideFrom[4]}>{tn.markAll}</span>
+              </Button>
+            </BarGroup>
+          }
+        >
+          <BarTitle icon={PAGE_ICONS.notifications}>{tn.title}</BarTitle>
+        </TopBar>
+      )}
+      <main className={NARROW_COLUMN}>
+        <div className="-mx-4 mb-4 flex items-start">
+          <div
+            ref={fadeRef}
+            role="group"
+            aria-label={tn.filterLabel}
+            className={`${scrollFadeClass} flex min-w-0 flex-1 gap-2 px-4 pb-1`}
+          >
+            {FILTERS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={filter === f}
+                data-filter={f}
+                onClick={() => pick(f)}
+                className={`h-8 pointer-coarse:h-9 touch-hit-y shrink-0 rounded-full border px-4 text-sm whitespace-nowrap outline-none transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-ring/50 ${filter === f ? 'border-brand bg-brand/10 font-medium text-brand' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}`}
+              >
+                {tn.filters[f]}
+              </button>
+            ))}
+          </div>
+          {named && (
             <Button
               variant="ghost"
-              className={`${topBarTextButton} fold-4:w-9 fold-4:px-0`}
+              className={`${topBarButton} mr-4 ml-2 max-sm:border-input`}
               aria-label={tn.markAll}
               title={tn.markAll}
-              disabled={unread === 0 || markAll.isPending}
-              onClick={() => markAll.mutate(kind || undefined)}
+              disabled={markNone}
+              onClick={markRead}
             >
               <CheckCheck aria-hidden="true" />
-              <span className={hideFrom[4]}>{tn.markAll}</span>
             </Button>
-          </BarGroup>
-        }
-      >
-        <BarTitle icon={PAGE_ICONS.notifications}>{tn.title}</BarTitle>
-      </TopBar>
-      <main className={NARROW_COLUMN}>
-        <div
-          ref={fadeRef}
-          role="group"
-          aria-label={tn.filterLabel}
-          className={`${scrollFadeClass} -mx-4 mb-4 flex gap-2 px-4 pb-1`}
-        >
-          {FILTERS.map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={filter === f}
-              data-filter={f}
-              onClick={() => pick(f)}
-              className={`h-8 pointer-coarse:h-9 touch-hit-y shrink-0 rounded-full border px-4 text-sm whitespace-nowrap outline-none transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-ring/50 ${filter === f ? 'border-brand bg-brand/10 font-medium text-brand' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}`}
-            >
-              {tn.filters[f]}
-            </button>
-          ))}
+          )}
         </div>
         {/* The rows of the filter before stay until the answer comes; then those that go, go, and the others move up. */}
         <div aria-busy={list.isPlaceholderData}>

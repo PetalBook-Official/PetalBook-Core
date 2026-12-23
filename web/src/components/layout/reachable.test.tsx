@@ -93,6 +93,13 @@ describe('on a phone', () => {
     expect(items()).toEqual([t.spaces.rename, t.spaces.settings])
   })
 
+  it('has no top bar on "Me", and its name for a screen reader', async () => {
+    app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/`, { data: scene })
+    await openMe()
+    expect(document.querySelector('header[data-fold]')).toBeNull()
+    expect([...document.querySelectorAll('h1')].map((h) => h.className)).toEqual(['sr-only'])
+  })
+
   it('opens the settings over "Me", and another space from it', async () => {
     app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/`, { data: scene })
     await openMe()

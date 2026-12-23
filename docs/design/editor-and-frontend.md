@@ -261,6 +261,11 @@ the middle entry of the bar at the bottom ([apps.md §7.6](apps.md#76-the-bar-at
 Single column. The left column becomes a drawer, with navigation and quick
 capture at the bottom.
 
+Notifications and Me have no top bar here: the bar at the bottom says which of them
+is open, and they begin under the system's status. Their name is a heading for
+screen readers only. "Mark all as read" is a button at the end of the row of
+filters. Home keeps the name of the space at its top.
+
 While editing with the on-screen keyboard up (the editor has the focus and the
 visible height is more than 120 px less than the window's), the editor's page is
 laid out inside what the keyboard leaves in view, and nothing of it is placed by

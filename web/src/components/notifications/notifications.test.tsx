@@ -42,6 +42,18 @@ const routes = (
   </SidebarProvider>
 )
 
+// A phone, which has the bar at the bottom.
+const onAPhone = () =>
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (q: string) =>
+      ({
+        matches: q.includes('max-width: 767px'),
+        media: q,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  )
+
 const bell = () => document.querySelector<HTMLElement>('[data-slot="bell"]')
 const dot = () => document.querySelector<HTMLElement>('[data-slot="bell-dot"]')
 const panel = () => document.querySelector<HTMLElement>('[data-slot="bell-panel"]')
@@ -257,5 +269,24 @@ describe('the notice of being added to a space', () => {
     await open((server) => (invited(server), ['/notifications']))
     await settle(() => rows().length === 1, 'the item')
     expect(text()).not.toContain(tmo.report.space)
+  })
+})
+
+describe('the page on a phone', () => {
+  it('has no top bar, a heading for a screen reader, and “mark all read” beside the filters', async () => {
+    onAPhone()
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      entries: (fx) => (invited(fx), ['/notifications']),
+    })
+    await settle(() => rows().length === 1, 'the row')
+    expect(document.querySelector('header[data-fold]')).toBeNull()
+    expect([...document.querySelectorAll('h1')].map((h) => [h.textContent, h.className])).toEqual([['通知', 'sr-only']])
+    const all = [...document.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.title === '全部标为已读')
+    expect(all).toHaveLength(1)
+    expect(all[0]!.parentElement!.contains(filter('all'))).toBe(true)
+    await click(all[0]!)
+    await settle(() => all[0]!.disabled, 'nothing is new')
   })
 })

@@ -13,6 +13,7 @@ import { t } from '@/i18n'
 import { CARD_EDGE } from '@/lib/density'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { BarTitle } from './BarTitle'
+import { useNamedBelow } from './PhoneTitle'
 import { TopBar } from './TopBar'
 import { topBarButton } from './topBarStyles'
 
@@ -23,6 +24,7 @@ export function RouteWaiting({
   title,
   icon,
   back,
+  below,
   above,
 }: {
   kind: RouteKind
@@ -30,23 +32,27 @@ export function RouteWaiting({
   icon?: LucideIcon
   // The page has a way back in its bar on a phone.
   back?: boolean
+  // On a phone the bar at the bottom has its name, and it has no bar of its own.
+  below?: boolean
   above?: ReactNode
 }) {
   const name = title?.()
-  const bar = (
-    <TopBar>
-      {back && (
-        <Link to="/" aria-label={name} className={`${topBarButton} md:hidden`}>
-          <ArrowLeft className="size-5" />
-        </Link>
-      )}
-      {name && icon && (
-        <BarTitle icon={icon} behindBack={back}>
-          {name}
-        </BarTitle>
-      )}
-    </TopBar>
-  )
+  const named = useNamedBelow()
+  const bar =
+    below && named ? null : (
+      <TopBar>
+        {back && (
+          <Link to="/" aria-label={name} className={`${topBarButton} md:hidden`}>
+            <ArrowLeft className="size-5" />
+          </Link>
+        )}
+        {name && icon && (
+          <BarTitle icon={icon} behindBack={back}>
+            {name}
+          </BarTitle>
+        )}
+      </TopBar>
+    )
   return <RouteSkeleton kind={kind} bar={bar} above={above} />
 }
 
@@ -100,7 +106,7 @@ export function OverDrop() {
 
 export function OverNotifications() {
   return (
-    <div className="-mx-4 mb-4 flex gap-2 overflow-hidden px-4 pb-1">
+    <div className="-mx-4 mb-4 flex gap-2 overflow-hidden px-4 pb-1 pointer-coarse:max-md:mr-11">
       {(['all', 'unread', ...NOTIFY_KINDS] as const).map((f) => (
         <Skeleton
           key={f}

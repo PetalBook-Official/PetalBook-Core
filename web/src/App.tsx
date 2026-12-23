@@ -177,7 +177,7 @@ const later = (
   kind?: RouteKind,
   title?: () => string,
   icon?: LucideIcon,
-  more?: { back?: boolean; above?: ReactNode },
+  more?: { back?: boolean; below?: boolean; above?: ReactNode },
 ) => <Page waiting={kind ? <RouteWaiting kind={kind} title={title} icon={icon} {...more} /> : <PageFallback />} />
 
 // A request refused with 403 feature_off means what is on screen is out of date: the features are read again, and what
@@ -306,10 +306,11 @@ const pages: RouteObject[] = [
   {
     path: 'notifications',
     element: later(NotificationsPage, 'narrow', () => tn.title, PAGE_ICONS.notifications, {
+      below: true,
       above: <OverNotifications />,
     }),
   },
-  { path: ME_PATH.slice(1), element: later(MePage, 'narrow', () => navLabel('me'), PAGE_ICONS.me) },
+  { path: ME_PATH.slice(1), element: later(MePage, 'narrow', () => navLabel('me'), PAGE_ICONS.me, { below: true }) },
   // The exports made in the background were a page of their own: they are in the settings now (Import & export).
   { path: 'exports', element: <Navigate to={MY_EXPORTS_PATH} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
