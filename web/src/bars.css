@@ -163,6 +163,26 @@
         border-radius: 9999px;
         background-clip: padding-box;
     }
+
+    /* ---- what is selected ----
+       Told by the icon alone, without a ground: the theme color, and a shape (a heavier line, a solid star), since the
+       color by itself is too near the muted one of the others. Every ground is painted with `--muted`. No element names
+       here: the rule for the system's colors below has the same weight and comes later. */
+    :is(.bar-group, .bar-capsule) [aria-pressed="true"] {
+        --muted: transparent;
+        color: var(--primary);
+    }
+    :is(.bar-group, .bar-capsule) [aria-pressed="true"] > svg {
+        stroke-width: 2.75;
+    }
+    .bar-group [data-slot="favorite-star"][aria-pressed="true"] > svg {
+        fill: currentColor;
+        color: inherit;
+    }
+    /* A press has a ground for as long as it lasts. */
+    :is(.bar-group, .bar-capsule) [aria-pressed]:active {
+        background-color: color-mix(in oklab, var(--bar-ground), var(--foreground) 8%);
+    }
 }
 
 /* With the system's own colors there is no shadow and no fade: lines come back, and what is on is said by the system's

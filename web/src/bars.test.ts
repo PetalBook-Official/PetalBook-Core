@@ -35,6 +35,26 @@ describe('the floating bars', () => {
     expect(by['']!.match(/[^{}\s][^{}]*(?=\{)/g)?.map((s) => s.trim())).toEqual([':root', '.dark'])
   })
 
+  it('tell what is selected by the icon alone: no ground, the theme color, a heavier line, a solid star', () => {
+    const touch = by['@media (pointer: coarse)']!
+    const rule = (selector: string) => {
+      const at = touch.indexOf(`${selector} {`)
+      expect(at, selector).toBeGreaterThanOrEqual(0)
+      return touch.slice(at, touch.indexOf('}', at))
+    }
+    const on = ':is(.bar-group, .bar-capsule) [aria-pressed="true"]'
+    expect(rule(on)).toMatch(/--muted: transparent;\s*color: var\(--primary\);/)
+    expect(rule(`${on} > svg`)).toMatch(/stroke-width: 2\.75;/)
+    expect(rule('.bar-group [data-slot="favorite-star"][aria-pressed="true"] > svg')).toMatch(
+      /fill: currentColor;\s*color: inherit;/,
+    )
+    // A press still has a ground for as long as it lasts.
+    expect(rule(':is(.bar-group, .bar-capsule) [aria-pressed]:active')).toMatch(/background-color: color-mix/)
+    // The system's colors come later with the same weight, and still say what is on.
+    expect(css.indexOf(`  ${on} {`)).toBeLessThan(css.indexOf('forced-colors: active'))
+    expect(by['@media (pointer: coarse) and (forced-colors: active)']).toContain(`${on} {`)
+  })
+
   it('have lines, not shadows and fades, with the system’s colors', () => {
     const forced = by['@media (pointer: coarse) and (forced-colors: active)']!
     expect(forced).toMatch(/\.bar-strip::after\s*\{\s*content: none/)
