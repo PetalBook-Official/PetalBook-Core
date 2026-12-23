@@ -51,6 +51,16 @@ describe('the path in the page’s menu', () => {
     await settle(() => header() === null, 'the menu gone')
   })
 
+  it('tells the menu as a part is pressed, not only by the page going away', async () => {
+    await openMenu()
+    const link = header()!.querySelector('a')!
+    // The link does not lead away: what closes the menu is what it is told.
+    link.addEventListener('click', (e) => e.preventDefault(), { capture: true })
+    await click(link)
+    await settle(() => header() === null, 'the menu gone')
+    expect(document.querySelector('.pb-title')).not.toBeNull()
+  })
+
   it('leaves the keys of the list to the list', async () => {
     await openMenu()
     await press(header()!.querySelector('a')!, 'ArrowDown')

@@ -1076,7 +1076,8 @@ has: `⌘[` and `⌘]` on macOS, `Alt+←` and `Alt+→` elsewhere. A browser sh
 neither: its own are enough. Under a finger there may be none in sight, so from
 768 px a browser or a shell without this row, on a screen that is mainly
 touched, has one Back after the sidebar's button on a page that can go back,
-never on home. A window with this row has its group and no second Back, also
+never on home, nor in the administration, which has a frame and a way back of
+its own. A window with this row has its group and no second Back, also
 under 768 px, where its sidebar's button stays on every page.
 
 - With controls at the left all of them follow the controls as one group: in the
