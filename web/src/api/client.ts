@@ -160,6 +160,14 @@ import type {
   OpenSpaceList,
   GeneralAccess,
   SpaceSharing,
+  OpenedLink,
+  PageOpeners,
+  PageSharing,
+  PageSharingChange,
+  SharedList,
+  SharedPage,
+  SharedPageState,
+  SharedRedirect,
   SpaceInfo,
   RoleRef,
   SpaceRoleChoice,
@@ -1122,6 +1130,7 @@ export function listParamsToQuery(p: ListParams): string {
 }
 
 export const enc = encodeURIComponent
+const pageSharingPath = (space: string, page: string) => `/spaces/${enc(space)}/pages/${enc(page)}/sharing`
 
 export function groupsParamsToQuery(p: GroupsParams): string {
   const q = new URLSearchParams()
@@ -1911,6 +1920,35 @@ export const api = {
   sharing: (id: string, signal?: AbortSignal) => request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { signal }),
   setSharing: (id: string, general: GeneralAccess) =>
     request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { method: 'PUT', body: general }),
+  // One page and its link (docs/api.md, "Sharing one page, and links").
+  pageSharing: (space: string, page: string, signal?: AbortSignal) =>
+    request<PageSharing>(pageSharingPath(space, page), { signal }),
+  setPageSharing: (space: string, page: string, change: PageSharingChange) =>
+    request<PageSharing>(pageSharingPath(space, page), { method: 'PUT', body: change }),
+  // `ends` is an RFC 3339 moment, or null for no end.
+  setPageLinkEnds: (space: string, page: string, ends: string | null) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/link`, { method: 'PATCH', body: { ends } }),
+  renewPageLink: (space: string, page: string) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/link/renew`, { method: 'POST' }),
+  pageOpeners: (space: string, page: string, cursor = '', signal?: AbortSignal) =>
+    request<PageOpeners>(`${pageSharingPath(space, page)}/opened${cursor ? `?cursor=${enc(cursor)}` : ''}`, {
+      signal,
+    }),
+  blockPageOpener: (space: string, page: string, user: string) =>
+    request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'PUT' }),
+  unblockPageOpener: (space: string, page: string, user: string) =>
+    request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'DELETE' }),
+  // The key goes into the body of this one request and nowhere else.
+  openLink: (link: string, key: string) =>
+    request<OpenedLink>(`/links/${enc(link)}/open`, { method: 'POST', body: { key } }),
+  sharedPage: (space: string, page: string, signal?: AbortSignal) =>
+    request<SharedPage | SharedRedirect>(`/shared/${enc(space)}/${enc(page)}`, { signal }),
+  sharedPageState: (space: string, page: string, signal?: AbortSignal) =>
+    request<SharedPageState | SharedRedirect>(`/shared/${enc(space)}/${enc(page)}/state`, { signal }),
+  sharedPages: (cursor = '', signal?: AbortSignal) =>
+    request<SharedList>(`/shared${cursor ? `?cursor=${enc(cursor)}` : ''}`, { signal }),
+  leaveSharedPage: (space: string, page: string) =>
+    request<void>(`/shared/${enc(space)}/${enc(page)}/me`, { method: 'DELETE' }),
   renameSpace: (id: string, name: string) =>
     request<SpaceInfo>(`/spaces/${enc(id)}`, { method: 'PATCH', body: { name } }),
   // Either field or both; the server refuses a body with neither.
