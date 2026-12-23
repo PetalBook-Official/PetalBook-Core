@@ -199,7 +199,7 @@ interface Begun {
 let begun: Begun[] = []
 function begin(el: Element, at = 0, from?: string) {
   const motion = from
-    ? flow(el, { opacity: 0, translate: from }, { ms: MS.base, ease: EASE.enter })
+    ? flow(el, { opacity: 0, translate: from }, { ms: MS.base, ease: EASE.move })
     : flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' })
   if (at > 0) motion.currentTime = at
   if (from) keepWidth(el, motion)
@@ -282,7 +282,7 @@ export function arrive(els: Element[], began?: number, moving = true, from?: str
       // It shows late, and comes the way the page does then.
       if (from && moves && !inBar && !holdsFixed(el)) {
         const delay = Math.max(0, since.get(el)! + LATE_MS - performance.now())
-        keepWidth(el, flow(el, { translate: from }, { ms: MS.base, ease: EASE.enter, delay }))
+        keepWidth(el, flow(el, { translate: from }, { ms: MS.base, ease: EASE.move, delay }))
       }
       if (began === undefined || began >= since.get(el)!) return
       since.set(el, began)

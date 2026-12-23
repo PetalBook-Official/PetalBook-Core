@@ -1004,8 +1004,8 @@ them on desktop):
 | `nav.back` | event | `{began?}`: milliseconds since 1970, a whole number; once for each completed gesture (§7.6) | The web closes the topmost layer. For a shell that lists `nav.back.state` it goes back a page when no layer is open |
 | `nav.backing` | event | `{phase: 'begin' \| 'move' \| 'cancel', progress, edge: 'left' \| 'right'}`; `progress` from 0 to 1 (§7.6) | The gesture itself: the topmost layer goes with the finger |
 | `nav.back.state` | call | `{does: 'none' \| 'web' \| 'shell', asks}`; at load and on every change (§7.6) | For a shell that goes back from page to page with its own gesture too: what back would do now, and whether a question comes first |
-| `nav.page` | call | `{key, scroll, scope}` (§7.6). **Decided, not sent yet**: it comes with the moving of whole pages | Which entry of the history is on the screen, how far it is scrolled, and whose it is, for a shell that keeps pictures of pages |
-| `nav.back.done` | call | `{result: 'arrived' \| 'stayed' \| 'asking'}` (§7.6). **Decided, not sent yet**, as `nav.page` | What became of a `nav.back` that was for a page |
+| `nav.page` | call | `{key, scroll, scope}`; on every other entry and when its scroll has come to rest (§7.6) | Which entry of the history is on the screen, how far it is scrolled, and whose it is, for a shell that keeps pictures of pages |
+| `nav.back.done` | call | `{result: 'arrived' \| 'stayed' \| 'asking'}` ; once for each `nav.back` that was for a page (§7.6) | What became of a `nav.back` that was for a page |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
@@ -1270,7 +1270,7 @@ In an app the shell draws it natively; in a browser the web draws it
   shell that lists `nav.back.state` besides `nav.layers` and `nav.back` goes back
   with its own gesture always, and the web view's stays off.
   - `does` is `web` while a layer is open, and where back is a step inside the page
-    that the web draws: out of the settings, or out of a page beside its list. It is
+    that the web draws: out of the settings, from the moment their address is there, or out of a page beside its list. It is
     `shell` where back leads to another page, and `none` where there is nothing in
     the app to go back to; the shell then leaves back to the system. `asks` says
     that the page or the layer would ask first, as far as is known without trying.
@@ -1295,16 +1295,37 @@ In an app the shell draws it natively; in a browser the web draws it
     never past the app's first page, also when two come at once: they are two
     steps. Where the first comes to a question, the second is for nothing. The rule of
     `began` holds here too. The shell never goes back by itself.
-  - **Decided for whole pages, and made with them:** the web sends `nav.page` when
-    another entry of the history is on the screen and when its scroll has come to
-    rest. `key` names the entry, `scroll` is in CSS pixels, and `scope` is an opaque
-    text that changes with the person, the organization and whatever else makes a
-    picture wrong: the shell drops all pictures when it does. Without a first
-    `nav.page` no picture is kept.
-  - After a `nav.back` for a page the web answers with `nav.back.done`: `arrived`
-    when the page is there with its content and its scroll, `stayed` when it was not
-    left, `asking` before a question is shown. **The picture stays until the page's
-    content is there, for 4 s at most.**
+  - **`nav.page {key, scroll, scope}`** is sent when another entry of the history is on
+    the screen, the settings' too, and 150 ms after its scroll has come to rest.
+    - `key` names the entry. The same page opened twice has two.
+    - `scroll` is how far the window is scrolled, in whole CSS pixels. For a page that is
+      come back to it is the place it is being put back to; if the page has become too
+      short for that, the real place follows.
+    - `scope` is an opaque text. It changes with the person, the organization, the space,
+      the rights in it, light and dark, the palette and the language, and when the app is
+      left for the sign-in; every document has its own. It says nothing about any of
+      them, and one that was left does not come back. The shell drops every picture that
+      it keeps when it changes. The picture that lies over the page at that moment stays
+      until its `nav.back.done`: going back to another space changes the scope on the way.
+      As a page loads the scope may change a few times.
+    - Without a first `nav.page` no picture is kept. None is sent while the phone's
+      keyboard is up and the page scrolls in a box of its own.
+  - **`nav.back.done {result}`** answers a `nav.back` that was for a page:
+    - `arrived` when the page is there with its content and stands at its place, painted;
+      not when the address has changed. A document is read again first.
+    - `stayed` when it was not left: there is no page before, or a layer opened or closed
+      since the finger came down.
+    - `asking` before a question is shown. It is the last word on that `nav.back`: the shell
+      puts the page back and takes its picture away. If the person then agrees, the web
+      moves the page itself, and says nothing more.
+    - One answer for each; a `nav.back` that comes before the answer to the one before
+      shares its answer. One that closes a layer, or was for a step the web draws, has none.
+  - **The shell's picture lies over the page until the answer, for 4 s at most.** The web takes
+    a `nav.back` with `began` from a shell that lists `nav.back.done` as one whose page
+    the shell has moved: for those 4 s, or until the answer, it draws no motion of its own,
+    and a touch does not count as the person's scrolling. Without `began` (a button, a
+    key) nothing has been moved, and the web moves the page
+    ([motion.md](motion.md#from-page-to-page)). An `arrived` may still come after the 4 s.
 - **The sidebar on a phone** has only the space, its places and its folders, and
   the web has no button for it where the shell draws the bar, nor on a document or a folder. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the

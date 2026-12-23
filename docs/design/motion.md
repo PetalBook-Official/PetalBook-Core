@@ -18,7 +18,7 @@ How the web app moves: which changes have a transition, how long it takes, and w
 4. **Less motion means none.** With `prefers-reduced-motion`, nothing moves, no copy is made, and the page is the same. What waits before it shows (a spinner, a placeholder) still waits.
 5. **Only `transform`, `opacity` and colors move freely.** Height and margins move where the room itself changes (a message, a step, a list that got longer), on small surfaces.
 6. **Few things at a time.** One surface changes; rows do not come in one after another.
-7. **What is used all day is quicker than what is seen once.** Typing, results that follow the words as they are typed, and moving through a list have no motion. Only what writes text counts as typing: a tick, a switch or a choice from a list does not. A page that is opened has a fade and nothing more, however it was opened.
+7. **What is used all day is quicker than what is seen once.** Typing, results that follow the words as they are typed, and moving through a list have no motion. Only what writes text counts as typing: a tick, a switch or a choice from a list does not. A page that is opened is no more than 200 ms on its way, and can be used from the first frame ([below](#from-page-to-page)).
 8. **Nothing pops.** What takes the place of a placeholder, and what appears, opens, goes or moves by itself, has one of the patterns below. What stays still is on a list, with the reason.
 
 ## Tokens
@@ -33,7 +33,7 @@ How the web app moves: which changes have a transition, how long it takes, and w
 | `ease-leave` | `cubic-bezier(.4, 0, 1, 1)` | what leaves the screen for good (a sheet) |
 | `ease-move` | `cubic-bezier(.32, .72, 0, 1)` | what goes from one place to another, height |
 
-Fades use `ease-out`. Arriving content travels 8 px, no more. Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range together.
+Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone 24 px (`PAGE_SHIFT`). Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range together.
 
 ## Patterns
 
@@ -45,7 +45,7 @@ Fades use `ease-out`. Arriving content travels 8 px, no more. Another duration o
 | Fade | `pb-fade`, `<Swap on>` | content that takes the place of other content, or that appears where nothing was and moves nothing |
 | Sweep | `pb-sweep` | a ring that arrives is drawn once around, 250 ms, `ease-enter`; with less motion it is there at once |
 | Arrive | the shapes of `skeletons.tsx`, `<Skeleton>`, `<Arrive waiting>` | the content fades in where its placeholder was (below) |
-| Open | `useOpening(on)` | a page, a tab or a view that takes the place of another fades in, also when it is there at once |
+| Open | `useOpening(on)` | a tab or a view that takes the place of another fades in, also when it is there at once; a page does, and on a phone it travels too (below) |
 | Rows | `<Rows>` | a list whose rows come, go and change places (below) |
 | Reveal | `<Reveal open>` | something that needs room of its own (a message, a section, a banner with `edge`): the room opens and closes, and the gap of a flex column, or of a grid of one column, with it. Never directly in `space-y-*`, whose margins it does not know |
 | Steps | `<Steps step depth>` | one surface with several stages (below) |
@@ -98,6 +98,23 @@ A change of theme or palette touches every element. A transition on each of them
 A dialog whose code is read when it is asked for opens when it is there, with its own motion.
 
 The list of the settings stays under the page that covers it, so it is where it was when the page goes; the row of that page has the focus and is marked for a second. A step back or forward that the browser has drawn itself (a swipe, `lib/swiped`) has no motion of the app's, and neither has one of a browser that does not say whether it did.
+
+### From page to page
+
+| How | Narrower than 768 px | From 768 px |
+| --- | --- | --- |
+| A page that is opened (a link, a row, a search result), and Forward to it | fades in from 24 px to the right | fades in |
+| Back: the button at the top left, the system's, an app's; also where Back takes the page's place because none was before it | fades in from 24 px to the left | fades in |
+| Between the places of the bar at the bottom, from the sidebar's drawer, and back from there | fades in | fades in |
+| Drawn by the browser (`hasUAVisualTransition`), or moved by an app with the finger (`lib/pageBack`) | nothing | nothing |
+| Between the app and the administration | the crossing below | the crossing below |
+
+- 200 ms, `ease-move`; `transform` and `opacity` of the page that comes, and nothing else. The page that was left is gone in the first frame. No copy of it is made and no picture is taken: a long document costs what a short one does.
+- `lib/pageMotion` tells the way. A step in the history goes by its place in it: lower is back, higher is as that entry was first come to. A redirect goes on with the move that led to it. A browser that does not say whether it drew a step gets the fade alone, unless the app asked for the step itself.
+- **The bar stands.** What is in it only fades; Back and the name have their own motion. What is fixed to the window is not moved, nor is anything it is in: a moved parent would carry it along and place it anew. While a page travels, what sticks out at the side is cut (`overflow-x: clip` on `main`), so the page cannot be scrolled sideways.
+- **One motion for each page.** Where only a placeholder is there, that is what travels, as it shows. Content that comes before the placeholder was well seen (250 ms) travels in its place; later content fades in where the placeholder was.
+- With less motion nothing moves.
+- **Scroll.** Nothing here waits for it or shifts it. A page that is come back to is put where it was, and again as it grows, until a second after its content is there (no placeholder on the screen, or none at all where the page is still too short). Meanwhile nothing is noted as the place it was left at. It ends when the person scrolls or writes; a finger that only lies on the page, or moves on one that is too short to scroll, does not end it (`restoreScroll`).
 
 ### Back that follows the finger
 
@@ -169,7 +186,7 @@ The app and the administration have one frame (`layout/AppShell`). The sidebar's
 - **A drawer** that is open on a phone slides out over the crossing, as it does when a section is chosen: a sheet whose page goes while it closes leaves a copy that goes on from there (`useExitOwner`).
 - **Code is read ahead** (`chunk(…).ahead`, `lib/preload`) when a way in is reached: the menu that holds the entry opens, or a pointer, a finger or the keyboard touches the entry, a section or a tab. Only code: data is never read for a pointer. A page whose code is read is drawn at once, with no placeholder. A read ahead that fails says and does nothing (`readAhead`); only code that was asked for may reload the page after an update.
 - **The way back** leads to the page the administration was entered from, as far down as the person was. It is kept for the tab, the person and the organization. With nothing to return to it leads to the space's home.
-- **Scroll** (`lib/navPlaces`), on every width: a new page opens at the top; Back and Forward put it where it was. A strip of tabs that brings its current tab into view scrolls itself, never the page. The app's sidebar comes back scrolled as it was left.
+- **Scroll** (`lib/navPlaces`), on every width: a new page opens at the top; Back and Forward put it where it was ([From page to page](#from-page-to-page)). A strip of tabs that brings its current tab into view scrolls itself, never the page. The app's sidebar comes back scrolled as it was left.
 - **While an answer is read** the frame is drawn with what is known (sections, scope, title, tabs) and only the content waits. An answer that cannot be read is said in the content's place, with a way to try again.
 - **An address that is not the person's** (no administration, no such organization) is an ordinary page beside the app's own sidebar (`useAdminAbsent`).
 - **Focus** that is lost in a crossing goes to the page (`main`) in the first frame; after a change of scope, to the scope control.
