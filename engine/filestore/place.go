@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"sync"
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -134,6 +136,13 @@ func (s *Store) planSet(ctx context.Context) (*placing, error) {
 	}
 	pl.loose = loose != ""
 	known := lastKnown(all, waiting)
+	if set.Whole {
+		left, err := s.secondsLeft(ctx, files, all, waiting)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, left...)
+	}
 	items, undo := s.items(files, all, waiting, set.Whole && set.Since == "" && !set.Begun)
 	if err := s.sizes(ctx, items); err != nil {
 		return nil, err
@@ -184,6 +193,61 @@ func (s *Store) planSet(ctx context.Context) (*placing, error) {
 		pl.idle = len(items) == 0
 	}
 	return pl, nil
+}
+
+// secondsLeft are the second files that are the page now: its own place has gone
+// with the set, which has no word about them because they did not change. They
+// are listed as if it had. One with an edit that is not sent stays what it is.
+func (s *Store) secondsLeft(ctx context.Context, files []File, had []row, waiting map[key]theirs) (out []File, err error) {
+	sides := make(map[key]side, len(had)) // as the server had them last
+	for _, r := range had {
+		sides[r.key] = r.side
+	}
+	for k, t := range waiting {
+		if sides[k] = t.side; t.gone {
+			delete(sides, k)
+		}
+	}
+	pageAt := map[string]string{} // the page that was at a path
+	for k, sd := range sides {
+		if id := k.page(); id != "" {
+			pageAt[sd.Path] = id
+		}
+	}
+	named, gone := map[string]bool{}, map[string]bool{}
+	for _, f := range files {
+		named[f.Path] = true
+		if id := pageAt[f.Path]; f.Deleted || id != f.Page {
+			gone[id] = true
+		}
+	}
+	for _, f := range files {
+		if !f.Deleted || f.Path == "" {
+			delete(gone, f.Page) // it is elsewhere, or nowhere
+		}
+	}
+	delete(gone, "")
+	for _, deleted := range []bool{false, true} { // rather one that is still here
+		for _, k := range slices.Sorted(maps.Keys(sides)) {
+			if len(gone) == 0 {
+				return out, nil
+			}
+			sd, rec := sides[k], s.recs[k]
+			if k.page() != "" || !isPage(sd.Path) || named[sd.Path] || s.held[k.fileName()] != nil ||
+				(rec != nil) != deleted || deleted && !rec.To.none() {
+				continue
+			}
+			data, ok, err := getText(ctx, s.db, sd.Blob)
+			if err != nil {
+				return nil, err
+			}
+			if id := page.Parse(data).Meta().ID(); ok && gone[id] {
+				delete(gone, id)
+				out = append(out, File{Path: sd.Path, Page: id, Mode: sd.Mode, Blob: sd.Blob, Size: sd.Size})
+			}
+		}
+	}
+	return out, nil
 }
 
 // lastKnown is where the server had each file last, as far as is known here.

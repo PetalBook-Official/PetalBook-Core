@@ -56,6 +56,7 @@ func TestThePageComesWhereASecondFileWas(t *testing.T) {
 	}{
 		{name: "the page moved there", files: moved, want: with(seeds, first, "", second, now)},
 		{name: "as the second one was", files: []File{goneFrom(first), has(second, was)}, want: with(seeds, first, "", second, was)},
+		{name: "the page is gone, and nothing is said of the second", files: moved[:1], want: with(seeds, first, "", second, was)},
 		{name: "another page is where it was", files: []File{has(first, pageText(idE, "Elm", "elm\n")), has(second, now)},
 			want: with(seeds, first, pageText(idE, "Elm", "elm\n"), second, now)},
 		{name: "the page has an edit of its own", before: edited, files: moved,
@@ -110,5 +111,46 @@ func TestThePageComesWhereASecondFileWas(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The second file with an id is the page once the first is gone, also when the
+// set has no word about it, because it did not change: an edit of it is sent as
+// one of the page.
+func TestASecondFileThatIsLeftIsThePage(t *testing.T) {
+	t.Parallel()
+	const first, second = "Alder.md", "Wood/Alder.md"
+	was := pageText(idA, "Alder", "theirs\n")
+	for name, c := range map[string]struct {
+		files []File
+		want  map[string]string
+	}{
+		"the first is deleted":           {files: []File{goneFrom(first)}, want: with(seeds, first, "", second, was)},
+		"another page has its place":     {files: []File{has(first, pageText(idE, "Elm", "elm\n"))}, want: with(seeds, first, pageText(idE, "Elm", "elm\n"), second, was)},
+		"the page is said to be nowhere": {files: []File{goneFrom(first), {Page: idA, Deleted: true}, goneFrom(second)}, want: with(seeds, first, "")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := copied(t)
+			d.receive(commit(2), commit(1), has(second, was))
+			d.takeIn()
+			d.receive(commit(3), commit(2), c.files...)
+			d.takeIn()
+			d.is(c.want)
+			if c.want[second] == "" {
+				return
+			}
+			mustUpdate(t, d, idA, "mine\n")
+			if err := d.st.Send(context.Background(), "chg-1", []string{second}); err != nil {
+				t.Fatal(err)
+			}
+			sent, err := d.st.Sent(context.Background())
+			if err != nil || len(sent) != 1 || len(sent[0].Pages) != 1 {
+				t.Fatal(sent, err)
+			}
+			if w := sent[0].Pages[0]; w.Page != idA || w.From != second || w.Commit != commit(3) {
+				t.Fatalf("%+v", w)
+			}
+		})
 	}
 }
