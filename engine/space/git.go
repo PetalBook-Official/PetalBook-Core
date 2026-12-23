@@ -191,8 +191,12 @@ type gitRepo struct {
 	// holds a command until the context ends.
 	beforeCtx atomic.Pointer[func(ctx context.Context, args []string)]
 
+	// given is Options.Store: what keeps the space instead of the Git repository
+	// at dir, else nil.
+	given gitstore.Store
+
 	once sync.Once
-	repo gitstore.Store
+	repo gitstore.Repository
 }
 
 // lockPaths are the lock files a killed maintenance can leave: the commit
@@ -209,7 +213,39 @@ func (g *gitRepo) lockPaths() []string {
 	}
 }
 
+// r is what keeps the space.
 func (g *gitRepo) r() gitstore.Store {
+	if g.given != nil {
+		return g.given
+	}
+	return g.own()
+}
+
+// git is r for what takes a Git repository: gitstore.ErrNoRepository when the
+// space is kept without one.
+func (g *gitRepo) git() (gitstore.Repository, error) {
+	if g.given == nil {
+		return g.own(), nil
+	}
+	if repo, ok := gitstore.AsRepository(g.given); ok {
+		return repo, nil
+	}
+	return nil, gitstore.ErrNoRepository
+}
+
+// versions is r for what looks at older versions: gitstore.ErrNoVersions when
+// the space is kept without them.
+func (g *gitRepo) versions() (gitstore.Versions, error) {
+	if g.given == nil {
+		return g.own(), nil
+	}
+	if v, ok := gitstore.AsVersions(g.given); ok {
+		return v, nil
+	}
+	return nil, gitstore.ErrNoVersions
+}
+
+func (g *gitRepo) own() gitstore.Repository {
 	g.once.Do(func() { g.repo = gitstore.Open(gitstore.Options{Dir: g.dir, Runner: hookRunner{g}, Flush: true}) })
 	return g.repo
 }

@@ -39,6 +39,7 @@ func openAt(t *testing.T, root string, mod ...func(*Options)) *Space {
 	for _, m := range mod {
 		m(&opt)
 	}
+	onFiles(&opt)
 	s, err := Open(opt)
 	if err != nil {
 		t.Fatal(err)

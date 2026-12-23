@@ -485,7 +485,7 @@ func TestLooseFilesThatAreIgnored(t *testing.T) {
 	for _, p := range []string{".DS_Store", "Sub/.DS_Store", "Thumbs.db", "desktop.ini", "._Alpha.md", "Sub/.x.petalbook-w-1"} {
 		writeRaw(t, s, p, "x")
 	}
-	if loose, err := s.Loose(ctx); err != nil || len(loose) != 0 || Remains(ctx, s.Root(), s.StateDir(), base) != "" {
+	if loose, err := s.Loose(ctx); err != nil || len(loose) != 0 || Remains(ctx, gitstore.Open(gitstore.Options{Dir: s.Root()}), s.StateDir(), base) != "" {
 		t.Errorf("the system's files count: %v %v", loose, err)
 	}
 	writeRaw(t, s, "notes.log", "x")
@@ -494,7 +494,7 @@ func TestLooseFilesThatAreIgnored(t *testing.T) {
 	if want := []string{"notes.log", "private/deep/plan.md"}; err != nil || !reflect.DeepEqual(loose, want) {
 		t.Errorf("%v %v", loose, err)
 	}
-	if Remains(ctx, s.Root(), s.StateDir(), base) == "" {
+	if Remains(ctx, gitstore.Open(gitstore.Options{Dir: s.Root()}), s.StateDir(), base) == "" {
 		t.Error("ignored files are not seen in a closed space")
 	}
 }
@@ -510,7 +510,7 @@ func TestLooseAndRemains(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := headOf(t, s)
-	remains := func() string { return Remains(ctx, s.Root(), s.StateDir(), base) }
+	remains := func() string { return Remains(ctx, gitstore.Open(gitstore.Options{Dir: s.Root()}), s.StateDir(), base) }
 	if loose, err := s.Loose(ctx); err != nil || len(loose) != 0 || remains() != "" {
 		t.Fatalf("%v %v %q", loose, err, remains())
 	}
@@ -537,7 +537,7 @@ func TestLooseAndRemains(t *testing.T) {
 	if remains() == "" {
 		t.Error("a journaled change is not seen")
 	}
-	if Remains(ctx, s.Root(), s.StateDir(), strings.Repeat("a", 40)) == "" {
+	if Remains(ctx, gitstore.Open(gitstore.Options{Dir: s.Root()}), s.StateDir(), strings.Repeat("a", 40)) == "" {
 		t.Error("an unknown commit says there is nothing")
 	}
 }

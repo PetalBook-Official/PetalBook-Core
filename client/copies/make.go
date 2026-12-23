@@ -322,6 +322,9 @@ func (s *Service) accountOf(r row) *account {
 // fill makes the folder of a copy: every commit and folder of the space, and
 // the contents of its files as they are now. It returns the commit.
 func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
+	if s.opt.Stores != nil {
+		return "", gitstore.ErrNoRepository // it is not filled by a fetch of Git's
+	}
 	if free, err := s.opt.FreeDisk(s.opt.Layout.Dir); err == nil && free < lowDisk {
 		return "", ErrDiskFull
 	}
