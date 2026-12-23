@@ -91,13 +91,23 @@ export function TopBar({
     if (!el) return
     let shown = -1
     const fit = () => {
-      const step = pickFold((s) => {
+      const head = title.current
+      // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbors,
+      // not off the bar's edge, so the bar alone would not see it.
+      const fits = (s: number) => {
         el.dataset.fold = String(s)
-        // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbors,
-        // not off the bar's edge, so the bar alone would not see it.
-        const head = title.current
         return el.scrollWidth <= el.clientWidth && (!head || head.scrollWidth <= head.clientWidth + 1)
-      }, FOLD_MAX)
+      }
+      // A centered title is to be in the middle too: the bar folds on for that. Measured by the layout box, which a
+      // move under way (topBarMove) does not shift.
+      // Read off the bar, and not a dependency: fitting anew as the page changes under a kept bar would tell topBarMove
+      // the new places before it had moved from the old ones.
+      const centered = el.hasAttribute('data-centered')
+      const middle = (s: number) =>
+        fits(s) && (!head || Math.abs(2 * head.offsetLeft + head.offsetWidth - el.clientWidth) <= 2)
+      let step = pickFold(centered ? middle : fits, FOLD_MAX)
+      // No step puts a very long title in the middle: then only as far as it must.
+      if (centered && step === FOLD_MAX && !middle(step)) step = pickFold(fits, FOLD_MAX)
       el.dataset.fold = String(step)
       if (step !== shown) {
         shown = step

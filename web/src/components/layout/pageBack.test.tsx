@@ -239,6 +239,15 @@ describe('the bar’s title on a phone’s page without Back', () => {
   })
 })
 
+describe('a centered path', () => {
+  it('has no least width for its last name, which would push a short one off the middle', async () => {
+    app = await openApp((fx) => `${base(fx)}/f/${encodeURIComponent(inFolder(fx).folder.split('/')[0])}`)
+    const last = () => document.querySelector('header [data-slot="bar-name"] nav li:last-child')
+    await settle(() => last() !== null, 'the path')
+    expect(last()!.className).toContain('in-data-centered:min-w-0')
+  })
+})
+
 describe('the least widths on the bar’s last step', () => {
   it('keeps the middle column’s least width small, so that a short title stays in the middle', async () => {
     app = await openApp((fx) => `${base(fx)}/recent`)

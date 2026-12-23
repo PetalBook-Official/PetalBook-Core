@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FOLD, FOLD_MAX, hideBefore, hideFrom, pickFold } from './topBarFold'
 import { TopBar, useBarFold } from './TopBar'
 import { installDomShims } from '@/testing/harness'
+import { setWidth } from '@/testing/phoneApp'
 
 vi.mock('@/components/notifications/NotificationBell', () => ({ NotificationBell: () => <i data-testid="bell" /> }))
 vi.mock('./SidebarToggle', () => ({ SidebarToggle: () => null }))
@@ -121,6 +122,37 @@ describe('TopBar', () => {
     // bar's own width does not show.
     const bar = await mount([500, 500, 500, 500, 500], 600, { need: [300, 300, 300, 100, 100], room: 150 })
     expect(bar.dataset.fold).toBe('3')
+  })
+
+  // A phone's page without Back: where the title stands at each step, `left` from the bar's edge and 100 px wide.
+  async function centeredAt(lefts: number[]) {
+    setWidth(390)
+    const place = (name: 'offsetLeft' | 'offsetWidth', value: (el: HTMLElement) => number) =>
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.dataset.slot === 'bar-title' ? value(this) : 0
+        },
+      })
+    place('offsetLeft', (el) => lefts[Number(el.closest('header')!.dataset.fold)])
+    place('offsetWidth', () => 100)
+    try {
+      return await mount([390, 390, 390, 390, 390], 390)
+    } finally {
+      delete (HTMLElement.prototype as { offsetLeft?: unknown }).offsetLeft
+      delete (HTMLElement.prototype as { offsetWidth?: unknown }).offsetWidth
+    }
+  }
+
+  it('folds a centered bar on until the title is in the middle', async () => {
+    const bar = await centeredAt([40, 80, 145, 145, 145])
+    expect(bar.hasAttribute('data-centered')).toBe(true)
+    expect(bar.dataset.fold).toBe('2')
+  })
+
+  it('folds no further than it fits for a title that no step can put in the middle', async () => {
+    const bar = await centeredAt([40, 40, 40, 40, 40])
+    expect(bar.dataset.fold).toBe('0')
   })
 
   it('measures again when the title changes size, not only the bar and its actions', async () => {

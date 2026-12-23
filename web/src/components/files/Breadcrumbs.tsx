@@ -127,7 +127,7 @@ function CrumbLink({
         full
           ? 'max-w-full min-w-0'
           : current
-            ? 'min-w-[calc(8ch+0.75rem)] shrink-[0.01]'
+            ? 'min-w-[calc(8ch+0.75rem)] shrink-[0.01] in-data-centered:min-w-0'
             : 'min-w-[calc(5ch+0.75rem)] shrink-[8]'
       }
       {...(full ? {} : drop.props)}
