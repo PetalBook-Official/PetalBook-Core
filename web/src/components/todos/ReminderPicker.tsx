@@ -209,11 +209,7 @@ export function ReminderPicker({ open, onOpenChange, anchor, ...body }: Reminder
   if (phone)
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent
-          side="bottom"
-          showCloseButton={false}
-          className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-xl p-0 pb-[env(safe-area-inset-bottom)]"
-        >
+        <SheetContent side="bottom" showCloseButton={false} className="gap-0 overflow-y-auto rounded-t-xl p-0">
           <div className="flex items-center justify-between pl-4">
             <SheetTitle>{ttd.picker.title}</SheetTitle>
             <button

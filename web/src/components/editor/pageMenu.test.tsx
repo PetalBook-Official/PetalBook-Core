@@ -554,8 +554,8 @@ describe('the page menu on a phone', () => {
     expect(q('[data-slot="popover-content"]')).toBeNull()
     expect(options().length).toBeGreaterThan(0)
     expect(options().every((o) => o.className.split(' ').includes('min-h-11'))).toBe(true)
-    expect(sheet.className).toContain('max-h-[85dvh]')
-    expect(sheet.className).toContain('safe-area-inset-bottom')
+    // How tall it may be, and what it clears at the bottom, is every sheet's (edges.css).
+    expect(sheet.getAttribute('data-layer')).toBe('sheet')
     expect(sheet.querySelector('button[aria-label="' + t.common.close + '"]')!.className).toContain('size-11')
     expect(field().className).toContain('h-11')
     expectCompactHit(q('[data-slot="action-menu-footer"] button'))

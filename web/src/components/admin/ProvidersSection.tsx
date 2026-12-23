@@ -251,7 +251,7 @@ function ProvidersBody({
           </>
         )}
         <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-          <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-1rem)] max-w-2xl gap-4 overflow-y-auto sm:max-w-2xl">
+          <DialogContent className="max-w-2xl gap-4 sm:max-w-2xl">
             {editing === 'new' ? (
               <NewProvider onDone={() => setEditing(null)} />
             ) : (
@@ -340,7 +340,7 @@ function TestOutcome() {
     : []
   return (
     <Dialog open={open && (result !== null || message !== '')} onOpenChange={setOpen}>
-      <DialogContent className="w-[calc(100vw-1rem)] max-w-lg gap-4 sm:max-w-lg">
+      <DialogContent className="max-w-lg gap-4 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{tp.testTitle}</DialogTitle>
           <DialogDescription>{result ? tp.testHelp : message}</DialogDescription>

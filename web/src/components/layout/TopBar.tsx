@@ -65,7 +65,15 @@ export function TopBar({
         // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbors,
         // not off the bar's edge, so the bar alone would not see it.
         const head = title.current
-        return el.scrollWidth <= el.clientWidth && (!head || head.scrollWidth <= head.clientWidth + 1)
+        // And the bar's own end, which may keep clear of the system's status or a strip beside the page: what runs into
+        // that room does not count as running over.
+        const last = end.current?.getBoundingClientRect().right ?? 0
+        const edge = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight || '0')
+        return (
+          el.scrollWidth <= el.clientWidth &&
+          (panel || last <= edge + 1) &&
+          (!head || head.scrollWidth <= head.clientWidth + 1)
+        )
       }, FOLD_MAX)
       el.dataset.fold = String(step)
       if (step !== shown) {
@@ -107,7 +115,7 @@ export function TopBar({
       watch.disconnect()
       parts?.disconnect()
     }
-  }, [controlsAtEnd, grab])
+  }, [controlsAtEnd, grab, panel])
 
   return (
     <header

@@ -74,7 +74,7 @@ function RemoveForm({
   }
 
   return (
-    <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto">
+    <DialogContent className="grid-cols-[minmax(0,1fr)]">
       <form className="flex min-w-0 flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <DialogHeader>
           <DialogTitle className="leading-snug break-words">{t.spaces.removeTitle(space.name)}</DialogTitle>

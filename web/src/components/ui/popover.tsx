@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { cn } from 'cn'
+import { useEdgePadding } from '@/lib/windowEdges'
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />
@@ -26,6 +27,7 @@ function PopoverContent({
     // content (`w-auto`) cannot be one (a container does not take its width from what is in it): it says false.
     contain?: boolean
   }) {
+  const edges = useEdgePadding()
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
@@ -33,6 +35,7 @@ function PopoverContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        collisionPadding={edges}
         anchor={anchor}
         className="isolate z-50"
       >

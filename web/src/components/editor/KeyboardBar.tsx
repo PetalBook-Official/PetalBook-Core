@@ -184,7 +184,7 @@ function useSheetTouch(root: React.RefObject<HTMLElement | null>, open: boolean)
 // In landscape a phone's camera and round corners take a strip at its sides: what can be pressed keeps out of it. Only
 // as much as the shell reaches into it (beside a sidebar, or in a panel, it may not).
 const sideInsets =
-  'pl-[max(0px,calc(env(safe-area-inset-left,0px)-var(--kb-left,0px)))] pr-[max(0px,calc(env(safe-area-inset-right,0px)-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
+  'pl-[max(0px,calc(var(--safe-left)-var(--kb-left,0px)))] pr-[max(0px,calc(var(--safe-right)-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
 // A keyboard with an arrow down: a bare arrow is what the system's keyboards have for "more", right below.
 function KeyboardDown() {
@@ -348,7 +348,7 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
           ref={sheet}
           data-keyboard-list
           className={cn(
-            'absolute inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--vvh,100dvh)-3.5rem)] flex-col overflow-hidden rounded-t-2xl border-t bg-background text-foreground shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.12)]',
+            'absolute inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--vvh,100dvh)-max(3.5rem,var(--safe-top)+0.5rem))] flex-col overflow-hidden rounded-t-2xl border-t bg-background text-foreground shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.12)]',
             // (A display that changes starts the animation again each time it opens.)
             sideInsets,
             sheetOpen ? 'pb-bar-sheet-up' : 'hidden',

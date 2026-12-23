@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { cn } from 'cn'
+import { useEdgePadding } from '@/lib/windowEdges'
 import { ChevronRightIcon, CheckIcon } from 'lucide-react'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
@@ -25,6 +26,7 @@ function DropdownMenuContent({
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding'>) {
+  const edges = useEdgePadding()
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
@@ -33,7 +35,7 @@ function DropdownMenuContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
+        collisionPadding={collisionPadding ?? edges}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"

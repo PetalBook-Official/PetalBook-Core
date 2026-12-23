@@ -540,7 +540,6 @@ describe.each([375, 768])('at %i px', (width) => {
     const box = dialog()!
     expect(box.className).toContain('max-w-[calc(100%-2rem)]')
     expect(box.className).toContain('overflow-y-auto')
-    expect(box.className).toContain('max-h-[calc(100dvh-2rem)]')
     // A long path is typed into a field that scrolls inside itself; the form cannot grow past the box.
     await type(field(t.spaces.pathLabel), LONG)
     expect(box.querySelector('form')!.className).toContain('min-w-0')

@@ -210,9 +210,8 @@ describe('the dialog', () => {
     await openDialog()
     const content = document.querySelector('[data-slot="feedback-dialog"]')!
     expect(content.hasAttribute('data-sheet')).toBe(true)
-    // Anchored to the bottom edge, above the on-screen keyboard when there is one, and no taller than what is left.
-    expect(content.getAttribute('class')).toContain('max-sm:bottom-[var(--kb-bottom,0px)]')
-    expect(content.getAttribute('class')).toContain('max-sm:max-h-[var(--kb-max,')
+    // Above the on-screen keyboard as every sheet is (edges.css).
+    expect(content.getAttribute('data-layer')).toBe('dialog')
     expect(content.getAttribute('class')).toContain('overflow-y-auto')
   })
 

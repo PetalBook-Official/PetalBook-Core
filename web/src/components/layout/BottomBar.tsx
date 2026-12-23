@@ -94,7 +94,7 @@ function Bar({
       data-slot="bottom-bar"
       data-state={away ? 'away' : 'shown'}
       inert={away}
-      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-[env(safe-area-inset-right)] pb-(--safe-bottom) pl-[env(safe-area-inset-left)] backdrop-blur transition-[translate,opacity] duration-fast ease-out data-[state=away]:translate-y-full data-[state=away]:opacity-0 print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) backdrop-blur transition-[translate,opacity] duration-fast ease-out data-[state=away]:translate-y-full data-[state=away]:opacity-0 print:hidden"
     >
       {NAV_ENTRIES.map(({ id, icon }) => {
         const Icon = NAV_ICONS[icon.web]

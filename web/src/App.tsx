@@ -83,7 +83,6 @@ import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
 import { ScopedBanner } from '@/components/organizations/ScopedBanner'
 import { viewAsId } from '@/lib/viewAs'
 import { ToViewAs } from '@/components/viewas/ToViewAs'
-import { onInsets } from '@/lib/shell'
 import { ME_PATH } from '@/lib/navEntries'
 import { SsoEntry } from '@/pages/auth/SsoEntry'
 
@@ -411,12 +410,6 @@ export default function App() {
   useEffect(() => onViewAsEnded(() => setViewEnded(true)), [])
   // Ctrl/⌘+P on any page prints it in its light colors, whatever the theme.
   useEffect(() => installPrintLight(), [])
-  // The room a shell takes at the bottom of the page, where the safe areas of the web view do not say it (index.css).
-  useEffect(
-    () =>
-      onInsets((bottom) => document.documentElement.style.setProperty('--shell-bottom', `${bottom}px`)) ?? undefined,
-    [],
-  )
   // A refused origin makes every request fail the same way; one notice that
   // stays until the page is reloaded says why.
   useEffect(() => onForbidden((message) => void toast.error(message, { id: 'forbidden', duration: Infinity })), [])

@@ -62,7 +62,7 @@ export function AppShell() {
     <SidebarProvider
       ref={setWrapper}
       // The administration's folded rail of icons.
-      style={{ '--sidebar-width-icon': '4rem' } as CSSProperties}
+      style={{ '--sidebar-width-icon': 'calc(4rem + var(--side-l))' } as CSSProperties}
       open={open}
       onOpenChange={(next) => {
         rememberSidebar(cls, next)

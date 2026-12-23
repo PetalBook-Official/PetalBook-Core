@@ -997,7 +997,8 @@ them on desktop):
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
 | `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
-| `insets` | event | `{top, right, bottom, left}`, in CSS pixels, again on every change | Safe areas where `env(safe-area-inset-*)` is not enough. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
+| `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
+| `insets` | event | `{top, right, bottom, left, row?, corner?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
@@ -1209,6 +1210,63 @@ shell answers `denied` to a window that is not in front; the web says nothing.
 The icon does not take part in the folding of the top bar. It comes and goes in
 200 ms, its ring moves in 250 ms, and from `done` to `idle` the ring and the
 badge fade out in 200 ms; all at once with less motion.
+
+### 7.8 The edges of the window
+
+The page's grounds reach every edge of the window, and what is in them keeps
+clear of the clock, the camera, the round corners, the shell's own column or bar,
+and the keyboard. This goes by what the shell reports and by the size of the
+window, never by the name of a device.
+
+**The call.** Where a shell lists both `statusbar.share` and `insets`, the web
+calls `statusbar.share` with `{on: true}` at the start of every document, on every
+phone. The shell then lays the page out over the whole window and draws nothing
+behind the status itself. Without it the shell keeps the page below the status.
+
+**The fields of `insets`.** The web uses the numbers as they come and has none of
+its own.
+
+| Field | Meaning |
+|---|---|
+| `top`, `right`, `bottom`, `left` | How far in from that edge the shell or the system covers the page. A column of the shell beside the page is in `right`, or in `left` where the window is mirrored |
+| `row` | Only where the status lies flat at the end of the top row and leaves room beside it: `top` and `height` of that row, and `right`, how much of its end the status takes. Absent or null elsewhere |
+| `corner` | How far in the round corners reach at the height of that row. Sent with `row` |
+
+The shell sends the whole set together, once the window has come to rest, and
+again whenever one of them changes.
+
+**Who does what.**
+
+- **The shell** reports, draws its bar or column and the status over the page, and
+  keeps `viewport-fit=cover` working.
+- **The web** keeps the numbers as variables of `<html>` (`lib/windowEdges.ts`) and
+  lays everything out by them in one stylesheet (`edges.css`). `env()` is not 0
+  while the window is shared, so the web takes the one or the other, never the sum:
+  the shell's numbers where it shares the window, else `env()`. A shell without the
+  call has only its `bottom` taken, as before.
+- **Dialogs, sheets, the search and the settings** are one of three layers
+  (`data-layer`). Their dimming covers the window; one that touches an edge has its
+  ground go on to the edge, with its contents and close button inside the insets. A
+  caller limits the height with `--layer-cap`. `edges.test.ts` fails for a new fixed
+  layer that uses neither a layer nor the variables.
+
+**The row.** With `row`, the top bar and the head of the sidebar stand on the
+status's own line; the bar ends 12 px before the status and starts no nearer to the
+edge than `corner`; the page begins at `top`. Under a banner over the app (view as,
+an organization's scope) the banner is that row.
+
+The bar's line is hidden there until the page is scrolled, and fades in 200 ms, at
+once with less motion. This holds **only where the row is shared**: there the line
+would run under the clock with nothing above it to part from the page. Everywhere
+else the bar has a row of its own and the line stays, as it does on a page that
+scrolls inside itself, which never scrolls the window.
+
+**The keyboard.** A dialog is centred in what the keyboard leaves in view and
+scrolls inside itself where it is taller; a sheet ends above the keyboard; the field
+with the focus is scrolled into view inside its layer, also when the keyboard
+changes its height or the window is turned. The page behind does not move. The web
+takes the keyboard from `keyboard.frame` where the shell lists that, else from
+`visualViewport`, in the apps as in a browser.
 
 ## 8. Sign-in for native clients
 

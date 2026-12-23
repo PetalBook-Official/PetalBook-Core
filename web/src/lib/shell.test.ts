@@ -118,7 +118,7 @@ describe('the bar at the bottom', () => {
     expect(fake.calls).toEqual([{ name: 'nav.bar', payload: state }])
   })
 
-  it('hands on a press and the room at the bottom, and nothing of another shape', () => {
+  it('hands on a press and the insets, and nothing of another shape', () => {
     expect(onNavSelect(() => {})).toBeNull()
     expect(onInsets(() => {})).toBeNull()
     fake = installFakeShell({ events: ['nav.select', 'insets'] })
@@ -129,12 +129,16 @@ describe('the bar at the bottom', () => {
     fake.emit('nav.select', { id: 3 })
     fake.emit('nav.select', null)
     fake.emit('insets', { top: 0, right: 0, bottom: 83, left: 0 })
+    fake.emit('insets', { bottom: 34, right: 84, row: { top: 20 }, corner: 'round' })
     fake.emit('insets', { bottom: -1 })
     fake.emit('insets', {})
     offs.forEach((off) => off())
     fake.emit('nav.select', { id: 'home' })
     fake.emit('insets', { bottom: 1 })
     expect(pressed.mock.calls).toEqual([['me']])
-    expect(room.mock.calls).toEqual([[83]])
+    expect(room.mock.calls).toEqual([
+      [{ top: 0, right: 0, bottom: 83, left: 0, row: null, corner: 0 }],
+      [{ top: 0, right: 84, bottom: 34, left: 0, row: null, corner: 0 }],
+    ])
   })
 })

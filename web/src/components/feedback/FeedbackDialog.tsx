@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ImagePlus, X } from 'lucide-react'
@@ -99,41 +99,10 @@ export function browserFacts(): { screen: string; language: string } {
   }
 }
 
-// The part of the page that the on-screen keyboard leaves: the sheet sits above it and is no taller than it (CSS
-// variables the sheet reads), so the text and the Send button stay reachable. Nothing on a desktop, where there is
-// no keyboard to make room for.
-function useKeyboardRoom(open: boolean): CSSProperties {
-  const [room, setRoom] = useState<Record<string, string>>({})
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!open || !vv) return
-    const update = () => {
-      const covered = window.innerHeight - vv.height - vv.offsetTop
-      // A keyboard covers far more than a browser bar; a pinch zoom is not one.
-      if (vv.scale > 1.01 || window.innerHeight - vv.height < 120) setRoom({})
-      else setRoom({ '--kb-bottom': `${Math.max(0, covered)}px`, '--kb-max': `${Math.max(240, vv.height - 16)}px` })
-    }
-    update()
-    vv.addEventListener('resize', update)
-    vv.addEventListener('scroll', update)
-    return () => {
-      vv.removeEventListener('resize', update)
-      vv.removeEventListener('scroll', update)
-    }
-  }, [open])
-  return room as CSSProperties
-}
-
 export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const room = useKeyboardRoom(open)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        sheet
-        data-slot="feedback-dialog"
-        className="sm:max-w-lg max-sm:bottom-[var(--kb-bottom,0px)] max-sm:max-h-[var(--kb-max,calc(100dvh-2rem))]"
-        style={room}
-      >
+      <DialogContent sheet data-slot="feedback-dialog" className="sm:max-w-lg">
         <FeedbackForm onDone={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>

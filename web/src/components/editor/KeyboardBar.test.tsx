@@ -278,8 +278,8 @@ describe('when the bar is up', () => {
   it('keeps out of the strips a phone on its side has at its left and right, the sheet too', async () => {
     await up('正文')
     for (const el of [bar()!, list()!]) {
-      expect(el.className).toContain('safe-area-inset-left')
-      expect(el.className).toContain('safe-area-inset-right')
+      expect(el.className).toContain('var(--safe-left)')
+      expect(el.className).toContain('var(--safe-right)')
     }
   })
 
@@ -408,7 +408,7 @@ describe("the block's actions", () => {
     expect(list()!.className).toContain('absolute')
     expect(list()!.className).toContain('bottom-0')
     expect(list()!.className).toContain('pb-bar-sheet-up')
-    expect(list()!.className).toContain('max-h-[calc(var(--vvh,100dvh)-3.5rem)]')
+    expect(list()!.className).toContain('max-h-[calc(var(--vvh,100dvh)-max(3.5rem,var(--safe-top)+0.5rem))]')
     expect(list()!.style.height).toBe('')
     expect(list()!.className).not.toMatch(/(^|\s)h-/)
     expect([...list()!.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([

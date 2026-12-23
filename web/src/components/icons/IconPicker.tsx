@@ -53,7 +53,7 @@ export function IconPicker({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(40rem,calc(100dvh-2rem))] w-full flex-col sm:max-w-lg max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
+      <DialogContent full className="flex flex-col [--layer-cap:40rem] sm:max-w-lg">
         {open && (
           <PickerForm
             title={title}
