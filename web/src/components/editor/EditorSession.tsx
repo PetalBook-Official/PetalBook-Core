@@ -1313,6 +1313,8 @@ export function EditorSession({
   const saveIcon = readOnly ? null : (
     <SaveIndicator
       {...saveState}
+      // After the path: room for what its tap area reaches past it, or a full bar counts as too full.
+      className={phone ? '' : 'pointer-coarse:mr-1'}
       onRetry={() => void controller.retry()}
       onOpenConflict={() => setConflictOpen(true)}
     />

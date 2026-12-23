@@ -44,6 +44,10 @@ describe('the save state of a page', () => {
     const path = document.querySelector(`header nav[aria-label="${t.manage.trail}"]`)!
     expect(path.compareDocumentPosition(icons()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(icons()[0]!.closest('[data-slot="bar-title"]')).not.toBeNull()
+    // The path keeps the width of its names' least widths before the icon, so that the bar folds and nothing overlaps.
+    expect(path.className.split(' ')).toContain('not-last:min-w-min')
+    // On the bar's last step the path gives way and is cut, so that the icon stays clear of the buttons.
+    expect(path.className.split(' ')).toContain('fold-4:overflow-x-clip')
   })
 
   it('starts the actions of a peek', async () => {

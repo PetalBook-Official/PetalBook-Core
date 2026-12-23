@@ -206,7 +206,7 @@ export function TopBar({
             ? 'flex shrink-0 items-center gap-2'
             : // With Back in it on a phone, the least width is that much more, or no name would be left; on the last step no
               // more than Back and the save state take (bars.css), so that large text does not run over the screen.
-              `flex flex-1 items-center gap-2 ${phone && back ? 'min-w-48 fold-4:min-w-[min(7rem,max(calc(var(--bar-button,2.25rem)*2+0.5rem),30vw))]' : 'min-w-28 fold-4:min-w-16'}`
+              `flex flex-1 items-center gap-2 ${phone && back ? 'min-w-48 fold-4:min-w-[min(7rem,max(calc(var(--bar-button,2.25rem)*2+0.5rem),30vw))]' : back ? 'min-w-28 fold-4:min-w-24' : 'min-w-28 fold-4:min-w-16'}`
         }
       >
         {panel ? (

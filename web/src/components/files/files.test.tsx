@@ -320,6 +320,9 @@ describe('breadcrumbs', () => {
     }
     expect(items[0].className).toContain('before:max-w-[calc(5ch+0.75rem)]')
     expect(items[1].className).toContain('before:max-w-[calc(8ch+0.75rem)]')
+    // To a finger a name of two characters is 44 px wide too: more room at its sides, held open in the same way.
+    for (const item of items) expect(item.className).toContain('pointer-coarse:before:px-2')
+    expect(items[0].querySelector('a')!.className).toContain('pointer-coarse:px-2')
     // Names truncate with an ellipsis inside that width.
     for (const li of items) expect(li.querySelector('a > span')!.className).toContain('truncate')
     // On touch the tap area is a box around the link, not the link itself: one made 44 px high would have its text at

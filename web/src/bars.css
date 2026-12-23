@@ -118,7 +118,7 @@
         display: flex;
         flex-shrink: 0;
         align-items: center;
-        gap: 0.25rem;
+        gap: min(0.5rem, 2.5vw);
         height: 2.375rem;
         padding-inline: 0.3125rem;
     }
@@ -154,6 +154,7 @@
         overflow-y: visible;
     }
     .bar-capsule button {
+        min-width: 2.75rem;
         border: 3px solid transparent;
         border-radius: 9999px;
         background-clip: padding-box;
@@ -189,6 +190,9 @@
     header[data-fold] :is(.bar-button, [data-slot="save-state"]) {
         max-width: var(--bar-button);
         max-height: var(--bar-button);
+    }
+    header[data-fold] :is(.bar-button, [data-slot="save-state"])::after {
+        inset: min(0px, calc((100% - min(2.75rem, 14vw)) / 2));
     }
     header[data-fold] [data-slot="bar-page-title"][data-end] {
         height: var(--bar-button);

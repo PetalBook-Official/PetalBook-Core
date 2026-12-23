@@ -388,6 +388,12 @@ describe('the bar’s title on a phone', () => {
 })
 
 describe('the least widths on the bar’s last step', () => {
+  it('keeps room for Back and the save state on a wide touch screen', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`, { width: 1024, coarse: true })
+    await editor()
+    expect(document.querySelector('header [data-slot="bar-title"]')!.className.split(' ')).toContain('fold-4:min-w-24')
+  })
+
   it('does not let the room for a name beside Back grow with large text past what the screen has', async () => {
     app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
     await editor()

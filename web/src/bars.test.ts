@@ -58,6 +58,14 @@ describe('the floating bars', () => {
     expect(phone).toContain('--bar-button: min(2.25rem, 12vw);')
     expect(phone).toMatch(/max-width: var\(--bar-button\);\s*max-height: var\(--bar-button\);/)
     expect(css.split('--bar-button:')).toHaveLength(2)
+    // Their tap areas are sized in rem, which large text would take past the screen's edge: 44 px is enough there.
+    expect(phone).toContain('min(0px, calc((100% - min(2.75rem, 14vw)) / 2))')
+  })
+
+  it('give every button that shares a capsule 44 px of its own to a finger', () => {
+    // Buttons of 36 px in a capsule have 8 px between them; narrower screens with large text keep what 320 px has.
+    expect(css).toMatch(/\n {4}\.bar-group \{[^}]*gap: min\(0\.5rem, 2\.5vw\);/)
+    expect(css).toMatch(/\n {4}\.bar-capsule button \{[^}]*min-width: 2\.75rem;/)
   })
 
   it('have lines, not shadows and fades, with the system’s colors', () => {

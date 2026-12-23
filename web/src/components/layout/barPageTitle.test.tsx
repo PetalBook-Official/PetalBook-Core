@@ -226,4 +226,9 @@ describe('the name with something at its end', () => {
     expect(w.words().contains(w.end())).toBe(false)
     expect(classes(w.end().parentElement!)).toContain('shrink-0')
   })
+
+  it('leaves room for what the end reaches past itself to a finger, so that a full bar does not count as too full', async () => {
+    const w = await withEnd()
+    expect(classes(w.capsule)).toContain('mr-1')
+  })
 })

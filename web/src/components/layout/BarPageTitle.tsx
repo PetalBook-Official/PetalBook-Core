@@ -60,7 +60,7 @@ export function BarPageTitle({
   const words = 'text-[0.9375rem]/5 font-semibold'
   if (end)
     return (
-      <span ref={self} data-slot="bar-page-title" data-end="" className="flex max-w-full min-w-0 items-center">
+      <span ref={self} data-slot="bar-page-title" data-end="" className="mr-1 flex max-w-full min-w-0 items-center">
         {/* A column from nothing to as wide as the name: it grows from the end's side, and a long name is cut. */}
         <span
           className={`grid min-w-0 transition-[grid-template-columns] duration-base ease-move motion-reduce:transition-none ${away ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,0fr)]'}`}
