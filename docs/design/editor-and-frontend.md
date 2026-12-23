@@ -506,6 +506,12 @@ every width and size of text.
   second press while the first is on its way does nothing. From 768 px on, and in a window with Back and Forward of
   its own, the way back is a row over the page.
 
+- **A list of the administration** (people, the members of an organization,
+  organizations, plans) has what it shows in its address: words, filters, order and
+  page. Back and a reload find it as it was left. A change replaces the address, so
+  nothing typed or chosen is a step in the history, and a value that does not exist is
+  as if it were not there.
+
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's
   color for it.
