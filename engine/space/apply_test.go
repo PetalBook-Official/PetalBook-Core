@@ -1533,16 +1533,16 @@ func TestTimingApply(t *testing.T) {
 				}
 			}
 			start := time.Now()
-			got, err := s.checkApply(ctx, deviceBo, s.cm.git.r(), fs)
+			got, err := s.checkApply(ctx, deviceBo, s.cm.git.own(), fs)
 			if err != nil {
 				t.Fatal(err)
 			}
 			c := &applyChange{id: fmt.Sprintf("c-%d", n), files: got, since: base, upTo: headOf(t, s)}
-			if err := s.checkBases(ctx, s.cm.git.r(), c); err != nil {
+			if err := s.checkBases(ctx, s.cm.git.own(), c); err != nil {
 				t.Fatal(err)
 			}
 			bases := map[string][]byte{}
-			if err := s.loadBases(ctx, s.cm.git.r(), got, bases); err != nil {
+			if err := s.loadBases(ctx, s.cm.git.own(), got, bases); err != nil {
 				t.Fatal(err)
 			}
 			in := time.Now()

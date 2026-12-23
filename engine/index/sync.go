@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
-	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -154,7 +153,7 @@ func (x *Index) SyncContext(slotCtx context.Context, src Source, full bool) (Sta
 	defer x.unlockWrite()
 	if big {
 		// The writer's cache is large only for as long as a big sync needs it.
-		x.setWriteCache(ctx, bigWriteCacheKiB)
+		x.setWriteCache(ctx, x.limits.bulkCache())
 		defer x.setWriteCache(ctx, writeCacheKiB)
 	}
 	// A fixed order makes the outcome independent of map order, e.g. which of
@@ -222,7 +221,7 @@ func (x *Index) SyncContext(slotCtx context.Context, src Source, full bool) (Sta
 
 	// Phase 3.
 	const batch = 256
-	workers := runtime.GOMAXPROCS(0)
+	workers := x.limits.readers()
 	for lo := 0; lo < len(todo); lo += batch {
 		hi := min(lo+batch, len(todo))
 		results := x.loadBatch(src, todo[lo:hi], workers, rules)
@@ -1034,7 +1033,7 @@ func (x *Index) refresh(src Source, forget, forgetDirs, paths, dirs []string) (S
 		}
 	}
 	onDisk := func(p string) bool { _, err := src.Stat(p); return err == nil }
-	for _, r := range x.loadBatch(src, todo, runtime.GOMAXPROCS(0), x.rules.Load()) {
+	for _, r := range x.loadBatch(src, todo, x.limits.readers(), x.rules.Load()) {
 		if r.gone {
 			continue
 		}

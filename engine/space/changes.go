@@ -128,7 +128,7 @@ func (s *Space) Changes(ctx context.Context, req ChangesRequest, w io.Writer) er
 	if err := req.check(); err != nil {
 		return err
 	}
-	return s.serve(ctx, func(ctx context.Context, repo gitstore.Store) error {
+	return s.serve(ctx, func(ctx context.Context, repo gitstore.Repository) error {
 		if l, err := repo.Layout(ctx); err != nil {
 			return err
 		} else if l.Prefix != "" {
@@ -158,7 +158,7 @@ func (r *ChangesRequest) check() error {
 	return nil
 }
 
-func (s *Space) changes(ctx context.Context, repo gitstore.Store, req ChangesRequest, w io.Writer) error {
+func (s *Space) changes(ctx context.Context, repo gitstore.Repository, req ChangesRequest, w io.Writer) error {
 	served, err := s.servedTip(ctx)
 	if err != nil {
 		return err
@@ -235,7 +235,7 @@ func (s *Space) changes(ctx context.Context, repo gitstore.Store, req ChangesReq
 }
 
 // changedFiles is what is listed: all after req.After, with their sizes.
-func (s *Space) changedFiles(ctx context.Context, repo gitstore.Store, req ChangesRequest, tip string) ([]changed, error) {
+func (s *Space) changedFiles(ctx context.Context, repo gitstore.Repository, req ChangesRequest, tip string) ([]changed, error) {
 	var files []changed
 	there := map[string]bool{}
 	add := func(p, mode, typ, blob string) {
@@ -351,7 +351,7 @@ func (s *Space) changedFiles(ctx context.Context, repo gitstore.Store, req Chang
 }
 
 // writeChanged writes the lines and the texts, reading a few megabytes at a time.
-func (s *Space) writeChanged(ctx context.Context, repo gitstore.Store, files []changed, out io.Writer, lines *json.Encoder) error {
+func (s *Space) writeChanged(ctx context.Context, repo gitstore.Repository, files []changed, out io.Writer, lines *json.Encoder) error {
 	// Whose text it is, is read from the text. For a long answer the index is
 	// asked first: it knows most of them by their blobs.
 	known := map[string]string{}

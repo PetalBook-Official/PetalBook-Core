@@ -46,7 +46,7 @@ type lateApply struct {
 // replay could not all put in their places, out of the records of the journal.
 // committed are the other applies that were committed, for the replay to fail
 // on after all.
-func lateApplies(ctx context.Context, repo gitstore.Store, root string, recs []jrec, log *slog.Logger) (late []lateApply, committed map[uint64]lateApply, rest []jrec) {
+func lateApplies(ctx context.Context, repo gitstore.Repository, root string, recs []jrec, log *slog.Logger) (late []lateApply, committed map[uint64]lateApply, rest []jrec) {
 	change := map[uint64]string{}
 	for _, r := range recs {
 		if r.Op == "m" && r.To == "" {
@@ -159,7 +159,11 @@ func (s *Space) finishLate() {
 // of the commit before stands for it: what was changed by hand since is on both
 // sides of the merge.
 func (s *Space) finishApply(l lateApply) error {
-	ctx, repo := s.ctx, s.cm.git.r()
+	ctx := s.ctx
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return err
+	}
 	var want []string
 	for _, r := range l.files {
 		if isPagePath(r.Path) && r.Rev != "" {
@@ -269,7 +273,7 @@ func (s *Space) finishApply(l lateApply) error {
 // and a path with no file goes from Git. Of a late change, a page found
 // elsewhere goes there only when Git does not have it: its text is somebody's
 // edit, for a commit of its own.
-func (pl *applyPlan) keepAsOnDisk(ctx context.Context, repo gitstore.Store, head string) error {
+func (pl *applyPlan) keepAsOnDisk(ctx context.Context, repo gitstore.Repository, head string) error {
 	planned := map[string]bool{}
 	for _, w := range pl.writes {
 		planned[w.rel] = true

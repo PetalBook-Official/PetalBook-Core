@@ -611,7 +611,9 @@ func (s *Service) unsentIn(ctx context.Context, r row) string {
 	if r.Move != nil {
 		return "its files are half way between two versions"
 	}
-	return space.Remains(ctx, s.root(r.ID), s.opt.Layout.StateDir(r.ID), has)
+	st, done := s.store(r.ID)
+	defer done()
+	return space.Remains(ctx, st, s.opt.Layout.StateDir(r.ID), has)
 }
 
 // lostWith is unsentIn, or onlyHere when it is the person who lets the copy go,
@@ -639,7 +641,9 @@ func (s *Service) lostWith(ctx context.Context, r row) string {
 // contents is a mark of all that is in a copy: its commit, its files and its
 // drafts.
 func (s *Service) contents(ctx context.Context, id string) (string, error) {
-	in, err := space.Contents(ctx, s.root(id))
+	st, done := s.store(id)
+	defer done()
+	in, err := space.Contents(ctx, st, s.root(id))
 	if err != nil {
 		return "", err
 	}

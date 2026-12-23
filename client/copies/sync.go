@@ -9,7 +9,6 @@ import (
 	"slices"
 
 	"petalbook.app/core/client/userstate"
-	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
 )
 
@@ -232,7 +231,9 @@ func (p *pass) names(ctx context.Context, tip string, clash bool) error {
 	default:
 		return nil
 	}
-	files, err := gitstore.Open(gitstore.Options{Dir: p.sp.Root()}).TrackedFiles(ctx, tip)
+	st, done := p.s.store(p.id)
+	defer done()
+	files, err := st.TrackedFiles(ctx, tip)
 	if err != nil {
 		return err
 	}

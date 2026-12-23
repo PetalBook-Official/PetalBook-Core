@@ -35,7 +35,7 @@ type AppliedFile struct {
 
 // answerApply fills in what the result says about the commit. pl is the plan
 // the commit was made from, nil for one that was made earlier.
-func (s *Space) answerApply(ctx context.Context, repo gitstore.Store, c *applyChange, pl *applyPlan, res *ApplyResult) error {
+func (s *Space) answerApply(ctx context.Context, repo gitstore.Repository, c *applyChange, pl *applyPlan, res *ApplyResult) error {
 	if len(c.files) == 0 {
 		return nil
 	}
@@ -59,7 +59,7 @@ func (s *Space) answerApply(ctx context.Context, repo gitstore.Store, c *applyCh
 
 type answer struct {
 	s      *Space
-	repo   gitstore.Store
+	repo   gitstore.Repository
 	commit string
 	texts  map[string][]byte // by blob id
 }
@@ -267,7 +267,7 @@ func (a *answer) copies(files []*applyFile, wrote, in map[string]string, res *Ap
 
 // pagesIn finds pages in a commit by their ids: where the index has them, else
 // by reading every page there.
-func (s *Space) pagesIn(ctx context.Context, repo gitstore.Store, commit string, ids []string) (map[string]gitstore.TreeEntry, error) {
+func (s *Space) pagesIn(ctx context.Context, repo gitstore.Repository, commit string, ids []string) (map[string]gitstore.TreeEntry, error) {
 	found := map[string]gitstore.TreeEntry{}
 	want := map[string]bool{}
 	at := map[string]string{}

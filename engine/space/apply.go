@@ -258,7 +258,10 @@ func (s *Space) Apply(ctx context.Context, by Author, change string, files []App
 	if !changeRe.MatchString(change) {
 		return nil, refuseApply(ErrApplyChange, "")
 	}
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return nil, err
+	}
 	fs, err := s.checkApply(ctx, by, repo, files)
 	if err != nil {
 		return nil, err
@@ -303,7 +306,7 @@ func (s *Space) Apply(ctx context.Context, by Author, change string, files []App
 // holds it already, what its bases are, and the text of those that the space has
 // changed since, into bases. A file that changes in the meantime makes one more
 // round.
-func (s *Space) beforeApply(ctx context.Context, repo gitstore.Store, c *applyChange, bases map[string][]byte) (err error) {
+func (s *Space) beforeApply(ctx context.Context, repo gitstore.Repository, c *applyChange, bases map[string][]byte) (err error) {
 	if c.upTo, err = repo.FindCommit(ctx, "HEAD"); err != nil {
 		return err
 	}
@@ -371,13 +374,16 @@ func (s *Space) FindApplied(ctx context.Context, change, since string) (string, 
 	if !changeRe.MatchString(change) {
 		return "", refuseApply(ErrApplyChange, "")
 	}
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return "", err
+	}
 	if since != "" {
 		if err := needCommit(ctx, repo, since); err != nil {
 			return "", err
 		}
 	}
-	tip, err := "", error(nil)
+	tip := ""
 	if r := s.rem.Load(); r != nil {
 		tip, err = repo.FindRemoteTip(ctx, r.branch)
 	} else {
@@ -394,23 +400,18 @@ func (s *Space) FindApplied(ctx context.Context, change, since string) (string, 
 	return findApplied(ctx, repo, change, since, tip)
 }
 
-// trailerFinder is what FindApplied needs of a repository beyond Store.
-type trailerFinder interface {
-	FindTrailer(ctx context.Context, key, value, since, tip string) (string, error)
-}
-
-func findApplied(ctx context.Context, repo gitstore.Store, change, since, tip string) (string, error) {
-	f, ok := repo.(trailerFinder)
-	if !ok {
-		return "", errors.New("the repository backend cannot look for a trailer")
-	}
-	return f.FindTrailer(ctx, OfflineTrailer, change, since, tip)
+func findApplied(ctx context.Context, repo gitstore.Repository, change, since, tip string) (string, error) {
+	return repo.FindTrailer(ctx, OfflineTrailer, change, since, tip)
 }
 
 // applyLocked is one attempt of an apply, under the space lock. The plan it
 // returns is nil when nothing was done.
 func (s *Space) applyLocked(tx *txn, c *applyChange, bases map[string][]byte) (*ApplyResult, *applyPlan, error) {
-	ctx, repo := s.ctx, s.cm.git.r()
+	ctx := s.ctx
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return nil, nil, err
+	}
 	if !tx.remote {
 		// What was pending is committed by itself: the commit of the apply
 		// holds nothing else, and is made on top of it.
@@ -457,7 +458,7 @@ func (s *Space) applyLocked(tx *txn, c *applyChange, bases map[string][]byte) (*
 		if s.pushWaits(ctx, tx, repo, head) {
 			return nil, nil, errPushPending
 		}
-		if was, err := trailers(ctx, repo, digestTrailer, []string{found}); err != nil {
+		if was, err := repo.Trailers(ctx, digestTrailer, []string{found}); err != nil {
 			return nil, nil, err
 		} else if was[found] != c.digest {
 			return nil, nil, refuseApply(ErrApplyReused, "")
@@ -481,7 +482,7 @@ func (s *Space) applyLocked(tx *txn, c *applyChange, bases map[string][]byte) (*
 		}
 	}
 	res := &ApplyResult{Conflicts: pl.conflicts, FileConflicts: pl.fileConflicts}
-	var err error
+
 	res.Commit, err = s.writeApply(ctx, tx, repo, pl, applyMessage(pl, c.id, c.digest))
 	return res, pl, err
 }
@@ -489,7 +490,7 @@ func (s *Space) applyLocked(tx *txn, c *applyChange, bases map[string][]byte) (*
 // pushWaits reports whether head has commits that wait for their push, which
 // can still fail and be undone: an apply that finds its change there, and makes
 // no commit of its own, answers only once that is known.
-func (s *Space) pushWaits(ctx context.Context, tx *txn, repo gitstore.Store, head string) bool {
+func (s *Space) pushWaits(ctx context.Context, tx *txn, repo gitstore.Repository, head string) bool {
 	r := s.rem.Load()
 	return tx.remote && (len(r.pending) > 0 || r.busy) && repo.RemoteTip(ctx, r.branch) != head
 }
@@ -769,7 +770,11 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 			}
 		}
 	}
-	had, err := blobsOfCommits(s.ctx, s.cm.git.r(), elsewhere)
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return nil, nil, err
+	}
+	had, err := blobsOfCommits(s.ctx, repo, elsewhere)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1300,7 +1305,7 @@ func stageApply(ws []applyWrite, targets []string) ([]staged, error) {
 
 // writeApply makes the plan. It returns the commit made ("" in a space that
 // follows a remote, whose change the caller commits).
-func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Store, pl *applyPlan, message string) (commit string, err error) {
+func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Repository, pl *applyPlan, message string) (commit string, err error) {
 	var ready []staged
 	done := false
 	defer func() {
@@ -1532,14 +1537,18 @@ func (s *Space) indexApplied(pl *applyPlan, paths []string) error {
 func (c *committer) commitNow(by Author, paths []string, known map[string]gitstore.Blob, message string, always bool) (made bool, commit string, err error) {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
-	ctx, repo := context.Background(), c.git.r()
+	ctx := context.Background()
+	repo, err := c.git.git()
+	if err != nil {
+		return false, "", err
+	}
 	before := repo.Head(ctx)
 	author, committer := c.git.identities(by)
 	if len(paths) > 0 {
 		made, err = repo.CommitPathsAs(ctx, paths, known, messageOf(message), author, committer)
 	}
 	if err == nil && !made && always {
-		if commit, err := commitEmpty(ctx, repo, message, author, committer); err != nil {
+		if commit, err := repo.CommitEmpty(ctx, message, author, committer); err != nil {
 			return false, "", err
 		} else {
 			return true, commit, nil
@@ -1565,17 +1574,6 @@ func (c *committer) commitNow(by Author, paths []string, known map[string]gitsto
 		}
 	}
 	return false, "", err
-}
-
-// commitEmpty makes a commit that changes nothing.
-func commitEmpty(ctx context.Context, repo gitstore.Store, message string, author, committer gitstore.Identity) (string, error) {
-	r, ok := repo.(interface {
-		CommitEmpty(ctx context.Context, message string, author, committer gitstore.Identity) (string, error)
-	})
-	if !ok {
-		return "", errors.New("the repository backend cannot make an empty commit")
-	}
-	return r.CommitEmpty(ctx, message, author, committer)
 }
 
 // committed is the end of a change commitNow committed: its journal goes,

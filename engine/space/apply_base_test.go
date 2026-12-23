@@ -52,7 +52,7 @@ func apply(t *testing.T, s *Space, change string, files ...ApplyFile) *ApplyResu
 func checkAnswer(t *testing.T, s *Space, res *ApplyResult) {
 	t.Helper()
 	for _, f := range res.Files {
-		id, err := s.cm.git.r().BlobIDAt(context.Background(), res.Commit, f.Path)
+		id, err := s.cm.git.own().BlobIDAt(context.Background(), res.Commit, f.Path)
 		if f.Deleted {
 			if err == nil && f.Page != "" && page.Parse([]byte(git(t, s.Root(), "cat-file", "blob", id))).Meta().ID() == f.Page {
 				t.Errorf("%s is said to be gone and is at %s", f.Page, f.Path)

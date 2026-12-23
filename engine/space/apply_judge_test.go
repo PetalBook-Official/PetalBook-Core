@@ -244,7 +244,7 @@ func TestApplyCountsTheTextsOfMovedPages(t *testing.T) {
 	flushedAt(t, s)
 	fs = append(fs, &applyFile{ApplyFile: putPage("AAAAAAAAA1", "N.md", "12345", nil), page: true})
 	for limit, want := range map[int]error{size + 5: nil, size + 4: ErrApplyTooLarge} {
-		if err := s.checkMovedText(context.Background(), s.cm.git.r(), fs, limit); !errors.Is(err, want) || (err == nil) != (want == nil) {
+		if err := s.checkMovedText(context.Background(), s.cm.git.own(), fs, limit); !errors.Is(err, want) || (err == nil) != (want == nil) {
 			t.Errorf("limit %d of %d: %v", limit, size+5, err)
 		}
 	}
