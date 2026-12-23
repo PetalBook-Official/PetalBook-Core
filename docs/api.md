@@ -11061,8 +11061,8 @@ attachments by relative path).
   PetalBook" line. A space has no language of its own yet: the pages' language is
   `zh-CN` when the space's public title (else the first page's title) is written
   in Han characters, and `en-US` otherwise.
-- For each published site, the number of bytes sent is kept per day, for 35 days.
-  Nothing about a reader is recorded, and there are no analytics.
+- For each published site, the number of bytes sent and of pages opened is kept per
+  day, for 35 days. Nothing about a reader is recorded.
 
 #### Traffic of public sites
 
@@ -11084,19 +11084,44 @@ Counting only: nothing is limited or refused because of it.
   most 100,000, and forgotten at midnight UTC; when there is no more room, the
   addresses that come new share one such allowance per site.
 - The counters are in memory and written once a minute, and when the server stops.
-- `GET /api/admin/publishing/traffic?sort=today|days30&limit=` (`tenant.spaces.read`)
-  lists the sites that sent something in the last 30 days (today included), most
-  first, by today or by 30 days (`sort`, default `today`; ties by the other, then by
-  the space's id); `limit` is 1 to 200, default 50. A site administrator sees every
+- **`views`** is how many times a page of the site was opened: a `GET` of the site's
+  first page or of one of its pages that was answered `200` or `304`. Pictures,
+  downloads, the sitemap, the theme's files and a `HEAD` are none. It is a number
+  only: who opened the page is not known, so it does not say how many people did, and
+  search engines and other programs count too. A `304` adds a view and no bytes.
+- `GET /api/admin/publishing/traffic?period=today|days7|days30&sort=sent|views|pictures|downloads|name&order=asc|desc&q=&state=up|down|none&cursor=&limit=`
+  (`tenant.spaces.read`) lists the sites that sent something or were opened in the last
+  30 days. `period` (default `today`) is the time the numbers are of; each ends today
+  and includes it. `sort` (default `sent`) orders by that number in the period, most
+  first (`order` default `desc`, for `name` `asc`); ties by `sent` of the 30 days, then by the space's
+  id. `q` finds a part of the space's name or its public name, without regard to
+  case; `state` keeps the sites that are public now (`up`), taken down (`down`), or
+  without a public name (`none`). `limit` is 1 to 200, default 50; `cursor` as in
+  the other lists. A site administrator sees every
   site, an organization's its own. A space in the recycle bin
-  or deleted for good is left out; one that is restored has its days again. A space
-  that moved to another organization has its days there, those before the move too.
-  `{"day": "2026-12-22", "sites": [{"space": "019a…", "name", "tenant", "slug", "url",
-  "down": false, "downBy": null, "today": {"sent", "pictures", "downloads"}, "days30": {"sent",
-  "pictures", "downloads"}}], "more": false}`; `slug` and `url` are `""` when the
-  space has no public name now, `down` says that an administrator took it down, `downBy` who: `organisation` or
-  `site` (what the site took down only the site lifts), `null` when it is not down.
+  or deleted for good is left out, of the totals too; one that is restored has its days
+  again. A space that moved to another organization has its days there, those before the move too.
+
+  `{"day": "2026-12-22", "period": "today", "total": {"now": N, "before": N, "sites": 12},
+  "series": [{"day": "2026-11-23", …N}, …], "sites": [{"space": "019a…", "name", "icon", "tenant",
+  "slug", "url", "down": false, "downBy": null, "now": N, "before": N,
+  "days": [0, 0, 5120, …]}], "count": 12, "next": null}`, where N is
+  `{"sent", "pictures", "downloads", "views"}`.
+  - `now` is the period, `before` the same number of days just before it. For `days30`
+    `before` is `null`: 35 days are kept. **A day that is not over** is compared with the
+    whole day before; the page says so.
+  - `total` and `series` are of every site in the administrator's scope, whatever `q` and `state` are; `total.sites` is
+    how many sites have something in the period. `series` always has 30 entries, the oldest first, a day
+    with nothing as zeros.
+  - `days` of a site is `sent` of the same 30 days. `count` is how many sites `q` and `state` leave.
+  - `icon` is the space's icon as in the other lists of spaces, `null` when it has none. `slug` and `url`
+    are `""` when the space has no public name now, `down` says that an administrator took it down, `downBy`
+    who: `organisation` or `site` (what the site took down only the site lifts), `null` when it is not down.
   What ended in the last minute may be missing.
+- `GET /api/admin/publishing/traffic/{space}` (`tenant.spaces.read`, for a space in the
+  caller's scope; else `404`) is one site: the item above without `now`, `before` and `days`, with `"day"`,
+  `"today"`, `"yesterday"`, `"days7"`, `"days30"` (each N) and `"series"` (as above, of this site). A space that
+  never sent anything answers with zeros.
 
 ### GitHub Pages
 
