@@ -855,20 +855,21 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   // them are in the bar at the bottom of the screen (BottomBar) and on its page "Me".
   const { isMobile } = useSidebar()
 
-  // In a window without a title bar the head's first line is the window's top row, as tall as the top bar. With
+  // Beside the page the head's first line is as tall as the top bar, so that what is in the two stands on one line. In a
+  // window without a title bar it is the window's top row. With
   // controls at the left, that line is them and the window's buttons, one group from the left (WindowButtons), and the
   // switcher takes the next line: too little would be left beside them for a space's name. A drawer starts under the top
   // row. A banner takes the row; the line is as tall under it, so that its buttons stand level with the top bar's.
   const bar = useTitleBar()
-  const tall = bar.on && !isMobile
-  const top = tall && !bar.banner
+  const tall = !isMobile
+  const top = bar.on && tall && !bar.banner
   const beside = !(top && bar.start)
   const space = (
     <div className="min-w-0 flex-1">
       {switcher ? (
         <SpaceSwitcher />
       ) : (
-        <NavLink to={urls.home()} className="flex items-center gap-2 px-1 pt-0.5">
+        <NavLink to={urls.home()} className="flex items-center gap-2 px-1 max-md:pt-0.5">
           <Logo />
           <SpaceMark icon={current?.icon} />
           <span className="truncate text-sm font-semibold">{spaceName ?? t.appName}</span>

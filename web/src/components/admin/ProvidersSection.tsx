@@ -253,6 +253,7 @@ function ProvidersBody({
           <CardRowsSkeleton />
         ) : providers.isError ? (
           <ErrorState
+            error={providers.error}
             message={t.fmt.labeled(tp.loadFailed, providers.error.message)}
             onRetry={() => void providers.refetch()}
           />
@@ -2040,7 +2041,13 @@ function TemplatePicker({ onPick, onCustom }: { onPick: (t: ProviderTemplate) =>
   const [more, setMore] = useState(false)
   if (q.isPending) return <PanelSkeleton rows={2} />
   if (q.isError)
-    return <ErrorState message={t.fmt.labeled(tp.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
+    return (
+      <ErrorState
+        error={q.error}
+        message={t.fmt.labeled(tp.loadFailed, q.error.message)}
+        onRetry={() => void q.refetch()}
+      />
+    )
   const list = q.data.templates
   const tile = (tm: ProviderTemplate) => (
     <TemplateTile

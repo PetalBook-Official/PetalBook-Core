@@ -481,7 +481,7 @@ function People({ group }: { group: Group }) {
       {people.isPending ? (
         <PanelSkeleton />
       ) : people.isError && !people.data ? (
-        <ErrorState message={people.error.message} onRetry={() => void people.refetch()} />
+        <ErrorState error={people.error} message={people.error.message} onRetry={() => void people.refetch()} />
       ) : (
         <>
           {items.length === 0 && (
@@ -598,7 +598,7 @@ function GroupSpaces({ group }: { group: Group }) {
       {spaces.isPending ? (
         <PanelSkeleton />
       ) : spaces.isError && !spaces.data ? (
-        <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+        <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
       ) : (
         <>
           {items.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{ta.noSpaces}</p>}

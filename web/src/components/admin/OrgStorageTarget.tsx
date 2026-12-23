@@ -55,6 +55,7 @@ export function OrgStorageTarget() {
   if (targets.isError)
     return (
       <ErrorState
+        error={targets.error}
         message={t.fmt.labeled(tst.loadFailed, errorText(targets.error))}
         onRetry={() => void targets.refetch()}
       />

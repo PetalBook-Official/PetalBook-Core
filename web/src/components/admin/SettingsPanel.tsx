@@ -1176,7 +1176,7 @@ const inGroup = (key: string, group: SettingGroupId | undefined) => group === un
 function SiteLayer({ group }: { group?: SettingGroupId }) {
   const q = useSiteSettings()
   if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
-  if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
+  if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = q.data.settings.filter((s) => !OWN_PAGE.has(s.key) && inGroup(s.key, group))
   if (items.length === 0) return null
   return (
@@ -1205,7 +1205,7 @@ export function TenantLayer({
 }) {
   const q = useTenantSettings(tenant)
   if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
-  if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
+  if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const items = q.data.settings.filter(
     (s) => s.layers.includes('tenant') && !OWN_PAGE.has(s.key) && inGroup(s.key, group),
   )

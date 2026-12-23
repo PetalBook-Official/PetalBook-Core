@@ -109,7 +109,11 @@ function OneGroup({ id }: { id: string }) {
   if (group.isPending) return <SectionSkeleton />
   if (group.isError && !group.data)
     return (
-      <ErrorState message={t.fmt.labeled(tm.loadFailed, group.error.message)} onRetry={() => void group.refetch()} />
+      <ErrorState
+        error={group.error}
+        message={t.fmt.labeled(tm.loadFailed, group.error.message)}
+        onRetry={() => void group.refetch()}
+      />
     )
   const g = group.data!
   return (
@@ -179,7 +183,7 @@ function People({ group }: { group: MyGroup }) {
       {people.isPending ? (
         <BoxRowsSkeleton rows={Math.min(group.people, 8)} />
       ) : people.isError && !people.data ? (
-        <ErrorState message={people.error.message} onRetry={() => void people.refetch()} />
+        <ErrorState error={people.error} message={people.error.message} onRetry={() => void people.refetch()} />
       ) : (
         <>
           {/* What follows the words of a search is simply there. */}
@@ -275,7 +279,7 @@ function Spaces({ group }: { group: MyGroup }) {
       {spaces.isPending ? (
         <BoxRowsSkeleton rows={Math.min(group.spaces, 8)} lines={1} />
       ) : spaces.isError && !spaces.data ? (
-        <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+        <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{ta.noSpaces}</p>
       ) : (

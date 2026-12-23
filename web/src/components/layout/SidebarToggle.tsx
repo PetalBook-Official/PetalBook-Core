@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { has } from '@/lib/shell'
+import { EASE, flow, motionOk } from '@/lib/motion'
 import { t } from '@/i18n'
 
 // The button that opens and closes the sidebar lives in two places: in the
@@ -13,19 +14,65 @@ const hand = () => {
   setTimeout(() => (refocus = false), 300)
 }
 
-export function SidebarToggle({ where, className }: { where: 'sidebar' | 'topbar'; className?: string }) {
-  const { isMobile, state } = useSidebar()
+// On a touch screen the two are two states that are told apart at a glance: shut, it is a button of the bar like the bell;
+// open, it is on, in the color of the theme. A mouse has one look for both.
+type Where = 'sidebar' | 'topbar'
+const LOOK: Record<Where, string> = {
+  topbar:
+    'pointer-coarse:rounded-lg pointer-coarse:border-input pointer-coarse:bg-background pointer-coarse:max-sm:border-transparent',
+  // (`&&&&&`: it stays on under a mouse too, on a touch screen that has one; the plain button's hover is stronger than one
+  // class.)
+  sidebar:
+    'pointer-coarse:rounded-lg pointer-coarse:[&&&&&]:bg-primary/14 pointer-coarse:[&&&&&]:hover:bg-primary/20 pointer-coarse:[&&&&&]:text-primary',
+}
+// The plain button is filled while what it opened is there, which is for menus: the sidebar stays open, and to a mouse its
+// button looks as it does shut, also under the pointer.
+const PLAIN =
+  'aria-expanded:bg-transparent aria-expanded:hover:bg-muted aria-expanded:active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_8%)] dark:aria-expanded:hover:bg-muted/50 dark:aria-expanded:active:bg-muted'
+const SIZE: Record<Where, string> = {
+  topbar: 'size-9 shrink-0',
+  sidebar: 'shrink-0 pointer-coarse:[&>svg]:size-5!',
+}
+
+// How it stood as it left, for the other one that takes its place in the same change of the page: that one goes on from
+// there, with its colors and from its place.
+let left: { where: Where; at: number; x: number; look: Keyframe } | null = null
+const LOOKS = ['color', 'backgroundColor', 'borderColor'] as const
+const moves = () => motionOk() && window.matchMedia('(pointer: coarse)').matches
+
+function goOn(el: HTMLButtonElement, where: Where) {
+  const from = left
+  left = null
+  if (!from || from.where === where || performance.now() - from.at > 100) return
+  if (!moves()) return
+  const by = from.x - el.getBoundingClientRect().x
+  flow(el, { ...from.look, translate: `${by}px 0` }, { ease: EASE.move })
+}
+
+export function SidebarToggle({ where, className }: { where: Where; className?: string }) {
+  const { isMobile, state, openMobile } = useSidebar()
   // A phone's shell that draws the bar has no drawer: what is in it is on Home and on "Me" too.
   const drawer = isMobile && !has('nav.bar')
   const visible =
     where === 'sidebar' ? !isMobile && state === 'expanded' : drawer || (!isMobile && state === 'collapsed')
   // Takes focus when it appears because the other one was just clicked.
-  const take = useCallback((el: HTMLButtonElement | null) => {
-    if (el && refocus) {
-      refocus = false
-      el.focus()
-    }
-  }, [])
+  const take = useCallback(
+    (el: HTMLButtonElement | null) => {
+      if (!el) return
+      goOn(el, where)
+      if (refocus) {
+        refocus = false
+        el.focus()
+      }
+      return () => {
+        if (!moves()) return
+        const now = getComputedStyle(el)
+        const look = Object.fromEntries(LOOKS.map((k) => [k, now[k]]))
+        left = { where, at: performance.now(), x: el.getBoundingClientRect().x, look }
+      }
+    },
+    [where],
+  )
   if (!visible) return null
   // In the top bar it is as big as the other buttons there (the 40 px tap area); in the sidebar's header it stays small.
   // A group it stands in gives it the group's size (WindowButtons).
@@ -33,7 +80,8 @@ export function SidebarToggle({ where, className }: { where: 'sidebar' | 'topbar
     <SidebarTrigger
       ref={take}
       aria-label={t.nav.toggleSidebar}
-      className={className ?? (where === 'topbar' ? 'size-9 shrink-0' : 'shrink-0')}
+      aria-expanded={isMobile ? openMobile : state === 'expanded'}
+      className={`${PLAIN} ${LOOK[where]} ${className ?? SIZE[where]}`}
       onClick={hand}
     />
   )

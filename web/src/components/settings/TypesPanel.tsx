@@ -50,7 +50,8 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
   const close = (name: string) => setOpen((now) => (now === name ? null : now))
 
   if (types.isPending) return <SectionSkeleton />
-  if (types.isError) return <ErrorState message={tp.types.loadFailed} onRetry={() => void types.refetch()} />
+  if (types.isError)
+    return <ErrorState error={types.error} message={tp.types.loadFailed} onRetry={() => void types.refetch()} />
   const { types: list, bindings } = types.data
   // Only those who manage the space are told (the server leaves it out for anyone else).
   const notices = canManage ? (types.data.settingsNotices ?? []) : []

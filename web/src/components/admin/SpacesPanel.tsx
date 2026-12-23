@@ -32,7 +32,6 @@ import {
   usePutSpaceStorage,
   useResizeSpace,
   useRestoreSpace,
-  useSetPublishingTakedown,
   useSetSpaceDisabled,
   useTransferSpace,
   useUserSearch,
@@ -83,6 +82,9 @@ import { ExportDialog } from './manage/ExportDialog'
 import { MoveSpaceTenantDialog } from './manage/MoveSpaceTenantDialog'
 import { LocationBadge, useIsSite } from './manage/shared'
 import { StatusDot } from './StatusDot'
+import { actionError } from './spaceActionError'
+import { TakedownDialog } from './TakedownDialog'
+import { useLiftTakedown } from './useLiftTakedown'
 import { useFeature } from '@/lib/features'
 import { ViewDialog } from './manage/ViewDialog'
 import { spaceUrls } from '@/lib/urls'
@@ -101,26 +103,6 @@ const isSort = (v: string): v is SpaceSort => v === 'created' || v === 'name' ||
 type Action = {
   kind: 'transfer' | 'movetenant' | 'disable' | 'delete' | 'evict' | 'archive' | 'view' | 'export' | 'takedown' | 'lift'
   space: AdminSpace
-}
-
-// What a refusal of an administration call means, in plain words.
-function actionError(e: unknown): string {
-  const text = ta.spaces.errors
-  if (!(e instanceof ApiError)) return ta.spaces.failed
-  switch (e.code) {
-    case 'personal_space':
-      return text.personalSpace
-    case 'user_not_found':
-      return text.userNotFound
-    case 'user_disabled':
-      return text.userDisabled
-    case 'busy':
-      return text.busy
-    case 'not_found':
-      return text.notFound
-    default:
-      return e.message || ta.spaces.failed
-  }
 }
 
 // A space is active, switched off by an administrator, or has its public pages taken down.
@@ -144,11 +126,12 @@ const REMOTE_FILTERS = ['', 'none', 'ok', 'offline', 'error', 'rescued'] as cons
 // to one. The list is read from stored values only: the server never walks the
 // spaces to answer it, so sizes are as old as the last measurement.
 export function SpacesPanel() {
-  const [text, setText] = useState('')
-  const q = useDebounced(text.trim(), 300)
   // What to show: all spaces, those past their deadline for a remote, or those in one cache state.
   // The address can say it (the home's "View all": ?remote=error, ?filter=overdue): what it names is where the list starts.
   const [seed] = useSearchParams()
+  // The address may give a search (a public site's "Open in All spaces": ?q=name).
+  const [text, setText] = useState(() => seed.get('q') ?? '')
+  const q = useDebounced(text.trim(), 300)
   const [filter, setFilter] = useState(() => (seed.get('filter') === 'overdue' ? 'overdue' : ''))
   const site = useIsSite()
   const prefs = useTablePrefs('admin-spaces')
@@ -187,21 +170,13 @@ export function SpacesPanel() {
   const pages = useCursorPages(JSON.stringify(params))
   const spaces = useAdminSpacesPage({ ...params, cursor: pages.cursor || undefined })
   const setDisabled = useSetSpaceDisabled()
-  const takedown = useSetPublishingTakedown()
+  const lift = useLiftTakedown()
   const putStorage = usePutSpaceStorage()
   const restoreSpace = useRestoreSpace()
   const [action, setAction] = useState<Action | null>(null)
 
   const items = spaces.data?.items ?? []
   const next = spaces.data?.next ?? ''
-  const lift = async (s: AdminSpace) => {
-    try {
-      await takedown.mutateAsync({ id: s.id, reason: null })
-      toast.success(tp.admin.lifted)
-    } catch (e) {
-      toast.error(actionError(e) === ta.spaces.failed ? tp.admin.liftFailed : actionError(e))
-    }
-  }
   const enable = async (s: AdminSpace) => {
     try {
       await setDisabled.mutateAsync({ id: s.id, disabled: false })
@@ -331,7 +306,7 @@ export function SpacesPanel() {
       menuOnly={menuOnly}
       space={s}
       site={site}
-      onAction={(kind) => (kind === 'lift' ? void lift(s) : setAction({ kind, space: s }))}
+      onAction={(kind) => (kind === 'lift' ? void lift(s.id) : setAction({ kind, space: s }))}
       onEnable={() => void enable(s)}
       onPin={() =>
         void changeStorage(
@@ -913,67 +888,6 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
             <Button type="submit" disabled={!userId || transfer.isPending}>
               {transfer.isPending && <Spinner />}
               {sp.transferConfirm}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-// An administrator takes a space's public pages down, with the reason its owners are told (docs/api.md, "Public pages").
-function TakedownDialog({ space, onClose }: { space: AdminSpace; onClose: () => void }) {
-  const a = tp.admin
-  const down = useSetPublishingTakedown()
-  const [reason, setReason] = useState('')
-  const [error, setError] = useState('')
-  const submit = async () => {
-    if (down.isPending || reason.trim() === '') return
-    setError('')
-    try {
-      await down.mutateAsync({ id: space.id, reason: reason.trim() })
-      toast.success(a.taken)
-      onClose()
-    } catch (e) {
-      setError(actionError(e) === ta.spaces.failed ? a.failed : actionError(e))
-    }
-  }
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void submit()
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{a.title(space.name)}</DialogTitle>
-            <DialogDescription>{a.help}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-1.5">
-            <Label htmlFor="takedown-reason">{a.reason}</Label>
-            <Input
-              id="takedown-reason"
-              value={reason}
-              maxLength={500}
-              onChange={(e) => setReason(e.target.value)}
-              aria-describedby="takedown-reason-help"
-              autoComplete="off"
-            />
-            <p id="takedown-reason-help" className="text-xs text-muted-foreground">
-              {a.reasonHelp}
-            </p>
-          </div>
-          <FormNotice>{error}</FormNotice>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
-              {a.cancel}
-            </Button>
-            <Button type="submit" variant="destructive" disabled={down.isPending || reason.trim() === ''}>
-              {down.isPending && <Spinner />}
-              {a.confirm}
             </Button>
           </DialogFooter>
         </form>

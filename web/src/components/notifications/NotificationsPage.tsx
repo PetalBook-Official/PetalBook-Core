@@ -93,7 +93,9 @@ export default function NotificationsPage() {
         {/* The rows of the filter before stay until the answer comes; then those that go, go, and the others move up. */}
         <div aria-busy={list.isPlaceholderData}>
           {list.isPending && <ListSkeleton toolbar={false} />}
-          {list.isError && !list.data && <ErrorState message={tn.loadFailed} onRetry={() => void list.refetch()} />}
+          {list.isError && !list.data && (
+            <ErrorState error={list.error} message={tn.loadFailed} onRetry={() => void list.refetch()} />
+          )}
           {list.isSuccess && items.length === 0 && (
             <div className="pb-fade px-4 py-16 text-center text-sm">
               <p className="font-medium">

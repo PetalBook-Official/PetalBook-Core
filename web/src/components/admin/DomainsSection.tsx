@@ -87,7 +87,7 @@ export function DomainsSection({
   const [now, refresh] = useNowUntil(Math.max(0, ...(q.data?.domains ?? []).map(until)))
 
   if (q.isPending) return <SectionSkeleton />
-  if (q.isError) return <ErrorState message={td.loadFailed} onRetry={() => void q.refetch()} />
+  if (q.isError) return <ErrorState error={q.error} message={td.loadFailed} onRetry={() => void q.refetch()} />
   const cool = (d: TenantDomain) => secondsUntil(until(d), now)
   return (
     <SettingsSection title={td.title} description={td.help} id={`domains-${tenant}`}>

@@ -202,5 +202,10 @@ describe('formatBytes', () => {
     expect(formatBytes(1536)).toBe('1.5 KB')
     expect(formatBytes(300 * 1024)).toBe('300 KB')
     expect(formatBytes(5 * 1024 ** 3)).toBe('5 GB')
+    // Never 1024 of a unit: what rounds up to it is one of the next.
+    expect(formatBytes(1023)).toBe('1023 B')
+    expect(formatBytes(1023.4 * 1024)).toBe('1023 KB')
+    expect(formatBytes(1024 ** 2 - 1)).toBe('1 MB')
+    expect(formatBytes(1024 ** 3 - 1)).toBe('1 GB')
   })
 })

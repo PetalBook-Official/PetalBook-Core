@@ -110,7 +110,7 @@ export default function ImportPage() {
 
   if (!session || resolving) return <RouteSkeleton kind="import" />
   if (spaces.isError && !spaces.data)
-    return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+    return <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   if (!current) return <NotFoundPage message={t.editor.spaceMissing} />
   // An import makes pages.
   if (!canWrite(current)) return <NotFoundPage message={t.permissions.readOnlyNote} />

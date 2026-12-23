@@ -1042,6 +1042,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               />
             ) : query.isError ? (
               <ErrorState
+                error={query.error}
                 message={t.fmt.labeled(t.list.loadFailed, query.error.message)}
                 onRetry={() => void query.refetch()}
               />
@@ -1116,7 +1117,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                     onLoadMore={() => void fetchNext()}
                   />
                 )}
-                {nextError && <ErrorState message={nextError.message} onRetry={() => void fetchNext()} />}
+                {nextError && (
+                  <ErrorState error={nextError} message={nextError.message} onRetry={() => void fetchNext()} />
+                )}
                 <p className="py-2 text-center text-xs text-muted-foreground">
                   {query.hasNextPage ? t.list.loaded(items.length) : t.list.allLoaded(items.length)}
                 </p>
@@ -1173,7 +1176,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   <span className="text-xs text-muted-foreground">
                     {query.hasNextPage ? t.list.loaded(items.length) : t.list.allLoaded(items.length)}
                   </span>
-                  {nextError && <ErrorState message={nextError.message} onRetry={() => void fetchNext()} />}
+                  {nextError && (
+                    <ErrorState error={nextError} message={nextError.message} onRetry={() => void fetchNext()} />
+                  )}
                 </div>
               </>
             ) : null}

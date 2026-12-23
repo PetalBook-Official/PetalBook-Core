@@ -157,7 +157,23 @@ import type {
   PutAdminGitHubInput,
   CreateGitHubProviderInput,
   OrgGitHubProviders,
+  PublishTraffic,
+  PublishSiteTraffic,
+  TrafficPeriod,
+  TrafficSort,
+  TrafficState,
 } from './types'
+
+// What the traffic of public sites is asked for; an empty text is left out.
+export interface TrafficParams {
+  period?: TrafficPeriod
+  sort?: TrafficSort
+  order?: 'asc' | 'desc'
+  q?: string
+  state?: TrafficState | ''
+  cursor?: string
+  limit?: number
+}
 
 // A refused trial is a 400 that carries what the trial showed in `result`; it reads as a trial with errors.
 async function tryDaily(
@@ -371,6 +387,18 @@ export const adminApi = {
     request<void>(`/admin/spaces/${enc(id)}/publishing/takedown`, { method: 'POST', body: { reason } }),
   adminLiftTakedown: (id: string) =>
     request<void>(`/admin/spaces/${enc(id)}/publishing/takedown`, { method: 'DELETE' }),
+  // The public sites that sent something or were opened in the last 30 days (docs/api.md, "Traffic of public sites").
+  publishingTraffic: (params: TrafficParams, signal?: AbortSignal) => {
+    const q = new URLSearchParams()
+    for (const k of ['period', 'sort', 'order', 'q', 'state', 'cursor', 'limit'] as const) {
+      const v = params[k]
+      if (v !== undefined && v !== '') q.set(k, String(v))
+    }
+    const qs = q.toString()
+    return request<PublishTraffic>(`/admin/publishing/traffic${qs ? `?${qs}` : ''}`, { signal })
+  },
+  publishingSiteTraffic: (space: string, signal?: AbortSignal) =>
+    request<PublishSiteTraffic>(`/admin/publishing/traffic/${enc(space)}`, { signal }),
   adminDisableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/disable`, { method: 'POST' }),
   adminEnableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/enable`, { method: 'POST' }),
   // Deleting recycles the space (3.5): the answer is the recycle item. `reason` is for the audit log.
@@ -1843,6 +1871,26 @@ export function useSetSpaceDisabled() {
     onSuccess: (_r, { id }) => changed(id),
   })
 }
+// What public sites sent. The keys are under the spaces' lists, so a takedown, which reads them again, reads these too.
+export const trafficKey = (params: TrafficParams) => [...keys.adminSpaces, 'traffic', params] as const
+export function usePublishingTraffic(params: TrafficParams) {
+  return useQuery({
+    queryKey: trafficKey(params),
+    queryFn: ({ signal }) => adminApi.publishingTraffic(params, signal),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  })
+}
+export function usePublishingSiteTraffic(space: string) {
+  return useQuery({
+    queryKey: [...keys.adminSpaces, 'traffic', 'site', space],
+    queryFn: ({ signal }) => adminApi.publishingSiteTraffic(space, signal),
+    staleTime: 30_000,
+    enabled: space !== '',
+    // The drawer offers to try again; a site that is not there is not asked for twice.
+    retry: false,
+  })
+}
 // Takes a space's publishing down (with the reason its owners read), or lifts that.
 export function useSetPublishingTakedown() {
   const changed = useAdminSpaceChanged()
@@ -2462,6 +2510,11 @@ export function usePutSpaceStorage() {
     onSuccess: (_r, { id }) => Promise.all([changed(id), qc.invalidateQueries({ queryKey: keys.adminStorage })]),
   })
 }
+// Why the list of those places could not be read last. A query that is asked for again with nothing to show forgets its
+// error, while the screen that says so stays and still has to tell what was thrown (lib/appReady).
+let scopesError: unknown
+export const lastScopesError = () => scopesError
+
 // The places the console may act in (GET /api/admin/scopes), as the list; none for a person who administers nothing (the
 // server refuses them, and the console is not theirs). A request of the site's own client, never sent in a scope.
 export const consoleScopesQuery = {
@@ -2471,6 +2524,7 @@ export const consoleScopesQuery = {
       return (await adminApi.scopes(signal)).scopes
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) return []
+      if (!signal.aborted) scopesError = e
       throw e
     }
   },
@@ -2479,9 +2533,9 @@ export const consoleScopesQuery = {
 
 // Whether the person has a console: they administer something in their own tenant (known from the session), or the
 // server lists a place they administer, which it is asked only of the rest (a member of one tenant may administer
-// another through a role). `pending` while that is asked; `retry` where it could not be read (asked for again, the
-// failure stays until there is an answer).
-export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: () => void } {
+// another through a role). `pending` while that is asked; `retry` and `error` where it could not be read (asked for
+// again, the failure stays until there is an answer).
+export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: () => void; error?: unknown } {
   const session = useSession().data
   const own = administers(session?.user)
   const q = useQuery({ ...consoleScopesQuery, enabled: session?.mode === 'accounts' && !!session.user && !own })
@@ -2490,6 +2544,7 @@ export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: (
     open: own || (q.data?.length ?? 0) > 0,
     pending: !own && !failed && q.isPending && q.fetchStatus !== 'idle',
     retry: failed ? () => void q.refetch() : undefined,
+    error: failed ? lastScopesError() : undefined,
   }
 }
 

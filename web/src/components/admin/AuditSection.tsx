@@ -309,7 +309,11 @@ export function AuditSection() {
       {log.isPending ? (
         <AuditSkeleton />
       ) : log.isError ? (
-        <ErrorState message={t.fmt.labeled(ta.loadFailed, log.error.message)} onRetry={() => void log.refetch()} />
+        <ErrorState
+          error={log.error}
+          message={t.fmt.labeled(ta.loadFailed, log.error.message)}
+          onRetry={() => void log.refetch()}
+        />
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{anyFilter ? ta.emptyFiltered : ta.empty}</p>
       ) : (

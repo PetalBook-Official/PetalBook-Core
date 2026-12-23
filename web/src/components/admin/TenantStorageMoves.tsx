@@ -30,7 +30,13 @@ export function TenantStorageMoves() {
   const [bulk, setBulk] = useState<{ ids: string[]; mode: 'tenant' | 'server' | 'site' } | null>(null)
   if (moves.isPending) return <SectionSkeleton />
   if (moves.isError)
-    return <ErrorState message={`${tm.loadFailed}: ${moves.error.message}`} onRetry={() => void moves.refetch()} />
+    return (
+      <ErrorState
+        error={moves.error}
+        message={`${tm.loadFailed}: ${moves.error.message}`}
+        onRetry={() => void moves.refetch()}
+      />
+    )
   const pages = moves.data.pages
   const eff = pages[0].effective
   const items = pages.flatMap((p) => p.items)

@@ -115,7 +115,7 @@ export default function SettingsRoute() {
   const unopened = !!session && spacesReady && !current && !!asked && (space !== null || failed !== null)
   const section = unopened ? asked : resolveSection(requested, visibility)
   const notOpened = failed ? (
-    <ErrorState message={failed.message} onRetry={failed.retry} />
+    <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
   ) : (
     <SettingsNote>{t.editor.spaceMissing}</SettingsNote>
   )

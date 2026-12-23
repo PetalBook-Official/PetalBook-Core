@@ -117,6 +117,8 @@ export function useSubjectRoles(tenant: string, kind: 'user' | 'group', id: stri
     roles: held.data?.roles ?? [],
     pending: list.isPending || held.isPending,
     error: list.isError || held.isError,
+    // What was thrown, for the ErrorState that says so.
+    failure: list.error ?? held.error,
     retry: () => {
       void list.refetch()
       void held.refetch()

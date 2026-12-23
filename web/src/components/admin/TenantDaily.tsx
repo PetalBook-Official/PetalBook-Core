@@ -36,7 +36,8 @@ export function TenantDaily({ tenant }: { tenant: string }) {
   const off = settings.data?.settings.find((s) => s.key === OWN_DAILY)?.effective === false
   const useSite = settings.data?.settings.find((s) => s.key === USE_SITE_APIS)
   if (settings.isPending) return <SectionSkeleton />
-  if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
+  if (settings.isError)
+    return <ErrorState error={settings.error} message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
     <SettingsDraft key={tenant} className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`} slot="tenant-daily">
       {off ? (
@@ -64,7 +65,11 @@ function Own({ tenant }: { tenant: string }) {
   if (daily.isPending) return <SectionSkeleton />
   if (daily.isError)
     return (
-      <ErrorState message={t.fmt.labeled(to.loadFailed, daily.error.message)} onRetry={() => void daily.refetch()} />
+      <ErrorState
+        error={daily.error}
+        message={t.fmt.labeled(to.loadFailed, daily.error.message)}
+        onRetry={() => void daily.refetch()}
+      />
     )
   const data = daily.data
   return (

@@ -65,7 +65,10 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
   }
 
   if (templates.isPending) return <SectionSkeleton />
-  if (templates.isError) return <ErrorState message={tt.settings.loadFailed} onRetry={() => void templates.refetch()} />
+  if (templates.isError)
+    return (
+      <ErrorState error={templates.error} message={tt.settings.loadFailed} onRetry={() => void templates.refetch()} />
+    )
   const { templates: list, defaults } = templates.data
   const foldersOf = (name: string) => Object.values(defaults.folders).filter((x) => x === name).length
   const names = list.map((x) => x.name)
@@ -169,7 +172,8 @@ function OneTemplate({
   const one = useTemplate(template.name)
   if (one.isPending) return <SectionSkeleton />
   // A failed read again (after a conflict) leaves the form as it is: what was typed is not thrown away.
-  if (one.isError && !one.data) return <ErrorState message={tt.settings.loadOne} onRetry={() => void one.refetch()} />
+  if (one.isError && !one.data)
+    return <ErrorState error={one.error} message={tt.settings.loadOne} onRetry={() => void one.refetch()} />
   if (!canManage) return <TemplateView template={one.data} />
   // Not keyed by the rev: when the server has another version, the editor shows it beside what was typed.
   return (

@@ -374,6 +374,9 @@ export function adminProbes(fx: FixtureServer): Call[] {
   })
   d.spaces.find((s) => s.info.id === extra)!.info.sync = 'ok'
   d.spaces.find((s) => s.info.id === extra)!.publishing.section.slug = 'probe-other'
+  // Something sent today and yesterday, so the traffic's answers have something in them.
+  const sent = { sent: 2048, pictures: 1024, downloads: 512, views: 2 }
+  d.admin.traffic.push({ space: extra, days: [sent, sent] })
   const S = `/api/admin/spaces/${extra}`
   const U = '/api/users/01FXDAVE01'
   const T = '/api/admin/tenants/01TNTWO001'
@@ -538,6 +541,9 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', `${S}/takeover`, { reason: 'a report' }],
     ['POST', `${S}/evict`],
     ['POST', `${S}/restore`],
+    ['GET', '/api/admin/publishing/traffic'],
+    ['GET', '/api/admin/publishing/traffic?period=days30'],
+    ['GET', `/api/admin/publishing/traffic/${extra}`],
     ['POST', `${S}/publishing/takedown`, { reason: 'a complaint' }],
     ['DELETE', `${S}/publishing/takedown`],
     ['POST', `${S}/disable`],

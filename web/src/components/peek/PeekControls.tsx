@@ -8,6 +8,7 @@ import { t } from '@/i18n'
 
 // 44 px to touch, where the bar's own buttons are 40: these are the panel's way out and along the list.
 const peekButton = topBarButton
+const ICON = 'size-4 pointer-coarse:size-5'
 
 // The start of a peek's bar: close, open the full page, and the listing's previous and next page.
 export function PeekControls({ frame, id }: { frame: PeekFrame; id: string }) {
@@ -28,10 +29,10 @@ export function PeekControls({ frame, id }: { frame: PeekFrame; id: string }) {
         title={t.peek.close}
         className={peekButton}
       >
-        <X className="size-4" />
+        <X className={ICON} />
       </button>
       <Link to={urls.page(id)} onClick={expand} aria-label={t.peek.expand} title={t.peek.expand} className={peekButton}>
-        <Maximize2 className="size-4" />
+        <Maximize2 className={ICON} />
       </Link>
       {frame.step && (
         <>
@@ -43,7 +44,7 @@ export function PeekControls({ frame, id }: { frame: PeekFrame; id: string }) {
             title={t.peek.prev}
             className={peekButton}
           >
-            <ChevronUp className="size-4" />
+            <ChevronUp className={ICON} />
           </button>
           <button
             type="button"
@@ -53,7 +54,7 @@ export function PeekControls({ frame, id }: { frame: PeekFrame; id: string }) {
             title={t.peek.next}
             className={peekButton}
           >
-            <ChevronDown className="size-4" />
+            <ChevronDown className={ICON} />
           </button>
         </>
       )}
