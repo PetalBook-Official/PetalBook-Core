@@ -210,7 +210,7 @@ func (g *gitRepo) lockPaths() []string {
 }
 
 func (g *gitRepo) r() gitstore.Store {
-	g.once.Do(func() { g.repo = gitstore.Open(gitstore.Options{Dir: g.dir, Runner: hookRunner{g}}) })
+	g.once.Do(func() { g.repo = gitstore.Open(gitstore.Options{Dir: g.dir, Runner: hookRunner{g}, Flush: true}) })
 	return g.repo
 }
 

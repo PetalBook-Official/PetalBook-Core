@@ -253,7 +253,7 @@ func (s *Space) EnableSync(ctx context.Context, o SyncOptions) error {
 	if s.rem.Load() != nil {
 		return ErrRemoteMode
 	}
-	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, StallTimeout: o.StallTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx})
+	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, StallTimeout: o.StallTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx, Flush: true})
 	if repo.RemoteURL(ctx) != o.URL {
 		if err := repo.SetRemote(ctx, o.URL); err != nil {
 			return err
@@ -694,6 +694,7 @@ func (s *Space) syncJoin(ctx context.Context, y *syncer, o JoinOptions, res *Syn
 	ids, all, merged, err := s.joinLocked(ctx, y, o, res)
 	s.cm.runMu.Unlock()
 	s.overran = errors.Is(err, context.DeadlineExceeded)
+	s.unflushed = errors.As(err, new(*gitstore.FlushError))
 	if err == nil || gitstore.IndexLocked(err) { // made, or not begun beside another git
 		s.moveEnded()
 	} else if ferr := s.finishNotedLocked(repairLimit); ferr != nil { // at once, or before the next change
@@ -776,7 +777,7 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *S
 		s.syncTypes()
 		s.fillEditors()
 		s.forgetAssetsDir()
-		return nil, true, false, nil
+		return nil, true, false, flushMoved(mctx, repo, all, false)
 	}
 	if o.Base != "" {
 		return s.joinOnBase(ctx, y, o, head, tip, res)
@@ -816,22 +817,25 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *S
 // sure there is nothing.
 func (s *Space) moveToTip(ctx context.Context, y *syncer, o JoinOptions, head, tip string, res *SyncResult) (ids []string, all bool, err error) {
 	repo := y.repo
-	raw, derr := repo.DiffRaw(ctx, head, tip)
+	raw, err := repo.DiffRaw(ctx, head, tip)
+	if err != nil {
+		return nil, false, err
+	}
+	paths := make([]string, 0, len(raw))
 	var changes []gitstore.Change
 	in := map[string]incomingFile{}
 	for _, c := range raw {
 		changes = append(changes, gitstore.Change{Status: c.Status, Old: c.Old, New: c.New})
+		paths = append(paths, c.New)
 		if !zeroID(c.NewID) {
 			in[c.New] = incomingFile{id: c.NewID, mode: c.NewMode}
 		}
 	}
-	if derr == nil {
-		if err := s.refuseUntracked(ctx, repo, head, in); err != nil {
-			return nil, false, err
-		}
-		if err := s.refuseCaseClash(ctx, y, tip); err != nil {
-			return nil, false, err
-		}
+	if err := s.refuseUntracked(ctx, repo, head, in); err != nil {
+		return nil, false, err
+	}
+	if err := s.refuseCaseClash(ctx, y, tip); err != nil {
+		return nil, false, err
 	}
 	// The fast-forward is a reset, which (unlike merge --ff-only) takes an
 	// untracked file that is already what comes in; so that no change that
@@ -854,8 +858,8 @@ func (s *Space) moveToTip(ctx context.Context, y *syncer, o JoinOptions, head, t
 	}
 	res.State = SyncPulled
 	res.Changed += len(changes)
-	ids, all = s.applyChanges(ctx, changes, derr)
-	return ids, all, nil
+	ids, all = s.applyChanges(ctx, changes, nil)
+	return ids, all, flushMoved(mctx, repo, paths, false)
 }
 
 // joinOnBase joins the tip and the space as two edits of an explicit base. How
@@ -1290,6 +1294,11 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 	res.Conflicts = append(res.Conflicts, mres.Conflicts...)
 	res.FileConflicts = append(res.FileConflicts, fileConflicts...)
 	ids, all = s.applyDelta(ctx, repo, head, commit)
+	mctx, end := gitstore.MoveContext(ctx)
+	defer end()
+	if err := flushMoved(mctx, repo, append(slices.Collect(maps.Keys(put)), remove...), false); err != nil {
+		return nil, false, false, err
+	}
 	s.log.Info("merged the repository's changes", "pages", pages, "conflicts", len(mres.Conflicts)+len(fileConflicts))
 	return ids, all, true, nil
 }

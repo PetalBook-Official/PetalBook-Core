@@ -290,6 +290,7 @@ func (r *Repo) Scratch(ctx context.Context, dir string) (*Repo, error) {
 	}
 	o := r.opt
 	o.Dir = dir
+	o.Flush = false // nothing of it outlives a power cut
 	s := New(o)
 	if err := s.Init(ctx, "main"); err != nil {
 		return nil, err

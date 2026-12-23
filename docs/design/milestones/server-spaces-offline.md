@@ -229,7 +229,12 @@ text:
      only the person's own edits are left to send. `409 base_unknown` leads
      here too.
 
-   The merged local tip is `L`. A sync never pushes.
+   The merged local tip is `L`. A sync never pushes. The move of the files is noted
+   in the engine's state database before it begins, and the note goes, together with
+   the new shared commit, only when every moved file is on the disk. A note that is
+   found has the files looked at and put right, also when the branch is at `L`
+   already: after a power cut, files that did not come to the disk are not taken for
+   the person's edits and deletions.
 6. **Apply** the difference between the trees of `T` and `L`, with `base = T`.
    Before the first byte is sent, the device saves
    `{change, base, cut commit}`, where the cut commit is `L`. Blobs go first,

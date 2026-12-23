@@ -24,11 +24,15 @@ func OpenNoFollow(name string) (*os.File, error) {
 }
 
 func open(name string, flags uint32) (*os.File, error) {
+	return openAs(name, syscall.GENERIC_READ, flags)
+}
+
+func openAs(name string, access, flags uint32) (*os.File, error) {
 	p, err := syscall.UTF16PtrFromString(longPath(name))
 	if err != nil {
 		return nil, &os.PathError{Op: "open", Path: name, Err: err}
 	}
-	h, err := syscall.CreateFile(p, syscall.GENERIC_READ,
+	h, err := syscall.CreateFile(p, access,
 		syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE,
 		nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL|flags, 0)
 	if err != nil {
