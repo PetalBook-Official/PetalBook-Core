@@ -482,6 +482,15 @@ every width and size of text.
   where even that does not fit no path is drawn, only Back, and a screen reader
   still has it.
 
+- **The search on a phone** (under 768 px, touched or not) has the same shapes. The
+  field is a capsule of 44 px on the muted ground, 8 px from the top and 12 px from the
+  side, with 14 px inside at its ends. The button that closes is a circle of 44 px
+  beside it, 8 px away, as Back is. The choice between this space and all spaces is
+  round, frame and chosen part, and the filters and the sort are capsules of 32 px on
+  the muted ground with no border. No line lies under any of them. What is chosen has
+  darker words, and its tick or its value. With large text the field grows and the
+  choice takes a second line.
+
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's
   color for it.

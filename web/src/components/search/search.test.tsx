@@ -660,6 +660,22 @@ describe('on a phone', () => {
     }
   })
 
+  it('has the field as a capsule and beside it a round button that closes, with no lines under them', async () => {
+    await openPhone()
+    const field = dialog()!.querySelector<HTMLElement>('[data-slot="search-field"]')!
+    expect(field.className).toMatch(/rounded-full/)
+    expect(field.contains(input())).toBe(true)
+    expect(document.activeElement).toBe(input())
+    const lines = [field.parentElement!, field.parentElement!.nextElementSibling!]
+    for (const el of lines) expect(el.className).not.toMatch(/(^| )border-b( |$)/)
+    for (const b of chipRow().querySelectorAll('button')) expect(b.className).toContain('border-transparent')
+    const close = field.nextElementSibling as HTMLElement
+    expect(close.textContent).toBe(t.common.close)
+    expect(close.className).toContain('rounded-full')
+    await click(close)
+    await settle(() => dialog() === null, 'closed')
+  })
+
   it('keeps no room for the sort, which joins the end of the row once there are words', async () => {
     await openPhone()
     expect(dialog()!.querySelector('[data-slot="sort-room"]')).toBeNull()
