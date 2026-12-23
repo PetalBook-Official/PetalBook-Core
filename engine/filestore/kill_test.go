@@ -286,7 +286,7 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 				t.Errorf("answered, and not on the disk: %s", p)
 			}
 			first := slices.IndexFunc(stops, func(s stop) bool { return s.name == "journaled" })
-			n, placed := 0, false
+			n, placed, tried := 0, false, map[string]bool{}
 			for i, s := range stops {
 				if i < first {
 					continue // nobody has it yet
@@ -322,9 +322,14 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 						}
 					}
 				}
+				// The start is stopped too, after one stop of each kind: the
+				// record not begun, with the one before it moved away, and the
+				// files written.
+				again := !tried[s.name] && slices.Contains([]string{"journaled", "record moved", "files written"}, s.name)
+				tried[s.name] = true
 				for _, c := range s.files.cuts(placed) {
 					n++
-					c.check(t, fmt.Sprintf("%d %s, %s", i, s.name, c.what), wants, c.what == "killed" && s.name != journal)
+					c.check(t, fmt.Sprintf("%d %s, %s", i, s.name, c.what), wants, again && c.what == "killed")
 					if t.Failed() {
 						return
 					}

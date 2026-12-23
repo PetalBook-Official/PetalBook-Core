@@ -255,7 +255,7 @@ func (st stopped) unflushed() (out []string) {
 		}
 	}
 	for rel := range st.safe {
-		if _, ok := st.names[rel]; !ok && !ofSQLite(rel) {
+		if _, ok := st.names[rel]; !ok && !ofSQLite(rel) && !strings.Contains(rel, tempMark) { // one of those is nobody's
 			out = append(out, rel+" (that it is gone)")
 		}
 	}

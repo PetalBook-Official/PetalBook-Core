@@ -50,12 +50,15 @@ func TestAKilledProcess(t *testing.T) {
 		// Each line is an answered change: a page and what it holds, "" when it is
 		// gone. The last one can be of a change that was not answered.
 		said := make(chan map[string]string)
+		going := map[string]bool{} // whose deletion was begun
 		go func() {
 			last := map[string]string{}
 			for sc := bufio.NewScanner(out); sc.Scan(); {
 				if id, text, ok := strings.Cut(sc.Text(), " = "); ok && strings.HasSuffix(text, ".") {
 					last[id] = strings.TrimSuffix(text, ".")
 					answers++
+				} else if id, ok := strings.CutSuffix(sc.Text(), " goes."); ok {
+					going[id] = true
 				}
 			}
 			said <- last
@@ -76,6 +79,8 @@ func TestAKilledProcess(t *testing.T) {
 			case text == "" && err == nil && !strings.Contains(p.Body, "again"):
 				t.Errorf("round %d: %s was deleted and is there: %q", round, id, p.Body)
 			case text == "":
+			case err != nil && going[id]:
+				// Killed before it could say so.
 			case err != nil:
 				t.Errorf("round %d: %s: %v", round, id, err)
 			case number(p.Body) < number(text):
@@ -136,6 +141,7 @@ func untilKilled(d *device) {
 			fmt.Printf("%s = %s.\n", p.ID, text)
 		case 2:
 			if len(made) > 3 {
+				fmt.Printf("%s goes.\n", made[0])
 				if err := d.s.Delete(space.Author{}, made[0]); err != nil {
 					fmt.Println(err)
 					os.Exit(1)
