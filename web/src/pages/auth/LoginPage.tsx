@@ -63,6 +63,7 @@ import {
 import { lang, t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { tm } from '@/i18n/mail'
+import { canUsePasskeys } from '@/lib/shell'
 import { useAuthTenant } from './authTenant'
 
 // The sentence for a `?sso_error=` code. Own keys only: a code like `constructor` is not a message.
@@ -88,7 +89,7 @@ function loginHref(ret: string, other: boolean, tenant?: string | null, extra?: 
 // Whether the person's last way of signing in can still be used here.
 function usable(m: LastMethod, p: AuthProviders): boolean {
   if (m.type === 'password') return p.local
-  if (m.type === 'passkey') return p.passkey
+  if (m.type === 'passkey') return p.passkey && canUsePasskeys()
   if (m.type === 'email') return !!p.emailCode
   return p.sso && p.providers.some((x) => x.kind === m.kind && x.slug === m.slug)
 }
@@ -657,7 +658,7 @@ function LoginForm({
   // Also called with nothing as another try begins. An account that needs a passkey still does after one that failed.
   const passkeyFailed = (m: string) => (m ? setError(m) : hold())
   // On an organization's own host the server says no passkeys: they are the app host's, and the button goes there.
-  const canPasskey = providers.passkey || tenantHost !== undefined
+  const canPasskey = canUsePasskeys() && (providers.passkey || tenantHost !== undefined)
   const passkey = (tile: boolean) =>
     canPasskey && (
       <PasskeyButton
@@ -889,7 +890,12 @@ function LoginForm({
       <Reveal open={passkeyOnly}>
         <div className="grid gap-2 rounded-md border bg-muted/40 p-3" role="status">
           <p className="text-sm font-medium">{ts.login.passkeyRequired}</p>
-          <p className="text-xs text-muted-foreground">{ts.login.passkeyRequiredHelp}</p>
+          <p className="text-xs text-muted-foreground">
+            {canUsePasskeys() ? ts.login.passkeyRequiredHelp : ts.login.passkeyRequiredInApp}
+          </p>
+          {!canUsePasskeys() && !!(sso || found) && (
+            <p className="text-xs text-muted-foreground">{ts.login.passkeyRequiredOtherInApp}</p>
+          )}
         </div>
       </Reveal>
       {mode === 'sso_first' && !formOpen && (
@@ -1112,8 +1118,8 @@ function LoginForm({
   )
 }
 
-// The sign-up a right code opened for an address no account has: an optional name and username, and the agreement
-// to the terms, or to the content rules when the site has no terms (docs/api.md, "POST /api/auth/email/signup").
+// The sign-up a right code opened for an address no account has: an optional name, and the agreement to
+// the terms, or to the content rules when the site has no terms (docs/api.md, "POST /api/auth/email/signup").
 function SignupStep({
   signup,
   onDone,
@@ -1126,12 +1132,10 @@ function SignupStep({
   onExpired: (message: string) => void
 }) {
   const [name, setName] = useState('')
-  const [username, setUsername] = useState('')
   const [accept, setAccept] = useState(false)
   const [busy, setBusy] = useState(false)
   const notice = useNotice()
   const setError = notice.say
-  const [usernameError, setUsernameError] = useState('')
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
@@ -1141,11 +1145,9 @@ function SignupStep({
     }
     setBusy(true)
     notice.hold()
-    setUsernameError('')
     try {
       const r = await api.emailSignup({
         ticket: signup.ticket,
-        ...(username.trim() ? { username: username.trim() } : {}),
         ...(name.trim() ? { name: name.trim() } : {}),
         acceptTerms: accept,
         lang,
@@ -1154,8 +1156,7 @@ function SignupStep({
       else onDone(r)
     } catch (err) {
       setBusy(false)
-      if (err instanceof ApiError && err.code === 'exists') setUsernameError(tm.register.taken)
-      else if (err instanceof ApiError && err.code === 'signup_expired') onExpired(err.message)
+      if (err instanceof ApiError && err.code === 'signup_expired') onExpired(err.message)
       else setError(err instanceof ApiError ? err.message : t.login.failed)
       notice.settle()
     }
@@ -1178,18 +1179,6 @@ function SignupStep({
         autoComplete="name"
         className="h-10"
         autoFocus
-      />
-      <Field
-        label={s.username}
-        help={s.usernameHelp}
-        error={usernameError}
-        value={username}
-        onChange={(e) => setUsername(e.target.value)}
-        autoComplete="username"
-        autoCapitalize="none"
-        autoCorrect="off"
-        spellCheck={false}
-        className="h-10"
       />
       <Agreement
         termsUrl={signup.termsUrl ?? ''}

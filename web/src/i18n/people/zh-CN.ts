@@ -27,7 +27,7 @@ export const peopleZhCN = {
   adding: '正在添加……',
   addedN: (n: number) => `已添加 ${n} 个`,
   csv: {
-    help: '每行一人。列：用户名或邮箱、角色。请先检查，确认无误后再添加。文件仅在你的浏览器中读取。',
+    help: '每行一人。列：用户名或邮箱、角色。请先检查，确认无误后再添加。文件仅在此设备上读取。',
     helpTenant:
       '每行一人。列：邮箱或用户名、角色、姓名、组（多个组用分号隔开）。已有账号的用户将加入组，新的邮箱将收到邀请。',
     chooseFile: '选择文件',
@@ -111,7 +111,8 @@ export const peopleZhCN = {
     avatarNote: '更换头像会立即生效，无需点击保存。上传头像之前，头像显示为已保存姓名的首字。',
     name: '姓名',
     username: '用户名',
-    usernameHelp: '2 到 32 个字符：字母、数字、点、下划线和连字符。修改后需使用新的用户名登录。',
+    usernameHelp: '2 到 32 个字符：字母、数字、点、下划线和连字符。修改后需使用新的用户名登录，每 30 天可更改一次。',
+    usernameTaken: '此用户名已被使用。',
     email: '邮箱',
     emailRequired: '邮箱不能为空。如需更换地址，请直接填写新的地址。',
     noEmail: '尚未设置邮箱',
@@ -126,9 +127,6 @@ export const peopleZhCN = {
     emailPending: (email: string) =>
       `已向 ${email} 发送一封含链接的邮件。点击链接后邮箱才会更改；在此之前，账号仍使用原来的邮箱。`,
     emailNotSent: '邮箱已更改，但验证邮件未发出（未配置邮件，或发信过于频繁）。',
-    password: '密码',
-    passwordNote: '密码在「安全」中修改，需先输入当前密码。',
-    goSecurity: '前往安全设置',
   },
   // The picture of the person (settings, Profile) and the logo of an organization (its settings).
   picture: {

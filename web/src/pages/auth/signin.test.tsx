@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { installFakeShell } from '@/testing/fakeShell'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -427,6 +428,17 @@ describe('signing in with a passkey', () => {
     vi.stubGlobal('navigator', { ...navigator, credentials: { get }, languages: ['zh-CN'], language: 'zh-CN' })
   }
 
+  it('there is no button in a phone app, whose web view can use no passkey of the server', async () => {
+    const shell = installFakeShell({ platform: 'ios' })
+    try {
+      await open('/login')
+      await settle(() => text().includes(t.auth.password), 'the form')
+      expect(buttonWith(ts.login.passkeyButton)).toBeUndefined()
+    } finally {
+      shell.remove()
+    }
+  })
+
   it('the button is there when passkeys work, and not when they do not', async () => {
     await open('/login')
     await settle(() => buttonWith(ts.login.passkeyButton) !== undefined, 'the button')
@@ -490,6 +502,24 @@ describe('first-run setup and the invite page', () => {
     expect(assign.mock.calls[0][0]).toContain('/api/auth/oidc/company/callback')
   })
 
+  it('setup asks for no username, and says the one that was made before the app opens', async () => {
+    await open('/setup', { setup: true })
+    await settle(() => document.querySelector('form input[autocomplete="name"]') !== null, 'the form')
+    expect(document.querySelector('input[autocomplete="username"]')).toBeNull()
+    await type(document.querySelector<HTMLInputElement>('input[autocomplete="off"]')!, 'setup-token')
+    await type(document.querySelector<HTMLInputElement>('input[autocomplete="name"]')!, 'Li Wen')
+    const pw = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')]
+    await type(pw[0], 'a-long-password')
+    await type(pw[1], 'a-long-password')
+    await click(document.querySelector('form button[type="submit"]'))
+    await settle(() => document.querySelector('[data-slot="account-made"]') !== null, 'the username')
+    const made = m!.fx.data.auth.users.at(-1)!.username
+    expect(made).toMatch(/^li-wen-\d{5}$/)
+    expect(document.querySelector('[data-slot="account-made"]')!.textContent).toBe(ts.accountMade.body(made))
+    await click(buttonWith(ts.accountMade.go))
+    await settle(() => document.querySelector('[data-slot="account-made"]') === null, 'the app')
+  })
+
   it('setup takes the captcha of the setup context', async () => {
     await open('/setup', { setup: true, ...always })
     await settle(() => document.querySelector('[data-slot="captcha"] img') !== null, 'the image')
@@ -501,8 +531,8 @@ describe('first-run setup and the invite page', () => {
     await open('/invite', { providers: [company], invite: { token: 'inv-1', role: 'member' } })
     // The site lets people in through single sign-on only: the password is refused.
     m!.fx.fail('POST', '/api/invites/accept', 403, { code: 'local_login_refused' })
-    await settle(() => document.querySelector('form input[autocomplete="username"]') !== null, 'the form')
-    await type(document.querySelector<HTMLInputElement>('input[autocomplete="username"]')!, 'dave')
+    await settle(() => document.querySelector('form input[autocomplete="name"]') !== null, 'the form')
+    await type(document.querySelector<HTMLInputElement>('input[autocomplete="name"]')!, 'Dave')
     const pw = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')]
     await type(pw[0], 'a-long-password')
     await type(pw[1], 'a-long-password')
@@ -562,6 +592,9 @@ describe('a session held until a passkey is registered', () => {
     vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {})
     vi.stubGlobal('navigator', { ...navigator, credentials: { create }, languages: ['zh-CN'], language: 'zh-CN' })
     await click(buttonWith(ts.passkeys.add))
+    const proceed = () => document.querySelector<HTMLElement>('button[form="add-passkey-form"]')
+    await settle(() => proceed() !== null, 'the dialog for the name')
+    await click(proceed()!)
     await settle(() => !text().includes(ts.held.title), 'the hold lifted')
     expect(create).toHaveBeenCalled()
     await settle(

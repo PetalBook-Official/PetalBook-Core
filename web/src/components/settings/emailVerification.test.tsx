@@ -36,6 +36,8 @@ async function open(mailOn: boolean) {
         d.auth.users[0].email = 'admin@example.test'
         d.auth.users[0].emailVerified = false
         d.auth.forgot = mailOn
+        // With several addresses the list says it (emails.test.tsx).
+        d.features['accounts.multipleEmails'] = false
       },
     },
   })

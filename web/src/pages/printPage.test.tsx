@@ -196,7 +196,7 @@ describe('the print view', () => {
     expect(print).not.toHaveBeenCalled()
   })
 
-  it('in a phone app that does not print, says to open it in a browser', async () => {
+  it('in a phone app that does not print, says what to do in the app instead', async () => {
     const shell = installFakeShell({ platform: 'android', calls: [] })
     try {
       gate.ready = () => Promise.resolve()

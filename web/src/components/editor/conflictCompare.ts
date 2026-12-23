@@ -22,6 +22,33 @@ export interface Field {
 
 export type Row = { kind: 'line'; text: string; differs: boolean } | { kind: 'gap'; count: number }
 
+// The rows as they are drawn: lines that differ and follow one another are one block.
+export type Block = { kind: 'gap'; count: number } | { kind: 'line'; text: string } | { kind: 'run'; lines: string[] }
+
+// A block begins and ends with words, so that its color lies evenly around them: a blank line that came with them is
+// drawn plain, and not at all at an edge of the box or beside lines left out. Of blank lines alone all are colored.
+export function blocksOf(rows: Row[]): Block[] {
+  const blocks: Block[] = []
+  const plain = (lines: string[]) => blocks.push(...lines.map((text) => ({ kind: 'line' as const, text })))
+  for (let i = 0; i < rows.length;) {
+    const row = rows[i]
+    if (row.kind === 'gap' || !row.differs) {
+      blocks.push(row.kind === 'gap' ? row : { kind: 'line', text: row.text })
+      i++
+      continue
+    }
+    const lines: string[] = []
+    const before = rows[i - 1]
+    for (let r = rows[i]; r?.kind === 'line' && r.differs; r = rows[++i]) lines.push(r.text)
+    const first = lines.findIndex((l) => l.trim() !== '')
+    const last = lines.findLastIndex((l) => l.trim() !== '')
+    if (first > 0 && before?.kind === 'line') plain(lines.slice(0, first))
+    blocks.push({ kind: 'run', lines: first < 0 ? lines : lines.slice(first, last + 1) })
+    if (first >= 0 && rows[i]?.kind === 'line') plain(lines.slice(last + 1))
+  }
+  return blocks
+}
+
 const written = (key: string, v: unknown): string => {
   if (v === undefined || v === null) return ''
   if (key === PAGE_WIDTH_KEY && isPageWidth(v)) return widthName(v)

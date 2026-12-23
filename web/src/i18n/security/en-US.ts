@@ -180,7 +180,6 @@ export const securityEn: SecurityMessages = {
     testVerified: 'verified',
     testUnverified: 'not verified by the trust rules',
     testName: 'Name',
-    testUsername: 'Username',
     testUnresolved: 'Paths that found nothing',
     testGroups: 'Groups to map (by id, with their names)',
     testNone: 'There is no test result to show: it was already read, or it expired.',
@@ -285,10 +284,9 @@ export const securityEn: SecurityMessages = {
       metadataPath: 'Metadata path of this service',
       attributes: 'Attribute mapping',
       attributesHelp:
-        'The attribute names in the identity provider that hold the email, display name and username; empty uses the NameID.',
+        'The attribute names in the identity provider that hold the email and display name; empty uses the NameID.',
       attrEmail: 'Email attribute',
       attrName: 'Display name attribute',
-      attrUsername: 'Username attribute',
       nameIdFormat: 'NameID format',
       nameIdFormatHelp: 'Empty lets the identity provider choose. A transient NameID is refused.',
       signRequests: 'Sign requests',
@@ -362,7 +360,6 @@ export const securityEn: SecurityMessages = {
       emailVerifiedHelp:
         'An address is trusted only when this is true and “Trust this provider’s verified email addresses” is on. Empty: never trusted.',
       name: 'Display name',
-      username: 'Username',
     },
     copy: 'Copy',
     copied: 'Copied',

@@ -81,7 +81,7 @@ const signedIn = () => {
   return { user, hold: null }
 }
 const fillRegistration = async () => {
-  await type(input('input[autocomplete="username"]'), 'tang')
+  await type(input('input[autocomplete="name"]'), 'Tang')
   await type(input('input[autocomplete="email"]'), 'tang@example.test')
   const pw = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')]
   await type(pw[0], 'a-long-password')
@@ -108,13 +108,15 @@ describe('registration', () => {
 
   it('the form sends the registration and says to look in the mailbox', async () => {
     await open('/register', { mail: true, registration: true })
-    await settle(() => input('input[autocomplete="username"]') !== null, 'the form')
+    await settle(() => input('input[autocomplete="name"]') !== null, 'the form')
+    // Nobody is asked for a username: the server makes one.
+    expect(input('input[autocomplete="username"]')).toBeNull()
     await fillRegistration()
     await submit()
     await settle(() => text().includes(tm.register.sentTitle), 'the confirmation notice')
     expect(text()).toContain('tang@example.test')
     expect(JSON.parse(m!.requests.find((r) => r.url === '/api/register' && r.method === 'POST')!.body!)).toMatchObject({
-      username: 'tang',
+      name: 'Tang',
       email: 'tang@example.test',
       lang: expect.stringMatching(/^(en-US|zh-CN)$/),
       acceptTerms: true,
@@ -135,7 +137,7 @@ describe('registration', () => {
 
   it('organization creation: the choice appears only when the site allows it, the slug follows the name, and the registration asks for the organization', async () => {
     await open('/register', { mail: true, registration: true })
-    await settle(() => input('input[autocomplete="username"]') !== null, 'the form')
+    await settle(() => input('input[autocomplete="name"]') !== null, 'the form')
     expect(document.querySelector('[role="radiogroup"]')).toBeNull()
     expect(text()).not.toContain(tm.register.createOrg)
     // The site now lets people make organizations.
@@ -175,9 +177,9 @@ describe('registration', () => {
         fx.data.auth.joinDomains['acme.example'] = { mode: 'auto', tenant: { slug: 'acme', name: 'Acme' } }
       },
     })
-    await settle(() => input('input[autocomplete="username"]') !== null, 'the form')
+    await settle(() => input('input[autocomplete="name"]') !== null, 'the form')
     expect(text()).toContain(tm.register.domainOnly)
-    await type(input('input[autocomplete="username"]'), 'ann')
+    await type(input('input[autocomplete="name"]'), 'Ann')
     await type(input('input[autocomplete="email"]'), 'ann@acme.example')
     const pw = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')]
     await type(pw[0], 'a-long-password')
@@ -204,7 +206,6 @@ describe('registration', () => {
         fx.data.auth.joinWaiting.jtok = {
           state: 'pending',
           tenant: { slug: 'acme', name: 'Acme' },
-          username: 'bob',
           email: 'bob@acme.example',
           created: '2026-11-20T08:00:00Z',
           expires: '2026-12-20T08:00:00Z',
@@ -272,14 +273,14 @@ describe('registration', () => {
 
   it('a password that is too short or not repeated is refused before anything is sent', async () => {
     await open('/register', { mail: true, registration: true })
-    await settle(() => input('input[autocomplete="username"]') !== null, 'the form')
-    await type(input('input[autocomplete="username"]'), 'tang')
+    await settle(() => input('input[autocomplete="name"]') !== null, 'the form')
     await type(input('input[autocomplete="email"]'), 'tang@example.test')
     const pw = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')]
     await type(pw[0], 'a-long-password')
     await type(pw[1], 'another-password')
     await submit()
     await settle(() => text().includes(tm.register.mismatch), 'the mismatch')
+    expect(text()).toContain(tm.register.nameRequired)
     expect(m!.requests.some((r) => r.url === '/api/register' && r.method === 'POST')).toBe(false)
   })
 })

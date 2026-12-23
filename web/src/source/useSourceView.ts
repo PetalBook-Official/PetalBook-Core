@@ -70,7 +70,6 @@ export function loadRawSource(ref: string): RawSource | null {
 // or its draft may have been changed elsewhere, and the text would go over
 // that unasked. It is set aside in a list of its own, where nothing typed
 // later can touch it, and the person is asked about each. Returns the list.
-const OLD_MAX = 20
 function readOld(ref: string): RawSource[] {
   try {
     const d = JSON.parse(window.localStorage.getItem(OLD_PREFIX + ref) ?? '[]') as unknown
@@ -85,7 +84,7 @@ function readOld(ref: string): RawSource[] {
 function writeOld(ref: string, list: RawSource[]): boolean {
   try {
     if (list.length === 0) window.localStorage.removeItem(OLD_PREFIX + ref)
-    else window.localStorage.setItem(OLD_PREFIX + ref, JSON.stringify(list.slice(-OLD_MAX)))
+    else window.localStorage.setItem(OLD_PREFIX + ref, JSON.stringify(list))
     return true
   } catch {
     return false

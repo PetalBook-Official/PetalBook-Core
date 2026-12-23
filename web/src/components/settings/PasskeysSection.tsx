@@ -1,7 +1,8 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { Fingerprint, Pencil, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { cn } from 'cn'
 import { api, ApiError, ensureFresh } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
 import type { AccountInfo, Passkey } from '@/api/types'
@@ -27,6 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { createCredential, passkeyFailure } from '@/lib/webauthn'
@@ -36,6 +38,7 @@ import { ts } from '@/i18n/signin'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { inShell, canUsePasskeys } from '@/lib/shell'
 
 // A person's passkeys (docs/api.md, "Account passkeys"): the list, adding one, renaming and deleting. It is also
 // the page a held session is left with, where adding the first one lifts the hold. The account's security page
@@ -118,7 +121,8 @@ function useSetPasskeys() {
 // Renaming and deleting a passkey: the two dialogs, and `rename` / `remove` to open them for one. `error` is the
 // refusal of a delete (the only way in), for the caller to show.
 export function usePasskeyActions(account: AccountInfo): {
-  rename: (p: Passkey) => void
+  // `from` is what gets focus back when the dialog closes.
+  rename: (p: Passkey, from?: HTMLElement | null) => void
   remove: (p: Passkey) => void
   error: string
   dialogs: ReactNode
@@ -129,6 +133,7 @@ export function usePasskeyActions(account: AccountInfo): {
   const [renaming, setRenaming] = useState<Passkey | null>(null)
   const [removing, setRemoving] = useState<Passkey | null>(null)
   const list = account.passkeys ?? []
+  const opener = useRef<HTMLElement | null>(null)
 
   const confirmRemove = async () => {
     if (!removing) return
@@ -148,7 +153,10 @@ export function usePasskeyActions(account: AccountInfo): {
   }
 
   return {
-    rename: (p) => setRenaming(p),
+    rename: (p, from) => {
+      opener.current = from ?? null
+      setRenaming(p)
+    },
     remove: (p) => {
       setError('')
       setRemoving(p)
@@ -158,6 +166,7 @@ export function usePasskeyActions(account: AccountInfo): {
       <>
         <RenameDialog
           passkey={renaming}
+          finalFocus={opener}
           onClose={() => setRenaming(null)}
           onSaved={(p) => {
             setList(list.map((x) => (x.id === p.id ? p : x)))
@@ -188,112 +197,197 @@ export function usePasskeyActions(account: AccountInfo): {
   }
 }
 
-// The name field and the button that make a new passkey, with what can go wrong: the
-// limit, the browser's refusal. `message` is another refusal the caller has (shown beside these).
+// The button that adds a passkey. Everything after it is in a dialog: the name, the browser's own prompt, and
+// what can go wrong. `message` is another refusal the caller has (shown under the button).
 export function AddPasskey({
   account,
   onAdded,
   message = '',
+  className,
 }: {
   account: AccountInfo
   onAdded?: () => void
   message?: string
+  className?: string
 }) {
-  const qc = useQueryClient()
   const providers = useAuthProviders()
-  const setList = useSetPasskeys()
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
   // On an organization's own host passkeys are the app host's: adding one goes there.
   const tenantHost = useTenantHost()
   const unavailable = !tenantHost && providers.data !== undefined && !providers.data.passkey
 
+  const start = async () => {
+    if (asking) return
+    if (tenantHost) return goToAppForPasskey(tenantHost)
+    setAsking(true)
+    setError('')
+    // The person verifies again before the dialog: the browser's prompt then follows a click in it.
+    try {
+      if (await keepMadeFor()(ensureFresh)) setOpen(true)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : ts.passkeys.failed)
+    }
+    setAsking(false)
+  }
+
+  if (!canUsePasskeys() || (unavailable && (account.passkeys ?? []).length === 0))
+    return (
+      <>
+        <p className="text-sm text-muted-foreground">
+          {canUsePasskeys() ? ts.passkeys.unavailable : ts.passkeys.unsupportedInApp}
+        </p>
+        <Reveal open={!!message}>
+          <FormMessage>{message}</FormMessage>
+        </Reveal>
+      </>
+    )
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        // Focus stays on it while the person is asked about, for the dialog to give it back to.
+        focusableWhenDisabled
+        className={cn('self-start data-disabled:opacity-50', className)}
+        disabled={asking}
+        onClick={(e) => {
+          // Not every browser focuses a button that is clicked.
+          e.currentTarget.focus()
+          void start()
+        }}
+      >
+        <Fingerprint aria-hidden="true" />
+        {ts.passkeys.add}
+      </Button>
+      <Reveal open={!!(error || message)}>
+        <FormMessage>{error || message}</FormMessage>
+      </Reveal>
+      <AddPasskeyDialog open={open} onOpenChange={setOpen} onAdded={onAdded} />
+    </>
+  )
+}
+
+function AddPasskeyDialog({
+  open,
+  onOpenChange,
+  onAdded,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onAdded?: () => void
+}) {
+  const qc = useQueryClient()
+  const setList = useSetPasskeys()
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const prompt = useRef<AbortController | null>(null)
+
+  // Closing takes the browser's prompt away too. What it already made is still finished.
+  const change = (next: boolean) => {
+    if (!next) prompt.current?.abort()
+    onOpenChange(next)
+  }
+
   const add = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
-    if (tenantHost) return goToAppForPasskey(tenantHost)
     setBusy(true)
     setError('')
+    const asked = new AbortController()
+    prompt.current = asked
     // The passkey is this person's, also when another signs in while the page asks.
     const madeFor = keepMadeFor()
     try {
-      // A passkey prompt wants the click that starts it: the person verifies again before it, not after.
       if (!(await madeFor(ensureFresh))) return setBusy(false)
       const { ceremony, options } = await madeFor(() =>
         api.passkeyRegisterBegin(name.trim() || ts.passkeys.defaultName),
       )
-      const credential = await createCredential(options)
+      const credential = await createCredential(options, asked.signal)
       const { passkeys } = await madeFor(() => api.passkeyRegisterFinish(ceremony, credential))
       setList(passkeys)
       setName('')
+      onOpenChange(false)
       toast.success(ts.passkeys.added)
       // The first passkey lifts a hold: the session says so on its next read.
       void qc.invalidateQueries({ queryKey: keys.session })
       void qc.invalidateQueries({ queryKey: keys.account })
       onAdded?.()
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.code === 'reverify_required') setError(err.message)
-        else if (err.code === 'too_many_passkeys') setError(ts.passkeys.tooMany)
-        else if (err.code === 'exists') setError(ts.passkeys.exists)
-        else setError(err.message)
-      } else {
-        const why = passkeyFailure(err)
-        setError(
-          why === 'canceled'
-            ? ts.passkeys.canceled
-            : why === 'unsupported'
-              ? ts.passkeys.unsupported
-              : ts.passkeys.failed,
-        )
-      }
+      if (!asked.signal.aborted) setError(addFailure(err))
     }
     setBusy(false)
   }
 
   return (
-    <>
-      {unavailable && (account.passkeys ?? []).length === 0 ? (
-        <p className="text-sm text-muted-foreground">{ts.passkeys.unavailable}</p>
-      ) : (
-        <form className="grid grid-cols-1 gap-3 @xl:flex @xl:items-end" onSubmit={(e) => void add(e)}>
-          <div className="min-w-0 @xl:flex-1">
-            <Field
-              label={ts.passkeys.nameLabel}
-              help={ts.passkeys.nameHelp}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={64}
-              placeholder={ts.passkeys.defaultName}
-              autoComplete="off"
-            />
-          </div>
-          <Button type="submit" disabled={busy}>
-            <Plus aria-hidden="true" />
-            {busy ? ts.passkeys.adding : ts.passkeys.add}
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={change}
+      title={ts.passkeys.add}
+      description={ts.passkeys.help}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={() => change(false)}>
+            {ts.passkeys.cancel}
           </Button>
-        </form>
-      )}
-      <Reveal open={!!(error || message)}>
-        <FormMessage>{error || message}</FormMessage>
-      </Reveal>
-    </>
+          <Button type="submit" form="add-passkey-form" disabled={busy}>
+            {busy ? ts.passkeys.adding : ts.passkeys.proceed}
+          </Button>
+        </>
+      }
+    >
+      <form id="add-passkey-form" className="flex flex-col gap-3 py-1" onSubmit={(e) => void add(e)}>
+        <Field
+          label={ts.passkeys.nameLabel}
+          help={ts.passkeys.nameHelp}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          readOnly={busy}
+          maxLength={64}
+          placeholder={ts.passkeys.defaultName}
+          autoComplete="off"
+        />
+        <div role="status">
+          <Reveal open={busy}>
+            <p className="text-sm text-muted-foreground">{ts.passkeys.confirmPrompt}</p>
+          </Reveal>
+        </div>
+        <Reveal open={!!error}>
+          <FormMessage>{error}</FormMessage>
+        </Reveal>
+      </form>
+    </ResponsiveDialog>
   )
+}
+
+function addFailure(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code === 'too_many_passkeys') return ts.passkeys.tooMany
+    if (err.code === 'exists') return ts.passkeys.exists
+    return err.message
+  }
+  const why = passkeyFailure(err)
+  if (why === 'canceled') return ts.passkeys.canceled
+  if (why !== 'unsupported') return ts.passkeys.failed
+  return inShell() ? ts.passkeys.unsupportedInApp : ts.passkeys.unsupported
 }
 
 function RenameDialog({
   passkey,
+  finalFocus,
   onClose,
   onSaved,
 }: {
   passkey: Passkey | null
+  finalFocus: RefObject<HTMLElement | null>
   onClose: () => void
   onSaved: (p: Passkey) => void
 }) {
   return (
     <Dialog open={passkey !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent finalFocus={() => finalFocus.current ?? true}>
         <DialogHeader>
           <DialogTitle>{ts.passkeys.renameTitle}</DialogTitle>
           <DialogDescription className="sr-only">{passkey?.name}</DialogDescription>
@@ -341,7 +435,6 @@ function RenameForm({
             onChange={(e) => setName(e.target.value)}
             maxLength={64}
             autoComplete="off"
-            autoFocus
             required
           />
           <Reveal open={!!error}>

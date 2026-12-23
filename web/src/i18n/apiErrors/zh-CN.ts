@@ -7,7 +7,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   invalid: '请求的内容无效，请检查后重试。',
   not_found: '找不到所请求的内容，它可能已被删除或移动。',
   forbidden: '没有权限执行此操作。',
-  conflict: '内容刚刚在别处被修改，请刷新后重试。',
+  conflict: '内容刚刚在别处被修改，请重新打开后重试。',
   exists: '已存在同名项，请更换名称。',
   internal: '服务器发生错误，请稍后再试。',
   unauthenticated: '用户名或密码不正确，或登录已失效。',
@@ -18,7 +18,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   request_failed: '请求失败。',
   status: '对方返回了无法使用的状态。',
   no_text: '对方的响应中没有可显示的文字。',
-  already_done: '此操作已经完成，请刷新页面查看结果。',
+  already_done: '此操作已经完成，请重新打开此页查看结果。',
   timeout: '请求未能及时送达，请检查网络连接后重试。',
   already_invited: '这个地址已有一个未过期的邀请。',
   answer_reveals_secret: '对方的响应包含密钥，已被拒绝。',
@@ -62,7 +62,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   // Spaces, members and groups.
   space_disabled: '这个空间已被管理员停用。',
   no_permission: '你在这个空间里的角色不允许这样做。',
-  prefs_full: '偏好设置已达上限（最多 100 项，共 256 KiB），这一项仅保存在此浏览器中。',
+  prefs_full: '偏好设置已达上限（最多 100 项，共 256 KiB），这一项仅保存在此设备的 PetalBook 中。',
   no_organization: '这个空间不属于任何组织。',
   list_limit: '列表中最多可以添加 1000 个空间，请先移除一个。',
   personal_space: '个人空间只属于一个人，不能共享、转让或删除。',
@@ -123,6 +123,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   confirm_stale: '确认之后情况已发生变化，请重新确认。',
   confirm_required: '这个功能正在使用中。请先查看将停止的内容，再确认。',
   confirm_mismatch: '输入的用户名与账号不一致。',
+  username_change_limit: (p) => (p.date ? `${p.date} 之后可以再次更改用户名。` : '暂时不能再次更改用户名。'),
+  username_reserved: '此用户名不可用。',
   deletion_blocked: '账号暂时无法删除，请先处理页面上列出的事项。',
 
   // Settings.

@@ -87,7 +87,7 @@ export const adminEn: AdminMessages = {
     failed: 'Could not do that',
   },
   daily: {
-    help: 'Settings for the daily text of every space: what spaces may do, the languages, the server default, the lines list and the external interfaces. The server fetches and caches the text; browsers never contact an external interface directly.',
+    help: 'Settings for the daily text of every space: what spaces may do, the languages, the server default, the lines list and the external interfaces. The server fetches and caches the text; people’s devices never contact an external interface directly.',
     loadFailed: 'Unable to load the daily text settings',
     failed: 'The operation was not completed',
     saved: 'Saved',

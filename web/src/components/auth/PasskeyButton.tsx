@@ -8,6 +8,7 @@ import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure } from '@/lib/webauthn'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
+import { inShell } from '@/lib/shell'
 
 // Signs in with a passkey: the server's options go to the browser, whose credential goes back (docs/api.md,
 // "Passkeys"). With a username the server names that person's passkeys; without one the browser offers the
@@ -61,7 +62,9 @@ export function PasskeyButton({
           why === 'canceled'
             ? ts.login.passkeyCanceled
             : why === 'unsupported'
-              ? ts.login.passkeyUnsupported
+              ? inShell()
+                ? ts.login.passkeyUnsupportedInApp
+                : ts.login.passkeyUnsupported
               : ts.login.passkeyFailed,
           e,
         )

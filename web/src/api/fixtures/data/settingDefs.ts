@@ -198,7 +198,7 @@ const DEFS: SiteSetting[] = [
     key: 'accounts.multipleEmails',
     kind: 'boolean',
     layers: ['site', 'tenant'],
-    site: { value: false, lower: { mode: 'allow' } },
+    site: { value: true, lower: { mode: 'allow' } },
   },
   { key: 'mail.useSite', kind: 'boolean', layers: ['site', 'tenant'], site: { value: true, lower: { mode: 'allow' } } },
   {

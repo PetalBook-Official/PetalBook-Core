@@ -30,6 +30,8 @@ export interface ErrorParams {
   wait?: string
   // The seconds a restore is estimated to need (a restoring answer).
   eta?: string
+  // The day something may be done again (409 username_change_limit).
+  date?: string
 }
 
 export type ErrorText = string | ((p: ErrorParams) => string)
