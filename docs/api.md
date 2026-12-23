@@ -718,6 +718,32 @@ them alone (`PATCH /api/users/{id}`) or for their role (the 安全 settings,
 `true` for everyone of a required role; `PATCH` changes only the person's own
 mark. See "When a passkey is required".
 
+#### The author of a commit
+
+What a person changes in a space is committed in their name. The author in Git
+is their display name and an address the server makes, never their own, whether
+it is verified or not:
+
+```
+Li Wen <01JD3K8Q7Z+li-wen-k7m2q@users.petalbook.invalid>
+```
+
+It is the account's id, `+`, the username at that time, and a domain that can
+never exist. A display name that holds something of the form `x@y` is replaced
+by the username. The same is written before the commit is made, and is what is
+pushed to a space's remote. The committer is the service (`--committer`).
+Commits that exist already are not rewritten.
+
+The id stays the same when the name or the username changes, and helps a person
+who searches a repository. It is a hint and never a proof: whoever can push to
+the remote can write any id into a commit. So nothing is decided by it, and a
+history shows the name that is in the commit, never the name or the picture of
+the account with that id.
+
+What somebody without an account writes has the author
+`Guest <guest@users.petalbook.invalid>`; it has no `+`, so it is never the
+address of an account.
+
 ### `GET /api/session`
 
 Never an error; no session needed. `Cache-Control: no-store`.
@@ -2760,7 +2786,7 @@ gives nothing: the member is listed with no permissions.
   `GET /api/admin/groups/{group}/spaces` (`roleName` beside `role`), and in `members/effective` (`roleName`,
   `directRoleName`, and `roleName` in each of `groups`). A rename shows at once, in the cached lists too.
 - **Owner stays a name.** A space keeps at least one direct `owner` (`409 last_owner`), and the Git
-  author of its commits is the first one; a custom role that holds every permission is neither.
+  author of its commits is the first one (written as in "The author of a commit"); a custom role that holds every permission is neither.
 - **Nobody gives more than they hold.** Whoever acts as a member of the space gives, changes to or
   takes away (changes from, removes) only roles whose permissions they hold in the space: a
   moderator (`read`, `write`, `members`) adds viewers, editors and moderators, and cannot add,
@@ -4928,7 +4954,7 @@ as text unless they have LFS installed.
 `<page id>/<name>`, on `main`. Someone who clones the space's repository and
 then this one into its `assets/` folder has the same files as before, and every
 link works in any editor. Commits are made as in the space (the editor is the
-author, the service the committer), and are pushed before the request is
+author, written as in "The author of a commit", and the service the committer), and are pushed before the request is
 answered.
 
 **Links do not change.** A page refers to `/assets/01JD3K8Q7Z/street-3f9a1c2b.jpg`
