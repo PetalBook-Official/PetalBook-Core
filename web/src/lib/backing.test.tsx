@@ -368,6 +368,35 @@ describe('what is in a layer that is unmounted at once', () => {
     expect(document.querySelector('[data-exit-ghost] [data-list]')!.scrollTop).toBe(300)
   })
 
+  // The list by hand, with a waiting mark before it, scrolled as a browser does it: only what is in the page.
+  const byHand = async (before: string) => {
+    await boot()
+    await press('open hand')
+    const [box, list] = [popup()!, document.querySelector('[data-list]')!]
+    const mark = document.createElement('i')
+    if (before === 'mark') box.prepend(mark)
+    Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => (list.isConnected ? 300 : 0) })
+    await backing('begin', 0.5)
+    return { list, mark }
+  }
+
+  it('also where what is before it went while it was held, and its owner stays', async () => {
+    const { mark } = await byHand('mark')
+    mark.remove()
+    await navBack()
+    expect(document.querySelector('[data-exit-ghost] [data-list]')!.scrollTop).toBe(300)
+  })
+
+  it('and its copy goes where what was scrolled is there no longer, also when it closes by itself', async () => {
+    const { list } = await byHand('')
+    // As its owner takes it away: before the layer is told.
+    list.remove()
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'close')!.click())
+    expect(document.querySelector('[data-exit-ghost]')).not.toBeNull()
+    await wait(400)
+    expect(document.querySelector('[data-exit-ghost]')).toBeNull()
+  })
+
   it('also where its owner stays: it is off the page before the layer is told, and scrolled no longer', async () => {
     await boot()
     await press('open hand')

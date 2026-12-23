@@ -220,7 +220,7 @@ const leavesIn = () => ({ duration: MS.base, easing: EASE.enter, fill: 'both' })
 function leave(m: Moved) {
   const from = where(m)
   m.now = 'leaving'
-  // Once it is off the page, as where its owner stays, nothing of it is scrolled: then as the finger found it.
+  // Once it is off the page, as where its owner stays, nothing of it is scrolled: then as it was last noted.
   if (m.popup.isConnected) m.scrolled = scrolls(m.popup)
   play(m, from, m.end, leavesIn())
   const parts = [m.popup, m.scrim] as const
@@ -303,6 +303,9 @@ export function closeBy(layer: BackingLayer, act: () => void) {
   }
   const moved = gesture?.layer === layer ? gesture.moved : null
   if (!moved || inPlace(where(moved)) || !layer.stays()) {
+    // Where its owner stays it is off the page before it is told of, and what is in it may have changed under the finger.
+    const m = moving.get(layer)
+    if (m) m.scrolled = scrolls(m.popup)
     act()
     // It is still there after all.
     return letGo()

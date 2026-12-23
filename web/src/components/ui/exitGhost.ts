@@ -97,7 +97,11 @@ export function scrolls(el: HTMLElement): [number, number, number][] {
 export function scrollTo(copy: HTMLElement, scrolled: [number, number, number][]) {
   if (scrolled.length === 0) return
   const all = [copy, ...copy.querySelectorAll('*')]
-  for (const [i, top, left] of scrolled) Object.assign(all[i]!, { scrollTop: top, scrollLeft: left })
+  for (const [i, top, left] of scrolled) {
+    // (What was scrolled may be there no longer.)
+    const el = all[i]
+    if (el) Object.assign(el, { scrollTop: top, scrollLeft: left })
+  }
 }
 
 // The component a sheet's popup and backdrop are drawn by. It stays through an ordinary exit; when it goes itself, it
