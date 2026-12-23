@@ -37,13 +37,23 @@ export function shellIdentity(): { platform: string; os: string; bridge: number 
 export interface ShellInfo {
   // The app's version.
   app: string
+  // The app's build; an older shell says none.
+  build?: string
   engine?: string
+  channel?: 'development' | 'test' | 'release'
 }
+const CHANNELS = ['development', 'test', 'release'] as const
 export async function shellInfo(): Promise<ShellInfo | null> {
   if (!has('shell.info')) return null
   try {
     const info = (await current()!.call('shell.info')) as Partial<ShellInfo> | null | undefined
-    return typeof info?.app === 'string' ? { app: info.app, engine: info.engine } : null
+    if (typeof info?.app !== 'string') return null
+    return {
+      app: info.app,
+      build: typeof info.build === 'string' ? info.build : undefined,
+      engine: info.engine,
+      channel: CHANNELS.find((c) => c === info.channel),
+    }
   } catch {
     return null
   }
