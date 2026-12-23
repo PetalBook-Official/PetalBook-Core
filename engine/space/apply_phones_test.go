@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math/rand"
 	"path"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -133,6 +134,7 @@ type simChange struct {
 	id    string
 	files []ApplyFile
 	sent  map[string]simPage // pages
+	res   *ApplyResult       // the first answer
 }
 
 var markRe = regexp.MustCompile(`(?m)^m\d+-\w+$`)
@@ -660,6 +662,16 @@ func (w *phoneWorld) kept(p *simPhone, res *ApplyResult, had map[string][]string
 	}
 }
 
+// same has a change be answered as the first time, as long as its commit is
+// there.
+func (w *phoneWorld) same(c *simChange, res *ApplyResult) {
+	if c.res == nil || c.res.Commit != res.Commit {
+		c.res = res
+	} else if !reflect.DeepEqual(c.res.Files, res.Files) {
+		w.fail("%s is answered\n%+v\nand was\n%+v", c.id, res.Files, c.res.Files)
+	}
+}
+
 func (w *phoneWorld) play() {
 	for _, p := range w.phones {
 		w.types(p)
@@ -702,6 +714,7 @@ func (w *phoneWorld) play() {
 		}
 		w.note("phone%d: %d written, %d conflicts, repeated %v", p.n, res[i].Written, len(res[i].Conflicts), res[i].Repeated)
 		checkAnswer(w.t, w.s, res[i])
+		w.same(p.on, res[i])
 		if !res[i].Repeated {
 			w.kept(p, res[i], had, together[1-i])
 		}
@@ -726,6 +739,8 @@ func (w *phoneWorld) play() {
 		switch {
 		case there && (err != nil || !again.Repeated || flushedAt(w.t, w.s) != before):
 			w.fail("%s sent again: %+v %v", c.id, again, err)
+		case there:
+			w.same(&c, again)
 		case err != nil && !errors.Is(err, ErrBaseUnknown):
 			w.fail("%s sent again to a server that lost it: %v", c.id, err)
 		}
