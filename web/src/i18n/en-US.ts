@@ -353,7 +353,7 @@ export const en: Messages = {
     leaveConflict:
       'This page has an unresolved conflict. Your text is not lost: it is kept as a draft, and you choose which copy to keep the next time you open the page. Leave now?',
     leaveNotKept:
-      'The latest changes could not be saved, and could not be kept on this device (its storage is full or not available). If you leave, the text is shown for you to copy and is lost when you close or reload. Leave now?',
+      'The latest changes could not be saved, and could not be kept on this device (its storage is full or not available). If you leave, the text is shown for you to copy and is lost when this page is closed or opened again. Leave now?',
     leaveUnsaved:
       'The latest changes have not reached the server. They are kept on this device and will be used the next time you open this page here. Leave now?',
     leftInConflict:
@@ -951,6 +951,7 @@ export const en: Messages = {
     disabledTitle: (org) => `${org} is disabled`,
     unaffected: 'Your personal space and your other organizations are not affected.',
     disabledHelp: 'Nobody can use it until it is enabled again. Your personal space is not affected.',
+    emergencyInApp: 'Emergency access needs a passkey, which cannot be used in the app yet.',
     signInAgain: 'To continue here, sign out and sign in again. Your personal space is not affected.',
     continueWith: (provider) => `Continue with ${provider}`,
     continueSSO: 'Continue with single sign-on',
@@ -1836,7 +1837,7 @@ export const en: Messages = {
       'The storage on this device is full, so this unfinished source cannot be set aside now. Fix it or discard it first, then continue with the other one.',
     rescued: {
       title: 'Text that could not be saved',
-      help: 'This text could not be saved, and could not be kept on this device. It is held here only until you close or reload this page. Copy it, then paste it back into its page. If you have to sign in again, this page does not reload.',
+      help: 'This text could not be saved, and could not be kept on this device. It is held here only until this page is closed or opened again. Copy it, then paste it back into its page. If you have to sign in again, the text stays here.',
       keptTitle: 'Text kept on this device',
       keptHelp: (when) =>
         `This was written on ${when} and could not be saved to its page. The page or its space no longer exists, you can no longer edit it, or this version cannot read its format. The text stays on this device until you discard it.`,

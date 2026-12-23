@@ -44,10 +44,12 @@ const titleOf = (place: Place): string => {
 }
 
 // What the step says under its title: that nothing else is affected, or, when no step can be taken here, what is.
-const helpOf = (place: Place): string => {
+const helpOf = (place: Place, steps: Steps): string => {
   const v = place.verify
   if (v?.code === 'tenant_disabled') return t.tenantVerify.disabledHelp
   if (!v || v.methods.length === 0) return t.tenantVerify.signInAgain
+  // A new sign-in serves for this one, also where no passkey can be used.
+  if (steps.passkeyOnly && v.code === 'session_expired_for_tenant') return t.tenantVerify.signInAgain
   return t.tenantVerify.unaffected
 }
 
@@ -190,6 +192,13 @@ function Emergency({ place, steps }: { place: Place; steps: Steps }) {
         {t.tenantVerify.emergencyPassword}
       </p>
     )
+  // Beside single sign-on, which may be what fails (without it, passkeyOnly says this already).
+  if (!canUsePasskeys() && !steps.passkeyOnly && (place.verify?.emergency || place.verify?.emergencyPassword))
+    return (
+      <p className="text-sm text-muted-foreground" data-slot="emergency-unusable">
+        {t.tenantVerify.emergencyInApp}
+      </p>
+    )
   if (!steps.emergency) return null
   return (
     <section
@@ -255,7 +264,7 @@ export function VerifyDialog({
       <DialogContent showCloseButton={false} className="flex flex-col sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="break-words">{titleOf(place)}</DialogTitle>
-          <DialogDescription>{helpOf(place)}</DialogDescription>
+          <DialogDescription>{helpOf(place, steps)}</DialogDescription>
         </DialogHeader>
         <Notes steps={steps} toSecurity={toSecurity} />
         <Emergency place={place} steps={steps} />
@@ -300,7 +309,7 @@ export function VerifyGate({
       <div className="flex w-full max-w-md min-w-0 flex-col gap-4 rounded-xl border bg-card p-6 pb-fade">
         <Lock className="size-6 text-muted-foreground" aria-hidden />
         <h1 className="text-lg font-semibold break-words">{titleOf(place)}</h1>
-        <p className="text-sm text-muted-foreground">{helpOf(place)}</p>
+        <p className="text-sm text-muted-foreground">{helpOf(place, steps)}</p>
         <Notes steps={steps} toSecurity={toSecurity} />
         <div
           className={cn(

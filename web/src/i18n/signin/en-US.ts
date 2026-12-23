@@ -36,7 +36,7 @@ export const signinEn: SigninMessages = {
     passkeyRequired: 'Your account signs in with a passkey',
     passkeyRequiredHelp: 'The password was right, but this account must use a passkey. Use the button below.',
     passkeyRequiredInApp: 'This account must sign in with a passkey, which the app cannot use yet.',
-    passkeyRequiredOtherInApp: 'You can use single sign-on instead.',
+    passkeyRequiredOtherInApp: 'If single sign-on is linked to this account, you can use that instead.',
     passkeyCanceled: 'The passkey check was not completed. You can try again.',
     passkeyFailed: 'Signing in with the passkey did not work.',
     passkeyUnsupported: 'This browser or this address cannot use passkeys.',

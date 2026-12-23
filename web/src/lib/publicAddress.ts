@@ -13,8 +13,9 @@ import { tenantOfClient } from '@/lib/tenantClient'
 import { inShell } from '@/lib/shell'
 
 // Whether a link leads away from where the page is, which an app opens outside itself. By scheme and host: an app's own
-// scheme has no origin to compare.
+// scheme has no origin to compare. An address still being typed may not be one yet.
 export function leadsElsewhere(href: string): boolean {
+  if (!URL.canParse(href, window.location.href)) return true
   const to = new URL(href, window.location.href)
   return to.protocol !== window.location.protocol || to.host !== window.location.host
 }

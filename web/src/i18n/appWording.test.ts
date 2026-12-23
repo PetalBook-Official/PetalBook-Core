@@ -12,7 +12,7 @@ const modules = import.meta.glob<Record<string, unknown>>(
 
 // Every "tab" counts: the few that are the app's own tabs, or the key, are on the list.
 const browserWord =
-  /浏览器|标签页|地址栏|(刷新|重新加载)(本页|此页|页面)|请刷新|browser|address bar|\btabs?\b|\breload\b|refresh and|Safari|Chrome|Firefox/i
+  /浏览器|标签页|地址栏|(刷新|重新加载)(本页|此页|页面|后)|关闭或刷新|请刷新|browser|address bar|\btabs?\b|\breload\b|refresh and|Safari|Chrome|Firefox/i
 
 // Sample values for a message's parameters. Several at once, so that each branch of a message is read.
 const argSets: unknown[][] = [['⟦x⟧'], [1], [2], ['⟦x⟧', true], [2, '⟦x⟧', true], [2, '⟦x⟧', false]]
@@ -41,7 +41,6 @@ const twin = 'web only: the app has its own text (…InApp)'
 const hidden = 'web only: the preferences have no such section in an app'
 const own = "the app's own tabs, or the Tab key"
 const searchWords = 'search words, never shown'
-const elsewhere = 'changed in another branch: remove from this list when it is merged'
 const allowed: Record<string, string> = {
   'notify.browser.heading': hidden,
   'notify.browser.help': hidden,
@@ -65,17 +64,6 @@ const allowed: Record<string, string> = {
   'storageTarget.noInstallations': own,
   'admin.daily.linesHelp': own,
   'app.pageMenu.keywords.newTab': searchWords,
-  'app.editor.leaveFailed': elsewhere,
-  'app.editor.leaveSignedOut': elsewhere,
-  'app.editor.recoverHelp': elsewhere,
-  'app.editor.leaveUnsaved': elsewhere,
-  'app.conflict.olderDescription': elsewhere,
-  'app.conflict.olderMine': elsewhere,
-  'app.remote.unavailable.commitLocalHint': elsewhere,
-  'app.modes.changedUnderBroken': elsewhere,
-  'app.modes.leaveBroken': elsewhere,
-  'app.modes.cannotSetAside': elsewhere,
-  'app.modes.rescued.help': elsewhere,
 }
 
 function all(lang: 'en-US' | 'zh-CN'): [string, string][] {
@@ -104,8 +92,7 @@ describe('words that an app must not say', () => {
     expect(bad(en)).toEqual([])
   })
   it('each allowed message still does, in one language or the other', () => {
-    // The other branch's group may lose its words in any order with this one: remove the group once it is merged.
-    const gone = Object.keys(allowed).filter((p) => allowed[p] !== elsewhere && !zh.has(p) && !en.has(p))
+    const gone = Object.keys(allowed).filter((p) => !zh.has(p) && !en.has(p))
     expect(gone).toEqual([])
   })
   it('each entry with a text for the app has it', () => {

@@ -152,6 +152,8 @@ describe('the links of the guide in an app', () => {
         expect(linked('https://github.com/new')).toBe(`New repository${tgd.newTabInApp}`)
         expect(linked('/settings')).toBe('Settings')
       } finally {
+        act(() => root!.unmount())
+        root = undefined
         shell.remove()
       }
     }

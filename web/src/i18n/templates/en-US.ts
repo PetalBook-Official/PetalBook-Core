@@ -69,7 +69,7 @@ export const templatesEn: TemplatesMessages = {
       title: 'Someone else changed this template',
       help: 'What you typed is kept in the form above, as you typed it. Below is the version they saved: use theirs, save yours over it, or copy yours first.',
       notKept:
-        'Your changes cannot be kept on this device: its storage is full (it may hold other people’s unsaved texts) or not available. Do not close or reload this page, and copy your version first.',
+        'Your changes cannot be kept on this device: its storage is full (it may hold other people’s unsaved texts) or not available. Do not close this page or open it again, and copy your version first.',
       reading: 'Reading their version…',
       theirs: 'Their version',
       changed: 'changed',

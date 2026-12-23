@@ -38,7 +38,7 @@ export const signinZhCN = {
     passkeyRequired: '你的账号使用通行密钥登录',
     passkeyRequiredHelp: '密码是对的，但这个账号必须用通行密钥登录。请使用下方的按钮。',
     passkeyRequiredInApp: '此账号必须使用通行密钥登录，App 中暂时无法使用。',
-    passkeyRequiredOtherInApp: '也可以改用单点登录。',
+    passkeyRequiredOtherInApp: '如果此账号已关联单点登录，也可以用它登录。',
     passkeyCanceled: '未完成通行密钥验证。可以重试。',
     passkeyFailed: '通行密钥登录没有成功。',
     passkeyUnsupported: '这个浏览器或这个地址不能使用通行密钥。',
