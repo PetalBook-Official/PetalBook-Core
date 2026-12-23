@@ -14,6 +14,7 @@ import {
   ADMIN_MAX,
   ADMIN_READABLE,
   editorColumn,
+  editorStrip,
   editorToolbarColumn,
   HISTORY_COLUMN,
   HOME_COLUMN,
@@ -694,7 +695,7 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
         </div>
       )}
       <div
-        className={`bar-line hidden h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pb-(--topbar-under) md:flex ${wide && !start ? 'gap-4 pl-3' : wide && folded ? '-ml-16 bg-background pl-[calc(var(--row-l)+6.75rem)]' : 'pl-8'}`}
+        className={`bar-line bar-strip hidden h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pb-(--topbar-under) md:flex ${wide && !start ? 'gap-4 pl-3' : wide && folded ? '-ml-16 bg-background pl-[calc(var(--row-l)+6.75rem)]' : 'pl-8'}`}
       >
         {wide && !start && <AdminWindowButtons menu={folded} />}
         <Skeleton className="h-4 w-40" />
@@ -726,9 +727,13 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
 // The strip of tools above the text (a page that can be written in has one), in the column of the text.
 function ToolbarBars({ width }: { width: PageWidth }) {
   return (
-    <div data-skeleton="editor-toolbar" className="border-b" aria-hidden="true">
+    <div
+      data-skeleton="editor-toolbar"
+      className={`bar-strip border-b ${editorStrip} pointer-coarse:max-md:hidden`}
+      aria-hidden="true"
+    >
       <div className={editorToolbarColumn(width)}>
-        <div className="flex h-(--editor-bar-h) items-center gap-2">
+        <div className="bar-capsule flex h-(--editor-bar-h) items-center gap-2">
           <Skeleton className="h-5 w-48" />
         </div>
       </div>
@@ -865,7 +870,7 @@ export function TopBarSkeleton() {
       <div
         data-skeleton="topbar"
         data-stands="all"
-        className="flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
+        className="bar-strip flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
         {...row}
       >
         <WindowButtons where="topbar" />
@@ -876,7 +881,7 @@ export function TopBarSkeleton() {
       data-skeleton="topbar"
       data-stands="all"
       aria-hidden="true"
-      className="bar-line h-(--topbar-h) shrink-0 border-b"
+      className="bar-line bar-strip h-(--topbar-h) shrink-0 border-b"
     />
   )
 }

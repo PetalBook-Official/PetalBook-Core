@@ -32,9 +32,9 @@ export function SelectionBar({
   const fold = useBarFold()
   const extra = Boolean(onSetField || onTags)
   return (
-    <div role="toolbar" aria-label={t.manage.selectionBar} className="flex items-center gap-1">
+    <div role="toolbar" aria-label={t.manage.selectionBar} className="bar-group flex items-center gap-1">
       {/* The count stays in words on every width: on a phone the trail gives way to it (PageListView), not the other way. */}
-      <span className="mr-1 text-sm font-medium whitespace-nowrap tabular-nums" aria-live="polite">
+      <span className="mr-1 text-sm pointer-coarse:ml-2 font-medium whitespace-nowrap tabular-nums" aria-live="polite">
         {t.manage.selected(count)}
       </span>
       {/* While the bar has room the two are buttons; as it folds (a phone) they are one menu, so the bar never

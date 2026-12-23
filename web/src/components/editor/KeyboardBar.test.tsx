@@ -293,10 +293,13 @@ describe('when the bar is up', () => {
       '删除线',
       '行内代码',
       '链接',
+      '减少缩进',
+      '增加缩进',
       '上移',
       '下移',
       '撤销',
       '重做',
+      '清除格式',
       '这一块的操作',
       '收起键盘',
     ])
@@ -564,18 +567,21 @@ describe("the block's actions", () => {
     expect(listShown()).toBe(false)
   })
 
-  it('has no Turn into for a block that cannot be turned into anything', async () => {
+  it('has nothing to turn code into but the text it was, as the switch it is in the format bar', async () => {
     await up('```\ncode\n```\n\n乙\n')
     await selectIn(0)
     await tick()
     await click(byLabel('这一块的操作'))
     expect(inBlockMode()).toBe(true)
-    expect(list()!.querySelector('[aria-label="转换为"]')).toBeNull()
+    expect(turnRow('代码块').getAttribute('aria-pressed')).toBe('true')
     expect([...list()!.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
       '返回编辑工具',
       '创建副本',
       '删除',
+      '代码块',
     ])
+    await click(turnRow('代码块'))
+    expect(markdown()).toBe('code\n\n乙')
   })
 
   it('ends when the cursor goes to another block, on Escape, and when the keyboard closes', async () => {
@@ -684,5 +690,188 @@ describe('the cursor', () => {
     await act(async () => slashOf(editorOf()).dismiss())
     await frame()
     expect(top).toBe(138)
+  })
+})
+
+// A touch screen under 768 px, where the page has no format bar at its top.
+describe('on a phone', () => {
+  const plain = window.matchMedia
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(pointer: coarse) and (max-width: 767px)',
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => {
+    window.matchMedia = plain
+  })
+  const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)))
+  const ctrlK = () =>
+    act(
+      async () =>
+        void editorOf().view.dom.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }),
+        ),
+    )
+
+  it('there is no format bar at the top of the page, nor a strip where it would be', async () => {
+    viewport(800)
+    await openEditorPage('正文')
+    expect(topToolbar()).toBeNull()
+    expect(scroller().querySelector('.bar-strip')).toBeNull()
+  })
+
+  it('the bar is there with a keyboard of its own, a moment after the writing begins, and goes with it', async () => {
+    viewport(800)
+    await openEditorPage('正文')
+    await focusEditor()
+    // The keyboard on the screen may still come: a bar shown now would jump up with it.
+    await wait(300)
+    expect(bar()).toBeNull()
+    await settle(() => bar() !== null, 'the bar')
+    expect(shell()).not.toBeNull()
+    expect(root.style.getPropertyValue('--vvh')).toBe('800px')
+    await act(async () => void editorOf().commands.blur())
+    await tick()
+    expect(bar()).toBeNull()
+    expect(shell()).toBeNull()
+  })
+
+  it('the bar stays, and so does the page’s layout, as the keyboard is put away and comes back', async () => {
+    const { resize } = await up('正文')
+    const there = bar()
+    const top = shell()
+    await resize({ height: 800 })
+    await wait(500)
+    expect(bar()).toBe(there)
+    expect(shell()).toBe(top)
+    expect(root.style.getPropertyValue('--vvh')).toBe('800px')
+    await resize({ height: 400 })
+    expect(bar()).toBe(there)
+    expect(root.style.getPropertyValue('--vvh')).toBe('400px')
+  })
+
+  it('has every tool of the format bar, in the row or in one of its sheets', async () => {
+    await up('甲\n\n乙\n')
+    await selectIn(0)
+    await tick()
+    const row = labels()
+    for (const name of [
+      '撤销',
+      '重做',
+      '粗体',
+      '斜体',
+      '删除线',
+      '行内代码',
+      '链接',
+      '减少缩进',
+      '增加缩进',
+      '清除格式',
+      '插入',
+    ])
+      expect(row, name).toContain(name)
+    await click(byLabel('这一块的操作'))
+    const turns = [...list()!.querySelectorAll('[aria-label="转换为"] button')].map((b) => b.textContent)
+    for (const name of ['标题 1', '标题 2', '标题 3', '标题 4', '无序列表', '有序列表', '引用', '代码块'])
+      expect(turns, name).toContain(name)
+    await click(sheetButton('返回编辑工具'))
+    await click(byLabel('插入'))
+    await settle(() => list()!.querySelector('[role="option"]') !== null, 'the list')
+    const inserts = [...list()!.querySelectorAll('[role="option"]')].map((b) => b.textContent)
+    for (const name of ['表格', '分割线', '图片', '附件', '链接到页面', '脚注', '行内公式', '公式块'])
+      expect(
+        inserts.some((i) => i!.includes(name)),
+        `${name} in ${inserts.join()}`,
+      ).toBe(true)
+  })
+
+  it('indents and outdents the item with the cursor, and is off outside a list', async () => {
+    await up('- 甲\n- 乙\n\n丙\n')
+    await act(async () => void editorOf().commands.setTextSelection(9))
+    await tick()
+    const before = markdown()
+    expect(byLabel('增加缩进').disabled).toBe(false)
+    await click(byLabel('增加缩进'))
+    expect(markdown()).toMatch(/- 甲\n\s+- 乙/)
+    await click(byLabel('减少缩进'))
+    expect(markdown()).toBe(before)
+    await focusEditor()
+    await tick()
+    expect(byLabel('增加缩进').disabled).toBe(true)
+    expect(byLabel('减少缩进').disabled).toBe(true)
+  })
+
+  it('clears the styles of the selection', async () => {
+    await up('**甲乙**\n')
+    await act(async () => void editorOf().commands.selectAll())
+    await tick()
+    await click(byLabel('清除格式'))
+    expect(markdown()).toBe('甲乙')
+  })
+
+  it('a list and a quote the cursor is in are on, and pressed again they are gone', async () => {
+    await up('- 甲\n')
+    await click(byLabel('这一块的操作'))
+    expect(turnRow('无序列表').getAttribute('aria-pressed')).toBe('true')
+    await click(turnRow('无序列表'))
+    expect(markdown()).toBe('甲')
+    await click(byLabel('这一块的操作'))
+    await click(turnRow('引用'))
+    expect(markdown()).toBe('> 甲')
+    await click(byLabel('这一块的操作'))
+    expect(turnRow('引用').getAttribute('aria-pressed')).toBe('true')
+    await click(turnRow('引用'))
+    expect(markdown()).toBe('甲')
+  })
+
+  it('turns every block of a selection into items, as the format bar does', async () => {
+    await up('甲\n\n乙\n')
+    await act(async () => void editorOf().commands.setTextSelection({ from: 1, to: 5 }))
+    await tick()
+    await click(byLabel('这一块的操作'))
+    await click(turnRow('无序列表'))
+    expect(markdown()).toMatch(/^- 甲\n+- 乙$/)
+  })
+
+  it('has what a table’s menu has while the cursor is in one', async () => {
+    await up('| 甲 | 乙 |\n| --- | --- |\n| 丙 | 丁 |\n')
+    await act(async () => void editorOf().commands.setTextSelection(4))
+    await tick()
+    await click(byLabel('这一块的操作'))
+    const tiles = () => [...list()!.querySelectorAll<HTMLButtonElement>('[aria-label="表格"] button')]
+    const tile = (label: string) => tiles().find((b) => b.textContent === label)!
+    expect(tiles().map((b) => b.textContent)).toEqual([
+      '在上方插入一行',
+      '在下方插入一行',
+      '在左侧插入一列',
+      '在右侧插入一列',
+      '左对齐',
+      '居中',
+      '右对齐',
+      '默认对齐',
+      '删除表头行（下一行成为表头）',
+      '删除这一列',
+      '删除整个表格',
+    ])
+    expect(tile('在上方插入一行').disabled).toBe(true)
+    expect(tile('默认对齐').getAttribute('aria-pressed')).toBe('true')
+    await click(tile('居中'))
+    expect(markdown()).toMatch(/:-+:/)
+    await click(byLabel('这一块的操作'))
+    await click(tile('删除整个表格'))
+    expect(markdown()).toBe('')
+  })
+
+  it('Ctrl+K opens the box for a link, once', async () => {
+    await up('甲乙\n')
+    await act(async () => void editorOf().commands.selectAll())
+    await ctrlK()
+    await settle(() => document.querySelectorAll('[data-editor-bar] input').length === 1, 'the box')
   })
 })

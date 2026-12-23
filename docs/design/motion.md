@@ -88,12 +88,14 @@ A change of theme or palette touches every element. A transition on each of them
 | Menu, popover, tooltip | 150 ms, `ease-enter` | 150 ms |
 | Sheet, drawer | 250 ms, `ease-move` | 200 ms, `ease-leave` |
 | Floating bar | 200 ms, `ease-enter` | 150 ms |
+| A phone's editing bar with no keyboard on the screen | 250 ms, `ease-enter` | 150 ms, `ease-leave` |
+| Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
 
 A dialog whose code is read when it is asked for opens when it is there, with its own motion.
 
 ### The button of the sidebar
 
-It stands in the head of the open sidebar, or in the top bar while the sidebar is shut. On a touch screen the two look different: on, in the color of the theme, and off, like the bell. The one that comes takes over from the one that goes: it starts with its colors and from its place, and both go over to its own in 200 ms, `ease-move`, along with the sidebar. With a mouse the two look alike, and only the sidebar moves.
+It stands in the head of the open sidebar, or in the top bar while the sidebar is shut. On a touch screen the two look different: on, in the color of the theme, and off, floating like the bell. The one that comes takes over from the one that goes: it starts with its colors, its shadow and from its place, and both go over to its own in 200 ms, `ease-move`, along with the sidebar. With a mouse the two look alike, and only the sidebar moves.
 
 ### Steps
 

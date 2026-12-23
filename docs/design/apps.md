@@ -1255,11 +1255,12 @@ status's own line; the bar ends 12 px before the status and starts no nearer to 
 edge than `corner`; the page begins at `top`. Under a banner over the app (view as,
 an organization's scope) the banner is that row.
 
-The bar's line is hidden there until the page is scrolled, and fades in 200 ms, at
-once with less motion. This holds **only where the row is shared**: there the line
-would run under the clock with nothing above it to part from the page. Everywhere
-else the bar has a row of its own and the line stays, as it does on a page that
-scrolls inside itself, which never scrolls the window.
+On a touch screen the bar has no line, here or anywhere: the page fades out under it
+([editor-and-frontend.md §8.8](editor-and-frontend.md#88-the-bars-on-a-touch-screen)).
+For a mouse the line is hidden where the row is shared until the page is scrolled, and
+fades in 200 ms, at once with less motion: there it would run under the clock with
+nothing above it to part from the page. Everywhere else it stays, as it does on a page
+that scrolls inside itself, which never scrolls the window.
 
 **The keyboard.** A dialog is centred in what the keyboard leaves in view and
 scrolls inside itself where it is taller; a sheet ends above the keyboard; the field

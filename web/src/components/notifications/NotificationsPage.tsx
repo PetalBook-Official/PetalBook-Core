@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
+import { BarGroup } from '@/components/layout/BarStrip'
 import { TopBar } from '@/components/layout/TopBar'
 import { hideFrom } from '@/components/layout/topBarFold'
 import { Button } from '@/components/ui/button'
@@ -55,17 +56,19 @@ export default function NotificationsPage() {
     <div className="flex min-h-svh flex-col" data-slot="notifications-page">
       <TopBar
         actions={
-          <Button
-            variant="ghost"
-            className={`${topBarTextButton} fold-4:w-9 fold-4:px-0`}
-            aria-label={tn.markAll}
-            title={tn.markAll}
-            disabled={unread === 0 || markAll.isPending}
-            onClick={() => markAll.mutate(kind || undefined)}
-          >
-            <CheckCheck aria-hidden="true" />
-            <span className={hideFrom[4]}>{tn.markAll}</span>
-          </Button>
+          <BarGroup>
+            <Button
+              variant="ghost"
+              className={`${topBarTextButton} fold-4:w-9 fold-4:px-0`}
+              aria-label={tn.markAll}
+              title={tn.markAll}
+              disabled={unread === 0 || markAll.isPending}
+              onClick={() => markAll.mutate(kind || undefined)}
+            >
+              <CheckCheck aria-hidden="true" />
+              <span className={hideFrom[4]}>{tn.markAll}</span>
+            </Button>
+          </BarGroup>
         }
       >
         <BarTitle icon={PAGE_ICONS.notifications}>{tn.title}</BarTitle>

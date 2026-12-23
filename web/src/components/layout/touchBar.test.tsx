@@ -96,7 +96,13 @@ describe('the button of the sidebar on a touch screen', () => {
       coarse = true
       await setOpen(false)
       expect(ran()).toHaveLength(1)
-      expect(Object.keys(ran()[0]!.from).sort()).toEqual(['backgroundColor', 'borderColor', 'color', 'translate'])
+      expect(Object.keys(ran()[0]!.from).sort()).toEqual([
+        'backgroundColor',
+        'borderColor',
+        'boxShadow',
+        'color',
+        'translate',
+      ])
       await setOpen(true)
       expect(ran()).toHaveLength(1)
     } finally {

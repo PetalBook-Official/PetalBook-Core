@@ -14,16 +14,16 @@ const hand = () => {
   setTimeout(() => (refocus = false), 300)
 }
 
-// On a touch screen the two are two states that are told apart at a glance: shut, it is a button of the bar like the bell;
+// On a touch screen the two are two states that are told apart at a glance: shut, it floats in the bar like the bell;
 // open, it is on, in the color of the theme. A mouse has one look for both.
 type Where = 'sidebar' | 'topbar'
 const LOOK: Record<Where, string> = {
   topbar:
-    'pointer-coarse:rounded-lg pointer-coarse:border-input pointer-coarse:bg-background pointer-coarse:max-sm:border-transparent',
+    'bar-button pointer-coarse:rounded-lg pointer-coarse:border-input pointer-coarse:bg-background pointer-coarse:max-sm:border-transparent',
   // (`&&&&&`: it stays on under a mouse too, on a touch screen that has one; the plain button's hover is stronger than one
   // class.)
   sidebar:
-    'pointer-coarse:rounded-lg pointer-coarse:[&&&&&]:bg-primary/14 pointer-coarse:[&&&&&]:hover:bg-primary/20 pointer-coarse:[&&&&&]:text-primary',
+    'pointer-coarse:rounded-full pointer-coarse:[&&&&&]:bg-primary/14 pointer-coarse:[&&&&&]:hover:bg-primary/20 pointer-coarse:[&&&&&]:text-primary',
 }
 // The plain button is filled while what it opened is there, which is for menus: the sidebar stays open, and to a mouse its
 // button looks as it does shut, also under the pointer.
@@ -37,7 +37,7 @@ const SIZE: Record<Where, string> = {
 // How it stood as it left, for the other one that takes its place in the same change of the page: that one goes on from
 // there, with its colors and from its place.
 let left: { where: Where; at: number; x: number; look: Keyframe } | null = null
-const LOOKS = ['color', 'backgroundColor', 'borderColor'] as const
+const LOOKS = ['color', 'backgroundColor', 'borderColor', 'boxShadow'] as const
 const moves = () => motionOk() && window.matchMedia('(pointer: coarse)').matches
 
 function goOn(el: HTMLButtonElement, where: Where) {

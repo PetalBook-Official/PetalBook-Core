@@ -1,0 +1,159 @@
+/* The bars of a touch screen (docs/design/editor-and-frontend.md, §8.8): the way back, the buttons of the top bar and the
+   format bar float over the page as circles and capsules, and the page fades out under them. A mouse has none of this:
+   there the bars keep their lines and boxes, and `bar-group` is no box at all (`contents`, BarGroup). */
+
+:root {
+    /* What floats has the page's own ground, a hair line and two soft shadows. */
+    --bar-ground: var(--background);
+    --bar-shadow:
+        0 0 0 0.5px color-mix(in oklch, var(--foreground) 12%, transparent), 0 1px 2px rgb(0 0 0 / 0.06),
+        0 4px 14px rgb(0 0 0 / 0.09);
+}
+.dark {
+    /* On a dark page a shadow alone lifts nothing: the ground is lighter (oklch 0.26 on the plain theme's 0.145). */
+    --bar-ground: color-mix(in oklab, var(--background), var(--foreground) 13.7%);
+    --bar-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 4px 14px rgb(0 0 0 / 0.5);
+}
+
+@media (pointer: coarse) {
+    /* ---- a row at the top of what scrolls ----
+       No line under it. While something is under it (`data-scrolled`, lib/scrolledUnder), that fades into the ground. */
+    .bar-strip {
+        border-bottom-color: transparent;
+        background: var(--background);
+        backdrop-filter: none;
+    }
+    .bar-strip:not(.sticky, .relative) {
+        position: relative;
+    }
+    .bar-strip::after {
+        content: "";
+        position: absolute;
+        /* Over the strip's ground and under what stands in it: the shadow of a capsule falls on it. */
+        z-index: -1;
+        inset-inline: 0;
+        top: 100%;
+        height: 1.125rem;
+        background: linear-gradient(var(--background), transparent);
+        opacity: 0;
+        transition: opacity var(--transition-duration-base) ease-out;
+        pointer-events: none;
+    }
+    .bar-strip[data-scrolled]::after {
+        opacity: 1;
+    }
+    /* What is in it has 12 px at its ends by itself. Where the screen's corners are round, or a camera is beside it, it
+       takes the rest; the ground still reaches the edge. */
+    .bar-ends {
+        padding-inline: max(
+                0px,
+                calc(max(var(--corner), var(--safe-left)) - var(--bar-l, 0px) - var(--main-l) - 0.75rem)
+            )
+            max(0px, calc(max(var(--corner), var(--safe-right)) - var(--main-r) - 0.75rem));
+    }
+    /* A page with no top bar: what scrolls under the strip of the system's status goes in the same way, not at an edge. */
+    html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
+        --fade: min(1.125rem, var(--safe-top));
+        height: calc(var(--safe-top) + var(--fade));
+        margin-bottom: calc(-1 * var(--fade));
+        background: linear-gradient(var(--background) var(--safe-top), transparent);
+        pointer-events: none;
+    }
+    /* The bar of an organization's scope hangs under the console's: that one has a ground of its own. */
+    .bar-strip:has(~ [data-slot="scope-banner"])::after {
+        content: none;
+    }
+
+    /* ---- what floats ---- */
+    .bar-button:not(.bar-group *, [data-slot="window-buttons"] *),
+    .bar-group,
+    .bar-capsule {
+        /* What is in it and paints the page's ground (a dot's rim) takes this one, and what is on stands out from it. */
+        --background: var(--bar-ground);
+        --muted: color-mix(in oklab, var(--bar-ground), var(--foreground) 8%);
+        --accent: var(--muted);
+        border-radius: 9999px;
+        background-color: var(--bar-ground);
+        box-shadow: var(--bar-shadow);
+    }
+    .bar-button:not(.bar-group *, [data-slot="window-buttons"] *) {
+        border-color: transparent;
+    }
+    .bar-button:not(.bar-group *, [data-slot="window-buttons"] *):focus-visible {
+        box-shadow:
+            0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent),
+            var(--bar-shadow);
+    }
+
+    /* Buttons that belong together share one ground: 38 px round buttons of 36. */
+    [data-slot="bar-end"] {
+        gap: 0.5rem;
+    }
+    .bar-group {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 0.25rem;
+        height: 2.375rem;
+        padding-inline: 0.3125rem;
+    }
+    /* `data-n`: how many are shown at this step of the bar (layout/TopBar). One alone is a circle like the way back. */
+    .bar-group[data-n="1"]:not([role="toolbar"]) {
+        height: 2.25rem;
+        padding-inline: 0;
+    }
+    .bar-group[data-n="0"] {
+        display: none;
+    }
+    .bar-group :is(.bar-button, .bar-segments, select, [data-slot="button"]) {
+        border-color: transparent;
+        border-radius: 9999px;
+    }
+    .bar-group :is(.bar-segments, select) {
+        background-color: transparent;
+    }
+    .bar-group .bar-segments {
+        padding-inline: 0;
+    }
+    .bar-group .bar-segments > ::before {
+        border-radius: 9999px;
+    }
+
+    /* The format bar, in the middle of a strip of its own. Its tap areas reach over its edges. */
+    .bar-capsule {
+        padding-inline: 0.5rem;
+    }
+    .bar-capsule,
+    .bar-capsule > [data-slot="bar-clip"] {
+        overflow-x: clip;
+        overflow-y: visible;
+    }
+    .bar-capsule button {
+        border: 3px solid transparent;
+        border-radius: 9999px;
+        background-clip: padding-box;
+    }
+}
+
+/* With the system's own colors there is no shadow and no fade: lines come back, and what is on is said by the system's
+   color for it. */
+@media (pointer: coarse) and (forced-colors: active) {
+    .bar-strip::after {
+        content: none;
+    }
+    .bar-group,
+    .bar-capsule {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+    .bar-group .bar-button:not(:focus-visible),
+    .bar-group .bar-segments,
+    .bar-capsule button:not(:focus-visible) {
+        border-color: Canvas;
+    }
+    :is(.bar-group, .bar-capsule) [aria-pressed="true"] {
+        forced-color-adjust: none;
+        background-color: Highlight;
+        color: HighlightText;
+    }
+}

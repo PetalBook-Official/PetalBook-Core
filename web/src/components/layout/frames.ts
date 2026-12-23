@@ -18,6 +18,9 @@ export const editorColumn = (width: PageWidth) => `mx-auto w-full ${PAGE_MAX[wid
 // does not depend on the page's width.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const editorToolbarColumn = (_width: PageWidth) => 'w-full px-3'
+// The strip the tools float in on a touch screen: 4 px above and below them, which their tap areas reach over. Its ends keep clear
+// of the screen's round corners (`bar-ends`, bars.css).
+export const editorStrip = 'bar-ends pointer-coarse:py-1'
 // The source view's column, the text of the page's file in a code editor (source/SourceEditor reads the variable).
 // Its text is set in a monospace face, so its standard is wider than the page's: 50 rem as it has always been.
 export const sourceColumn = (width: PageWidth) =>

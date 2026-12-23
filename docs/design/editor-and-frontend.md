@@ -12,7 +12,7 @@
 - People who know Markdown can type shortcuts such as `#`, `-` and `>` directly.
 - **Links**: when the cursor is in a link, a small popover appears, where you can
   change the address, change the text, open it, or remove the link.
-- **The toolbar above the page** holds only the everyday formatting: undo, redo,
+- **The toolbar above the page** (not on a phone, see 8.6) holds only the everyday formatting: undo, redo,
   text style, bold, italic, strikethrough, code, link, the three lists, and a `+`
   that starts the `/` menu at the cursor. Everything else is inserted from the
   `/` menu. The table menu (rows, columns, alignment) is there only while the
@@ -279,23 +279,37 @@ keyboard is recognized by the visual viewport being smaller than the window,
 which that would hide, every page would be laid out again on each keyboard, and
 the shell does not need it.
 
-The toolbar at the top of the page is hidden under 768 px while the bar is
-there. The bar holds `+` (starts the `/` menu), ⋮ (the block's actions), bold,
-italic, link, undo, redo, and "Done" (puts the keyboard away); every target is
-at least 44 px, and the bar scrolls sideways, with a fade, if it overflows. ⋮
-turns the bar itself into the block's actions, for the block with the cursor,
-which is outlined while they last: ← (back to the ordinary bar), move up, move
-down, duplicate, "Turn into" (only where the block can be turned into
-something), and delete, last and set apart. Move up and down can be pressed
-again and again and keep the mode, the block and its outline; duplicate, delete
-and a choice of "Turn into" go back to the ordinary bar, and so do the cursor
-leaving the block, `/`, Escape and the keyboard closing. Delete is one tap:
-Undo is in the ordinary bar. A move is told to assistive technology. The `/`
-menu and "Turn into" open a list in the row above the bar, as tall as its rows
-and at most 45% of the visible height or 18 rem; there is no list area while
-neither is open. None of this is a dialog or a sheet: those take the focus and
-the keyboard goes, so the buttons keep the focus in the text (a button that gets
-it anyway gives it straight back), and typing goes on filtering the `/` list.
+A touch screen under 768 px has no format bar at the top of the page: all of it is
+in this bar, which is there for as long as the page is written in. It comes with
+the keyboard. Where none comes within 0.8 s (the phone has a keyboard of its own)
+it comes up at the bottom of the page, over the safe area, and it stays there when
+the keyboard on the screen is put away; the shell is then as tall as the window.
+From 768 px the format bar is at the top, and gives way to this bar only while the
+keyboard is on the screen.
+
+The bar is one row of 44 px targets that is swiped sideways, with a fade. Every
+tool of the format bar is in it or in one of its two sheets:
+
+| In the format bar | On a phone |
+| --- | --- |
+| Undo, redo | The row |
+| Bold, italic, strikethrough, code, link (Ctrl/Cmd+K) | The row |
+| Outdent, indent, clear formatting | The row |
+| Text style (text, headings 1 to 4) | ⋮, "Turn into"; also `+` |
+| Bulleted, numbered and task list, quote, code block | ⋮, "Turn into": on where the cursor is in one, and off again with a second press; also `+` |
+| Table, picture, divider, link to a page, file, formula, formula block, footnote | `+` |
+| Rows, columns, alignment and removal of a table | ⋮, "Table", while the cursor is in one |
+
+The row also has the block's Move up and Move down, and at its end ⋮ and "Done",
+which puts the keyboard away. A sheet comes up from the bottom over the row: `+`
+(or a typed `/`) lists what can be inserted, ⋮ has the actions of the block with the
+cursor, which is outlined meanwhile (duplicate, delete, "Table", "Turn into"). A
+press on a sheet does its work and closes it; so do its close button, a tap outside,
+Escape and the cursor leaving the block. Delete is one tap: Undo is in the row. A
+move is told to assistive technology. Text selected over several blocks is turned as
+a whole, as the format bar does. None of this is a dialog: that would take the focus
+and the keyboard would go, so the buttons keep the focus in the text (a button that
+gets it anyway gives it straight back), and typing goes on filtering the `/` list.
 The line with the cursor stays in view: typing and the block's moves scroll the
 page's scroller (whose bottom is the bar's top) themselves, and the cursor is
 brought back into view when the scroller gets shorter under it (the keyboard
@@ -362,3 +376,34 @@ rendered with a read-only editor plus highlight decorations. The comparison is
 computed in the browser on demand, only when the history panel is opened and a
 version is selected; the server only provides the version list and the file
 contents of a given version.
+
+### 8.8 The bars on a touch screen
+
+On a touch screen (`pointer: coarse`), whatever its size, the bars at the top have
+no lines and no boxes: what can be pressed floats over the page, and the page fades
+out under it. A computer keeps its lines and its bordered buttons. All of it is one
+stylesheet, `web/src/bars.css`.
+
+- **Three parts.** The way back or the button of the sidebar, the title, and the
+  buttons at the end. A button alone is a circle of 36 px. Buttons that belong
+  together share one capsule (`BarGroup`): 38 px high, buttons of 36 px with 4 px
+  between them and 5 px at the ends, with no border or ground of their own. The bell
+  is a circle, and shares a capsule with the downloads where there are any. A status
+  ("Saved") is outside the capsule, 8 px from it. The main action of a list ("New
+  page") keeps its color, with round ends. Icons are 20 px and tap areas 44 px.
+- **The format bar**, from 768 px, is a capsule of 36 px in a strip of its own, 12 px
+  from the sides and 4 px from what is above and below; its "More" is at the end.
+  Under 768 px there is none (8.6). Where nothing can be written there is no strip.
+- **Ground.** On a light page the page's own, with a hair line and two soft shadows.
+  On a dark page a lighter one (oklch 0.26 with the plain theme; other themes mix it
+  from their own colors), as a shadow alone lifts nothing there.
+- **The fade.** The ground behind the top bar is whole from the very top of the
+  screen, the strip of the system's status too, to the lower edge of the lowest bar.
+  From there it fades out over 18 px, so that nothing shows between or beside the
+  capsules and nothing is cut off at an edge. The fade is there only while something
+  has scrolled under the bar, and comes and goes in 200 ms.
+- **Folding** is the same as anywhere (`topBarFold`): the capsule gets shorter as the
+  bar folds, down to the "…" alone, and the way back always stays.
+- **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
+  capsules have an outline, the bars their lines, and what is on has the system's
+  color for it.

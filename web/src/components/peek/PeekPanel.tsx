@@ -195,7 +195,7 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
         style={{ width: docked ? width : overlayWidth(room) }}
         className={`flex flex-col border-l bg-background outline-none ${
           docked
-            ? 'sticky top-(--topbar-h) h-[calc(100dvh-var(--topbar-h))] shrink-0 self-start pb-fade'
+            ? 'sticky top-(--topbar-h) pointer-coarse:z-31 h-[calc(100dvh-var(--topbar-h))] shrink-0 self-start pb-fade'
             : 'fixed inset-y-0 right-0 z-40 shadow-lg duration-fast animate-in slide-in-from-right-8 fade-in-0'
         }`}
       >

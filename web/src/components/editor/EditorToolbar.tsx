@@ -47,6 +47,7 @@ import { COMMAND_ICONS } from './slash/SlashMenu'
 import { canInsertFootnote, insertFootnote } from './footnote'
 import { canInsertMathInline, insertMathBlock, insertMathInline } from './math/mathCommands'
 import { useFilePickers } from './useFilePickers'
+import { canIndent, clearFormat, indent, useLinkKey } from './formatCommands'
 import { fitGroups } from './toolbarFit'
 import { onToolbarKeyDown, useRovingToolbar } from './toolbarRoving'
 
@@ -181,9 +182,13 @@ export const GROUPS = ['history', 'block', 'text', 'lists', 'insert', 'extras', 
 export type GroupId = (typeof GROUPS)[number]
 const PINNED: ReadonlySet<GroupId> = new Set<GroupId>(['block', 'plus'])
 
-// What a divider and the gaps (2 px) on both sides of it take, when it cannot be measured, and the row's own padding.
+// What a divider and the gaps (2 px) on both sides of it take, when it cannot be measured.
 const BETWEEN = 13
-const PADDING = 8
+// What the row has for its groups: less its own padding, which is more in the capsule of a touch screen.
+function innerWidth(bar: HTMLElement): number {
+  const { paddingLeft, paddingRight } = getComputedStyle(bar)
+  return Math.max(0, bar.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0))
+}
 // The gap between two things in the row.
 const GAP = 2
 
@@ -231,8 +236,8 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         bullet: e.isActive('bulletList'),
         ordered: e.isActive('orderedList'),
         task: e.isActive('taskList'),
-        canIndent: e.can().sinkListItem('listItem') || e.can().sinkListItem('taskItem'),
-        canOutdent: e.can().liftListItem('listItem') || e.can().liftListItem('taskItem'),
+        canIndent: canIndent(e, 1),
+        canOutdent: canIndent(e, -1),
         codeBlock: e.isActive('codeBlock'),
         quote: e.isActive('blockquote'),
         table: e.isActive('table'),
@@ -257,22 +262,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
   const run = () => editor.chain().focus()
   const hasPages = 'pageLinkPicker' in editor.storage
 
-  // Ctrl/Cmd+K opens the link box, as in Docs and Notion.
-  useEffect(() => {
-    const dom = editor.view.dom
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
-      if (
-        !editor.can().setLink({ href: 'https://example.com' }) ||
-        (editor.state.selection.empty && !editor.isActive('link'))
-      )
-        return
-      e.preventDefault()
-      setLinkOpen(true)
-    }
-    dom.addEventListener('keydown', onKey)
-    return () => dom.removeEventListener('keydown', onKey)
-  }, [editor])
+  useLinkKey(editor, () => setLinkOpen(true))
 
   const item = (
     id: string,
@@ -326,28 +316,10 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         shortcut: 'Mod-Shift-9',
         active: s.task,
       }),
-      item(
-        'outdent',
-        t.toolbar.outdent,
-        <IndentDecrease />,
-        !s.canOutdent,
-        () =>
-          run()
-            .liftListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem')
-            .run(),
-        { shortcut: 'Shift-Tab' },
-      ),
-      item(
-        'indent',
-        t.toolbar.indent,
-        <IndentIncrease />,
-        !s.canIndent,
-        () =>
-          run()
-            .sinkListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem')
-            .run(),
-        { shortcut: 'Tab' },
-      ),
+      item('outdent', t.toolbar.outdent, <IndentDecrease />, !s.canOutdent, () => indent(editor, -1), {
+        shortcut: 'Shift-Tab',
+      }),
+      item('indent', t.toolbar.indent, <IndentIncrease />, !s.canIndent, () => indent(editor, 1), { shortcut: 'Tab' }),
     ],
     insert: [
       item('table', t.toolbar.insertTable, <Table2 />, !s.canTable, () => void insertTable(editor, 3, 2)),
@@ -382,9 +354,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         !s.canFootnote,
         () => void insertFootnote(editor),
       ),
-      item('clear', t.toolbar.clearFormat, <Eraser />, !s.canMark, () =>
-        run().unsetBold().unsetItalic().unsetStrike().unsetCode().run(),
-      ),
+      item('clear', t.toolbar.clearFormat, <Eraser />, !s.canMark, () => clearFormat(editor)),
     ],
     plus: [
       item('plus', t.toolbar.insert, <Plus />, !s.canInsert, () => void openSlashMenu(editor), {
@@ -428,7 +398,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
       found[id] = el ? el.offsetWidth : 0
       total += found[id]
     }
-    latest.current.row = bar ? Math.max(0, bar.clientWidth - PADDING) : 0
+    latest.current.row = bar ? innerWidth(bar) : 0
     // Measuring is reading the page after it was drawn, which can only be said in an effect: the result is
     // what the same render pass then draws (before paint).
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -448,7 +418,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
     const bar = barRef.current
     if (!bar || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver((entries) => {
-      const width = Math.floor(entries?.at(-1)?.contentRect.width ?? Math.max(0, bar.clientWidth - PADDING))
+      const width = Math.floor(entries?.at(-1)?.contentRect.width ?? innerWidth(bar))
       latest.current.row = width
       // A toolbar that was hidden (no width) when it was measured is measured again once it has one.
       if (width > 0 && latest.current.widths === 'none') setWidths(null)
@@ -538,11 +508,11 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         data-editor-toolbar
         aria-label={t.toolbar.label}
         onKeyDown={onToolbarKeyDown}
-        className={`${editorBar} flex items-center gap-0.5 overflow-hidden px-1`}
+        className={`${editorBar} bar-capsule flex items-center gap-0.5 overflow-hidden px-1`}
       >
         {/* What does not fit even after every group has left (a row under about 180 px) is clipped here, never the
             More button after it. */}
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
+        <div data-slot="bar-clip" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
           {widths !== null &&
             shown.map((id, i) => (
               <div key={id} className="contents">

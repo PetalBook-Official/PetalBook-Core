@@ -5,6 +5,7 @@
 @import "@fontsource-variable/geist-mono";
 @import "./motion.css";
 @import "./edges.css";
+@import "./bars.css";
 @import "./titlebar.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -99,7 +100,8 @@
     --topbar-h: calc(3.5rem + var(--app-top));
     /* The bars above the two panes of the split view (the source side's header toggle, the editor side's formatting
        toolbar) are this high, border not counted, so their bottom borders are on one line. It is the toolbar's own
-       content: its buttons (28 px, 36 on a touch screen) and 4 px above and below. */
+       content: its buttons (28 px and 4 px above and below; 36 px on a touch screen, where the strip of the capsule has the
+       room above and below: editorStrip). */
     --editor-bar-h: 2.25rem;
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
@@ -2353,11 +2355,6 @@ html[data-floating-bar] .pb-connection {
         font-size: 0.75em;
         color: #52525b;
         overflow-wrap: anywhere;
-    }
-}
-@media (pointer: coarse) {
-    :root {
-        --editor-bar-h: 2.75rem;
     }
 }
 

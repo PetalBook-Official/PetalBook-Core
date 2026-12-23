@@ -68,6 +68,11 @@ html[data-status-row] {
     --row-l: max(var(--corner), var(--safe-left));
     --row-end: calc(var(--status-right) + 0.75rem);
 }
+/* A screen with round corners and no such row (a tablet the page has to itself): the bars at the top still begin and end
+   past the curve. */
+html[data-corner]:not([data-status-row], [data-titlebar]) {
+    --row-l: max(var(--corner), var(--safe-left));
+}
 /* A banner above the app is that row, and the rows under it share nothing. */
 html[data-status-row]:is([data-view-as], [data-scoped]) {
     --banner-row: max(2.75rem, var(--status-h));
@@ -80,8 +85,8 @@ html[data-status-row]:is([data-view-as], [data-scoped]) {
     --row-end: 0px;
 }
 .window-banner {
-    padding: var(--safe-top) max(0.5rem, var(--safe-right), var(--tb-r, 0px)) 0
-        max(0.75rem, var(--safe-left), var(--tb-l, 0px));
+    padding: var(--safe-top) max(0.5rem, var(--safe-right), var(--corner), var(--tb-r, 0px)) 0
+        max(0.75rem, var(--safe-left), var(--corner), var(--tb-l, 0px));
 }
 html[data-status-row] .window-banner {
     padding: var(--status-top) calc(var(--status-right) + 0.75rem)

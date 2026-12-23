@@ -49,6 +49,7 @@ import { ErrorState, Spinner } from '@/components/common'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { topBarButton, topBarGroup, topBarGroupItem } from '@/components/layout/topBarStyles'
 import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
+import { BarGroup } from '@/components/layout/BarStrip'
 import { TopBar, useBarFold } from '@/components/layout/TopBar'
 import { ViewBar } from '@/components/views/ViewBar'
 import { ManualList } from '@/components/views/ManualList'
@@ -767,76 +768,78 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             />
           ) : (
             <>
-              {/* In a table the headers of the columns sort. As wide as its longest choice (a select sizes itself so
+              <BarGroup>
+                {/* In a table the headers of the columns sort. As wide as its longest choice (a select sizes itself so
                   when its width is auto), so no choice is cut; from the first fold of the bar it is in the menu. */}
-              {!isTable && !filesPhone && !ranged && (
-                <div className={`relative ${hideFrom[FOLD.sort]}`}>
-                  <NativeSelect
-                    wrapperClassName="w-auto"
-                    className="h-9 w-auto text-[0.8rem] pointer-coarse:text-base!"
-                    aria-label={t.list.sort}
-                    disabled={busy}
-                    value={sortValue}
-                    onChange={(e) => onSort(e.target.value)}
+                {!isTable && !filesPhone && !ranged && (
+                  <div className={`relative ${hideFrom[FOLD.sort]}`}>
+                    <NativeSelect
+                      wrapperClassName="w-auto"
+                      className="h-9 w-auto text-[0.8rem] pointer-coarse:text-base!"
+                      aria-label={t.list.sort}
+                      disabled={busy}
+                      value={sortValue}
+                      onChange={(e) => onSort(e.target.value)}
+                    >
+                      {/* Search defaults to relevance; everything else to newest first. */}
+                      <option value="">{isSearch ? t.list.sorts.relevance : t.list.sorts['-updated']}</option>
+                      {SORTS.filter((s) => isSearch || s !== '-updated').map((s) => (
+                        <option key={s} value={s}>
+                          {t.list.sorts[s]}
+                        </option>
+                      ))}
+                      {/* A view can sort by a property, which the plain choices do not name. */}
+                      {manualOffered && <option value={MANUAL}>{t.list.sorts.manual}</option>}
+                      {state.sort !== '' && !SORTS.includes(state.sort as SortKey) && state.sort !== MANUAL && (
+                        <option value={state.sort}>{t.views.customSort(state.sort.replace(/^-?(prop:)?/, ''))}</option>
+                      )}
+                    </NativeSelect>
+                  </div>
+                )}
+                <ViewSwitch
+                  mode={mode}
+                  onChange={setMode}
+                  table={tableOk}
+                  board={boardOk || typesPending}
+                  read={readOk}
+                  dated={readOk}
+                  disabled={busy}
+                  sort={
+                    !isTable && !filesPhone && !ranged
+                      ? { value: sortValue, onChange: onSort, choices: sortChoices }
+                      : undefined
+                  }
+                  create={
+                    write && source.kind === 'folder' && ops
+                      ? { label: t.manage.newFolder, onSelect: () => ops.newFolder(source.folder) }
+                      : undefined
+                  }
+                  newPage={
+                    write && phone
+                      ? { label: t.list.newPage, disabled: creating, onSelect: () => void newPage() }
+                      : undefined
+                  }
+                  details={details}
+                />
+                {write && source.kind === 'folder' && ops && (
+                  <Button
+                    variant="ghost"
+                    className={`${topBarButton} ${hideFrom[FOLD.create]}`}
+                    onClick={() => ops.newFolder(source.folder)}
+                    title={t.manage.newFolder}
+                    aria-label={t.manage.newFolder}
                   >
-                    {/* Search defaults to relevance; everything else to newest first. */}
-                    <option value="">{isSearch ? t.list.sorts.relevance : t.list.sorts['-updated']}</option>
-                    {SORTS.filter((s) => isSearch || s !== '-updated').map((s) => (
-                      <option key={s} value={s}>
-                        {t.list.sorts[s]}
-                      </option>
-                    ))}
-                    {/* A view can sort by a property, which the plain choices do not name. */}
-                    {manualOffered && <option value={MANUAL}>{t.list.sorts.manual}</option>}
-                    {state.sort !== '' && !SORTS.includes(state.sort as SortKey) && state.sort !== MANUAL && (
-                      <option value={state.sort}>{t.views.customSort(state.sort.replace(/^-?(prop:)?/, ''))}</option>
-                    )}
-                  </NativeSelect>
-                </div>
-              )}
-              <ViewSwitch
-                mode={mode}
-                onChange={setMode}
-                table={tableOk}
-                board={boardOk || typesPending}
-                read={readOk}
-                dated={readOk}
-                disabled={busy}
-                sort={
-                  !isTable && !filesPhone && !ranged
-                    ? { value: sortValue, onChange: onSort, choices: sortChoices }
-                    : undefined
-                }
-                create={
-                  write && source.kind === 'folder' && ops
-                    ? { label: t.manage.newFolder, onSelect: () => ops.newFolder(source.folder) }
-                    : undefined
-                }
-                newPage={
-                  write && phone
-                    ? { label: t.list.newPage, disabled: creating, onSelect: () => void newPage() }
-                    : undefined
-                }
-                details={details}
-              />
-              {write && source.kind === 'folder' && ops && (
-                <Button
-                  variant="ghost"
-                  className={`${topBarButton} ${hideFrom[FOLD.create]}`}
-                  onClick={() => ops.newFolder(source.folder)}
-                  title={t.manage.newFolder}
-                  aria-label={t.manage.newFolder}
-                >
-                  <FolderPlus />
-                </Button>
-              )}
+                    <FolderPlus />
+                  </Button>
+                )}
+              </BarGroup>
               {write && !phone && (
                 <Button
                   size="lg"
                   onClick={() => void newPage()}
                   disabled={creating}
                   aria-label={t.list.newPage}
-                  className="fold-4:w-9 fold-4:px-0"
+                  className="pointer-coarse:rounded-full fold-4:w-9 fold-4:px-0"
                 >
                   {creating ? <Spinner /> : <FilePlus2 />}
                   <span className={hideFrom[FOLD.secondary]}>{creating ? t.list.creating : t.list.newPage}</span>

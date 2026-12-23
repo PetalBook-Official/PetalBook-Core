@@ -16,6 +16,7 @@ import { can } from '@/lib/access'
 import { adminReturn, returnTo, type AdminReturn } from '@/lib/navPlaces'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { has } from '@/lib/shell'
+import { underWindow, useScrolledUnder } from '@/lib/scrolledUnder'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { RowMenuButton } from '@/components/layout/AppMenuButton'
@@ -97,6 +98,8 @@ export function AdminLayout({
   const current = sections.find((s) => s.key === active)
   // The sections come into the app's sidebar, which stands.
   const side = useRef<HTMLElement>(null)
+  const phoneBar = useRef<HTMLElement>(null)
+  useScrolledUnder(phoneBar, underWindow)
   useLayoutEffect(() => {
     if (host && side.current) arrive([side.current])
   }, [host])
@@ -159,7 +162,12 @@ export function AdminLayout({
       <div className="flex min-w-0 flex-1">
         {host === undefined ? rail : host && createPortal(rail, host)}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header data-stands="frame" className={`${topBarFrame} md:hidden`} {...(phone ? titleRow : {})}>
+          <header
+            ref={phoneBar}
+            data-stands="frame"
+            className={`${topBarFrame} md:hidden`}
+            {...(phone ? titleRow : {})}
+          >
             {bar.on ? (
               <AdminWindowButtons menu={isRow && phone}>
                 <Button
@@ -181,7 +189,7 @@ export function AdminLayout({
                 onClick={() => setOpen(true)}
                 aria-label={tc.menu}
                 aria-haspopup="dialog"
-                className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'size-9 shrink-0')}
+                className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'bar-button size-9 shrink-0')}
               >
                 <PanelLeft aria-hidden="true" />
               </button>
@@ -414,6 +422,8 @@ function Crumbs({
   children?: ReactNode
 }) {
   const scope = useCurrentScope()
+  const bar = useRef<HTMLElement>(null)
+  useScrolledUnder(bar, underWindow)
   const { path } = useAdminPaths()
   const label = section?.label ?? tc.title
   // A page named like its section is the section itself: one crumb.
@@ -425,9 +435,10 @@ function Crumbs({
   if (detail) trail.push({ key: 'detail', label: detail })
   return (
     <header
+      ref={bar}
       data-slot="admin-topbar"
       data-stands="frame"
-      className={`bar-line sticky top-0 z-20 hidden h-(--topbar-h) shrink-0 items-center border-b bg-background/85 pt-(--app-top) pr-[max(2rem,calc(var(--safe-right)-var(--main-r)),var(--row-end))] pb-(--topbar-under) backdrop-blur md:flex ${className}`}
+      className={`bar-line bar-strip sticky top-0 z-20 hidden h-(--topbar-h) shrink-0 items-center border-b bg-background/85 pt-(--app-top) pr-[max(2rem,calc(max(var(--safe-right),var(--corner))-var(--main-r)),var(--row-end))] pb-(--topbar-under) backdrop-blur md:flex ${className}`}
       {...row}
     >
       {children}
