@@ -1254,7 +1254,7 @@ export function EditorSession({
         ref={shellRef}
         data-editor-shell
         data-low={low || undefined}
-        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-0 data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-(--vvh) data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
+        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
       >
         {/* What the bar says that must not go unseen: that the text is not saved, or that nothing gets through. */}
         {low && LOUD.has(snapshot.state) && (
@@ -1523,7 +1523,7 @@ export function EditorSession({
                   mode === 'source'
                     ? 'hidden'
                     : mode === 'split'
-                      ? `min-h-0 min-w-0 overflow-y-auto border-l ${sv.broken ? 'opacity-50' : ''}`
+                      ? `min-h-0 min-w-0 overflow-y-auto border-l [--clear-l:0px] ${sv.broken ? 'opacity-50' : ''}`
                       : 'flex flex-1 flex-col'
                 }
               >

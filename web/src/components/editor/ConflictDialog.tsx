@@ -115,7 +115,7 @@ export function ConflictDialog({
             </div>
           </Swap>
         </DialogBody>
-        <DialogFooter className="gap-2 sm:justify-between">
+        <DialogFooter>
           <Button
             type="button"
             variant={suggested === 'theirs' ? 'default' : 'outline'}

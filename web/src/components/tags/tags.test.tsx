@@ -321,7 +321,7 @@ describe('merging', () => {
     await scene()
     await openMenu('yellow')
     await click(menuItem(t.tags.merge))
-    await settle(() => document.querySelector('[data-slot="sheet-content"]') !== null, 'the sheet')
+    await settle(() => document.querySelector('[data-layer="dialog"][data-sheet]') !== null, 'the sheet')
     const footer = document.querySelector('[data-slot="dialog-footer"]')!
     for (const b of footer.querySelectorAll('button')) expectCompactHit(b)
     touchField(dialog()!.querySelector('input'))
