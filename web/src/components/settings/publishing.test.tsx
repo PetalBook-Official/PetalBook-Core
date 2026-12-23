@@ -494,6 +494,8 @@ describe('the GitHub Pages part of the publishing panel', () => {
         notPublished: [
           { path: 'foo/index.html', reason: 'taken', id: '01PAGEAAAA', title: 'Foo' },
           { path: 'CNAME', reason: 'changed', id: '', title: '' },
+          { path: 'assets/tea.png', reason: 'missing', id: '', title: '' },
+          { path: 'assets/cup.png', reason: 'unavailable', id: '', title: '' },
         ],
       }
     })
@@ -501,6 +503,8 @@ describe('the GitHub Pages part of the publishing panel', () => {
     expect(dialog().textContent).toContain('foo/index.html')
     expect(dialog().textContent).toContain(g.leftOut.taken)
     expect(dialog().textContent).toContain(g.leftOut.changed)
+    expect(dialog().textContent).toContain(g.leftOut.missing)
+    expect(dialog().textContent).toContain(g.leftOut.unavailable)
     expect(dialog().textContent).toContain(g.removal)
   })
 

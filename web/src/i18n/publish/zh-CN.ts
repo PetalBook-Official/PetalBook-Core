@@ -97,6 +97,8 @@ export const publishZhCN = {
         taken: '分支中这个位置已有一个并非由本服务器写入的文件，因此未改动它。',
         changed: '这个文件写入之后被他人修改过，因此未改动它。',
         too_large: '超出 GitHub Pages 的大小限制，因此未放入。',
+        unavailable: '暂时无法读取这个附件。服务器会继续重试，读取成功后自动放入。',
+        missing: '保存附件的位置已没有这个文件，因此未放入。',
       },
       guide: {
         title: '设置 GitHub Pages 发布',

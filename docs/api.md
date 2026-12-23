@@ -1377,7 +1377,8 @@ app forgets the person when they sign out on purpose, and never shows them for
 A passkey is a WebAuthn credential. It signs in on its own (no password), for
 local accounts and accounts made through a provider alike; a person can have up
 to 20. The relying party is the host of `--public-url`, so passkeys need a
-public URL that is `https` (or `http` on a loopback name for trying things out);
+public URL with a host name, not an IP address, that is `https` (or `http` on
+`localhost` or a name under `.localhost`, for trying things out);
 without one `passkey` is `false` in `GET /api/auth/providers` and these
 endpoints answer `404`. Changing the host of `--public-url` makes every passkey
 registered before unusable; the server logs a warning at start-up when it sees
@@ -11580,8 +11581,20 @@ Counting only: nothing is limited or refused because of it.
   nothing), never files that cannot be removed. Any other path is left alone and reported in
   `githubPages.notPublished` (`taken`: the branch has a file there, or a file
   stands where a folder is wanted, that the server did not write; `changed`:
-  the server wrote it and someone changed it; `too_large`), with the page it is
-  the page of. Slugs that start with a dot cannot be a page's (`400 invalid`),
+  the server wrote it and someone changed it; `too_large`; `missing`: an
+  attachment that the place it is kept in does not have any more;
+  `unavailable`: an attachment that could not be read at the moment and that the
+  site does not have, so the pages that link to it have its name as text), with
+  the page it is the page of. A push never waits for an attachment. One that
+  cannot be read but is on the branch already, as the server wrote it, stays
+  there and is not listed. It does not stay when its contents are known to have
+  changed since, or when that cannot be told (its repository cannot be opened,
+  or its file cannot be read): it is then removed and listed as `unavailable`.
+  Meanwhile the push is tried again in the background, after a minute at first
+  and an hour at most: `state` is `waiting`, there is no `lastError`, and nothing
+  is committed when nothing changed. After a day the owners are told once
+  (`publishing_failed`).
+  Slugs that start with a dot cannot be a page's (`400 invalid`),
   and `CNAME`, `.nojekyll` and `index.html` cannot either.
 - **Size**: a file over 100 MiB, and whatever would take the site past 1 GiB
   (the largest attachments first, then the latest pages), is left out and
