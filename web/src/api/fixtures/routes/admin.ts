@@ -1078,7 +1078,13 @@ export const adminRoutes: Route[] = [
         .map((g) => ({ id: g.id, name: g.name, source: g.source })),
     }),
   ],
-  ['GET', '/api/users/:id/sessions', (c) => ({ sessions: person(c, c.params.id).sessions })],
+  [
+    'GET',
+    '/api/users/:id/sessions',
+    (c) => ({
+      sessions: person(c, c.params.id).sessions.map((s) => ({ ...s, client: s.client ?? null })),
+    }),
+  ],
   [
     'DELETE',
     '/api/users/:id/sessions',

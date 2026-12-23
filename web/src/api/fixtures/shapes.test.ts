@@ -572,9 +572,7 @@ function probes(fx: FixtureServer): Call[] {
 // What the real server's answer is for a call that the contract suite cannot make (it needs a provider, a mail
 // server or an authorization client): nothing is recorded, so nothing is compared. Each says why.
 const UNRECORDED: Record<string, string> = {
-  'GET /api/account/sessions 200': "not recorded until the server's own contract run has it",
-  'DELETE /api/account/sessions 200': "not recorded until the server's own contract run has it",
-  'GET /api/spaces/default/publishing/traffic 200': "not recorded until the server's own contract run has it",
+  'DELETE /api/account/sessions 200': 'the contract suite ends one sign-in at a time',
   'GET /api/captcha 200': 'the server answers it only when a captcha is on',
   'POST /api/spaces/default/publishing/github-pages/publish 202': 'needs a GitHub that answers',
   'POST /api/session/handoff 200': 'needs another host of the server: the contract suite has only one',
