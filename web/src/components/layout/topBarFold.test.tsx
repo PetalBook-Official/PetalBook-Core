@@ -4,9 +4,12 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FOLD, FOLD_MAX, hideBefore, hideFrom, pickFold } from './topBarFold'
 import { TopBar, useBarFold } from './TopBar'
+import { installDomShims } from '@/testing/harness'
 
 vi.mock('@/components/notifications/NotificationBell', () => ({ NotificationBell: () => <i data-testid="bell" /> }))
 vi.mock('./SidebarToggle', () => ({ SidebarToggle: () => null }))
+
+installDomShims()
 
 describe('pickFold', () => {
   it('takes the smallest step at which the bar fits', () => {

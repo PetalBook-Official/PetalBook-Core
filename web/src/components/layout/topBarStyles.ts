@@ -35,3 +35,9 @@ export const topBarStatus = 'inline-flex h-9 items-center gap-1 text-xs text-mut
  *  in the title's place, so its icon is 24 px and not the 20 of the bar's buttons (bar-icons). */
 export const topBarBack =
   'relative inline-flex size-9 shrink-0 touch-hit items-center justify-center rounded-lg text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent'
+/** A phone's bar whose page has no Back: the title in the middle of the whole bar. Three columns, the sides as wide as
+ *  what stands in them and equal while there is room, so that a title that fits is exactly in the middle; a longer one
+ *  takes the free room, moves off the middle and is then cut. Columns cannot overlap: it is never over a button. (The
+ *  least widths still overflow a bar that is too narrow, which is what folds it: TopBar.) */
+export const topBarCentred =
+  'grid! grid-rows-1 grid-cols-[minmax(max-content,1fr)_minmax(7rem,auto)_minmax(max-content,1fr)] fold-4:grid-cols-[minmax(max-content,1fr)_minmax(4rem,auto)_minmax(max-content,1fr)]'

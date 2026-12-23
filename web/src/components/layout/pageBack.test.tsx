@@ -196,6 +196,34 @@ describe('To-dos and Drop on a phone', () => {
   })
 })
 
+describe('the bar’s title on a phone’s page without Back', () => {
+  const centred = () => document.querySelector('header[data-fold]')!.hasAttribute('data-centred')
+  const slot = () => document.querySelector('header [data-slot="bar-title"]')!.className.split(' ')
+
+  it.each([
+    ['home', (fx: FixtureServer) => `${base(fx)}/`],
+    ['a list', (fx: FixtureServer) => `${base(fx)}/recent`],
+    ['the top folder', (fx: FixtureServer) => `${base(fx)}/f`],
+  ])('is in the middle of the whole bar (%s)', async (_, path) => {
+    app = await openApp(path)
+    await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
+    expect(centred()).toBe(true)
+    expect(slot()).toContain('justify-center')
+    expect(document.querySelector('header[data-fold]')!.className).toContain('grid-cols-')
+  })
+
+  it.each([
+    ['a document', 390, (fx: FixtureServer) => `${base(fx)}/p/${inFolder(fx).id}`],
+    ['To-dos', 390, () => '/todos'],
+    ['a list on a wide screen', 768, (fx: FixtureServer) => `${base(fx)}/recent`],
+  ])('is not so on %s', async (_, width, path) => {
+    app = await openApp(path, { width })
+    await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
+    expect(centred()).toBe(false)
+    expect(slot()).not.toContain('justify-center')
+  })
+})
+
 describe('whether there is a page before', () => {
   let said = false
   function Probe() {
