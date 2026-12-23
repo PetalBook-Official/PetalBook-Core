@@ -6,7 +6,7 @@
 
 条件：
 
-1. **App 必须把界面画到系统栏后面，并且页面必须能得知键盘。** WebView 139 起页面能自己发现。更旧的版本需要 Core 接收 `keyboard.frame`，改动很小，已试过，在 113 至 149 上有效。低于 111 时界面会失去颜色，113 仍会失去模糊效果，并且大多看不出键盘焦点。
+1. **App 需要 Android 11 和 WebView 139 或更新的版本，并且必须把界面画到系统栏后面。** 这样页面能自己发现键盘。WebView 更旧时，App 显示一页说明，请人更新。见[最低版本](#最低版本)。
 2. **在窄屏上，Core 必须让每个打开的弹层都成为历史记录中的一步。** 目前返回时，菜单、对话框或侧栏底下的页面会离开，有时对话框还留着。改好后，App 只需按历史记录后退，没有历史记录时交还系统。
 3. **App 无法阻止页面所发请求的重定向。** WebView 自己跟随，不会询问。起保护作用的是页面自己的安全策略，安装包中的策略必须与服务器上的同样严格。
 4. **服务器的文件由 App 自己下载，并且 `/api` 的任何回答都不能作为页面或框架打开。**
@@ -31,7 +31,7 @@
 | 11 | 取消、中断、没有响应 | 正常，等待由页面负责结束 | 由页面或 `AbortSignal.timeout` 取消：立即结束，服务器看到连接关闭。中途断开：`TypeError: Failed to fetch`。没有回答或只回答一半：100 秒后 WebView 仍在等待，只有页面自己设的时限才能结束。Core 为每个请求都设了时限（`web/src/api/limits.ts`）：读取时等待首字节 15 秒，如果服务器还在，再重试一次，最长 60 秒。这是从代码得知的；等待时间用测试页面的请求测得（WebView 133） |
 | 12 | 页面进程被结束 | 正常 | 用系统的 `kill -9` 结束后，App 自动重新打开同一页面，3 秒前输入的文字还在 |
 | 13 | 从安装包和从地址各启动五次 | 正常 | 见下表 |
-| 14 | 键盘上方的工具栏 | WebView 139 起正常；更旧的版本不修改就不正常 | 见[较旧的 WebView](#较旧的-webview)。WebView 149：可视区域从 890 缩小到 610 px，工具栏出现。版本号来自 [Google 的说明](https://developer.android.com/develop/ui/views/layout/webapps/understand-window-insets)，实际试过 109、113、133 和 149 |
+| 14 | 键盘上方的工具栏 | Android 11 及以上、WebView 139 起正常 | 见[最低版本](#最低版本)。WebView 149：可视区域从 890 缩小到 610 px，工具栏出现。版本号来自 [Google 的说明](https://developer.android.com/develop/ui/views/layout/webapps/understand-window-insets)，实际试过 109、113、133、139、140 和 149 |
 | 15 | 键盘弹出时页面保持原位 | 不正常，由 [PR 232](https://github.com/PetalBook-Official/PetalBook-Core/pull/232) 修复 | 页面被移动 210 至 280 px，Chrome 中也一样。修复后为 0 |
 | 16 | 输入中文 | 正常 | 用测试 App 自带的简易拼音键盘，在 WebView 133 和 149 中组字并输入“你好，世界”，在 109 和 113 中输入“你好”。Gboard 和三星键盘：未测 |
 | 17 | 系统返回手势 | 只按历史记录后退时不正常；Chrome 中除搜索外也不正常 | 见下文 |
@@ -39,7 +39,7 @@
 | 19 | 系统大字体（200%） | 正常 | 文字放大一倍并换行，没有横向溢出。底栏的“Notifications”被截断为“Notific…” |
 | 20 | 旋转 | 正常，但空间很小 | 横屏时，280 dp 高的键盘上方在 App 中剩 107 px，在 Chrome 中剩 51 px，输入后光标在视野外。PR 232 之前也是这样 |
 | 21 | 手机、平板和展开过程中的宽度 | 正常 | 见下文 |
-| 22 | 较旧的 WebView | 113 起正常，但 113 没有模糊效果，大多看不出焦点；139 之前键盘需要修改 | 见[下文](#较旧的-webview) |
+| 22 | 较旧的 WebView | 不支持 WebView 139 之前的版本（已决定） | 见[下文](#较旧的-webview) |
 | 23 | 新窗口（`target="_blank"`） | 正常，由 App 完成 | App 会收到通知并得知地址，其他网站交给浏览器打开 |
 | 24 | 没有网络时首次打开 | 正常 | 重新安装，打开飞行模式，并切断到服务器的通道。5 秒内显示“Could not read the sign-in state: PetalBook cannot be reached…”和“Try again”，3 秒后显示“Not connected”。恢复网络后页面自行恢复：1.5 秒后开始变化，4.8 秒后显示首页。`navigator.onLine` 始终为 `true`。网络不拒绝、只是没有回应的情况：未测 |
 | 25 | 打印 | 不正常；[PR 253](https://github.com/PetalBook-Official/PetalBook-Core/pull/253) 之后不再提供 | 有 `window.print`，但没有任何作用：没有窗口，也没有 `beforeprint` 和 `afterprint`。Core 看到它存在就认为可以打印，并提供该功能。在测试 App 中试过 PR 253，导出对话框和打印页面都不再提供打印。App 可以通过系统打印 WebView（`createPrintDocumentAdapter`）：未测 |
@@ -97,7 +97,25 @@
 - Escape 键对每种内容都能正确关闭，但 App 无法得知是否有内容可以关闭。
 - 系统的返回预览：滑动中手指停住时，只看到边缘的箭头，Chrome 中在页面的两个视图之间后退时也一样。测试 App 自己处理返回，没有绘制预览；交给系统处理的情况未测。
 
+### 最低版本
+
+**Android 11，WebView 139。** 已决定不为更旧的版本写代码。这样页面能自己发现键盘，模糊效果和焦点框也都正常。
+
+| 系统 | WebView | 键盘弹出时的可视高度 | 键盘上方的工具栏 |
+|---|---|---|---|
+| Android 11 | 139.0.7258.0 | 842 → 547 px | 正常 |
+| Android 11 | 140.0.7339.0 | 842 → 547 px | 正常 |
+| Android 10 | 139.0.7258.0 | 890 px，几分钟后仍不变 | **没有，键盘盖住页面** |
+| Android 10 | 140.0.7339.0 | 890 px，4 秒后不变 | **没有，键盘盖住页面** |
+
+- **Android 10 不够，** 虽然能安装 WebView 139：它的最低要求是 API 29（[源码](https://chromium.googlesource.com/chromium/src/+/refs/tags/139.0.7258.160/build/config/android/config.gni)、[公告](https://groups.google.com/a/chromium.org/g/chromium-dev/c/vEZz0721rUY)）。WebView 自己的代码在 Android 11 之前不处理键盘（[140 的源码](https://chromium.googlesource.com/chromium/src/+/refs/tags/140.0.7339.51/android_webview/java/src/org/chromium/android_webview/AwDisplayCutoutController.java)）。Google 关于边距的页面没有提到这一点。
+- **139 的模糊效果和焦点框：** 正常。用 Tab 键到达 8 个带 Tailwind 焦点框的控件，每个都显示。（在 Android 10 上测得。）
+- 139 和 140 用的是 Chromium 官方在各版本分支点的构建，装进不带 Google 服务的模拟器系统。手机从 Google 得到的是同一版本中更新的构建。
+- 键盘弹出时，页面先被推上去，再回到原位。测试机器繁忙，这个过程持续了几秒。在手机上是否看得见，需要在真机上检查。
+
 ### 较旧的 WebView
+
+以下在决定最低版本之前测得，作为决定的依据保留。
 
 现在的 Core，使用模拟器各系统自带的 WebView。“缩短”指 App 把 WebView 缩短一个键盘的高度，“不处理”指把键盘交给 WebView 处理。
 
@@ -110,10 +128,9 @@
 | 键盘，缩短并发送 `keyboard.frame` | 未测 | 正常，有工具栏 | 正常，有工具栏 | 正常，有工具栏 |
 
 - **139 之前有多严重：** 如果 App 把键盘交给 WebView，输入时看不到文字。如果 App 缩短 WebView，可以正常书写，缺少的是带有粗体、斜体、代码、链接、移动段落、撤销和“收起键盘”的工具栏。顶部的工具栏仍在。
-- **`keyboard.frame` 需要多少工作：** 试过的版本在两个文件中增加了 21 行（`lib/shell.ts` 和 `hooks/use-visual-viewport.ts`）。正式的改动已经写好，带有测试，会单独开 PR（`feat/keyboard-frame`）。iPhone App 不发送这个事件，所以那边没有变化。之后 App 在所有版本上的做法相同，不必要求 139。
+- **不需要 `keyboard.frame`。** 它在 113 和 133 上能让工具栏恢复。写好的改动留在分支 `feat/keyboard-frame`，没有使用。
 - **113 为什么没有模糊效果和焦点框：** Tailwind 注册了自己的变量（`@property`），读取时带一个空的备用值，如 `var(--tw-blur, )`。WebView 113 会把整条声明判为无效。`backdrop-blur`、`blur`、`invert` 和 `ring-2` 的计算结果都是 `none`，`tabular-nums` 是 `normal`；在 133 上全部正确。用 Tab 键依次移动焦点：133 中到达 8 个带这种焦点框的控件，每个都显示。113 中到达 9 个，都不显示；其中 3 个的边框仍会变色，另外 6 个没有焦点框、轮廓线，边框也不变。
-- **怎样修复：** 在 113 上，变量没有注册时有效；注册时带初始值、读取时不带备用值也有效。只加初始值没有用。因此需要在构建时修改 Tailwind 的输出，不是一两行能完成的，也还没有在整个样式表上试过。
-- **最低版本是 111**，它是第一个支持 `oklch()` 颜色的版本；前提是接受缺少模糊效果和焦点框，或者修复它们。这个数字来自 Chrome，实际试过 109 和 113。焦点框从哪个版本起正常还不知道，只知道在 113 之后，不晚于 133。
+- 111 是第一个支持 `oklch()` 颜色的版本。这个数字来自 Chrome，实际试过 109 和 113。
 - 模拟器的 Android 14 报告没有触摸指针（`pointer: coarse` 为 false），所以 Core 在那里还使用了为鼠标准备的间距。Android 16 会报告有。差别来自系统还是其中的 WebView，还不清楚。
 - **有多少手机使用较旧的版本：没有数据。** 没有找到公开的 WebView 版本分布，只有 Android 版本的分布，而 WebView 与系统分开更新，所以不能用来推断。
 
@@ -148,12 +165,10 @@ App 会被问到什么，以及结果：
 
 ### Core
 
-1. 如果要支持 111 至 138 的 WebView，**接收 `keyboard.frame`**（[apps.md §7.2](apps.md#72-calls-and-events-version-1)）。约定中有这个事件，但 Core 还没有接收它。改动在分支 `feat/keyboard-frame` 上。
-2. **浏览器没有 `PublicKeyCredential` 时隐藏通行密钥**，或通过 `passkey.get` 和 `passkey.create` 使用。
-3. **在窄屏上，让每个弹层都成为历史记录中的一步**，返回只关闭最上面的一层。这一点已经决定，不依赖 `CloseWatcher`，因为 WebView 不会触发它。完成后按上面的表重测。
-4. **安装包中的页面保留安全策略**，尤其是 `connect-src 'self'`。
-5. **打印没有作用时不要提供。** [PR 253](https://github.com/PetalBook-Official/PetalBook-Core/pull/253) 完成了这一点，并登记了 `page.print` 这个调用，以后由 App 实现。
-6. **决定如何处理 WebView 113 缺少的模糊效果和焦点框**（之后、133 之前的版本可能也缺少）：在构建时修复，或者接受缺少。
+1. **浏览器没有 `PublicKeyCredential` 时隐藏通行密钥**，或通过 `passkey.get` 和 `passkey.create` 使用。
+2. **在窄屏上，让每个弹层都成为历史记录中的一步**，返回只关闭最上面的一层。这一点已经决定，不依赖 `CloseWatcher`，因为 WebView 不会触发它。完成后按上面的表重测。
+3. **安装包中的页面保留安全策略**，尤其是 `connect-src 'self'`。
+4. **打印没有作用时不要提供。** [PR 253](https://github.com/PetalBook-Official/PetalBook-Core/pull/253) 完成了这一点，并登记了 `page.print` 这个调用，以后由 App 实现。
 
 ### 约定
 
@@ -163,11 +178,12 @@ App 会被问到什么，以及结果：
 
 ### App
 
-1. 画到系统栏后面，并把边距原样交给 WebView，不要消费掉。使用 `keyboard.frame` 时：把 WebView 缩短一个键盘的高度，把这一项边距改为零后传下去，并发送事件。
-2. 处理下载、`blob:` 文件、文件选择和相机、新窗口，以及页面进程结束。WebView 自己都不处理。
-3. 设置状态栏图标的颜色。
-4. 在支持的 WebView 上打开通行密钥（`setWebAuthenticationSupport`），并让服务器的地址声明这个 App。这样是否足够，需要用真实服务器试过才知道。
-5. 在后台没有实时更新：Core 会关闭自己的连接；在唯一一次 10 分钟的测试中，页面本身也在约一分钟后停下。必须准时到达的内容需要推送消息。
+1. 画到系统栏后面，并把边距原样交给 WebView，包括键盘的边距，不要消费掉。
+2. 要求 Android 11（`minSdk` 30），并在启动时检查 WebView 的版本：低于 139 时不打开界面，显示一页说明，请人更新。
+3. 处理下载、`blob:` 文件、文件选择和相机、新窗口，以及页面进程结束。WebView 自己都不处理。
+4. 设置状态栏图标的颜色。
+5. 在支持的 WebView 上打开通行密钥（`setWebAuthenticationSupport`），并让服务器的地址声明这个 App。这样是否足够，需要用真实服务器试过才知道。
+6. 在后台没有实时更新：Core 会关闭自己的连接；在唯一一次 10 分钟的测试中，页面本身也在约一分钟后停下。必须准时到达的内容需要推送消息。
 
 ## 测量方法
 

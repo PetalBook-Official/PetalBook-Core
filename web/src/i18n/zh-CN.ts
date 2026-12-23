@@ -1053,6 +1053,7 @@ export const zhCN = {
   // be in the user menu, the sidebar footer and three separate pages.
   settingsUi: {
     title: '设置',
+    notSaved: (space: string) => `「${space}」的更改未保存`,
     close: '关闭设置',
     back: '返回',
     nav: '设置导航',

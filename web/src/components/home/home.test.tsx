@@ -251,7 +251,7 @@ describe('the text of the day', () => {
     await settle(() => document.querySelector('[data-slot="daily-empty"]') !== null, 'the hint')
     expect(daily()).toBeNull()
     await click(document.querySelector('[data-slot="daily-empty"] button'))
-    expect(locationText()).toBe('/settings/home')
+    expect(locationText()).toBe('/settings/home?space=default')
   })
 
   describe('in accounts mode', () => {

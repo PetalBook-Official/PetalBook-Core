@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ImagePlus } from 'lucide-react'
 import { FormMessage } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { IMAGE_ACCEPT, imageProblem } from '@/lib/imageCheck'
 import { cn } from 'cn'
 import { Reveal } from '@/components/ui/motion'
@@ -29,6 +30,7 @@ export function ImagePicker({
   extra,
   row,
   disabled = false,
+  lost,
 }: {
   words: ImagePickerWords
   round: boolean
@@ -39,11 +41,14 @@ export function ImagePicker({
   // open it and whether the picker is busy.
   row?: (open: () => void, busy: boolean) => ReactNode
   disabled?: boolean
+  // What heads a refusal that comes after the picker is gone (the button's words without it).
+  lost?: string
 }) {
   const id = useId()
   const [picked, setPicked] = useState<{ file: File; url: string } | null>(null)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
+  const { told } = useToldByToast()
   // The preview's address lives while the chosen file does.
   useEffect(() => () => void (picked && URL.revokeObjectURL(picked.url)), [picked])
 
@@ -62,6 +67,7 @@ export function ImagePicker({
       await send(picked.file)
       setPicked(null)
     } catch (e) {
+      if (told(e, lost ?? (has ? words.change : words.choose))) return
       setProblem(e instanceof Error ? e.message : '')
     }
     setBusy(false)

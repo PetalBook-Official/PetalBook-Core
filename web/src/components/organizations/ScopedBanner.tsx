@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Building2, LogIn } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, currentUserId } from '@/api/client'
+import { api } from '@/api/client'
 import { applySession } from '@/api/hooks'
 import { RowMenuButton, onBanner } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { flushAllSaves } from '@/editor/saveController'
 import { signOutTo } from '@/lib/auth'
+import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { didNotLeave, mayLeave } from '@/lib/leaving'
 import { syncedPrefs } from '@/lib/syncedPrefs'
@@ -34,7 +35,7 @@ export function ScopedBanner({ org }: { org: string }) {
     setBusy(true)
     // The session to end is this person's: saving takes a while, and another may sign in meanwhile.
     const madeFor = keepMadeFor()
-    const who = currentUserId()
+    const who = actingPersonId()
     const stay = () => {
       didNotLeave()
       setBusy(false)
@@ -42,12 +43,12 @@ export function ScopedBanner({ org }: { org: string }) {
     // What is typed goes to the server first, if it will take it within a few seconds.
     await Promise.race([flushAllSaves(), new Promise((r) => setTimeout(r, 4000))]).catch(() => undefined)
     await Promise.race([syncedPrefs()?.flush(), new Promise((r) => setTimeout(r, 2000))]).catch(() => undefined)
-    if (currentUserId() !== who) return stay()
+    if (actingPersonId() !== who) return stay()
     try {
       await madeFor(() => api.logout())
     } catch (e) {
       stay()
-      if (currentUserId() !== who) return
+      if (actingPersonId() !== who) return
       toast.error(e instanceof Error ? e.message : t.auth.failed)
       return
     }

@@ -12,6 +12,7 @@ import type { SessionInfo } from '@/api/types'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
 import { tp } from '@/i18n/people'
+import { tp as tpr } from '@/i18n/props'
 import { tr as trv } from '@/i18n/reverify'
 import { tr } from '@/i18n/roles'
 import { ts } from '@/i18n/signin'
@@ -847,8 +848,8 @@ for (const between of ['another name', 'a sign-out'])
     expect(localStorage.getItem('pb.signedIn')).toBe(emil.id)
     expect(currentUserId()).toBe(emil.id)
     expect(text()).toContain(t.auth.otherPerson(emil.name))
-    // Two changes during one check: the read that was out and one more, or two when the machine is busy. After a sign-out the sign-in page is drawn
-    // meanwhile and reads for itself.
+    // Two changes during one check: the read that was out and one more. After a sign-out the sign-in page is drawn
+    // meanwhile and reads for itself. A slow machine may have one more look.
     if (between === 'another name') expect(read.tried.length).toBeLessThanOrEqual(3)
   })
 
@@ -1131,7 +1132,7 @@ async function signInAgainAndStay(fx: FixtureServer) {
   await settle(() => again() !== null, 'the dialog')
   await click(again())
   await settle(() => to.mock.calls.length === 1, 'the navigation')
-  await click(button(trv.cancel))
+  await click(button(trv.cancel, pageIn('[data-testid="reverify-dialog"]')!))
 }
 async function refreshShown() {
   const { activeTenantClient } = await import('@/lib/tenantClient')
@@ -1145,11 +1146,9 @@ it('a page left to sign in again, and come back to, goes on for the person who d
   const me = fx.data.auth.signedIn!
   await signInAgainAndStay(fx)
   await become(fx, me)
-  await refreshShown()
-  const { currentUserId } = await import('@/api/client')
-  await settle(() => currentUserId() === me, 'the person')
   const from = fx.requests.length
   await refreshShown()
+  // The very first thing asked goes out, once the session has said who is signed in.
   await settle(() => fx.requests.slice(from).some((r) => r.url === '/api/spaces'), 'the list')
   expect(at()).toMatch(/^\/o\/acme\/s\//)
 })
@@ -1175,6 +1174,64 @@ it('the same, with another person signed in since, shows theirs', async () => {
   await become(fx, emil.id)
   await refreshShown()
   await settle(() => text().includes(t.auth.otherPerson(emil.name)), 'the other person')
+})
+
+it('what is sent from a page left so is not sent in the name of another who signed in since', async () => {
+  const fx = await boot((d) => {
+    twoOrgs(d)
+    withOthers(d)
+  }, '/settings/profile')
+  const edit = () => button(tp.profile.editProfile)
+  await settle(() => edit() !== null, 'the profile')
+  await wait(500)
+  await click(edit())
+  const name = () => document.querySelector<HTMLInputElement>('[role="dialog"] form input[value]:not([type="file"])')
+  await settle(() => name() !== null, 'the form')
+  await signInAgainAndStay(fx)
+  await type(name()!, 'New name')
+  const emil = fx.data.auth.users.at(-1)!
+  const before = emil.name
+  await become(fx, emil.id)
+  await act(async () => name()!.form!.requestSubmit())
+  await settle(() => text().includes(t.auth.otherPerson(before)), 'the other person')
+  expect(fx.requests.filter((r) => r.method === 'PATCH' && r.url === '/api/account')).toEqual([])
+  expect(emil.name).toBe(before)
+})
+
+it.each([
+  ['refused', 409],
+  ['made', 200],
+])('a save of the settings, %s after the next person signed in, is not told to them', async (_, status) => {
+  const fx = await boot((d) => {
+    twoOrgs(d)
+    withOthers(d)
+  }, '/settings/types')
+  const add = () => button(tpr.types.newType)
+  await settle(() => add() !== null, 'the types')
+  await click(add())
+  await settle(() => pageIn('#type-name') !== null, 'the form')
+  await type(pageIn('#type-name') as HTMLInputElement, 'fresh')
+  if (status !== 200) fx.fail('PUT', '/api/spaces/:space/types/:name', status, { code: 'no_permission' }, { times: 1 })
+  const { tried, letGo } = gate('PUT', /\/types\/fresh$/, holdAnswer)
+  await click(button(tpr.types.create))
+  await settle(() => tried.length === 1, 'the save')
+  const emil = fx.data.auth.users.at(-1)!
+  await become(fx, emil.id)
+  await settle(() => text().includes(t.auth.otherPerson(emil.name)), 'the other person')
+  await letGo()
+  await wait(500)
+  expect(document.querySelectorAll('[data-sonner-toast]')).toHaveLength(1)
+})
+
+it('a sign-in page that goes on for a sign-in elsewhere forgets where the last sign-out led', async () => {
+  const { fx, first } = await signedOutElsewhere()
+  const { signOutTo, signedOutUrl } = await import('@/lib/auth')
+  signOutTo('/login?local=1')
+  sessionStorage.setItem('petalbook.signinMethod', JSON.stringify({ at: Date.now() }))
+  await become(fx, first)
+  await settle(() => at().startsWith('/s/'), 'back')
+  expect(signedOutUrl('/')).toBe('/login')
+  expect(sessionStorage.getItem('petalbook.signinMethod')).toBeNull()
 })
 
 it.each([
@@ -1207,4 +1264,151 @@ it.each([
   const session = activeTenantClient()?.getQueryData<SessionInfo>(['session'])
   expect(session?.user?.id).toBe(emil.id)
   expect(session?.hold ?? null).toBeNull()
+})
+
+// --- done on a page that shows one person while the tab does not know who is signed in --------------------
+
+function passkeyPrompt() {
+  vi.stubGlobal('PublicKeyCredential', class {})
+  const create = vi.fn(async () => ({ toJSON: () => ({ id: 'made-here', response: {} }) }))
+  Object.defineProperty(navigator, 'credentials', { configurable: true, value: { create } })
+  return create
+}
+const noPasskeyPrompt = () => {
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(navigator, 'credentials')
+}
+const passkeyCalls = (fx: FixtureServer) => fx.requests.filter((r) => r.url.startsWith('/api/account/passkeys/'))
+
+it('a passkey asked for on a page left so is not registered for another who signed in since', async () => {
+  const create = passkeyPrompt()
+  const said = vi.spyOn(toast, 'success')
+  const fx = await boot(withOthers, '/settings/security')
+  const add = () => button(ts.passkeys.add)
+  await settle(() => add() !== null, 'the passkeys')
+  await wait(500)
+  const before = fx.data.auth.reverify
+  await signInAgainAndStay(fx)
+  fx.data.auth.reverify = before
+  const emil = fx.data.auth.users.at(-1)!
+  await become(fx, emil.id)
+  await click(add())
+  await settle(() => text().includes(t.auth.otherPerson(emil.name)), 'the other person')
+  await wait(800)
+  expect({ calls: passkeyCalls(fx), prompts: create.mock.calls.length }).toEqual({ calls: [], prompts: 0 })
+  expect(said).not.toHaveBeenCalled()
+  noPasskeyPrompt()
+})
+
+it('the check before a high-risk action does not let it go on when another person has signed in', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  const before = fx.data.auth.reverify
+  await signInAgainAndStay(fx)
+  fx.data.auth.reverify = before
+  await become(fx, fx.data.auth.users.at(-1)!.id)
+  const { ensureFresh } = await import('@/api/client')
+  let fresh: boolean | undefined
+  await act(async () => void (fresh = await ensureFresh()))
+  expect(fresh).toBe(false)
+})
+
+// The first answer to PATCH /api/account is lost on the way, once `letGo` is called.
+function loseAccountAnswer() {
+  const through = globalThis.fetch
+  const tried: string[] = []
+  let letGo!: () => void
+  const until = new Promise<void>((r) => (letGo = r))
+  globalThis.fetch = async (input, init) => {
+    const answer = await through(input, init)
+    if (init?.method !== 'PATCH' || !String(input).endsWith('/api/account') || tried.push(String(input)) > 1)
+      return answer
+    await until
+    throw new TypeError('Failed to fetch')
+  }
+  return { tried, letGo: () => act(async () => letGo()) }
+}
+
+it('a write sent again for want of an answer is not sent in the name of the next person', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  const me = fx.data.auth.signedIn!
+  await signInAgainAndStay(fx)
+  await become(fx, me)
+  const { api } = await import('@/api/client')
+  const answer = loseAccountAnswer()
+  let ended: unknown
+  await act(async () => {
+    void api.updateAccount({ name: 'For the first' }).then(
+      () => (ended = 'made'),
+      (e: unknown) => (ended = e),
+    )
+  })
+  await settle(() => answer.tried.length === 1, 'the write')
+  const emil = fx.data.auth.users.at(-1)!
+  const name = emil.name
+  await become(fx, emil.id)
+  await answer.letGo()
+  await settle(() => ended !== undefined, 'the end of the write')
+  expect(answer.tried).toHaveLength(1)
+  expect(emil.name).toBe(name)
+})
+
+it.each([
+  ['the same person', false],
+  ['another person', true],
+])('a sign-out pressed on a page left so reads the session first: %s signed in since', async (_, other) => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  const me = fx.data.auth.signedIn!
+  await signInAgainAndStay(fx)
+  const next = other ? fx.data.auth.users.at(-1)!.id : me
+  await become(fx, next)
+  const n = fx.requests.length
+  await signOut()
+  await wait(500)
+  const urls = fx.requests.slice(n).map((r) => r.url)
+  const out = urls.indexOf('/api/logout')
+  if (other) {
+    expect(out).toBe(-1)
+    expect(fx.data.auth.signedIn).toBe(next)
+  } else {
+    expect(urls.slice(0, out)).toContain('/api/session')
+    expect(fx.data.auth.signedIn).toBeNull()
+    expect(at()).toBe('/login')
+  }
+})
+
+it('a sign-out pressed on a page left so by the same person ends the session, with a setting still to be sent', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  const me = fx.data.auth.signedIn!
+  await signInAgainAndStay(fx)
+  await become(fx, me)
+  const { prefsStore } = await import('@/lib/prefsStore')
+  await act(async () => prefsStore().write('pb.table.x', { w: 1 }))
+  await signOut()
+  await settle(() => at() === '/login', 'the sign-in page')
+  expect(fx.data.auth.signedIn).toBeNull()
+})
+
+it('what was begun in a space on a page left so stays the shown person’s through all of its requests', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  await signInAgainAndStay(fx)
+  const { spaceApi } = await import('@/api/client')
+  const begun = spaceApi('default')
+  await become(fx, fx.data.auth.users.at(-1)!.id)
+  const n = fx.requests.length
+  const refused: unknown[] = []
+  // The first of them reads the session; the second is made when the other person is known.
+  for (const name of ['one', 'two'])
+    await act(async () => void (await begun.createFolder(name).catch((e: unknown) => refused.push(e))))
+  expect(refused).toHaveLength(2)
+  expect(fx.requests.slice(n).filter((r) => r.method === 'POST' && r.url.includes('/folders'))).toEqual([])
 })
