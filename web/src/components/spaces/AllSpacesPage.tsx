@@ -9,6 +9,7 @@ import { Book, Pin } from 'lucide-react'
 import { useSpaces } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
+import { isLost } from '@/lib/failure'
 import { ListSkeleton } from '@/components/skeletons'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
@@ -41,8 +42,15 @@ export default function AllSpacesPage() {
 
   let body
   if (spaces.isPending) body = <ListSkeleton toolbar="field" />
-  else if (spaces.isError)
-    body = <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+  else if (spaces.isError && (!spaces.data || !isLost(spaces.error)))
+    body = (
+      <ErrorState
+        place="list"
+        error={spaces.error}
+        message={spaces.error.message}
+        onRetry={() => void spaces.refetch()}
+      />
+    )
   else
     body = (
       <>

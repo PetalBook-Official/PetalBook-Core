@@ -5,6 +5,7 @@ import { ArrowRight, FileText, Inbox as InboxIcon } from 'lucide-react'
 import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, useUrls } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
+import { isLost } from '@/lib/failure'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -179,7 +180,7 @@ export default function HomePage() {
         >
           {recent.isPending ? (
             <PageLinesSkeleton rows={lines.recent} />
-          ) : recent.isError ? (
+          ) : recent.isError && (!recent.data || !isLost(recent.error)) ? (
             <ErrorState error={recent.error} message={th.loadFailed} onRetry={() => void recent.refetch()} />
           ) : (
             <PageLines pages={recent.data.items} empty={th.cont.empty} />
@@ -203,7 +204,7 @@ export default function HomePage() {
             {inboxCount > 0 && <p className="pb-fade text-xs text-muted-foreground">{th.inbox.count(inboxCount)}</p>}
             {inboxPages.isPending ? (
               <PageLinesSkeleton rows={lines.inbox} />
-            ) : inboxPages.isError ? (
+            ) : inboxPages.isError && (!inboxPages.data || !isLost(inboxPages.error)) ? (
               <ErrorState error={inboxPages.error} message={th.loadFailed} onRetry={() => void inboxPages.refetch()} />
             ) : (
               <PageLines pages={inboxPages.data.items} empty={th.inbox.empty} />

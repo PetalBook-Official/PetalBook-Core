@@ -82,6 +82,7 @@ export default function ReadingView({ params }: { params: Params }) {
   if (query.isError && items.length === 0)
     return (
       <ErrorState
+        place="list"
         error={query.error}
         message={t.fmt.labeled(tb.reading.loadFailed, query.error.message)}
         onRetry={() => void query.refetch()}

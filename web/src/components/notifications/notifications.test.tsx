@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { api, ApiError } from '@/api/client'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { TopBar } from '@/components/layout/TopBar'
 import { tmo } from '@/i18n/moderation'
@@ -207,6 +208,15 @@ describe('the full page', () => {
     await click(filter('mention'))
     await settle(() => text().includes(tn.emptyKind), 'mentions are reserved: nothing yet')
     expect(locationText()).toContain('show=mention')
+  })
+
+  it('says nothing about older notices under a list that could not be read', async () => {
+    await open(() => ['/notifications'])
+    await settle(() => text().includes(tn.historyHelp), 'the empty list')
+    vi.spyOn(api, 'notifications').mockRejectedValue(new ApiError(500, 'internal', 'Broken.'))
+    await click(filter('sync'))
+    await settle(() => text().includes(tn.loadFailed), 'the failure')
+    expect(text()).not.toContain(tn.historyHelp)
   })
 
   it('shows the problems of a space the person writes in, and leads to the page that lists them', async () => {

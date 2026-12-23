@@ -72,14 +72,14 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
     return (
       <>
         <FrameBar frame={frame} id={id} />
-        <div className="py-24 text-center">
-          <ErrorState
-            error={error}
-            message={t.fmt.labeled(t.editor.loadFailed, error.message)}
-            onRetry={() => void refetch()}
-          />
-          <BackLink frame={frame} />
-        </div>
+        <ErrorState
+          // A side peek is shorter than a page.
+          place={frame.kind === 'peek' ? 'list' : 'page'}
+          error={error}
+          message={t.fmt.labeled(t.editor.loadFailed, error.message)}
+          onRetry={() => void refetch()}
+          more={<BackLink frame={frame} />}
+        />
       </>
     )
   }
@@ -137,7 +137,7 @@ function BackLink({ frame }: { frame: EditorFrame }) {
   const urls = useUrls()
   if (frame.kind === 'peek')
     return (
-      <Button variant="outline" size="sm" className="mt-2" onClick={frame.onClose}>
+      <Button variant="outline" size="sm" onClick={frame.onClose}>
         {t.common.close}
       </Button>
     )

@@ -381,7 +381,7 @@ function Provider({ children }: { children: ReactNode }) {
           ) : herePlace?.verify && !emergency && lookup.failed ? (
             // Where the space is could not be asked: the space may be another place's, so the person is not asked to
             // verify for this one; the error, and a way to ask again.
-            <ErrorState message={lookup.failed.message} error={lookup.failed} onRetry={lookup.retry} />
+            <ErrorState place="screen" message={lookup.failed.message} error={lookup.failed} onRetry={lookup.retry} />
           ) : herePlace?.verify && !emergency ? (
             // The organization the tab is in asks: the step stands in place of its pages.
             <VerifyGate

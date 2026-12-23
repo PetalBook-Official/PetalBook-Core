@@ -53,7 +53,13 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   // Where it is, before anything of it (an administrator's own way to a space, a view, is asked after).
   // Every way out ends in the space, its organization's verification step, not found, or an error with a retry: the
   // move to the other place (adopt) is made at once, and a question about where the space is that failed says so.
-  if (other.failed) return <ErrorState error={other.failed} message={other.failed.message} onRetry={other.retry} />
+  const unread = (failure: { message: string; error: unknown; retry: () => void }) => (
+    <>
+      {!bare && <TopBar />}
+      <ErrorState place="page" error={failure.error} message={failure.message} onRetry={failure.retry} />
+    </>
+  )
+  if (other.failed) return unread({ message: other.failed.message, error: other.failed, retry: other.retry })
   if (spaces.isPending || other.pending || other.tenant || resolving)
     return (
       <>
@@ -61,7 +67,7 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
         <PageFallback />
       </>
     )
-  if (failed) return <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
+  if (failed) return unread(failed)
   if (!current) return <NotFoundPage message={t.editor.spaceMissing} />
   if (current.disabled) return <SpaceDisabled space={current} />
   // An administrator who is not a member manages the space but reads it only in an audited view. The settings are the

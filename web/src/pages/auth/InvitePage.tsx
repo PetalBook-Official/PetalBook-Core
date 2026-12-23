@@ -29,7 +29,8 @@ export default function InvitePage() {
   if (session.isError)
     return (
       <ErrorState
-        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
+        place="screen"
+        message={session.error.message}
         onRetry={() => void session.refetch()}
         error={session.error}
       />

@@ -34,7 +34,8 @@ function useAccountsOnly() {
   if (session.isError)
     return (
       <ErrorState
-        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
+        place="screen"
+        message={session.error.message}
         onRetry={() => void session.refetch()}
         error={session.error}
       />
@@ -62,6 +63,7 @@ export function RegisterPage() {
   if (info.isError)
     return (
       <ErrorState
+        place="screen"
         message={t.fmt.labeled(tm.register.loadFailed, info.error.message)}
         onRetry={() => void info.refetch()}
         error={info.error}

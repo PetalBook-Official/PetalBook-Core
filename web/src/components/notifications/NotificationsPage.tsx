@@ -119,7 +119,7 @@ export default function NotificationsPage() {
         <div aria-busy={list.isPlaceholderData}>
           {list.isPending && <ListSkeleton toolbar={false} />}
           {list.isError && !list.data && (
-            <ErrorState error={list.error} message={tn.loadFailed} onRetry={() => void list.refetch()} />
+            <ErrorState place="list" error={list.error} message={tn.loadFailed} onRetry={() => void list.refetch()} />
           )}
           {list.isSuccess && items.length === 0 && (
             <div className="pb-fade px-4 py-16 text-center text-sm">
@@ -153,7 +153,7 @@ export default function NotificationsPage() {
             </div>
           )}
         </div>
-        <p className="mt-6 text-xs text-muted-foreground">{tn.historyHelp}</p>
+        {!(list.isError && !list.data) && <p className="mt-6 text-xs text-muted-foreground">{tn.historyHelp}</p>}
       </main>
     </div>
   )

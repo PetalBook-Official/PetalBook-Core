@@ -859,10 +859,11 @@ page.
 | Update ready | Restart to Update | 重新启动以更新 |
 | Required update | Updating PetalBook… | 正在更新 PetalBook…… |
 | Interface failed | PetalBook could not start. Restart the app, or install it again. Your pages are not affected. | PetalBook 无法启动。请重新启动或重新安装应用。你的页面不受影响。 |
-| Engine stopped (`crashTitle`) | PetalBook stopped unexpectedly | PetalBook 意外停止 |
-| Its line (`crashBody`) | Your saved pages are on this computer. Restart to continue. | 已保存的页面仍在本机。请重新启动以继续。 |
-| Start failed (`startFailedTitle`) | PetalBook could not open your pages | PetalBook 无法打开你的页面 |
-| Slow start (`startingBody`) | Opening your pages is taking longer than usual. | 打开页面所需的时间比平时长。 |
+| Stopped while a page is open (`crashTitle`): a card in the middle of the window, over the dimmed page | PetalBook stopped unexpectedly | PetalBook 意外停止 |
+| Its line (`crashBody`), also under a start that failed | What you saved is on this computer. Restart to continue. | 已保存的内容都在这台电脑上。请重新启动。 |
+| Start failed (`errorTitle`), in the window that opened | PetalBook cannot start | PetalBook 无法启动 |
+| Start (`startingLine`), after a second | Opening your notes | 正在打开你的笔记 |
+| Buttons | Quit / Copy Report / Restart | 退出 / 复制报告 / 重新启动 |
 
 ### 6.9 Carrying requests
 

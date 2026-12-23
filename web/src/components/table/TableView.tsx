@@ -163,6 +163,7 @@ export default function TableView({
         </div>
       ) : query.isError && rows.length === 0 ? (
         <ErrorState
+          place="list"
           error={query.error}
           message={t.fmt.labeled(t.list.loadFailed, query.error.message)}
           onRetry={() => void query.refetch()}

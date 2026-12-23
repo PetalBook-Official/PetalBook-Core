@@ -137,7 +137,8 @@ export default function LoginPage() {
   if (session.isError)
     return (
       <ErrorState
-        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
+        place="screen"
+        message={session.error.message}
         onRetry={() => void session.refetch()}
         error={session.error}
       />
@@ -168,6 +169,7 @@ export default function LoginPage() {
   if (providers.isError)
     return (
       <ErrorState
+        place="screen"
         message={t.fmt.labeled(ts.login.loadFailed, providers.error.message)}
         onRetry={() => void providers.refetch()}
         error={providers.error}
