@@ -8,13 +8,15 @@ import (
 // Committed says that the server applied a person's draft to the page file
 // (the sweeper, or a commit): the version of the draft, the rev the file has
 // since, and the rev the draft's own text stands for (space.Page.TextRev,
-// which differs from Rev when the save rewrote links). An editor that finds
+// which differs from Rev when the save rewrote links or merged the text). An editor that finds
 // its draft gone and the file changed reads this as its own commit rather than
 // as someone else's change.
 type Committed struct {
 	Version string
 	Rev     string
 	TextRev string
+	// Merged: the file has what others saved since the draft's base as well.
+	Merged bool
 }
 
 const (

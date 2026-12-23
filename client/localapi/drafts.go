@@ -19,7 +19,7 @@ import (
 
 // ToDraftResp is a draft as the API shows it.
 func ToDraftResp(d *drafts.Draft) *DraftResp {
-	return &DraftResp{Version: d.Version, BaseRev: d.BaseRev, Meta: d.Meta, Body: d.Body, Updated: RFC3339(d.Updated), Stale: d.Stale}
+	return &DraftResp{Version: d.Version, BaseRev: d.BaseRev, Meta: d.Meta, Body: d.Body, Updated: RFC3339(d.Updated), Stale: d.Stale, Merged: d.Merged}
 }
 
 // ToCommittedResp is a draft the server applied, as the API shows it.
@@ -27,7 +27,7 @@ func ToCommittedResp(c *drafts.Committed) *CommittedResp {
 	if c == nil {
 		return nil
 	}
-	r := &CommittedResp{Version: c.Version, Rev: c.Rev, TextRev: c.TextRev}
+	r := &CommittedResp{Version: c.Version, Rev: c.Rev, TextRev: c.TextRev, Merged: c.Merged}
 	if r.TextRev == "" {
 		r.TextRev = c.Rev
 	}

@@ -76,7 +76,12 @@ type Draft struct {
 	Meta    page.Meta
 	Body    string
 	Updated time.Time
-	Stale   bool
+	// Stale: the file has left the draft's base and the draft cannot be merged
+	// with it. In a *Conflict it only says that the file has left the base.
+	Stale bool
+	// Merged: the header and body are the draft's merged with what others saved
+	// since its base, and BaseRev is the file's rev (Get, GetMany).
+	Merged bool
 }
 
 // Conflict is the answer when the draft on the server is not the one the
@@ -246,8 +251,8 @@ func (s *Service) enter(l *sync.Mutex, spaceID, pageID string) {
 	}
 }
 
-// rebased makes d the draft the service's own rewrites of the file lead to:
-// based on the file's rev, with the header and body rewritten the same way.
+// rebased makes d the draft that the changes of the file since its base lead to:
+// based on the file's rev, with the header and body rewritten or merged.
 // The header matters: a draft saved with the old name of a renamed tag would
 // write it back.
 func (d *Draft) rebased(rev string, meta page.Meta, body string) {
@@ -338,8 +343,13 @@ func (s *Service) PutMarked(ctx context.Context, sp *space.Space, spaceID, userI
 	}
 	s.applied.drop(appliedKey(spaceID, pageID, userID))
 	// A base that is behind only by the service's link rewrites is not stale:
-	// saving the draft makes the same rewrites (space.Rebase).
+	// saving the draft makes the same rewrites (space.Rebase). Nor is one that
+	// others have saved on since, when saving the draft would merge it.
 	stale := d.BaseRev != cur.Rev && !sp.Rebasable(pageID, d.BaseRev, cur.Rev)
+	if stale {
+		_, _, _, merges := sp.MergeDraft(pageID, d.BaseRev, meta, body)
+		stale = !merges
+	}
 	return &Stored{Version: d.Version, BaseRev: d.BaseRev, Updated: d.Updated, Stale: stale}, nil
 }
 
@@ -360,7 +370,9 @@ func (s *Service) conflict(spaceID, pageID, userID string, d *userstate.Draft, c
 // now, to tell whether the draft is stale. A draft whose base is behind only by
 // the service's link rewrites (a page it links to moved) comes with the same
 // rewrites made to its body and the file's rev as its base: not stale, and
-// with nothing for the person to choose.
+// with nothing for the person to choose. So does one that merges with what
+// others have saved since (space.MergeDraft), marked Merged. What is stored
+// stays as it is: saving that draft makes the same of it.
 func (s *Service) Get(ctx context.Context, sp *space.Space, spaceID, pageID, userID, currentRev string) (*Draft, error) {
 	d, err := userstate.GetDraft(ctx, s.db.Q(), spaceID, pageID, userID)
 	if errors.Is(err, userstate.ErrNotFound) {
@@ -369,13 +381,22 @@ func (s *Service) Get(ctx context.Context, sp *space.Space, spaceID, pageID, use
 	if err != nil {
 		return nil, err
 	}
-	out, err := toDraft(d, currentRev)
-	if err == nil && out.Stale && sp != nil {
-		if rev, meta, body, ok := sp.Rebase(pageID, d.BaseRev, out.Meta, d.Body); ok && rev == currentRev {
-			out.rebased(rev, meta, body)
-		}
+	return current(sp, d, currentRev)
+}
+
+// current is a stored draft as Get answers it, for the file at rev.
+func current(sp *space.Space, d *userstate.Draft, rev string) (*Draft, error) {
+	out, err := toDraft(d, rev)
+	if err != nil || !out.Stale || sp == nil {
+		return out, err
 	}
-	return out, err
+	if now, meta, body, ok := sp.Rebase(d.PageID, d.BaseRev, out.Meta, d.Body); ok && now == rev {
+		out.rebased(now, meta, body)
+	} else if now, meta, body, ok := sp.MergeDraft(d.PageID, d.BaseRev, out.Meta, d.Body); ok && now == rev {
+		out.rebased(now, meta, body)
+		out.Merged = true
+	}
+	return out, nil
 }
 
 // GetMany is Get for several pages at once: the user's drafts of the pages in
@@ -392,15 +413,9 @@ func (s *Service) GetMany(ctx context.Context, sp *space.Space, spaceID, userID 
 	}
 	out := make(map[string]*Draft, len(ds))
 	for id, d := range ds {
-		cur := revs[id]
-		o, err := toDraft(d, cur)
+		o, err := current(sp, d, revs[id])
 		if err != nil {
 			return nil, err
-		}
-		if o.Stale && sp != nil {
-			if rev, meta, body, ok := sp.Rebase(id, d.BaseRev, o.Meta, d.Body); ok && rev == cur {
-				o.rebased(rev, meta, body)
-			}
 		}
 		out[id] = o
 	}
@@ -668,7 +683,8 @@ func (s *Service) writeHeader(ctx context.Context, sp *space.Space, spaceID, use
 }
 
 // Commit writes the user's draft, which must be that version, to the file
-// exactly as a save with the draft's base would, and removes the draft. It
+// exactly as a save with the draft's base would (merged with what others saved
+// since, where that needs no person), and removes the draft. It
 // answers a *Conflict, writing nothing, when the draft is another version, is
 // gone, or is stale (a stale draft is kept and held back from the sweeper); a
 // draft that is stale but says what the file says is simply removed. A page
@@ -753,7 +769,7 @@ func (s *Service) applyUnder(ctx context.Context, sp *space.Space, d *userstate.
 		if textRev == "" {
 			textRev = p.Rev
 		}
-		s.applied.set(appliedKey(d.SpaceID, d.PageID, d.UserID), Committed{Version: d.Version, Rev: p.Rev, TextRev: textRev}, s.now())
+		s.applied.set(appliedKey(d.SpaceID, d.PageID, d.UserID), Committed{Version: d.Version, Rev: p.Rev, TextRev: textRev, Merged: p.Merged}, s.now())
 	}
 	s.forget(d)
 	return p, nil
