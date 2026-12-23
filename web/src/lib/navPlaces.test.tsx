@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useEffect, useLayoutEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import {
@@ -18,6 +19,7 @@ import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { backAsked, backLeft, forgetBack, underPicture } from './pageBack'
 import { stepTo } from './pageMotion'
 import type { NavPage } from './shell'
+import { LEFT_MS, usePrivate } from './privateEntry'
 
 // Where a press on the phone's bar goes, and what is on the screen then. The window's scroll is made up: jsdom has none.
 
@@ -27,6 +29,7 @@ const now: {
   press?: (p: NavPlace, root: string) => void
   setSpace?: (s: string) => void
   setLook?: (s: string) => void
+  setSecret?: (on: boolean) => void
 } = {}
 // Whether the screen is narrow enough for the bar, whose places are kept only there.
 let narrow = true
@@ -48,13 +51,24 @@ function Gone() {
   usePlaceGone()
   return <p>gone</p>
 }
+function Secret() {
+  usePrivate()
+  return <code>secret</code>
+}
 function Shell() {
+  const [secret, setSecret] = useState(false)
   const [space, setSpace] = useState('a')
   const [look, setLook] = useState('light')
   const press = useNavPlaces({ places: narrow, person: 'u1', tenant: 't1', space, look })
-  useEffect(() => void Object.assign(now, { press, setSpace, setLook }), [press])
+  useEffect(() => void Object.assign(now, { press, setSpace, setLook, setSecret }), [press])
   const { pathname } = useLocation()
-  return pathname.endsWith('/gone') ? <Gone /> : <Outlet />
+  return (
+    <>
+      {pathname.endsWith('/gone') ? <Gone /> : <Outlet />}
+      {/* It goes with the page it is on. */}
+      {secret && !pathname.endsWith('/away') && <Secret />}
+    </>
+  )
 }
 
 beforeAll(() => {
@@ -528,6 +542,39 @@ describe('a shell that keeps pictures of pages', () => {
     expect(new Set([first, second, third, scopes().at(-1)]).size).toBe(4)
     for (const s of scopes()) expect(s).not.toMatch(/u1|t1|dark/)
     root = createRoot(document.createElement('div'))
+  })
+
+  it('is told of a secret before that is painted, and that it is gone only when nothing of it is left', async () => {
+    await start(all)
+    await go('/s/a/recent')
+    const page = pages().at(-1)!
+    expect(page).not.toHaveProperty('private')
+    shell.calls.length = 0
+    // Drawn, and no task has begun since: nothing was painted.
+    flushSync(() => now.setSecret!(true))
+    await Promise.resolve()
+    expect(pages()).toEqual([{ ...page, private: true }])
+    // Whatever else is told of the page meanwhile.
+    scrollBy(300)
+    vi.advanceTimersByTime(200)
+    expect(pages().at(-1)).toEqual({ ...page, scroll: 300, private: true })
+    await act(async () => now.setSecret!(false))
+    expect(pages().at(-1)!.private).toBe(true)
+    await act(async () => vi.advanceTimersByTime(LEFT_MS))
+    expect(pages().at(-1)).toEqual({ ...page, scroll: 300 })
+  })
+
+  it('is never told that the page with the secret is an ordinary one because it was left', async () => {
+    await start(all)
+    await go('/s/a/recent')
+    const { key } = router.state.location
+    await act(async () => now.setSecret!(true))
+    shell.calls.length = 0
+    await go('/s/a/away')
+    await act(async () => vi.advanceTimersByTime(LEFT_MS))
+    expect(pages().filter((p) => p.key === key)).toEqual([])
+    // The page that is on now is an ordinary one once the secret has left the screen.
+    expect(pages().map((p) => p.private)).toEqual([true, undefined])
   })
 
   it('is told nothing where it does not list it', async () => {

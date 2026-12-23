@@ -32,6 +32,7 @@ import { Guide, GuideSwitch, UseGuideButton, type GuideStepDef } from '@/compone
 import { RecordField } from './DomainsSection'
 import { useScope } from './TenantScope'
 import { CARD_EDGE } from '@/lib/density'
+import { usePrivate } from '@/lib/privateEntry'
 
 const ts = tscim
 
@@ -55,6 +56,8 @@ export function OrgScim() {
 export function ScimSection({ tenant }: { tenant: string }) {
   const q = useScim(tenant)
   const [fresh, setFresh] = useState<CreatedScimToken | null>(null)
+  // (The guide has it once more, to paste.)
+  usePrivate(fresh !== null)
   if (q.isPending) return <SectionSkeleton />
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const { enabled, endpoint, tokens, max, lastSync } = q.data

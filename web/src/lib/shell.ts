@@ -225,6 +225,8 @@ export interface NavPage {
   key: string
   scroll: number
   scope: string
+  // It shows a secret once (lib/privateEntry): no picture of it is kept.
+  private?: true
 }
 export const setNavPage = (page: NavPage) => void call('nav.page', page)
 export const setNavBackDone = (result: 'arrived' | 'stayed' | 'asking') => void call('nav.back.done', { result })

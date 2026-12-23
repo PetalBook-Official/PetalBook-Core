@@ -62,6 +62,7 @@ import { formatUsed } from '@/lib/usage'
 import { joinList } from '@/lib/list'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { CHECK_LABEL } from '@/lib/listRow'
+import { usePrivate } from '@/lib/privateEntry'
 
 const tl = tt.list
 // How many organizations the table draws at once.
@@ -364,6 +365,7 @@ function InviteNotice({ tenant, onClose }: { tenant: CreatedTenant; onClose: () 
   const [copied, setCopied] = useState(false)
   const origin = useServerOrigin()
   const link = !origin ? '' : `${origin}/invite#${tenant.invite!.token}`
+  usePrivate(link !== '')
   return (
     <div
       className={`grid gap-2 rounded-lg border bg-muted/40 px-3 py-3 ${CARD_EDGE}`}

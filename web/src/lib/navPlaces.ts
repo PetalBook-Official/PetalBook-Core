@@ -18,7 +18,8 @@ import { onLanded } from '@/components/ui/arrive'
 import { onItsWay } from './layers'
 import { backAwaited, backDone, underPicture } from './pageBack'
 import { goLevel } from './pageMotion'
-import { setNavPage } from './shell'
+import { isPrivate, onPrivate } from './privateEntry'
+import { setNavPage, type NavPage } from './shell'
 import { activeEntry, isDocumentPath, type NavPlace } from './navEntries'
 import { isAdminPath } from './realm'
 
@@ -256,7 +257,8 @@ function scopeOf(look: string): string {
 }
 let told = ''
 function tellPage(key: string, y: number, look: string) {
-  const page = { key, scroll: Math.max(0, Math.round(y)), scope: scopeOf(look) }
+  const page: NavPage = { key, scroll: Math.max(0, Math.round(y)), scope: scopeOf(look) }
+  if (isPrivate()) page.private = true
   const text = JSON.stringify(page)
   if (text !== told) setNavPage(page)
   told = text
@@ -404,6 +406,9 @@ export function useNavPlaces({
     tell(y)
     stop.current = restoreScroll(keep ? y : undefined, arrived)
   }, [places, person, tenant, space, whose, addr, key, pathname, location.hash, top, active, type, tell, arrived])
+
+  // Once the commit that drew the secret is done (it may have changed the page too), and before it is painted.
+  useLayoutEffect(() => onPrivate(() => queueMicrotask(() => tell())), [tell])
 
   // The app goes from the page: what was a page of it is no longer the person's to be seen.
   useEffect(
