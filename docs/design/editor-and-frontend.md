@@ -28,7 +28,8 @@
   (rows, columns, alignment). Pictures are uploaded compressed or as they are by
   the `/` menu's two image items ("Image", "Image, original size"); the choice is
   remembered and is also in the panel of a selected image and in the settings.
-  Menus of the bar do not take the focus, so an on-screen keyboard stays up.
+  While an on-screen keyboard is up, the bar's menus do not take the focus, so
+  it stays up.
 - **The `/` menu**: typing `/` at the start of a block or after a space (or `、`
   at the start of a block, which is what a Chinese input method writes for the
   key; after `、` only letters and digits filter, so `、表` stays text) opens a list at the cursor of what the block can be turned into (text,
@@ -342,11 +343,11 @@ and Undo takes it back. A move is told to assistive technology. Text selected ov
 several blocks is turned as a whole, as the format bar does. None of this is a
 dialog: that would take the focus and the keyboard would go, so the buttons keep
 the focus in the text (a button that gets it anyway gives it straight back), and
-typing goes on filtering the `/` list. The line with the cursor stays in view:
-typing and the block's moves scroll the page's scroller themselves, past the
-format bar at its top and the bar at its bottom, and the cursor is brought back
-into view when the scroller gets shorter under it (the keyboard opening, the list
-opening, the phone turning).
+typing goes on filtering the `/` list. The line with the cursor stays in view: typing, the arrow keys and the block's
+moves stop below the format bar at the top and above the bar at the bottom (the
+editor's scroll margin and the scroller's scroll padding), and the cursor is
+brought back into view when the scroller gets shorter under it (the keyboard
+opening, the list opening, the phone turning).
 There is no hover handle, no long press and no drag on a touch screen: Move up
 and Move down in the bar do the same work. The empty line says "Type / or tap
 +". From the first phase it is made an installable PWA (installable only;

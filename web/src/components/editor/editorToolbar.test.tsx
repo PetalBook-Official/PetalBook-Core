@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/core'
 import { EditorToolbar } from './EditorToolbar'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { LinkBox } from './LinkBox'
+import { shortcutText } from './shortcuts'
 import { cleanup, click, cursorIn, markdownOf, mount, pageEditor, settle } from './pageTestKit'
 
 // The formatting toolbar when it has little room. jsdom has no layout, so the widths the toolbar measures (the
@@ -199,7 +200,12 @@ describe('the toolbar adapts to the width of its own row', () => {
     cursorIn(editor, '乙')
     await settle()
     await click(byLabel('更多'))
-    expect(all('[role^="menuitem"]').map((el) => el.textContent)).toEqual(['上移', '下移', '创建副本', '删除'])
+    expect(all('[role^="menuitem"]').map((el) => el.textContent)).toEqual([
+      `上移${shortcutText('Mod-Shift-ArrowUp')}`,
+      `下移${shortcutText('Mod-Shift-ArrowDown')}`,
+      '创建副本',
+      '删除',
+    ])
     await click(item('上移'))
     expect(markdownOf(editor)).toBe('乙\n\n甲\n')
     await click(byLabel('更多'))

@@ -1,6 +1,6 @@
-// What a list that opens at the cursor (the `[[` picker, the `/` menu) needs: its place, and the ARIA wiring of one while the editor keeps the focus (the `[[` picker, the `/`
-// that keeps the editor focused: the editor says it controls a popup list and which row is chosen, as a combobox does. Without it a
-// screen reader hears nothing of the list.
+// What a list that opens at the cursor (the `[[` picker, the `/` menu) needs: its place, and the ARIA wiring of one
+// while the editor keeps the focus. The editor says it controls a popup list and which row is chosen, as a combobox
+// does. Without it a screen reader hears nothing of the list.
 
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { Editor } from '@tiptap/core'

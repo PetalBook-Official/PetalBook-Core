@@ -3,10 +3,11 @@ import type { Editor } from '@tiptap/core'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import { toolbarOf } from './block/BlockHandleLayer'
 
-// While the bar above a phone's keyboard is up, the editor's page is laid out inside what the keyboard leaves in
-// view, and nothing of it is placed by script while the page scrolls.
+// While the page is written in with the keyboard on the screen, wherever the editing bar is (barPlace.ts), the
+// editor's page is laid out inside what the keyboard leaves in view, and nothing of it is placed by script while the
+// page scrolls.
 //
-// The page's shell (the top bar, the page, and the row for the bar at its end) is fixed to the top of the layout
+// The page's shell (the top bar, the page, and the row for the bar above the keyboard at its end) is fixed to the top of the layout
 // viewport and is exactly as tall as the visual viewport (`--vvh`, written only when that height changes: the
 // keyboard opening or closing, the phone turning). The page scrolls inside it, in its own scroller, and the bar is
 // the shell's last row, in the normal flow: the browser's own scrolling moves nothing of it. The document cannot
@@ -17,8 +18,8 @@ import { toolbarOf } from './block/BlockHandleLayer'
 // A phone's bar is there without the keyboard too, when a keyboard of its own is used: the shell is then as tall as the
 // window, and follows the height as an on-screen keyboard comes and goes.
 //
-// Off again the moment the bar goes (the keyboard closes on a tablet, the editor loses the focus, the page can no longer be
-// written, the page is left): the attributes go, and the document is scrolled to show what the scroller showed.
+// Off again the moment the writing is over or the keyboard is gone (the editor loses the focus, the page can no longer
+// be written, the page is left): the attributes go, and the document is scrolled to show what the scroller showed.
 // Where there is no visual viewport there is no keyboard, and nothing is done.
 //
 // The shell is placed across the room the page has in the flow (its parent), or, given a `host` (the panel of a side

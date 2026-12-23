@@ -307,8 +307,8 @@ export function useEditTools(
     item('footnote', t.slash.items.footnote, slash('footnote'), !s.canFootnote, () => void insertFootnote(editor)),
     item('date', t.slash.items.date, slash('date'), !s.canInline, () => void insertDate(editor)),
     item('clear', t.toolbar.clearFormat, <Eraser />, !s.canMark, () => clearFormat(editor)),
-    item('up', t.block.moveUp, <ArrowUp />, !s.up, move('up')),
-    item('down', t.block.moveDown, <ArrowDown />, !s.down, move('down')),
+    item('up', t.block.moveUp, <ArrowUp />, !s.up, move('up'), { shortcut: 'Mod-Shift-ArrowUp' }),
+    item('down', t.block.moveDown, <ArrowDown />, !s.down, move('down'), { shortcut: 'Mod-Shift-ArrowDown' }),
   ]
   return {
     items: Object.fromEntries(list.map((i) => [i.id, i])) as Record<Exclude<ToolId, 'style'>, ToolItem>,
