@@ -501,7 +501,9 @@ every width and size of text.
   from a list (a person, an organization, a plan) it is Back, to that list, and
   everywhere else it opens the sections. Back is a step in the history where the list
   is right before the page and its tabs, so the list is as far down as it was; else the
-  list takes the page's place. From 768 px on, and in a window with Back and Forward of
+  list takes the page's place. Where the list is, is noted for the page's entry in the
+  history and kept for the tab, so a trip to a space or a reload does not lose it. A
+  second press while the first is on its way does nothing. From 768 px on, and in a window with Back and Forward of
   its own, the way back is a row over the page.
 
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the

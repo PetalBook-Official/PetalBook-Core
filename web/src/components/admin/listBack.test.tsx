@@ -17,6 +17,7 @@ beforeAll(installDomShims)
 let app: PhoneApp | undefined
 beforeEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
   forgetPlaces()
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
 })
@@ -128,6 +129,101 @@ describe('the way back to the list', () => {
     await click(back())
     await settle(() => where() === '/admin/tenants/tenants', 'the list')
     expect(idx()).toBe(at + 2)
+  })
+
+  // From the list to the organization, whose page has a way into its console.
+  const listThenPage = async () => {
+    await open('/admin/tenants')
+    await there(() => link(ORG()), 'the organizations')
+    const at = idx()
+    await click(link(ORG()))
+    await there(back, 'the organization')
+    return at
+  }
+  const goBack = () => act(async () => window.history.back())
+
+  it('is still known after a trip out of the administration', async () => {
+    const at = await listThenPage()
+    await act(async () => {
+      const state = { idx: at + 2, key: 'outside' }
+      window.history.pushState(state, '', '/s/default/recent')
+      window.dispatchEvent(new PopStateEvent('popstate', { state }))
+    })
+    await settle(() => !document.querySelector('[data-slot="admin-layout"]'), 'a space')
+    await goBack()
+    await there(back, 'the organization again')
+    await click(back())
+    await settle(() => where() === '/admin/tenants', 'the list')
+    expect(idx()).toBe(at)
+  })
+
+  it('is still known after a reload', async () => {
+    const at = await listThenPage()
+    const here = window.history.state as unknown
+    const path = window.location.pathname
+    await app!.close()
+    app = await openApp(path, {
+      width: 390,
+      state: () => here,
+      data: (d) => {
+        tenancyOn(d)
+        addTenant(d, 'acme', 'Acme')
+      },
+    })
+    await there(back, 'the organization')
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {})
+    await click(back())
+    expect(go).toHaveBeenCalledWith(-1)
+    expect(idx()).toBe(at + 1)
+  })
+
+  it('is not taken from an entry that another page has overwritten', async () => {
+    const at = await listThenPage()
+    await goBack()
+    await settle(() => where() === '/admin/tenants', 'the list')
+    // Another section, and from it the same organization: the list is not right before it.
+    const go = (path: string, n: number) =>
+      act(async () => {
+        const state = { idx: at + n, key: `over${n}` }
+        window.history.pushState(state, '', path)
+        window.dispatchEvent(new PopStateEvent('popstate', { state }))
+      })
+    await go('/admin/groups', 1)
+    await settle(() => document.querySelector('h1')?.textContent === tc.sections.groups, 'another section')
+    await go(ORG(), 2)
+    await there(back, 'the organization')
+    await click(back())
+    await settle(() => where() === '/admin/tenants/tenants', 'the list')
+    expect(idx()).toBe(at + 2)
+  })
+
+  it('takes a second press for none while the first is on its way', async () => {
+    await open('/admin/groups')
+    await settle(() => document.querySelector('h1')?.textContent === tc.sections.groups, 'a page before the list')
+    const nav = () =>
+      [...document.querySelectorAll<HTMLElement>('a[href="/admin/tenants"], a[href="/admin/tenants/tenants"]')][0]
+    await click(menu())
+    await there(nav, 'the sections')
+    await click(nav())
+    await there(() => link(ORG()), 'the organizations')
+    const [at, list] = [idx(), where()]
+    await click(link(ORG()))
+    await there(back, 'the organization')
+    const go = vi.spyOn(window.history, 'go')
+    await act(async () => {
+      const b = back()!
+      b.click()
+      b.click()
+    })
+    expect(go).toHaveBeenCalledTimes(1)
+    await settle(() => where() === list, 'the list')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+    expect([idx(), where()]).toEqual([at, list])
+    // Come to again, the page has its Back again.
+    await act(async () => window.history.forward())
+    await there(back, 'the organization')
+    await click(back())
+    await settle(() => where() === list, 'the list')
   })
 
   it('does not open the menu with a second press where Back stood', async () => {
