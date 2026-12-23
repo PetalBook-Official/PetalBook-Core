@@ -357,9 +357,9 @@ function Cell({
   }
   if (col.base === 'tags') {
     return (
-      <span className="flex min-w-0 flex-wrap gap-1 overflow-hidden">
+      <span className="flex min-w-0 flex-nowrap items-center gap-1 overflow-hidden">
         {(row.tags ?? []).map((tag) => (
-          <TagChip key={tag} tag={tag} />
+          <TagChip key={tag} tag={tag} className="shrink-0" />
         ))}
       </span>
     )
@@ -508,9 +508,13 @@ function MultiCell({
       </PopoverTrigger>
       <PopoverContent align="start" className="w-56 gap-1">
         {options.map((o) => (
-          <label key={o} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-muted">
+          <label
+            key={o}
+            title={o}
+            className="flex min-w-0 cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-muted"
+          >
             <Checkbox checked={list.includes(o)} onChange={() => toggle(o)} />
-            {o}
+            <span className="truncate">{o}</span>
           </label>
         ))}
         {list
@@ -519,13 +523,13 @@ function MultiCell({
             <label
               key={`${showValue(x)}-${i}`}
               data-wrong="true"
-              className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-destructive hover:bg-muted"
+              className="flex min-w-0 cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-destructive hover:bg-muted"
             >
               <Checkbox
                 checked
                 onChange={() => onChange(list.filter((y) => y !== x).length ? list.filter((y) => y !== x) : undefined)}
               />
-              {showValue(x)}
+              <span className="truncate">{showValue(x)}</span>
             </label>
           ))}
       </PopoverContent>

@@ -164,6 +164,8 @@ export const signinZhCN = {
     empty: '还没有通行密钥。',
     add: '添加通行密钥',
     adding: '正在添加……',
+    proceed: '继续',
+    confirmPrompt: '请在弹出的提示中确认。',
     nameLabel: '通行密钥的名称',
     nameHelp: '用于区分设备，例如「MacBook」或「手机」。',
     defaultName: '通行密钥',

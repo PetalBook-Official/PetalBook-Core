@@ -169,7 +169,7 @@ jobs:
           dir="petalbook-web-${VERSION}"
           mkdir -p "pack/$dir"
           cp -R web/dist/. "pack/$dir/"
-          cp LICENSE "pack/$dir/"
+          cp LICENSE NOTICE "pack/$dir/"
           tar -C pack -czf "pack/$dir.tar.gz" "$dir"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -231,7 +231,8 @@ jobs:
           if [ "$GOOS" = windows ]; then exe=.exe; fi
           mkdir -p "dist/$dir"
           go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "dist/$dir/petalbook-engine$exe" ./cmd/petalbook-engine
-          cp LICENSE README.md "dist/$dir/"
+          cp LICENSE NOTICE README.md "dist/$dir/"
+          cp internal/thirdparty/go-licenses.txt "dist/$dir/THIRD-PARTY-LICENSES.txt"
           tar -C dist -czf "dist/$dir.tar.gz" "$dir"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

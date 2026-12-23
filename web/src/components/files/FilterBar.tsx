@@ -107,14 +107,15 @@ export function FilterBar({
     ) : (
       <ul className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto pb-fade">
         {values.map((v) => (
-          <li key={v}>
+          <li key={v} className="max-w-full min-w-0">
             <button
               type="button"
               aria-pressed={chosen.includes(v)}
               onClick={() => on(toggle(chosen, v))}
-              className={`inline-flex min-h-8 items-center rounded-full border px-3 text-xs transition-colors ${chosen.includes(v) ? 'border-primary bg-primary/10 text-foreground' : 'hover:bg-muted'}`}
+              title={v}
+              className={`inline-flex min-h-8 max-w-full items-center rounded-full border px-3 text-xs transition-colors ${chosen.includes(v) ? 'border-primary bg-primary/10 text-foreground' : 'hover:bg-muted'}`}
             >
-              {v}
+              <span className="truncate">{v}</span>
             </button>
           </li>
         ))}

@@ -3,6 +3,8 @@ import { Filter, Plus, X } from 'lucide-react'
 import type { FilterOp, PropFilter, TypeField } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
+import { t } from '@/i18n'
 import { NativeSelect } from '@/components/ui/native-select'
 import { filterOps } from '@/lib/pageTypes'
 import { tp } from '@/i18n/props'
@@ -116,6 +118,8 @@ function AddFilter({
 
   const options = field.kind === 'checkbox' ? ['true', 'false'] : (field.options ?? [])
   const numeric = field.kind === 'number'
+  const said = (o: string) => (field.kind === 'checkbox' ? (o === 'true' ? tp.filter.yes : tp.filter.no) : o)
+  const found = useLongList(options, said)
 
   const built = (): PropFilter | null => {
     switch (activeOp) {
@@ -157,6 +161,7 @@ function AddFilter({
           value={field.key}
           onChange={(e) => {
             setKey(e.target.value)
+            found.setQuery('')
             setChosen([])
             setText('')
             setFrom('')
@@ -180,21 +185,31 @@ function AddFilter({
         </NativeSelect>
       </div>
       {activeOp === 'in' && (
-        <div role="group" aria-label={tp.filter.values} className="flex flex-wrap items-center gap-1.5">
-          {options.map((o) => {
-            const on = chosen.includes(o)
-            return (
-              <button
-                key={o}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setChosen(on ? chosen.filter((c) => c !== o) : [...chosen, o])}
-                className={`inline-flex h-6 items-center justify-center touch-hit rounded-full border px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${on ? 'border-transparent bg-secondary text-secondary-foreground' : 'border-dashed text-muted-foreground hover:text-foreground'}`}
-              >
-                {field.kind === 'checkbox' ? (o === 'true' ? tp.filter.yes : tp.filter.no) : o}
-              </button>
-            )
-          })}
+        <div className={`grid min-w-0 gap-1.5 ${found.search ? 'w-full' : ''}`}>
+          {found.search && <ListSearch value={found.query} onChange={found.setQuery} label={t.longList.options} />}
+          <div
+            role="group"
+            aria-label={tp.filter.values}
+            // Many choices are in a box that scrolls; the padding keeps their focus rings and tap areas uncut.
+            className={`flex min-w-0 flex-wrap items-center gap-1.5 ${found.search ? 'max-h-40 overflow-y-auto py-2' : ''}`}
+          >
+            {found.shown.map((o) => {
+              const on = chosen.includes(o)
+              return (
+                <button
+                  key={o}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setChosen(on ? chosen.filter((c) => c !== o) : [...chosen, o])}
+                  title={said(o)}
+                  className={`inline-flex h-6 max-w-full min-w-0 items-center justify-center touch-hit rounded-full border px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${on ? 'border-transparent bg-secondary text-secondary-foreground' : 'border-dashed text-muted-foreground hover:text-foreground'}`}
+                >
+                  <span className="truncate">{said(o)}</span>
+                </button>
+              )
+            })}
+          </div>
+          <ListEnd none={found.none} next={0} onMore={found.showMore} />
         </div>
       )}
       {activeOp === 'contains' && (

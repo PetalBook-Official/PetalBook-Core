@@ -55,6 +55,7 @@ import { UsageExport } from './UsageExport'
 import { MergeTenantDialog } from './manage/MergeTenantDialog'
 import { tmv } from '@/i18n/tenantMoves'
 import { tt } from '@/i18n/tenants'
+import { tra } from '@/i18n/reportsAdmin'
 import type { TenantContents } from '@/i18n/tenants/zh-CN'
 import { tu } from '@/i18n/usage'
 import { formatUsed } from '@/lib/usage'
@@ -63,6 +64,8 @@ import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { CHECK_LABEL } from '@/lib/listRow'
 
 const tl = tt.list
+// How many organizations the table draws at once.
+const ROWS_STEP = 50
 
 // What a refusal of a tenant call means, in plain words.
 export function tenantError(e: unknown): string {
@@ -177,6 +180,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
   const [made, setMade] = useState<CreatedTenant | null>(null)
   const [onlySelf, setOnlySelf] = useState(false)
   const [text, setText] = useState('')
+  const [count, setCount] = useState(ROWS_STEP)
   if (list.isPending) return <SectionSkeleton table description={false} />
   if (list.isError) return <ErrorState error={list.error} message={tl.loadFailed} onRetry={() => void list.refetch()} />
   // Organizations people made themselves can be told apart: a filter appears once there is one.
@@ -270,12 +274,18 @@ function TenantList({ enabled }: { enabled: boolean }) {
             <ListToolbar
               search={{
                 value: text,
-                onChange: setText,
+                onChange: (v) => {
+                  setText(v)
+                  setCount(ROWS_STEP)
+                },
                 label: tc.lists.tenants.search,
                 placeholder: tc.lists.tenants.searchPlaceholder,
               }}
               active={onlySelf}
-              onClear={() => setOnlySelf(false)}
+              onClear={() => {
+                setOnlySelf(false)
+                setCount(ROWS_STEP)
+              }}
             >
               {(selfMade > 0 || onlySelf) && (
                 <FilterChip
@@ -283,7 +293,10 @@ function TenantList({ enabled }: { enabled: boolean }) {
                   label={tl.filterLabel}
                   allLabel={tl.filterAll}
                   value={onlySelf ? 'self' : ''}
-                  onChange={(v) => setOnlySelf(v === 'self')}
+                  onChange={(v) => {
+                    setOnlySelf(v === 'self')
+                    setCount(ROWS_STEP)
+                  }}
                   options={[{ value: 'self', label: tl.filterSelf(selfMade) }]}
                 />
               )}
@@ -309,7 +322,19 @@ function TenantList({ enabled }: { enabled: boolean }) {
           }}
           prefs={prefs}
           columns={columns}
-          rows={shown}
+          rows={shown.slice(0, count)}
+          footer={
+            shown.length > count ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-self-start"
+                onClick={() => setCount((n) => n + ROWS_STEP)}
+              >
+                {tra.more}
+              </Button>
+            ) : undefined
+          }
           rowId={(tn) => tn.id}
           rowLabel={(tn) => tn.name}
           rowAttrs={(tn) => ({ 'data-tenant': tn.id })}

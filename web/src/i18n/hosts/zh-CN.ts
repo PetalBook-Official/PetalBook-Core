@@ -14,6 +14,8 @@ export const hostsZhCN = {
   add: {
     label: '域名',
     placeholder: 'docs.example.com',
+    title: '添加域名',
+    help: '添加后，请按页面上的说明设置 DNS。',
     submit: '添加',
     adding: '正在添加…',
     added: (host: string) => `已添加 ${host}。请先按下方说明设置 DNS，再点击「立即检查」。`,

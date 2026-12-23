@@ -44,8 +44,11 @@ const katexInit = `
 // KatexScript is the one script a public page may load.
 const KatexScript = "katex.js"
 
+// The license of KaTeX and of its fonts, beside them wherever they go.
+const katexLicense = "katex-license.txt"
+
 // Static is a file of the theme's static folder: the KaTeX script (with the
-// code that draws the page's formulas), its style and its fonts. ok is false
+// code that draws the page's formulas), its style, its fonts and their license. ok is false
 // for any other name.
 func Static(name string) (data []byte, contentType string, ok bool) {
 	switch {
@@ -55,6 +58,9 @@ func Static(name string) (data []byte, contentType string, ok bool) {
 			return nil, "", false
 		}
 		return append(append([]byte(nil), b...), katexInit...), "text/javascript; charset=utf-8", true
+	case name == katexLicense:
+		b, err := staticFS.ReadFile("static/KATEX-LICENSE")
+		return b, "text/plain; charset=utf-8", err == nil
 	case name == "katex.css":
 		b, err := staticFS.ReadFile("static/katex.min.css")
 		return b, "text/css; charset=utf-8", err == nil
@@ -67,7 +73,7 @@ func Static(name string) (data []byte, contentType string, ok bool) {
 
 // StaticFiles lists the names of the static files a page with math needs.
 func StaticFiles() []string {
-	out := []string{KatexScript, "katex.css"}
+	out := []string{KatexScript, "katex.css", katexLicense}
 	ents, _ := fs.ReadDir(staticFS, "static/fonts")
 	for _, e := range ents {
 		out = append(out, "fonts/"+e.Name())
