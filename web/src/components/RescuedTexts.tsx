@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { dismissRescued, useRescuedTexts, type RescuedText } from '@/lib/rescuedText'
+import { useSession } from '@/api/hooks'
+import { dismissRescued, ownerIs, useRescuedTexts, type RescuedText } from '@/lib/rescuedText'
 import { t } from '@/i18n'
 
 // Text that could not be kept anywhere when the session ended (lib/rescuedText): shown above everything, also on the
@@ -9,6 +10,13 @@ import { t } from '@/i18n'
 // for a browser that refuses the clipboard.
 export function RescuedTexts() {
   const items = useRescuedTexts()
+  return items.length ? <Shown items={items} /> : null
+}
+
+function Shown({ items: all }: { items: readonly RescuedText[] }) {
+  // Someone else who signs in is not shown them. They stay, for their owner's next sign-in here.
+  const user = useSession().data?.user?.id
+  const items = user ? all.filter((item) => ownerIs(item, user)) : all
   if (!items.length) return null
   return (
     <div className="fixed inset-x-0 bottom-(--bottom-inset) z-[60] flex max-h-[80dvh] flex-col gap-2 overflow-y-auto p-2 sm:inset-x-auto sm:right-4 sm:bottom-[calc(var(--bottom-inset)+1rem)] sm:w-[28rem] sm:p-0">

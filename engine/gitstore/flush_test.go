@@ -11,12 +11,23 @@ import (
 	"testing"
 )
 
+// realTemp is a folder with the name git gives it: on Windows the temporary
+// folder may have a short one (RUNNER~1), elsewhere be a link.
+func realTemp(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // flushRepo is a repository with a few files, one of them staged and not
 // committed.
 func flushRepo(t *testing.T) (*Repo, string) {
 	t.Helper()
 	needGit(t)
-	dir := filepath.Join(t.TempDir(), "repo")
+	dir := filepath.Join(realTemp(t), "repo")
 	r := New(Options{Dir: dir, Flush: true})
 	if err := r.Init(t.Context(), "main"); err != nil {
 		t.Fatal(err)
@@ -198,7 +209,7 @@ func TestANewRepositoryIsFlushed(t *testing.T) {
 	t.Parallel()
 	needGit(t)
 	for _, flush := range []bool{true, false} {
-		dir := filepath.Join(t.TempDir(), "repo")
+		dir := filepath.Join(realTemp(t), "repo")
 		var mu sync.Mutex
 		got := map[string]string{} // what the file had when it was flushed
 		broken := ""

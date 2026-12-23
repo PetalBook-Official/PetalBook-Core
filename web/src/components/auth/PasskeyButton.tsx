@@ -17,6 +17,7 @@ export function PasskeyButton({
   ret,
   onDone,
   onError,
+  onBusy,
   disabled,
   tile,
 }: {
@@ -24,6 +25,8 @@ export function PasskeyButton({
   ret: string
   onDone: (r: SignInAnswer & { return: string }) => void
   onError: (message: string, e?: unknown) => void
+  // A prompt is under way, or no longer.
+  onBusy?: (busy: boolean) => void
   disabled?: boolean
   // One tile among the others of the sign-in page's grid, instead of a button of its own.
   tile?: boolean
@@ -35,6 +38,7 @@ export function PasskeyButton({
     if (busy) return
     if (tenantHost) return goToAppForPasskey(tenantHost)
     setBusy(true)
+    onBusy?.(true)
     onError('')
     try {
       const { ceremony, options } = await api.passkeyBegin(username?.trim() || undefined)
@@ -64,6 +68,7 @@ export function PasskeyButton({
       }
     }
     setBusy(false)
+    onBusy?.(false)
   }
   const full = tenantHost ? ts.login.passkeyOnApp(tenantHost.app) : ts.login.passkeyButton
   if (tile)

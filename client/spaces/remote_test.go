@@ -235,7 +235,10 @@ func TestAJoinedRepositoryIsFlushed(t *testing.T) {
 	}
 	ctx := context.Background()
 	for _, empty := range []bool{false, true} {
-		dir := t.TempDir()
+		dir, err := filepath.EvalSymlinks(t.TempDir()) // as git names it
+		if err != nil {
+			t.Fatal(err)
+		}
 		bare := filepath.Join(dir, "remote.git")
 		run := func(args ...string) {
 			t.Helper()
@@ -266,7 +269,7 @@ func TestAJoinedRepositoryIsFlushed(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			b, _ := os.ReadFile(name)
-			flushed[name] = string(b)
+			flushed[filepath.Clean(name)] = string(b)
 			return nil
 		})
 		defer stop()
