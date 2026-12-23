@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "of the cuts of a stop, part %d of %d is tried (PB_TEST_CUTS=%d; all for all of them)\n", cutSeed, cutParts, cutSeed)
 	}
 	os.Exit(func() int {
-		if runtime.GOOS == "windows" {
+		if runtime.GOOS == "windows" || os.Getenv(joinedEnv) != "" {
 			return m.Run()
 		}
 		dir, err := os.MkdirTemp("", "programs")
@@ -50,6 +50,7 @@ func TestMain(m *testing.M) {
 		if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\necho \"$@\" >> '"+mark+"'\nexit 1\n"), 0o755); err != nil {
 			panic(err)
 		}
+		pathBefore = os.Getenv("PATH")
 		os.Setenv("PATH", dir)
 		code := m.Run()
 		if what, err := os.ReadFile(mark); err == nil {
