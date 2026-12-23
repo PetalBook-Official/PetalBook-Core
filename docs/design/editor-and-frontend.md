@@ -507,10 +507,13 @@ every width and size of text.
   its own, the way back is a row over the page.
 
 - **A list of the administration** (people, the members of an organization,
-  organizations, plans) has what it shows in its address: words, filters, order and
-  page. Back and a reload find it as it was left. A change replaces the address, so
-  nothing typed or chosen is a step in the history, and a value that does not exist is
-  as if it were not there.
+  organizations, plans) keeps what it shows in its entry of the history, so Back and a
+  reload find it as it was left. The filters and the order are in the address, where a
+  value that does not exist is as if it were not there. The words of the search and the
+  cursors of the pages are in the entry's state, together, and never in the address:
+  words may be a name or an email, and the server's cursor for an order by name has the
+  name of the last row. So a copied link opens the first page, with no words. A change
+  replaces the entry: nothing typed or chosen is a step in the history.
 
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's

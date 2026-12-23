@@ -45,7 +45,7 @@ import { useInScope } from '@/lib/scopedClient'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminPageActions } from '../AdminPageHeader'
-import { useAddressPages, useAddressWords, useListAddress, usePageRefused } from '../listAddress'
+import { useListAddress, useListPages, useListWords, usePageRefused } from '../listAddress'
 import { useAdminPaths } from '../TenantScope'
 import { Avatar } from '@/components/people/Avatar'
 import { StatusDot } from '../StatusDot'
@@ -79,9 +79,9 @@ export function MembersList({ tenant }: { tenant: string }) {
   const qc = useQueryClient()
   const inScope = useInScope()
   const prefs = useTablePrefs('members')
-  // What the list shows is in its address: ?q=, role and state.
-  const address = useListAddress()
-  const { text, setText, q } = useAddressWords(address)
+  // What the list shows is in its address (role and state), but for the words and the page.
+  const address = useListAddress(`members:${tenant}`)
+  const { text, setText, q } = useListWords(address)
   const role = address.oneOf('role', ROLES)
   const state = address.oneOf('state', STATES)
   // Whether the organization's custom roles are offered here (on, and the person may read them), and whose are open.
@@ -99,7 +99,7 @@ export function MembersList({ tenant }: { tenant: string }) {
     sort: 'name',
     limit: prefs.prefs.pageSize,
   }
-  const pages = useAddressPages(address, prefs.prefs.pageSize)
+  const pages = useListPages(address, prefs.prefs.pageSize)
   const list = useOrgMembersPage(tenant, { ...params, cursor: pages.cursor || undefined })
   const refused = usePageRefused(pages, list.error)
   const rows = list.data?.members ?? []

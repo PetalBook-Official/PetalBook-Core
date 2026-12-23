@@ -32,7 +32,7 @@ import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/manage'
 import { AdminPageActions } from '../AdminPageHeader'
-import { useAddressPages, useAddressWords, useListAddress, usePageRefused } from '../listAddress'
+import { useListAddress, useListPages, useListWords, usePageRefused } from '../listAddress'
 import { Avatar } from '@/components/people/Avatar'
 import { StatusDot } from '../StatusDot'
 import { CreateAccountDialog } from './CreateAccountDialog'
@@ -78,9 +78,9 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
   const qc = useQueryClient()
   const prefs = useTablePrefs('users')
   const site = useAcrossSite()
-  // What the list shows is in its address: ?q=, role, state, active, sort and order.
-  const address = useListAddress()
-  const { text, setText, q } = useAddressWords(address)
+  // What the list shows is in its address (role, state, active, sort and order), but for the words and the page.
+  const address = useListAddress('users')
+  const { text, setText, q } = useListWords(address)
   const role = address.oneOf('role', site ? ROLES : ROLES.filter((r) => r !== 'site'))
   const state = address.oneOf('state', STATES)
   const active = address.oneOf('active', ['recent', 'inactive'])
@@ -104,7 +104,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
     order: sort.order,
     limit: prefs.prefs.pageSize,
   }
-  const pages = useAddressPages(address, prefs.prefs.pageSize)
+  const pages = useListPages(address, prefs.prefs.pageSize)
   const list = useUsersPage({ ...params, cursor: pages.cursor || undefined })
   const refused = usePageRefused(pages, list.error)
   const rows = list.data?.users ?? []

@@ -29,7 +29,7 @@ import { RuleDialog, nameOf } from './RuleDialog'
 import { settingError } from './SettingsPanel'
 import { needsCapabilityConfirm, refusedFeature, useCapabilityConfirm } from './CapabilityConfirm'
 import { lowerText, showValue } from './TenantRules'
-import { useAddressWords, useListAddress } from './listAddress'
+import { useListAddress, useListWords } from './listAddress'
 import { useBackInBar, useBarBack } from './listBack'
 import { SECTION_STACK } from '@/lib/density'
 
@@ -54,8 +54,7 @@ export function PlansPanel() {
   const [open, setOpen] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Plan | null>(null)
-  // The words are in the address (?q=).
-  const { text, setText } = useAddressWords(useListAddress())
+  const { text, setText } = useListWords(useListAddress('plans'))
   if (q.isPending) return <TableSkeleton chips={0} columns={3} sortable={false} />
   if (q.isError) return <ErrorState error={q.error} message={tp.loadFailed} onRetry={() => void q.refetch()} />
   const plan = open ? q.data.find((p) => p.slug === open) : undefined
