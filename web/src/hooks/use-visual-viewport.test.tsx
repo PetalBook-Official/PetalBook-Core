@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { KEYBOARD_GONE_MS, KEYBOARD_TURN_MS, useKeyboardOpen } from './use-visual-viewport'
+import { KEYBOARD_GONE_MS, KEYBOARD_TURN_MS, useKeyboardOpen, useWindowTall } from './use-visual-viewport'
 
 // The keyboard's state is a yes or no: what shows it is drawn again when it changes, not on every scroll of the
 // visual viewport.
@@ -181,5 +181,25 @@ describe('the keyboard as a yes or no', () => {
     await change({ height: 790 })
     expect(said.length).toBeLessThan(6)
     expect(said.at(-1)).toBe(true)
+  })
+})
+
+describe('whether the window is tall', () => {
+  it('follows the window, and not the keyboard over it', async () => {
+    Object.assign(sizes, { client: 800, inner: 800 })
+    const said: boolean[] = []
+    function Probe() {
+      const tall = useWindowTall(600)
+      if (said.at(-1) !== tall) said.push(tall)
+      return null
+    }
+    await render(<Probe />)
+    await change({ height: 300 })
+    expect(said).toEqual([true])
+    sizes.client = 599
+    await act(async () => void window.dispatchEvent(new Event('resize')))
+    sizes.client = 600
+    await act(async () => void window.dispatchEvent(new Event('resize')))
+    expect(said).toEqual([true, false, true])
   })
 })

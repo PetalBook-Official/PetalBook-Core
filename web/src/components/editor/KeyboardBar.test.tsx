@@ -37,8 +37,9 @@ interface FakeViewport {
   offsetLeft: number
   scale: number
 }
-// A phone 800 tall, 375 wide: the keyboard leaves `height` of it.
-function viewport(height: number) {
+// A window 375 wide and `window` tall, of which the keyboard leaves `height`. Lower than 600, it has the bar above
+// the keyboard at any width.
+function viewport(height: number, window_ = 590) {
   const listeners = { resize: new Set<() => void>(), scroll: new Set<() => void>() }
   type Kind = keyof typeof listeners
   const vv: FakeViewport & {
@@ -57,8 +58,9 @@ function viewport(height: number) {
     removeEventListener: (t, f) => void listeners[t].delete(f),
   }
   Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
-  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
-  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true })
+  let tall = window_
+  Object.defineProperty(window, 'innerHeight', { get: () => tall, configurable: true })
+  Object.defineProperty(document.documentElement, 'clientHeight', { get: () => tall, configurable: true })
   const fire = (kind: Kind, patch: Partial<FakeViewport>) =>
     act(async () => {
       Object.assign(vv, patch)
@@ -68,6 +70,12 @@ function viewport(height: number) {
     vv,
     resize: (patch: Partial<FakeViewport>) => fire('resize', patch),
     scroll: (patch: Partial<FakeViewport>) => fire('scroll', patch),
+    // The window itself changes its height (turned, folded, split), with the keyboard up over it.
+    window: (next: number) =>
+      act(async () => {
+        tall = next
+        window.dispatchEvent(new Event('resize'))
+      }),
   }
 }
 
@@ -357,6 +365,73 @@ describe('when the bar is up', () => {
     } finally {
       now.mockRestore()
     }
+  })
+})
+
+describe('a window of 768 by 600 or more', () => {
+  async function writing(height: number) {
+    const v = viewport(height - 330, height)
+    await openEditorPage('甲\n\n乙\n')
+    await focusEditor()
+    await settle(() => shell() !== null, 'the shell')
+    await frame()
+    return v
+  }
+  const strip = () => topToolbar()!.closest('.bar-strip')!
+  const hidden = () => strip().className.split(' ').includes('invisible')
+
+  it('keeps the format bar at the top, in the shell, with nothing above the keyboard', async () => {
+    await writing(800)
+    expect(bar()).toBeNull()
+    expect(root.style.getPropertyValue('--vvh')).toBe('470px')
+    expect(shell()!.contains(topToolbar())).toBe(true)
+    expect(hidden()).toBe(false)
+  })
+
+  it('has it above the keyboard at 599', async () => {
+    await writing(599)
+    await settle(() => bar() !== null, 'the bar')
+    expect(hidden()).toBe(true)
+  })
+
+  it('goes from one to the other and back with the text, the cursor and the focus where they are', async () => {
+    const v = await writing(800)
+    await selectIn(1)
+    const dom = editorOf().view.dom
+    const at = editorOf().state.selection.head
+    let off = 0
+    const watch = new MutationObserver(() => void (shell() === null && off++))
+    watch.observe(document.body, { attributes: true, subtree: true })
+    for (const height of [590, 800, 590, 800]) {
+      await v.window(height)
+      await tick()
+      expect(bar() !== null, `${height}`).toBe(height < 600)
+      expect(editorOf().view.dom).toBe(dom)
+      expect(editorOf().state.selection.head).toBe(at)
+      expect(document.activeElement).toBe(dom)
+      expect(root.style.getPropertyValue('--vvh')).toBe('470px')
+    }
+    watch.disconnect()
+    expect(off).toBe(0)
+  })
+
+  it('gives the focus to the text when the bar that had it goes', async () => {
+    const v = await writing(590)
+    await settle(() => bar() !== null, 'the bar')
+    await act(async () => byLabel('粗体').focus())
+    await v.window(800)
+    await tick()
+    expect(bar()).toBeNull()
+    expect(document.activeElement).toBe(editorOf().view.dom)
+    expect(shell()).not.toBeNull()
+  })
+
+  it('has no bubble over a selection while the keyboard is up, as the system’s menu comes up there', async () => {
+    await writing(800)
+    await act(async () => void editorOf().commands.selectAll())
+    await act(() => new Promise<void>((r) => setTimeout(r, 400)))
+    const bubble = [...document.querySelectorAll('[aria-label="删除线"]')].find((b) => !b.closest('[role="toolbar"]'))
+    expect(bubble ?? null).toBeNull()
   })
 })
 
@@ -698,7 +773,7 @@ describe('on a phone', () => {
   const plain = window.matchMedia
   beforeEach(() => {
     window.matchMedia = ((query: string) => ({
-      matches: query === '(pointer: coarse) and (max-width: 767px)',
+      matches: query === '(pointer: coarse) and (max-width: 767px)' || query === '(max-width: 767px)',
       media: query,
       onchange: null,
       addEventListener: () => {},

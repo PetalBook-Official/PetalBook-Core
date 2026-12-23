@@ -1,4 +1,4 @@
-import { Component, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import { useEditorState } from '@tiptap/react'
@@ -23,10 +23,11 @@ import { COMMAND_ICONS } from './slash/SlashMenu'
 import { useSwipeHint } from './swipeHint'
 import { openSlashMenu, slashOf } from './slash/slashTrigger'
 
-// On a phone the tools sit above the on-screen keyboard, in reach of a thumb, and there are no others: every tool of the
-// format bar a wider screen has at the top of the page (EditorToolbar) is in this bar or in one of its sheets. With a
-// keyboard of its own the phone has the bar at the bottom of the page. The bar is the last row of the page's shell, which is laid out inside what the
-// keyboard leaves in view (keyboardShell.ts): it is in the normal flow, and nothing places it by script.
+// In a window that is narrow or low the tools sit above the on-screen keyboard, in reach of a thumb (barPlace.ts), and
+// there are no others: every tool of the format bar at the top of the page (EditorToolbar) is in this bar or in one of
+// its sheets. A narrow touch window has no format bar at the top at all, and with a keyboard of its own has this one at
+// the bottom of the page. The bar is the last row of the page's shell, which is laid out inside what the keyboard leaves
+// in view (keyboardShell.ts): it is in the normal flow, and nothing places it by script.
 //
 // The bar is one row that is swiped sideways; what does not fit a row comes up from the bottom as a sheet over the
 // page, in the bar's own color so that it reads as the bar grown taller: what can be inserted (+, or a typed `/`), and the actions of the block with the cursor (⋮, at the end of
@@ -34,57 +35,6 @@ import { openSlashMenu, slashOf } from './slash/slashTrigger'
 // keyboard stays up under it, so typing goes on filtering what + lists, and nothing jumps when it closes.
 
 type Pickers = Parameters<typeof useEditTools>[1]['pickers']
-
-// Whether the editor is being written in: it has the focus (or something of the bar, a box for a link, does).
-function useEditing(editor: Editor | null): boolean {
-  const [editing, setEditing] = useState(false)
-  useEffect(() => {
-    if (!editor) return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const check = () => {
-      clearTimeout(timer)
-      // Focus is between two elements for a moment when it moves; what it settled on is what counts.
-      timer = setTimeout(() => {
-        setEditing(!editor.isDestroyed && (editor.isFocused || !!document.activeElement?.closest('[data-editor-bar]')))
-      }, 0)
-    }
-    editor.on('focus', check)
-    editor.on('blur', check)
-    document.addEventListener('focusin', check)
-    document.addEventListener('focusout', check)
-    return () => {
-      clearTimeout(timer)
-      editor.off('focus', check)
-      editor.off('blur', check)
-      document.removeEventListener('focusin', check)
-      document.removeEventListener('focusout', check)
-    }
-  }, [editor])
-  return editing
-}
-
-// How long the keyboard on the screen may take to come up. Not there by then, it stays away: a phone with a keyboard of
-// its own. (Shown at once, the bar would be seen at the bottom first, and then jump up with the keyboard.)
-const KEYBOARD_COMES_MS = 800
-
-// Whether the bar is up: the keyboard is, and the editor is being written in. It comes with the keyboard, stays while
-// the phone is turned, and goes when the writing ends (at once) or the keyboard is really gone (use-visual-viewport.ts).
-// On a phone (`always`) there is no other format bar: there it is up for as long as the editor is written in, whether the
-// keyboard is on the screen, was put away, or never came.
-export function useKeyboardBar(editor: Editor | null, always = false): boolean {
-  const keyboard = useKeyboardOpen()
-  const editing = useEditing(editor)
-  const [settled, setSettled] = useState(false)
-  // Writing that ends is over at once; the next time waits for the keyboard again.
-  if (settled && !editing) setSettled(false)
-  if (!settled && editing && keyboard) setSettled(true)
-  useEffect(() => {
-    if (!always || !editing || settled) return
-    const timer = setTimeout(() => setSettled(true), KEYBOARD_COMES_MS)
-    return () => clearTimeout(timer)
-  }, [always, editing, settled])
-  return !!editor && editing && (keyboard || (always && settled)) && editor.isEditable
-}
 
 // A sheet goes down as it came up. What was in it is gone the moment it closes (the `/` menu takes its list away,
 // the block's actions end), so what goes down is a picture of it: a copy of the sheet as it stood just before the

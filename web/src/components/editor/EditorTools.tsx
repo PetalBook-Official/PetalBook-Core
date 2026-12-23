@@ -28,7 +28,7 @@ function Announcer({ editor }: { editor: Editor }) {
 
 // What the page editor draws over its text besides the pickers and popovers of its own: the `/` menu, the handle
 // beside a block, the bar above a phone's keyboard, and the file inputs the menu opens. Mounted only where the
-// page can be written. `bar` is where the bar is drawn while it is up (see useKeyboardBar; the last row of the page's
+// page can be written. `bar` is where the bar is drawn while it is up (barPlace.ts; the last row of the page's
 // shell, keyboardShell.ts), null while it is not: the `/` menu is then drawn in the list above it. `shell` says the
 // page is laid out inside what the keyboard leaves, with the bar or without.
 export function EditorTools({ editor, bar, shell }: { editor: Editor; bar: HTMLElement | null; shell: boolean }) {

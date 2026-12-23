@@ -73,16 +73,20 @@ function HeadingMenu({
   level,
   disabled,
   held,
+  open,
+  onOpenChange,
 }: {
   editor: Editor
   level: number
   disabled: boolean
   held: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }) {
   const props = menuProps(editor, held)
   const label = level ? t.toolbar.heading(level) : t.toolbar.paragraph
   return (
-    <DropdownMenu {...props.root}>
+    <DropdownMenu {...props.root} open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
         data-tool="style"
         disabled={disabled}
@@ -130,17 +134,19 @@ function TableMenu({
   disabled,
   word,
   held,
+  away,
 }: {
   editor: Editor
   cell: CellRef
   disabled: boolean
   word?: string
   held: boolean
+  away: boolean
 }) {
   const menu = useExclusiveMenu()
   const props = menuProps(editor, held)
   return (
-    <DropdownMenu {...props.root} {...menu}>
+    <DropdownMenu {...props.root} {...menu} open={menu.open && !away}>
       <DropdownMenuTrigger
         data-tool="table"
         render={
@@ -182,12 +188,26 @@ const ROWS_WITHOUT_PAGES = ROWS.map((ids) => ids.filter((id) => id !== 'page'))
 // Formatting. Shown above the page body and kept in view while scrolling. The row holds what its own width allows
 // (useToolFit); what has left it is in the "…" menu at its end, with the same names, shortcuts and on/off state, above
 // what is done to the block with the cursor.
-export function EditorToolbar({ editor, held = false }: { editor: Editor; held?: boolean }) {
+export function EditorToolbar({
+  editor,
+  held = false,
+  away = false,
+}: {
+  editor: Editor
+  held?: boolean
+  // The tools are above the keyboard, and this bar is out of sight: nothing of it stays open.
+  away?: boolean
+}) {
   // A link to a page is written only where the editor has the picker for it.
   const [rowRef, measureRef, fit] = useToolFit('pageLinkPicker' in editor.storage ? ROWS : ROWS_WITHOUT_PAGES)
   useRovingToolbar(rowRef)
   const files = useFilePickers(editor)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [styleOpen, setStyleOpen] = useState(false)
+  if (away && (menuOpen || styleOpen)) {
+    setMenuOpen(false)
+    setStyleOpen(false)
+  }
   const tools = useEditTools(editor, { seen: (id) => fit.shown(id) || menuOpen, pickers: files })
   const s = tools.state
   const cell = useEditorState({ editor, selector: ({ editor: e }) => cellAtSelection(e.state) })
@@ -198,10 +218,17 @@ export function EditorToolbar({ editor, held = false }: { editor: Editor; held?:
       return measure ? (
         <span data-tool="style" className="inline-block h-8 w-[6.5rem] shrink-0" />
       ) : (
-        <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} held={held} />
+        <HeadingMenu
+          editor={editor}
+          level={s.level}
+          disabled={s.table || s.codeBlock}
+          held={held}
+          open={styleOpen}
+          onOpenChange={setStyleOpen}
+        />
       )
     if (id === 'table' && cell && !measure)
-      return <TableMenu editor={editor} cell={cell} disabled={s.codeBlock} word={words} held={held} />
+      return <TableMenu editor={editor} cell={cell} disabled={s.codeBlock} word={words} held={held} away={away} />
     return <ToolButton editor={editor} item={tools.items[id]} word={words} />
   }
 

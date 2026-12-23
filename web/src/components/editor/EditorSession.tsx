@@ -105,7 +105,7 @@ import { EditorTools } from '@/components/editor/EditorTools'
 import type { Under } from '@/lib/scrolledUnder'
 import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
 import { useLowView } from '@/hooks/use-visual-viewport'
-import { useKeyboardBar } from '@/components/editor/KeyboardBar'
+import { useBarPlace } from '@/components/editor/barPlace'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
@@ -594,14 +594,12 @@ export function EditorSession({
   useEffect(() => {
     if (editor) live.attachEditor(editor)
   }, [editor, live])
-  // On a phone with the keyboard up, the tools are in the bar above it and not at the top of the page.
-  // (Not for a page that has just become read-only, before the editor is told so.)
-  // A phone has no format bar at the top of the page: all of it is in the bar at the bottom, which is there for as long as
-  // the page is written in (KeyboardBar).
+  // Where the tools are: at the top of the page, or above the keyboard in a window that is narrow or low (barPlace.ts),
+  // and whether the page is laid out inside what the keyboard leaves. A narrow touch window has no format bar at the top
+  // at all. (Not for a page that has just become read-only, before the editor is told so.)
   const touchPhone = useTouchPhone()
-  const keyboardBar = useKeyboardBar(editor, touchPhone) && !readOnly
-  // Whether the page is laid out inside what the keyboard leaves (keyboardShell.ts).
-  const shell = keyboardBar
+  const { place, shell } = useBarPlace(editor, !readOnly)
+  const keyboardBar = place === 'keyboard'
   // The role can change while the page is open (the list of spaces is read again).
   useEffect(() => {
     if (editor) setEditableQuietly(editor, !readOnly)
@@ -1538,7 +1536,7 @@ export function EditorSession({
                     className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
-                      <EditorToolbar editor={editor} held={shell} />
+                      <EditorToolbar editor={editor} held={shell} away={keyboardBar} />
                     </div>
                   </BarStrip>
                 )}
