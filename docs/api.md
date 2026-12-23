@@ -13,6 +13,8 @@ The web app talks to the server only through this API.
 - Times are RFC 3339 strings in UTC (`2026-11-21T08:30:00Z`). `created` in a
   page's header is a date (`2026-11-21`).
 - Errors: a non-2xx status and `{"error": "<code>", "message": "<for people>"}`.
+  The server adds `request`, the request's number (see "What a client says it is,
+  and request numbers").
   `message` is an English sentence (a capital first, a full stop last) for people
   who use the API and read logs; it is not a contract and may change. A client
   decides by `error`, and the web app shows its own text in the language of the
@@ -166,6 +168,52 @@ place, and the first ends with `408 timeout`.
 with no more than 30 seconds between two bytes. Where no session is needed, a
 request has 30 seconds in all. A body that takes longer is refused with `408
 timeout`: nothing was changed, and the request can be sent again.
+
+## What a client says it is, and request numbers
+
+The web app, and a native shell for the requests it makes itself, send with
+every request:
+
+`PetalBook-Client: <platform>/<version> (os <os>; bridge <n>; web <build>)`
+
+- `platform`: `web`, `desktop`, `ios` or `android`. `os`: `windows`, `macos`,
+  `linux`, `ios`, `android`, `chromeos` or `other`.
+- `version` is the app's (`shell.info`), for `web` the interface build; `web` is
+  the interface build; `bridge` is sent in a shell only. A version or build is 1
+  to 32 of `0-9 A-Z a-z . + -`, starting with a letter or a digit; `unknown`
+  says that it is not known yet.
+- The whole header is at most 200 bytes. The parts in the parentheses come in
+  any order, each at most once; a part the server does not know is ignored.
+
+A header that is missing, given twice, too long or malformed reads as unknown:
+it is never an error and never written down as it was sent. **It is used for
+diagnosis and counts only, never for a permission, a lifetime or a limit**:
+anybody can write it. For the platform `web` the server works out the browser
+(`chrome`, `edge`, `firefox`, `safari`, `opera`, `other`) from the
+`User-Agent`; its version is not read.
+
+Where the API answers with a client, it is
+`{"platform", "os", "browser", "version", "build"}` (strings, `""` when not
+known), or `null` when nothing is known.
+
+**Request numbers.** Every answer of the API carries `PetalBook-Request-Number`:
+10 characters of Crockford's base 32, random, made by the server; one a client
+sends is ignored. An error body says it again as `request`. (It is not
+`PetalBook-Request`, the id of a write.)
+
+**Log lines.** A request that failed (5xx), was refused (4xx, except `401`, `429`
+and requests that match no route) or took longer than 2 seconds gets one line of
+the server's log with its number, the client (`platform.os`), the version, the
+route's pattern, the status and the duration, and nothing else: no path, query,
+person, address, title, search words, token or `User-Agent`. Streams, uploads,
+imports, downloads, exports and MCP are not slow for taking long. A request the
+client gave up (it went away before the answer) gets a line only for being
+slow; one that a deadline or the shutdown of the server ended gets its own.
+
+**With a session** the server keeps the client: when the session starts, or with
+the first request that says it; a version that was not known is filled in at
+once, any other change at most once an hour. It goes when the session does, and
+is in the person's account data.
 
 ## Languages
 
@@ -1831,16 +1879,17 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 |---|---|---|
 | `connection_provider_changed` | a provider was configured, changed or removed (administrators; secrets as `"changed"`) | `provider`, `type` |
 | `account_connected`, `account_disconnected` | a person connected or disconnected an account of a provider | `provider`, `login` |
-| `login` | a session was started. The row's `actor` and `user` are both the person who signed in (a refused sign-in, `login_failed`, has no `actor`) | `method` (`password`, `passkey`, `email_code`, `oidc`, `saml`, `github`), `provider` (slug), `created` (an account was made) |
+| `login` | a session was started. The row's `actor` and `user` are both the person who signed in (a refused sign-in, `login_failed`, has no `actor`) | `method` (`password`, `passkey`, `email_code`, `oidc`, `saml`, `github`), `provider` (slug), `created` (an account was made), `client` (such as `desktop.windows` or `web.chrome`, when the request said it), `clientVersion` (apps only) |
 | `email_code_sent` | a sign-in code was mailed (`POST /api/auth/email/begin`; written after the answer) | `email` (as stored), `purpose` (`signin`, with the account as `user`; `signup`) |
 | `saml_logout` | a SAML identity provider's logout request ended sessions (category `signins`; one row per person, and one with no person when it found none) | `provider` (slug), `sessions` (how many), `by` (`identity_provider`) |
 | `provider_saml_key`, `tenant_provider_saml_key` | the rotation of a SAML provider's signing key moved | `slug`, `step` (`started`, `finished`, `cancelled`) |
-| `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `bad_code` (a mailed code; written at most once a minute per address), `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has; no `actor`. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written |
+| `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `bad_code` (a mailed code; written at most once a minute per address), `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has; no `actor`. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written; `client` and `clientVersion` as for `login` |
 | `rate_limited` | a key first went over the per-minute limit or a failure cap in a window (once per key and window, not per request) | `limit` (`per_minute`, `ip`, `username`, `pair`) |
 | `lockout` | a key was locked | `scope`, `minutes` |
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
 | `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`) |
-| `sessions_ended` | a site administrator ended a person's session or all of them | `by` (`admin`), `count` |
+| `sessions_ended` | a site administrator ended a person's session or all of them, or a person ended their own | `by` (`admin`, `self`), `count` |
+| `sessions_viewed` | a site administrator looked at another person's sessions; at most once an hour for the two; the audit log shows it to the site's administrators only, and the person's own account data has it too, saying only that an administrator looked | |
 | `passkey_added`, `passkey_removed` | a passkey was registered or deleted | `passkey`, `by` (`user`, `admin`) |
 | `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`) |
 | `secret_changed` | a secret of the site or of a tenant was set or cleared (see "Secrets") | `name`, `scope` (`site`, `tenant`), `change` (`set`, `cleared`); never the value. The captcha's secret and the mail password also write it, through their own forms, as `setting_changed` with `key` `captcha.secret` and `to` `"changed"`, and `mail_changed` |
@@ -2042,6 +2091,24 @@ changed then, the repository tokens included. `404 not_found` for one the person
 does not have. Whether it may go and its removal are one step, and the
 repository tokens it holds go with it; the platform is asked to revoke the
 grant afterwards (best effort). Linking again afterwards works. `DELETE /api/account/links/{id}/repos` drops only the tokens.
+
+### Signed-in devices
+
+A person's own sessions: each is one sign-in of an app or a browser. There is no
+device id or fingerprint. An API token is answered `403 token_scope`; a view as a
+person and the session of a disabled account do not reach these. No
+re-verification is asked.
+
+- `GET /api/account/sessions`: `{"sessions": [{"id", "client", "userAgent",
+  "method", "created", "lastUsed", "current"}]}`, the one used last first.
+- `DELETE /api/account/sessions/{id}`: `204`; `404 not_found` for a session
+  that is not the caller's. The current one may be ended too.
+- `DELETE /api/account/sessions`: ends all but the current one, `200
+  {"ended": n}`.
+
+A browser whose session was ended is answered `401` with
+`signed_out_elsewhere`. `sessions_ended` is written with `by: "self"` and
+`count`.
 
 ### Account passkeys
 
@@ -2281,7 +2348,7 @@ as for a person who does not exist, so nothing tells them the page is there.
 
 #### `GET /api/users/{id}/sessions`
 
-`{"sessions": [{"id", "userAgent", "method", "created", "lastUsed"}]}`, the one used
+`{"sessions": [{"id", "userAgent", "method", "created", "lastUsed", "client"}]}`, the one used
 last first (a person keeps at most a few). `userAgent` is the browser's name for
 itself, cut to 200 bytes, `""` when it sent none; `method` is how they signed in:
 `password`, `passkey`, `sso:{provider slug}`, `invite`, `registration` or `setup`
@@ -2290,7 +2357,12 @@ keeps, never the cookie. A session held until the person registers a passkey has
 `"held": true`. The session of the request itself (the administrator looking at
 their own page) has `"current": true`, so a client can mark it "this device" and
 ask before it is ended. The server does not know where a sign-in came from, so there is no
-place.
+place. `client` is what the client said it is (see "What a client says it is, and
+request numbers"), `null` when it said nothing. Looking at another person's list is
+written to the audit log as `sessions_viewed`, at most once an hour for each
+administrator and person. The log shows these rows to the site's administrators;
+the person finds them in their own account data (see "Download my account data"),
+which says that an administrator looked and not who.
 
 #### `DELETE /api/users/{id}/sessions/{session}`
 
@@ -9378,8 +9450,9 @@ and tested:
   and is at most 300 characters; a path with a query or a fragment is
   refused (`400 invalid`), the web app cuts them off first, and cuts a
   path that is longer (as it is written, percent-encoded) to 300 characters. `diagnostics:
-  true` adds `{"version"?, "userAgent", "screen", "language"}`: the server
-  writes `userAgent` (the request's, cut to 300 characters) and, only on
+  true` adds `{"version"?, "userAgent", "client", "screen", "language"}`: the
+  server writes `client` (see "What a client says it is, and request numbers"),
+  `userAgent` (the request's, cut to 300 characters) and, only on
   feedback to the `site`, `version` (its own): feedback to an organization is
   read by its administrators, who are not told the build (see "Meta"), so it
   carries none and a reader copes with its absence; the client sends the other two beside it (`"screen":
@@ -11441,6 +11514,8 @@ Counting only: nothing is limited or refused because of it.
   caller's scope; else `404`) is one site: the item above without `now`, `before` and `days`, with `"day"`,
   `"today"`, `"yesterday"`, `"days7"`, `"days30"` (each N) and `"series"` (as above, of this site). A space that
   never sent anything answers with zeros.
+- `GET /api/spaces/{space}/publishing/traffic` (who manages the space) is the same answer for the caller's own
+  space. An opening is an opening, never a visitor: nobody is told apart.
 
 ### GitHub Pages
 
@@ -11644,6 +11719,98 @@ Counting only: nothing is limited or refused because of it.
 A reader's request is one file read (plus one attachment read). Rendering
 happens once per commit of a public page, in the background after the commit,
 not in the request that saved it. The publish store holds HTML only.
+
+## Usage by platform and version
+
+How many people and devices used which platform and version of the client.
+**Counts only, for the site's administrators** (`site.status.read`); an
+organization's console has nothing of it, as in a small organization a count
+names somebody. A device is a sign-in; there is no device id. An app or a
+browser that also opened an organization's own address has a sign-in there too:
+it is one device on the day it went there, and one for each address on the days
+after. API tokens, MCP and the sessions of disabled accounts are not counted.
+
+A session is counted on its first use of a UTC day, and again under a new
+version it says that day, once under each version however often it changes. A
+person is counted once a day under each client, however many sessions they use. A platform or version that was counted as
+unknown and is said later the same day is moved. At most 200 versions a day are
+kept apart, more are counted as `other`. The counts are kept 13 months. The site
+setting `usage.overview` (default on) turns counting off; what was counted goes
+by its age, and a session used only while it was off is in no figure.
+
+`GET /api/admin/usage/clients?period=today|days7|days30` (default `today`;
+`400 invalid` otherwise). With the setting off: `{"enabled": false}`. Else:
+
+```
+{"enabled": true, "since": "2026-12-01" | null, "day": "…", "period": "…",
+ "total": {"now": N, "before": N | null},
+ "series": [{"day", "people", "devices", "appDevices", "browserDevices"}],
+ "clients": [{"client", "now": {"people", "devices"}, "before": {…} | null,
+              "days": [30 numbers], "firstSeen": "…"}],
+ "versions": [{"client", "version", …the same…, "state": "new" | "leaving" | ""}]}
+```
+
+- `N` is `{"people", "devices", "appPeople", "browserPeople"}`. `since` is the
+  first day with a count. `series` and `days` (people) are 30 days, the oldest
+  first.
+- A `client` is `desktop.windows|macos|linux|other`, `ios`, `android`,
+  `web.chrome|edge|firefox|safari|opera|other` or `unknown`. Only apps have
+  `versions`; `unknown` is the version of an app that did not say it.
+- For 7 and 30 days, people are those with a session of the client counted in
+  the period and devices those sessions, never less than the highest single day.
+  A session that changed its version is under the version it has now.
+- `before` is yesterday, the 7 days before or the 30 days before; `null` when
+  there is no count of it (nobody was counted yesterday, say, as the setting was
+  off).
+- `clients` and `versions` are those used in the last 30 days, the most people
+  first. `new`: first counted within the last 7 days, while the counts are older
+  than that. `leaving`: used in the last 30 days, and with no people in the last 7.
+
+### Versions of a platform
+
+Who is, and was, on which version of an app. `GET /api/admin/usage/versions?client=&from=&to=`, with the same
+permission as `/api/admin/usage/clients`.
+
+**The state of a day** is every person who used an app within the 30 days that end with the day, once per client, at
+the version of the sign-in of that client they used last (used at the same moment: the higher version), and every
+such sign-in once, at its own version. Restricted sessions and sign-ins that are gone (signed out) are not in it.
+This is a different count from the periods above, which go by the days a session was counted.
+
+The server writes the state of a day after it has ended, once; a written day does not change. A sign-in used
+between midnight and the writing counts with what it says then, a small error. A day that was missed (the server
+was not running, or counting was off) is not made up later, and a day on which the hourly look found
+`usage.overview` off has no state. Until a first day has been written, a day with nobody on any app is not written
+(it may be one before the server); after that, such a day is written with nobody. The days are kept 13 months. At most 200 versions a day are kept apart, over all
+clients, those with the most people (then the newer); the rest are summed under `other` of their client.
+
+**The order of versions** is decided by the server alone: 1 to 4 numbers compared as numbers, missing ones 0 (`1.2`
+is `1.2.0`); a pre-release is older than its release, by the rules of semantic versioning; what follows `+` does not
+count. What is no version number, `unknown` and `other` cannot be compared.
+
+- `client`: `desktop.windows|macos|linux|other`, `ios` or `android`; left out, the one with the most people now
+  (then by name). A platform nobody uses is no error.
+- `from`, `to`: UTC days (`YYYY-MM-DD`), both included; both left out, the last 30 days. A given `from` before
+  `since` is moved up to it (with nothing kept yet, to today), and never past `to`.
+- `400 invalid`: a `client` that is no app platform, a malformed day, only one of `from` and `to`, `from` after
+  `to`, or `to` after today.
+
+With the setting off: `{"enabled": false}`. Else:
+
+```
+{"enabled": true, "client": "desktop.windows" | "", "today": "…", "from": "…", "to": "…",
+ "since": "…" | null,
+ "clients": [{"client", "people", "devices"}],
+ "versions": [{"version", "rank": 1 | null}],
+ "days": [{"day", "counted": true, "people": [], "devices": []}]}
+```
+
+- `client` is `""` when no app was ever used. `since` is the first day whose state is kept.
+- `clients`: the platforms with their people now, the most first; those only seen on kept days have 0.
+- `versions`: every version of this client on any kept day or now, whatever the range. `rank` 1 is the newest,
+  equal versions share a rank and no rank is left out; `null` cannot be compared. The ranked ones come first, then
+  by text. At most 200, those that had the most people, and the rest under `other`.
+- `days`: each day of the range, the oldest first, with numbers in the order of `versions`. A day that was not
+  counted has `counted: false` and empty arrays. Today is worked out from the sign-ins as they are.
 
 ## Preferences
 

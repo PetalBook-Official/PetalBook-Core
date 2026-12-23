@@ -636,6 +636,11 @@
           "sensitive": false
         },
         {
+          "name": "sessions_viewed",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "site_storage_target_changed",
           "site": true,
           "sensitive": false
@@ -1470,6 +1475,7 @@
     "exports.bytesPerPerson",
     "drop.maxBytes",
     "drop.maxFileBytes",
+    "usage.overview",
     "todos.email",
     "jobs.maxRunning",
     "jobs.perTenant",

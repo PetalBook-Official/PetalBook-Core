@@ -54,6 +54,7 @@ const ManagePanel = named(() => import('./manage/ManagePanel'), 'ManagePanel')
 const DeletedPeople = named(() => import('./manage/RecyclePanel'), 'DeletedPeople')
 const ExportsPanel = named(() => import('./manage/ExportsPanel'), 'ExportsPanel')
 const DeletedSpaces = named(() => import('./manage/RecyclePanel'), 'DeletedSpaces')
+const UsageOverviewPanel = named(() => import('./UsageOverviewPanel'), 'UsageOverviewPanel')
 const TrafficPanel = named(() => import('./TrafficPanel'), 'TrafficPanel')
 const AccessPanel = named(() => import('./AccessPanel'), 'AccessPanel')
 const StorageRules = named(() => import('./StorageRules'), 'StorageRules')
@@ -159,6 +160,16 @@ export const NAV: readonly NavSection[] = [
     tabs: [
       { key: 'all', label: tc.tabs.users.all, wide: true, render: () => <UsersList /> },
       { key: 'invites', label: tc.tabs.users.invites, wide: true, render: () => <InvitesPanel /> },
+      // Who uses the site, in numbers: the whole server's, so never in an organization's console.
+      {
+        key: 'usage',
+        label: tc.tabs.users.usage,
+        siteOnly: true,
+        needs: 'site.status.read',
+        wide: true,
+        render: () => later(UsageOverviewPanel),
+        preload: UsageOverviewPanel.ahead,
+      },
       // A deleted person's item is their account's, which an organization's console never acts on (3.7).
       {
         key: 'deleted',
