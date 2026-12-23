@@ -89,6 +89,15 @@ describe('the floating bars', () => {
     expect(readFileSync('src/index.css', 'utf8')).toContain('@import "./bars.css";\n')
   })
 
+  it('keep the buttons of the format bar 8 px apart as they are drawn', () => {
+    // A clear border inside each button's box, on both sides of the 2 px between two boxes (`gap-0.5`).
+    const inset = Number(/--bar-inset: (\d+)px;/.exec(css)![1])
+    expect(2 * inset + 2).toBe(8)
+    // Above the keyboard the boxes touch, so that a phone's row shows as many as it can.
+    expect(2 * Number(/--bar-inset-touching: (\d+)px;/.exec(css)![1])).toBe(8)
+    expect(css).toMatch(/\n {4}\.bar-capsule button \{[^}]*border: var\(--bar-inset\) solid transparent;/)
+  })
+
   it('make all that floats in a bar 44 px high, less only where large text meets a narrow screen', () => {
     const touch = by['@media (pointer: coarse)']!
     const phone = by['@media (pointer: coarse) and (max-width: 767px)']!
@@ -103,7 +112,7 @@ describe('the floating bars', () => {
     expect(phone).toContain('header[data-fold="4"] [class*="fold-4:px-0"]')
     // Their tap areas are sized in rem, which large text would take past the screen's edge: 44 px is enough there.
     expect(phone).toContain('min(0px, calc((100% - min(2.75rem, 14vw)) / 2))')
-    expect(css).toMatch(/\n {4}\.bar-capsule button \{[^}]*min-width: 2\.75rem;/)
+    expect(css).toMatch(/\n {4}\.bar-capsule button \{[^}]*min-width: var\(--bar-tool\);/)
   })
 
   it('slide a pill under the one of several that is chosen, 4 px inside the capsule', () => {

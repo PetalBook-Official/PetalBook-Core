@@ -6,7 +6,7 @@ import { uploadFiles, type UploadMode } from './pageFiles'
 // selection while a picker is open, so the files go where the cursor was. `inputs` is to be drawn once, anywhere.
 //
 // Whether pictures are compressed or uploaded as they are is the person's preference, set in their settings, which pasted and dropped pictures follow too: picking one asks nothing about it.
-export function useFilePickers(editor: Editor) {
+export function useFilePickers(editor: Editor | null) {
   const images = useRef<HTMLInputElement>(null)
   const files = useRef<HTMLInputElement>(null)
 
@@ -14,7 +14,7 @@ export function useFilePickers(editor: Editor) {
     const list = Array.from(input.files ?? [])
     // The same file can be chosen again afterwards.
     input.value = ''
-    if (list.length) uploadFiles(editor, list, { mode })
+    if (list.length && editor) uploadFiles(editor, list, { mode })
   }
 
   return {

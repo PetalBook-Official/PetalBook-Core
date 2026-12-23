@@ -93,8 +93,8 @@ describe('the list that [[ opens with a keyboard up', () => {
   it('goes above the line, no taller than the view, when a keyboard takes the room below', async () => {
     view.height = 378
     const at = await openAt('[[', { left: 40, top: 300 })
-    expect(at.top).toBe('')
-    expect(px(at.bottom)).toBe(678 - 300 + 6)
+    // Its lower edge 6 px over the line, said from the top, which no toolbar of a browser moves.
+    expect([px(at.top), at.transform]).toEqual([300 - 6, 'translateY(-100%)'])
     expect(px(at.maxHeight)).toBe(300 - 6 - 8)
   })
 
@@ -103,7 +103,7 @@ describe('the list that [[ opens with a keyboard up', () => {
     size(466, 378)
     view.height = 378
     const at = await openAt('[[', { left: 40, top: 300 })
-    expect(px(at.bottom)).toBe(678 - 300 + 6)
+    expect([px(at.top), at.transform]).toEqual([300 - 6, 'translateY(-100%)'])
     expect(px(at.maxHeight)).toBe(300 - 6 - 8)
   })
 

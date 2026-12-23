@@ -12,14 +12,24 @@
 - People who know Markdown can type shortcuts such as `#`, `-` and `>` directly.
 - **Links**: when the cursor is in a link, a small popover appears, where you can
   change the address, change the text, open it, or remove the link.
-- **The toolbar above the page** (not on a phone, see 8.6) holds only the everyday formatting: undo, redo,
-  text style, bold, italic, strikethrough, code, link, the three lists, and a `+`
-  that starts the `/` menu at the cursor. Everything else is inserted from the
-  `/` menu. The table menu (rows, columns, alignment) is there only while the
-  cursor is in a table. Pictures are uploaded compressed or as they are by the
-  `/` menu's two image items ("Image", "Image, original size"); the choice is
-  remembered, as the toolbar's image menu remembered it, and is also in the
-  panel of a selected image and in the settings.
+- **The editing bar** (where it is goes by the size of the window: 8.6) has the
+  tools in one order: `+`; undo, redo; text style; bold, italic, strikethrough,
+  code, link; the three lists, outdent, indent; table, picture, code block,
+  quote, divider; link to a page, file, formula, formula block, footnote,
+  today's date; clear formatting. Where they do not all fit, they leave one at a
+  time, the least used first (date, footnote, the formulas, file, page, clearing,
+  the blocks, the lists, move down and up, then link, code, strikethrough, redo,
+  italic, bold, undo, text style), and are in the "…" menu in the same order; `+`
+  never leaves, and no button is ever cut. A wider row never has less in it. Where
+  all fit with room to spare, some say what they are beside their icon, a step at
+  a time: table and picture; file and formula; page, footnote and date; then code
+  block, quote, divider and formula block. "…" is always at the end, with Move up,
+  Move down, Duplicate and Delete. In a table, the table tool is the table menu
+  (rows, columns, alignment). Pictures are uploaded compressed or as they are by
+  the `/` menu's two image items ("Image", "Image, original size"); the choice is
+  remembered and is also in the panel of a selected image and in the settings.
+  While an on-screen keyboard is up, the bar's menus do not take the focus, so
+  it stays up.
 - **The `/` menu**: typing `/` at the start of a block or after a space (or `、`
   at the start of a block, which is what a Chinese input method writes for the
   key; after `、` only letters and digits filter, so `、表` stays text) opens a list at the cursor of what the block can be turned into (text,
@@ -297,45 +307,58 @@ keyboard is recognized by the visual viewport being smaller than the window,
 which that would hide, every page would be laid out again on each keyboard, and
 the shell does not need it.
 
-A touch screen under 768 px has no format bar at the top of the page: all of it is
-in this bar, which is there for as long as the page is written in. It comes with
-the keyboard. Where none comes within 0.8 s (the phone has a keyboard of its own)
-it comes up at the bottom of the page, over the safe area, and it stays there when
-the keyboard on the screen is put away; the shell is then as tall as the window.
-From 768 px the format bar is at the top, and gives way to this bar only while the
-keyboard is on the screen.
+Where the editing bar is goes by the size of the window, not the kind of device
+(`barPlace.ts`):
+
+- **768 px wide and 600 px tall or more** (the height without the keyboard): at the
+  top of the page, and it stays there when the keyboard comes and goes. 600 leaves
+  five lines of text for keyboards up to about 390 px; measured in Chromium with a
+  faked keyboard, 11 whole lines at 1280x800 (keyboard 330) and 7 at 951x669
+  (keyboard 340).
+- **Narrower or lower, with the keyboard up**: above the keyboard, in the shell's
+  last row.
+- **A touch screen under 768 px** has no format bar at the top at all. The bar above
+  the keyboard is there for as long as the page is written in. It comes with the
+  keyboard. Where none comes within 0.8 s (the phone has a keyboard of its own) it
+  comes up at the bottom of the page, over the safe area, and it stays there when
+  the keyboard on the screen is put away; the shell is then as tall as the window.
+- A window of a computer made narrow has the format bar at the top.
+
+The page is laid out inside what the keyboard leaves wherever the bar is. When the
+window changes size (turned, split, folded) the bar moves; the text, the cursor
+and the focus stay, menus of the bar that goes close, and the link box stays.
 
 Where the keyboard leaves less than 300 px, as on a phone held sideways, the top bar
 goes away while the text is typed, and is back when the keyboard is gone. The text
 stays where it is on the screen. "Not saved", a failed save and a conflict are then
-said in a small mark at the top right corner; the connection is said at the bottom as
+said in a small mark at the top right corner (below the format bar where that is
+at the top); the connection is said at the bottom as
 always.
 
-The bar is one row of 44 px targets that is swiped sideways, with a fade. Every
-tool of the format bar is in it or in one of its two sheets:
+Above the keyboard, a bar under 480 px of its own width is one row that is swiped
+sideways, with a fade: `+`, bold, italic, strikethrough, code, link, outdent,
+indent, Move up, Move down, undo, redo, clear formatting. A wider one has the
+tools in the shared order, leaving one at a time as at the top; what has left is in the sheet of "…", in a group "More" (the text style,
+lists, quote and code block are in "Turn into" already). Either way every tool is
+in the row or in one of the two sheets, and at the end are "…" and "Done", which
+puts the keyboard away. Both rows are one Tab stop with arrows, Home and End. To
+a finger a button of the bar is a box of 44 px, here as at the top, and two
+buttons are 8 px apart as drawn (`bars.css`): at the top with 2 px between the
+boxes, above the keyboard with the boxes touching, so that a phone's row shows six
+at 375 px and four at 320. The fade says that the row goes on.
 
-| In the format bar | On a phone |
-| --- | --- |
-| Undo, redo | The row |
-| Bold, italic, strikethrough, code, link (Ctrl/Cmd+K) | The row |
-| Outdent, indent, clear formatting | The row |
-| Text style (text, headings 1 to 4) | ⋮, "Turn into"; also `+` |
-| Bulleted, numbered and task list, quote, code block | ⋮, "Turn into": on where the cursor is in one, and off again with a second press; also `+` |
-| Table, picture, divider, link to a page, file, formula, formula block, footnote | `+` |
-| Rows, columns, alignment and removal of a table | ⋮, "Table", while the cursor is in one |
-
-The row also has the block's Move up and Move down, and at its end ⋮ and "Done",
-which puts the keyboard away. A sheet comes up from the bottom over the row: `+`
-(or a typed `/`) lists what can be inserted, ⋮ has the actions of the block with the
-cursor, which is outlined meanwhile (duplicate, delete, "Table", "Turn into"). A
-press on a sheet does its work and closes it; so do its close button, a tap outside,
-Escape and the cursor leaving the block. Delete is one tap: Undo is in the row. A
-move is told to assistive technology. Text selected over several blocks is turned as
-a whole, as the format bar does. None of this is a dialog: that would take the focus
-and the keyboard would go, so the buttons keep the focus in the text (a button that
-gets it anyway gives it straight back), and typing goes on filtering the `/` list.
-The line with the cursor stays in view: typing and the block's moves scroll the
-page's scroller (whose bottom is the bar's top) themselves, and the cursor is
+A sheet comes up from the bottom over the row: `+` (or a typed `/`) lists what can
+be inserted, "…" has the actions of the block with the cursor, which is outlined
+meanwhile (duplicate, delete, "More", "Table", "Turn into"). In a table the table
+tool opens it. A press on a sheet does its work and closes it; so do its close
+button, a tap outside, Escape and the cursor leaving the block. Delete is one tap,
+and Undo takes it back. A move is told to assistive technology. Text selected over
+several blocks is turned as a whole, as the format bar does. None of this is a
+dialog: that would take the focus and the keyboard would go, so the buttons keep
+the focus in the text (a button that gets it anyway gives it straight back), and
+typing goes on filtering the `/` list. The line with the cursor stays in view: typing, the arrow keys and the block's
+moves stop below the format bar at the top and above the bar at the bottom (the
+editor's scroll margin and the scroller's scroll padding), and the cursor is
 brought back into view when the scroller gets shorter under it (the keyboard
 opening, the list opening, the phone turning).
 There is no hover handle, no long press and no drag on a touch screen: Move up
@@ -435,9 +458,10 @@ stylesheet, `web/src/bars.css`.
   the pill. With the system's colors the pill is gone and the chosen button has the
   system's color for it. On a phone a list's views are two buttons, and one button
   with a menu only where they do not fit.
-- **The format bar**, from 768 px, is a capsule of 36 px in a strip of its own, 12 px
-  from the sides and 4 px from what is above and below; its "More" is at the end.
-  Under 768 px there is none (8.6). Where nothing can be written there is no strip.
+- **The format bar**, where it is at the top (8.6), is a capsule of 36 px in a strip
+  of its own, 12 px from the sides and 4 px from what is above and below; its "…"
+  is at the end. A narrow touch screen has none. Where nothing can be written there
+  is no strip.
 - **Ground.** On a light page the page's own, with a hair line and two soft shadows.
   On a dark page a lighter one (oklch 0.26 with the plain theme; other themes mix it
   from their own colors), as a shadow alone lifts nothing there.

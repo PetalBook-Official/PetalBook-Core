@@ -116,8 +116,10 @@ import { ConflictDialog } from '@/components/editor/ConflictDialog'
 import { EditorTools } from '@/components/editor/EditorTools'
 import type { Under } from '@/lib/scrolledUnder'
 import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
+import { cn } from '@/lib/utils'
 import { useLowView } from '@/hooks/use-visual-viewport'
-import { useKeyboardBar } from '@/components/editor/KeyboardBar'
+import { useBarPlace } from '@/components/editor/barPlace'
+import { useFilePickers } from '@/components/editor/useFilePickers'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
@@ -656,12 +658,14 @@ export function EditorSession({
   useEffect(() => {
     if (editor) live.attachEditor(editor)
   }, [editor, live])
-  // On a phone with the keyboard up, the tools are in the bar above it and not at the top of the page.
-  // (Not for a page that has just become read-only, before the editor is told so.)
-  // A phone has no format bar at the top of the page: all of it is in the bar at the bottom, which is there for as long as
-  // the page is written in (KeyboardBar).
+  // Where the tools are: at the top of the page, or above the keyboard in a window that is narrow or low (barPlace.ts),
+  // and whether the page is laid out inside what the keyboard leaves. A narrow touch window has no format bar at the top
+  // at all. (Not for a page that has just become read-only, before the editor is told so.)
   const touchPhone = useTouchPhone()
-  const keyboardBar = useKeyboardBar(editor, touchPhone) && !readOnly
+  const { place, shell } = useBarPlace(editor, !readOnly)
+  // One pair of file inputs for both bars, kept while either comes and goes.
+  const pickers = useFilePickers(editor)
+  const keyboardBar = place === 'keyboard'
   // The role can change while the page is open (the list of spaces is read again).
   useEffect(() => {
     if (editor) setEditableQuietly(editor, !readOnly)
@@ -904,15 +908,15 @@ export function EditorSession({
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
-  const low = useLowView() && keyboardBar
-  useKeyboardShell(shellRef, pageScroller, keyboardBar, low, peek?.frameRef)
+  const low = useLowView() && shell
+  useKeyboardShell(shellRef, pageScroller, shell, low, peek?.frameRef)
   // In a peek the page scrolls in the panel, not the window: what is placed against the text (the bubble over a
   // selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself while on).
   useEffect(() => {
     const el = pageScroller.current
-    if (!inPeek || keyboardBar || !el) return
+    if (!inPeek || shell || !el) return
     return forwardScroll(el)
-  }, [inPeek, keyboardBar])
+  }, [inPeek, shell])
   const sourceRef = useRef<SourceHandle>(null)
   const [narrowTo, setNarrowTo] = useState<EditMode>('rich')
   // Side by side on a screen too narrow for it shows one side: the editor,
@@ -1336,6 +1340,7 @@ export function EditorSession({
     (snapshot.state === 'error' && !isUnauthenticated(snapshot.error))
   return (
     <>
+      {pickers.inputs}
       {/* The page's shell. As it is, it is only the column of the page; with the keyboard up it is fixed, as tall as
           what is in view, and the page scrolls in the div below the top bar (keyboardShell.ts). */}
       <div
@@ -1349,7 +1354,11 @@ export function EditorSession({
         {low && unsafe && (
           <div
             data-slot="low-status"
-            className="absolute top-[calc(var(--app-top)+0.25rem)] right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in"
+            className={cn(
+              'absolute right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in',
+              // (Below the format bar, where that is what is at the top.)
+              keyboardBar || readOnly ? 'top-[calc(var(--app-top)+0.25rem)]' : 'top-[calc(var(--app-top)+3.25rem)]',
+            )}
           >
             {saveIcon}
           </div>
@@ -1625,7 +1634,7 @@ export function EditorSession({
                     className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
-                      <EditorToolbar editor={editor} />
+                      <EditorToolbar editor={editor} pickers={pickers} held={shell} away={keyboardBar} />
                     </div>
                   </BarStrip>
                 )}
@@ -1755,7 +1764,7 @@ export function EditorSession({
                       <EditorContent editor={editor} className="relative" />
                       {!readOnly && (
                         <>
-                          <SelectionBubble editor={editor} bar={keyboardBar} />
+                          <SelectionBubble editor={editor} bar={shell} />
                           <PageLinkPicker
                             editor={editor}
                             space={space}
@@ -1765,7 +1774,12 @@ export function EditorSession({
                           <LinkPopover editor={editor} />
                           <ImagePopover editor={editor} />
                           <TableControls editor={editor} />
-                          <EditorTools editor={editor} bar={keyboardBar ? barSlot : null} />
+                          <EditorTools
+                            editor={editor}
+                            bar={keyboardBar ? barSlot : null}
+                            shell={shell}
+                            pickers={pickers}
+                          />
                         </>
                       )}
                     </>

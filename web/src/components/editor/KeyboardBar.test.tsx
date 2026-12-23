@@ -8,6 +8,7 @@ import { closeEditorPage, editorOf, installPageShims, openEditorPage } from './e
 import { blockHandleOf } from './block/BlockHandle'
 import { SHELL_ATTR } from './keyboardShell'
 import { slashOf } from './slash/slashTrigger'
+import { SWIPED } from './editTools'
 
 // The bar above a phone's keyboard, the page's shell it is the last row of, and the list above it. jsdom has no
 // keyboard, no visual viewport and no layout: the viewport is stood in for by an object the tests change, and what
@@ -37,8 +38,9 @@ interface FakeViewport {
   offsetLeft: number
   scale: number
 }
-// A phone 800 tall, 375 wide: the keyboard leaves `height` of it.
-function viewport(height: number) {
+// A window 375 wide and `window` tall, of which the keyboard leaves `height`. Lower than 600, it has the bar above
+// the keyboard at any width.
+function viewport(height: number, window_ = 590) {
   const listeners = { resize: new Set<() => void>(), scroll: new Set<() => void>() }
   type Kind = keyof typeof listeners
   const vv: FakeViewport & {
@@ -57,8 +59,9 @@ function viewport(height: number) {
     removeEventListener: (t, f) => void listeners[t].delete(f),
   }
   Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
-  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
-  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true })
+  let tall = window_
+  Object.defineProperty(window, 'innerHeight', { get: () => tall, configurable: true })
+  Object.defineProperty(document.documentElement, 'clientHeight', { get: () => tall, configurable: true })
   const fire = (kind: Kind, patch: Partial<FakeViewport>) =>
     act(async () => {
       Object.assign(vv, patch)
@@ -68,9 +71,32 @@ function viewport(height: number) {
     vv,
     resize: (patch: Partial<FakeViewport>) => fire('resize', patch),
     scroll: (patch: Partial<FakeViewport>) => fire('scroll', patch),
+    // The window itself changes its height (turned, folded, split), with the keyboard up over it.
+    window: (next: number) =>
+      act(async () => {
+        tall = next
+        window.dispatchEvent(new Event('resize'))
+      }),
   }
 }
 
+// The names of the tools' tiles, in the shared order.
+const ORDER = [
+  '行内代码',
+  '链接',
+  '减少缩进',
+  '增加缩进',
+  '插入表格',
+  '图片',
+  '分割线',
+  '链接到页面',
+  '附件',
+  '行内公式',
+  '公式块',
+  '脚注',
+  '今天的日期',
+  '清除格式',
+]
 const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel)
 const bar = () => q('[role="toolbar"][aria-label="编辑工具"]')
 const topToolbar = () => q('[role="toolbar"][aria-label="格式"]')
@@ -307,12 +333,32 @@ describe('when the bar is up', () => {
     expect(byLabel('这一块的操作').parentElement).toBe(byLabel('收起键盘').parentElement)
     expect(byLabel('这一块的操作').parentElement!.contains(byLabel('插入'))).toBe(false)
     for (const b of buttons) expect(b.className, b.getAttribute('aria-label')!).toContain('size-11')
-    // (One that is off, the link with nothing selected, does not take the press at all.)
+    // (One that is off, the link with nothing selected, does not get the press: the row behind it does, below.)
     for (const b of buttons.filter((b) => !b.disabled)) {
       const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
       b.dispatchEvent(down)
       expect(down.defaultPrevented, b.getAttribute('aria-label')!).toBe(true)
     }
+  })
+
+  it('keeps the focus in the text when a gray button is pressed, in the bar and in its sheet', async () => {
+    await up('正文')
+    // A disabled button lets the press through (`pointer-events: none`), so it lands on what is behind the button.
+    const pressed = (el: Element) => {
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      el.dispatchEvent(down)
+      return down.defaultPrevented
+    }
+    expect(byLabel('链接').disabled).toBe(true)
+    expect(pressed(byLabel('链接').parentElement!)).toBe(true)
+    expect(pressed(bar()!)).toBe(true)
+    await click(byLabel('这一块的操作'))
+    expect(inBlockMode()).toBe(true)
+    expect(pressed(list()!)).toBe(true)
+    // A field that opens from the bar is a child of it only to React, and takes the focus.
+    const field = document.createElement('input')
+    list()!.append(field)
+    expect(pressed(field)).toBe(false)
   })
 
   it('strikes text through and sets it as code, which nothing else does with the keyboard up', async () => {
@@ -360,6 +406,89 @@ describe('when the bar is up', () => {
   })
 })
 
+describe('a window of 768 by 600 or more', () => {
+  async function writing(height: number) {
+    const v = viewport(height - 330, height)
+    await openEditorPage('甲\n\n乙\n')
+    await focusEditor()
+    await settle(() => shell() !== null, 'the shell')
+    await frame()
+    return v
+  }
+  const strip = () => topToolbar()!.closest('.bar-strip')!
+  const hidden = () => strip().className.split(' ').includes('invisible')
+
+  it('keeps the format bar at the top, in the shell, with nothing above the keyboard', async () => {
+    await writing(800)
+    expect(bar()).toBeNull()
+    expect(root.style.getPropertyValue('--vvh')).toBe('470px')
+    expect(shell()!.contains(topToolbar())).toBe(true)
+    expect(hidden()).toBe(false)
+  })
+
+  it('has it above the keyboard at 599', async () => {
+    await writing(599)
+    await settle(() => bar() !== null, 'the bar')
+    expect(hidden()).toBe(true)
+  })
+
+  it('goes from one to the other and back with the text, the cursor and the focus where they are', async () => {
+    const v = await writing(800)
+    // More than 120 px less than the lower window too, so the keyboard counts as up in both, however long it takes.
+    await v.resize({ height: 400 })
+    await selectIn(1)
+    const dom = editorOf().view.dom
+    const at = editorOf().state.selection.head
+    let off = 0
+    const watch = new MutationObserver(() => void (shell() === null && off++))
+    watch.observe(document.body, { attributes: true, subtree: true })
+    for (const height of [590, 800, 590, 800]) {
+      await v.window(height)
+      await tick()
+      expect(bar() !== null, `${height}`).toBe(height < 600)
+      expect(editorOf().view.dom).toBe(dom)
+      expect(editorOf().state.selection.head).toBe(at)
+      expect(document.activeElement).toBe(dom)
+      expect(root.style.getPropertyValue('--vvh')).toBe('400px')
+    }
+    watch.disconnect()
+    expect(off).toBe(0)
+  })
+
+  it('gives the focus to the text when the bar that had it goes', async () => {
+    const v = await writing(590)
+    await settle(() => bar() !== null, 'the bar')
+    await act(async () => byLabel('粗体').focus())
+    await v.window(800)
+    await tick()
+    expect(bar()).toBeNull()
+    expect(document.activeElement).toBe(editorOf().view.dom)
+    expect(shell()).not.toBeNull()
+  })
+
+  it('says what is not saved below the format bar, where the top bar has gone', async () => {
+    const v = await writing(800)
+    await v.resize({ height: 200 })
+    await act(async () => void editorOf().commands.insertContent('丙'))
+    await settle(() => document.querySelector('[data-slot="low-status"]') !== null, 'the mark')
+    const mark = () => document.querySelector('[data-slot="low-status"]')!.className.split(' ')
+    expect(bar()).toBeNull()
+    expect(mark()).toContain('top-[calc(var(--app-top)+3.25rem)]')
+    // With the bar above the keyboard there is nothing at the top to keep clear of.
+    await v.window(590)
+    await settle(() => bar() !== null, 'the bar')
+    expect(mark()).toContain('top-[calc(var(--app-top)+0.25rem)]')
+  })
+
+  it('has no bubble over a selection while the keyboard is up, as the system’s menu comes up there', async () => {
+    await writing(800)
+    await act(async () => void editorOf().commands.selectAll())
+    await act(() => new Promise<void>((r) => setTimeout(r, 400)))
+    const bubble = [...document.querySelectorAll('[aria-label="删除线"]')].find((b) => !b.closest('[role="toolbar"]'))
+    expect(bubble ?? null).toBeNull()
+  })
+})
+
 describe('the bubble over a selection', () => {
   // The bubble's own button, not the one of a toolbar.
   const bubble = () =>
@@ -397,7 +526,7 @@ describe('the bubble over a selection', () => {
 })
 
 describe("the block's actions", () => {
-  it('come up as a sheet over the bar from ⋮, with the block outlined; its close button and a tap outside put it away', async () => {
+  it('come up as a sheet over the bar from …, with the block outlined; its close button and a tap outside put it away', async () => {
     await up('甲\n\n乙\n\n丙\n')
     await selectIn(1)
     await tick()
@@ -693,12 +822,233 @@ describe('the cursor', () => {
   })
 })
 
+// A bar 480 px wide or more has the tools in the shared order, and what does not fit is in the sheet.
+describe('a wide bar above the keyboard', () => {
+  let wide = 0
+  const spies: { mockRestore: () => void }[] = []
+  beforeEach(() => {
+    spies.push(
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('aria-label') === '编辑工具' ? wide : 0
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        if (this.hasAttribute('data-end')) return 89
+        const id = this.dataset.tool
+        return !id ? 0 : id === 'style' ? 104 : this.hasAttribute('data-words') ? 80 : 40
+      }),
+    )
+  })
+  afterEach(() => spies.splice(0).forEach((s) => s.mockRestore()))
+
+  const tiles = () =>
+    [...list()!.querySelectorAll('[role="group"][aria-label="更多"] button')].map((b) => b.textContent)
+
+  it('has the tools in the shared order, without the ones it has no room for, and "…" and hide at its end', async () => {
+    wide = 600
+    await up('甲\n\n乙\n')
+    await selectIn(1)
+    await tick()
+    expect(labels()).toEqual([
+      '插入',
+      '撤销',
+      '重做',
+      '段落样式: 正文',
+      '粗体',
+      '斜体',
+      '删除线',
+      '上移',
+      '下移',
+      '这一块的操作',
+      '收起键盘',
+    ])
+  })
+
+  // The box of a finger is the format bar's; the boxes lie side by side, and the clear border in each leaves 8 px
+  // between two as drawn (bars.css).
+  const finger = ['pointer-coarse:size-(--bar-tool)', 'pointer-coarse:border-(length:--bar-inset-touching)']
+
+  it('gives each button of the row that holds what fits the box of a finger, as the format bar at the top has', async () => {
+    wide = 600
+    await up('甲\n')
+    for (const label of ['撤销', '粗体', '这一块的操作', '收起键盘'])
+      expect(byLabel(label).className.split(' '), label).toEqual(expect.arrayContaining(finger))
+    // No gap between two boxes: in the row, and at its end.
+    for (const label of ['撤销', '收起键盘'])
+      expect(byLabel(label).parentElement!.className.split(' '), label).toContain('gap-0')
+  })
+
+  it('gives each button of the swiped row the same', async () => {
+    wide = 0
+    await up('甲\n')
+    // The end takes no room of its own at its sides: the clear border does that, and six buttons fit at 375 px.
+    expect(byLabel('收起键盘').parentElement!.className.split(' ')).toContain('px-0')
+    for (const button of bar()!.querySelectorAll('button'))
+      expect(button.className.split(' ')).toEqual(expect.arrayContaining(finger))
+    for (const label of ['撤销', '收起键盘'])
+      expect(byLabel(label).parentElement!.className.split(' '), label).toContain('gap-0')
+  })
+
+  it('has its text style menu closed when the row that had it is swiped, and after', async () => {
+    const tell: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          tell.push(() => cb([{ contentRect: { width: wide, height: 48 } } as ResizeObserverEntry], this as never))
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    )
+    wide = 600
+    await up('甲\n')
+    await click(byLabel('段落样式: 正文'))
+    await settle(() => q('[role="menu"]') !== null, 'the menu')
+    for (const width of [440, 600]) {
+      wide = width
+      await act(async () => tell.forEach((f) => f()))
+      await act(() => new Promise<void>((r) => setTimeout(r, 100)))
+      expect(q('[role="menu"]'), `${width}`).toBeNull()
+    }
+    vi.unstubAllGlobals()
+  })
+
+  it('swipes under 480 px of its own width', async () => {
+    wide = 479
+    await up('甲\n')
+    expect(labels()).toHaveLength(SWIPED.length + 2)
+    expect(labels()[1]).toBe('粗体')
+    await closeEditorPage()
+    wide = 480
+    await up('甲\n')
+    expect(labels()[1]).toBe('撤销')
+  })
+
+  it('has in its sheet what left the row, but for what "Turn into" has already', async () => {
+    wide = 600
+    await up('甲\n')
+    await click(byLabel('这一块的操作'))
+    expect(tiles()).toEqual(ORDER)
+  })
+
+  it('has no such tiles in the swiped row’s sheet', async () => {
+    wide = 0
+    await up('甲\n')
+    await click(byLabel('这一块的操作'))
+    expect(list()!.querySelector('[role="group"][aria-label="更多"]')).toBeNull()
+  })
+
+  it('keeps "…" on where there is no block but there are tiles, and the sheet open', async () => {
+    wide = 600
+    await up('脚注[^1]\n\n[^1]: 说明\n')
+    await act(async () => void editorOf().commands.setTextSelection(editorOf().state.doc.content.size - 3))
+    await tick()
+    expect(byLabel('这一块的操作').disabled).toBe(false)
+    await click(byLabel('这一块的操作'))
+    expect(listShown()).toBe(true)
+    expect(sheetButton('删除').disabled).toBe(true)
+  })
+
+  it('opens the table’s tiles from the table tool', async () => {
+    wide = 1000
+    await up('| 甲 | 乙 |\n| --- | --- |\n| 丙 | 丁 |\n')
+    await act(async () => void editorOf().commands.setTextSelection(4))
+    await tick()
+    await click(byLabel('表格'))
+    expect(list()!.querySelector('[role="group"][aria-label="表格"]')).not.toBeNull()
+  })
+
+  it.each([0, 600])('is one stop in the Tab order with arrows, Home and End, %i px wide', async (width) => {
+    wide = width
+    await up('甲\n')
+    const live = () => [...bar()!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+    expect(live().filter((b) => b.tabIndex === 0)).toHaveLength(1)
+    const press = (k: string) =>
+      act(
+        async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })),
+      )
+    // Focus that comes soon after a press is sent back to the text (keepFocus): these come by the keys.
+    await act(() => new Promise<void>((r) => setTimeout(r, 750)))
+    live()[0].focus()
+    await press('ArrowRight')
+    expect(document.activeElement).toBe(live()[1])
+    await press('End')
+    expect(document.activeElement).toBe(live().at(-1))
+    await press('Home')
+    expect(document.activeElement).toBe(live()[0])
+  })
+
+  it('shows "…" lying down, in both rows', async () => {
+    for (const width of [0, 600]) {
+      wide = width
+      await up('甲\n')
+      const icon = byLabel('这一块的操作').querySelector('svg')!.getAttribute('class')!
+      expect(icon).toContain('lucide-ellipsis')
+      expect(icon).not.toContain('vertical')
+      await closeEditorPage()
+    }
+  })
+})
+
+describe('a touch window that becomes a narrow one', () => {
+  const plain = window.matchMedia
+  let narrow = false
+  const watching = new Set<() => void>()
+  beforeEach(() => {
+    narrow = false
+    watching.clear()
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return narrow && query.includes('(max-width: 767px)')
+      },
+      media: query,
+      addEventListener: (_: string, f: () => void) => void watching.add(f),
+      removeEventListener: (_: string, f: () => void) => void watching.delete(f),
+    })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => {
+    window.matchMedia = plain
+  })
+  const narrower = () =>
+    act(async () => {
+      narrow = true
+      watching.forEach((f) => f())
+    })
+  const picker = () => q<HTMLInputElement>('input[type="file"][accept="image/*"]')
+
+  it('gives the focus to the text when the format bar that had it goes', async () => {
+    viewport(900, 900)
+    await openEditorPage('甲\n')
+    await focusEditor()
+    await tick()
+    await act(async () => topToolbar()!.querySelector<HTMLButtonElement>('[aria-label="插入"]')!.focus())
+    await tick()
+    await narrower()
+    await tick()
+    expect(topToolbar()).toBeNull()
+    expect(document.activeElement).toBe(editorOf().view.dom)
+  })
+
+  it('keeps the input that a picture is being chosen with', async () => {
+    viewport(570, 900)
+    await openEditorPage('甲\n')
+    await focusEditor()
+    await settle(() => shell() !== null, 'the shell')
+    const input = picker()!
+    await narrower()
+    await tick()
+    expect(input.isConnected).toBe(true)
+    expect(document.querySelectorAll('input[type="file"][accept="image/*"]')).toHaveLength(1)
+  })
+})
+
 // A touch screen under 768 px, where the page has no format bar at its top.
 describe('on a phone', () => {
   const plain = window.matchMedia
   beforeEach(() => {
     window.matchMedia = ((query: string) => ({
-      matches: query === '(pointer: coarse) and (max-width: 767px)',
+      matches: query === '(pointer: coarse) and (max-width: 767px)' || query === '(max-width: 767px)',
       media: query,
       onchange: null,
       addEventListener: () => {},

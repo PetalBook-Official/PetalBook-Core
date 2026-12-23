@@ -26,3 +26,11 @@ export function keepFocus(editor: Editor) {
     },
   }
 }
+
+// The same for what is behind the buttons: a disabled one lets the press through to it, and a press between two lands
+// there. Not for a field in it, which takes the focus, nor for what React has as its child and the page elsewhere (a menu).
+export function keepTextFocus(e: MouseEvent) {
+  const at = e.target as Element
+  if (e.currentTarget.contains(at) && !at.closest('input, textarea, select, [contenteditable="true"]'))
+    e.preventDefault()
+}
