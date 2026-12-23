@@ -860,6 +860,8 @@ describe('a wide bar above the keyboard', () => {
   it('gives each button of the swiped row the same', async () => {
     wide = 0
     await up('甲\n')
+    // The end takes no room of its own at its sides: the clear border does that, and six buttons fit at 375 px.
+    expect(byLabel('收起键盘').parentElement!.className.split(' ')).toContain('px-0')
     for (const button of bar()!.querySelectorAll('button'))
       expect(button.className.split(' ')).toEqual(expect.arrayContaining(finger))
     for (const label of ['撤销', '收起键盘'])
