@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"petalbook.app/core/engine/merge"
@@ -20,6 +21,9 @@ import (
 // rewrites (rebase.go) is merged with the file: engine/merge.Save, which says no
 // wherever a person has to look, and then the save is the *ConflictError it
 // would be without this. Nothing here runs for a save whose base is current.
+// The merge is made without the space's lock, and made again when the file has
+// changed by the time the save has the lock: a page that takes long to merge
+// holds up nobody but its own writer.
 //
 // The merge needs the text both sides started from. A rev is the id of a Git
 // blob, so a base that was committed is read from Git. One text a client goes
@@ -37,10 +41,17 @@ const (
 	basesInMemory  = 4
 	baseMemoryText = 1 << 20
 	baseReadTime   = 10 * time.Second
+	// How often a save is merged before the person is asked, when the file is
+	// another one each time.
+	mergeTries = 4
 )
 
 type mergeBases struct {
 	dir string
+	// gone are the pages deleted by the change under way (the space's lock).
+	gone []string
+	// looked is when DropOldBases last looked.
+	looked atomic.Int64
 
 	mu  sync.Mutex
 	mem []baseText // the one used last at the end
@@ -65,7 +76,7 @@ func (b *mergeBases) keep(id string, data []byte) error {
 	if !page.ValidID(id) {
 		return nil
 	}
-	if err := os.MkdirAll(b.dir, 0o755); err != nil {
+	if err := os.MkdirAll(b.dir, 0o700); err != nil {
 		return err
 	}
 	name := b.file(id, page.Rev(data))
@@ -73,7 +84,12 @@ func (b *mergeBases) keep(id string, data []byte) error {
 	if fi, err := os.Stat(name); err == nil && time.Since(fi.ModTime()) < time.Hour {
 		return nil
 	}
-	if err := writeAtomic(name, data); err != nil {
+	tmp, err := newTempIn(b.dir, data, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := osfile.Rename(tmp, name); err != nil {
+		os.Remove(tmp)
 		return err
 	}
 	b.prune(id)
@@ -126,6 +142,43 @@ func (b *mergeBases) prune(id string) {
 	}
 }
 
+// drop removes the texts of page id.
+func (b *mergeBases) drop(id string) {
+	files, err := os.ReadDir(b.dir)
+	if err != nil {
+		return
+	}
+	for _, f := range files {
+		if strings.HasPrefix(f.Name(), id+"-") {
+			os.Remove(filepath.Join(b.dir, f.Name()))
+		}
+	}
+}
+
+// dropBasesOfDeleted ends a change: the texts kept of the pages it deleted go,
+// unless it was undone. Hold the space lock.
+func (s *Space) dropBasesOfDeleted() {
+	gone := s.mb.gone
+	s.mb.gone = nil
+	for _, id := range gone {
+		if !s.idx.HasID(id) {
+			s.mb.drop(id)
+		}
+	}
+}
+
+// DropOldBases removes the texts kept for merging that are older than a day.
+// It looks at most once an hour, so that it can be called at every pass over
+// the open spaces; a space that is opened looks by itself.
+func (s *Space) DropOldBases() {
+	now := time.Now()
+	last := s.mb.looked.Load()
+	if now.Sub(time.Unix(0, last)) < time.Hour || !s.mb.looked.CompareAndSwap(last, now.UnixNano()) {
+		return
+	}
+	s.mb.prune("")
+}
+
 func (b *mergeBases) recall(id, rev string) []byte {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -150,11 +203,35 @@ func (b *mergeBases) remember(id, rev string, data []byte) {
 	b.mem = append(b.mem[:len(b.mem):len(b.mem)], baseText{id, rev, data})
 }
 
-// needBase is a save that found, under the lock, that it needs the text its
-// base had: it is read outside the lock, and the save made again.
-type needBase struct{}
+// needMerge is a save that found, under the lock, that it has to be merged with
+// the file as it is now: that is done outside the lock, and the save made again.
+type needMerge struct{ current *Page }
 
-func (needBase) Error() string { return "the text of the base has to be read first" }
+func (*needMerge) Error() string { return "the save has to be merged first" }
+
+// preparedMerge is a save merged with page file rel as it was at rev; merged is
+// nil when the person has to be asked.
+type preparedMerge struct {
+	rel, rev string
+	merged   *mergedSave
+}
+
+// prepareMerge merges a save with the page's file as it is now.
+func (s *Space) prepareMerge(id, baseRev string, meta page.Meta, body string) (*preparedMerge, error) {
+	rel, data, _, err := s.load(id, true)
+	if err != nil {
+		return nil, err
+	}
+	p := &preparedMerge{rel: rel, rev: page.Rev(data)}
+	m, ok, err := s.mergeSave(id, rel, baseRev, s.mergeBase(id, baseRev), data, meta, body)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		p.merged = &m
+	}
+	return p, s.stepped("save merged")
+}
 
 // mergeBase is page id's file as it was at rev, nil when it is not known. It
 // never waits for the network: a text a partial clone does not have is not known.

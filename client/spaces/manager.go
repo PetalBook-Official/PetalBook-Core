@@ -407,17 +407,31 @@ func (m *Manager) doClose(sl *slot) {
 // Sweep closes the spaces nobody has used for the idle time. The janitor
 // calls it on a tick; tests call it with their own clock.
 func (m *Manager) Sweep() {
+	for _, sp := range m.closeIdle() {
+		sp.DropOldBases()
+	}
+}
+
+// closeIdle starts closing the spaces nobody has used for a while, and returns
+// the others that are open.
+func (m *Manager) closeIdle() (others []*space.Space) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.shut {
-		return
+		return nil
 	}
 	now := m.now()
 	for _, sl := range m.slots {
-		if sl.state == open && sl.refs == 0 && now.Sub(sl.lastUsed) > m.opt.Idle {
+		if sl.state != open {
+			continue
+		}
+		if sl.refs == 0 && now.Sub(sl.lastUsed) > m.opt.Idle {
 			m.startClose(sl)
+		} else {
+			others = append(others, sl.sp)
 		}
 	}
+	return others
 }
 
 // OpenIDs lists the spaces that are open now, in id order.
