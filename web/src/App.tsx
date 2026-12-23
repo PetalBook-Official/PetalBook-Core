@@ -41,7 +41,16 @@ import { TitleStrip } from '@/components/layout/AppMenuButton'
 import { BareShell } from '@/components/layout/BareShell'
 import { AppPages } from '@/components/layout/AppPages'
 import { ErrorState, PageFallback } from '@/components/common'
-import { OverCheck, OverDrop, OverNotifications, OverTodos, RouteWaiting } from '@/components/layout/RouteWaiting'
+import type { LucideIcon } from 'lucide-react'
+import { PAGE_ICONS } from '@/lib/pageIcons'
+import {
+  HomeWaiting,
+  OverCheck,
+  OverDrop,
+  OverNotifications,
+  OverTodos,
+  RouteWaiting,
+} from '@/components/layout/RouteWaiting'
 import { FolderList, RecentList, SearchList, TagList } from '@/pages/Lists'
 import { FirstSpace } from '@/components/layout/FirstSpace'
 import { isLocalMulti } from '@/lib/localSpaces'
@@ -168,8 +177,9 @@ const later = (
   Page: ComponentType<{ waiting?: ReactNode }>,
   kind?: RouteKind,
   title?: () => string,
+  icon?: LucideIcon,
   more?: { back?: boolean; above?: ReactNode },
-) => <Page waiting={kind ? <RouteWaiting kind={kind} title={title} {...more} /> : <PageFallback />} />
+) => <Page waiting={kind ? <RouteWaiting kind={kind} title={title} icon={icon} {...more} /> : <PageFallback />} />
 
 // A request refused with 403 feature_off means what is on screen is out of date: the features are read again, and what
 // needs the feature goes away.
@@ -269,7 +279,7 @@ function ToLastSpace() {
   // Up to the page it leads to: a copy that lies over it does not go in between.
   useHoldCover(spaces.isPending || !!spaces.data?.spaces.length)
   // It leads to the home of a space: that is what stands here meanwhile.
-  if (spaces.isPending) return <RouteWaiting kind="home" />
+  if (spaces.isPending) return <HomeWaiting />
   if (spaces.isError && !spaces.data)
     return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   const list = spaces.data.spaces
@@ -295,32 +305,43 @@ const pages: RouteObject[] = [
   // The full page of the notification center; on a phone it is where the bell goes.
   {
     path: 'notifications',
-    element: later(NotificationsPage, 'narrow', () => tn.title, { above: <OverNotifications /> }),
+    element: later(NotificationsPage, 'narrow', () => tn.title, PAGE_ICONS.notifications, {
+      above: <OverNotifications />,
+    }),
   },
-  { path: ME_PATH.slice(1), element: later(MePage, 'narrow', () => navLabel('me')) },
+  { path: ME_PATH.slice(1), element: later(MePage, 'narrow', () => navLabel('me'), PAGE_ICONS.me) },
   // The exports made in the background were a page of their own: they are in the settings now (Import & export).
   { path: 'exports', element: <Navigate to={MY_EXPORTS_PATH} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
-  { path: 'drop', element: later(DropPage, 'narrow', () => tdr.title, { back: true, above: <OverDrop /> }) },
+  {
+    path: 'drop',
+    element: later(DropPage, 'narrow', () => tdr.title, PAGE_ICONS.drop, { back: true, above: <OverDrop /> }),
+  },
   // The person's to-dos (待办): theirs alone, in no space.
-  { path: 'todos', element: later(TodosPage, 'narrow', () => ttd.title, { back: true, above: <OverTodos /> }) },
+  {
+    path: 'todos',
+    element: later(TodosPage, 'narrow', () => ttd.title, PAGE_ICONS.todos, { back: true, above: <OverTodos /> }),
+  },
   // Every space of the person, to find one and to pin it.
-  { path: 'spaces', element: later(AllSpacesPage, 'list', () => t.spaces.allSpaces) },
+  { path: 'spaces', element: later(AllSpacesPage, 'list', () => t.spaces.allSpaces, PAGE_ICONS.spaces) },
   { path: 'admin/*', element: <AdminGate /> },
   {
     path: 's/:space',
     element: <SpaceGate />,
     children: [
-      { index: true, element: later(HomePage, 'home') },
+      { index: true, element: <HomePage waiting={<HomeWaiting />} /> },
       { path: 'recent', element: <RecentList /> },
       { path: 'f/*', element: <FolderList /> },
       { path: 't/*', element: <TagList /> },
-      { path: 'tags', element: later(TagsPage, 'list', () => t.tags.title) },
+      { path: 'tags', element: later(TagsPage, 'list', () => t.tags.title, PAGE_ICONS.tags) },
       // Every folder of the space, searchable: the sidebar lists only the first few.
-      { path: 'folders', element: later(AllFoldersPage, 'list', () => t.allFolders.title) },
+      { path: 'folders', element: later(AllFoldersPage, 'list', () => t.allFolders.title, PAGE_ICONS.folders) },
       { path: 'search', element: <SearchList /> },
-      { path: 'import', element: later(ImportPage, 'import', () => t.import.title) },
-      { path: 'check', element: later(CheckPage, 'list', () => t.general.checkTitle, { above: <OverCheck /> }) },
+      { path: 'import', element: later(ImportPage, 'import', () => t.import.title, PAGE_ICONS.import) },
+      {
+        path: 'check',
+        element: later(CheckPage, 'list', () => t.general.checkTitle, PAGE_ICONS.check, { above: <OverCheck /> }),
+      },
       { path: 'p/:id', element: later(PageEditor, 'editor') },
       { path: '*', element: <NotFoundPage /> },
     ],

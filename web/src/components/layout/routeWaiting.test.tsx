@@ -9,6 +9,7 @@ import { useScrollCurrentIntoView } from '@/components/ui/scroll-fade'
 import { invitedBy } from '@/api/fixtures/data/scenes'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { OverDrop, OverTodos, RouteWaiting } from './RouteWaiting'
 import { SpaceGate } from './SpaceGate'
 
@@ -33,7 +34,7 @@ describe('a page whose code is being read', () => {
   it('has its bar with its name, the button of the sidebar and the bell, and its placeholder below', async () => {
     m = await mount(
       <SidebarProvider>
-        <RouteWaiting kind="narrow" title={() => 'To-dos'} back above={<OverTodos />} />
+        <RouteWaiting kind="narrow" title={() => 'To-dos'} icon={PAGE_ICONS.todos} back above={<OverTodos />} />
       </SidebarProvider>,
       { signIn: true, fixtures: { mode: 'accounts' } },
     )
@@ -48,7 +49,7 @@ describe('a page whose code is being read', () => {
   it('asks for nothing of its own', async () => {
     m = await mount(
       <SidebarProvider>
-        <RouteWaiting kind="narrow" title={() => 'Drop'} above={<OverDrop />} />
+        <RouteWaiting kind="narrow" title={() => 'Drop'} icon={PAGE_ICONS.drop} above={<OverDrop />} />
       </SidebarProvider>,
       { signIn: true, fixtures: { mode: 'accounts' } },
     )

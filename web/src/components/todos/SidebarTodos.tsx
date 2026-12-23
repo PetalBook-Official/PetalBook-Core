@@ -1,8 +1,8 @@
 import { NavLink, useLocation } from 'react-router'
-import { ListChecks } from 'lucide-react'
 import { useTodoDue } from '@/api/todos'
 import { SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { ttd } from '@/i18n/todos'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { useTodosAvailable } from './useTodosAvailable'
 
 // The sidebar's "To-dos" entry, after "Recent": it opens the list, with the count of overdue and due-today to-dos beside it.
@@ -19,7 +19,7 @@ export function SidebarTodos() {
         render={<NavLink to="/todos" />}
         aria-label={count > 0 ? ttd.navDue(count) : undefined}
       >
-        <ListChecks />
+        <PAGE_ICONS.todos />
         <span>{ttd.nav}</span>
       </SidebarMenuButton>
       {count > 0 && (

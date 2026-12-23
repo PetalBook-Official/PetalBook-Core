@@ -18,6 +18,8 @@ import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { IMPORT_COLUMN } from '@/components/layout/frames'
 import { RouteSkeleton } from '@/components/skeletons'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
@@ -197,7 +199,7 @@ export default function ImportPage() {
   return (
     <>
       <TopBar>
-        <h1 className="truncate text-sm font-medium">{t.import.title}</h1>
+        <BarTitle icon={PAGE_ICONS.import}>{t.import.title}</BarTitle>
       </TopBar>
       <div className={`${IMPORT_COLUMN} space-y-6`}>
         <Swap on={report ? 'done' : 'form'}>

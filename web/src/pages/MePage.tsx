@@ -23,6 +23,8 @@ import { ModeControl } from '@/components/layout/ModeControl'
 import { SyncIndicator } from '@/components/layout/SyncIndicator'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { asksSomething, Locked, Mark } from '@/components/layout/TenantSwitcher'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { useSignOut } from '@/components/layout/useSignOut'
 import { useSpaceActions } from '@/components/layout/useSpaceActions'
@@ -98,7 +100,7 @@ function Me() {
   return (
     <>
       <TopBar>
-        <h1 className="truncate text-base font-semibold">{title}</h1>
+        <BarTitle icon={PAGE_ICONS.me}>{title}</BarTitle>
       </TopBar>
       <div className={`${NARROW_COLUMN} flex flex-col gap-6`} data-slot="me-page">
         {user && (
