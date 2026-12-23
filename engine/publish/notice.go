@@ -86,8 +86,12 @@ func Notice(body string, o NoticeOptions) NoticeRendered {
 		body = body[:cut]
 	}
 	src := []byte(strings.ToValidUTF8(body, "\uFFFD"))
+	src, deep := capNesting(src)
 	doc := noticeMarkdown.Parser().Parse(text.NewReader(src))
 	n := &notice{src: src, o: o, hosts: map[string]bool{}}
+	if deep {
+		n.markup("A list or a quotation nested so deeply")
+	}
 	h, t := n.blocks(doc, false)
 	out := NoticeRendered{HTML: h, Text: t, Problems: n.problems}
 	for host := range n.hosts {
@@ -95,6 +99,85 @@ func Notice(body string, o NoticeOptions) NoticeRendered {
 	}
 	slices.Sort(out.Hosts)
 	return out
+}
+
+// How deeply a line may nest: the markers of lists and quotations it may open,
+// and the columns it may be indented by. What is read of a body costs its
+// length times its depth, so the depth is bounded before it is parsed.
+const (
+	maxLineMarkers = 4
+	maxLineIndent  = 16
+)
+
+// capNesting drops from the start of each line what nests deeper than that, and
+// says whether it dropped anything.
+func capNesting(src []byte) ([]byte, bool) {
+	var out []byte
+	changed := false
+	for line := range bytes.Lines(src) {
+		indent := 0
+		i := 0
+		for ; i < len(line) && (line[i] == ' ' || line[i] == '\t'); i++ {
+			if line[i] == '\t' {
+				indent += 4 - indent%4
+			} else {
+				indent++
+			}
+		}
+		lead := line[:i]
+		if indent > maxLineIndent {
+			lead, changed = bytes.Repeat([]byte{' '}, maxLineIndent), true
+		}
+		out = append(out, lead...)
+		for markers := 0; ; markers++ {
+			n := markerLen(line[i:])
+			if n == 0 {
+				break
+			}
+			if markers < maxLineMarkers {
+				out = append(out, line[i:i+n]...)
+			} else {
+				changed = true
+			}
+			i += n
+		}
+		out = append(out, line[i:]...)
+	}
+	return out, changed
+}
+
+// markerLen is the length of the marker of a list or a quotation at the start
+// of s, with the space after it; 0 when there is none.
+func markerLen(s []byte) int {
+	i := 0
+	switch {
+	case len(s) == 0:
+		return 0
+	case s[0] == '>':
+		i = 1
+		if len(s) > 1 && (s[1] == ' ' || s[1] == '\t') {
+			i = 2
+		}
+		return i
+	case s[0] == '-' || s[0] == '+' || s[0] == '*':
+		i = 1
+	default:
+		for i < len(s) && i < 9 && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		if i == 0 || i == len(s) || s[i] != '.' && s[i] != ')' {
+			return 0
+		}
+		i++
+	}
+	j := i
+	for j < len(s) && (s[j] == ' ' || s[j] == '\t') {
+		j++
+	}
+	if j == i && i < len(s) && s[i] != '\n' && s[i] != '\r' {
+		return 0 // no space: not a marker
+	}
+	return j
 }
 
 type notice struct {
@@ -352,8 +435,9 @@ func noticeDestination(raw []byte) (dest, host string, ok bool) {
 	lower := strings.ToLower(dest)
 	switch {
 	case strings.HasPrefix(dest, "/"):
-		// "//host" and "/\host" are another site to a browser.
-		return dest, "", !strings.HasPrefix(dest, "//") && !strings.HasPrefix(lower, "/%5c")
+		// "//host" and "/\host" are another site to a browser, and dot
+		// segments can leave such a path once they are taken out.
+		return dest, "", appPath(lower)
 	case strings.HasPrefix(lower, "https://"):
 		u, err := url.Parse(dest)
 		if err != nil || u.User != nil || strings.Contains(dest, "\\") {
@@ -362,7 +446,11 @@ func noticeDestination(raw []byte) (dest, host string, ok bool) {
 		host = strings.ToLower(u.Hostname())
 		return dest, host, asciiHost(host)
 	case strings.HasPrefix(lower, "mailto:"):
-		address, _, _ := strings.Cut(dest[len("mailto:"):], "?")
+		// No parameters: cc and bcc name people nobody sees.
+		if strings.Contains(dest, "?") {
+			return "", "", false
+		}
+		address := dest[len("mailto:"):]
 		if a, err := url.PathUnescape(address); err == nil {
 			address = a
 		}
@@ -371,6 +459,23 @@ func noticeDestination(raw []byte) (dest, host string, ok bool) {
 		return dest, domain, found && local != "" && asciiHost(domain)
 	}
 	return "", "", false
+}
+
+// appPath says whether dest (in lower case) is a path of the app and nothing a
+// browser could read as more.
+func appPath(dest string) bool {
+	if strings.HasPrefix(dest, "//") || strings.HasPrefix(dest, "/%5c") || strings.HasPrefix(dest, "/.") || strings.HasPrefix(dest, "/%2e") {
+		return false
+	}
+	path, _, _ := strings.Cut(dest, "?")
+	path, _, _ = strings.Cut(path, "#")
+	for seg := range strings.SplitSeq(path, "/") {
+		switch strings.ReplaceAll(seg, "%2e", ".") {
+		case ".", "..":
+			return false
+		}
+	}
+	return true
 }
 
 // asciiHost says whether a host is written in ASCII: a name in other letters

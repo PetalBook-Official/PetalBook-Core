@@ -616,11 +616,12 @@ func (h localHost) DailyOwn(*Call) (bool, error) { return true, nil }
 // Daily: the engine has no administrators, so only the space's own source is there.
 func (h localHost) Daily(*Call) (Daily, error) { return Daily{Own: true}, nil }
 
+// Announcements: the engine has no administrators to write any.
+func (h localHost) Announcements(*Call) (Announcements, error) { return Announcements{}, nil }
+
 // Problems are those of the spaces that are open: counting a space's problems
 // must not open it, and the person's spaces are always theirs to write in. A
 // space whose problems cannot be counted has none to show.
-func (h localHost) Announcements(*Call) (Announcements, error) { return Announcements{}, nil }
-
 func (h localHost) Problems(*Call) ([]space.Problems, int, error) {
 	var out []space.Problems
 	h.l.spaces.EachOpen(func(e spaces.Entry, sp *space.Space) {

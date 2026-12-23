@@ -8194,6 +8194,10 @@ function suite(target: Target) {
         made.push(id)
         expect(created.json).toMatchObject({ state: 'draft', rev: 1, published: null, barUntil: null, sentBy: null })
         const path = `/api/admin/announcements/${id}`
+        // A draft's times and sender are null, in the list and by itself.
+        expect((await call(admin, 'GET', path)).json).toMatchObject({ published: null, barUntil: null, sentBy: null })
+        const drafts = await call(admin, 'GET', `/api/admin/announcements?state=draft&q=${run}`)
+        expect(drafts.json.items.map((a: any) => a.id)).toContain(id)
         const put = await call(admin, 'PUT', path, { ...draft, rev: 1 })
         expect([put.status, put.json.rev]).toEqual([200, 2])
         const stale = await call(admin, 'PUT', path, { ...draft, rev: 1 })
@@ -8205,10 +8209,19 @@ function suite(target: Target) {
         expect((await call(admin, 'GET', `/api/announcements/${id}`)).status).toBe(404)
 
         await call(admin, 'POST', '/api/session/reverify/password', { password: CONTRACT_PASSWORD })
-        const confirm = await call(admin, 'POST', '/api/admin/confirm', {
-          action: 'send_announcement',
-          announcement: id,
+        const ask = (announcement: string, rev: number) =>
+          call(admin, 'POST', '/api/admin/confirm', { action: 'send_announcement', announcement, rev })
+        const older = await ask(id, 1)
+        expect([older.status, older.json.error]).toEqual([409, 'conflict'])
+        const half = await call(admin, 'POST', '/api/admin/announcements', {
+          texts: { 'en-US': { title: run, body: '' } },
         })
+        made.push(half.json.id)
+        const refused = await ask(half.json.id, 1)
+        expect([refused.status, refused.json.error]).toEqual([400, 'announcement_problems'])
+        expect(refused.json.problems[0].code).toBe('text_missing')
+        await call(admin, 'DELETE', `/api/admin/announcements/${half.json.id}`)
+        const confirm = await ask(id, 2)
         expect(confirm.status, JSON.stringify(confirm.json)).toBe(200)
         expect(confirm.json.count).toBeGreaterThanOrEqual(1)
         expect(confirm.json.plan[0].hosts).toEqual(['status.example.com'])

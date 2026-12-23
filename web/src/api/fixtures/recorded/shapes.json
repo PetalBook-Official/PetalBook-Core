@@ -1092,18 +1092,23 @@
     "audience": "string",
     "bar": "boolean",
     "barDays": "number",
-    "barUntil": "string",
+    "barUntil": "null|string",
     "created": "string",
     "ends": "null",
     "id": "string",
     "kind": "string",
     "lang": "string",
     "mail": "boolean",
-    "published": "string",
+    "published": "null|string",
     "rev": "number",
     "sentBy": {
-     "id": "string",
-     "name": "string"
+     "$or": [
+      "null",
+      {
+       "id": "string",
+       "name": "string"
+      }
+     ]
     },
     "starts": "null",
     "state": "string",
@@ -1124,7 +1129,7 @@
   "audience": "string",
   "bar": "boolean",
   "barDays": "number",
-  "barUntil": "string",
+  "barUntil": "null|string",
   "created": "string",
   "ends": "null",
   "id": "string",
@@ -1132,12 +1137,17 @@
   "lang": "string",
   "mail": "boolean",
   "people": [],
-  "published": "string",
+  "published": "null|string",
   "reads": "number",
   "rev": "number",
   "sentBy": {
-   "id": "string",
-   "name": "string"
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
   },
   "starts": "null",
   "state": "string",
@@ -1522,6 +1532,7 @@
       }
      ],
      "truncated?": "boolean",
+     "until?": "string",
      "used?": "number",
      "user?": "string",
      "username?": "string",
@@ -8165,7 +8176,7 @@
     "body": "string",
     "title": "string"
    },
-   "zh-CN": {
+   "zh-CN?": {
     "body": "string",
     "title": "string"
    }
@@ -8261,6 +8272,11 @@
   "updated": "string",
   "withdrawn": "string",
   "zone": "string"
+ },
+ "POST /api/admin/announcements/{}/withdraw 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "POST /api/admin/announcements/{}/withdraw 409": {
   "error": "string",
@@ -8374,6 +8390,13 @@
  "POST /api/admin/confirm 400": {
   "error": "string",
   "message": "string",
+  "problems?": [
+   {
+    "code": "string",
+    "lang": "string",
+    "text": "string"
+   }
+  ],
   "request?": "string"
  },
  "POST /api/admin/confirm 403": {
