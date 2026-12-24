@@ -193,7 +193,7 @@ function installBar(): () => void {
   const watch = new MutationObserver(paint)
   watch.observe(root(), {
     attributes: true,
-    attributeFilter: ['class', 'data-palette', 'data-view-as', 'data-scoped'],
+    attributeFilter: ['class', 'data-palette', 'data-view-as', 'data-scoped', 'data-announcing'],
   })
 
   const unfocus = onAppFocus(focus)

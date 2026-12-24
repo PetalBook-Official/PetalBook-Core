@@ -7,6 +7,8 @@
   "already_invited",
   "already_linked",
   "already_member",
+  "announcement_problems",
+  "announcement_state",
   "answer_reveals_secret",
   "api_not_found",
   "app_missing_permission",

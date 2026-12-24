@@ -343,4 +343,6 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   sync_moved: '同步期间仓库持续变化，请稍后再试。',
   sync_nobranch: '仓库中已不存在这个空间同步的分支。请检查分支名，或重新连接。',
   sync_failed: '同步未完成。',
+  announcement_state: '公告当前无法进行此操作，请重新打开后查看其状态。',
+  announcement_problems: '公告暂时无法发送，请修正标出的问题后重新发送。',
 }

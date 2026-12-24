@@ -53,6 +53,7 @@ var localPermissions = []string{
 	"tenant.usage.read", "tenant.audit.read", "tenant.tokens.read", "tenant.tokens.revoke", "tenant.permissions.read",
 	"tenant.github.manage", "tenant.storage.manage", "tenant.domains.manage", "tenant.signin.manage", "tenant.mail.manage",
 	"tenant.daily.manage", "tenant.captcha.manage", "tenant.roles.manage", "tenant.feedback.read", "tenant.reports.manage",
+	"site.announcements.manage",
 }
 
 // localSpacePermissions are what the person may do in the space: everything,
@@ -617,6 +618,9 @@ func (h localHost) PageAccess(*Call, string) (*PageAccess, error) { return nil, 
 
 // Daily: the engine has no administrators, so only the space's own source is there.
 func (h localHost) Daily(*Call) (Daily, error) { return Daily{Own: true}, nil }
+
+// Announcements: the engine has no administrators to write any.
+func (h localHost) Announcements(*Call) (Announcements, error) { return Announcements{}, nil }
 
 // Problems are those of the spaces that are open: counting a space's problems
 // must not open it, and the person's spaces are always theirs to write in. A

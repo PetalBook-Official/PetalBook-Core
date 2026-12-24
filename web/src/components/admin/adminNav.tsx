@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Mail,
+  Megaphone,
   MessageSquareText,
   Quote,
   Shield,
@@ -78,6 +79,7 @@ const OrgScim = named(() => import('./OrgScim'), 'OrgScim')
 const WelcomePanel = named(() => import('./WelcomePanel'), 'WelcomePanel')
 const SiteFeedback = named(() => import('./FeedbackPanel'), 'SiteFeedback')
 const OrgFeedback = named(() => import('./FeedbackPanel'), 'OrgFeedback')
+const AnnouncementsPanel = named(() => import('./announcements/AnnouncementsPanel'), 'AnnouncementsPanel')
 const ReportsPanel = named(() => import('./ReportsPanel'), 'ReportsPanel')
 const SiteRequests = named(() => import('./SiteRequests'), 'SiteRequests')
 const ApprovalsPanel = named(() => import('./ApprovalsPanel'), 'ApprovalsPanel')
@@ -523,6 +525,23 @@ export const NAV: readonly NavSection[] = [
         wide: true,
         render: () => later(ReportsPanel),
         preload: ReportsPanel.ahead,
+      },
+    ],
+  },
+  {
+    key: 'announcements',
+    label: tc.sections.announcements,
+    group: 'oversight',
+    Icon: Megaphone,
+    siteOnly: true,
+    tabs: [
+      {
+        key: 'announcements',
+        label: tc.sections.announcements,
+        needs: 'site.announcements.manage',
+        wide: true,
+        render: () => later(AnnouncementsPanel),
+        preload: AnnouncementsPanel.ahead,
       },
     ],
   },

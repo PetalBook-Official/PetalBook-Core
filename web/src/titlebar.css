@@ -35,7 +35,7 @@ html[data-titlebar-end] {
 
 /* A banner above the app is the row, and as tall; the rows under it clear nothing and do not drag. It counts while it is
    drawn: a view that has ended has none. */
-html[data-titlebar]:is([data-view-as], [data-scoped]):not([data-titlebar-covered]) {
+html[data-titlebar]:is([data-view-as], [data-scoped], [data-announcing]):not([data-titlebar-covered]) {
     --viewas-h: 0px;
     --app-top: 0px;
 }

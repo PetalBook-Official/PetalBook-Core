@@ -33,5 +33,6 @@
   "report_received",
   "report_closed",
   "moderation_notice",
+  "announcement",
   "page_shared"
 ]

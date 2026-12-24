@@ -1,6 +1,7 @@
 // What a fixture server holds: plain typed records, declared here and filled by `createData`. Nothing in this file
 // decides anything; the routes read and write these arrays.
 
+import { createAnnouncing, type AnnouncementRec, type AnnouncingData } from './announcements.ts'
 import type {
   JoinableOrg,
   JoinStatus,
@@ -310,6 +311,10 @@ export interface FixtureData {
   spaces: SpaceData[]
   // The person's account, the people and groups around it, and what the settings pages read.
   area: AreaData
+  // The site's announcements (data/announcements.ts).
+  announcements: AnnouncementRec[]
+  // Who their counts know, and the drafts shown to their writers.
+  announcing: AnnouncingData
   // Each person's drop area (data/drop.ts).
   drop: DropStore
   // Each person's to-dos with reminders (data/todos.ts).
@@ -524,6 +529,8 @@ export function createData(options: FixtureOptions = {}): FixtureData {
     admin: createAdminData(now, user),
     spaces: [space],
     area: createArea(),
+    announcements: [],
+    announcing: createAnnouncing(),
     drop: createDrop(),
     todos: createTodos(),
     myExports: [],

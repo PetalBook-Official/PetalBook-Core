@@ -54,6 +54,7 @@ export const notifyZhCN = {
     report_received: '新的举报',
     report_closed: '你的举报已处理',
     moderation_notice: '管理员的处理决定',
+    announcement: '公告',
     join_approved: '已加入',
     page_shared: '页面分享',
   },

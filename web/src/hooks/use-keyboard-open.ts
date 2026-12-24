@@ -15,7 +15,7 @@ export function typing(el: Element | null = document.activeElement): el is HTMLE
 export const keyboardUp = (): boolean => typing() && document.documentElement.hasAttribute('data-keyboard')
 
 // The same, or the editor says that it is laid out for one (keyboardShell).
-const keyboardOpen = (): boolean => document.documentElement.hasAttribute(SHELL_ATTR) || keyboardUp()
+export const keyboardOpen = (): boolean => document.documentElement.hasAttribute(SHELL_ATTR) || keyboardUp()
 
 function subscribe(changed: () => void) {
   // The focus moves from field to field through nothing: what it comes to rest on is read.
