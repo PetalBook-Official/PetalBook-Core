@@ -55,7 +55,8 @@ import { welcomeCheck, WELCOME_KEY } from './welcome.ts'
 import { DAILY_PROVIDERS } from '../data/dailyRegistry.ts'
 import { isBand, pressureOf } from '../data/pressure.ts'
 import { restoreNote, settleRestore, startRestore } from '../data/archive.ts'
-import { arrive, effectiveStorage, isMoving, modeOfSpace, MOVE_STEPS } from '../data/moves.ts'
+import { effectiveStorage, isMoving, modeOfSpace, MOVE_STEPS, retryAtOf } from '../data/moves.ts'
+import { connectActive } from '../data/connect.ts'
 import { mergePlan, peopleOf, spaceMovePlan, tenantNamed, tenantOf, TENANT_JOB_STEPS } from '../data/tenantMoves.ts'
 import { HELD_INSTALLATION, PERSONAL_INSTALLATION, REBUILD_STEPS, siteTarget, siteUsable } from '../data/siteStorage.ts'
 import {
@@ -240,7 +241,11 @@ function exportFor(c: Ctx, e: ExportRec): ExportRec {
     },
   }
 }
-function jobFor(c: Ctx, j: Job): Job {
+function jobFor(c: Ctx, job: Job): Job {
+  // The repository a connection is for is told by the space's own routes only.
+  const j = { ...job }
+  delete j.address
+  delete j.branch
   if (j.kind !== 'export' || signedIn(c.data).siteAdmin) return j
   return { ...j, total: 0, done: 0, bytesTotal: 0, bytesDone: j.state === 'done' ? j.bytesDone : 0 }
 }
@@ -782,7 +787,9 @@ function confirmPlan(c: Ctx): ConfirmResult {
   if (b.action === 'move_storage')
     for (const id of b.spaces ?? []) {
       const why = moveRefusal(c, id, mode)
+      const wait = why ? null : cooldownRefusal(c, id)
       if (why) blockers.push({ space: id, reason: why.code, message: why.message })
+      else if (wait) blockers.push({ space: id, reason: wait.code, message: wait.message, retryAt: wait.retryAt })
     }
   const users = (b.users ?? []).map((id) => {
     const u = c.data.auth.users.find((x) => x.id === id)
@@ -827,10 +834,10 @@ function applyBulk(
     const s = spacesOf(c).find((x) => x.info.id === id)
     if (!s) continue
     if (plan.action === 'move_storage') {
-      // The mock's bulk jobs are done at once: a space that can be moved is in its new mode, the others are failures.
-      const why = moveRefusal(c, id, plan.mode)
+      // Each space that can be moved gets a move of its own, which then runs as one started alone does.
+      const why = moveRefusal(c, id, plan.mode) ?? cooldownRefusal(c, id)
       if (why) failed.push({ id, error: why.message, code: why.code })
-      else if (plan.mode) arrive(c.data, id, plan.mode)
+      else if (plan.mode) startMove(c, id, plan.mode)
       continue
     }
     const extra = A(c).spaceExtra[id] ?? {}
@@ -869,12 +876,34 @@ function applyBulk(
   return failed
 }
 
+function startMove(c: Ctx, id: string, to: StorageMode): Job {
+  const job = jobOf(c, { kind: 'storage.move', subject: id, state: 'queued', total: MOVE_STEPS, done: 0 })
+  A(c).storageMoves[id] = { job: job.id, space: id, to, since: c.now() }
+  if (!ownsSpace(c, id)) A(c).exemptMoves.push(job.id)
+  return job
+}
+
+const ownsSpace = (c: Ctx, id: string) => spacesOf(c).find((s) => s.info.id === id)?.info.role === 'owner'
+
+// The cooldown holds a space's owner; an administrator who does not own the space moves it for somebody else.
+function cooldownRefusal(c: Ctx, id: string): { code: string; message: string; retryAt: string } | null {
+  const retryAt = retryAtOf(c.data, id, c.now())
+  if (!retryAt || !ownsSpace(c, id)) return null
+  return {
+    code: 'move_cooldown',
+    message: 'The space was moved a short time ago: it can be moved again after the time given.',
+    retryAt,
+  }
+}
+
 // Why a space cannot be moved to the mode now, as the server's planning says (null: it can).
 function moveRefusal(c: Ctx, id: string, to: StorageMode | undefined): { code: string; message: string } | null {
   if (to !== 'tenant' && to !== 'server' && to !== 'own' && to !== 'site')
     return { code: 'invalid', message: 'Mode is server, own, tenant or site.' }
   if (isMoving(c.data, id))
     return { code: 'busy', message: 'it is being moved to another storage place; wait for the move to end' }
+  if (connectActive(c.data, id))
+    return { code: 'busy', message: 'it is being connected to a repository; wait for that to end' }
   const at = modeOfSpace(c.data, id)
   if (to === 'tenant') {
     const eff = effectiveStorage(c.data)
@@ -1563,15 +1592,9 @@ export const adminRoutes: Route[] = [
           by: 'owner',
           connect: `/api/spaces/${s.info.id}/remote`,
         }
-      const job = jobOf(c, {
-        kind: 'storage.move',
-        subject: s.info.id,
-        state: 'queued',
-        total: MOVE_STEPS,
-        done: 0,
-      })
-      A(c).storageMoves[s.info.id] = { job: job.id, space: s.info.id, to: to!, since: c.now() }
-      return reply(202, { job })
+      const cooling = cooldownRefusal(c, s.info.id)
+      if (cooling) throw new Refusal(409, 'move_cooldown', cooling.message, { retryAt: cooling.retryAt })
+      return reply(202, { job: startMove(c, s.info.id, to!) })
     },
   ],
   [
@@ -1582,8 +1605,9 @@ export const adminRoutes: Route[] = [
       const job = A(c)
         .jobs.filter((j) => j.kind === 'storage.move' && j.subject === c.params.id)
         .at(-1)
-      if (!job) throw new Refusal(404, 'no_move' as never, 'The space has not been moved since the server started.')
-      return { job }
+      if (!job) throw new Refusal(404, 'no_move', 'The space has not been moved.')
+      const retryAt = retryAtOf(c.data, c.params.id, c.now())
+      return { job, ...(retryAt ? { retryAt } : {}) }
     },
   ],
   // A space to another organization, or to the personal homes (docs/api.md, "Moving spaces and organizations"): the dry
