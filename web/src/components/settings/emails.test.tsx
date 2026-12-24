@@ -87,6 +87,53 @@ describe('an account without an address', () => {
   })
 })
 
+describe('while the server has not said whether it sends mail', () => {
+  const unanswered = async (answer: () => number, wait: () => boolean) => {
+    m = await mount(routes, {
+      entries: ['/settings/profile'],
+      signIn: true,
+      delay: (_method, url) => (url.startsWith('/api/auth/providers') ? answer() : 0),
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          d.auth.forgot = true
+          Object.assign(d.auth.users[0], { email: '', emailVerified: false })
+        },
+      },
+    })
+    await settle(wait, 'the section', 6000)
+  }
+  const shown = () => document.querySelector('[data-slot="page-gate"][data-state="open"]') !== null
+
+  it('says that it failed in the place of the part, speaks of no link, and asks again', async () => {
+    let broken = true
+    await unanswered(
+      () => {
+        if (broken) throw new TypeError('no network')
+        return 0
+      },
+      () => shown() && section() !== null,
+    )
+    await settle(() => section()!.querySelector('[data-slot="error-state"]') !== null, 'the error')
+    expect(section()!.textContent).not.toContain(tm.emails.help)
+    broken = false
+    await click(byText('button', t.list.retry))
+    await settle(() => byText('button', tm.emails.add) !== null, 'the button')
+    expect(section()!.textContent).toContain(tm.emails.none)
+    expect(section()!.querySelector('[data-slot="error-state"]')).toBeNull()
+  })
+
+  it('keeps a placeholder of the part when the answer is late', async () => {
+    await unanswered(
+      () => Infinity,
+      () => shown() && section() !== null,
+    )
+    expect(section()!.querySelector('[data-skeleton]')).not.toBeNull()
+    // Nothing in it can be read or pressed.
+    for (const el of section()!.querySelectorAll('[data-skeleton]')) expect(el.closest('[aria-hidden]')).not.toBeNull()
+  }, 10_000)
+})
+
 describe('the email addresses of an account', () => {
   it('shows the one address as before while the switch is off', async () => {
     await open(off, () => document.querySelector('[data-slot="email-verification"]') !== null)

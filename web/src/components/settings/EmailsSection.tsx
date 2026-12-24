@@ -6,6 +6,7 @@ import { api, ApiError } from '@/api/client'
 import { applyUser, keys, useAuthProviders } from '@/api/hooks'
 import type { AccountEmail, AccountInfo } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
+import { ErrorState } from '@/components/common'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import {
   AlertDialog,
@@ -18,10 +19,11 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { lang, t } from '@/i18n'
+import { cn } from '@/lib/utils'
 import { tm } from '@/i18n/mail'
 import { SettingsSection } from './SettingsParts'
 import { ROW_LIST } from '@/lib/listRow'
@@ -81,8 +83,12 @@ const errorText = (err: unknown) => {
 export function EmailsSection({ account }: { account: AccountInfo }) {
   const qc = useQueryClient()
   const mobile = useIsMobile()
-  // Whether the server can send a link: not known until it has answered, and nothing is said of mail until then.
-  const mail = useAuthProviders(true).data?.forgot
+  // Whether the server can send a link: not known until it has answered. Until then what depends on it keeps a
+  // placeholder, and if it cannot be had, says so in its place.
+  const providers = useAuthProviders(true)
+  const mail = providers.data?.forgot
+  const unknown = providers.data === undefined
+  const waiting = unknown && !providers.isError
   const mailOn = mail === true
   const noMail = mail === false
   const [adding, setAdding] = useState(false)
@@ -131,10 +137,22 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
       title={tm.emails.title}
       id="emails-heading"
       // Without mail nothing is sent: the help says so. With no address either, the line below says it all.
-      description={noMail ? (emails.length ? tm.emails.helpNoMail : undefined) : tm.emails.help}
+      description={
+        waiting ? (
+          <Unread>{tm.emails.help}</Unread>
+        ) : noMail ? (
+          emails.length ? (
+            tm.emails.helpNoMail
+          ) : undefined
+        ) : mailOn ? (
+          tm.emails.help
+        ) : undefined
+      }
     >
-      {emails.length === 0 && mail !== undefined && (
-        <p className="text-sm text-muted-foreground">{mailOn ? tm.emails.none : tm.emails.noneNoMail}</p>
+      {emails.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          {waiting ? <Unread>{tm.emails.none}</Unread> : noMail ? tm.emails.noneNoMail : tm.emails.none}
+        </p>
       )}
       {emails.length > 0 && (
         <Rows className={`${ROW_LIST} empty:hidden`} aria-label={tm.emails.title} data-slot="email-list">
@@ -244,6 +262,22 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
       <Reveal open={emails.some((e) => e.markedByAdmin)}>
         <p className="text-xs text-muted-foreground">{noMail ? tm.emails.markedHelpNoMail : tm.emails.markedHelp}</p>
       </Reveal>
+      {waiting && (
+        // The button's own size, so that nothing moves when it comes.
+        <span aria-hidden="true" data-skeleton="" className="inline-flex animate-pulse self-start rounded-lg bg-muted">
+          <span className={cn(buttonVariants({ variant: 'outline' }), 'invisible')}>
+            <Plus />
+            {tm.emails.add}
+          </span>
+        </span>
+      )}
+      {unknown && providers.isError && (
+        <ErrorState
+          message={providers.error.message}
+          error={providers.error}
+          onRetry={() => void providers.refetch()}
+        />
+      )}
       {mailOn && (
         <div className="pb-fade">
           <Button type="button" variant="outline" onClick={() => setAdding(true)}>
@@ -271,6 +305,19 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
         </AlertDialogContent>
       </AlertDialog>
     </SettingsSection>
+  )
+}
+
+// Words that cannot be said yet: their room, drawn as bars.
+function Unread({ children }: { children: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-skeleton=""
+      className="animate-pulse rounded bg-muted box-decoration-clone text-transparent select-none"
+    >
+      {children}
+    </span>
   )
 }
 
