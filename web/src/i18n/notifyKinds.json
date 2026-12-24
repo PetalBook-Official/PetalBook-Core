@@ -32,5 +32,6 @@
   "export_failed",
   "report_received",
   "report_closed",
-  "moderation_notice"
+  "moderation_notice",
+  "announcement"
 ]

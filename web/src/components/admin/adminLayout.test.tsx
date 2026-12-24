@@ -404,7 +404,13 @@ describe('the sidebar in groups', () => {
       },
       {
         label: tc.groups.oversight,
-        items: [tc.sections.audit, tc.sections.reports, tc.sections.feedback, tc.sections.status],
+        items: [
+          tc.sections.audit,
+          tc.sections.reports,
+          tc.sections.announcements,
+          tc.sections.feedback,
+          tc.sections.status,
+        ],
       },
     ])
     // A list under each label, named by it.

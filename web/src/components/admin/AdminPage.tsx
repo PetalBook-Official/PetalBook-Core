@@ -13,6 +13,7 @@ export function AdminPage({
   title,
   description,
   actions,
+  back,
   leading,
   meta,
   tabs,
@@ -26,6 +27,8 @@ export function AdminPage({
   title: string
   description?: string
   actions?: ReactNode
+  // Before the title, on its line: the way back to the list this page was opened from.
+  back?: ReactNode
   leading?: ReactNode
   meta?: ReactNode
   tabs?: { key: string; label: string; to: string; preload?: () => void }[]
@@ -54,6 +57,7 @@ export function AdminPage({
       title={title}
       description={description}
       actions={actions}
+      back={back}
       leading={leading}
       meta={meta}
       tabbed={!!tabs && tabs.length > 1}

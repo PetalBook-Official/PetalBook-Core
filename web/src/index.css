@@ -2014,7 +2014,8 @@ html[data-view-as] {
 }
 
 /* A session for one organization only: its bar (organizations/ScopedBanner.tsx) takes the same room as the one above. */
-html[data-scoped] {
+html[data-scoped],
+html[data-announcing] {
     --viewas-h: calc(2.75rem + var(--safe-top));
     --app-top: var(--viewas-h);
 }
@@ -2308,6 +2309,11 @@ html[data-floating-bar] .pb-connection {
 @media print {
     @page {
         margin: 18mm;
+    }
+    /* Paper has no announcement bar (components/announcements/AnnouncementBar.tsx), and keeps no room for one. */
+    html[data-announcing] {
+        --viewas-h: 0px;
+        --app-top: var(--safe-top);
     }
     /* Nothing is kept free for the bar of a phone. */
     :root {
