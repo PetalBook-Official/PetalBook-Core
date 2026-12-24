@@ -2861,6 +2861,7 @@ export interface TenantStorageUsage {
 }
 // The value of `storage.advanced`: a document whose fields may be left out or null (null: the preset's value).
 export type PresetName = 'conservative' | 'balanced' | 'aggressive'
+export type AttachmentCacheMode = 'small' | 'all' | 'none'
 export interface StorageAdvancedDoc {
   preset?: PresetName | null
   mode?: 'auto' | 'manual' | null
@@ -2868,6 +2869,10 @@ export interface StorageAdvancedDoc {
   hysteresis?: number | null
   reserveBytes?: number | null
   attachmentCacheBytes?: number | null
+  // What the attachment cache keeps: files up to attachmentCacheMaxFileBytes, every file, or none.
+  attachmentCacheMode?: AttachmentCacheMode | null
+  attachmentCacheMaxFileBytes?: number | null
+  attachmentCacheDays?: number | null
   evictDays?: number | null
   evictDaysElevated?: number | null
   archiveDays?: number | null

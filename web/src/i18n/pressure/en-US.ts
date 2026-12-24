@@ -64,6 +64,36 @@ export const pressureEn = {
     overcommit: (allocated: string, budget: string) =>
       `Organizations are allocated ${allocated}, more than the budget of ${budget}. Not every user can use their full allocation at once.`,
   },
+  cache: {
+    title: 'Attachment cache',
+    help: 'Attachments kept in a repository or a bucket can have a copy on the server, which makes them faster to read. Every attachment can be opened whatever is set here.',
+    mode: 'What is cached',
+    modes: { small: 'Small files only', all: 'All files', none: 'Nothing' },
+    does: {
+      small: (size: string) =>
+        `Files up to ${size} are kept in the cache; larger ones are read directly from the repository.`,
+      smallByCap: (size: string) =>
+        `At this capacity, files up to ${size} (an eighth of it) are kept in the cache; larger ones are read directly from the repository.`,
+      all: (size: string) =>
+        `All files are kept in the cache; those over its capacity (${size}) are read directly from the repository.`,
+      none: 'Attachments are not kept on the server; they are read from the repository each time.',
+    },
+    maxFile: 'Largest file',
+    maxFileHelp: 'Files up to this size are cached.',
+    unitOf: (name: string) => `${name}: unit`,
+    days: 'Days an unused file is kept',
+    daysHelp: 'A file that is not read for this many days leaves the cache. 1 to 365 days.',
+    cap: 'Capacity',
+    capHelp: 'When there is no more room, the files unused for longest go first. At least 16 MB.',
+    auto: (size: string) => `Automatic (${size})`,
+    custom: 'Custom',
+    customSize: 'Custom capacity',
+    invalid: {
+      maxFile: 'Enter a file size.',
+      days: 'Enter a whole number from 1 to 365.',
+      cap: 'Enter a capacity of at least 16 MB.',
+    },
+  },
   recent: { title: 'Recently reclaimed', empty: 'Nothing has been reclaimed yet.' },
   next: { title: 'Next in line', empty: 'There are no candidates now.' },
   steps: {
@@ -119,7 +149,6 @@ export const pressureEn = {
       bandCritical: 'Critical from (%)',
       hysteresis: 'Hysteresis (points)',
       reserve: 'Emergency reserve (GiB)',
-      attachmentCache: 'Attachment cache cap (MiB)',
       evictDays: 'Evict after, normal (days)',
       evictDaysElevated: 'Evict after, elevated (days)',
       archiveDays: 'Archive after, normal (days)',
@@ -134,7 +163,6 @@ export const pressureEn = {
       hysteresis: 'A band ends this many points below where it started. 1 to 30.',
       reserve:
         'Only text saves and restores someone asked for may use it. Empty: the larger of 5% of the budget and 2 GiB.',
-      attachmentCache: 'At least 64 MiB. Empty: 10% of the budget.',
       evict: '1 to 365 days.',
       archive: '0 never archives by time; otherwise 1 to 3650 days.',
       protectHours: 'Spaces restored within this time are never reclaimed. 1 to 720.',

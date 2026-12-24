@@ -5304,8 +5304,8 @@ and buckets in `DATA/assetcache/<space>/<content id>`, one file each, named by
 the content id Git gave it, so the same file is stored once however many
 times it is referred to. Large files are not stored: they are passed through
 from where they are to whoever reads them. All spaces share one budget,
-`advanced.attachmentCacheBytes`; when it is exceeded, the least recently read
-files go first. A file's modification time is its last read (updated at most
+`storage.advanced.attachmentCacheBytes`; when there is no more room, the least
+recently read files go first. A file's modification time is its last read (updated at most
 once an hour), so the order survives a restart without a database. The total
 is kept in memory and is exact: the server writes every file in the cache
 itself.
@@ -5319,9 +5319,7 @@ Four settings of the site, `storage.advanced` (see "Settings:
 - `attachmentCacheMode`: `small` (the default) keeps the files up to the size
   below and passes larger ones through; `all` keeps every file, whatever its
   size, except one larger than the cache's whole limit, which is passed
-  through; `none` keeps nothing. With `none` a file may still be held for as
-  long as it is being read, and readers of one file at the same time cause one
-  fetch.
+  through; `none` keeps nothing.
 - `attachmentCacheMaxFileBytes`: the largest file that `small` keeps, 5 MiB by
   default. What counts is the smaller of this and an eighth of the cache's
   limit, by the limit in force.
@@ -5329,16 +5327,32 @@ Four settings of the site, `storage.advanced` (see "Settings:
   also while there is room (7 by default).
 - `attachmentCacheBytes`: the cache's limit, at least 16 MiB.
 
-Every file can be read whatever these are. A file that is being held or waited
-for is not trimmed until its readers are done with it, so for that time the
-cache can be over its limit; it counts against the disk's reserve, and when
-there is no room for it the answer is `503` with `Retry-After`. `Retry-After`
-is the host's time when it gave one.
+Every file can be read whatever these are. The cache itself never holds more
+than its limit: room is made before a file enters it. What cannot be kept and
+cannot be passed through is held in a temporary file beside the cache, sent
+from there and removed ten minutes after its last read (and when the server
+starts). Temporary files count against the disk's reserve, not the cache's
+limit; when there is no room for one the answer is `503 not_cached` with
+`Retry-After`. They are used
 
-A repository at a plain Git address (no provider, so no way to ask for a part
-of a file) cannot be passed through: the server fetches the file into a
-temporary file, sends it from there and removes it ten minutes after the last
-read.
+- for a repository at a plain Git address or with a deploy key (no provider,
+  so no way to ask for a part of a file);
+- for a file whose size is not known yet and that is likely to be small (a
+  picture): those of a page are fetched together, in one Git request;
+- while less than a fifth of the host's allowance of requests is left, and
+  after the host has limited the server's requests, until the allowance is
+  renewed;
+- when a host's interface refuses or does not have the file: Git is asked;
+- when more readers want one file, or files of one space, than pass through at
+  once: readers of the same file then share one read of it.
+
+At once, at most 4 files of a space, 32 on the whole server, 8 for readers who
+are not signed in and 8 for one person (or one address without an account) are
+passed through. A read over that waits for a moment and is then answered `503
+not_cached` with `Retry-After`. Memory is a small fixed buffer for each reader,
+whatever the size of the file.
+
+`Retry-After` is the host's time when it gave one.
 
 A client is never told where a file came from: no answer carries the host's
 address, a credential or a header of the host's. The server does not redirect
@@ -8613,11 +8627,11 @@ way:
   `Content-Range: bytes */<size>` and no body.
 
 `503 not_cached` (with `Retry-After`) is the answer while a file cannot be had
-now: it is still being fetched, there is no room to hold it, the host has
-limited the server's requests, or the repository cannot be reached. `503
-unavailable` is the answer when the repository or the bucket refuses the
-request or cannot be reached while a file is being passed through or read
-from a bucket. An error before the first byte is answered in this way. After
+now: it is still being fetched, there is no room to hold it, too many files
+are being passed through, the host has limited the server's requests, or the
+repository or the bucket does not answer. `503 unavailable` is the answer when
+waiting does not help: the repository or the bucket refuses the server, or does
+not have the file. An error before the first byte is answered in this way. After
 the first byte there is no status left to give: when the host stops, or a
 whole file turns out not to have the contents its id names, the server cuts
 the connection (HTTP/2: resets the stream), so that a short or wrong file
@@ -11618,8 +11632,9 @@ attachments by relative path).
   them (from the attachment cache, or passed through, see "The attachment
   cache"), with ranges and `ETag` as for the app's files (see "`GET
   /api/spaces/{space}/files/{path}`") and `Cache-Control: public, max-age=60`.
-  Any failure before the first byte answers `404`; after it the connection is
-  cut. A space with public pages is never evicted, so its files stay on the
+  An attachment that cannot be had now answers `503` with `Retry-After` and
+  `Cache-Control: no-store`, any other failure before the first byte `404`;
+  after it the connection is cut. A space with public pages is never evicted, so its files stay on the
   server.
 - **Answers** are `text/html; charset=utf-8` with `ETag` (the commit),
   `Cache-Control: public, max-age=60`, a strict `Content-Security-Policy`

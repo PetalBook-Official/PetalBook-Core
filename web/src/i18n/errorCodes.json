@@ -185,6 +185,7 @@
   "publishing_off",
   "push_failed",
   "quota_exceeded",
+  "range_not_satisfiable",
   "rate_limited",
   "ref_refused",
   "registration_closed",
