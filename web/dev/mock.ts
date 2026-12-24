@@ -41,7 +41,7 @@ import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { exportLimits } from '../src/api/fixtures/routes/exports.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
-import type { ApprovalExport, ReverifyMethod } from '../src/api/types.ts'
+import type { ApprovalExport, OwnLevel, ReverifyMethod } from '../src/api/types.ts'
 
 // The body as bytes: an uploaded file must reach the server unchanged. JSON requests read the same bytes as text.
 // It rejects after 30 seconds without a byte, or 2 minutes in all, as the server gives up on one.
@@ -576,6 +576,12 @@ function seedAccounts(d: FixtureData) {
       first: Date.now(),
     }
   }
+
+  // MOCK_OWN_LEVEL=off|suggest|new|all and MOCK_COOLDOWN=<hours>: what the settings say to a person who stores a space.
+  const level = process.env.MOCK_OWN_LEVEL as OwnLevel | undefined
+  const cooldown = process.env.MOCK_COOLDOWN
+  if (level || cooldown)
+    d.admin.storageRules = { ...(level ? { level } : {}), ...(cooldown ? { cooldownHours: Number(cooldown) } : {}) }
 
   if (process.env.MOCK_CONNECT === '1') {
     d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: true }

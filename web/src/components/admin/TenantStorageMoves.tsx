@@ -253,8 +253,10 @@ function AllMoves({
   const list = useLongList(items, (i) => i.space.name, { first: STEP })
   return (
     <div className="flex min-w-0 flex-col gap-3 py-1" data-slot="moves-dialog">
-      {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={tm.list.search} />}
-      <Rows className="-mx-3 flex min-w-0 flex-col gap-1">{list.shown.map(rowOf)}</Rows>
+      {list.search && (
+        <ListSearch value={list.query} onChange={list.setQuery} label={tm.list.search} className="sm:max-w-none" />
+      )}
+      <Rows className="-mx-4 flex min-w-0 flex-col gap-1">{list.shown.map(rowOf)}</Rows>
       <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
       {more && list.next === 0 && (
         <div className="flex justify-center">

@@ -1,7 +1,8 @@
 // Where a space is stored, and where it may go (docs/api.md, "Storage modes" and "When the mode changes").
 
-import type { Job, Remote, StorageMode } from '@/api/types'
+import type { Job, OwnLevel, Remote, StorageMode } from '@/api/types'
 import { tm } from '@/i18n/moves'
+import { ownFirst } from '@/lib/ownLevel'
 
 // Where the space is stored, from what its remote says: no remote, the server; a repository made at the organization's
 // storage target, that target; any other remote, one of its own.
@@ -23,19 +24,23 @@ export function repositoryOf(address: string): { name: string; host: string } {
 
 export interface Choice {
   mode: StorageMode
+  // It is the one the administrators' rules suggest.
+  recommended?: boolean
   // Why it cannot be chosen now, in one line.
   why?: string
   // The reason is only that some time has to pass, or that another choice comes first: no reason to open the dialog.
   idle?: boolean
 }
 
-// The places the space may go to from where it is. What the rules leave out, or cannot be used, is not among them.
+// The places the space may go to from where it is. What the rules leave out, or cannot be used, is not among them. A
+// repository of one's own comes first, unless the rules keep everything in one place.
 export function choicesFrom({
   from,
   places,
   mayMove,
   wait,
   assetsApart,
+  level,
 }: {
   from: StorageMode
   // What the rules allow and can be used; null when the server does not say.
@@ -46,6 +51,7 @@ export function choicesFrom({
   wait: string
   // Its attachments are in a repository or a bucket of their own.
   assetsApart: boolean
+  level?: OwnLevel
 }): Choice[] {
   const open = (mode: StorageMode) => mode !== from && (places?.includes(mode) ?? false)
   const held = wait ? { why: wait, idle: true } : {}
@@ -53,12 +59,15 @@ export function choicesFrom({
   for (const mode of ['tenant', 'site'] as const) if (mayMove && open(mode)) list.push({ mode, ...held })
   const toServer = mayMove && open('server')
   if (toServer) list.push({ mode: 'server', ...(assetsApart ? { why: tm.change.assetsFirst } : held) })
+  const suggested = ownFirst(level)
+  let own: Choice | null = null
   if (from === 'server') {
-    if (places === null || places.includes('own')) list.push({ mode: 'own' })
+    if (places === null || places.includes('own')) own = { mode: 'own', recommended: suggested }
   } else if (from !== 'own' && toServer && open('own')) {
-    list.push({ mode: 'own', why: tm.change.serverFirst, idle: true })
+    own = { mode: 'own', recommended: suggested, why: tm.change.serverFirst, idle: true }
   }
-  return list
+  if (!own) return list
+  return suggested ? [own, ...list] : [...list, own]
 }
 
 // A move's job does not say where it goes. One that was started here is remembered; for any other it follows from where

@@ -111,6 +111,7 @@ export const movesEn: MovesMessages = {
   },
   change: {
     title: 'Change the storage location',
+    recommended: 'Recommended',
     back: 'Back',
     places: {
       server: 'Stored on the PetalBook server',
@@ -128,7 +129,8 @@ export const movesEn: MovesMessages = {
       tenant: 'Notes, drafts, links, and favorites stay as they are, and the old repository is not changed.',
       site: "Notes, drafts, links, and favorites stay as they are. The old repository in the site's storage is deleted after its retention period.",
     },
-    cooldown: 'After a move, the space cannot be moved again for some time.',
+    cooldown: (hours) =>
+      `After a move, the space cannot be moved again for ${hours === 1 ? 'an hour' : `${hours} hours`}.`,
     start: 'Move',
     starting: 'Starting the move…',
   },

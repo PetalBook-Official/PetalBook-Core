@@ -58,6 +58,7 @@ async function openNewSpace(
   // What storage.mode says to this person (the places a new space may be stored).
   mode?: Record<string, unknown>,
   delay?: (method: string, url: string) => number | Promise<unknown>,
+  level?: string,
 ) {
   const created: SpaceInfo[] = []
   m = await mount(<Harness onCreated={(s) => created.push(s)} />, {
@@ -75,7 +76,10 @@ async function openNewSpace(
       if (mode)
         fx.reply('GET', '/api/settings', {
           features: fx.data.features,
-          settings: [{ key: 'storage.mode', locked: false, ...mode }],
+          settings: [
+            { key: 'storage.mode', locked: false, ...mode },
+            ...(level ? [{ key: 'storage.remotes.scope', effective: level }] : []),
+          ],
         })
       return ['/']
     },
@@ -490,6 +494,28 @@ describe('the new-space dialog', () => {
     await settle(() => created.length === 1, 'the space')
     expect(JSON.parse(posts()[0]!.body!)).toEqual({ name: 'Team', inbox: t.inbox.folderName })
     await settle(() => dialog() === null, 'the dialog closing')
+  })
+
+  it.each([
+    ['suggest', true],
+    ['new', true],
+    ['all', true],
+    ['off', false],
+    [undefined, true],
+  ])('orders the places by the level %s, and starts at the default all the same', async (level, first) => {
+    const allowed = ['server', 'own', 'tenant']
+    await openNewSpace('connected', undefined, () => {}, { effective: 'tenant', allowed }, undefined, level)
+    await settle(() => text().includes(tg.newSpace.whereTenant), 'the organization option')
+    const own = [tg.newSpace.whereSync('GitHub'), tg.newSpace.whereOther]
+    const shared = [tg.newSpace.whereTenant, tg.newSpace.whereServer]
+    const names = [...dialog()!.querySelectorAll('input[name="new-space-where"]')].map(
+      (r) => r.closest('label')!.querySelector('.font-medium')!.textContent,
+    )
+    const badge = first ? tm.change.recommended : ''
+    expect(names).toEqual(
+      (first ? [...own, ...shared] : [...shared, ...own]).map((n) => (n === own[0] ? n + badge : n)),
+    )
+    expect(checkbox(tg.newSpace.whereTenant).checked).toBe(true)
   })
 
   it('says the mode when the person picks one other than the default', async () => {

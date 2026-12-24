@@ -3844,6 +3844,9 @@ export interface MySettings {
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
 }
+// How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in
+// one place, `suggest` leaves the choice to each person, `new` and `all` ask for one.
+export type OwnLevel = 'off' | 'suggest' | 'new' | 'all'
 // What GET /api/settings says of a setting that a space or a person can change.
 export interface MySetting {
   key: string

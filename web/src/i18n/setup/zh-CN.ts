@@ -45,7 +45,7 @@ export const setupZhCN = {
   remote: {
     title: '连接自己的仓库',
     repo: {
-      title: '准备一个空仓库',
+      title: '准备一个仓库',
       body: '在你的 Git 平台（GitHub、GitLab、Gitea 或自建服务器）上新建一个仓库，用于存放这个空间的文件。仓库可以为空，也可以已有内容。',
       github: '在 GitHub 上新建仓库',
     },

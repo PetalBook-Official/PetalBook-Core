@@ -26,6 +26,7 @@ import { spaceUrls } from '@/lib/urls'
 import { api, ApiError, setTermsNeeded, spaceApi } from './client'
 import { clearPendingMethod } from '@/lib/lastAccount'
 import { signOutTo } from '@/lib/auth'
+import { levelOf } from '@/lib/ownLevel'
 import { parseTagColor } from '../lib/tagColors.ts'
 import { can, permissionsOf, type SpacePermissions } from '../lib/permissions.ts'
 import { can as holds } from '../lib/access.ts'
@@ -86,6 +87,7 @@ import type {
   User,
   ViewList,
   ViewScope,
+  OwnLevel,
   StorageMode,
 } from './types'
 import { viewAsId } from '../lib/viewAs.ts'
@@ -1580,22 +1582,39 @@ async function connectAnswered(qc: QueryClient, space: string, r: ConnectAnswer,
   // A space that had nothing takes the remote's pages; one that was behind moves forward.
   void invalidateListings(qc, space)
 }
+export interface EffectiveStorage {
+  mode: StorageMode
+  usable: boolean
+  places: StorageMode[]
+  level?: OwnLevel
+  cooldownHours?: number
+}
 // Where this person's organization stores new spaces now (the effective `storage.mode`), and whether that place can be
 // used, with every place that the rules allow and that can be used. Null while it is read, or when the server says nothing.
+// `level` is how far the administrators ask for repositories of people's own, `cooldownHours` how long a space waits
+// after a move; each is undefined when the server does not say it.
 export function useEffectiveStorageMode(enabled = true) {
   return useQuery({
     queryKey: ['settings', 'effective-storage-mode'],
     enabled,
     staleTime: 30_000,
-    queryFn: async ({ signal }): Promise<{ mode: StorageMode; usable: boolean; places: StorageMode[] } | null> => {
-      const found = (await api.settings(undefined, signal)).settings.find((x) => x.key === 'storage.mode')
+    queryFn: async ({ signal }): Promise<EffectiveStorage | null> => {
+      const all = (await api.settings(undefined, signal)).settings
+      const found = all.find((x) => x.key === 'storage.mode')
       if (!found) return null
       const mode = found.effective
       if (mode !== 'server' && mode !== 'own' && mode !== 'tenant' && mode !== 'site') return null
       const places = (['server', 'own', 'tenant', 'site'] as const).filter(
         (m) => !!found.allowed?.includes(m) && !found.missing?.includes(m),
       )
-      return { mode, usable: places.includes(mode), places }
+      const hours = all.find((x) => x.key === 'storage.moveCooldownHours')?.effective
+      return {
+        mode,
+        usable: places.includes(mode),
+        places,
+        level: levelOf(all),
+        cooldownHours: typeof hours === 'number' ? hours : undefined,
+      }
     },
   })
 }

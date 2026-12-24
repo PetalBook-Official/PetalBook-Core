@@ -46,7 +46,7 @@ import type { UsageStore } from './usage.ts'
 import { DAILY_LANGUAGES, DAILY_PROVIDERS } from './dailyRegistry.ts'
 import { SETTING_DEFS } from './settingDefs.ts'
 import { emptyHome, type HomeData } from './home.ts'
-import type { PressureBand, StorageMode } from '../../types.ts'
+import type { PressureBand, OwnLevel, StorageMode } from '../../types.ts'
 import type { MoveRun } from './moves.ts'
 import type { TenantRun } from './tenantMoves.ts'
 import { emptySafeguards, type SafeguardData } from './safeguards.ts'
@@ -200,6 +200,9 @@ export interface AdminData {
   // Where new spaces go (the effective storage mode of the organizations; the server when a scene sets none), the mode
   // a space was set to by a scene or a move, and the moves that run, by space (data/moves.ts).
   storageEffective?: { mode: StorageMode; target: string; usable: boolean }
+  // What /api/settings says beside storage.mode when a scene sets it: how far repositories of people's own are asked for,
+  // and the wait after a move. A server does not say either yet.
+  storageRules?: { level?: OwnLevel; cooldownHours?: number }
   spaceModes: Record<string, { mode: StorageMode; target: string }>
   storageMoves: Record<string, MoveRun>
   // The moves (job ids) an administrator made of a space they do not own: they start no cooldown.

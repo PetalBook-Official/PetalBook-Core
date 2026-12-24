@@ -7,6 +7,7 @@ import { useConnecting } from '@/api/hooks'
 import type { Job, StorageMode } from '@/api/types'
 import { FormMessage, FormNotice } from '@/components/auth/Field'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Steps } from '@/components/ui/motion'
 import { tm } from '@/i18n/moves'
@@ -27,7 +28,7 @@ export function ChangePlace({
   finalFocus,
   stage,
   setStage,
-  waits,
+  cooldownHours,
   moving,
   error,
   onMove,
@@ -45,8 +46,9 @@ export function ChangePlace({
   finalFocus: () => HTMLElement | true
   stage: ChangeStage
   setStage: (stage: ChangeStage) => void
-  // The person's moves have a cooldown, which is said before one begins.
-  waits: boolean
+  // How long the person has to wait after a move, which is said before one begins; 0 when there is no wait, or when it is
+  // not known.
+  cooldownHours: number
   // A move is being asked for.
   moving: boolean
   // Why it was refused.
@@ -104,7 +106,7 @@ export function ChangePlace({
           ) : place ? (
             <div key={place} className="flex min-w-0 flex-col gap-2 text-sm" data-slot="change-confirm">
               <p>{tm.change.keeps[from]}</p>
-              {waits && <p className="text-muted-foreground">{tm.change.cooldown}</p>}
+              {cooldownHours > 0 && <p className="text-muted-foreground">{tm.change.cooldown(cooldownHours)}</p>}
               <FormNotice stale={moving}>{error}</FormNotice>
             </div>
           ) : (
@@ -159,7 +161,10 @@ function PlaceRow({ choice, onChoose }: { choice: Choice; onChoose: () => void }
         <Icon />
       </PlaceTile>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium break-words">{tm.places[choice.mode]}</span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium">
+          <span className="min-w-0 break-words">{tm.places[choice.mode]}</span>
+          {choice.recommended && <Badge variant="secondary">{tm.change.recommended}</Badge>}
+        </span>
         <span className="block text-xs break-words text-muted-foreground">
           {choice.why ?? tm.change.places[choice.mode]}
         </span>

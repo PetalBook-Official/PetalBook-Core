@@ -93,6 +93,7 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
     mayMove,
     wait: again && tm.change.wait(again),
     assetsApart: assetsApart(assets.data),
+    level: effective?.level,
   })
   const changeable = choices.some((c) => !c.idle)
 
@@ -344,7 +345,7 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
           setError('')
           setStage(next)
         }}
-        waits={current.role === 'owner'}
+        cooldownHours={current.role === 'owner' ? (effective?.cooldownHours ?? 0) : 0}
         moving={start.isPending}
         error={error}
         onMove={go}

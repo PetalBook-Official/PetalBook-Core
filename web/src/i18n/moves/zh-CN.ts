@@ -109,6 +109,7 @@ export const movesZhCN = {
   // The dialog that changes it.
   change: {
     title: '更改存放位置',
+    recommended: '推荐',
     back: '返回',
     places: {
       server: '保存在 PetalBook 的服务器上',
@@ -127,7 +128,7 @@ export const movesZhCN = {
       tenant: '笔记、草稿、链接和收藏保持不变，原来的仓库也不会改动。',
       site: '笔记、草稿、链接和收藏保持不变。站点存储中原来的仓库会在保留期满后删除。',
     },
-    cooldown: '迁移完成后，需等待一段时间才能再次迁移。',
+    cooldown: (hours: number) => `迁移完成后，${hours} 小时内不能再次迁移。`,
     start: '迁移',
     starting: '正在开始迁移…',
   },

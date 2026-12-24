@@ -3,6 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { adminOf } from '@/api/fixtures/data/scenes'
 import { MOVE_SECONDS } from '@/api/fixtures/data/moves'
+import type { FixtureServer } from '@/api/fixtures/server'
+import { t } from '@/i18n'
 import { pollMs } from '@/api/manage'
 import { tm } from '@/i18n/moves'
 import { dayText } from '@/lib/dayText'
@@ -54,6 +56,7 @@ let space = ''
 async function open(
   effective: { mode: 'tenant' | 'server' | 'own'; target: string; usable: boolean } | undefined,
   follow = false,
+  rules?: FixtureServer['data']['admin']['storageRules'],
 ) {
   m = await mount(routes, {
     signIn: true,
@@ -61,6 +64,7 @@ async function open(
       mode: 'accounts',
       data: (d) => {
         d.admin.storageEffective = effective
+        d.admin.storageRules = rules
       },
     },
     entries: (server) => {
@@ -92,10 +96,43 @@ describe("a space's offer to move", () => {
     expect(places()).toEqual(['own'])
   })
 
+  it.each([
+    ['suggest', ['own', 'tenant'], true],
+    ['new', ['own', 'tenant'], true],
+    ['all', ['own', 'tenant'], true],
+    ['off', ['tenant', 'own'], false],
+    [undefined, ['own', 'tenant'], true],
+  ] as const)('orders the places by the level %s', async (level, order, recommended) => {
+    await open({ mode: 'tenant', target: 'tgt-acme', usable: true }, false, { level })
+    await change()
+    await settle(() => places().length === 2, 'both places')
+    expect(places()).toEqual(order)
+    expect(place('own')!.textContent!.includes(tm.change.recommended)).toBe(recommended)
+    expect(place('tenant')!.textContent).not.toContain(tm.change.recommended)
+  })
+
+  it.each([
+    [24, true],
+    [0, false],
+    [undefined, false],
+  ])('names the wait after a move of %s hours, or nothing', async (cooldownHours, said) => {
+    await open({ mode: 'tenant', target: 'tgt-acme', usable: true }, false, { cooldownHours })
+    await change()
+    await click(place('tenant'))
+    await settle(() => button(tm.change.start) !== undefined, 'the word before it')
+    const words = document.querySelector('[data-slot="change-confirm"]')!.textContent
+    expect(words).toBe(tm.change.keeps.server + (said ? tm.change.cooldown(24) : ''))
+  })
+
+  it('names the saved token without a user name it does not have', async () => {
+    expect(t.remote.tokenOf('')).not.toMatch(/ ，|用户名|username/)
+    expect(t.remote.tokenOf('git')).toContain('git')
+  })
+
   it('offers the move, runs it with its steps, and then says when it was done', async () => {
     await open({ mode: 'tenant', target: 'tgt-acme', usable: true })
     await change()
-    expect(places()).toEqual(['tenant', 'own'])
+    expect(places()).toEqual(['own', 'tenant'])
     await click(place('tenant'))
     await settle(() => button(tm.change.start) !== undefined, 'the word before it')
     await click(button(tm.change.start))
