@@ -1,8 +1,10 @@
-import { Fragment, useId, useRef, type KeyboardEvent } from 'react'
+import { Fragment, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 
 export interface SegmentedOption {
   value: string
   label: string
+  // Drawn before the words, for the eye only.
+  icon?: ReactNode
   // One sentence on what the choice does: the tooltip, and the description a screen reader reads with the choice.
   description?: string
   // A choice that is shown (it is the one set) but not offered to pick.
@@ -103,8 +105,9 @@ export function Segmented({
               aria-describedby={o.description ? `${id}-${o.value}` : undefined}
               data-value={o.value}
               onClick={() => onChange(o.value)}
-              className={`relative min-h-8 min-w-0 flex-1 rounded-md px-2 py-1 text-center text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 touch-hit-y ${on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              className={`relative min-h-8 min-w-0 flex-1 rounded-md px-2 py-1 text-center text-xs leading-tight ${o.icon ? 'flex items-center justify-center gap-1.5' : ''} font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 touch-hit-y ${on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
+              {o.icon}
               {o.label}
             </button>
             {o.description && (

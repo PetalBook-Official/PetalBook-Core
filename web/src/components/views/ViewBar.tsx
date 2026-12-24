@@ -244,7 +244,7 @@ export function ViewBar({
       )}
 
       {write && (
-        <div role="group" aria-label={t.views.actions} className="flex items-center gap-0.5">
+        <div role="group" aria-label={t.views.actions} className="flex min-w-0 flex-wrap items-center gap-0.5">
           <IconButton
             label={full ? t.views.tooMany(MAX_VIEWS) : t.views.add}
             disabled={busy || full}

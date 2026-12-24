@@ -58,3 +58,4 @@ export type PermissionKey =
   | 'space.write'
   | 'space.members.manage'
   | 'space.manage'
+  | 'site.announcements.manage'

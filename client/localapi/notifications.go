@@ -1,7 +1,6 @@
 package localapi
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -115,24 +114,27 @@ func (h *Handlers) ListNotifications(c *Call) {
 			}
 		}
 	}
+	ann, err := h.host.Announcements(c)
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
 	next := ""
 	if kind != userstate.NotifyProblems {
-		rows, err := userstate.ListNotifications(c.R.Context(), h.state.Q(), c.UserID, c.Tenant,
-			userstate.NotifyFilter{Kind: kind, UnreadOnly: unreadOnly, Before: cursor, Limit: limit})
-		if err != nil {
-			h.fail(c.W, err)
-			return
+		var rows []userstate.Notification
+		if kind != userstate.NotifyAnnouncement {
+			rows, err = userstate.ListNotifications(c.R.Context(), h.state.Q(), c.UserID, c.Tenant,
+				userstate.NotifyFilter{Kind: kind, UnreadOnly: unreadOnly, Before: cursor, Limit: limit})
+			if err != nil {
+				h.fail(c.W, err)
+				return
+			}
 		}
-		if len(rows) > limit {
-			rows = rows[:limit]
-			next = rows[limit-1].ID
-		}
-		for _, n := range rows {
-			at := RFC3339(n.Created)
-			items = append(items, notificationResp{ID: n.ID, Kind: n.Kind, Ref: n.Ref, Payload: json.RawMessage(n.Payload), At: &at, Read: n.Read})
-		}
+		var page []notificationResp
+		page, next = mergePage(rows, ann.listed(kind, unreadOnly, cursor), limit)
+		items = append(items, page...)
 	}
-	count, err := h.unreadCount(c, unreadOf(der.items))
+	count, err := h.unreadCount(c, unreadOf(der.items)+ann.unread())
 	if err != nil {
 		h.fail(c.W, err)
 		return
@@ -157,7 +159,8 @@ func unreadOf(items []notificationResp) int {
 }
 
 // unreadCount is the stored unread rows (one index range, counted up to
-// unreadCap) and the derived ones the caller has not read as they are now.
+// unreadCap) and the derived ones (problems and announcements) the caller has
+// not read as they are now.
 func (h *Handlers) unreadCount(c *Call, derivedUnread int) (int, error) {
 	n, err := userstate.UnreadCapped(c.R.Context(), h.state.Q(), c.UserID, c.Tenant, unreadCap)
 	if err != nil {
@@ -172,14 +175,20 @@ func (h *Handlers) GetUnreadNotifications(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	n, err := h.unreadCount(c, d)
+	ann, err := h.host.Announcements(c)
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
+	n, err := h.unreadCount(c, d+ann.unread())
 	if err != nil {
 		h.fail(c.W, err)
 		return
 	}
 	WriteJSON(c.W, http.StatusOK, struct {
-		Count int `json:"count"`
-	}{n})
+		Count int               `json:"count"`
+		Bars  []AnnouncementBar `json:"bars,omitempty"`
+	}{n, ann.Bars})
 }
 
 func (h *Handlers) MarkNotificationsRead(c *Call) {
@@ -193,7 +202,7 @@ func (h *Handlers) MarkNotificationsRead(c *Call) {
 		WriteError(c.W, http.StatusBadRequest, "invalid", "Name from 1 to 100 notifications.")
 		return
 	}
-	var stored, keys []string
+	var stored, keys, announced []string
 	for _, id := range req.IDs {
 		if len(id) > 200 {
 			WriteError(c.W, http.StatusBadRequest, "invalid", "That is not a notification id.")
@@ -201,6 +210,8 @@ func (h *Handlers) MarkNotificationsRead(c *Call) {
 		}
 		if strings.HasPrefix(id, derivedPrefix) {
 			keys = append(keys, id)
+		} else if strings.HasPrefix(id, announcementPrefix) {
+			announced = append(announced, id)
 		} else {
 			stored = append(stored, id)
 		}
@@ -223,7 +234,15 @@ func (h *Handlers) MarkNotificationsRead(c *Call) {
 			return
 		}
 	}
-	h.answerUnread(c, der.items)
+	ann, err := h.host.Announcements(c)
+	if err == nil && len(announced) > 0 {
+		err = ann.markRead(announced)
+	}
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
+	h.answerUnread(c, der.items, ann)
 }
 
 // seeProblems records that the caller read the derived items with these keys as
@@ -288,13 +307,21 @@ func (h *Handlers) MarkAllNotificationsRead(c *Call) {
 			}
 		}
 	}
-	h.answerUnread(c, der.items)
+	ann, err := h.host.Announcements(c)
+	if err == nil && (req.Kind == "" || req.Kind == userstate.NotifyAnnouncement) {
+		err = ann.markRead(nil)
+	}
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
+	h.answerUnread(c, der.items, ann)
 }
 
 // answerUnread answers the badge after a mark, from the derived items the
-// request built (marked as they are now).
-func (h *Handlers) answerUnread(c *Call, items []notificationResp) {
-	n, err := h.unreadCount(c, unreadOf(items))
+// request built and the announcements (both marked as they are now).
+func (h *Handlers) answerUnread(c *Call, items []notificationResp, ann Announcements) {
+	n, err := h.unreadCount(c, unreadOf(items)+ann.unread())
 	if err != nil {
 		h.fail(c.W, err)
 		return

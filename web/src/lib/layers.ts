@@ -562,6 +562,14 @@ function onPop(e: Event) {
   flush()
 }
 
+// For what must know that something is laid over the page (the announcement bar comes and goes under nothing).
+const watchers = new Set<() => void>()
+export const anyLayerOpen = () => open.size > 0
+export function onLayers(changed: () => void): () => void {
+  watchers.add(changed)
+  return () => void watchers.delete(changed)
+}
+
 /** Says that a layer is open; what it returns says that it is closed. */
 export function openLayer(close: () => void, asks = false, parts = layerParts(), stays = () => asks): () => void {
   // (With a mouse on a wide screen back is the page's, but not for a shell that is given every back of the system.)
@@ -580,6 +588,7 @@ export function openLayer(close: () => void, asks = false, parts = layerParts(),
   }
   layerOpened(layer)
   changed()
+  watchers.forEach((w) => w())
   return () => {
     if (layer.told) wentAt = Date.now()
     if (question?.layer === layer) question = undefined
@@ -587,6 +596,7 @@ export function openLayer(close: () => void, asks = false, parts = layerParts(),
     open.delete(layer)
     layers = layers.filter((l) => l !== layer)
     changed()
+    watchers.forEach((w) => w())
   }
 }
 

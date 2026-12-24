@@ -926,6 +926,14 @@ describe('resizing a column', () => {
     expect(saved()).toBeNull()
   })
 
+  it('ends with the table where nothing follows the last column: its grip gives a touch screen no two pixels to scroll', async () => {
+    m = await mount(<Probe bare />, { fixtures: true })
+    const grips = [...document.querySelectorAll('[role="separator"]')]
+    expect(grips.at(-1)!.className).toContain('right-0')
+    expect(grips.at(-1)!.className).not.toContain('-right-')
+    expect(grips[0].className).toContain('pointer-coarse:-right-0.5')
+  })
+
   it('has a hit area a finger can use, takes no scroll of the page, and shows its grip on hover or focus of the header', async () => {
     m = await mount(<Probe />, { fixtures: true })
     const grip = edge(0)
