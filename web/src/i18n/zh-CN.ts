@@ -17,7 +17,16 @@ export const zhCN = {
     // A title with its subtitle as a line: the book-title marks are how a Chinese title is written.
     titled: (title: string, subtitle?: string) => (subtitle ? `《${title}》｜${subtitle}` : `《${title}》`),
   },
-  common: { loading: '正在加载…', close: '关闭', required: '必填', optionalMark: '（可选）' },
+  common: {
+    loading: '正在加载…',
+    close: '关闭',
+    required: '必填',
+    optionalMark: '（可选）',
+    notices: '通知',
+    closeNotice: '关闭通知',
+  },
+  // The buttons of the question before something is lost (ui/question).
+  question: { discard: '放弃更改', keep: '继续编辑' },
   nav: {
     home: '首页',
     inbox: '收件箱',
@@ -534,7 +543,7 @@ export const zhCN = {
     ready: (files: number, size: string) => `${files} 个文件，约 ${size}`,
     download: '下载',
     downloadHint: '如果下载没有开始，请再次点击「下载」。',
-    tooLarge: (files: number) => `内容过多（${files} 个文件），无法直接下载。`,
+    tooLarge: (files: number) => `内容过多（${files} 个文件），无法直接下载。请改为在后台导出此页面所在的文件夹。`,
     forbidden: '你所在的组织不允许从此空间下载导出文件。',
     busy: '另一个导出正在进行。请稍后重试。',
     empty: '此处没有可导出的页面。',
@@ -894,7 +903,7 @@ export const zhCN = {
     fileCopy: (path: string, copy: string) => `${path}（对方的版本另存为 ${copy}）`,
   },
   spaces: {
-    discardNew: '为这个空间填写的内容尚未保存，确定要放弃吗？',
+    discardNew: { title: '放弃为这个空间填写的内容？', text: '这些内容尚未保存。' },
     switcherOrg: '切换组织或空间',
     section: '空间',
     switcher: '切换空间',
@@ -1093,7 +1102,11 @@ export const zhCN = {
     notImage: (name: string) => `「${name}」不是可显示的图片，未添加。`,
     uploadingImages: (done: number, total: number) => `正在上传图片（${done}/${total}）…`,
     dropImages: '松开以添加图片',
-    discardImages: '为这条速记选好的图片尚未保存，确定要放弃吗？',
+    discardImages: {
+      title: '放弃为这条速记选好的图片？',
+      text: '图片尚未保存。已输入的文字会保留。',
+      discard: '放弃图片',
+    },
     partialTitle: '已存入收件箱，但部分图片未能添加',
     partialHelp: '文字和其余图片已保存。以下图片未能上传：',
     failedImage: (name: string, why: string) => `「${name}」${why ? `：${why}` : ''}`,
@@ -1876,8 +1889,12 @@ export const zhCN = {
     tooLarge: (name: string, size: string, limit: string) =>
       `「${name}」为 ${size}，超过 ${limit} 的导入上限，未发送。`,
     failed: '导入失败',
-    leaveWhileRunning:
-      '导入尚未完成。现在离开将中断导入：已导入的文件会保留，正在发送的文件可能已导入，也可能未导入，其余文件不会导入。确定离开吗？',
+    leaveWhileRunning: {
+      title: '中断正在进行的导入？',
+      text: '离开将中断导入：已导入的文件会保留，正在发送的文件可能已导入，也可能未导入，其余文件不会导入。',
+      discard: '中断并离开',
+      keep: '继续导入',
+    },
     interrupted:
       '导入已中断。已导入的文件会保留，正在发送的文件可能已导入，也可能未导入，其余文件未导入。重新导入前，请先查看空间中的页面。',
     failedAfter: (done: number, total: number) => `前 ${done} 个文件（共 ${total} 个）已导入，其余文件未导入。`,

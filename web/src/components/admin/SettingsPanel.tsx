@@ -1129,7 +1129,9 @@ function TenantRow({
                 s.kind !== 'doc' &&
                 !(Array.isArray(floor) && floor.length === 0) && (
                   <p className="text-xs text-muted-foreground" data-slot="rule-floor">
-                    {ts.stricterThan(floorText(s, floor))}
+                    {s.kind === 'limit' && s.strictness === 'lower' && !locked
+                      ? ts.atMost(floorText(s, floor))
+                      : ts.stricterThan(floorText(s, floor))}
                   </p>
                 )}
               {reason?.note && (

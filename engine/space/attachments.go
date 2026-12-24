@@ -9,6 +9,7 @@ package space
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -64,6 +65,112 @@ type AssetUnknowner interface {
 	// Such a file is not listed as missing.
 	Unknown(rel string) bool
 }
+
+// AssetPasser is what an AssetBackend also is when it can pass a file through
+// without storing it: only the bytes asked for, as they arrive. The sizes of
+// its files may be known only after asking, so it is the backend that
+// resolves a range (AssetRange.Resolve does the arithmetic).
+//
+// rel is below assets/. OpenPart, StatPart and the Body of a part (also its
+// first Read) answer these errors and no others:
+//
+//   - ErrNotFound: the repository does not have the path.
+//   - *NotCachedError: not to be had now. A host that limits the server, and
+//     no room to hold the file, are this, with RetryAfter and Msg.
+//   - *UnavailableError: the repository cannot be reached or refuses, or the
+//     contents are not those of the id.
+//
+// A host's own error is never given in their place: its text and status must
+// not reach the client. Msg is the server's own sentence. Err may hold the
+// cause, which is logged and not sent: no credential or signed address in it.
+type AssetPasser interface {
+	// OpenPart opens the bytes of want. It answers ErrNotPassed when this
+	// file is not to be had this way (the caller then uses Open), and an
+	// *AssetRangeError when want has no byte of the file. ctx covers the
+	// reading too: when it ends, a Read that is waiting returns.
+	OpenPart(ctx context.Context, rel string, want AssetRange) (*AssetPart, error)
+	// StatPart is the id and the size, which must be known, without reading
+	// the contents (at most a first byte, where a host tells the size no
+	// other way). ErrNotPassed as for OpenPart.
+	StatPart(ctx context.Context, rel string) (AssetInfo, error)
+}
+
+// AssetPart is a part of a file (or all of it) on its way through.
+type AssetPart struct {
+	// Body gives exactly Length bytes and then io.EOF; the caller closes it.
+	// Any other error, one of those of OpenPart, says that what was read is
+	// not the file (cut off, or other contents than ID names), also when it
+	// comes after the last byte.
+	Body io.ReadCloser
+	ID   string // the id of the contents (Git's)
+	// Size is that of the whole file: always known, never -1. A backend that
+	// does not learn it on opening asks for it first, or answers ErrNotPassed.
+	Size int64
+	// Start and Length are the bytes Body gives: want, resolved against Size.
+	Start, Length int64
+}
+
+// AssetRangeKind says which bytes of a file are wanted.
+type AssetRangeKind int
+
+const (
+	AssetWhole  AssetRangeKind = iota // all of it
+	AssetFrom                         // from From to the end
+	AssetSpan                         // From to To, both included
+	AssetSuffix                       // the last N bytes
+)
+
+// AssetRange is the bytes wanted of a file; the zero value is the whole file.
+type AssetRange struct {
+	Kind     AssetRangeKind
+	From, To int64 // AssetFrom (From only) and AssetSpan; To >= From
+	N        int64 // AssetSuffix
+}
+
+// Resolve is the start and the length of the range in a file of size bytes,
+// as HTTP has it: an end past the file is cut to it, and a suffix longer than
+// the file is all of it. ok is false when the range has no byte of the file.
+// An empty file has no ranges: every range of it is the whole.
+func (r AssetRange) Resolve(size int64) (start, length int64, ok bool) {
+	if size <= 0 {
+		return 0, 0, true
+	}
+	switch r.Kind {
+	case AssetFrom, AssetSpan:
+		if r.From < 0 || r.From >= size {
+			return 0, 0, false
+		}
+		end := size - 1
+		if r.Kind == AssetSpan {
+			if r.To < r.From {
+				return 0, 0, false
+			}
+			end = min(end, r.To)
+		}
+		return r.From, end - r.From + 1, true
+	case AssetSuffix:
+		if r.N <= 0 {
+			return 0, 0, false
+		}
+		n := min(r.N, size)
+		return size - n, n, true
+	}
+	return 0, size, true
+}
+
+// ErrNotPassed is an AssetPasser saying that a file is not to be had by
+// passing it through.
+var ErrNotPassed = errors.New("the attachment is not passed through")
+
+// AssetRangeError is a range that has no byte of the file.
+type AssetRangeError struct {
+	ID string // the id of the contents
+	// Size is that of the whole file: always known, never -1. A backend that
+	// does not learn it on opening asks for it first, or answers ErrNotPassed.
+	Size int64
+}
+
+func (e *AssetRangeError) Error() string { return "the range is outside the file" }
 
 // SetAssets gives the space its attachment repository (nil takes it away).
 // The files already in assets/ stay where they are and are read from there
@@ -297,4 +404,35 @@ func (s *Space) OpenFileTag(ctx context.Context, rel string) (*os.File, fs.FileI
 		return nil, nil, "", err
 	}
 	return f, st, info.ID, nil
+}
+
+// Passer is the backend that can pass the file at rel (a path of the space)
+// through, and the path below assets/ to ask it for, under the rules of
+// OpenFileTag: ErrNotPassed when the file is not read from the attachment
+// repository now (OpenFileTag then answers, a file that is not there too).
+func (s *Space) Passer(rel string) (AssetPasser, string, error) {
+	b, below, _, direct, ok := s.repoAsset(rel)
+	p, can := b.(AssetPasser)
+	if !can {
+		return nil, "", ErrNotPassed
+	}
+	if ok && direct {
+		return p, below, nil
+	}
+	if !ok {
+		if u, may := b.(AssetUnknowner); !may || !u.Unknown(below) {
+			return nil, "", ErrNotPassed
+		}
+	}
+	// The space's own file comes first: while the attachments are being
+	// copied, and when the backend cannot say whether it has one.
+	f, _, err := s.OpenFile(rel)
+	if err == nil {
+		f.Close()
+		return nil, "", ErrNotPassed
+	}
+	if !ok && !errors.Is(err, ErrNotFound) {
+		return nil, "", ErrNotPassed
+	}
+	return p, below, nil
 }

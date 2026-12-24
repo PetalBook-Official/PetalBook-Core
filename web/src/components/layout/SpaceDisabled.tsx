@@ -5,6 +5,7 @@ import { useActiveSpace, useSession } from '@/api/hooks'
 import { can } from '@/lib/access'
 import type { SpaceInfo } from '@/api/types'
 import { TopBar } from '@/components/layout/TopBar'
+import { useHomeCapsule } from './SpaceCapsule'
 import { adminPath, spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 
@@ -12,14 +13,13 @@ import { t } from '@/i18n'
 // the page: the server refuses everything in it, so nothing is asked for.
 export function SpaceDisabled({ space }: { space: SpaceInfo }) {
   const session = useSession().data
+  const capsule = useHomeCapsule()
   const { spaces } = useActiveSpace()
   const admin = session?.mode === 'accounts' && can(session.user, 'tenant.spaces.manage')
   const other = spaces.find((s) => s.id !== space.id && !s.disabled)
   return (
     <>
-      <TopBar>
-        <h1 className="truncate text-sm font-medium">{space.name}</h1>
-      </TopBar>
+      <TopBar drawer={!capsule}>{capsule ?? <h1 className="truncate text-sm font-medium">{space.name}</h1>}</TopBar>
       <div role="status" className="mx-auto flex max-w-md flex-col items-center gap-3 px-5 py-24 text-center">
         <Ban aria-hidden="true" className="size-8 text-muted-foreground" strokeWidth={1.5} />
         <h2 className="text-base font-medium">{t.spaces.disabledTitle}</h2>

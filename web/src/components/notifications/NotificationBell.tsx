@@ -44,7 +44,7 @@ export function NotificationBell() {
         <Dot count={count} />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(24rem,var(--available-width))] gap-0 rounded-lg p-0">
-        {open && <BellPanel close={() => setOpen(false)} />}
+        <BellPanel close={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   )

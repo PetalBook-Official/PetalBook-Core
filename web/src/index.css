@@ -5,8 +5,10 @@
 @import "@fontsource-variable/geist-mono";
 @import "./motion.css";
 @import "./edges.css";
+@import "./sheets.css";
 @import "./bars.css";
 @import "./titlebar.css";
+@import "./toast.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -286,7 +288,7 @@ html[data-pointed]
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 0.5rem;
+    gap: var(--press-gap);
     > * {
         flex: none;
         max-width: 100%;
@@ -522,7 +524,8 @@ html[data-pointed]
     }
 }
 
-/* A floating bar (ui/floating-bar) fades in with a slight rise and fades out again; only opacity and transform move.
+/* A floating bar (ui/floating-bar) fades in with a slight rise and fades out again; only opacity and transform move. (On a
+   phone it comes from the bottom of the window: sheets.css.)
    Under prefers-reduced-motion it neither moves nor waits: the bar is drawn and removed at once. */
 @keyframes pb-bar-in {
     from {
@@ -536,36 +539,21 @@ html[data-pointed]
         transform: translateY(0.5rem);
     }
 }
-.pb-bar[data-state="open"] {
-    animation: pb-bar-in var(--transition-duration-base) var(--ease-enter);
+@media (width >= 48rem) {
+    .pb-bar[data-state="open"] {
+        animation: pb-bar-in var(--transition-duration-base) var(--ease-enter);
+    }
+    .pb-bar[data-state="closed"] {
+        animation: pb-bar-out var(--transition-duration-fast) ease-out both;
+    }
 }
 .pb-bar[data-state="closed"] {
-    animation: pb-bar-out var(--transition-duration-fast) ease-out both;
     pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
     .pb-bar[data-state] {
         animation: none;
     }
-}
-
-/* The sheets of the phone's bar above the keyboard come up from the bottom, and go back down, with a
-   short move rather than a cut. Only opacity and transform move, so nothing is laid out again while it runs. */
-@keyframes pb-bar-sheet-up {
-    from {
-        transform: translateY(100%);
-    }
-}
-@keyframes pb-bar-sheet-down {
-    to {
-        transform: translateY(100%);
-    }
-}
-.pb-bar-sheet-up {
-    animation: pb-bar-sheet-up var(--transition-duration-slow) var(--ease-enter);
-}
-.pb-bar-sheet-down {
-    animation: pb-bar-sheet-down var(--transition-duration-base) var(--ease-leave) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -723,6 +711,11 @@ html[data-pointed]
     background: var(--muted);
     padding: 0.12em 0.38em;
     border-radius: 0.35em;
+}
+/* Before a piece of code that follows without a character between (markdown/codeGap.ts). */
+.pb-prose code.pb-code-gap,
+.pb-prose code:has(.pb-code-gap) {
+    margin-inline-end: 0.25em;
 }
 .pb-prose pre {
     font-family: var(--font-mono);
@@ -2273,23 +2266,6 @@ html[data-keyboard-shell] {
     display: block;
     max-width: 100%;
     box-sizing: border-box;
-}
-
-/* A toast keeps clear of a floating bar (ui/floating-bar): the actions on a list's ticked rows, a page's save bar. */
-html[data-floating-bar] [data-sonner-toaster] {
-    --offset-bottom: 6rem !important;
-    --mobile-offset-bottom: 6rem !important;
-}
-/* On a phone it stands above what is at the bottom of the screen (--bottom-inset: the bar, the home indicator). */
-@media (width < 48rem) {
-    [data-sonner-toaster] {
-        --offset-bottom: calc(var(--float-under) + 1rem) !important;
-        --mobile-offset-bottom: calc(var(--float-under) + 1rem) !important;
-    }
-    html[data-floating-bar] [data-sonner-toaster] {
-        --offset-bottom: calc(var(--float-under) + 6rem) !important;
-        --mobile-offset-bottom: calc(var(--float-under) + 6rem) !important;
-    }
 }
 
 /* What is said about the connection (components/ConnectionLabel): above what else stands at the bottom. */

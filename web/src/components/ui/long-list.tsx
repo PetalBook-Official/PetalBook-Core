@@ -49,7 +49,6 @@ export function ListSearch({
   return (
     <Input
       type="search"
-      data-ghost-text=""
       data-slot="list-search"
       value={value}
       onChange={(e) => onChange(e.target.value)}

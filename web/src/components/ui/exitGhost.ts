@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { midway, movesOf, roomOf } from '@/lib/rise'
 
 // Most dialogs here are drawn as `{thing && <Dialog open onOpenChange={(o) => !o && close()}>}`: the close request is
 // answered by unmounting, so the exit animation would never run and the dialog would pop away. A popup or backdrop
@@ -23,25 +24,45 @@ export const exitGhostSwitch = {
 // its copy goes on from there.
 export const exits = new WeakMap<HTMLElement, (copy: HTMLElement) => void>()
 
+// What never puts its value into a copy: a password, shown or hidden, a one-time code, and every field marked
+// `data-secret` (a token, a key, whatever else must not be read off the screen).
+const SECRET_KINDS = /(^| )(one-time-code|current-password|new-password)( |$)/
+const secret = (el: HTMLElement) =>
+  el.matches('input[type="password"], [data-secret]') || SECRET_KINDS.test(el.getAttribute('autocomplete') ?? '')
+
+// A password that is shown is a text field by then: whatever stops being a password field is marked.
+if (typeof MutationObserver === 'function' && typeof document === 'object')
+  new MutationObserver((changes) => {
+    for (const { target, oldValue } of changes)
+      if (oldValue === 'password') (target as Element).setAttribute('data-secret', '')
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ['type'], attributeOldValue: true })
+
+// A field of a copy that holds a secret: as many dots where it was hidden, and else nothing.
+export function hideSecrets(copy: HTMLElement) {
+  for (const el of copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')) {
+    if (!secret(el)) continue
+    const hidden = el instanceof HTMLInputElement && el.type === 'password'
+    const dots = hidden ? '•'.repeat(el.value.length) : ''
+    if (el instanceof HTMLTextAreaElement) el.textContent = ''
+    // (A text field, so that nothing takes it for a password.)
+    else if (hidden) el.type = 'text'
+    el.removeAttribute('value')
+    el.value = dots
+  }
+}
+
 // A copy of an element for the eye alone, while it leaves: inert, out of the accessibility tree, with no ids, names or
 // roles, so nothing in the page (a shortcut, a label, a password manager, a screen reader) takes it for the real one.
-// Nothing typed stays in it, except in a field marked `data-ghost-text` (the address and the used code on the
-// sign-in page, the search of a list, the quick note). A password field becomes an empty box of the same size, and so
-// does a frame, which would load again.
+// What was typed stays to be seen, but for secrets (above). A frame, which would load again, becomes an empty box.
 export function makeGhost(from: HTMLElement): HTMLElement {
   const ghost = from.cloneNode(true) as HTMLElement
+  hideSecrets(ghost)
   const all = [ghost, ...ghost.querySelectorAll<HTMLElement>('*')]
   // A clone of a list to choose from is at its first choice again.
   const chosen = from.querySelectorAll('select')
   ghost.querySelectorAll('select').forEach((el, i) => (el.selectedIndex = chosen[i]!.selectedIndex))
   for (const el of all) {
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-      if (el instanceof HTMLInputElement && el.type === 'password') el.type = 'text'
-      if (!el.hasAttribute('data-ghost-text')) {
-        el.value = ''
-        el.removeAttribute('value')
-        if (el instanceof HTMLTextAreaElement) el.textContent = ''
-      }
       el.removeAttribute('autocomplete')
       el.removeAttribute('autofocus')
     }
@@ -132,12 +153,26 @@ export function useExitOwner(): ExitOwner {
   return owner
 }
 
+// How something stood when what draws it went: a sheet, and the ground under it, on their way (null for what is none), the
+// room it was laid out in, and what moved in it. A portal is off the page before the refs of what is in it are let go, so
+// the component above it looks first: its effects end before those of what it draws.
+const stood = (el: HTMLElement) => ({ sheet: midway(el), room: roomOf(el), moves: movesOf(el) })
+const seen = new WeakMap<Element, ReturnType<typeof stood>>()
+
 // With `owner`, a copy is left as well when the owner goes while this is closing; `popup` is the one that scrolls.
 export function useExitGhost(owner?: ExitOwner, popup = false) {
   const held = useRef<HTMLElement | null>(null)
   // Its exit: null while it is open; `since`, the first frame that showed it going (none yet: it is still seen open).
   const closing = useRef<{ since: number | null } | null>(null)
   const watch = useRef<MutationObserver | null>(null)
+  useLayoutEffect(
+    () => () => {
+      if (!exitGhostSwitch.off)
+        for (const el of held.current?.parentElement?.children ?? [])
+          if (el.isConnected && el instanceof HTMLElement) seen.set(el, stood(el))
+    },
+    [],
+  )
   return useCallback(
     (node: HTMLElement | null) => {
       if (node) {
@@ -161,11 +196,14 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
       held.current = null
       watch.current?.disconnect()
       if (!gone) return
+      // A sheet may still be on its way in, and turns round from where it is.
+      const was = exitGhostSwitch.off ? undefined : gone.isConnected ? stood(gone) : seen.get(gone)
+      const sheet = was?.sheet ?? null
       // The node is taken out of the page after this runs, with what is in it still in it: look then.
       queueMicrotask(() => {
         if (exitGhostSwitch.off || gone.isConnected) return
-        // With less motion asked for it is gone at once.
-        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+        // With less motion asked for it is gone at once; a sheet fades (sheets.css).
+        if (!sheet && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
         const left = owner?.gone() ?? null
         const scrolled = popup && left ? left.scrolled : []
         // Closed by the press that takes its page away as well, which comes a moment later: the copy goes on from there.
@@ -177,15 +215,21 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
           ghost.removeAttribute(name)
         ghost.dataset.exitGhost = ''
         if (begun !== null) ghost.style.transitionDelay = ghost.style.animationDelay = `${-Math.round(begun)}ms`
+        if (sheet && begun === null) Object.assign(ghost.style, sheet)
         document.body.appendChild(ghost)
+        // (The room before anything is measured, so that nothing goes there from another.)
+        was?.room(ghost)
         scrollTo(ghost, scrolled)
+        was?.moves(ghost)
         // One frame in the open look, so that a transition has something to start from; then the closed one.
         void ghost.offsetWidth
+        if (sheet) Object.assign(ghost.style, { translate: '', opacity: '' })
         ghost.setAttribute('data-closed', '')
         ghost.setAttribute('data-ending-style', '')
         // Let go of by a finger that had moved it (lib/backing): from where it was.
         exits.get(gone)?.(ghost)
-        setTimeout(() => ghost.remove(), EXIT_MS)
+        // (A sheet may be a frame late in going: it is not to end in sight.)
+        setTimeout(() => ghost.remove(), sheet ? EXIT_MS + 50 : EXIT_MS)
       })
     },
     [owner, popup],

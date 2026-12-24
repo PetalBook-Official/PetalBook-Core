@@ -263,7 +263,6 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               <Search className="size-4 shrink-0 text-muted-foreground" />
               <input
                 ref={input}
-                data-ghost-text=""
                 type="text"
                 role="combobox"
                 aria-expanded="true"

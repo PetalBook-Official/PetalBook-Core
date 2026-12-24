@@ -164,7 +164,7 @@ export function ActionMenu({
   const rowHeight = phone ? 'min-h-11' : 'min-h-8 pointer-coarse:min-h-11'
   const body = (
     <div data-slot="action-menu" className="flex min-h-0 flex-1 flex-col">
-      <div className="p-2 pb-1">
+      <div data-slot="action-menu-search" className={cn('p-2 pb-1', phone && 'px-(--press-side)')}>
         <input
           ref={inputRef}
           type="text"
@@ -244,7 +244,10 @@ export function ActionMenu({
       {footer && (
         <div
           data-slot="action-menu-footer"
-          className={cn('border-t py-2 text-xs text-muted-foreground', phone ? 'px-4' : 'px-3')}
+          className={cn(
+            'border-t py-2 text-xs text-muted-foreground',
+            phone ? 'px-(--press-side) pb-(--foot-under)' : 'px-3',
+          )}
         >
           {footer(close)}
         </div>
@@ -275,7 +278,7 @@ export function ActionMenu({
           onKeyDown={onKeyDown}
           className="gap-0 rounded-t-xl p-0"
         >
-          <div className="flex items-center justify-between pl-4">
+          <div className="flex items-center justify-between pr-0.5 pl-(--press-side)">
             <SheetTitle>{label}</SheetTitle>
             <button
               type="button"

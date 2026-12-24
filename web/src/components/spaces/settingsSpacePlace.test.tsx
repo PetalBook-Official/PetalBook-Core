@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { markSignedIn } from '@/api/client'
 import { openedSpace } from '@/api/fixtures/data/scenes'
@@ -9,8 +9,11 @@ import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
+import { tcl } from '@/i18n/clients'
+import { tt } from '@/i18n/tenants'
 import { addTenant } from '@/testing/adminScene'
 import { click, installDomShims, settle } from '@/testing/harness'
+import { answer, asked, question } from '@/testing/question'
 
 // A link into the settings of a space names the space only: the tab goes to the organization it is in. The app is
 // booted on the browser's history, which has the organization in its addresses.
@@ -80,7 +83,13 @@ async function boot(at: (fx: FixtureServer) => string, hosts: Record<string, str
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  await act(async () => root!.render(<App />))
+  await act(async () =>
+    root!.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
+  )
   return fx
 }
 
@@ -271,33 +280,71 @@ describe('unsaved values on the page behind', () => {
     ['by a handoff', GLOBEX],
   ])('are asked about before the tab moves %s, and kept on a no', async (_name, hosts) => {
     const fx = await typed(hosts)
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
-    await settle(() => ask.mock.calls.length > 0, 'the question')
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
     await settle(() => window.location.pathname === '/o/acme/admin/security', 'the page behind')
     await wait()
-    expect(ask).toHaveBeenCalledTimes(1)
+    expect(question()).toBeNull()
     expect(field()!.value).toBe('12')
     expect(handoffs(fx)).toEqual([])
   })
 
   it('are asked about once when another host is the target', async () => {
     const fx = await typed(GLOBEX)
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'discard')
     await settle(() => assigned.length === 1, 'the handoff')
     const left = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(left)
     expect(left.defaultPrevented).toBe(false)
-    expect(ask).toHaveBeenCalledTimes(1)
+    expect(question()).toBeNull()
   })
 
   it('are left on a yes', async () => {
     const fx = await typed({})
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'discard')
     await settle(named('Globex 公告'), "the space's settings")
-    expect(ask).toHaveBeenCalledTimes(1)
+    expect(question()).toBeNull()
+  })
+
+  // With a mouse on a wide screen the settings have no step of their own for the question: Back closes them.
+  const go = async (way: 'back' | 'forward') => {
+    window.history[way]()
+    await wait()
+  }
+
+  it('are no longer asked about once the settings are closed, and asked about again when they are back', async () => {
+    const q = { title: tt.settings.leaveUnsaved.title(1) }
+    const fx = await typed({})
+    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
+    await asked(q)
+    await go('back')
+    expect(window.location.pathname).toBe('/o/acme/admin/security')
+    expect(dialog()).toBeNull()
+    expect(question()).toBeNull()
+    expect(field()!.value).toBe('12')
+    await go('forward')
+    await answer(q, 'discard')
+    await settle(named('Globex 公告'), "the space's settings")
+    expect(question()).toBeNull()
+  })
+
+  it('are no longer asked about for signing out once the settings that began it are closed', async () => {
+    const fx = await typed({})
+    // This device is the first of the list.
+    const end = () => [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === tcl.devices.end)
+    await settle(() => !!end(), 'the devices')
+    await click(end()!)
+    const sure = () => document.querySelector('[data-slot="alert-dialog-action"]:not([data-answer])')
+    await settle(() => !!sure(), 'whether to end this device')
+    await click(sure()!)
+    await asked({ title: tt.settings.leaveUnsaved.title(1) })
+    await go('back')
+    expect(dialog()).toBeNull()
+    expect(question()).toBeNull()
+    expect(field()!.value).toBe('12')
+    expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
   })
 })
 

@@ -17,7 +17,8 @@ import (
 // (and the connection) for long. The server's own write deadline is sized for
 // JSON, so an export has its own: each write must finish within Idle, and after
 // Grace the average rate of the download must stay at or above MinRate (bytes a
-// second). A download that is slow but alive is not cut; one that is stalled,
+// second); only the time the reader takes counts, not the time the export
+// needs for its files (an attachment may have to be fetched). A download that is slow but alive is not cut; one that is stalled,
 // or slower than the minimum for good, is.
 type exportGuard struct {
 	Idle    time.Duration
@@ -35,7 +36,7 @@ type guardWriter struct {
 	w     io.Writer
 	rc    *http.ResponseController
 	g     exportGuard
-	start time.Time
+	spent time.Duration // on writes, that is waiting for the reader
 	n     int64
 	// werr is the error of the connection (or the guard), kept apart from the
 	// errors the export itself returns.
@@ -46,13 +47,15 @@ func (g *guardWriter) Write(p []byte) (int, error) {
 	if g.g.Idle > 0 {
 		_ = g.rc.SetWriteDeadline(time.Now().Add(g.g.Idle))
 	}
+	start := time.Now()
 	n, err := g.w.Write(p)
+	g.spent += time.Since(start)
 	g.n += int64(n)
 	if err != nil {
 		g.werr = err
 		return n, err
 	}
-	if el := time.Since(g.start); g.g.MinRate > 0 && el > g.g.Grace && float64(g.n) < float64(g.g.MinRate)*el.Seconds() {
+	if el := g.spent; g.g.MinRate > 0 && el > g.g.Grace && float64(g.n) < float64(g.g.MinRate)*el.Seconds() {
 		g.werr = errTooSlow
 		return n, errTooSlow
 	}
@@ -75,6 +78,8 @@ type ExportEvent struct {
 	Files int
 	Bytes int64
 	Sent  int64
+	// Missing is how many attachments could not be included (the zip lists them).
+	Missing int
 }
 
 // The outcomes of an export that began to be sent.
@@ -208,7 +213,7 @@ func (h *Handlers) GetExport(c *Call) {
 	}
 	if ex.Mode != export.ModeStream {
 		WriteJSON(c.W, http.StatusRequestEntityTooLarge, ErrorBody{Error: "export_too_large",
-			Message: "This is too large to download directly (" + countText(ex.Files) + "). Prepare it in the background instead."})
+			Message: tooLargeText(req, ex, lim)})
 		return
 	}
 	hdr := c.W.Header()
@@ -217,7 +222,7 @@ func (h *Handlers) GetExport(c *Call) {
 	hdr.Set("Cache-Control", "private, no-store")
 	hdr.Set("X-Content-Type-Options", "nosniff")
 	// Nothing is known of the length of a zip made as it is sent.
-	gw := &guardWriter{w: c.W, rc: http.NewResponseController(c.W), g: h.exportGuard, start: time.Now()}
+	gw := &guardWriter{w: c.W, rc: http.NewResponseController(c.W), g: h.exportGuard}
 	err := ex.Write(c.R.Context(), gw)
 	if err == nil {
 		h.exported(c, req, ex, gw.n, ExportComplete)
@@ -250,7 +255,20 @@ func (h *Handlers) exported(c *Call, req export.Request, ex *export.Export, sent
 	case req.Folder != "":
 		scope = "folder"
 	}
-	h.host.Exported(c, ExportEvent{Scope: scope, Page: req.Page, Folder: req.Folder, Format: string(req.Format), Outcome: outcome, Files: ex.Files, Bytes: ex.Bytes, Sent: sent})
+	h.host.Exported(c, ExportEvent{Scope: scope, Page: req.Page, Folder: req.Folder, Format: string(req.Format), Outcome: outcome, Files: ex.Files, Bytes: ex.Bytes, Sent: sent, Missing: len(ex.Missing())})
+}
+
+// tooLargeText says why an export is not sent directly, and what to do: a page is
+// not exported in the background by itself, but its folder is.
+func tooLargeText(req export.Request, ex *export.Export, lim export.Limits) string {
+	why := "This is too large to download directly (" + countText(ex.Files) + ")."
+	if (lim.MaxFiles <= 0 || ex.Files <= lim.MaxFiles) && (lim.MaxBytes <= 0 || ex.Bytes <= lim.MaxBytes) {
+		why = "Too many of its attachments are kept outside the server for a direct download (" + countText(ex.Files) + ")."
+	}
+	if req.Page != "" {
+		return why + " Export the folder of the page in the background instead."
+	}
+	return why + " Prepare it in the background instead."
 }
 
 func countText(files int) string {

@@ -348,3 +348,62 @@ describe('what people are told when the server pauses attachments and new spaces
     expect(document.querySelector('[role="dialog"] a[href="/admin/storage/budget"]')).toBeNull()
   })
 })
+
+describe('the attachment cache', () => {
+  const tcache = tp.cache
+  const part = () => document.querySelector<HTMLElement>('[data-slot="attachment-cache"]')!
+  const pick = (label: string) => part().querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!
+  const input = (label: string) => part().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
+
+  it('says what each choice does, by the size that counts', async () => {
+    m = await page()
+    await settle(() => part() !== null, 'the cache')
+    expect(pick(tcache.mode).value).toBe('small')
+    expect(part().textContent).toContain(tcache.does.small('5 MB'))
+    // An eighth of the capacity is less than 5 MB: that is what is kept.
+    await type(pick(tcache.cap), String(16 * 1024 ** 2))
+    expect(part().textContent).toContain(tcache.does.smallByCap('2 MB'))
+    await type(pick(tcache.mode), 'all')
+    expect(part().textContent).toContain(tcache.does.all('16 MB'))
+    await type(pick(tcache.mode), 'none')
+    expect(part().textContent).toContain(tcache.does.none)
+    await settle(() => pick(tcache.cap) === null, 'the capacity goes away')
+  })
+
+  it('writes only what was changed, and nothing the advanced form holds', async () => {
+    m = await page()
+    await settle(() => part() !== null, 'the cache')
+    await type(input(tcache.days), '30')
+    await type(input(tcache.maxFile), '2')
+    await type(pick(tcache.cap), String(16 * 1024 ** 2))
+    await savePage()
+    expect(puts()).toEqual([
+      [
+        'storage.advanced',
+        { attachmentCacheMaxFileBytes: 2 * 1024 ** 2, attachmentCacheDays: 30, attachmentCacheBytes: 16 * 1024 ** 2 },
+      ],
+    ])
+    expect(saveBar()).toBeNull()
+    expect(input(tcache.days).value).toBe('30')
+    // Back to the automatic capacity.
+    await type(pick(tcache.cap), 'auto')
+    await savePage()
+    expect(puts().at(-1)).toEqual(['storage.advanced', { attachmentCacheBytes: null }])
+  })
+
+  it('refuses what the server would, and sends nothing', async () => {
+    m = await page()
+    await settle(() => part() !== null, 'the cache')
+    await type(input(tcache.days), '0')
+    await pressSave()
+    expect(part().textContent).toContain(tcache.invalid.days)
+    await type(input(tcache.days), '7')
+    await type(pick(tcache.cap), 'custom')
+    await settle(() => input(tcache.customSize) !== null, 'the size')
+    await type(pick(tcache.unitOf(tcache.customSize)), 'MB')
+    await type(input(tcache.customSize), '15')
+    await pressSave()
+    expect(part().textContent).toContain(tcache.invalid.cap)
+    expect(puts()).toEqual([])
+  })
+})

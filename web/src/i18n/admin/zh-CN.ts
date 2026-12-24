@@ -180,7 +180,7 @@ export const adminZhCN = {
       down: (name: string) => `将 ${name} 下移`,
       remove: (name: string) => `移除 ${name}`,
     },
-    discardInput: '此处输入的内容尚未保存，确定要放弃吗？',
+    discardInput: { title: '放弃此处输入的内容？', text: '这些内容尚未保存。' },
     linesTitle: '文案列表',
     linesHelp: '每行一条，行内以 Tab 分隔正文与出处；也可使用 Markdown，以 --- 分条。保存将替换该语言原有的文案。',
     linesTotal: (n: number, max: number) => `一共 ${n} / ${max} 条`,

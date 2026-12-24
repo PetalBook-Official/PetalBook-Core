@@ -156,7 +156,7 @@ describe("the tenant's limit is in the settings page, and the refusal over it re
     await settle(() => rowOf('files.maxBytes') !== null, 'the setting')
     const row = rowOf('files.maxBytes')
     expect(row.textContent).toContain(tt.settings.names['files.maxBytes'])
-    // The site's value is the flag, and the ceiling: the tenant is told it may go no higher.
+    // The site's value is the ceiling: the tenant is told it may go no higher.
     expect(row.textContent).toContain(tt.settings.atMost('10 MB'))
     const follow = row.querySelector<HTMLElement>(
       `[role="switch"][aria-label="${tt.settings.names['files.maxBytes']}: ${tt.settings.follow}"]`,

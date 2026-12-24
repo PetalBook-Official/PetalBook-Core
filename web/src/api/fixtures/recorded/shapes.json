@@ -1197,7 +1197,11 @@
            "string"
           ],
           {
-           "kind": "string",
+           "attachmentCacheBytes?": "number",
+           "attachmentCacheDays?": "number",
+           "attachmentCacheMaxFileBytes?": "number",
+           "attachmentCacheMode?": "string",
+           "kind?": "string",
            "sources?": {
             "": [
              {
@@ -1258,6 +1262,7 @@
        "string",
        {
         "bytes": "null",
+        "fileBytes?": "null|number",
         "pages": "null|number",
         "spaces": "null|number"
        }
@@ -1427,7 +1432,11 @@
            "string"
           ],
           {
-           "kind": "string",
+           "attachmentCacheBytes?": "number",
+           "attachmentCacheDays?": "number",
+           "attachmentCacheMaxFileBytes?": "number",
+           "attachmentCacheMode?": "string",
+           "kind?": "string",
            "sources?": {
             "": [
              {
@@ -1820,6 +1829,7 @@
      "id": "string",
      "username": "string"
     },
+    "missing": "number",
     "spaces": [
      {
       "name": "string",
@@ -2607,6 +2617,10 @@
         "string"
        ],
        {
+        "attachmentCacheBytes?": "number",
+        "attachmentCacheDays?": "number",
+        "attachmentCacheMaxFileBytes?": "number",
+        "attachmentCacheMode?": "string",
         "forgot?": {
          "failures": "number",
          "on": "boolean",
@@ -3789,6 +3803,7 @@
     "bytes": "number",
     "limits": {
      "bytes": "null",
+     "fileBytes": "number",
      "pages": "null",
      "spaces": "number"
     },
@@ -3797,11 +3812,13 @@
     "over": [],
     "own": {
      "bytes": "null",
+     "fileBytes": "null",
      "pages": "null",
      "spaces": "null"
     },
     "ownInEffect": {
      "bytes": "boolean",
+     "fileBytes": "boolean",
      "pages": "boolean",
      "spaces": "boolean"
     },
@@ -4086,6 +4103,7 @@
     "format": "string",
     "id": "string",
     "kind": "string",
+    "missing": "number",
     "space": {
      "id": "string",
      "name": "string",
@@ -4120,6 +4138,7 @@
   "format": "string",
   "id": "string",
   "kind": "string",
+  "missing": "number",
   "space": {
    "id": "string",
    "name": "string",
@@ -6888,6 +6907,7 @@
     "passkeys": "number",
     "quota": {
      "bytes": "null",
+     "fileBytes": "null",
      "pages": "null",
      "spaces": "null"
     },
@@ -6943,6 +6963,7 @@
    "passkeys": "number",
    "quota": {
     "bytes": "null",
+    "fileBytes": "null",
     "pages": "null",
     "spaces": "null"
    },
@@ -7847,6 +7868,7 @@
    "passkeyRequired": "boolean",
    "quota": {
     "bytes": "null",
+    "fileBytes": "null|number",
     "pages": "null|number",
     "spaces": "null|number"
    },
@@ -7949,6 +7971,7 @@
    "format": "string",
    "id": "string",
    "kind": "string",
+   "missing": "number",
    "space": {
     "id": "string",
     "name": "string",
@@ -10010,6 +10033,7 @@
    "format": "string",
    "id": "string",
    "kind": "string",
+   "missing": "number",
    "space": {
     "id": "string",
     "name": "string",
@@ -10996,7 +11020,11 @@
       "string"
      ],
      {
-      "kind": "string",
+      "attachmentCacheBytes?": "number",
+      "attachmentCacheDays?": "number",
+      "attachmentCacheMaxFileBytes?": "number",
+      "attachmentCacheMode?": "string",
+      "kind?": "string",
       "sources?": {
        "": [
         {

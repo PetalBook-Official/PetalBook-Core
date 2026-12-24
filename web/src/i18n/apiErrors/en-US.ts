@@ -93,6 +93,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   view_as_read_only: 'Viewing as someone is read only.',
   view_as_ended: 'This view has ended.',
   heir_required: 'This person still owns spaces. Name who takes them over first.',
+  range_not_satisfiable: 'That part of the file does not exist.',
   quota_exceeded: (p) =>
     p.quota === 'spaces' && p.limit
       ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`

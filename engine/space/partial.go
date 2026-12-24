@@ -32,9 +32,18 @@ var FetchWait = 15 * time.Second
 type NotCachedError struct {
 	Fetching bool
 	Err      error
+	// RetryAfter is when to ask again, when that is known (a host that has
+	// limited the server says so); 0: the usual wait.
+	RetryAfter time.Duration
+	// Msg, when set, is the sentence in place of the usual one. It is shown to
+	// people: the server's own words, never a host's.
+	Msg string
 }
 
 func (e *NotCachedError) Error() string {
+	if e.Msg != "" {
+		return e.Msg
+	}
 	if e.Fetching {
 		return "This version is not on the server yet; it is being fetched from the remote repository."
 	}

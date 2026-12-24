@@ -122,6 +122,7 @@ export const exportRoutes: Route[] = [
         expires: rfc3339(now + EXPORT_DAYS * DAY),
         error: '',
         warnings: [],
+        missing: 0,
       }
       add(c.data.myExports, job)
       return reply(202, { job: viewOf(job) })
@@ -155,6 +156,7 @@ export const exportRoutes: Route[] = [
         expires: '',
         error: '',
         warnings: [],
+        missing: 0,
       }
       add(c.data.myExports, job)
       return reply(202, { job: viewOf(job) })

@@ -91,7 +91,7 @@ const DEFS: SiteSetting[] = [
     key: 'files.maxBytes',
     kind: 'limit',
     layers: ['site', 'tenant'],
-    site: { value: 10485760, lower: { mode: 'restrict', max: 10485760 }, fromFlag: true },
+    site: { value: 10485760, lower: { mode: 'tighten' } },
   },
   {
     key: 'publishing.site',

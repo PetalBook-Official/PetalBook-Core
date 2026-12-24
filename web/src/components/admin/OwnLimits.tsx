@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { SettingsRow } from '@/components/settings/SettingsParts'
 import { BlockError, BlockPart } from './settings/Changed'
 import { useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
-import { bytesToGb, countToText, gbToBytes, parseCount } from '@/lib/usage'
+import { bytesToGb, bytesToMb, countToText, gbToBytes, mbToBytes, parseCount } from '@/lib/usage'
 import { tu } from '@/i18n/usage'
 import { useInScope } from '@/lib/scopedClient'
 
@@ -32,8 +32,10 @@ export function ownLimitsError(e: unknown): string {
   }
 }
 
-const FIELDS = ['spaces', 'bytes', 'pages'] as const
+const FIELDS = ['spaces', 'bytes', 'pages', 'fileBytes'] as const
 type Field = (typeof FIELDS)[number]
+// No file may be larger than this, whoever writes it (docs/api.md, "The size of one file").
+const MAX_FILE = 256 * 1024 ** 2
 const PART = (f: Field) => `limits:${f}`
 
 // The state of the limits form: what is typed in the three fields (text), which of them differ from the server's, and the
@@ -56,15 +58,18 @@ function useOwnLimits(userId: string, own: OwnQuota, onSaved?: (user: User) => v
     spaces: countToText(from.spaces),
     bytes: bytesToGb(from.bytes),
     pages: countToText(from.pages),
+    fileBytes: bytesToMb(from.fileBytes),
   })
   // The fields among `fields` whose text is no valid limit.
   const invalid = (values: Record<Field, string>, fields: readonly Field[]): Field[] => {
     const s = parseCount(values.spaces)
     const p = parseCount(values.pages)
+    const file = mbToBytes(values.fileBytes)
     const bad: Record<Field, boolean> = {
       spaces: s === undefined || (s !== null && s > 10000),
       bytes: gbToBytes(values.bytes) === undefined,
       pages: p === undefined || (p !== null && p < 1),
+      fileBytes: file === undefined || (file !== null && file > MAX_FILE),
     }
     return fields.filter((f) => bad[f])
   }
@@ -78,6 +83,7 @@ function useOwnLimits(userId: string, own: OwnQuota, onSaved?: (user: User) => v
     if (fields.includes('spaces')) quota.spaces = s
     if (fields.includes('bytes')) quota.bytes = b
     if (fields.includes('pages')) quota.pages = p
+    if (fields.includes('fileBytes')) quota.fileBytes = mbToBytes(values.fileBytes)
     try {
       const { user } = await inScope(() => adminApi.updateUser(userId, { quota }))
       setSaved(user.quota ?? { ...from, ...quota })
@@ -100,7 +106,7 @@ export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQu
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const { form, send } = useOwnLimits(userId, own, onSaved)
-  const { spaces, bytes, pages } = form.values
+  const { spaces, bytes, pages, fileBytes } = form.values
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
@@ -118,8 +124,8 @@ export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQu
         <p className="text-xs break-words text-muted-foreground">{tu.own.help}</p>
       </div>
       <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
-      {/* Three short numbers: side by side from 20rem, which the limits dialog (24rem) has on any screen but a phone. */}
-      <div className="grid items-start min-w-0 grid-cols-1 gap-3 @xs:grid-cols-3">
+      {/* Short numbers: two by two from 20rem, which the limits dialog (24rem) has on any screen but a phone. */}
+      <div className="grid items-start min-w-0 grid-cols-1 gap-3 @xs:grid-cols-2">
         <Field
           label={tu.own.spaces}
           value={spaces}
@@ -140,6 +146,13 @@ export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQu
           inputMode="numeric"
           placeholder={tu.own.follow}
           onChange={(e) => form.set({ pages: e.target.value })}
+        />
+        <Field
+          label={tu.own.fileMb}
+          value={fileBytes}
+          inputMode="decimal"
+          placeholder={tu.own.follow}
+          onChange={(e) => form.set({ fileBytes: e.target.value })}
         />
       </div>
       <div>
@@ -183,6 +196,7 @@ export function OwnLimitsRows({ userId, own }: { userId: string; own: OwnQuota }
     ['spaces', tu.own.spaces, tu.own.spacesHelp],
     ['bytes', tu.own.bytesGb, tu.own.bytesHelp],
     ['pages', tu.own.pages, tu.own.pagesHelp],
+    ['fileBytes', tu.own.fileMb, tu.own.fileHelp],
   ]
   return (
     <div className="divide-y divide-border/60 px-4" data-slot="own-limits">
@@ -194,7 +208,7 @@ export function OwnLimitsRows({ userId, own }: { userId: string; own: OwnQuota }
                 id={`limit-${f}`}
                 className="h-10 w-full sm:w-52 lg:h-8"
                 value={form.values[f]}
-                inputMode={f === 'bytes' ? 'decimal' : 'numeric'}
+                inputMode={f === 'bytes' || f === 'fileBytes' ? 'decimal' : 'numeric'}
                 placeholder={tu.own.follow}
                 disabled={saving}
                 onChange={(e) => form.set({ [f]: e.target.value })}

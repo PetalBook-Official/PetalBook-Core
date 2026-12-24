@@ -84,6 +84,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   view_as_read_only: '以他人身份查看时只能读取，不能修改。',
   view_as_ended: '这次查看已经结束。',
   heir_required: '这个用户仍拥有空间，请先指定接手的用户。',
+  range_not_satisfiable: '所请求的部分超出文件范围。',
   quota_exceeded: (p) =>
     p.quota === 'spaces' && p.limit
       ? `空间数量已达上限（最多 ${p.limit} 个${p.used ? `，已有 ${p.used} 个` : ''}）。`

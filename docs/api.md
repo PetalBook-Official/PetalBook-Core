@@ -717,9 +717,9 @@ send it and does not need to know it.
 ```
 
 `maxUpload` is the largest file, in bytes, the server accepts as an upload
-(`--max-upload`, 10 MiB by default, at most 256 MiB). From 3.5 it is the
-effective `files.maxBytes` of the caller's tenant (see "The size of one file"),
-at most `--max-upload`. `maxImport` is the same for an import
+(`--max-upload`, 10 MiB by default, at most 256 MiB). On a server with accounts it
+is what `files.maxBytes` allows the caller (see "The size of one file"), and
+`--max-upload` is only that setting's default. `maxImport` is the same for an import
 (`--max-import`, 100 MiB by default, at most 512 MiB).
 
 `publicUrl` is the address people reach the server at: scheme, host and port, with no trailing slash. It is
@@ -5307,7 +5307,7 @@ are the storage part of "存储与同步" (Storage & sync), above the connection
 | `cache.minIdleHours` | limit | 24 (1–720) |
 | `cache.clonesBytes` | limit or null | `null` (else at least 1 GiB) |
 | `cache.minFreeBytes` | limit or null | 10 GiB (at least 0) |
-| `cache.assetsBytes` | limit | 5 GiB (at least 64 MiB) |
+| `cache.assetsBytes` | replaced by `storage.advanced.attachmentCacheBytes` | see "Settings: `storage.siteBudget`, `storage.advanced`" |
 
 They apply to the next request, without a restart. `400 invalid` for a value
 outside its range. All are server-wide for now (the requirement is worked out
@@ -5661,14 +5661,67 @@ draft.
 
 ### The attachment cache
 
-The contents of attachments from an attachment repository live in
-`DATA/assetcache/<space>/<content id>`, one file each, named by the content id
-Git gave it, so the same file is stored once however many times it is
-referred to. All spaces share one budget, `cache.assetsBytes`; when it is
-exceeded, the least recently read files go first. A file's modification time
-is its last read (updated at most once an hour), so the order survives a
-restart without a database. The total is kept in memory and is exact: the
-server writes every file in the cache itself.
+The server keeps copies of small attachments from attachment repositories
+and buckets in `DATA/assetcache/<space>/<content id>`, one file each, named by
+the content id Git gave it, so the same file is stored once however many
+times it is referred to. Large files are not stored: they are passed through
+from where they are to whoever reads them. All spaces share one budget,
+`storage.advanced.attachmentCacheBytes`; when there is no more room, the least
+recently read files go first. A file's modification time is its last read (updated at most
+once an hour), so the order survives a restart without a database. The total
+is kept in memory and is exact: the server writes every file in the cache
+itself.
+
+The files of a pinned space are all kept, whatever the mode, the size and the
+days, and do not count against the limit.
+
+Four settings of the site, `storage.advanced` (see "Settings:
+`storage.siteBudget`, `storage.advanced`"):
+
+- `attachmentCacheMode`: `small` (the default) keeps the files up to the size
+  below and passes larger ones through; `all` keeps every file, whatever its
+  size, except one larger than the cache's whole limit, which is passed
+  through; `none` keeps nothing.
+- `attachmentCacheMaxFileBytes`: the largest file that `small` keeps, 5 MiB by
+  default. What counts is the smaller of this and an eighth of the cache's
+  limit, by the limit in force.
+- `attachmentCacheDays`: a file not read for this many days leaves the cache,
+  also while there is room (7 by default).
+- `attachmentCacheBytes`: the cache's limit, at least 16 MiB.
+
+Every file can be read whatever these are. The cache itself never holds more
+than its limit: room is made before a file enters it. What cannot be kept and
+cannot be passed through is held in a temporary file beside the cache, sent
+from there and removed ten minutes after its last read (and when the server
+starts). Temporary files count against the disk's reserve, not the cache's
+limit; when there is no room for one the answer is `503 not_cached` with
+`Retry-After`. They are used
+
+- for a repository at a plain Git address or with a deploy key (no provider,
+  so no way to ask for a part of a file);
+- for a file whose size is not known yet and that is likely to be small (a
+  picture): those of a page are fetched together, in one Git request;
+- while less than a fifth of the host's allowance of requests is left, and
+  after the host has limited the server's requests, until the allowance is
+  renewed;
+- when a host's interface refuses or does not have the file: Git is asked;
+- when more readers want one file, or files of one space, than pass through at
+  once: readers of the same file then share one read of it.
+
+At once, at most 4 files of a space are passed through, and 2 more are read for
+several readers together; 32 on the whole server, 8 for readers who are not
+signed in, 8 for one person and 3 for one address without an account. Whoever
+follows a read that somebody else began is not counted, and a file that is being
+read for one who is not signed in can always be shared by others, within the 2 of
+its space. A read over that waits for a moment and is then answered `503
+not_cached` with `Retry-After`. Memory is a small fixed buffer for each reader,
+whatever the size of the file.
+
+`Retry-After` is the host's time when it gave one.
+
+A client is never told where a file came from: no answer carries the host's
+address, a credential or a header of the host's. The server does not redirect
+to the host.
 
 ### Attachment repository
 
@@ -5699,16 +5752,20 @@ attachment repository instead of the working tree: the path is looked up in
 a table of the repository's current files (path, content id, size) that the
 server keeps in memory, made when the space opens (20 000 files: about 2 MB,
 some 50 ms) and updated by each pull and upload; then the file is sent from
-the attachment cache. The size of a file is known to the table only once its
-contents have been in the cache (a partial clone cannot say how large a file
-it does not have); the answer's `Content-Length` is that of the cached file. A file that is not in the cache is fetched by its id
-first (as for an old version), and later readers share that fetch; files
+the attachment cache, or passed through from the host (see "The attachment
+cache"). The size of a file is known to the table only once its contents have
+been in the cache (a partial clone cannot say how large a file it does not
+have); for a file that is passed through, the server asks the host, and the
+answer's `Content-Length` is the size the host gave. A file the cache keeps
+that is not in it is fetched by its id first (as for an old version), and
+later readers share that fetch; files
 not in the cache that are asked for together (the images of a page) are
 fetched in one request. The answer
 is the same as now except that it carries `ETag` (the content id) instead of
 `Last-Modified`, so a browser revalidates with `If-None-Match` and gets `304`
-(finding a file's last commit would cost a walk of the history); `Range` and
-the other headers are as now. A path under `assets/` that the
+(finding a file's last commit would cost a walk of the history); the other
+headers are as now, and `Range` works on both (see "`GET
+/api/spaces/{space}/files/{path}`"). A path under `assets/` that the
 table does not have is `404 not_found`, without asking the remote.
 
 **Checks** ("attachment reference to a file that does not exist") use the same
@@ -5717,8 +5774,9 @@ cannot be reached, the table is the last one the server had: an unreachable
 repository does not make attachments look missing.
 
 **Unreachable.** The page text is read and written as usual. Attachments in the
-cache are served. Others answer `503 not_cached` with `Retry-After`, as an old
-version does; a client shows a placeholder where an image would be. Uploads
+cache are served. Others answer `503 not_cached` (with `Retry-After`, as an old
+version does) or `503 unavailable`; a client shows a placeholder where an image
+would be. Uploads
 answer `503 unavailable` and store nothing. The attachment repository has a
 state of its own (`ok`, `offline`, `error` with `errorCode`, as a Remote); it
 does not pause the space.
@@ -5893,7 +5951,7 @@ cache): a tenant administrator gets `403 forbidden`.
 Each optional. `pin` keeps everything of the space on the server: it is never
 evicted, its clone becomes a full one (all versions are fetched in the
 background, and from then on every pull brings every version) and its attachments are all kept in the cache, outside
-`assetsBytes`. A pinned local space is the same as an unpinned one.
+`storage.advanced.attachmentCacheBytes`. A pinned local space is the same as an unpinned one.
 `exempt` leaves the space out of the requirement of a remote. `200` with the
 item of `GET /api/admin/spaces`. Pinning while the remote cannot be reached is
 accepted; the full fetch waits for the remote, and an evicted space is
@@ -5940,7 +5998,7 @@ the sums of the stored measurements (one query) and of the cache in memory.
 |---|---|---|
 | Remote unreachable | reads as now; writes `503 unavailable`; old versions and attachments not on the server `503 not_cached` | lists and search from the index; anything needing a file `503 unavailable` |
 | Credential refused, a connection expired or missing (`connection_expired`, `connection_missing`) | the same, with the remote's `errorCode` | the same, with the remote's `errorCode` |
-| Attachment repository unreachable | text as usual; cached attachments served; others `503 not_cached`; uploads `503 unavailable` | as above once restored |
+| Attachment repository unreachable | text as usual; cached attachments served; others `503 not_cached` or `503 unavailable`; uploads `503 unavailable` | as above once restored |
 
 A space is never evicted in any of these states, so a space in use when its
 remote goes away keeps working from its clone. Drafts keep being saved in every
@@ -7030,17 +7088,26 @@ fetching the body into memory, so that the browser streams it to disk; it calls 
   control character, no trailing dot or space, no reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
   `LPT1`–`LPT9`, with or without an extension), at most 120 bytes for one name. Two names that become the same, or
   differ only by case, get ` (2)`, ` (3)`.
-- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and every
-  attachment must be a file of the space itself (one only in the attachment repository would have to be fetched, which a
-  download does not do, neither for the plan nor in the middle of a stream). Over them the plan says `job` and the
-  export answers `413 export_too_large`. The stream itself is capped as well: it is cut when it carries more than the
+- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and at most
+  200 attachments that are kept outside the space's files (in an attachment repository or a bucket), which may have to
+  be fetched as the export is sent, whatever the attachment cache keeps. The plan asks for the sizes of those it does
+  not know (at most 20, within 5 seconds). Over the limits the plan says `job` and the export answers `413
+  export_too_large`, whose message says which it is; a page is not made in the background by itself, its folder is. An
+  attachment whose size was not known and that would take the export over 64 MiB is left out and listed (below). The stream itself is capped as well: it is cut when it carries more than the
   limit plus a margin (an eighth and 1 MiB), whatever the plan said, since a file may change between the two calls.
 - **At most one export being sent for a person, and two on the server**: another answers `429 rate_limited` with
   `Retry-After` (seconds). The place is taken before the pages are read. A person who is making an export is never put
   behind other requests: exports are the server's lowest priority.
 - **A slow reader does not keep a place**: the connection's write deadline is renewed on each write (30 seconds), and
   after the first 30 seconds the average rate must stay at 64 KiB a second or more. A download that stalls or crawls is
-  cut and its place is given back; a slow one that moves is not.
+  cut and its place is given back; a slow one that moves is not. Only the time the reader takes counts, not the time
+  the server needs to fetch an attachment.
+- **Nothing is left out in silence.** An attachment that cannot be read is asked for again a few times (a direct download
+  waits up to about two minutes in all and then asks once, for a second, for each of the others; an export made in the
+  background waits as long as each file needs, and loses up to about 30 minutes in all on files that do not come). If it
+  still cannot be read, the export goes on without it, and the zip has the list, `NOT-INCLUDED.txt` in its top folder, in
+  English and Chinese, a line for each: `<path of the page>: <path of the attachment>`. So is a file whose name cannot be
+  used in a site. A link to a file that does not exist is not one of them.
 - **Errors**: `400 invalid` (format missing, or not one this export has: a page is `md` or `html`, a folder or space `md`
   or `site`; both or neither of `page` and `folder`), `403 export_forbidden` (the policy below), `403 forbidden` in a view
   as a person, `404` (no such page or folder, or a folder without pages; and a space the caller is not in), `409
@@ -7076,7 +7143,7 @@ or saving what they can see in a browser; it controls what the server hands out 
 - A page downloaded: `page_downloaded`, category `downloads` (`audit.downloads`, off by default), with the page id, the
   format, the `outcome` and the bytes `sent`.
 - A folder or space: `export_created`, category `data` (always written), with `{scope, folder, format, files, bytes,
-  sent, outcome, streamed: true}`.
+  sent, outcome, streamed: true}`, and `missing`, how many attachments could not be included, when it is not 0.
 
 A row is written for every download that began, that is, that was given its place and its plan and started to stream,
 whatever its end: `outcome` is `complete`, `cut` (the reader went away or was too slow) or `failed` (the server could
@@ -7124,7 +7191,7 @@ may now), the single one `<export>`:
 
 ```json
 {"id": "01JE…", "state": "ready", "kind": "space", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",
- "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "warnings": []}
+ "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "warnings": [], "missing": 0}
 ```
 
 - `kind` is `space` (an export of a space) or `account` (the person's account data: see "Download my account data"). For
@@ -7134,7 +7201,9 @@ may now), the single one `<export>`:
   it cannot be downloaded). `bytes` is the size of the file once ready (`0` before: a person is told the state of an export being made, never how far it is).
   `finished` is absent until the job ended, and `expires` is `""` until then: the days of keeping count from the end of
   the job, not from the request, so a job that waits long is not swept. `open` says whether the person can still read that space. `warnings` lists
-  what the export could not include (an attachment that could not be fetched).
+  what the export could not include, a line for each attachment (at most 100, and then a line that says how many more there
+  are; `NOT-INCLUDED.txt` in the zip has them all), and `missing` is how many attachments that is, `0` for an export that
+  has everything.
 
 #### `GET /api/exports/{id}/download`
 
@@ -7301,7 +7370,7 @@ without the words about verifying again), and **Sign out**.
   that was running is queued again, a person's and the administration's alike (at most three tries; progress and the
   partial file are removed). It is the same export: no second `export_created` is written, and the second factor is not
   asked again.
-- **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`) when it
+- **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`, with `missing` when it is not 0) when it
   is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
   many and `admin` is `true`; for a person's account data `format` is `account` and `space` and `name` are empty), with
@@ -7325,7 +7394,8 @@ or in one they can neither write nor export, has the page with My exports only, 
 A dialog asks nothing of the server until a format is picked; it then calls the plan and shows its errors in place (not
 allowed, or busy: try again in a moment), or how much the file holds and **Download**. A plan that says `job` offers
 **Generate in the background** instead (`POST …/exports`), after saying where the file will be and for how long it is kept;
-that button is the only confirmation.
+that button is the only confirmation. An export that lacks attachments says how many on My exports, with the list to
+open, and in the notice that it is ready.
 
 **Download my account data** is on Settings, **Profile**, directly above **Delete account**: it says what is included, its
 button asks to verify again as the other actions that ask do, and it shows the last one with its state, **Download** and
@@ -8920,10 +8990,39 @@ hexadecimal digits>.<extension>`) it is the name without those digits, so a
 saved file has the name it was uploaded with.
 
 From milestone 3.1 a space may keep its attachments in an attachment
-repository (see "Server storage", "Attachment repository"). The paths and
-links stay the same; `assets/…` is then read from the attachment cache, an
-attachment not in it is fetched first, and `503 not_cached` (with
-`Retry-After`) is the answer while that repository cannot be reached. Uploads
+repository (see "Server storage", "Attachment repository") or in a bucket.
+The paths and links stay the same; `assets/…` is then read from the
+attachment cache, fetched into it first, or, for a file the cache does not
+keep, passed through from where it is (see "The attachment cache").
+
+Such a file carries `ETag` (the content id) and `Accept-Ranges: bytes`, and
+the headers above; `If-None-Match` with that tag answers `304`, without
+anything being asked of the host. A file that is passed through answers `GET`
+and `HEAD` (for which the server asks the host only for the size) in the same
+way:
+
+- One byte range, `bytes=a-b`, `bytes=a-` or `bytes=-n` (the last `n` bytes),
+  answers `206` with `Content-Range` and the `Content-Length` of the part.
+- Several ranges, or a `Range` header that cannot be read, answer `200` with
+  the whole file.
+- `If-Match` is compared with the file's `ETag`, strongly; a mismatch answers
+  `412`.
+- `If-Range` is compared with the file's `ETag`; anything else, a date
+  included, answers `200` with the whole file.
+- A range that has no byte of the file answers `416` with
+  `Content-Range: bytes */<size>` and no body.
+
+`503 not_cached` (with `Retry-After`) is the answer while a file cannot be had
+now: it is still being fetched, there is no room to hold it, too many files
+are being passed through, the host has limited the server's requests, or the
+repository or the bucket does not answer. `503 unavailable` is the answer when
+waiting does not help: the repository or the bucket refuses the server, or does
+not have the file. An error before the first byte is answered in this way. After
+the first byte there is no status left to give: when the host stops, or a
+whole file turns out not to have the contents its id names, the server cuts
+the connection (HTTP/2: resets the stream), so that a short or wrong file
+never looks complete. A download that takes long is not cut by the server's
+limit on writing an answer, as long as the reader keeps reading. Uploads
 are pushed to the attachment repository, and a local space over the
 administrator's limit answers `507 space_full`.
 
@@ -9381,7 +9480,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
 | `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
-| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
+| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` and, when attachments could not be included, `"missing"`, how many (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
 | `export_failed` | an export made in the background could not be made; to the person who asked; `ref` is the export; written with the `export_failed` audit row | `{"export", "space", "name", "error"}` |
 | `report_received` | a report opened for the organization or the site (see "Reports and content rules"); to its enabled built-in administrators who may read it, at most one an hour for each with the count of what opened meanwhile, `child_safety` at once; `ref` is the organization's id or `site` | `{"to": "organisation" \| "site", "count"}` |
 | `report_closed` | a report the person sent was closed; `ref` is their entry | `{"kind", "title", "action": bool}` (whether anything was done, never what) |
@@ -11922,8 +12021,13 @@ attachments by relative path).
   for quotas, at most 10,000 pages and 200 MiB a space: `409 publish_too_large`
   when making a page public would go over). A request reads one stored file.
   Attachments are read from the space's attachment storage as the app reads
-  them (a file on disk, or a stream from the bucket); a space with public pages
-  is never evicted, so its files stay on the server.
+  them (from the attachment cache, or passed through, see "The attachment
+  cache"), with ranges and `ETag` as for the app's files (see "`GET
+  /api/spaces/{space}/files/{path}`") and `Cache-Control: public, max-age=60`.
+  An attachment that cannot be had now answers `503` with `Retry-After` and
+  `Cache-Control: no-store`, any other failure before the first byte `404`;
+  after it the connection is cut. A space with public pages is never evicted, so its files stay on the
+  server.
 - **Answers** are `text/html; charset=utf-8` with `ETag` (the commit),
   `Cache-Control: public, max-age=60`, a strict `Content-Security-Policy`
   (scripts only the KaTeX file from the same host; no inline script; no
@@ -14739,9 +14843,9 @@ theirs or does not exist). People by usage, largest bytes first, then by id:
 ```json
 {"items": [{"user": {"id": "…", "username": "tang", "name": "Tang"}, "tenant": "0000000000",
   "spaces": 3, "bytes": 52428800, "pages": 2100,
-  "limits": {"spaces": 20, "bytes": null, "pages": 2000},
-  "own": {"spaces": null, "bytes": null, "pages": 2000},
-  "ownInEffect": {"spaces": true, "bytes": true, "pages": true},
+  "limits": {"spaces": 20, "bytes": null, "pages": 2000, "fileBytes": 10485760},
+  "own": {"spaces": null, "bytes": null, "pages": 2000, "fileBytes": null},
+  "ownInEffect": {"spaces": true, "bytes": true, "pages": true, "fileBytes": true},
   "over": ["pages"], "near": ["bytes"], "measuredAt": "2026-11-23T02:10:00Z"}],
  "next": "52428800:01JD3K7A2M"}
 ```
@@ -14776,9 +14880,10 @@ only.
 
 #### `quota` on `PATCH /api/users/{id}`
 
-`quota: {"spaces": 50, "bytes": null, "pages": 100000}`: each key given is a
-number (`spaces` 0 to 10,000, `0` meaning none; `bytes` and `pages` at least 1)
-or `null` to follow the tenant and the site; the keys left out stay. `200` with
+`quota: {"spaces": 50, "bytes": null, "pages": 100000, "fileBytes": 5242880}`: each key given is a
+number (`spaces` 0 to 10,000, `0` meaning none; `bytes` and `pages` at least 1;
+`fileBytes`, the largest file the person may write, 1 to 256 MiB, see "The size
+of one file") or `null` to follow the tenant and the site; the keys left out stay. `200` with
 the user, whose `quota` is the person's own limits as they are now.
 
 - `400 invalid` for an unknown key, a value that is no whole number in range, or
@@ -14794,7 +14899,8 @@ the user, whose `quota` is the person's own limits as they are now.
   administrator's value answers to the site's rule, a tenant administrator's to
   the stricter of the site's and the tenant's). Under a lock the own value is
   not in effect: the tenant's value applies. Under a restriction it counts up
-  to the restriction's `max` (no limit is above any `max`). The value is kept,
+  to the restriction's `max` (no limit is above any `max`), and under `tighten`
+  up to the value of the layer that holds it. The value is kept,
   shown with `inEffect: false` (`ownInEffect` in `GET /api/admin/usage`), and
   counts again when the rule is lifted.
 - A person of another tenant is `404 not_found`, a member `403 forbidden`.
@@ -15921,14 +16027,22 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   for the queued and stored exports apply (`507 insufficient_storage`, `429 rate_limited`; the per-person limits
   `exports.activePerPerson`, `exports.keptPerPerson` and `exports.bytesPerPerson` do not, but the organisation's cap of
   console archives does, with the same two settings); the rest wait. The one
-  who asked is told when it is ready or failed (`export_ready`, `export_failed`). Several spaces
+  who asked is told when it failed, or is ready without some attachments (`export_failed`, `export_ready`). Several spaces
   make one export, one folder each, and it needs a fresh session
   (`403 reverify_required`).
 
 **As built.** An export's `state` is `queued` (waiting for its turn), `running`,
 `ready` or `failed` (with `error`); a ready export lists in `warnings` what it
-could not include (an attachment that could not be fetched), and the zip has the
-same list as `NOT-INCLUDED.txt` in the space's folder. The folder of a space is
+could not include (at most 100 lines, and then one that says how many more there
+are), `missing` is how many attachments that is, and the zip has the whole list as
+`NOT-INCLUDED.txt` in the space's folder. An attachment that is not on the server is
+waited for as long as it needs and asked for a few times before it is left out.
+An export that is ready is told to whoever asked for it (`export_ready`) only when
+attachments are missing. Attachments kept in a repository or a bucket are not in the
+export of a space in the recycle bin: those of a bucket are listed as missing, those
+of a repository are one line of `warnings` and not counted (they are in the
+repository `REMOTE.txt` names). When the table of an attachment repository cannot be
+read, a line says so and counts as one. The folder of a space is
 `<name>-<id>/`. A space in the recycle bin whose directory was never there (it was
 evicted when it was deleted) exports its drafts and addresses but no files. The
 notice to a space's owners is not sent (there is no account notice to put it in);
@@ -15949,7 +16063,7 @@ then. One query answers it for a whole page.
 `GET /api/admin/exports/{id}/download` (`Content-Disposition: attachment`,
 `Range` supported). `GET /api/admin/exports/{id}` is gone: `GET /api/admin/jobs/{id}`
 answers for one export. A row of the list is the export as before (`id`, `tenant`,
-`madeBy`, `spaces`, `history`, `state`, `error`, `warnings`, `bytes`, `created`,
+`madeBy`, `spaces`, `history`, `state`, `error`, `warnings`, `missing`, `bytes`, `created`,
 `expires`) with its job's progress: `total` (the spaces), `done` and `bytesDone`.
 An export made by a tenant administrator is visible to that tenant's
 administrators and the site's.
@@ -16209,12 +16323,16 @@ space already does.
 of kind `limit`, the largest file a write may create or replace, for every kind
 of file, images included.
 
-- The **ceiling** is the site's: `--max-upload` (10 MiB by default, at most
-  256 MiB) is the site value and its `lower` is `restrict` with `max` equal to
-  it, so a tenant can set any value up to it and never above. From 3.6 a
-  tenant's ceiling is a rule restricting `files.maxBytes` for it (itself at most
-  `--max-upload`). Lowering a ceiling below a tenant's value makes that value
-  `inEffect: false` and the ceiling applies.
+- The **site's** value is a setting, from 1 byte to 256 MiB. Until an
+  administrator sets it, it is `--max-upload` (10 MiB by default). Its `lower`
+  is `tighten` by default: a tenant follows the site, or sets a value that is
+  not above it (`409 setting_restricted`). Lowering the site's value below a
+  tenant's makes that value `inEffect: false` and the site's applies. A site
+  administrator may give one tenant a rule of its own, as for any setting.
+- A **person** may have a value of their own, `fileBytes` in their `quota` (see
+  "`quota` on `PATCH /api/users/{id}`"). It follows the tenant until it is set
+  and is held to the rules above it like the person's other limits; it applies
+  to whatever the person writes, in any space, by the app, a token or MCP.
 - **Where it is enforced**, before the file is written anywhere:
   - `POST …/assets` (the `Content-Length` first, then a reader that stops at
     the limit for a body without one);
@@ -16231,14 +16349,11 @@ of file, images included.
   unreadable.
 - **Refusal**: `413 file_too_large` with `{"limit": 10485760, "size": 23068672, "name": "street.jpg"}`
   (`size` is absent when the body was cut off at the limit). MCP answers a tool error with `code: "file_too_large"`.
-- `GET /api/meta`'s `maxUpload` is the effective value for the caller's tenant
-  (the site's for a caller not signed in).
-- The effective value is read from the settings cache (one map lookup), never
-  per layer on a request.
-- **As built.** The site's value is `--max-upload` and cannot be written
-  (`PUT /api/admin/settings/files.maxBytes` with a `value` answers `409
-  conflict`, as for any setting a flag sets); its `lower` can be changed, but the
-  value in effect is never above `--max-upload` whatever the layers say. A page
+- `GET /api/meta`'s `maxUpload` is the effective value for the caller: their
+  own, else their tenant's (the site's for a caller not signed in).
+- The effective value is read from the settings cache (one map lookup) and the
+  cached account, never per layer on a request.
+- **As built.** No value in effect is above 256 MiB, whatever the layers say. A page
   that is over the limit already (the limit was lowered) can still be saved
   again at its size or smaller: only a write that makes an over-limit file
   larger, or a new one, is refused. Templates and types are judged as pages are.
@@ -16258,7 +16373,7 @@ of file, images included.
 | `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk`, `self` (`user_deleted`: `true` for the person's own deletion, absent otherwise) |
 | `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | a person's deletion of their own account: asked for, canceled by a sign-in, stopped by a blocker when due | `mode`, `due`; `by`; `reason` |
 | `export_created`, `export_downloaded`, `export_deleted` | an export | `export`, `spaces` (ids), `names` (as they were called); for an export of one space made in the background, `space`, `folder`, `format`, `streamed: false` |
-| `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error` |
+| `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error`; `missing` (how many attachments could not be included) when it is not 0 |
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |
 | `page_viewed` | an administrator opened a page or file in a view (once an hour per page) | `space`, `page` or `path`; `viewAs` in a view as a person |
 | `view_as_started` | an administrator started a view as a person (about the person) | `viewAs`, `reason`, `until` |
@@ -16407,6 +16522,8 @@ fields left out keep their values, `null` restores a field's default.
              "advanced": {"preset": "balanced", "mode": "auto",
                           "bands": {"elevated": 70, "high": 85, "critical": 95}, "hysteresis": 10,
                           "reserveBytes": null, "attachmentCacheBytes": null,
+                          "attachmentCacheMode": "small", "attachmentCacheMaxFileBytes": 5242880,
+                          "attachmentCacheDays": 7,
                           "evictDays": 30, "evictDaysElevated": 14,
                           "archiveDays": 180, "archiveDaysHigh": 90,
                           "protectHours": 24, "minArchiveBytes": 1048576,
@@ -16421,7 +16538,10 @@ fields left out keep their values, `null` restores a field's default.
 | `advanced.bands` | 70 / 85 / 95 | increasing, 50–99 | site |
 | `advanced.hysteresis` | 10 | 1–30 points | site |
 | `advanced.reserveBytes` | `null` = max(5% of budget, 2 GiB) | ≥ 0 | site |
-| `advanced.attachmentCacheBytes` | `null` = 10% of budget | ≥ 64 MiB | site |
+| `advanced.attachmentCacheBytes` | `null` = 10% of budget | ≥ 16 MiB | site |
+| `advanced.attachmentCacheMode` | `small` | `small`, `all`, `none` | site |
+| `advanced.attachmentCacheMaxFileBytes` | 5 MiB | ≥ 0 | site |
+| `advanced.attachmentCacheDays` | 7 | 1–365 | site |
 | `advanced.evictDays`, `.evictDaysElevated` | 30, 14 | 1–365 | site, tenant (`tighten`: fewer days) |
 | `advanced.archiveDays`, `.archiveDaysHigh` | 180, 90 | 0 (never by time) or 1–3650 | site, tenant (`tighten`) |
 | `advanced.protectHours` | 24 | 1–720 | site |
@@ -16545,7 +16665,7 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 
 | Key | Kind | Layers | Site default | Site's `lower` by default |
 |---|---|---|---|---|
-| `files.maxBytes` | limit in bytes | site, tenant | `--max-upload` (10 MiB) | `restrict`, `max` = the site value |
+| `files.maxBytes` | limit in bytes, 1 to 256 MiB | site, tenant; a person's in their `quota` | `--max-upload` (10 MiB) | `tighten` |
 | `recycle.days` | limit, 1 to 365 | site (server-wide) | 30 | — |
 | `exports.days` | limit, 1 to 365 | site (a site administrator may set it for one tenant: an export keeps the days of the tenant that made it) | 7 | — |
 | `exports.maxBytes` | limit | site (server-wide: the room of every export) | 20 GiB | — |
@@ -17259,7 +17379,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.moveCooldownHours` | limit, 0 (off) to 720, default 24: the hours before a space may be moved again after a move that ended well | S! (what a move costs the platform is the site's to bear) |
 | `storage.remotes.require`, `.scope`, `.graceDays`, `storage.localSpaces.maxBytes` | text, choice, limits | S, T (the site's lock: a tenant may only tighten) |
 | `storage.hosts`, `cache.*` | list, limits | S! |
-| `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
+| `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T (`files.maxBytes` also P, in the person's `quota`) |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
 | `todos.email` | boolean, default on: whether reminders about an organization's pages may leave by email | S, T (see "To-dos") |
@@ -17369,8 +17489,10 @@ repository): an S3-compatible bucket the site's administrators set up.
   (`Content-MD5` or the checksum header the endpoint supports) and read back
   by size.
 - **Reading** is always through the server, after the permission check, and
-  through the same size-limited attachment cache as an attachment repository;
-  no bucket address is ever handed out. A bucket that does not answer gives
+  as for an attachment repository (see "The attachment cache"): small files
+  are kept in the same cache, and large ones are passed through from the
+  bucket, a range of one by a ranged read, without being stored. No bucket
+  address is ever handed out. A bucket that does not answer gives
   `503 unavailable` for the attachments not in the cache; the space's pages
   are not affected.
 - **Measured** from what the server recorded when it wrote each object (one
@@ -17385,7 +17507,8 @@ repository): an S3-compatible bucket the site's administrators set up.
   their objects (a purge deletes the whole `<prefix><space id>/`); the recycle
   bin keeps them until the purge, as it keeps a repository. Deletes are
   retried until they succeed and recorded until then.
-- **Cost**: an upload is one PUT; a read not in the cache one GET; nothing
+- **Cost**: an upload is one PUT; a read not in the cache one GET (a ranged
+  one for a part of a large file); nothing
   lists the bucket except a purge (one LIST per 1000 objects of that space).
 
 #### Where attachments go (`storage.assets`)
@@ -17478,8 +17601,8 @@ The inventory's (a) items, and the reasons that matter for security:
   and eviction settings; tenants tune only the fields marked tenant), `storage.modes.available`, the
   recycle bin's retention and the exports' limits of 3.5,
   the outbound cap below, the list of public mail
-  domains, the manual domain-check cap, `--max-upload` and `--max-import` as
-  ceilings.
+  domains, the manual domain-check cap, the site's `files.maxBytes` and
+  `--max-import` as ceilings.
 - **Unique usernames and email addresses**: sign-in names no tenant, so both
   are unique on the server (see "Signing in by email address").
 
