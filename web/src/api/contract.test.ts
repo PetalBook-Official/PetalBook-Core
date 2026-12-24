@@ -8231,6 +8231,10 @@ function suite(target: Target) {
         const again = await call(admin, 'PUT', path, { ...draft, rev: 2 })
         expect([again.status, again.json.error, again.json.state]).toEqual([409, 'announcement_state', 'live'])
 
+        // Reading ahead is not reading.
+        const peeked = await call(admin, 'GET', `/api/announcements/${id}?peek=1`)
+        expect([peeked.status, peeked.json.color]).toEqual([200, 'amber'])
+        expect((await call(admin, 'GET', path)).json.reads).toBe(0)
         const unread = await call(admin, 'GET', '/api/notifications/unread')
         expect(unread.json.bars.map((b: any) => b.id)).toContain(id)
         const list = await call(admin, 'GET', '/api/notifications?kind=announcement')
@@ -8238,6 +8242,7 @@ function suite(target: Target) {
         const read = await call(admin, 'GET', `/api/announcements/${id}`)
         expect(read.status, JSON.stringify(read.json)).toBe(200)
         expect(read.json.level).toBe('warning')
+        expect(read.json.color).toBe('amber')
         expect(read.json.html).toContain('<')
         expect((await call(admin, 'POST', `/api/announcements/${id}/close`)).status).toBe(204)
         const after = await call(admin, 'GET', '/api/notifications/unread')
