@@ -388,7 +388,8 @@ describe('the page menu on a computer', () => {
     await openEditorPage('正文')
     await open()
     const popup = q('[data-slot="popover-content"]')!
-    expect(popup.className).toContain('w-[min(20rem,calc(100vw-1.5rem))]')
+    expect(popup.className.split(' ')).toContain('w-80')
+    expect(popup.className).toContain('max-w-(--available-width)')
     expect(options().every((o) => o.className.includes('pointer-coarse:min-h-11'))).toBe(true)
   })
 })
