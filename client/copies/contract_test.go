@@ -399,6 +399,31 @@ func TestContractAttachmentsKeptApart(t *testing.T) {
 	}
 }
 
+// An attachment kept apart that only moved has its bytes at the new path; one that
+// is not what the device had is a base the server does not have; and two files at
+// one path are refused. Nothing is stored of a change that is refused so.
+func TestContractAttachmentsKeptApartThatMoved(t *testing.T) {
+	t.Parallel()
+	srv := copiestest.New(t)
+	sp := srv.AddSpace("SPACE00001", "Notes", "bo", true)
+	d := &phone{t, srv, srv.Token("bo")}
+	photo, other := d.stage("photo"), d.stage("another photo")
+	was, now := "assets/AAAAAAAAA1/photo.jpg", "assets/AAAAAAAAA1/Tree.jpg"
+	_, a := d.apply(sp, "chg-1", obj{"path": was, "sha256": photo})
+	blob := gitstore.BlobID([]byte("photo"))
+	if code, b := d.apply(sp, "chg-2", obj{"path": now, "base": obj{"commit": a["commit"], "path": was, "blob": gitstore.BlobID([]byte("else"))}}); code != 409 || b["error"] != "base_unknown" || sp.Asset(now) != nil {
+		t.Errorf("%d %v, stored %q", code, b, sp.Asset(now))
+	}
+	code, b := d.apply(sp, "chg-3", obj{"path": now, "base": obj{"commit": a["commit"], "path": was, "blob": blob}})
+	if named, _ := b["files"].([]any); code != 200 || len(named) != 1 || named[0].(obj)["blob"] != blob || string(sp.Asset(now)) != "photo" {
+		t.Errorf("%d %v, stored %q", code, b, sp.Asset(now))
+	}
+	two := "assets/AAAAAAAAA1/two.jpg"
+	if code, b := d.apply(sp, "chg-4", obj{"path": two, "sha256": photo}, obj{"path": two, "sha256": other}); code != 400 || b["error"] != "invalid" || b["path"] != two || sp.Asset(two) != nil {
+		t.Errorf("%d %v, stored %q", code, b, sp.Asset(two))
+	}
+}
+
 // The id of a change is not taken for another one, with the record of its answer
 // there and without; the same files in another order are the same change.
 func TestContractTheIDOfAnotherChange(t *testing.T) {

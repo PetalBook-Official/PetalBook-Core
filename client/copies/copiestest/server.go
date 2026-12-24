@@ -917,6 +917,7 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	}
 	var files []space.ApplyFile
 	var assets []space.AssetFile
+	var noBase []any
 	apart := map[int]string{} // the attachments the space does not keep itself, by their place
 	for i, f := range in.Files {
 		a := space.ApplyFile{Page: f.Page, Path: f.Path, Delete: f.Deleted}
@@ -950,12 +951,33 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 				return
 			}
 			apart[i] = at
-			if !f.Deleted {
-				assets = append(assets, space.AssetFile{Rel: rel, Data: a.Data})
+			if f.Deleted {
+				continue
 			}
+			if f.Content == nil && f.SHA256 == "" { // it only moved
+				if f.Base == nil {
+					deny(w, 400, "invalid", at)
+					return
+				}
+				from, _ := sp.assets.Lookup(strings.TrimPrefix(f.Base.Path, "assets/"))
+				if from.ID == "" || from.ID != f.Base.Blob {
+					noBase = append(noBase, map[string]any{"page": f.Page, "path": f.Path})
+					continue
+				}
+				a.Data = sp.Asset(f.Base.Path)
+			}
+			if slices.ContainsFunc(assets, func(f space.AssetFile) bool { return f.Rel == rel }) {
+				deny(w, 400, "invalid", at)
+				return
+			}
+			assets = append(assets, space.AssetFile{Rel: rel, Data: a.Data})
 			continue
 		}
 		files = append(files, a)
+	}
+	if len(noBase) > 0 {
+		writeJSON(w, 409, map[string]any{"error": "base_unknown", "message": "Refused.", "files": noBase})
+		return
 	}
 	for _, f := range assets { // all of them are looked at before the first is stored
 		if had, ok := sp.assets.Lookup(f.Rel); ok && had.ID != gitstore.BlobID(f.Data) {

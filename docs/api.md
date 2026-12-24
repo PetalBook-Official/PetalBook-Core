@@ -11865,11 +11865,16 @@ Core's test server (`client/copies/copiestest`) answers them as written here, an
 the contract tests (`client/copies/contract_test.go`) hold for both.
 
 **Who.** All of them need `read` on the space, `apply` also `write`, checked with
-every request.
+every request. They take the credential in `Authorization: Bearer` and nothing
+else: a browser's session is not one, not even on a single-user server, so neither
+a session of one organization, a view as another person nor an emergency sign-in
+reaches them. A credential that only reads may ask for `changes`.
 
 | Refusal | When |
 |---|---|
-| `404 not_found` | The space is not there, or the person may not know of it |
+| `401 unauthenticated` | There is no credential in the request; another code when there is one that does not hold (see "API tokens") |
+| `403 token_scope` | The credential only reads, and the request writes |
+| `404 not_found` | The space is not there, or the person may not know of it, or the credential does not name it: the three are answered alike |
 | `403 no_permission` | `apply` without `write` |
 | `403 feature_off` | `features.offline` is off. `apply` is still taken |
 | `403 space_disabled` | The space, its organization or the membership is suspended |
@@ -11877,6 +11882,15 @@ every request.
 | `503 restoring` | The space is being brought back; with `Retry-After` |
 | `503 unavailable` | It cannot be read or written now (the provider does not answer, for example). Nothing was written |
 | `426 client_too_old` | The app is below the lowest version that is supported. Nothing on the device is touched, and what is unsent goes after the update |
+
+**How much.** Beyond these, `429 rate_limited` with `Retry-After`, and nothing was
+done. They come on top of the limits every credential has.
+
+| | |
+|---|---|
+| `changes` | 30 a minute for a credential and a space, 2 at once for a person. A reader that takes nothing for 60 seconds, or less than 16 KiB a second after the first 30 seconds, is cut off |
+| `apply` | 10 a minute for a person and a space, 2 at once for a person. The body is at most 128 MiB (`413 change_too_large`) and has 10 minutes to arrive |
+| Staged attachments | 1 GiB at once and 4 GiB in 24 hours for a person, 4 uploads at once |
 
 ### `POST /api/app/copies/heads`
 
@@ -11964,6 +11978,22 @@ line feed, with the bytes of a text right after the line that announces it.
 Refusals: `400 invalid` (a parameter that cannot be one), `409 at_unknown` (`at`
 is not in the history any more: begin again without it).
 
+Nothing is changed by asking: a save that the server has not committed yet may not be
+listed, and comes with a later answer. Drafts never are, whoever wrote them.
+
+### `PUT /api/app/blobs/{sha256}`
+
+The bytes of an attachment, before the `apply` that names them. `{sha256}` is their
+SHA-256, 64 lower-case hexadecimal digits. `200` when they are there, sent now or
+before. They belong to the person who sent them, whatever the space, and nobody else
+can name them; they are kept for 24 hours after they were last sent, asked for or
+used. `HEAD` answers `200` when they are there and `404` when not, without a body.
+
+Refusals: `400 invalid` (not a SHA-256, or the bytes have another one),
+`413 file_too_large`, `429 rate_limited`, `507 staging_full` (the person has 1 GiB
+there: apply what is there first), `503 temporarily_unavailable` (the server is short
+of storage).
+
 ### `POST /api/app/spaces/{space}/apply`
 
 What a device wrote, as one change: one commit, or nothing.
@@ -12044,7 +12074,7 @@ The answer:
   nothing is written; the order of the files, and a content that is the base's sent or
   left out, make no difference. The commit is looked for from the first base on: a
   change that comes from later commits than the one that had its id is written as a
-  change of its own.
+  change of its own. Attachments that are kept apart are no part of the comparison.
 - **The same change sent again gets the same answer and writes nothing**, also when
   others changed, moved or deleted the pages since, and also when it wrote nothing
   the first time, and when several files have the id of a page. (`conflicts` then names only copies that commit made.) A server
@@ -12060,6 +12090,16 @@ Refusals, all with nothing written:
 | `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
 | `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
 | `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |
+| `507 quota_exceeded`, `507 space_full` | As for every save: the space is read only over a quota, or has no room for the attachments. A change that only deletes is taken |
+| `409 remote_required` | As for every save: the space has to follow a repository first |
+| `503 temporarily_unavailable` | The server is short of storage and the change has attachments |
+
+A change that was made already is answered as it was also where the space takes no new
+one for want of room.
+
+**What else a change does** is what any save does: the index, the public pages, the
+people who look at the space, its remote and its counts learn of it. A page that is
+deleted takes the drafts of it along; no other draft is touched.
 
 **What a server does itself for attachments kept apart.** `Space.Apply` refuses them
 (`ErrApplyAssets`), so the server takes them out of the request:
@@ -12068,6 +12108,9 @@ Refusals, all with nothing written:
    `space.ValidAssetPath` (under `assets/`, no `..`, no empty segment, none that
    begins with a dot, no backslash or control character), or `400 invalid` with
    `path`; and that no other bytes are at that path, or `409 conflict` with `path`.
+   One that only moved has to be at the path of its `base` with that `blob`, or it is
+   among the `files` of `409 base_unknown`; its bytes are then stored at the new path
+   too.
 2. It stores them, and then has the pages applied. A page never shows an attachment
    that is not there. When the pages are refused, the attachments stay: sent again they
    are found, and otherwise the cleanup takes them.
@@ -16748,7 +16791,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 
 | Keys | Kind | Layers |
 |---|---|---|
-| `features.tokens`, `features.mcp`, `features.scim`, `features.feedback` | boolean | S, T |
+| `features.tokens`, `features.mcp`, `features.scim`, `features.feedback`, `features.offline` | boolean | S, T |
 | `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.ownGithub`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
 | `features.passkeys`, `features.tenancy` | boolean | S! |
 | `feedback.publicUrl` | text: an `https` address, or empty (default) | S! |
@@ -16780,6 +16823,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
 | `todos.email` | boolean, default on: whether reminders about an organization's pages may leave by email | S, T (see "To-dos") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
+| `features.offline` | boolean (default on): whether devices may take in changes of the organization's spaces; what they wrote before is still accepted | S, T (see "Offline copies: the routes of a device") |
 | `legal.contact` | text: an email address or an `https` page, or empty (default) | S, T (see "Reports and content rules") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |

@@ -3754,6 +3754,7 @@ export type FeatureKey =
   | 'features.customRoles'
   | 'features.scim'
   | 'features.feedback'
+  | 'features.offline'
   | 'mail.ownSender'
   | 'accounts.multipleEmails'
   | 'features.orgCreation'

@@ -590,6 +590,7 @@ export const tenantsEn: TenantsMessages = {
       'exports.keptPerPerson': 'Ready exports one person may keep',
       'exports.bytesPerPerson': 'Storage that one person’s exports may use',
       'features.feedback': 'In-app feedback to the administrators',
+      'features.offline': 'Offline copies on people’s devices',
       'usage.overview': 'Usage counting',
       'todos.email': 'Email reminders for to-dos',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
