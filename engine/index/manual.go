@@ -66,7 +66,11 @@ func (x *Index) listManual(q Query, limit int, cur *cursor, conds []cond, match 
 		}
 		query += ` ORDER BY j.key LIMIT ?`
 		qargs = append(qargs, limit+1)
-		err := x.one(func(db querier) error {
+		read := x.one
+		if searching {
+			read = x.search
+		}
+		err := read(func(db querier) error {
 			rows, err := db.Query(query, qargs...)
 			if err != nil {
 				return err

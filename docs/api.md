@@ -4155,7 +4155,9 @@ instead (see "Jobs"), of kind `remote.connect`. The work goes on without the
 client and after a restart of the server; how it ends is in the job, and an
 error that came in time is answered as above. Single-user mode has no jobs: it
 always answers with the remote or the error. Eight connections run at once on
-the server; the others wait as `queued`. While a connection is queued or running,
+the server, at most two of one person and four of one tenant (the default tenant
+has no limit of its own, as it holds everybody's personal spaces). The others
+wait as `queued` and go in turn, whoever was served longest ago first. While a connection is queued or running,
 the space's remote and its attachment repository cannot be changed, its
 attachments cannot be moved, and the space cannot be moved to another storage
 place or taken to another organization (by itself or in a merge): `409 busy`. The
@@ -18786,7 +18788,10 @@ ones that spaces are still on:
     name nothing outside the target's organization, and it is held to the
     platform's rules for a repository name. A taken name is tried once more
     with the last 6 characters of the space's id added; if that is taken too,
-    the answer is `502 storage_target_error`.
+    the answer is `502 storage_target_error`. A move of a space to the target
+    goes on trying with `-2` to `-9` after those characters, because the space's
+    own earlier repositories may still be there; when all are taken it fails and
+    says that they have to be deleted or renamed.
   - **What it is made as.** Private; its description is `PetalBook space <name>
     (<space id>, tenant <tenant id>)`; no topic is set; and the
     space's `.petalbook/space.yml` carries `id` and `tenant`, so the repository
