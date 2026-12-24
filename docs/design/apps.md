@@ -1487,7 +1487,10 @@ send it if the keyboard is there again by then.
 It is sent again for each change on the way, a turn back included: the last one
 counts. While the movement lasts and 200 ms longer the web goes by the message; then
 by `visualViewport` again, and by the message where that has said nothing since. So
-the shell does not hold back what the web view says of itself. An event with a
+the shell does not hold back what the web view says of itself. Where the focus goes from
+a field to nothing, the web begins the way down before the message, as the keyboard moved
+last: the shell sends its message all the same, and the web follows it where it says
+something else. An event with a
 `height` that is no number of 0 or more is not used; without a `duration` or `curve`
 of this form 0 and `"system"` are taken.
 

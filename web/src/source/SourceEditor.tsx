@@ -78,7 +78,7 @@ const problemField = StateField.define<DecorationSet>({
 
 // Colors come from the app's own variables, so both themes work.
 const theme = EditorView.theme({
-  '&': { height: '100%', color: 'var(--foreground)', backgroundColor: 'transparent', fontSize: '0.875rem' },
+  '&': { height: '100%', color: 'var(--foreground)', backgroundColor: 'transparent', fontSize: 'var(--text-sm)' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.75', overflow: 'auto' },
   '.cm-content': {

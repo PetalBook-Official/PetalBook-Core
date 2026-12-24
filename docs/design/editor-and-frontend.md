@@ -348,6 +348,21 @@ focus goes to nothing, which is before the keyboard does, the room behind it is 
 out already. With less motion the bar is at its place at once, and the text is still
 cut only at the end.
 
+In an app a field that is left for nothing (the bar's own button, or a press beside the
+text) sets the keyboard going for the page at once: it is taken to go as it moved
+last, by the shell's word, and the message corrects that. Without a message or a resize
+within 300 ms, or with the focus in a field again, it is back. Where the system closes
+the keyboard, the page hears of it a frame or two late: under the bar there is ground of
+its color for 160 px, behind the keyboard, so none of the page shows between them.
+While a transform moves the text (`data-text-moving` on the shell) the cursor is not
+drawn, which the system would go on drawing where the text was.
+
+Whatever is typed into has text of 16 px or more on a touch screen, by one rule
+(`fields.css`): iOS zooms the page in for a smaller one as it takes the focus, and not
+out again. What counts is the element with the focus, so code and tables in the text
+keep their size, and the source view has 16 px as a whole. `fields.test.ts` finds a new
+field that goes round the rule. The viewport meta does not forbid zooming.
+
 The source view is laid out in the same way, but its text is scrolled to the cursor by
 the browser: the source measures where its cursor is while it moves, and a transform
 would put it wrong.

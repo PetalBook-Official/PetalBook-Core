@@ -15,6 +15,11 @@ beforeAll(() => {
   window.scrollTo = (() => {}) as typeof window.scrollTo
   // (What keeps the place asks what is where: nothing is laid out here.)
   document.elementFromPoint = () => null
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null)
 })
 afterEach(async () => {

@@ -5,6 +5,7 @@
 @import "@fontsource-variable/geist-mono";
 @import "./motion.css";
 @import "./edges.css";
+@import "./fields.css";
 @import "./sheets.css";
 @import "./bars.css";
 @import "./titlebar.css";
@@ -2018,6 +2019,23 @@ html:has([data-own-scroll]) {
     overflow: hidden;
     overscroll-behavior: none;
 }
+/* The system may move the keyboard down a frame or two before the page hears of it. Under the bar above it there is ground
+   of the bar's color, behind the keyboard, for as far as that gets in the time: none of the page shows between them.
+   (Beside the flow: it makes nothing taller.) */
+[data-keyboard-shell] > [data-bar-slot] > [data-editor-bar]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    height: 10rem;
+    background: var(--background);
+    pointer-events: none;
+}
+/* While a transform moves the text with the keyboard, the system goes on drawing its cursor where the text was: none is
+   drawn until the text is in its place. */
+[data-keyboard-shell][data-text-moving] :is(input, textarea, [contenteditable]) {
+    caret-color: transparent !important;
+}
 /* In a phone app such a page is as tall as the screen all along, and scrolls in that box (components/editor/ownScroll.ts,
    which keeps the bottom free itself). */
 [data-slot="sidebar-inset"]:has([data-own-scroll]) {
@@ -2156,7 +2174,7 @@ html:has([data-own-scroll]) {
     background: var(--code-bg);
     color: var(--code-fg);
     font-family: var(--font-mono);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     line-height: 1.5;
     resize: vertical;
     tab-size: 2;

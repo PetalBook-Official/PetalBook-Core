@@ -10,6 +10,10 @@
 // is believed: the system takes it away and brings it back as it likes, and the page would be seen to do the same on the
 // return. Where something is being written in, the keyboard counts as it was, until it is there again, or has had its
 // time to come. What it does in that time the page takes over in one step.
+//
+// Where what is written in loses the focus and nothing else has it, the keyboard goes, and the page knows that before the
+// system says so. Under a shell that has told of a movement it is taken to go at once, as it moved last. The message then
+// corrects that; where neither it nor the visual viewport says anything of the kind, the keyboard is where it was.
 import { onKeyboard, type KeyboardCurve } from './shell'
 
 export interface KeyboardMove {
@@ -43,6 +47,8 @@ export const KEYBOARD_REST_MS = 80
 const LATE_MS = 200
 // Less than this covered is no keyboard.
 const KEYBOARD_MIN = 120
+// How long the keyboard, taken to go, may take to be said to.
+const GUESS_MS = 300
 // How long after a return the keyboard may take to be there again, and moves nothing.
 export const BACK_MS = 1000
 
@@ -52,6 +58,9 @@ let told: { height: number; until: number } | null = null
 let sized = false
 let timer: ReturnType<typeof setTimeout> | undefined
 let move: KeyboardMove = { at: -Infinity, ms: 0, ease: SYSTEM }
+// How the keyboard moved last by the word of the shell, and what it covered before it was taken to go.
+let last: { ms: number; ease: string } | null = null
+let guessed: number | null = null
 
 const now = () => performance.now()
 const tell = () => [...listeners].forEach((f) => f())
@@ -65,11 +74,11 @@ let grace: ReturnType<typeof setTimeout> | undefined
 let seen = 0
 let before = { height: 0, at: -Infinity }
 
-const covered = () => {
-  if (told) return told.height
+const outOfView = () => {
   const vv = window.visualViewport
   return vv ? document.documentElement.clientHeight - vv.height * vv.scale : 0
 }
+const covered = () => (told ? told.height : outOfView())
 const note = () => {
   const height = covered()
   if (Math.abs(height - seen) > 1) before = { height: seen, at: now() }
@@ -142,7 +151,44 @@ const onPress = () => {
   if (!held) backUntil = -Infinity
 }
 
-const SIGNS: [EventTarget, string, () => void][] = []
+// (Later in the same task another field may take the focus: the keyboard stays.)
+const onLeft = (e: Event) => {
+  if (!(e as FocusEvent).relatedTarget) queueMicrotask(guess)
+}
+function guess() {
+  const at = document.activeElement
+  const height = covered()
+  if ((at && at !== document.body) || !last || guessed !== null || held || still() || height <= KEYBOARD_MIN) return
+  clearTimeout(timer)
+  guessed = height
+  told = { height: 0, until: now() + last.ms + LATE_MS }
+  sized = false
+  timer = setTimeout(checkGuess, GUESS_MS)
+  note()
+  begin(last.ms, last.ease)
+  tell()
+}
+function checkGuess() {
+  if (guessed === null || !told) return
+  if (!sized || outOfView() > KEYBOARD_MIN) return takeBack()
+  guessed = null
+  timer = setTimeout(rest, Math.max(0, told.until - now()))
+}
+function takeBack() {
+  if (guessed === null) return
+  clearTimeout(timer)
+  told = { height: guessed, until: now() }
+  guessed = null
+  sized = false
+  note()
+  begin(KEYBOARD_MS)
+  tell()
+}
+const onField = () => {
+  if (writing()) takeBack()
+}
+
+const SIGNS: [EventTarget, string, (e: Event) => void][] = []
 function watchReturn() {
   SIGNS.push(
     [document, 'visibilitychange', onVisible],
@@ -150,6 +196,8 @@ function watchReturn() {
     [window, 'pageshow', comeBack],
     [window, 'focus', comeBack],
     [window, 'pointerdown', onPress],
+    [document, 'focusout', onLeft],
+    [document, 'focusin', onField],
   )
   // (Not as they go down to an element: the focus of a field is no sign.)
   SIGNS.forEach(([on, name, f]) => on.addEventListener(name, f, { passive: true }))
@@ -194,11 +242,16 @@ export function onKeyboardMove(listener: () => void): () => void {
     watchReturn()
     const off = onKeyboard(({ height, duration, curve }) => {
       clearTimeout(timer)
+      const ease = easeOf(curve)
+      if (duration > 0) last = { ms: duration, ease }
+      // As it was taken to go: it is on its way already.
+      const known = guessed !== null && height === 0 && move.ms === duration && move.ease === ease
+      guessed = null
       told = { height, until: now() + duration + LATE_MS }
       sized = false
       timer = setTimeout(rest, duration + LATE_MS)
-      if (goesOnHeld()) return
-      begin(duration, easeOf(curve))
+      if (goesOnHeld() || known) return
+      begin(duration, ease)
       tell()
     })
     stops = [() => vv?.removeEventListener('resize', onResize), () => off?.(), stopWatching]
@@ -211,6 +264,8 @@ export function onKeyboardMove(listener: () => void): () => void {
     stops = []
     clearTimeout(timer)
     told = null
+    last = null
+    guessed = null
     move = { ...move, at: -Infinity }
   }
 }

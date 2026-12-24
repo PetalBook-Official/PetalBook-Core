@@ -14,6 +14,7 @@
 //   bare        how much of the window's lower end has neither text nor bar. The keyboard has to cover it already: what it
 //               does not is a blank strip. (`keyboardFrames.keyboard = () => y` tells where its upper edge is, where
 //               somebody knows: `blank` is then that strip.)
+//   gap         where that edge is known: how far below the format bar it is. Ground of the bar's color fills this (160 px).
 //   line        the lower edge of the line with the cursor, or of the field that is written in
 //   hid         how much of it is below the upper edge of the bar, or of the keyboard where there is no bar. At rest: none,
 //               or the person cannot see what they write.
@@ -82,6 +83,7 @@
       scroll: round(window.scrollY),
       inner: round(scroller?.scrollTop),
     }
+    if (edge !== undefined && barEnd !== null) row.gap = round(Math.max(0, edge - barEnd))
     if (edge !== undefined) Object.assign(row, { edge: round(edge), blank: round(Math.max(0, edge - covered)) })
     if (told) row.told = told
     told = null
@@ -103,6 +105,7 @@
     'inner',
     'edge',
     'blank',
+    'gap',
   ]
   const moved = () =>
     frames.filter(
@@ -150,6 +153,8 @@
         'the greatest bare end': round(Math.max(...frames.map((f) => f.bare))),
         'the greatest blank strip':
           frames[0]?.blank === undefined ? 'not known here' : Math.max(...frames.map((f) => f.blank)),
+        'the greatest gap under the format bar':
+          frames[0]?.blank === undefined ? 'not known here' : Math.max(0, ...frames.map((f) => f.gap ?? 0)),
       }
       console.table(moved())
       console.log(sum)

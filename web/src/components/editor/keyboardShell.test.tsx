@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import type { Editor } from '@tiptap/core'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { revealCaret, SHELL_ATTR, useCaretInView, useKeyboardShell } from './keyboardShell'
 
@@ -623,6 +624,58 @@ describe('the page while the keyboard moves', () => {
     await wait(1000)
     final()
     expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+  })
+
+  it('goes at once where the field is left for nothing, before the message', async () => {
+    await open(['keyboard'])
+    await say(336)
+    await resize(476)
+    await wait(1000)
+    final()
+    document.querySelector('input')!.focus()
+    await act(async () => document.querySelector('input')!.blur())
+    // Nothing of the keyboard's is told yet, and the page is laid out for the whole window.
+    expect(root.style.getPropertyValue('--vvh')).toBe('812px')
+    expect(shell().hasAttribute('data-moving')).toBe(true)
+    await wait(30)
+    await say(0)
+    await resize(812)
+    await wait(3000)
+    expect(shell().hasAttribute(SHELL_ATTR)).toBe(false)
+  })
+
+  it('says when a transform moves the text, whose cursor is not drawn meanwhile, and not where the text stands', async () => {
+    const said = () => shell().hasAttribute('data-text-moving')
+    const had = Element.prototype.animate
+    const media = window.matchMedia
+    window.matchMedia ??= (() => ({ matches: false })) as unknown as typeof window.matchMedia
+    exitGhostSwitch.off = false
+    Element.prototype.animate = function () {
+      return { cancel() {}, currentTime: 0, effect: { target: this } } as unknown as Animation
+    }
+    try {
+      await open(['keyboard'])
+      const input = document.querySelector('input')!
+      let top = 700
+      input.getBoundingClientRect = () => new DOMRect(0, top - box().scrollTop, 300, 24)
+      input.focus()
+      await say(336)
+      expect(box().scrollTop).toBeGreaterThan(0)
+      expect(said()).toBe(true)
+      await wait(1000)
+      expect(said()).toBe(false)
+      await say(0)
+      await wait(3000)
+      top = 100
+      box().scrollTop = 0
+      await say(336)
+      expect(shell().hasAttribute('data-moving')).toBe(true)
+      expect(said()).toBe(false)
+    } finally {
+      Element.prototype.animate = had
+      window.matchMedia = media
+      exitGhostSwitch.off = true
+    }
   })
 
   it('lays out the room behind the keyboard as the focus goes, and takes it back if the keyboard stays', async () => {

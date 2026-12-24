@@ -289,3 +289,111 @@ describe('a return to the page', () => {
     expect(keyboardMove().ms).toBe(383)
   })
 })
+
+// Where a field loses the focus to nothing, the keyboard goes, and the page knows it before the system says so.
+describe('a field that is left for nothing', () => {
+  const IOS = { duration: 383, curve: [0.3, 0.54, 0.09, 0.99] }
+  let fields: HTMLInputElement[]
+  const height = (now: number) => Object.assign(view, { height: now, scale: 1 })
+  const settled = async () => void (await vi.advanceTimersByTimeAsync(0))
+  const up = async (events?: string[]) => {
+    listen(events)
+    fields[0]!.focus()
+    shell!.emit('keyboard', { height: 336, ...IOS })
+    height(476)
+    resize()
+    await vi.advanceTimersByTimeAsync(2000)
+    heard.mockClear()
+  }
+  beforeEach(() => {
+    Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 812 })
+    height(812)
+    fields = [0, 1].map(() => document.body.appendChild(document.createElement('input')))
+  })
+  afterEach(() => {
+    fields.forEach((f) => f.remove())
+    Reflect.deleteProperty(document.documentElement, 'clientHeight')
+  })
+
+  it('has the keyboard going at once, as it moved last', async () => {
+    const { easeOf } = await import('./keyboardMove')
+    await up()
+    fields[0]!.blur()
+    await settled()
+    expect(keyboardTold()).toBe(0)
+    expect(keyboardMove()).toEqual({ at: performance.now(), ms: 383, ease: easeOf([0.3, 0.54, 0.09, 0.99]) })
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes on as it began where the message says the same, and as the message says where it does not', async () => {
+    await up()
+    fields[0]!.blur()
+    await settled()
+    const began = keyboardMove()
+    await vi.advanceTimersByTimeAsync(30)
+    shell!.emit('keyboard', { height: 0, ...IOS })
+    expect(keyboardMove()).toBe(began)
+    expect(heard).toHaveBeenCalledTimes(1)
+    shell!.emit('keyboard', { height: 0, duration: 200, curve: 'system' })
+    expect(keyboardMove()).toMatchObject({ at: performance.now(), ms: 200 })
+    height(812)
+    resize()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(keyboardTold()).toBeNull()
+  })
+
+  it('comes back where nothing says that the keyboard goes', async () => {
+    await up()
+    fields[0]!.blur()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(keyboardTold()).toBe(336)
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+
+  it('is believed where only the visual viewport says it', async () => {
+    await up()
+    fields[0]!.blur()
+    await vi.advanceTimersByTimeAsync(60)
+    height(812)
+    resize()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(keyboardTold()).toBeNull()
+    expect(heard.mock.calls.length).toBeLessThanOrEqual(2)
+  })
+
+  it('has the keyboard where it was as soon as another field is written in', async () => {
+    await up()
+    fields[0]!.blur()
+    fields[1]!.focus()
+    await settled()
+    expect(heard).not.toHaveBeenCalled()
+    fields[1]!.blur()
+    await settled()
+    expect(keyboardTold()).toBe(0)
+    fields[0]!.focus()
+    expect(keyboardTold()).toBe(336)
+  })
+
+  it('is no sign without a keyboard, on its way down already, in the background, or where no shell tells', async () => {
+    listen()
+    fields[0]!.focus()
+    fields[0]!.blur()
+    await settled()
+    expect(heard).not.toHaveBeenCalled()
+    stop()
+    shell!.remove()
+    await up()
+    shell!.emit('keyboard', { height: 0, ...IOS })
+    const down = keyboardMove()
+    fields[0]!.blur()
+    await settled()
+    expect(keyboardMove()).toBe(down)
+    stop()
+    shell!.remove()
+    await up(['insets'])
+    fields[0]!.blur()
+    await settled()
+    expect(keyboardTold()).toBeNull()
+    expect(heard).not.toHaveBeenCalled()
+  })
+})

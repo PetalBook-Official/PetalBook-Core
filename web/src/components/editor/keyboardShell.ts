@@ -39,6 +39,8 @@ import { toolbarOf } from './toolbarOf'
 // top in it, so its shell starts under that (edges.css).
 
 export const SHELL_ATTR = 'data-keyboard-shell'
+// While the text goes with the keyboard by a transform: the system's cursor would not (index.css hides it).
+const TEXT_MOVING_ATTR = 'data-text-moving'
 
 // What is placed against the text by others (the bubble over a selection, a link's and an image's popover) looks again
 // when the window scrolls. When the page scrolls in a scroller of its own and not in the window, they are told when
@@ -236,6 +238,7 @@ export function useKeyboardShell(
       resting = undefined
       aims.delete(scroller)
       stopRunning()
+      shell.removeAttribute(TEXT_MOVING_ATTR)
       // (Asked before anything is written. The height and the room below the text go in one: were the page laid out between
       // them, a text at its end would have nowhere to be scrolled to, and lose its place.)
       const bar = slot?.offsetHeight ?? 0
@@ -333,12 +336,16 @@ export function useKeyboardShell(
       const source = !!sourceAt(document.activeElement)
       const carry = (by: number) => {
         carried += by
-        if (!moves || source || Math.abs(carried) < 0.5) return
+        const carries = moves && !source && Math.abs(carried) >= 0.5
+        shell.toggleAttribute(TEXT_MOVING_ATTR, carries)
+        if (!carries) return
         textOf(box).forEach((el) => run(el, carried, 0))
       }
       const led = box.scrollTop - before
-      if (source && moves) slide(box)
-      else carry(led + bring())
+      if (source && moves) {
+        shell.removeAttribute(TEXT_MOVING_ATTR)
+        slide(box)
+      } else carry(led + bring())
       // The cursor may be put somewhere else on the way.
       aims.set(scroller, () => {
         if (source) return
@@ -495,6 +502,7 @@ export function useKeyboardShell(
       stopRunning()
       pad(null, 0)
       shell.removeAttribute('data-moving')
+      shell.removeAttribute(TEXT_MOVING_ATTR)
       shell.style.removeProperty('--kb-more')
       shell.removeAttribute(SHELL_ATTR)
       root.removeAttribute(SHELL_ATTR)
