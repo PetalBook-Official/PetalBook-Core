@@ -146,6 +146,24 @@ describe('a step', () => {
     expect(of('label')[0].frames[0]).toMatchObject({ opacity: 0, transform: 'translateX(-8px)' })
   })
 
+  it('one whose steps are pages of their own travels further, both ways', async () => {
+    const Page = ({ n }: { n: number }) => (
+      <Steps step={`${n}`} depth={n} shift={64}>
+        <p key={n} data-at={`page-${n}`} data-box="0 100">
+          {n}
+        </p>
+      </Steps>
+    )
+    await show(<Page n={0} />)
+    await show(<Page n={1} />)
+    expect(of('page-1')[0].frames[0]).toMatchObject({ opacity: 0, transform: 'translateX(64px)' })
+    expect(of('page-0')[0].frames[1]).toMatchObject({ opacity: 0, transform: 'translateX(-64px)' })
+    played.length = 0
+    await show(<Page n={0} />)
+    expect(of('page-0')[0].frames[0]).toMatchObject({ opacity: 0, transform: 'translateX(-64px)' })
+    expect(of('page-1')[0].frames[1]).toMatchObject({ opacity: 0, transform: 'translateX(64px)' })
+  })
+
   it('the address is one thing on both steps: it goes from the field to its row without fading', async () => {
     await show(<Card step="address" depth={0} />)
     await show(<Card step="password" depth={1} />)

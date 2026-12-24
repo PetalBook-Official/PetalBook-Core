@@ -103,6 +103,8 @@ function useEditing(editor: Editor | null): boolean {
     editor.on('blur', check)
     document.addEventListener('focusin', check)
     document.addEventListener('focusout', check)
+    // (A press on the text of a page that still slides in has given the editor the focus before this listens.)
+    check()
     return () => {
       clearTimeout(timer)
       stopWaiting?.()
