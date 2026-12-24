@@ -189,17 +189,57 @@ export function onKeyboardFrame(handler: (bottom: number) => void): (() => void)
   })
 }
 
+// A phone's keyboard as it begins to come, go or change its height (apps.md §7.8, lib/keyboardMove): how much of the page
+// it will cover from the bottom, in CSS px (0: it goes), and how it moves there.
+export type KeyboardCurve = 'system' | [number, number, number, number]
+export interface KeyboardMessage {
+  height: number
+  // In ms.
+  duration: number
+  curve: KeyboardCurve
+  // How long ago the system announced it, in ms: 0 where the shell does not say when.
+  age: number
+}
+function curveOf(v: unknown): KeyboardCurve {
+  // (As CSS writes it is understood too.)
+  const text = typeof v === 'string' ? /^cubic-bezier\(([^)]*)\)$/.exec(v.trim()) : null
+  const four: unknown = text ? text[1]!.split(',').map(Number) : v
+  if (!Array.isArray(four) || four.length !== 4 || !four.every((n) => typeof n === 'number' && Number.isFinite(n)))
+    return 'system'
+  const [x1, y1, x2, y2] = four as [number, number, number, number]
+  return x1 < 0 || x1 > 1 || x2 < 0 || x2 > 1 ? 'system' : [x1, y1, x2, y2]
+}
+// No keyboard takes longer: a number in another unit would leave the page waiting.
+const KEYBOARD_LONGEST = 2000
+// Nor is a message longer on its way: a number beyond that is of another clock.
+const LATEST = 300
+export function onKeyboard(handler: (message: KeyboardMessage) => void): (() => void) | null {
+  if (!hasEvent('keyboard')) return null
+  return current()!.on('keyboard', (payload) => {
+    const { height, duration, curve, began } = (payload ?? {}) as Record<string, unknown>
+    if (!length(height)) return
+    const late = typeof began === 'number' ? Date.now() - began : 0
+    handler({
+      height,
+      duration: length(duration) ? Math.min(duration, KEYBOARD_LONGEST) : 0,
+      curve: curveOf(curve),
+      age: late > 0 && late <= LATEST ? late : 0,
+    })
+  })
+}
+
 // A shell that lists both goes back itself while a layer is open (apps.md §7.6, lib/layers): it is told whether one
 // is, and sends `nav.back` for its own gesture, with when the finger came down (ms since 1970; not there for a gesture
-// without a finger).
+// without a finger), and a number of its own that the answer repeats (an older shell sends none).
 export const shellGoesBack = () => has('nav.layers') && hasEvent('nav.back')
 export const setNavLayers = (open: boolean) => void call('nav.layers', { open })
-export function onNavBack(handler: (began?: number) => void): (() => void) | null {
+const numberIn = (payload: unknown, name: string): number | undefined => {
+  const v = (payload as Record<string, unknown> | null | undefined)?.[name]
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined
+}
+export function onNavBack(handler: (began?: number, n?: number) => void): (() => void) | null {
   if (!hasEvent('nav.back')) return null
-  return current()!.on('nav.back', (payload) => {
-    const began = (payload as { began?: unknown } | null)?.began
-    handler(typeof began === 'number' && Number.isFinite(began) ? began : undefined)
-  })
+  return current()!.on('nav.back', (payload) => handler(numberIn(payload, 'began'), numberIn(payload, 'n')))
 }
 
 // The gesture itself, while a layer is open: how far the finger has come, 0 to 1, and from which side (apps.md §7.6,
@@ -233,13 +273,23 @@ export const setNavBackState = (state: NavBackState) => void call('nav.back.stat
 // a text that changes with whatever makes older pictures wrong. And what became of a `nav.back` that was for a page.
 export interface NavPage {
   key: string
+  // Its place in the history, from 0.
+  index: number
   scroll: number
   scope: string
   // It shows a secret once (lib/privateEntry): no picture of it is kept.
   private?: true
 }
 export const setNavPage = (page: NavPage) => void call('nav.page', page)
-export const setNavBackDone = (result: 'arrived' | 'stayed' | 'asking') => void call('nav.back.done', { result })
+// Its picture, or the plain ground in place of one, is taken away. A shell that does not say so is given 4 s.
+export const saysPictureGone = () => hasEvent('nav.back.gone')
+export function onNavBackGone(handler: (n?: number) => void): (() => void) | null {
+  if (!saysPictureGone()) return null
+  return current()!.on('nav.back.gone', (payload) => handler(numberIn(payload, 'n')))
+}
+export type NavBackResult = 'arrived' | 'stayed' | 'asking'
+export const setNavBackDone = (result: NavBackResult, n?: number) =>
+  void call('nav.back.done', n === undefined ? { result } : { result, n })
 
 // The downloads are the shell's (apps.md §7.7): it keeps the list and draws it, and the web draws an icon that opens it.
 export const keepsDownloads = () => has('downloads.show') && hasEvent('downloads.changed')
@@ -259,3 +309,29 @@ export async function downloadsState(): Promise<unknown> {
 // The icon's rectangle in CSS px of the page: the shell opens its list by it, or closes the one that is open.
 export const showDownloads = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
   void call('downloads.show', { x, y, width, height })
+
+// The app's own updates (PetalBook-Desktop, docs/updates.md): a desktop's app that lists every one of these keeps
+// itself up to date, and only there is anything of it shown.
+export const hasUpdates = () =>
+  current()?.platform === 'desktop' &&
+  has('update.state') &&
+  has('update.check') &&
+  has('update.download') &&
+  has('update.restart') &&
+  hasEvent('update.changed')
+
+export function onUpdateChanged(handler: (payload: unknown) => void): (() => void) | null {
+  if (!hasUpdates()) return null
+  return current()!.on('update.changed', handler)
+}
+// These answer with the state; null where the call is not there or fails.
+export async function updateCall(name: 'update.state' | 'update.check' | 'update.download'): Promise<unknown> {
+  if (!has(name)) return null
+  try {
+    return await current()!.call(name)
+  } catch {
+    return null
+  }
+}
+// Restarts into the version that is ready. The answer may not come, as the page is closed; a refusal is thrown.
+export const restartToUpdate = () => current()!.call('update.restart')

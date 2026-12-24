@@ -1,21 +1,17 @@
-// Which way a page that is opened comes in (docs/design/motion.md, "From page to page"): deeper, from the right; back,
-// from the left; level, a fade alone. Told from the step in the history, and for a press between places, by who navigates.
-// Below 768 px only: on a wide screen every page that is opened fades.
+// Which way a page that is opened comes in (docs/design/motion.md, "From page to page"): deeper, over the page before;
+// back, from under it; level, a fade alone. Told from the step in the history, and for a press between places, by who
+// navigates. The two ways are seen below 768 px only (ui/slide): on a wide screen every page that is opened fades.
 
 import { drawnStep } from './swiped'
 
 export type Way = 'deeper' | 'back' | 'level' | 'none'
 
-// How far a page travels, in pixels.
-export const PAGE_SHIFT = 24
-const PHONE = '(max-width: 767px)'
-
 // How each entry of the history was come to for the first time, by its place in it: the way back from it is the opposite.
 const entered = new Map<number, 'deeper' | 'level'>()
 let at: number | undefined
-let last: { way: Way; when: number } = { way: 'level', when: -Infinity }
+let last: Way = 'level'
 let pressed = -Infinity
-// A redirect goes on with the move that led to it.
+// A press that has led nowhere by then does not count.
 const SOON_MS = 1000
 
 /** The move that follows is between places that are as deep: the bar at the bottom, the sidebar. */
@@ -26,8 +22,7 @@ if (typeof window !== 'undefined')
 
 /** Said once for each step of the router's: `top` is for a replacement that stands for Back (BackButton). */
 export function stepTo(type: 'PUSH' | 'POP' | 'REPLACE', top: boolean, idx: number | undefined): Way {
-  const now = performance.now()
-  const level = now - pressed < SOON_MS
+  const level = performance.now() - pressed < SOON_MS
   const from = at
   at = idx
   let way: Way
@@ -41,11 +36,11 @@ export function stepTo(type: 'PUSH' | 'POP' | 'REPLACE', top: boolean, idx: numb
       const [low, high] = [Math.min(from, idx), Math.max(from, idx)]
       let still = high > low
       for (let n = low + 1; n <= high; n++) still &&= entered.get(n) === 'level'
-      way = still ? 'level' : idx < from ? 'back' : idx > from ? 'deeper' : last.way
+      way = still ? 'level' : idx < from ? 'back' : idx > from ? 'deeper' : last
     }
   } else {
     pressed = -Infinity
-    if (type === 'REPLACE') way = top ? 'back' : level || now - last.when > SOON_MS ? 'level' : last.way
+    if (type === 'REPLACE') way = top ? 'back' : 'level'
     else {
       way = level ? 'level' : 'deeper'
       if (idx !== undefined) {
@@ -54,12 +49,6 @@ export function stepTo(type: 'PUSH' | 'POP' | 'REPLACE', top: boolean, idx: numb
       }
     }
   }
-  last = { way, when: now }
+  last = way
   return way
-}
-
-/** Where a page that comes this way starts, or nothing where it only fades. */
-export function startOf(way: Way): string | undefined {
-  if (way === 'level' || way === 'none' || !window.matchMedia(PHONE).matches) return undefined
-  return `${way === 'back' ? -PAGE_SHIFT : PAGE_SHIFT}px 0`
 }

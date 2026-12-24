@@ -119,8 +119,8 @@ export interface SaveSnapshot {
   failing?: true
 }
 
-// Text may not have reached the server, or a conflict is open: leaving asks first. The one answer for all who ask, also
-// while a try is out. (Signed out: the sign-in page takes over, and the browser keeps the text.)
+// Text may not have reached the server, or a conflict is open, also while a try is out. Leaving asks only when the text
+// is not on this device either (leaveRule.ts). (Signed out: the sign-in page takes over, and the browser keeps the text.)
 export const notSafe = (s: SaveSnapshot): boolean =>
   s.state === 'conflict' || s.failing === true || (s.state === 'error' && !isUnauthenticated(s.error))
 
@@ -499,6 +499,7 @@ const live = new Set<SaveController>()
 // against a short timeout of its own): a store sent at once would cross that save, come back stale and end in a
 // conflict the person never caused. The local draft holds the text meanwhile, whatever happens to the tab.
 export const anyUnsaved = (): boolean => [...live].some((c) => c.hasUnsaved())
+export const unsavedEditors = (): SaveController[] => [...live].filter((c) => c.hasUnsaved())
 export function flushAllSaves(): Promise<void> {
   return Promise.all([...live].map((c) => (c.hasUnsaved() ? c.flush() : undefined))).then(() => undefined)
 }
@@ -968,7 +969,7 @@ export class SaveController {
         !this.hasUnsaved() && !this.uncertain && this.serverDraft && !this.stale
           ? { confirmed: this.serverDraft.version }
           : {}
-      const stored = drafts.write({
+      const next = {
         baseRev: this.lineageRev(),
         fields,
         header: this.baseHeader(),
@@ -980,7 +981,8 @@ export class SaveController {
         sent: this.knownOurs(),
         mark: formatMark(this.mark()),
         ...confirmed,
-      } satisfies DraftContent)
+      } satisfies DraftContent
+      const stored = drafts.write(next, this.olderToken ?? this.draftToken)
       if (stored) this.olderToken = undefined
       else this.olderToken ??= this.draftToken
       this.draftToken = token
@@ -1769,9 +1771,11 @@ export class SaveController {
       this.frozen = undefined
       if (where === 'file') this.clearLocal()
       else {
-        // Unless another tab has written a copy of its own under the same key.
+        // Unless another tab has written a copy of its own under the same key: then the one of this text, which that
+        // tab put aside, goes.
         const stored = this.opts.drafts?.tokenOf()
         if (stored == null || stored === this.draftToken || stored === this.olderToken) this.persistNow(true)
+        else this.clearLocal()
       }
     } else if (!this.detached) {
       // More was typed meanwhile: the local draft is rewritten on top of what

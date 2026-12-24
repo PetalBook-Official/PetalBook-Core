@@ -13,7 +13,8 @@ import { linkOpening } from '@/lib/fileAddress'
 import { shortDate } from '@/lib/time'
 import { createExtensions, markdownToDoc } from '@/markdown'
 import { tps } from '@/i18n/pageSharing'
-import { sharedDoc, sharedHref, type SharedAt } from './sharedDoc'
+import { SharedCover } from './SharedCover'
+import { sharedDoc, type SharedAt } from './sharedDoc'
 
 export function SharedBody({
   space,
@@ -81,21 +82,9 @@ export function SharedBody({
     }
   }
 
-  const cover = data.cover ? sharedHref(at, data.cover) : null
-  const [broken, setBroken] = useState('')
   return (
     <article data-slot="shared-page" className="mx-auto w-full max-w-[39rem] min-w-0 px-5 pt-8 pb-16">
-      {cover && broken !== cover && (
-        <div className="mb-6 h-40 overflow-hidden rounded-lg bg-muted">
-          <img
-            src={cover}
-            alt=""
-            referrerPolicy="no-referrer"
-            onError={() => setBroken(cover)}
-            className="size-full object-cover"
-          />
-        </div>
-      )}
+      <SharedCover at={at} address={data.cover} />
       <header>
         <h1 ref={titleRef} className="pb-title [overflow-wrap:anywhere]">
           {data.title || tps.reader.untitled}
@@ -103,6 +92,11 @@ export function SharedBody({
         <p className="mt-1 mb-4 text-sm text-muted-foreground">
           {tps.reader.updated(shortDate(new Date(data.updated)))}
         </p>
+        {data.readOnly && (
+          <p className="mb-4 text-sm text-muted-foreground">
+            {data.readOnly === 'quota' ? tps.editing.quota : tps.editing.whole}
+          </p>
+        )}
       </header>
       <div ref={box} onClick={open} className="min-w-0 [overflow-wrap:anywhere]">
         {editor && <EditorContent editor={editor} />}

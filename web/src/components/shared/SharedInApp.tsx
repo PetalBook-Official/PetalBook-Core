@@ -2,16 +2,21 @@
 // by its organization or by a link they opened, it stands there alone, beside their own sidebar.
 
 import { useRef, type ReactNode } from 'react'
-import { Link2 } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router'
+import { Link2, MailQuestion } from 'lucide-react'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { TopBar } from '@/components/layout/TopBar'
+import { settingsPath } from '@/components/settings/sections'
+import { Button } from '@/components/ui/button'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { spaceUrls } from '@/lib/urls'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tps } from '@/i18n/pageSharing'
+import { ShareNotice } from './Notice'
 import { SharedView } from './SharedView'
+import { useStatusSlot } from './statusSlot'
 
 const pageHref = (space: string, page: string) => spaceUrls(space).page(page)
 
@@ -28,6 +33,8 @@ export default function SharedInApp({
   const heading = useRef<HTMLHeadingElement>(null)
   // On a phone the page's own title stands over its text: the bar says it once that has scrolled away.
   const phone = useIsMobile()
+  // The address of an invitation (its mail has it) that this account was not sent.
+  const asked = useSearchParams()[0].get('invited') === '1'
   return (
     <SharedView
       key={`${space}/${id}`}
@@ -35,10 +42,10 @@ export default function SharedInApp({
       space={space}
       page={id}
       pageHref={pageHref}
-      missing={missing}
+      missing={asked ? <NoInvitation /> : missing}
       frame={(title, body) => (
         <>
-          <TopBar>
+          <TopBar actions={<Status />}>
             {/* There with the title it watches, not before. */}
             {(title !== null || !phone) && (
               <BarTitle icon={Link2} of={heading}>
@@ -52,6 +59,25 @@ export default function SharedInApp({
       )}
     />
   )
+}
+
+function NoInvitation() {
+  const words = tps.reader
+  return (
+    <>
+      <TopBar />
+      <ShareNotice icon={MailQuestion} title={words.noInvitationTitle} text={words.noInvitationText}>
+        <Button variant="outline" nativeButton={false} render={<Link to={settingsPath('profile')} />}>
+          {words.toAccount}
+        </Button>
+      </ShareNotice>
+    </>
+  )
+}
+
+// Where the editor says whether the text is saved.
+function Status() {
+  return <div ref={useStatusSlot()} className="flex shrink-0 empty:hidden" />
 }
 
 function Titled({ title }: { title: string | null }) {

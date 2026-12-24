@@ -392,12 +392,11 @@ export const en: Messages = {
     moveFailed: 'Could not move the page',
     deleted: 'Page deleted',
     deleteFailed: 'Could not delete the page',
-    leaveConflict:
-      'This page has an unresolved conflict. Your text is not lost: it is kept as a draft, and you choose which copy to keep the next time you open the page. Leave now?',
-    leaveNotKept:
-      'The latest changes could not be saved, and could not be kept on this device (its storage is full or not available). If you leave, the text is shown for you to copy and is lost when this page is closed or opened again. Leave now?',
-    leaveUnsaved:
-      'The latest changes have not reached the server. They are kept on this device and will be used the next time you open this page here. Leave now?',
+    leaveNotKept: {
+      title: 'Leave without saving?',
+      text: 'The latest changes could not be saved or kept on this device. If you leave, the text is shown for you to copy, and is lost when this page is closed or opened again.',
+      discard: 'Leave',
+    },
     leftInConflict:
       'This page still has an unresolved conflict. Your text is kept as a draft; you choose which copy to keep the next time you open the page.',
     spaceMissing: 'This space does not exist, or you are not a member of it.',
@@ -1882,8 +1881,10 @@ export const en: Messages = {
     staleRawDrop: 'Discard it',
     changedUnderBroken:
       'This page was just updated elsewhere. Your unfinished source is still here (this device has no room to set it aside). Once the header is fixed, it is used and overwrites the changes made there.',
-    leaveBroken:
-      'The source with the unfixed header is not saved, and this device has no room to keep it. If you leave now this text is gone. Leave anyway?',
+    leaveBroken: {
+      title: 'Discard the unsaved source text?',
+      text: 'Its header needs fixing, so it could not be saved, and it could not be kept on this device. If you leave, it is lost.',
+    },
     cannotSetAside:
       'The storage on this device is full, so this unfinished source cannot be set aside now. Fix it or discard it first, then continue with the other one.',
     rescued: {
@@ -1979,8 +1980,6 @@ export const en: Messages = {
       'The page file has not been updated, but your draft is saved on this computer and will be written to the file shortly.',
     recoverHelp:
       'The page no longer exists, but what you last typed here is still kept on this computer. You can restore it as a new page.',
-    leaveUnsaved:
-      'The latest changes have not been saved as a draft. They are kept and will be used the next time you open this page. Leave now?',
     olderDescription: (when) =>
       `This text you wrote (${when}) was once saved as a draft, but that draft is gone and the page file has a newer version. This copy has not been lost. The file’s version is suggested; if this copy has something you still want, keep it.`,
     olderMine: (when) => `Older copy (${when})`,

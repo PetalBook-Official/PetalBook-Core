@@ -280,6 +280,10 @@ func (s *Store) remember(r *record) {
 
 func (s *Store) forget(k key) {
 	s.gen++
+	if s.placing != nil {
+		// A move flushes only names, and a key can come to be that of another file.
+		delete(s.placing.flushed, k)
+	}
 	if old := s.recs[k]; old != nil {
 		if s.at[old.To.Path] == k {
 			delete(s.at, old.To.Path)

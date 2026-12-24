@@ -447,3 +447,20 @@ func (s *Space) standsFor(p *Page, sent []byte, baseRev string) {
 		s.log.Warn("could not keep the text of a draft; what is typed on it may have to be chosen", "error", err)
 	}
 }
+
+// TextAt is the header and body of page id's file as it was at rev; ok is false
+// when that text is not known any more (see mergeBase). It is what somebody who
+// sends a text based on rev was given.
+func (s *Space) TextAt(id, rev string) (meta page.Meta, body string, ok bool) {
+	_, data, _, err := s.load(id, true)
+	if err != nil {
+		return nil, "", false
+	}
+	if page.Rev(data) != rev {
+		if data = s.mergeBase(id, rev); data == nil {
+			return nil, "", false
+		}
+	}
+	doc := page.Parse(data)
+	return doc.Meta(), doc.Body, true
+}

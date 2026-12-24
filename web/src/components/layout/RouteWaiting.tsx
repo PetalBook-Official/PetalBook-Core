@@ -1,7 +1,10 @@
 import { useRef, type ReactNode } from 'react'
+import { useParams } from 'react-router'
 import type { LucideIcon } from 'lucide-react'
 import { useSession, useSpacePermissions } from '@/api/hooks'
 import { NOTIFY_KINDS } from '@/api/types'
+import { useKnownDocument, useKnownHead } from '@/components/editor/PageHead'
+import { StillBar } from '@/components/editor/StillBar'
 import { RouteSkeleton, WordsSkeleton, type RouteKind } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
 import { tdr } from '@/i18n/drop'
@@ -61,6 +64,20 @@ export function RouteWaiting({
         )
       }
       above={above}
+    />
+  )
+}
+
+// A document, waited for: with its title and its buttons, where a list or a search has said it. (There is nothing yet
+// that could do what is pressed.)
+export function DocumentWaiting() {
+  const { space = '', id = '' } = useParams()
+  const known = useKnownDocument(space, id)
+  return (
+    <RouteSkeleton
+      kind="editor"
+      bar={<StillBar space={space} id={id} known={known} />}
+      head={useKnownHead(id, known)}
     />
   )
 }

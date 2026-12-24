@@ -1,10 +1,10 @@
 // One page open to more people than its space's (docs/api.md, "Sharing one page, and links"): what the dialog of a page
 // reads and changes, and the pages the person opened by a link.
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from './client'
 import { keys } from './hooks'
-import type { PageSharing, PageSharingChange } from './types'
+import type { PageLevel, PageSharing, PageSharingChange, PersonToAdd } from './types'
 
 export const pageSharingKey = (space: string, page: string) => ['space', space, 'pageSharing', page] as const
 export const openersKey = (space: string, page: string) => ['space', space, 'pageOpeners', page] as const
@@ -45,6 +45,32 @@ export const useSetPageSharing = (space: string, page: string) =>
   useChange(space, page, (change: PageSharingChange) => api.setPageSharing(space, page, change))
 export const useSetLinkEnds = (space: string, page: string) =>
   useChange(space, page, (ends: string | null) => api.setPageLinkEnds(space, page, ends))
+
+export const useAddPagePeople = (space: string, page: string) =>
+  useChange(space, page, (v: { people: PersonToAdd[]; access: PageLevel }) =>
+    api.addPagePeople(space, page, v.people, v.access),
+  )
+// What is done to one of the people, or to an address that waits.
+export type PersonChange = { kind: 'person' | 'invited'; id: string } & (
+  { set: PageLevel } | { remove: true } | { resend: true }
+)
+export const useChangePagePerson = (space: string, page: string) =>
+  useChange(space, page, (v: PersonChange) => {
+    const person = v.kind === 'person'
+    if ('set' in v) return (person ? api.setPagePerson : api.setPageInvite)(space, page, v.id, v.set)
+    if ('resend' in v) return api.resendPageInvite(space, page, v.id)
+    return (person ? api.removePagePerson : api.removePageInvite)(space, page, v.id)
+  })
+export function useFindPagePeople(space: string, page: string, q: string) {
+  return useQuery({
+    queryKey: ['space', space, 'pagePeople', page, q],
+    queryFn: ({ signal }) => api.findPagePeople(space, page, q, signal),
+    enabled: q !== '',
+    staleTime: 30_000,
+    retry: false,
+    placeholderData: keepPreviousData,
+  })
+}
 export function useRenewLink(space: string, page: string) {
   const qc = useQueryClient()
   const change = useChange(space, page, () => api.renewPageLink(space, page))
@@ -88,6 +114,16 @@ export function useSharedPages() {
     getNextPageParam: (last) => last.next || undefined,
     // Opening a link elsewhere adds to it.
     staleTime: 0,
+  })
+}
+
+// The answer to an invitation: yes puts the page into the list, no takes the invitation out of it.
+export function useAnswerInvitation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ space, page, yes }: { space: string; page: string; yes: boolean }) =>
+      (yes ? api.acceptPageInvite : api.declinePageInvite)(space, page),
+    onSettled: () => qc.invalidateQueries({ queryKey: sharedListKey }),
   })
 }
 

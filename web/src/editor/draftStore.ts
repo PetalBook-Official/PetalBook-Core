@@ -14,11 +14,13 @@
 // new one is refused (saveDraft) and the person is told. One whose page or space
 // is gone is shown to its owner (keptDrafts.ts).
 //
-// There is one copy per page: two tabs that type on the same page write it in turn, and the last one stays. The other
-// text is then in its tab and, once that reaches it, on the server.
+// A page has one copy of its own, which the tab that wrote last holds. When two tabs type on the same page, the one that
+// writes puts the unsent text it finds there beside it first (putAside): that may be all there is of a text whose tab
+// was left. Each tab has one text stored at most, wherever it is.
 
 import type { DocJSON } from '@/markdown'
 import type { PageMeta } from '@/api/types'
+import { contains, parseMark } from './editMark'
 import type { Fields } from './saveController'
 
 // What is kept. The body is the editor document, not Markdown: reading it is
@@ -86,6 +88,12 @@ const keyOf = (ref: string) => PREFIX + ref
 // is `local`, `default`.
 export const draftRef = (userId: string, spaceId: string, pageId: string) =>
   [userId, spaceId, pageId].map(encodeURIComponent).join('/')
+
+// The page's part of a local draft's reference here: a text without the names of its space is kept apart from one of the
+// page in its space.
+const MARK = '@shared'
+export const sharedDraftId = (page: string) => page + MARK
+export const sharedPageOf = (id: string) => (id.endsWith(MARK) ? id.slice(0, -MARK.length) : null)
 
 // Milestone 1.1 kept drafts under the page id alone. In single-user mode (the
 // only person there can have been) such a draft moves to the new key, so it is
@@ -235,29 +243,58 @@ function spareCopies(id: string, storage: KeyValueStorage): StoredDraft[] {
   }
 }
 
-// A draft whose body this version cannot read cannot be opened with its page. When something else is typed there, it is
-// put beside the page's own draft, under a key of its own, for its owner to decide about (keptDrafts.ts). Returns whether
+// A draft that a write must not lose is put beside the page's own, under a key of its own: the unsent text of another
+// tab, or one whose body this version cannot read. The page offers it when it is opened (draftsToOpen). Returns whether
 // it is no longer in the way; when there is no room for it, it stays where it is.
 const asideRef = (id: string, token: string) => `${id}/${encodeURIComponent(token)}`
-export const isAside = (id: string) => id.split('/').length > 3
-function putAside(id: string, token: string, storage: KeyValueStorage | null): boolean {
+const isAside = (id: string) => id.split('/').length > 3
+// `was` is the token of the copy that the one who writes `next` had stored, and `held` that of one to put aside in any
+// case. Of the others a copy the server confirmed may go, and one whose edits are all in `next`.
+function putAside(
+  id: string,
+  next: DraftContent,
+  was: string | undefined,
+  held: string | undefined,
+  storage: KeyValueStorage | null,
+): boolean {
   try {
     const raw = storage?.getItem(keyOf(id))
     const d = raw == null ? null : parseDraft(id, raw)
-    if (d?.token !== token) return true
-    return saveDraft(asideRef(id, token), d, storage)
+    if (!d) return true
+    const mine = d.token === was || contains(parseMark(next.mark), parseMark(d.mark))
+    if (d.token !== held && (mine || d.confirmed !== undefined)) return true
+    return saveDraft(asideRef(id, d.token), d, storage)
   } catch {
     return false
   }
 }
-// Lets such a draft go, wherever it is by now.
+// Lets the draft with `token` go, wherever it is by now.
 export function clearHeld(id: string, token: string, storage: KeyValueStorage | null = browserStorage()): void {
   clearDraftIf(id, token, storage)
   clearDraftIf(asideRef(id, token), token, storage)
 }
 
+// What a page is opened with: its own copy when that was never sent, else the latest text put aside. `others` are the
+// unsent ones that are left, to be shown beside it.
+export function draftsToOpen(
+  id: string,
+  storage: KeyValueStorage | null = browserStorage(),
+): { local: StoredDraft | null; others: StoredDraft[] } {
+  const own = loadDraft(id, storage)
+  let aside: StoredDraft[] = []
+  try {
+    aside = [...(storage ? storedDrafts(storage, `${keyOf(id)}/`) : [])]
+      .filter((d) => d.confirmed === undefined && d.token !== own?.token)
+      .sort((a, b) => b.savedAt - a.savedAt)
+  } catch {
+    // What cannot be read is not offered now.
+  }
+  if (aside.length === 0 || (own && own.confirmed === undefined)) return { local: own, others: aside }
+  return { local: aside[0], others: aside.slice(1) }
+}
+
 // What this person typed a day ago or earlier that no server confirmed, oldest first. (Younger ones may be of a page
-// that is open, or on their way; not those put aside.)
+// that is open, or on their way. Those put aside are looked at whatever their age: this version may not read them.)
 export function unsentDrafts(
   userId: string,
   storage: KeyValueStorage | null = browserStorage(),
@@ -372,7 +409,7 @@ export function clearDraftIf(id: string, token: string, storage: KeyValueStorage
   }
 }
 
-// Point the draft with `token` at newer server state (same content): the file
+// Point the draft with `token` at newer server state (same content), wherever it is: the file
 // revision it sits on and what had been sent on it.
 export function rebaseDraft(
   id: string,
@@ -383,13 +420,14 @@ export function rebaseDraft(
   storage: KeyValueStorage | null = browserStorage(),
 ): void {
   if (!storage) return
-  try {
-    const raw = storage.getItem(keyOf(id))
-    const d = raw === null ? null : parseDraft(id, raw)
-    if (d?.token === token) storage.setItem(keyOf(id), JSON.stringify({ ...d, baseRev, sent, header }))
-  } catch {
-    // Best effort; a failure leaves the draft on its old rev.
-  }
+  for (const at of [id, asideRef(id, token)])
+    try {
+      const raw = storage.getItem(keyOf(at))
+      const d = raw === null ? null : parseDraft(at, raw)
+      if (d?.token === token) storage.setItem(keyOf(at), JSON.stringify({ ...d, baseRev, sent, header }))
+    } catch {
+      // Best effort; a failure leaves the draft on its old rev.
+    }
 }
 
 // Written after every request that changed what the server has. A `storage`
@@ -429,11 +467,12 @@ export function parseSavedMarker(value: string | null): SavedMarker | null {
 
 // What the save controller talks to.
 export interface DraftStore {
-  // Whether the draft is now stored (it is not when the browser's storage is blocked or full).
-  write(content: DraftContent): boolean
+  // Whether the draft is now stored (it is not when the browser's storage is blocked or full). `was`: the token of the
+  // copy it replaces. The unsent text of another tab is put aside first.
+  write(content: DraftContent, was?: string): boolean
   // Unconditional (the page was deleted, or the draft is known stale).
   clear(): void
-  // Only if the stored draft is still the one written with `token`.
+  // Only the draft written with `token`, also when it was put aside.
   clearIf(token: string): void
   // The token of the stored draft (null when there is none).
   tokenOf(): string | null
@@ -448,16 +487,28 @@ export function draftStoreFor(
 ): DraftStore & { hold(token: string): void } {
   pruneExpired(storage)
   let held: string | undefined
+  // What this one stored last, so that the page's copy is not read again at every save.
+  let last: string | undefined
+  const unchanged = () => {
+    try {
+      return last !== undefined && storage?.getItem(keyOf(id)) === last
+    } catch {
+      return false
+    }
+  }
   return {
     hold: (token) => void (held = token),
-    write: (content) => {
-      if (held !== undefined && !putAside(id, held, storage)) return false
-      const stored = saveDraft(id, content, storage)
-      if (stored) held = undefined
-      return stored
+    write: (content, was) => {
+      if (!unchanged() && !putAside(id, content, was, held, storage)) return false
+      if (!saveDraft(id, content, storage)) return false
+      last = written.get(id)
+      held = undefined
+      // The text before this one, when another tab had put it aside.
+      if (was !== undefined) clearDraftIf(asideRef(id, was), was, storage)
+      return true
     },
     clear: () => clearDraft(id, storage),
-    clearIf: (token) => clearDraftIf(id, token, storage),
+    clearIf: (token) => clearHeld(id, token, storage),
     tokenOf: () => draftTokenOf(id, storage),
     rebase: (token, rev, sent, header) => rebaseDraft(id, token, rev, sent, header, storage),
     announce: (rev, draft) => announce(id, rev, draft, storage),

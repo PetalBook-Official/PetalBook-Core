@@ -273,6 +273,14 @@ async function run(seed: number, withShell: boolean) {
     await frame()
     looked()
   }
+  // What a shell is told of the entry is of the one it is.
+  const placed = () => {
+    const page = shell?.calls.findLast((c) => c.name === 'nav.page')?.payload as
+      { key: string; index: number } | undefined
+    const { key = 'default', idx } = window.history.state as { key?: string; idx?: number }
+    if (page && (page.key !== key || page.index !== idx))
+      fail(`(d) told of ${page.key} at ${page.index}, and it is ${key} at ${idx}`)
+  }
   const settle = async () => {
     log.push('settle')
     for (let t = 0; t < 4600; t += FRAME) {
@@ -282,6 +290,7 @@ async function run(seed: number, withShell: boolean) {
     if (!theirs && !steady && want !== undefined) fail(`(b) it was never put back`)
     steady = true
     if (answers() !== due) fail(`(c) ${answers()} answers, ${due} due`)
+    placed()
   }
 
   for (let n = 0; n < STEPS; n++) {

@@ -172,9 +172,9 @@ again while the page is open:
   the text and then makes the version. It stays until a version is made or the person
   puts it away; it makes room for the question of a conflict, and is back after it
   when the person kept their own text, which is stored as a draft;
-- leaving the page, signing out and changing the organization ask first from the
-  failure until the text is stored, also while a try is out (`notSafe`, the one
-  answer for all who ask).
+- leaving the page, also by signing out or for another organization, asks in that
+  time, also while a try is out (`notSafe`), only when the text is not on this device
+  ("Leaving a page", below).
 
 The browser's copy stays until the server has the text. After a reload the page opens
 with it and stores it.
@@ -210,11 +210,30 @@ another person's use of the same browser. When such texts alone fill the storage
 a new copy is refused; the editor then says that the text is on the open page
 only, and shows it to copy if the page is left before the server has it.
 
-This holds for one tab at a time. The browser keeps one copy per page, so when
-two tabs type on the same page the copy is that of the tab that wrote last. The
-other tab still has its own text, and the server gets it as a draft, or refuses
-it with the question which of the two to keep. It is lost only when that tab is
-closed before it has reached the server.
+**Two tabs on one page.** A page has one copy of its own, that of the tab that
+wrote last. A tab that finds there an unsent text whose edits its own does not
+contain (by the marks) first puts it beside the page's copy, under a key of its
+own; without room for that the new copy is refused. So a text that was left in
+one tab is not lost when another goes on typing. Each tab has one text stored at
+most, and the one put aside goes when that tab writes again or the server has it.
+When the page is opened and its own copy is none or is on the server, the latest
+text put aside is taken for the copy, with the rules above: a text that met a
+conflict is asked about again. The others, or all of them while the page's own
+copy is unsent, are shown to copy or to discard.
+
+**Leaving a page.** Text that is on this device holds nobody back: a page left
+inside the app asks nothing, whether its save failed, waits for the server or met
+a conflict, and a message says where the text is. It asks only when the browser
+could not keep the text, from a save that failed until the text is stored or while
+the server cannot be reached, and for source text whose header does not read when
+that cannot be set aside. The question is the app's own
+(`components/layout/LeaveQuestion.tsx`), says why, and goes by itself once the text is
+stored. One function decides it for buttons, the system's swipe, links, signing out
+and another organization (`editor/leaveRule.ts`, `losesText`), after writing the text
+once more. Signing out sends what it can first; the rest stays in this browser under
+the person's id. Closing the window still asks about everything the server does not
+have. A text that was left like this is sent when its page is opened again, and not
+before.
 
 A page that is still there offers an unsent text when it is opened. When the page
 or its space is gone, the person may only read it now, or this version cannot
@@ -224,8 +243,8 @@ are a day old, one request each, removes those the server has, and shows those
 left over to copy or to discard. A text that cannot be checked is left for the
 next start and does not hold up the others. A page opens without a draft whose
 format it cannot read and offers its words at once; typing there puts that draft
-under a key of its own first, and without room for it the new copy is refused. They are never shown to anybody else. The texts
-of a person who does not come back to this browser stay in it.
+under a key of its own first, in the same way. They are never shown to anybody
+else. The texts of a person who does not come back to this browser stay in it.
 
 **Searching drafts.** A person's search also finds what only their own draft
 says (`docs/api.md`, "Drafts: in search"). The drafts are matched when the
@@ -1184,3 +1203,41 @@ checked again at the moment it matters.
     messages, and `gitstore.Repo.AddedTimes`, `Removals`, `BlobSizes` and `BlobIDAt` do
     the reading of the history. The space calls them with its lock held and does the
     7-day and reference judging itself.
+
+### 4.13 No temporary files
+
+The engine needs no folder for temporary files of the system: an app on Android has
+none.
+
+- **SQLite keeps in memory what it puts aside** (`temp_store=MEMORY`, set for every
+  database in `internal/sqlitefile`): what a statement can take back, big sorts. By
+  itself it looks in `SQLITE_TMPDIR`, `TMPDIR`, `/var/tmp`, `/usr/tmp`, `/tmp` and the
+  working directory. Where it may write in none of them, a big change of a table fails
+  with 6410 (`SQLITE_IOERR_GETTEMPPATH`), such as the end of a rebuild of the index,
+  where the old full-text table goes.
+- **Why no folder of our own.** The driver copies the environment once, when the
+  process opens its first database, so a variable set later is not seen.
+  `PRAGMA temp_store_directory` counts for the whole process and may not be changed
+  while another connection works, but one process has several spaces open. Files would
+  also hold text of pages, and have to be kept private and out of backups, removed after
+  a process that was killed, and would fail on a full disk.
+- **What it costs**: nothing that can be measured. At 20,000 pages a rebuild takes at
+  most 46 MB with the limits of a phone and 82 MB without, searches and lists the same,
+  as with files (47 and 82 MB). A sort of all rows is in memory whole; lists are read in
+  the order of an index, or keep only the rows they return.
+- **Everything else** is written beside its place (4.9). The system's folder is used
+  only for the key a `git` over ssh reads, and to ask `git` for its version: a phone has
+  no `git`.
+- **A rebuild that cannot go on in parts** is made in one transaction, and saves wait
+  for it. The log then has one line with the reason: the kind of the error, never its
+  words, which may be of a page.
+- The tests of these packages run with no such folder (`testguard/notemp`).
+
+**The first copy of a space on a device** (`engine/filestore`, `Place`) is written in
+batches, each under the lock a save waits for. A batch begins with 40 files and has more,
+up to 400, as long as one takes about 0.2 s together with the index; it has at most 1 MB
+of text. So a slow phone does little at a time, and a computer much. The files are put
+on the disk at the end, in parts of the same size; one that a change moves in between is
+put there again before the copy is complete. 10,000 pages of 2 KB, on a server
+with 4 cores: 6.2 s, a save waits 0.4 s at most, and 46 MB. In batches of 2,000 it was
+5.5 s, 1.9 s and 54 MB.

@@ -355,6 +355,68 @@ keyboard is recognized by the visual viewport being smaller than the window,
 which that would hide, every page would be laid out again on each keyboard, and
 the shell does not need it.
 
+While the keyboard moves, nothing of the text is cut early (`lib/keyboardMove.ts`,
+`keyboardShell.ts`). The shell is laid out down to the window's end for so long, with
+the text going on under the bar and the keyboard, and takes its final height when the
+keyboard rests, in one step in which nothing on the screen changes place. The bar's
+row lies below the shell's end meanwhile, and one transform takes it up with the
+keyboard, from behind its upper edge, and down again. The line with the cursor is a
+part of that movement, and moves only where the keyboard would cover it. So there are
+two layouts for a movement and none within it. In an app the movement is known from the shell's event
+`keyboard` as it begins ([apps.md §7.8](apps.md#78-the-edges-of-the-window)). A browser says one thing at
+some moment of it, the final height: the bar then takes 250 ms from there. As the
+focus goes to nothing, which is before the keyboard does, the room behind it is laid
+out already. With less motion the bar is at its place at once, and the text is still
+cut only at the end.
+
+In an app a field that is left for nothing that is typed in (the bar's own button, or a
+press beside the text; the focus may then be on the page's `<main>`) sets the keyboard
+going for the page at once: it is taken to go as it moved last, by the shell's word, and the message corrects that. Without a message or a resize
+within 300 ms, or with the focus in a field again, it is back. Where the system closes
+the keyboard, the page hears of it a frame or two late: under the bar there is ground of
+its color for 160 px, behind the keyboard, so none of the page shows between them; as
+the keyboard comes up the ground is as deep as that will be. On the way up the bar begins
+50 ms after the message, because the keyboard does, and on the way down by the time in the
+message where the shell gives one. For another field of the page, as the title, the
+keyboard stays, and the bar goes down behind it by itself.
+
+A field that takes the focus is scrolled clear of the format bar at the top as well as of
+the keyboard: on a phone on its side that bar would lie over the title.
+
+While a transform moves the text (`data-text-moving` on the shell) the cursor is not
+drawn, which the system would go on drawing where the text was.
+
+Whatever is typed into has text of 16 px or more on a touch screen, by one rule
+(`fields.css`): iOS zooms the page in for a smaller one as it takes the focus, and not
+out again. What counts is the element with the focus, so code and tables in the text
+keep their size, and the source view has 16 px as a whole. `fields.test.ts` finds a new
+field that goes round the rule. The viewport meta does not forbid zooming.
+
+The source view is laid out in the same way, but its text is scrolled to the cursor by
+the browser: the source measures where its cursor is while it moves, and a transform
+would put it wrong.
+
+While the app is in the background nothing moves, and the keyboard counts as it was
+before (`lib/keyboardMove.ts`): the system takes it away and brings it back, and the
+page would jump on the return as if it opened. What comes in the second after the return
+is taken over in one step ([apps.md §7.8](apps.md#78-the-edges-of-the-window)).
+
+In an app on a phone or a tablet a page that can be written in scrolls in a box of
+its own from the moment it is opened (`ownScroll.ts`), and not only over the
+keyboard. There the page is laid out inside what the keyboard leaves for each of its
+fields, the title and the tags as well as the text, for nothing else would show them. The change from the document to the box is seen: WebKit's scroll view
+follows a scroll by script a frame or two late, and for so long the bars at the top
+are painted as far away as the page was scrolled. What it costs: a tap on the
+system's status does not go to the top of such a page. Pages that can only be read
+and the history scroll with the document. The place is kept for Back and Forward; a
+reload begins at the top. A browser keeps the change, for its own bars fold away only
+as the document scrolls: there the bars can still be off for a frame or two as the
+keyboard comes and goes on a page that is scrolled, and by the pan of iOS for as long
+as Safari takes to give it back.
+
+`web/scripts/keyboard-frames.js` logs where the bars, the text, the line with the cursor
+and a blank strip are in each frame, in any browser and on a device; it is in no build.
+
 Where the editing bar is goes by the size of the window, not the kind of device
 (`barPlace.ts`):
 

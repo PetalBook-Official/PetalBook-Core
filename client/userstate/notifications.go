@@ -157,6 +157,10 @@ const (
 	// {"level", "title", "lang"}; ref is the announcement). Derived: no row
 	// (docs/api.md, "Announcements").
 	NotifyAnnouncement = "announcement"
+	// NotifyPageShared: a page was shared with the person by name, or with an
+	// address they hold verified (payload {"space", "page", "title", "access",
+	// "by", "byUsername", "invited"}; ref is "{space}/{page}").
+	NotifyPageShared = "page_shared"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -167,7 +171,7 @@ var NotifyKindNames = []string{
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPagesLeftOnGitHub,
 	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply, NotifyExportReady, NotifyExportFailed,
-	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice, NotifyAnnouncement,
+	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice, NotifyAnnouncement, NotifyPageShared,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

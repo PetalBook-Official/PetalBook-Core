@@ -340,7 +340,11 @@ export const tenantsEn: TenantsMessages = {
         organization: 'Everyone in the organization',
         members: 'Members of the space only',
       },
-      'sharing.maxEdit': { organization: 'Everyone in the organization', members: 'Members of the space only' },
+      'sharing.maxEdit': {
+        signedIn: 'Anyone signed in, with the link',
+        organization: 'Everyone in the organization',
+        members: 'Members of the space only',
+      },
       'sharing.spaceDefault': {
         organizationEdit: 'Everyone in the organization can edit',
         organizationRead: 'Everyone in the organization can read',
@@ -411,6 +415,7 @@ export const tenantsEn: TenantsMessages = {
       groups: 'Groups',
       publishing: 'Publishing',
       sharing: 'Sharing',
+      people: 'Personal information',
       drop: 'Drop area',
       feedback: 'Feedback',
       todos: 'To-dos',
@@ -588,6 +593,9 @@ export const tenantsEn: TenantsMessages = {
       'sharing.maxOpen': 'Who spaces and pages may be opened to',
       'sharing.maxEdit': 'Who may be allowed to edit',
       'sharing.spaceDefault': 'General access of a new space',
+      'sharing.newPeoplePerHour': 'New people one person may share pages with in an hour',
+      'sharing.peoplePerPage': 'People one page may be shared with by name',
+      'people.showEmails': 'People of an organization see each other’s email address',
       'exports.members': 'Who may download pages, folders and spaces as files',
       'exports.days': 'Days an export is kept before it is removed',
       'exports.maxBytes': 'Total room all stored exports may take on the server',
@@ -660,7 +668,13 @@ export const tenantsEn: TenantsMessages = {
       'sharing.maxOpen':
         'The widest general access a page may have; a space can be opened to its organization at most. Public pages need anyone with the link. A tighter limit closes links, public pages and open spaces at once; what was chosen is kept and takes effect again when the limit is loosened. Members of a space are not affected. An organization can only tighten what the site sets.',
       'sharing.maxEdit':
-        'Whether a space may let everyone in its organization edit. With members of the space only, access that was set to editing counts as reading. Members of a space are not affected. An organization can only tighten what the site sets.',
+        'Who may be allowed to edit a page or a space. A space can let its organization edit at most. Beyond the limit, access that was set to editing counts as reading. Members of a space are not affected. An organization can only tighten what the site sets.',
+      'sharing.newPeoplePerHour':
+        'Counts people and email addresses that a page is newly shared with, and usernames that are looked up. An organization can only set a lower number.',
+      'sharing.peoplePerPage':
+        'Counts the people added by name and the invitations that wait. People who are over a lowered number stay. An organization can only set a lower number.',
+      'people.showEmails':
+        'On: where people are chosen or listed, the people of an organization are shown with their email address. Off: with their username. People outside the organization never see an address. An organization can only turn it off.',
       'sharing.spaceDefault':
         'The general access that a new space starts with. Changing it does not open or close existing spaces. When it is locked, every space of the organization has this access, including existing ones. Personal spaces are not affected.',
       'exports.members':

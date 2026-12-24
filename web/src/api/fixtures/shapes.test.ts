@@ -22,6 +22,9 @@ const recorded = JSON.parse(readFileSync('src/api/fixtures/recorded/shapes.json'
 
 // Where the recorded shape of a route may be: the real run used the space's own id or the word "default".
 function shapeFor(method: string, path: string, status: number): Shape | undefined {
+  // Every change of a page's people answers as GET …/sharing does, whose shape was recorded in more scenes.
+  const people = /^(.*\/sharing)\/(people|invited)\b/.exec(path)
+  if (people && status === 200) return shapeFor('GET', people[1], status)
   const parts = routeOf(path).split('/')
   const last = parts.length - 1
   const tries = [
@@ -79,6 +82,8 @@ AHEAD.push(
   /^GET \/api\/users\/\{\}\/sessions 200: \$\.sessions\[\d+\]\.client[\w.]*: a new key$/,
   /\/feedback[\w/{}-]* 200: [$.\w[\]]*diagnostics\.client[\w.]*: a new key$/,
 )
+// The contract server sends no mail, so no invitation of it can be sent again.
+AHEAD.push(/\/sharing[\w/{}]* 200: \$\.invited\[\d+\]\.resend: string, recorded null$/)
 // Where a job is, when its last run began, and why it failed (docs/api.md, "Jobs").
 AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|retryable): a new key$/)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
@@ -88,6 +93,7 @@ const OPEN_SPACE = '01FSOPEN01'
 
 const SHARED_SPACE = '01FSHARED1'
 const SHARED_PAGE = '01FPSHARE1'
+const SHARED = `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}`
 // A page of somebody else's space that olive opened by its link; the space's manager is the signed-in person for the
 // first calls (the fixture has one caller), and nobody's of it when they open the link themselves.
 function sharedPageScene(fx: FixtureServer): () => undefined {
@@ -122,6 +128,7 @@ function probes(fx: FixtureServer): Call[] {
   const olive = fx.data.auth.users.find((u) => u.username === 'olive')!
   const group = fx.data.admin.groups[0]
   const rev = () => fx.call('GET', P).body.rev as string
+  const sharedRev = () => fx.call('GET', SHARED).body.rev as string
   const meta = () => fx.call('GET', P).body.meta as Record<string, unknown>
   return [
     ...adminProbes(fx),
@@ -297,6 +304,54 @@ function probes(fx: FixtureServer): Call[] {
     ['GET', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}/state`],
     ['GET', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}/files/assets/a.png`],
     ['DELETE', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}/me`],
+    // People by name and addresses invited to the person's own page, and that page of somebody else's edited.
+    ['GET', `${P}/sharing/find?q=olive`],
+    ['POST', `${P}/sharing/people`, { people: [{ id: olive.id }, { email: 'sam@example.org' }], access: 'read' }],
+    ['PATCH', `${P}/sharing/people/${olive.id}`, { access: 'edit' }],
+    ['DELETE', `${P}/sharing/people/${olive.id}`],
+    [
+      'PATCH',
+      `${P}/sharing/invited/01FINVITE1`,
+      () => {
+        space.pageSharing![page.id].invited![0].id = '01FINVITE1'
+        return { access: 'edit' }
+      },
+    ],
+    [
+      'POST',
+      `${P}/sharing/invited/01FINVITE1/resend`,
+      () => void (space.pageSharing![page.id].invited![0].at = Date.now() - 3600_000),
+    ],
+    ['DELETE', `${P}/sharing/invited/01FINVITE1`],
+    [
+      'POST',
+      `${SHARED}/accept`,
+      () => {
+        const me = fx.data.auth.users.find((u) => u.id === fx.data.auth.signedIn)!
+        Object.assign(me, { email: me.email || 'me@example.org', emailVerified: true })
+        const at = Date.now()
+        const one = { id: '01FINVITE2', email: me.email, at, sent: 1, expires: at + 864e5, by: olive.id }
+        const s = fx.data.spaces.find((x) => x.info.id === SHARED_SPACE)!
+        s.pageSharing![SHARED_PAGE].invited = [{ ...one, access: 'read' }]
+      },
+    ],
+    ['DELETE', `${SHARED}/accept`],
+    [
+      'PUT',
+      SHARED,
+      () => {
+        const s = fx.data.spaces.find((x) => x.info.id === SHARED_SPACE)!
+        const me = fx.data.auth.signedIn!
+        s.pageSharing![SHARED_PAGE].people = [{ user: me, access: 'edit', at: 0, by: olive.id }]
+        return { baseRev: sharedRev(), body: 'Words' }
+      },
+    ],
+    ['PUT', `${SHARED}/draft`, () => ({ prev: '', baseRev: sharedRev(), body: 'A draft' })],
+    ['GET', SHARED],
+    ['POST', `${SHARED}/commit`, () => ({ version: fx.call('GET', SHARED).body.draft.version })],
+    ['POST', `${SHARED}/assets?name=a.txt`, 'words'],
+    ['PUT', `${SHARED}/draft`, () => ({ prev: '', baseRev: sharedRev(), body: 'Another draft' })],
+    ['DELETE', `${SHARED}/draft`],
     ['PUT', '/api/spaces/default/pin'],
     ['DELETE', '/api/spaces/default/pin'],
     ['POST', '/api/spaces/default/folders', { path: '新文件夹' }],

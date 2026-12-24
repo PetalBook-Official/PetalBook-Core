@@ -28,11 +28,11 @@ func TestHiderReplacesEveryTargetInTheSpace(t *testing.T) {
 	for name, c := range map[string]struct{ in, want string }{
 		"a page":              {`See [the plan](../Layoffs.md "01JAAAAAAA") now`, `See [the plan](` + secret + `) now`},
 		"rooted":              {`[x](/HR/Layoffs.md)`, `[x](` + secret + `)`},
-		"anchor of a hidden":  {`[x](../Layoffs.md#who-goes)`, `[x](` + secret + `)`},
+		"anchor of a hidden":  {`[x](../Layoffs.md#who-goes)`, `[x](hidden:` + code("page\x00HR/Layoffs.md\x00who-goes") + `)`},
 		"its own words":       {`[x](../Layoffs.md "words")`, `[x](` + secret + ` "words")`},
 		"angle brackets":      {`[x](<../Layoffs.md>)`, `[x](` + secret + `)`},
 		"encoded":             {`[x](..%2FLayoffs.md)`, `[x](` + secret + `)`},
-		"one that opens":      {`[x](<../../Open/Read me.md#a b> "01JD3K8Q7Z")`, `[x](hidden:` + code("page\x00Open/Read me.md") + `#a%20b "01JD3K8Q7Z")`},
+		"one that opens":      {`[x](<../../Open/Read me.md#a b> "01JD3K8Q7Z")`, `[x](hidden:` + code("page\x00Open/Read me.md\x00a%20b") + `#a%20b "01JD3K8Q7Z")`},
 		"opens, had no id":    {`[x](../../Open/Read%20me.md)`, `[x](hidden:` + code("page\x00Open/Read me.md") + ` "01JD3K8Q7Z")`},
 		"a definition":        {"[x][r]\n\n[r]: ../Layoffs.md \"01JAAAAAAA\"\n", "[x][r]\n\n[r]: " + secret + "\n"},
 		"an unused one":       {"text\n\n[r]: ../Layoffs.md\n", "text\n\n[r]: " + secret + "\n"},
@@ -221,15 +221,16 @@ func TestHiderGivesNothingItCannotRead(t *testing.T) {
 func TestHiderReadsWhatIsNotShown(t *testing.T) {
 	h := testHider(nil)
 	page, odd := "hidden:"+h.Code("page\x00F/SECRET/x.md"), "hidden:"+h.Code("page\x00F/SECRET/x<y.md")
+	comment := "hidden:" + h.Code("comment\x00SECRET")
 	table := "|a|\n|-|\n|x|"
 	for _, c := range []struct{ in, want string }{
 		// Footnotes that no mark leads to.
 		{"[^b]: [a]: SECRET/x.md", "[^b]: [a]: " + page},
 		{"[^b]:\n    [a]: SECRET/x.md", "[^b]:\n    [a]: " + page},
 		{"[^b]: [a]\n\n    [a]: SECRET/x.md \"01JAAAAAAA\"", "[^b]: [a]\n\n    [a]: " + page},
-		{"[^b]: <!-- SECRET -->", "[^b]: <!-- -->"},
-		{"x[^b]\n\n[^b]: a\n\n[^b]: <!-- SECRET -->", "x[^b]\n\n[^b]: a\n\n[^b]: <!-- -->"},
-		{"x[^b]\n\n[^b]: [^c]: <!-- SECRET -->", "x[^b]\n\n[^b]: [^c]: <!-- -->"},
+		{"[^b]: <!-- SECRET -->", "[^b]: <!-- " + comment + " -->"},
+		{"x[^b]\n\n[^b]: a\n\n[^b]: <!-- SECRET -->", "x[^b]\n\n[^b]: a\n\n[^b]: <!-- " + comment + " -->"},
+		{"x[^b]\n\n[^b]: [^c]: <!-- SECRET -->", "x[^b]\n\n[^b]: [^c]: <!-- " + comment + " -->"},
 		// Addresses that are none for the "<" in them.
 		{"[a](<SECRET/x<y.md>)", "[a](" + odd + ")"},
 		{"![a](<SECRET/x<y.md>) b", "![a](" + odd + ") b"},

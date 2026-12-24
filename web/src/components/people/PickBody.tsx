@@ -22,7 +22,15 @@ export interface Pick {
   key: string
 }
 
-function usePicks(kind: 'people' | 'groups', q: string, scope?: PeopleScope) {
+export interface Found {
+  items: Pick[]
+  // Enough is typed to look for.
+  enough: boolean
+  pending: boolean
+  error: boolean
+}
+
+function usePicks(kind: 'people' | 'groups', q: string, scope?: PeopleScope): Found {
   const text = useDebounced(q.trim(), 250)
   const people = usePeopleSearch(text, kind === 'people', scope)
   const groups = useGroupSearch(text, kind === 'groups')
@@ -59,6 +67,46 @@ export function PickBody({
 }) {
   const [q, setQ] = useState('')
   const found = usePicks(kind, q, scope)
+  const people = kind === 'people'
+  return (
+    <PickList
+      {...{ label, q, setQ, found, selected, setSelected, excluded }}
+      placeholder={people ? tp.searchPeoplePlaceholder : tp.searchGroupsPlaceholder}
+      help={people ? tp.tenantOnly : ''}
+      start={people ? tp.minChars : tp.typeToSearch}
+    />
+  )
+}
+
+// The same for whatever is looked for: the caller finds it.
+export function PickList({
+  label,
+  placeholder,
+  help = '',
+  start,
+  none = tp.noResult,
+  failed = tp.searchFailed,
+  q,
+  setQ,
+  found,
+  selected,
+  setSelected,
+  excluded,
+}: {
+  label: string
+  placeholder?: string
+  help?: string
+  // In place of the answers: before enough is typed, when nothing is found, and when it could not be asked.
+  start: string
+  none?: string
+  failed?: string
+  q: string
+  setQ: (q: string) => void
+  found: Found
+  selected: Map<string, Pick>
+  setSelected: (m: Map<string, Pick>) => void
+  excluded: ReadonlySet<string>
+}) {
   const toggle = (p: Pick) => {
     const next = new Map(selected)
     if (next.has(p.id)) next.delete(p.id)
@@ -83,11 +131,11 @@ export function PickBody({
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          placeholder={kind === 'people' ? tp.searchPeoplePlaceholder : tp.searchGroupsPlaceholder}
+          placeholder={placeholder}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        {kind === 'people' && <p className="text-xs text-muted-foreground">{tp.tenantOnly}</p>}
+        {help && <p className="text-xs break-words text-muted-foreground">{help}</p>}
       </div>
       <div className="min-h-24 rounded-lg border" aria-live="polite">
         <Arrive
@@ -102,11 +150,11 @@ export function PickBody({
           }
         >
           {!found.enough ? (
-            <p className="p-3 text-sm text-muted-foreground">{kind === 'people' ? tp.minChars : tp.typeToSearch}</p>
+            <p className="p-3 text-sm text-muted-foreground">{start}</p>
           ) : found.error ? (
-            <p className="p-3 text-sm text-destructive">{tp.searchFailed}</p>
+            <p className="p-3 text-sm text-destructive">{failed}</p>
           ) : found.items.length === 0 ? (
-            <p className="p-3 text-sm text-muted-foreground">{tp.noResult}</p>
+            <p className="p-3 text-sm text-muted-foreground">{none}</p>
           ) : (
             <ul className="max-h-[min(14rem,40dvh)] divide-y divide-border/60 overflow-y-auto">
               {found.items.map((p) => {

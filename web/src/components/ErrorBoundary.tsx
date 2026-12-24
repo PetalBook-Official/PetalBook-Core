@@ -2,12 +2,15 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { Quietly, SendFeedbackButton } from '@/components/feedback/SendFeedbackButton'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
-import { env, isChunkLoadError, recoverFromStaleChunk } from '@/lib/staleChunk'
+import { ErrorState } from '@/components/common'
+import { connection } from '@/api/exchange'
+import { tcn } from '@/i18n/connection'
+import { env, isChunkLoadError, recoverIfGone, type Fate } from '@/lib/staleChunk'
 
 interface State {
   error: Error | null
-  // A chunk of an older build is gone and the page is being reloaded.
-  reloading?: boolean
+  // Of a chunk that could not be read: what becomes of it, once that is known (lib/staleChunk).
+  fate?: Fate
 }
 
 // A crash in one page must not blank the sidebar, and above all must not
@@ -19,12 +22,29 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack)
-    if (isChunkLoadError(error) && recoverFromStaleChunk()) this.setState({ reloading: true })
+    if (isChunkLoadError(error))
+      void recoverIfGone().then((fate) => {
+        if (this.state.error !== error) return
+        this.setState({ fate })
+        if (fate !== 'away') return
+        this.offBack?.()
+        this.offBack = connection.onBack(this.again)
+      })
+  }
+  componentWillUnmount() {
+    this.offBack?.()
+  }
+  private offBack?: () => void
+  private again = () => {
+    this.offBack?.()
+    this.setState({ error: null, fate: undefined })
   }
   render() {
     if (!this.state.error) return this.props.children
     if (isChunkLoadError(this.state.error)) {
-      if (this.state.reloading) return <span hidden data-slot="crash" />
+      const { fate } = this.state
+      if (fate === 'away') return <ErrorState place="list" message={tcn.part} error={null} onRetry={this.again} />
+      if (fate !== 'missing') return <span hidden data-slot="crash" />
       return (
         <div data-slot="crash" className="flex flex-col items-center gap-3 py-24 text-center">
           <p className="text-sm text-muted-foreground">{t.errors.updated}</p>

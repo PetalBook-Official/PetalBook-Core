@@ -410,6 +410,17 @@ describe('a page that asks before it is left', () => {
     expect(said).toEqual([false, true, false])
   })
 
+  // The browser's own question at the end of the page would ask what the app has just found not to need asking.
+  it('with nothing to lose counts as agreed, until that is taken back', async () => {
+    await start()
+    let said: boolean | undefined
+    await act(async () => void mayLeave().then((yes) => (said = yes)))
+    expect([said, agreed.current]).toEqual([true, true])
+    expect(question()).toBeNull()
+    didNotLeave()
+    expect(agreed.current).toBe(false)
+  })
+
   it('is taken back by what asked it, which may ask again at once', async () => {
     await start(true)
     const said: string[] = []

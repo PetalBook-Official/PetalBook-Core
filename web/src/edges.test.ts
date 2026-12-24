@@ -76,7 +76,7 @@ describe('the bars', () => {
     expect(said(put('<div data-slot="peek"></div>'))).toContain('--kb-top: max(var(--safe-top), var(--viewas-h))')
     const shell = sources['/src/components/editor/EditorSession.tsx']!
     expect(shell).toContain('data-[keyboard-shell]:top-(--kb-top)')
-    expect(shell).toContain('data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))]')
+    expect(shell).toContain('data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top)+var(--kb-more,0px))]')
   })
   it('have the close button and the foot of a panel at the right keep out of the round corners', () => {
     const panel = put(

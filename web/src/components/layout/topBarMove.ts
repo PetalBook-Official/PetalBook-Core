@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { EASE, flow, motionOk, SHIFT } from '@/lib/motion'
+import { sliding } from '@/components/ui/slide'
 import { underPicture } from '@/lib/pageBack'
 
 // Back and the page's name in the bar go from where they stood to where they stand (docs/design/motion.md, "Back and the
@@ -45,7 +46,7 @@ export function useBarMove(bar: RefObject<HTMLElement | null>, state: string, on
     running.current.forEach((m) => m.cancel())
     running.current = []
     const now = (stood.current = read(el))
-    if (!may.current || !motionOk() || underPicture()) return
+    if (!may.current || !motionOk() || underPicture() || sliding()) return
     for (const part of ['back', 'name'] as const) {
       const at = now[part]
       const was = from[part]

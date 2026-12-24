@@ -53,7 +53,7 @@ export const typing = () => performance.now() - typed < TYPING_MS
 export function flow(
   el: Element,
   from: Keyframe | Keyframe[],
-  // `keep`: it stays as it ends until it is canceled, by who asked for it.
+  // `keep`: it stays as it ends until it is canceled, by who asked for it (and is as it begins until then).
   {
     ms = MS.base,
     ease = EASE.enter,
@@ -65,6 +65,6 @@ export function flow(
     duration: ms,
     easing: ease,
     delay,
-    fill: keep ? 'forwards' : delay > 0 ? 'backwards' : 'none',
+    fill: keep ? 'both' : delay > 0 ? 'backwards' : 'none',
   })
 }

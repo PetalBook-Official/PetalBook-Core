@@ -14,6 +14,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/testguard/notemp"
 )
 
 // Under the race detector and on Windows the stop tests try a part of the cuts, another one in
@@ -26,8 +27,10 @@ var cutSeed = -1
 func leftOut(n int) bool { return cutSeed >= 0 && n%cutParts != cutSeed }
 
 // TestMain runs every test of the package with a git first in PATH that leaves a
-// mark: a space kept in files starts no program.
+// mark: a space kept in files starts no program. SQLite has no folder for
+// temporary files, as in an app on Android.
 func TestMain(m *testing.M) {
+	notemp.Everywhere()
 	if raceDetector || runtime.GOOS == "windows" { // slow there, and no phone
 		cutSeed = rand.IntN(cutParts)
 		if v := os.Getenv("PB_TEST_CUTS"); v == "all" {

@@ -273,6 +273,16 @@ describe('sleep', () => {
   })
 })
 
+describe('what was heard a moment ago', () => {
+  it('is an answer, and not the bytes of an upload that go out to a server that is gone', async () => {
+    c.heard('one', 10)
+    expect(c.heardWithin(1_000)).toBe(true)
+    await pass(1_500)
+    c.progress()
+    expect(c.heardWithin(1_000)).toBe(false)
+  })
+})
+
 describe('a slow line', () => {
   it('is told also when another answer came before that of the ping', async () => {
     line = { ok: true, ms: 2_400 }

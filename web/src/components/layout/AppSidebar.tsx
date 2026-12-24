@@ -89,6 +89,7 @@ import { SpaceSwitcher } from './SpaceSwitcher'
 import { settingsPreload } from '@/lib/preload'
 import { ThemeToggle } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
+import { UpdateCard } from '@/components/update/UpdateCard'
 import { viewAsId } from '@/lib/viewAs'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useDropAvailable } from '@/components/drop/DropShortcut'
@@ -825,6 +826,8 @@ export function AppSidebar({ app = true, children }: { app?: boolean; children?:
     <Sidebar collapsible={app ? 'offcanvas' : 'icon'} className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
       {app && <AppSidebarContent left={left} />}
       {children}
+      {/* The administration's sidebar has it at its foot too; its folded rail has no room for it. */}
+      {!app && <UpdateCard className="mt-auto px-2 pb-2 group-data-[collapsible=icon]:hidden" />}
     </Sidebar>
   )
 }
@@ -991,6 +994,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      {!isMobile && <UpdateCard className="px-2 pb-2" />}
       {!isMobile && (
         <SidebarFooter className="flex-row items-center justify-between gap-1 border-t p-2">
           {viewAsId() !== null && session?.user ? (

@@ -28,6 +28,17 @@ describe('pickFold', () => {
     ).toBe(FOLD_MAX)
     expect(tried).toEqual([0, 1, 2, 3])
   })
+
+  it('finds the same step from wherever it begins, and with one look or two where it begins at the right one', () => {
+    for (let right = 0; right <= FOLD_MAX; right++)
+      for (let from = 0; from <= FOLD_MAX; from++) {
+        const tried: number[] = []
+        const fits = (s: number) => (tried.push(s), s >= right)
+        expect(pickFold(fits, FOLD_MAX, from), `${right} from ${from}`).toBe(right)
+        expect(new Set(tried).size).toBe(tried.length)
+        if (from === right) expect(tried.length).toBeLessThanOrEqual(2)
+      }
+  })
 })
 
 describe('the order in which a bar gives up room', () => {

@@ -106,6 +106,72 @@ describe('preloading the settings', () => {
   })
 })
 
+describe('reading the usual pages', () => {
+  const usual = ['home', 'page', 'table', 'viewTools', 'settings'] as const
+  let order: string[]
+  let arrive: (() => void)[]
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    order = []
+    arrive = []
+    for (const name of [...usual, 'admin'] as const)
+      vi.spyOn(preload.chunks as Record<string, () => Promise<unknown>>, name).mockImplementation(() => {
+        order.push(name)
+        return new Promise<never>((r) => arrive.push(() => r({ default: () => null } as never)))
+      })
+  })
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+  it('reads one after the other, and never the administration', async () => {
+    preload.readUsualWhenIdle()
+    expect(order).toEqual([])
+    for (let n = 1; n <= usual.length; n++) {
+      await pass(6000)
+      expect(order).toEqual(usual.slice(0, n))
+      arrive.at(-1)!()
+    }
+    await pass(20_000)
+    expect(order).toEqual(usual)
+  })
+
+  it('waits for the first page, and while the person types', async () => {
+    const wait = document.body.appendChild(document.createElement('span'))
+    wait.dataset.slot = 'code-wait'
+    const stop = preload.readUsualWhenIdle()
+    await pass(6000)
+    expect(order).toEqual([])
+    wait.remove()
+    for (let i = 0; i < 20; i++) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+      await pass(500)
+    }
+    expect(order).toEqual([])
+    await pass(4000)
+    expect(order).toEqual(['home'])
+    stop()
+    arrive[0]!()
+    await pass(20_000)
+    expect(order).toEqual(['home'])
+  })
+
+  it.each([{ saveData: true }, { effectiveType: '2g' }])('reads nothing on a connection like %o', async (c) => {
+    setConnection(c)
+    preload.readUsualWhenIdle()
+    await pass(20_000)
+    expect(order).toEqual([])
+  })
+
+  it('in an app reads the settings only, as before', async () => {
+    vi.stubGlobal('petalbookShell', { bridge: 1, platform: 'ios', calls: [], events: [], call: vi.fn(), on: vi.fn() })
+    preload.readUsualWhenIdle()
+    await pass(6000)
+    arrive[0]!()
+    await pass(20_000)
+    expect(order).toEqual(['settings'])
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('reading the administration ahead', () => {
   const admin = { times: 0 }
   beforeEach(() => {
@@ -147,6 +213,7 @@ describe('reading the administration ahead', () => {
     const stale = await import('./staleChunk')
     const reload = vi.fn()
     stale.env.reload = reload
+    stale.env.served = () => Promise.resolve(true)
     stale.installStaleChunkHandler()
     const fail = () =>
       Promise.resolve().then(() => {

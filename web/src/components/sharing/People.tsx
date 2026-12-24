@@ -2,7 +2,7 @@
 // manages the members changes here. In the dialog of a page it is one row for all of them. Everything else about members
 // (importing, adding groups, leaving) is in the space's settings, where "Manage members" leads.
 
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronDown, Users } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -74,7 +74,8 @@ export function useSpaceMembers(space: SpaceInfo) {
 
 const ROW = 'flex min-h-11 min-w-0 items-center gap-2.5'
 
-export function SpaceMembersRow({ space }: { space: SpaceInfo }) {
+// `end`: what stands at the end of the row.
+export function SpaceMembersRow({ space, end }: { space: SpaceInfo; end?: ReactNode }) {
   const members = useSpaceMembers(space)
   if (members.isPending) return <Waiting rows={1} />
   if (members.isError) return <Failed onRetry={() => void members.refetch()} />
@@ -87,6 +88,7 @@ export function SpaceMembersRow({ space }: { space: SpaceInfo }) {
         name={tsh.spaceMembers(space.name)}
         under={groups.length === 0 ? tsh.countByRole(people.length) : tsh.byRole}
       />
+      {end}
     </div>
   )
 }
@@ -114,15 +116,6 @@ export function PeopleList({
   const setGroup = useSetGroupRole(space.id)
   // The row whose role is on its way.
   const [busy, setBusy] = useState<string | null>(null)
-  const { all, setAll, q, setQ, topRef } = view
-  const box = useRef<HTMLDivElement>(null)
-  // It opens by its height alone: the rows stay where they are.
-  const [opening, setOpening] = useState(false)
-  // The room the list had when the search began: the dialog does not shrink and grow under the person's typing.
-  const [room, setRoom] = useState(0)
-  useLayoutEffect(() => {
-    if (box.current) box.current.scrollTop = topRef.current
-  }, [topRef])
   if (members.isPending) return <Waiting rows={2} />
   if (members.isError) return <Failed onRetry={() => void members.refetch()} />
   const change = async (h: Holder, role: RoleRef) => {
@@ -173,9 +166,78 @@ export function PeopleList({
     roleName: g.roleName,
     permissions: g.permissions,
   }))
-  const rows = [...people, ...groups]
+  const rows = [...people, ...groups].map((r) => ({
+    key: r.holder.id,
+    words: [r.holder.name, r.username],
+    leaving: leaving === r.holder.id,
+    node: (
+      <>
+        {r.mark}
+        <Names name={r.holder.name} under={r.under} note={r.note} you={r.you} />
+        {manage && !r.you ? (
+          <RoleMenu
+            holder={r.holder}
+            role={r.role}
+            roleName={r.roleName}
+            permissions={r.permissions}
+            picker={picker}
+            busy={busy === r.holder.id || leaving === r.holder.id}
+            onChange={(role) => void change(r.holder, role)}
+            onRemove={() => onRemove(r.holder)}
+          />
+        ) : (
+          <span className="max-w-[45%] shrink-0 truncate text-sm text-muted-foreground">
+            {spaceRoleName(r.role, r.permissions, picker.names, r.roleName)}
+          </span>
+        )}
+      </>
+    ),
+  }))
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <LongList rows={rows} view={view} />
+      <FormNotice attempt={notice.attempt} stale={notice.stale}>
+        {notice.text}
+      </FormNotice>
+    </div>
+  )
+}
+
+export interface ListRow {
+  key: string
+  // What a search looks through.
+  words: readonly string[]
+  // On its way out.
+  leaving?: boolean
+  node: ReactNode
+}
+
+// The rows of the list, with a search and "Show all" once there are many.
+export function LongList({
+  rows,
+  view,
+  search = tsh.searchPeople,
+  none = tsh.noPeopleMatch,
+  all: allWords = tsh.showAll,
+}: {
+  rows: readonly ListRow[]
+  view: ListView
+  search?: string
+  none?: string
+  // The button that shows all of them.
+  all?: (n: number) => string
+}) {
+  const { all, setAll, q, setQ, topRef } = view
+  const box = useRef<HTMLDivElement>(null)
+  // It opens by its height alone: the rows stay where they are.
+  const [opening, setOpening] = useState(false)
+  // The room the list had when the search began: the dialog does not shrink and grow under the person's typing.
+  const [room, setRoom] = useState(0)
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = topRef.current
+  }, [topRef])
   const words = fold(q.trim())
-  const found = words ? rows.filter((r) => [r.holder.name, r.username].some((x) => fold(x).includes(words))) : rows
+  const found = words ? rows.filter((r) => r.words.some((x) => fold(x).includes(words))) : rows
   // One more than fits is shown rather than counted.
   const shown = all || words || rows.length <= SHOWN + 1 ? found : rows.slice(0, SHOWN)
   // Once it is there it stays, whatever is removed.
@@ -206,8 +268,8 @@ export function PeopleList({
             setQ(e.target.value)
             if (box.current) box.current.scrollTop = 0
           }}
-          placeholder={tsh.searchPeople}
-          aria-label={tsh.searchPeople}
+          placeholder={search}
+          aria-label={search}
           className={`mb-1 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchField}`}
         />
       )}
@@ -225,34 +287,17 @@ export function PeopleList({
         <Rows still={opening} className="grid min-w-0 grid-cols-[minmax(0,1fr)]" data-slot="share-people">
           {shown.map((r) => (
             <li
-              key={r.holder.id}
-              data-holder={r.holder.id}
-              aria-busy={leaving === r.holder.id || undefined}
-              className={`${ROW} transition-opacity duration-fast ${leaving === r.holder.id ? 'opacity-50' : ''}`}
+              key={r.key}
+              data-holder={r.key}
+              aria-busy={r.leaving || undefined}
+              className={`${ROW} transition-opacity duration-fast ${r.leaving ? 'opacity-50' : ''}`}
             >
-              {r.mark}
-              <Names name={r.holder.name} under={r.under} note={r.note} you={r.you} />
-              {manage && !r.you ? (
-                <RoleMenu
-                  holder={r.holder}
-                  role={r.role}
-                  roleName={r.roleName}
-                  permissions={r.permissions}
-                  picker={picker}
-                  busy={busy === r.holder.id || leaving === r.holder.id}
-                  onChange={(role) => void change(r.holder, role)}
-                  onRemove={() => onRemove(r.holder)}
-                />
-              ) : (
-                <span className="max-w-[45%] shrink-0 truncate text-sm text-muted-foreground">
-                  {spaceRoleName(r.role, r.permissions, picker.names, r.roleName)}
-                </span>
-              )}
+              {r.node}
             </li>
           ))}
           {found.length === 0 && (
             <li key="none" className="py-3 text-sm text-muted-foreground">
-              {tsh.noPeopleMatch}
+              {none}
             </li>
           )}
         </Rows>
@@ -265,12 +310,9 @@ export function PeopleList({
           className="self-start"
           onClick={(e) => openAll(e.currentTarget)}
         >
-          {tsh.showAll(rows.length)}
+          {allWords(rows.length)}
         </Button>
       )}
-      <FormNotice attempt={notice.attempt} stale={notice.stale}>
-        {notice.text}
-      </FormNotice>
     </div>
   )
 }
@@ -339,7 +381,7 @@ function RoleMenu({
   )
 }
 
-function Names({
+export function Names({
   name,
   under,
   note = '',

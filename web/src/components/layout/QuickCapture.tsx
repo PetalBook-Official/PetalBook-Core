@@ -402,6 +402,7 @@ function CaptureForm({
         <Textarea
           ref={field}
           autoFocus
+          data-kept
           value={text}
           // Not while it is being saved: what is typed then would be in neither
           // the page nor the kept text.

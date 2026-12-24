@@ -160,7 +160,7 @@ func TestThePageComesWhereSomethingUnknownIs(t *testing.T) {
 					}
 					return nil
 				}
-				if _, err := d.st.Place(context.Background(), nil); !errors.Is(err, stopped) {
+				if _, err := d.st.Place(context.Background(), nil, 0); !errors.Is(err, stopped) {
 					t.Fatal(err)
 				}
 				d.fail = nil
@@ -168,7 +168,7 @@ func TestThePageComesWhereSomethingUnknownIs(t *testing.T) {
 				d.open()
 			}
 			for i := 0; ; i++ {
-				p, err := d.st.Place(context.Background(), nil)
+				p, err := d.st.Place(context.Background(), nil, 0)
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -2,6 +2,7 @@ package space
 
 import (
 	"context"
+	"time"
 
 	"petalbook.app/core/engine/gitstore"
 )
@@ -20,6 +21,7 @@ func (s *Space) TakeIn(ctx context.Context, leave func(page string) bool) (ids [
 	if store == nil {
 		return nil, false, invalidf("the space does not take in files this way")
 	}
+	var took time.Duration // of the last part
 	for {
 		if err := ctx.Err(); err != nil {
 			return ids, all, err
@@ -27,6 +29,7 @@ func (s *Space) TakeIn(ctx context.Context, leave func(page string) bool) (ids [
 		done, err := func() (bool, error) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
+			defer func(began time.Time) { took = time.Since(began) }(time.Now())
 			if s.closed {
 				return false, ErrClosed
 			}
@@ -34,7 +37,7 @@ func (s *Space) TakeIn(ctx context.Context, leave func(page string) bool) (ids [
 				return false, err
 			}
 			// What has begun ends by itself.
-			p, err := store.Place(context.WithoutCancel(ctx), leave)
+			p, err := store.Place(context.WithoutCancel(ctx), leave, took)
 			if len(p.Changed) > 0 {
 				more, every := s.applyChanges(s.ctx, p.Changed, nil)
 				ids, all = append(ids, more...), all || every

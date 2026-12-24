@@ -66,6 +66,8 @@ function settingOf(d: FixtureData, tenant: string, key: string): Rule {
 
 // The widest step of a page, and whose value it is.
 export const maxOpenOf = (d: FixtureData, tenant: string) => settingOf(d, tenant, 'sharing.maxOpen')
+export const maxEditOf = (d: FixtureData, tenant: string) => settingOf(d, tenant, 'sharing.maxEdit')
+export const numberOf = (d: FixtureData, tenant: string, key: string) => Number(settingOf(d, tenant, key).value)
 
 interface Sharing {
   // Nothing of an organization: a personal space, or one of the personal home.
