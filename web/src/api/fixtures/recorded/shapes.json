@@ -1153,7 +1153,7 @@
  "GET /api/admin/announcements 404": {
   "error": "string",
   "message": "string",
-  "request": "string"
+  "request?": "string"
  },
  "GET /api/admin/announcements/devices 200": {
   "days": "number",
@@ -4193,7 +4193,7 @@
  "GET /api/announcements/{} 404": {
   "error": "string",
   "message": "string",
-  "request": "string"
+  "request?": "string"
  },
  "GET /api/auth/providers 200": {
   "contact": "string",
