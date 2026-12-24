@@ -19,7 +19,8 @@ export type SectionId =
   | 'sync'
   | 'publishing'
   | 'import'
-export type GroupId = 'account' | 'space'
+  | 'about'
+export type GroupId = 'account' | 'space' | 'app'
 
 export interface SectionDef {
   id: SectionId
@@ -44,6 +45,8 @@ export const SECTIONS: readonly SectionDef[] = [
   { id: 'sync', group: 'space' },
   { id: 'publishing', group: 'space' },
   { id: 'import', group: 'space' },
+  // What this is and which version: for everybody, last.
+  { id: 'about', group: 'app' },
 ]
 
 export interface Visibility {
@@ -104,6 +107,7 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'groups':
         return v.mode === 'accounts' && v.signedIn && v.administersGroup === true
       case 'preferences':
+      case 'about':
         return true
       case 'general':
         return v.hasSpace
