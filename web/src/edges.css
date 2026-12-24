@@ -50,7 +50,8 @@
     --topbar-row: 3.5rem;
     --topbar-under: 0px;
     --row-end: 0px;
-    --side-foot: var(--safe-bottom);
+    /* (The sidebar stands beside the page: a keyboard lies over its foot and does not move it.) */
+    --side-foot: var(--shell-rest, var(--safe-bottom));
     /* Where what lies over the page and reaches the window's top begins. */
     --layer-top: var(--safe-top);
 }

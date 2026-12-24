@@ -87,7 +87,7 @@ describe('the bars', () => {
     expect(said(panel.querySelector('[data-slot="sheet-footer"]')!)).toMatch(clear)
   })
   it("have the sidebar's foot above what is at the bottom of the window, in a browser too", () => {
-    expect(css).toMatch(/--side-foot: var\(--safe-bottom\);/)
+    expect(css).toMatch(/--side-foot: var\(--shell-rest, var\(--safe-bottom\)\);/)
     for (const slot of ['sidebar-footer', 'admin-foot']) {
       const el = put(
         `<div data-slot="sidebar-container"><aside><div data-slot="${slot}"></div></aside></div>`,

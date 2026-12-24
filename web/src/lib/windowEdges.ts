@@ -59,6 +59,8 @@ function take(insets: Insets | null, whole: boolean) {
   said = insets !== null
   // A page that has not the whole window is inside the safe area already: only what is at its bottom is news.
   for (const side of SIDES) set(`--shell-${side}`, insets && (whole || side === 'bottom') ? insets[side] : null)
+  // While a keyboard is up nothing else is at the bottom: what was there is there again once it goes.
+  if (!insets || insets.bottom > 0 || !((keyboardTold() ?? covered) > 0)) set('--shell-rest', insets && insets.bottom)
   root().toggleAttribute('data-edges', whole && insets !== null)
   const row = whole ? (insets?.row ?? null) : null
   // (Beside the buttons the stylesheet says where the row is.)

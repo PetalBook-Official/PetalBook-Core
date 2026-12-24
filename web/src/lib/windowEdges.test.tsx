@@ -98,6 +98,21 @@ describe('the insets', () => {
     expect(v('--shell-top')).toBe('0px')
   })
 
+  it('keeps the bottom that the sidebar stands on while a keyboard lies over it', () => {
+    start({ ...APP, events: ['insets', 'keyboard'], insets: OPEN })
+    const bottoms = () => ['--shell-bottom', '--shell-rest'].map(v)
+    expect(bottoms()).toEqual(['34px', '34px'])
+    shell!.emit('keyboard', { height: 400, duration: 300, curve: 7 })
+    shell!.emit('insets', { ...OPEN, bottom: 0 })
+    expect(bottoms()).toEqual(['0px', '34px'])
+    shell!.emit('keyboard', { height: 0, duration: 300, curve: 7 })
+    shell!.emit('insets', OPEN)
+    expect(bottoms()).toEqual(['34px', '34px'])
+    // Nothing is at the bottom any more, and no keyboard is why.
+    shell!.emit('insets', { ...OPEN, bottom: 0 })
+    expect(bottoms()).toEqual(['0px', '0px'])
+  })
+
   it('takes only the bottom from an older shell, whose page is inside the safe area', () => {
     start({ ...APP, calls: ['nav.bar'], insets: CLOSED })
     expect(shell!.calls).toEqual([])
