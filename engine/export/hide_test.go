@@ -198,6 +198,24 @@ func FuzzHiderLeavesNoTarget(f *testing.F) {
 	})
 }
 
+// Where a limit of the parser makes text of what the reader's editor takes for a
+// definition or a comment, nothing of the text is given.
+func TestHiderGivesNothingItCannotRead(t *testing.T) {
+	h := testHider(nil)
+	deep := strings.Repeat("> ", 200)
+	for name, in := range map[string]string{
+		"a definition": deep + "[a]: SECRET/x.md",
+		"a comment":    deep + "<!-- SECRET -->",
+		"definitions":  strings.Repeat("[a]: SECRET/x.md\n", 6000),
+		"footnotes":    strings.Repeat("[^a]: x\n\n", 2500) + "[^b]:\n    [a]: SECRET/x.md",
+		"a table":      strings.Repeat("|a", 2000) + "\n" + strings.Repeat("|-", 2000) + "\n" + strings.Repeat("|[a](SECRET/x.md)\n", 2000),
+	} {
+		if out, files := h.Targets("words\n\n"+in, "F"); strings.Contains(out, "SECRET") || len(files) != 0 {
+			t.Errorf("%s: %d bytes with the target", name, len(out))
+		}
+	}
+}
+
 func links2(body string) []string {
 	var out []string
 	for _, d := range links.Look(body).Dests {

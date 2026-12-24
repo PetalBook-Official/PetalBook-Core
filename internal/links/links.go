@@ -5,9 +5,8 @@
 // Links to the web, images, attachments and anything inside code are not links
 // of the space.
 //
-// The parser is goldmark with the rules the editor's converter uses (GFM tables
-// and the CJK-friendly emphasis), so a file reads the same on both sides; the
-// shared cases are in testdata/links.json.
+// The parser has the rules the editor's converter uses (internal/mdparse), so a
+// file reads the same on both sides; the shared cases are in testdata/links.json.
 package links
 
 import (
@@ -18,14 +17,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	cjkfriendly "github.com/tats-u/goldmark-cjk-friendly/v2"
-	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/mdparse"
 )
 
 // MaxPerPage is the most links of one page that are kept.
@@ -65,13 +61,9 @@ type Link struct {
 	BlockStart, BlockEnd int
 }
 
-// md parses what the editor's converter parses. Linkify is not among the
-// extensions: it only makes links of bare web addresses, which are never links
-// to pages, and it cost about a fifth of the time of a parse.
-var md = goldmark.New(goldmark.WithExtensions(
-	extension.Table, extension.TaskList, extension.Footnote,
-	cjkfriendly.CJKFriendlyEmphasisAndStrikethrough,
-))
+// md reads a page as its headings and the published page are read. Bare web
+// addresses are not made links: they are never links to pages.
+var md = mdparse.New()
 
 // hasScheme reports whether dest starts with a URL scheme ("https:", "mailto:").
 func hasScheme(dest string) bool {
@@ -147,7 +139,7 @@ func Extract(src string, data []byte) []Link {
 	}
 
 	b := []byte(body)
-	root := md.Parser().Parse(text.NewReader(b))
+	root, _ := mdparse.Parse(md, b)
 	var out []Link
 	var refs []*ast.Link                             // the node of each link of out that uses a definition, else nil
 	var defs map[string]*ast.LinkReferenceDefinition // by label; the first one counts

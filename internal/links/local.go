@@ -7,6 +7,8 @@ import (
 	"github.com/yuin/goldmark/ast"
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
+
+	"petalbook.app/core/internal/mdparse"
 )
 
 // Unescape undoes the backslash escapes and character references of a
@@ -41,12 +43,16 @@ type Shape struct {
 	HTML  [][]Span // the lines of each piece of raw HTML
 	Inner []Span   // the texts inside links and images
 	Cells []Span   // the cells of tables
+	// Whole is false when a limit of the parser made text of what may hold a
+	// destination (see mdparse.Parse): Dests may then lack some.
+	Whole bool
 }
 
 // Look parses a body. Bare web addresses are not links here.
 func Look(body string) Shape {
 	b := []byte(body)
-	var out Shape
+	root, whole := mdparse.Parse(md, b)
+	out := Shape{Whole: whole}
 	spans := func(ls *text.Segments) (l []Span) {
 		if ls != nil {
 			for i := range ls.Len() {
@@ -70,7 +76,7 @@ func Look(body string) Shape {
 		out.Dests = append(out.Dests, d)
 	}
 	inside := 0 // links and images open around the node
-	ast.Walk(md.Parser().Parse(text.NewReader(b)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			switch n.(type) {
 			case *ast.Image, *ast.Link:

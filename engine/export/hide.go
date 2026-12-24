@@ -68,14 +68,20 @@ func (h Hider) FileLink(rel string) string { return "/" + escapePath(h.FileAddre
 //
 // Code is words. The parser reads the result again. A destination that could
 // not be found in the text as it is written takes its whole paragraph with it:
-// nothing is let through because it was written oddly.
+// nothing is let through because it was written oddly. Of a text that is beyond a
+// limit of the parser (internal/mdparse) nothing is left.
 func (h Hider) Targets(body, folder string) (out string, files map[string]string) {
 	files = map[string]string{}
 	sh := links.Look(body)
+	if !sh.Whole {
+		return "", files
+	}
 	out = apply(body, append(h.links(body, folder, sh, files), h.html(body, folder, sh)...))
 	for range 4 {
 		var cuts []links.Dest
-		sh = links.Look(out)
+		if sh = links.Look(out); !sh.Whole {
+			return "", map[string]string{}
+		}
 		for _, d := range sh.Dests {
 			if h.safe(d.Dest, files) {
 				continue

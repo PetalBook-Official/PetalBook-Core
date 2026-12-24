@@ -1,6 +1,13 @@
-package publish
+// Package mdparse is the one reader of the Markdown of a page: goldmark with the
+// extensions that the editor's converter has (tables, task lists, footnotes, the
+// CJK-friendly emphasis) and with limits, so that no short text takes long. The
+// links of a page (internal/links), its headings (internal/headings) and the page
+// as it is published (engine/publish) are all read with it, so they agree on what
+// a text is.
+package mdparse
 
 import (
+	"bytes"
 	"sort"
 
 	cjkfriendly "github.com/tats-u/goldmark-cjk-friendly/v2"
@@ -16,13 +23,35 @@ import (
 // What keeps the time that goldmark takes for a page in proportion to its
 // length, whatever the page holds. Where it compares each line, mark or bracket
 // with all that are open or came before, there is a limit on how many there are
-// (maxNesting, maxMarks, maxBrackets, maxNotes), far above what a person writes;
+// (maxNesting, maxMarks, maxBrackets, maxNotes, maxFilled,
+// maxDefinitions), far above what a person writes;
 // what is beyond it is shown as text. And neither the end of a code span nor that
 // of a link's address is looked for again and again.
 
 // maxNesting is how many blocks may stand in each other: a quote counts as one,
 // a list and its item as two. What is nested deeper is shown as text.
 const maxNesting = 100
+
+// New is goldmark with the limits and these options.
+func New(opts ...goldmark.Option) goldmark.Markdown {
+	return goldmark.New(append([]goldmark.Option{
+		goldmark.WithParser(limitedParser()),
+		goldmark.WithExtensions(tables{}, extension.TaskList, footnotes{}, emphasis{}),
+	}, opts...)...)
+}
+
+// Parse reads src with md, which New made. whole is false when a limit made text
+// of something that could hold the address of a link, or of the address itself:
+// what is hidden from a reader by its place in the tree must not rely on such a
+// tree.
+func Parse(md goldmark.Markdown, src []byte) (root ast.Node, whole bool) {
+	pc := newReferences(src)
+	root = md.Parser().Parse(text.NewReader(src), parser.WithContext(pc))
+	return root, pc.Get(cutKey) == nil
+}
+
+// cutKey is set in the context of a text that a limit cut (see Parse).
+var cutKey = parser.NewContextKey()
 
 func nesting(n ast.Node) int {
 	depth := 0
@@ -38,6 +67,7 @@ type limited struct{ parser.BlockParser }
 func (l limited) Open(parent ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
 	// A list in a list is its next item, and goes no deeper.
 	if parent.Kind() != ast.KindList && nesting(parent) >= maxNesting {
+		pc.Set(cutKey, true)
 		return nil, parser.NoChildren
 	}
 	return l.BlockParser.Open(parent, reader, pc)
@@ -61,11 +91,40 @@ func limitedParser() parser.Parser {
 			inlines[i].Value = linkTexts{p.Value.(parser.InlineParser)}
 		}
 	}
+	paragraphs := parser.DefaultParagraphTransformers()
+	for i, p := range paragraphs {
+		if p.Value == parser.LinkReferenceParagraphTransformer {
+			paragraphs[i].Value = definitions{p.Value.(parser.ParagraphTransformer)}
+		}
+	}
 	return parser.NewParser(
 		parser.WithBlockParsers(blocks...),
 		parser.WithInlineParsers(inlines...),
-		parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
+		parser.WithParagraphTransformers(paragraphs...),
 	)
+}
+
+// maxDefinitions is how many definitions ("[a]: address") may follow each other
+// with no empty line between, for goldmark goes through all their lines for each.
+// Where there are more, all of them are shown as text.
+const maxDefinitions = 5000
+
+type definitions struct{ parser.ParagraphTransformer }
+
+func (d definitions) Transform(node *ast.Paragraph, reader text.Reader, pc parser.Context) {
+	src, lines := reader.Source(), node.Lines()
+	n := 0
+	for i := range lines.Len() {
+		l := lines.At(i)
+		if bytes.HasPrefix(util.TrimLeftSpace(src[l.Start:l.Stop]), []byte{'['}) {
+			n++
+		}
+	}
+	if n > maxDefinitions {
+		pc.Set(cutKey, true)
+		return
+	}
+	d.ParagraphTransformer.Transform(node, reader, pc)
 }
 
 // references is the context of a page. The addresses that its links take from
@@ -106,6 +165,7 @@ type noteBlocks struct{ limited }
 func (b noteBlocks) Open(parent ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
 	n, _ := pc.Get(notesKey).(int)
 	if n == maxNotes {
+		pc.Set(cutKey, true)
 		return nil, parser.NoChildren
 	}
 	node, state := b.limited.Open(parent, reader, pc)
@@ -173,7 +233,7 @@ func (surplusMarks) Parse(parent ast.Node, block text.Reader, pc parser.Context)
 		return nil
 	}
 	line, seg := block.PeekLine()
-	n := run(line, line[0])
+	n := Run(line, line[0])
 	block.Advance(n)
 	return ast.NewTextSegment(seg.WithStop(seg.Start + n))
 }
@@ -197,7 +257,7 @@ func (c codeSpans) Parse(parent ast.Node, block text.Reader, pc parser.Context) 
 		pc.Set(backticksKey, runs)
 	}
 	line, seg := block.PeekLine()
-	n := run(line, '`')
+	n := Run(line, '`')
 	if last, ok := runs.last[n]; ok && last > seg.Start {
 		return c.InlineParser.Parse(parent, block, pc)
 	}
@@ -210,7 +270,7 @@ func lastRuns(lines *text.Segments, src []byte) map[int]int {
 	for i := range lines.Len() {
 		l := lines.At(i)
 		for at := l.Start; at < l.Stop; at++ {
-			if n := run(src[at:l.Stop], '`'); n > 0 {
+			if n := Run(src[at:l.Stop], '`'); n > 0 {
 				last[n] = at
 				at += n
 			}
@@ -253,11 +313,12 @@ func (l linkTexts) Parse(parent ast.Node, block text.Reader, pc parser.Context) 
 	switch {
 	case line[0] == ']':
 		open.n = max(open.n-1, 0)
-		if len(line) > 1 && line[1] == '(' && !hasAddress(block) {
+		if len(line) > 1 && line[1] == '(' && !hasAddress(block, pc) {
 			in = noAddress{in}
 		}
 	case line[0] == '[' || len(line) > 1 && line[1] == '[':
 		if open.n == maxBrackets {
+			pc.Set(cutKey, true)
 			return nil
 		}
 		open.n++
@@ -304,7 +365,7 @@ type noAddress struct{ text.Reader }
 
 func (noAddress) Peek() byte { return 0 }
 
-func hasAddress(block text.Reader) bool {
+func hasAddress(block text.Reader, pc parser.Context) bool {
 	at, pos := block.Position()
 	defer block.SetPosition(at, pos)
 	block.Advance(2)
@@ -326,6 +387,7 @@ func hasAddress(block text.Reader) bool {
 			}
 		case c == '(':
 			if depth++; depth > maxParens {
+				pc.Set(cutKey, true)
 				return false
 			}
 		case c == ')':
@@ -339,8 +401,8 @@ func hasAddress(block text.Reader) bool {
 	return !enclosed
 }
 
-// run is how many times c stands at the start of s.
-func run(s []byte, c byte) int {
+// Run is how many times c stands at the start of s.
+func Run(s []byte, c byte) int {
 	n := 0
 	for n < len(s) && s[n] == c {
 		n++

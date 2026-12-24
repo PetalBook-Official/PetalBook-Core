@@ -37,7 +37,7 @@ func readModule(t *testing.T) {
 // the index, git storage and one space. Keep in step with the design doc.
 var enginePackages = []string{
 	"engine/space", "engine/gitstore", "engine/filestore", "engine/index", "engine/page", "engine/merge",
-	"internal/links", "internal/headings",
+	"internal/links", "internal/headings", "internal/mdparse",
 	// Public pages: Markdown to HTML and the built-in theme, shared by the server and static publishing.
 	"engine/publish",
 	// Exports: a page, a folder or a space as files (Markdown, HTML, a static site), streamed as a zip.
