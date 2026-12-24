@@ -539,7 +539,7 @@ export default function App() {
           <TitleStrip />
           <RescuedTexts />
           <ConnectionLabel />
-          <Toaster position="bottom-right" />
+          <Toaster />
           <UpdateHost />
         </TooltipProvider>
       </QueryClientProvider>

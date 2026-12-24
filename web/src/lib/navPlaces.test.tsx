@@ -60,7 +60,7 @@ function Shell() {
   const [secret, setSecret] = useState(false)
   const [space, setSpace] = useState('a')
   const [look, setLook] = useState('light')
-  const press = useNavPlaces({ places: narrow, person: 'u1', tenant: 't1', space, look })
+  const press = useNavPlaces({ places: narrow, person: 'U1', tenant: 'T1', space, look })
   useEffect(() => void Object.assign(now, { press, setSpace, setLook, setSecret }), [press])
   const { pathname } = useLocation()
   return (
@@ -281,7 +281,7 @@ describe('a page that was never scrolled', () => {
 describe('into the administration and back', () => {
   const back = () =>
     act(async () => {
-      const ret = adminReturn('u1', 't1')!
+      const ret = adminReturn('U1', 'T1')!
       returnTo(ret, ROOTS.home)
       await router.navigate(ret.to)
     })
@@ -293,7 +293,7 @@ describe('into the administration and back', () => {
     expect(y).toBe(0)
     scrollBy(60)
     await go('/admin/users')
-    expect(adminReturn('u1', 't1')).toEqual({ to: '/s/a/recent?sort=title', y: 500 })
+    expect(adminReturn('U1', 'T1')).toEqual({ to: '/s/a/recent?sort=title', y: 500 })
     await back()
     expect(at()).toBe('/s/a/recent?sort=title')
     expect(y).toBe(500)
@@ -304,7 +304,7 @@ describe('into the administration and back', () => {
     scrollBy(200)
     await go('/settings/profile')
     await go('/admin/users')
-    expect(adminReturn('u1', 't1')).toEqual({ to: '/s/a/recent', y: 200 })
+    expect(adminReturn('U1', 'T1')).toEqual({ to: '/s/a/recent', y: 200 })
   })
 
   it('survives a reload, and is not another person’s or organization’s', async () => {
@@ -313,9 +313,9 @@ describe('into the administration and back', () => {
     await go('/admin')
     forgetPlaces()
     expect(sessionStorage.getItem('pb.admin.return')).toContain('/s/a/recent')
-    expect(adminReturn('u1', 't1')).toEqual({ to: '/s/a/recent', y: 300 })
-    expect(adminReturn('u2', 't1')).toBeNull()
-    expect(adminReturn('u1', 't2')).toBeNull()
+    expect(adminReturn('U1', 'T1')).toEqual({ to: '/s/a/recent', y: 300 })
+    expect(adminReturn('u2', 'T1')).toBeNull()
+    expect(adminReturn('U1', 't2')).toBeNull()
   })
 
   it('has nothing to return to when the administration is where the person came in', async () => {
@@ -326,7 +326,7 @@ describe('into the administration and back', () => {
     root = createRoot(document.createElement('div'))
     await act(async () => root.render(<RouterProvider router={router} />))
     await go('/admin/groups')
-    expect(adminReturn('u1', 't1')).toBeNull()
+    expect(adminReturn('U1', 'T1')).toBeNull()
   })
 
   it('opens a new page at the top on a wide screen too, and Back restores', async () => {
@@ -690,7 +690,8 @@ describe('a shell that keeps pictures of pages', () => {
     // The app is left (the person signs out).
     await act(async () => root.unmount())
     expect(new Set([first, second, third, scopes().at(-1)]).size).toBe(4)
-    for (const s of scopes()) expect(s).not.toMatch(/u1|t1|dark/)
+    // Capitals: the name is made of random small letters and digits, which could spell a small u1.
+    for (const s of scopes()) expect(s).not.toMatch(/U1|T1|dark/)
     root = createRoot(document.createElement('div'))
   })
 

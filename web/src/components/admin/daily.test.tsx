@@ -9,6 +9,7 @@ import { ta } from '@/i18n/admin'
 import { adminEn } from '@/i18n/admin/en-US'
 import { adminZhCN } from '@/i18n/admin/zh-CN'
 import { chooseChip, click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 import { pressSave, saveBar } from '@/testing/settingsPage'
 import { tt } from '@/i18n/tenants'
 import { AdminGate } from './AdminGate'
@@ -1410,47 +1411,44 @@ describe('closing a drawer with input in it', () => {
   const gone = (slot: string) => document.querySelector(`[data-slot="${slot}"]`) === null
 
   it('lines: Esc and Cancel ask first when something is typed, and keep the text on no', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await openLines()
     await type(linesBox(), 'half a line')
     esc()
+    await answer(d.discardInput, 'keep')
     await click(byText('button', d.cancel))
-    expect(ask).toHaveBeenCalledTimes(2)
-    expect(ask).toHaveBeenCalledWith(d.discardInput)
+    await answer(d.discardInput, 'keep')
     expect(gone('lines-drawer')).toBe(false)
     expect(linesBox().value).toBe('half a line')
-    ask.mockReturnValue(true)
     await click(byText('button', d.cancel))
+    await answer(d.discardInput, 'discard')
     await settle(() => gone('lines-drawer'), 'closed')
   })
 
   it('lines: closes without asking when nothing is typed', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await openLines()
     await click(byText('button', d.cancel))
     await settle(() => gone('lines-drawer'), 'closed')
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
   })
 
   it('interface: Esc and Cancel ask first when the form was changed, and close freely when it was not', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await onSources()
     await addApi()
     await settle(() => input('api-name') !== null, 'form')
     await click(byText('button', d.cancel))
     await settle(() => gone('api-drawer'), 'closed')
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
     await addApi()
     await settle(() => input('api-name') !== null, 'form')
     await type(input('api-name'), 'Quotes')
     esc()
+    await answer(d.discardInput, 'keep')
     await click(byText('button', d.cancel))
-    expect(ask).toHaveBeenCalledTimes(2)
-    expect(ask).toHaveBeenCalledWith(d.discardInput)
+    await answer(d.discardInput, 'keep')
     expect(gone('api-drawer')).toBe(false)
     expect(input('api-name').value).toBe('Quotes')
-    ask.mockReturnValue(true)
     await click(byText('button', d.cancel))
+    await answer(d.discardInput, 'discard')
     await settle(() => gone('api-drawer'), 'closed')
   })
 })

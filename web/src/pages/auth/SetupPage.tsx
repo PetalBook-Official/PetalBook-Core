@@ -127,6 +127,7 @@ function SetupForm({ onMade }: { onMade: (answer: SignInAnswer) => void }) {
             help={t.setup.tokenHelp}
             error={fieldError.token}
             value={pasted}
+            data-secret=""
             onChange={(e) => setPasted(e.target.value)}
             autoComplete="off"
             spellCheck={false}

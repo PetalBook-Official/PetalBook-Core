@@ -79,6 +79,8 @@ AHEAD.push(
   /^GET \/api\/users\/\{\}\/sessions 200: \$\.sessions\[\d+\]\.client[\w.]*: a new key$/,
   /\/feedback[\w/{}-]* 200: [$.\w[\]]*diagnostics\.client[\w.]*: a new key$/,
 )
+// Where a job is, when its last run began, and why it failed (docs/api.md, "Jobs").
+AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|retryable): a new key$/)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'
@@ -786,6 +788,7 @@ describe('the fixtures against the recorded shapes', () => {
         expires: '2026-12-08T08:00:00Z',
         error: '',
         warnings: [],
+        missing: 0,
       })
     },
   })

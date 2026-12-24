@@ -9,6 +9,7 @@ import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -19,8 +20,11 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { formatBytes } from '@/lib/bytes'
 import { tmv } from '@/i18n/tenantMoves'
+import { tt } from '@/i18n/tenants'
+import { nameOf } from '../RuleDialog'
+import { byCategory } from '../settings/categories'
 import { JobView } from './BulkDialog'
-import { moveError, QuotaLine } from './moveParts'
+import { moveError, PlanBox, planBody, planDialog, QuotaLine } from './moveParts'
 import { fitScreen, manageError } from './shared'
 import { CARD_EDGE } from '@/lib/density'
 
@@ -66,69 +70,72 @@ export function MergeTenantDialog({ tenant, onClose }: { tenant: Tenant; onClose
 
   return (
     <Dialog open busy={running} onOpenChange={(o) => !o && !running && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="merge-tenant-dialog">
+      <DialogContent scroll className={`${fitScreen} ${planDialog} sm:max-w-lg`} data-slot="merge-tenant-dialog">
         <DialogHeader>
           <DialogTitle>{tmv.merge.title(tenant.name)}</DialogTitle>
-          <DialogDescription>{tmv.merge.help}</DialogDescription>
         </DialogHeader>
-        {running ? (
-          job.data ? (
-            <JobView job={job.data} />
+        <DialogBody className={planBody}>
+          {/* With what scrolls: large text on a small screen leaves the title and the buttons little room. */}
+          <DialogDescription>{tmv.merge.help}</DialogDescription>
+          {running ? (
+            job.data ? (
+              <JobView job={job.data} />
+            ) : (
+              <Spinner />
+            )
+          ) : sure ? (
+            <p
+              role="alert"
+              className={`rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
+              data-slot="merge-sure"
+            >
+              {tmv.merge.sure(tenant.name, targetName)}
+            </p>
           ) : (
-            <Spinner />
-          )
-        ) : sure ? (
-          <p
-            role="alert"
-            className={`rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
-            data-slot="merge-sure"
-          >
-            {tmv.merge.sure(tenant.name, targetName)}
-          </p>
-        ) : (
-          <div className="grid gap-4">
-            <div className="grid gap-1.5">
-              <Label htmlFor="merge-target">{tmv.merge.target}</Label>
-              <NativeSelect
-                id="merge-target"
-                aria-label={tmv.merge.target}
-                value={target}
-                disabled={tenants.isPending}
-                onChange={(e) => {
-                  setTarget(e.target.value)
-                  setError('')
-                }}
-              >
-                <option value="">{tmv.merge.choose}</option>
-                {options.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
+            <div className="grid gap-4">
+              <div className="grid gap-1.5">
+                <Label htmlFor="merge-target">{tmv.merge.target}</Label>
+                <NativeSelect
+                  id="merge-target"
+                  aria-label={tmv.merge.target}
+                  value={target}
+                  disabled={tenants.isPending}
+                  onChange={(e) => {
+                    setTarget(e.target.value)
+                    setError('')
+                  }}
+                >
+                  <option value="">{tmv.merge.choose}</option>
+                  {options.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+                {tenants.isError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {tmv.merge.loadTargetsFailed}
+                  </p>
+                )}
+                {tenants.isSuccess && options.length === 0 && (
+                  <p className="text-xs text-muted-foreground">{tmv.merge.noTargets}</p>
+                )}
+              </div>
+              {target &&
+                (plan.isError ? (
+                  <p role="alert" className="text-sm text-destructive" data-slot="merge-plan-error">
+                    {tmv.merge.checkFailed}: {manageError(plan.error, '')}
+                  </p>
+                ) : data && !plan.isFetching ? (
+                  <Plan plan={data} />
+                ) : (
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground" data-slot="merge-checking">
+                    <Spinner /> {tmv.merge.checking}
+                  </p>
                 ))}
-              </NativeSelect>
-              {tenants.isError && (
-                <p role="alert" className="text-xs text-destructive">
-                  {tmv.merge.loadTargetsFailed}
-                </p>
-              )}
-              {tenants.isSuccess && options.length === 0 && (
-                <p className="text-xs text-muted-foreground">{tmv.merge.noTargets}</p>
-              )}
             </div>
-            {target &&
-              (plan.isError ? (
-                <p role="alert" className="text-sm text-destructive" data-slot="merge-plan-error">
-                  {tmv.merge.checkFailed}: {manageError(plan.error, '')}
-                </p>
-              ) : data && !plan.isFetching ? (
-                <Plan plan={data} />
-              ) : (
-                <p className="flex items-center gap-2 text-sm text-muted-foreground" data-slot="merge-checking">
-                  <Spinner /> {tmv.merge.checking}
-                </p>
-              ))}
-          </div>
-        )}
+          )}
+        </DialogBody>
         <FormNotice>{error}</FormNotice>
         <DialogFooter>
           {running ? (
@@ -167,11 +174,12 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
   const empty =
     n.settings.length + n.providers.length + n.domains.length + n.hosts.length + n.roles + n.storageTargets === 0
   return (
-    <div className="grid gap-3 text-sm" data-slot="merge-plan">
+    <PlanBox label={t.plan} slot="merge-plan">
       <ul className="grid gap-1">
         <li>{t.people(plan.members.total, plan.members.alsoInTarget, plan.members.raised)}</li>
         <li>{t.groups(plan.groups.total, plan.groups.renamed)}</li>
         <li>{t.spaces(plan.spaces.total, formatBytes(plan.spaces.bytes), plan.spaces.pages)}</li>
+        {!!plan.spaces.open && <li data-slot="merge-open-ends">{t.openEnds(plan.spaces.open, plan.source.name)}</li>}
         <li>{t.ended(plan.invitations, plan.requests)}</li>
       </ul>
       <QuotaLine quota={plan.quota} slot="merge-quota" />
@@ -185,7 +193,7 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
           <p className="text-xs">{t.nothingLeft}</p>
         ) : (
           <dl className="grid gap-1.5 text-xs">
-            <Group label={t.settings} items={n.settings} mono />
+            <Settings label={t.settings} keys={n.settings} />
             <Group label={t.providers} items={n.providers.map((p) => p.name || p.id)} />
             <Group label={t.domains} items={n.domains} mono />
             <Group label={t.hosts} items={n.hosts} mono />
@@ -195,6 +203,30 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
         )}
         <p className="text-xs">{t.release}</p>
       </section>
+    </PlanBox>
+  )
+}
+
+// The settings by the names the settings page gives them, under its categories: some names say little without theirs.
+function Settings({ label, keys }: { label: string; keys: string[] }) {
+  if (keys.length === 0) return null
+  return (
+    <div className="grid gap-1">
+      <dt className="font-medium">{label}</dt>
+      {byCategory(keys, (k) => k).map(([id, of]) => (
+        <dd key={id} className="grid gap-0.5" data-slot="merge-setting-group">
+          <p className="text-muted-foreground" data-slot="merge-setting-category">
+            {tt.settings.groups[id] ?? id}
+          </p>
+          <ul className="grid list-disc gap-0.5 pl-4">
+            {of.map((k) => (
+              <li key={k} className="[overflow-wrap:anywhere]">
+                {nameOf(k)}
+              </li>
+            ))}
+          </ul>
+        </dd>
+      ))}
     </div>
   )
 }

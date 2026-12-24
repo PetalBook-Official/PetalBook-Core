@@ -717,9 +717,9 @@ send it and does not need to know it.
 ```
 
 `maxUpload` is the largest file, in bytes, the server accepts as an upload
-(`--max-upload`, 10 MiB by default, at most 256 MiB). From 3.5 it is the
-effective `files.maxBytes` of the caller's tenant (see "The size of one file"),
-at most `--max-upload`. `maxImport` is the same for an import
+(`--max-upload`, 10 MiB by default, at most 256 MiB). On a server with accounts it
+is what `files.maxBytes` allows the caller (see "The size of one file"), and
+`--max-upload` is only that setting's default. `maxImport` is the same for an import
 (`--max-import`, 100 MiB by default, at most 512 MiB).
 
 `publicUrl` is the address people reach the server at: scheme, host and port, with no trailing slash. It is
@@ -1564,7 +1564,9 @@ A `link` started over SAML also sets `__Host-petalbook_saml_link_<slug>`
 it. The session cookie is not sent with the cross-site post, and a sibling
 subdomain could set the `__Secure-` attempt cookie in someone else's browser,
 so the ACS links only when this cookie matches; otherwise it answers
-`sso_error=expired`.
+`sso_error=expired`. It answers the same when the session that started the link
+has ended meanwhile (signed out, ended by a new password, or expired): the
+attempt keeps which session it was, and nothing is linked or recorded.
 
 The server checks that `RelayState` equals the cookie, finds the attempt, and
 has the response validated against the provider's metadata (signature with
@@ -2080,11 +2082,47 @@ the site's). `409 already_linked` when the person has an account linked at that
 provider already, one per provider per person: to switch, unlink first (the
 callback says the same when another tab got there first). `404 not_found` for an
 unknown, disabled or organization-owned provider. `POST /api/auth/{kind}/{slug}/start`
-with `{"intent": "link"}` still starts the same attempt.
+with `{"intent": "link"}` starts the same attempt, and asks for a session
+verified in the last ten minutes as this route does (`403 reverify_required`).
 
-Linking ignores addresses: it attaches exactly the account the person proved.
-Linking the account the person has linked already changes nothing; one another
-person has linked at that provider is `identity_in_use`.
+Which account is linked never depends on an address: it is exactly the one the
+person proved. Linking the account the person has linked already changes nothing;
+one another person has linked at that provider is `identity_in_use`.
+
+**The provider's address** is recorded on the account when the sign-in vouches
+for it ("Which sign-ins vouch for an address"), by the rules of an account the
+same sign-in makes, verified by `provider:<slug>`:
+
+- an account without an address has it as its primary;
+- an account that has one gets it as a further address while
+  `accounts.multipleEmails` is on, never as the primary; while it is off nothing
+  changes;
+- one the account has already, not proved yet, is verified;
+- a claim of the same address that waits for its link (`emailPending`, or a
+  `pending` entry of `emails`) is settled: the claim is gone and its link stops
+  working. An address asked for as the new primary is then a further address,
+  which the person can make the primary;
+- one another account holds verified, or a deleted account keeps, is left out. The
+  link is made all the same, and no answer says that somebody holds it. One held
+  unverified moves, as in "Signing in by email address" (`email_released`); an
+  account that waits for its organization's single sign-on keeps its address;
+- it is left out also when the account has 10 addresses, and when it is outside
+  ASCII while `users.emailNonAscii` is off.
+
+A provider that vouches for nothing (an organization's own for an address off its
+verified domains, a SAML or configured provider without `mergeVerifiedEmail`)
+records nothing. A link that only connects repositories records nothing until the
+person links it for sign-in; a link an organization's single sign-on made by its
+domain rule, not until the person links it themself. A session for one organization
+only links nothing.
+
+The address signs in by itself (a mailed code, a reset), so it is a way in that
+outlives the link: unlinking leaves it, and the person removes it as any other
+(`DELETE /api/account/emails/{email}`). Only linking records it; a later sign-in
+through the link never adds it again. An address that is proved this way joins its
+domain's organization as one confirmed by its link does. Audit, beside
+`identity_linked`: `email_added` (for one the account did not have) and
+`email_verified` (with `primary`), both with `provider`.
 
 #### `DELETE /api/account/links/{id}`
 
@@ -2185,7 +2223,7 @@ repeats the request after one of the routes below succeeds.
 - set or change the password (`POST /api/account/password`);
 - add a passkey (`POST /api/account/passkeys/begin` and `/finish`) or delete one (`DELETE /api/account/passkeys/{id}`);
 - add an address, make one the primary, remove one (`POST /api/account/emails`, `POST /api/account/emails/primary`, `DELETE /api/account/emails/{email}`), and change the primary address through `PATCH /api/account` (`email` other than the current);
-- link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
+- link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`, `POST /api/auth/{kind}/{slug}/start` with `intent: "link"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
 - create an API token (`POST /api/account/tokens`);
 - approve an OAuth grant (`POST /api/oauth/consent` with `approve: true`; refusing does not ask, and a request that is gone is `404` as before);
 - an organization's protected acts, in the organization's session of an administrator: designating or releasing an emergency account (`PUT /api/admin/tenants/{tenant}/members/{id}/emergency`), changing a rule of signing in or of who may join (`PUT /api/admin/tenants/{tenant}/settings/{key}` for any `signin.*` or `registration.*` key, `signin.ssoOnly` either way), making, changing or deleting a sign-in provider (`POST /api/admin/tenants/{tenant}/providers`, `PATCH` and `DELETE /api/admin/tenants/{tenant}/providers/{id}`) or a verified domain (`DELETE /api/admin/tenants/{tenant}/domains/{domain}`), and making, changing, deleting or giving an organization's custom role (`POST /api/admin/tenants/{tenant}/roles`, `PATCH` and `DELETE …/roles/{id}`, `PUT` and `DELETE …/roles/{id}/holders/{kind}/{subject}`). The confirmation step (`409 confirm_required`) stays: the session is asked first, and then the plan. For these a single sign-on of that organization made in the session within ten minutes counts too;
@@ -2274,7 +2312,11 @@ primary address (when it is verified and mail is on), by the site's sender,
 and never fails the action: *the password was changed* (and the other sessions
 ended: one note for both), *a passkey was added*, *a passkey was removed*, *a
 sign-in provider was linked*, *unlinked*, *an API token was created*, *an
-application was given access*. A change of address is told as before (the old
+application was given access*. When linking recorded the provider's address, the
+note names the address, says that it stays when the provider is unlinked, and goes
+to every address the account held verified before (the primary alone while
+`accounts.multipleEmails` is off), or to the new address when there was none.
+A change of address is told as before (the old
 address, or the old and the new primary when an address is made primary, once
 each). They are held to the address's allowance of three an hour, like the
 other notes.
@@ -3047,6 +3089,8 @@ limit that came in between.
 - **`GET /api/admin/spaces`**, and every other answer with that object, gains `openTo`, as in the Space.
 - **The dry run of `POST /api/admin/spaces/{space}/move-tenant`** gains `general`: the stored choice that the move
   ends (members only: there is nothing to end).
+- **The dry run of `POST /api/admin/tenants/{id}/merge-into`** gains `spaces.open`: for how many of the spaces that
+  would move the merge ends a stored general access (0: there is nothing to end).
 
 ### The settings
 
@@ -4091,7 +4135,7 @@ already has a token keeps it. For a connection it is `{"type": "connection", "pr
 or `{"type": "connection", "provider": "github", "via": "user"}` (see "The GitHub
 provider", "Switching an existing space to GitHub"). On a space that already follows a remote, `PUT` replaces
 its address and credential: this is how a space moves from a deploy key or a
-token to the App, or back. The server connects before answering:
+token to the App, or back. What connecting does:
 
 - the remote has no such branch (a new, empty repository): the space's
   history is pushed to it;
@@ -4106,6 +4150,56 @@ token to the App, or back. The server connects before answering:
 remote cannot be reached or refuses the credential (nothing is changed, and
 `message` says which).
 
+**When it takes longer than ten seconds** the answer is `202` with `{"job": …}`
+instead (see "Jobs"), of kind `remote.connect`. The work goes on without the
+client and after a restart of the server; how it ends is in the job, and an
+error that came in time is answered as above. Single-user mode has no jobs: it
+always answers with the remote or the error. Eight connections run at once on
+the server, at most two of one person and four of one tenant (the default tenant
+has no limit of its own, as it holds everybody's personal spaces). The others
+wait as `queued` and go in turn, whoever was served longest ago first. While a connection is queued or running,
+the space's remote and its attachment repository cannot be changed, its
+attachments cannot be moved, and the space cannot be moved to another storage
+place or taken to another organization (by itself or in a merge): `409 busy`. The
+same holds the other way round while a move is queued or running.
+
+- `step` is where it is: `check` (the repository and the credential are looked
+  at), `history` (old versions that are not on the server are fetched),
+  `upload`, `confirm` (everything is asked again) and `switch`. Steps with
+  nothing to do are left out.
+- `done` and `total` count the pieces of the upload, `bytesDone` and
+  `bytesTotal` the bytes of the files in them before compression, so less
+  goes over the network. They are `0` until they are known. The history goes in
+  pieces of about 64 MB; one larger commit is a piece of its own. A piece that
+  arrived is not sent again, and a total never falls.
+- A rate limit of the platform is waited out, a minute at least: the job is
+  `queued` and `notBefore` says when it goes on. A repository that cannot be
+  reached is tried again after 30 seconds, then after two minutes; three runs in
+  a row that get nowhere end the job (`stalled`). The very first run does not
+  wait when nothing was sent yet: it fails at once, so that whoever asked is
+  told.
+- A job that failed has a `code`, and `retryable: true` when it may be tried
+  again. `failed` and `error` hold a sentence of the server's, never what Git or
+  the platform said:
+
+  | `code` | `retryable` | What happened |
+  |---|---|---|
+  | `remote_unavailable` | yes | the repository could not be reached |
+  | `stalled` | yes | several runs made no progress |
+  | `history_incomplete` | yes | old versions of files could not be fetched |
+  | `internal` | yes | the server could not do it |
+  | `remote_refused` | no | the repository refused the credential or the push |
+  | `connection_refused` | no | the platform refused the connection |
+  | `connection_not_allowed` | no | a rule of the server refuses it |
+  | `both_have_content` | no | the space and the repository both have content of their own |
+  | `remote_changed` | no | somebody else wrote to the repository meanwhile; nothing there is overwritten |
+  | `space_changed` | no | the space or its remote changed while it was being connected |
+  | `repo_in_use` | no | another space uses the repository |
+  | `forbidden` | no | the person who asked may no longer connect the space |
+  | `space_gone` | no | the space was deleted or disabled |
+
+- Deleting or disabling the space cancels its connection (`cancelled`).
+
 A space whose old versions are not all on the server (a partial clone) is made
 whole from the repository it still follows before anything is pushed to an empty
 one. When that cannot be done the answer is `409 history_incomplete`: `message`
@@ -4116,10 +4210,32 @@ asked again, and the new repository must hold what was pushed: if somebody else
 wrote to it meanwhile, the answer is `409 conflict` and nothing there is
 overwritten.
 
+### `GET /api/spaces/{space}/remote/job`
+
+The space's latest connection, `200` with `{"job": …}`: for the person who
+started it and for the members who manage the space; `404 not_found` for anyone
+else. `404 no_connect` when there is none (a job is kept 30 days after it ended).
+Connections that were answered at once are among them.
+
+### `POST /api/spaces/{space}/remote/job/retry`
+
+Starts the space's latest connection again with what was given then, when it
+failed and is `retryable`. No body. It is for the person who started it, who must
+still manage the space as a member (`403 no_permission` otherwise). It answers as
+`PUT …/remote`: `200` with the remote, `202` with a new job, or the error.
+
+- `409 conflict`: the connection did not fail, cannot be tried again, or the
+  repository at that address is another one now.
+- `409 credential_needed`: the token is no longer kept; connect again with
+  `PUT …/remote`. A token is kept, encrypted, only while the job runs and after a
+  failure that can be tried again, for seven days from when the connection was
+  started; `DELETE …/remote` forgets it at once. The other credentials need no
+  token.
+
 ### `DELETE /api/spaces/{space}/remote`
 
 `204`. The space becomes local, with everything it has; the credential is
-deleted. Nothing is changed on the remote. A `connection` credential has no secret
+deleted. `409 busy` while the space is being connected or moved. Nothing is changed on the remote. A `connection` credential has no secret
 of its own: the App and the user's GitHub authorization stay as they are.
 
 From milestone 3.1: `409 remote_required` while the storage policy requires a
@@ -5193,7 +5309,7 @@ are the storage part of "存储与同步" (Storage & sync), above the connection
 | `cache.minIdleHours` | limit | 24 (1–720) |
 | `cache.clonesBytes` | limit or null | `null` (else at least 1 GiB) |
 | `cache.minFreeBytes` | limit or null | 10 GiB (at least 0) |
-| `cache.assetsBytes` | limit | 5 GiB (at least 64 MiB) |
+| `cache.assetsBytes` | replaced by `storage.advanced.attachmentCacheBytes` | see "Settings: `storage.siteBudget`, `storage.advanced`" |
 
 They apply to the next request, without a restart. `400 invalid` for a value
 outside its range. All are server-wide for now (the requirement is worked out
@@ -5547,14 +5663,67 @@ draft.
 
 ### The attachment cache
 
-The contents of attachments from an attachment repository live in
-`DATA/assetcache/<space>/<content id>`, one file each, named by the content id
-Git gave it, so the same file is stored once however many times it is
-referred to. All spaces share one budget, `cache.assetsBytes`; when it is
-exceeded, the least recently read files go first. A file's modification time
-is its last read (updated at most once an hour), so the order survives a
-restart without a database. The total is kept in memory and is exact: the
-server writes every file in the cache itself.
+The server keeps copies of small attachments from attachment repositories
+and buckets in `DATA/assetcache/<space>/<content id>`, one file each, named by
+the content id Git gave it, so the same file is stored once however many
+times it is referred to. Large files are not stored: they are passed through
+from where they are to whoever reads them. All spaces share one budget,
+`storage.advanced.attachmentCacheBytes`; when there is no more room, the least
+recently read files go first. A file's modification time is its last read (updated at most
+once an hour), so the order survives a restart without a database. The total
+is kept in memory and is exact: the server writes every file in the cache
+itself.
+
+The files of a pinned space are all kept, whatever the mode, the size and the
+days, and do not count against the limit.
+
+Four settings of the site, `storage.advanced` (see "Settings:
+`storage.siteBudget`, `storage.advanced`"):
+
+- `attachmentCacheMode`: `small` (the default) keeps the files up to the size
+  below and passes larger ones through; `all` keeps every file, whatever its
+  size, except one larger than the cache's whole limit, which is passed
+  through; `none` keeps nothing.
+- `attachmentCacheMaxFileBytes`: the largest file that `small` keeps, 5 MiB by
+  default. What counts is the smaller of this and an eighth of the cache's
+  limit, by the limit in force.
+- `attachmentCacheDays`: a file not read for this many days leaves the cache,
+  also while there is room (7 by default).
+- `attachmentCacheBytes`: the cache's limit, at least 16 MiB.
+
+Every file can be read whatever these are. The cache itself never holds more
+than its limit: room is made before a file enters it. What cannot be kept and
+cannot be passed through is held in a temporary file beside the cache, sent
+from there and removed ten minutes after its last read (and when the server
+starts). Temporary files count against the disk's reserve, not the cache's
+limit; when there is no room for one the answer is `503 not_cached` with
+`Retry-After`. They are used
+
+- for a repository at a plain Git address or with a deploy key (no provider,
+  so no way to ask for a part of a file);
+- for a file whose size is not known yet and that is likely to be small (a
+  picture): those of a page are fetched together, in one Git request;
+- while less than a fifth of the host's allowance of requests is left, and
+  after the host has limited the server's requests, until the allowance is
+  renewed;
+- when a host's interface refuses or does not have the file: Git is asked;
+- when more readers want one file, or files of one space, than pass through at
+  once: readers of the same file then share one read of it.
+
+At once, at most 4 files of a space are passed through, and 2 more are read for
+several readers together; 32 on the whole server, 8 for readers who are not
+signed in, 8 for one person and 3 for one address without an account. Whoever
+follows a read that somebody else began is not counted, and a file that is being
+read for one who is not signed in can always be shared by others, within the 2 of
+its space. A read over that waits for a moment and is then answered `503
+not_cached` with `Retry-After`. Memory is a small fixed buffer for each reader,
+whatever the size of the file.
+
+`Retry-After` is the host's time when it gave one.
+
+A client is never told where a file came from: no answer carries the host's
+address, a credential or a header of the host's. The server does not redirect
+to the host.
 
 ### Attachment repository
 
@@ -5585,16 +5754,20 @@ attachment repository instead of the working tree: the path is looked up in
 a table of the repository's current files (path, content id, size) that the
 server keeps in memory, made when the space opens (20 000 files: about 2 MB,
 some 50 ms) and updated by each pull and upload; then the file is sent from
-the attachment cache. The size of a file is known to the table only once its
-contents have been in the cache (a partial clone cannot say how large a file
-it does not have); the answer's `Content-Length` is that of the cached file. A file that is not in the cache is fetched by its id
-first (as for an old version), and later readers share that fetch; files
+the attachment cache, or passed through from the host (see "The attachment
+cache"). The size of a file is known to the table only once its contents have
+been in the cache (a partial clone cannot say how large a file it does not
+have); for a file that is passed through, the server asks the host, and the
+answer's `Content-Length` is the size the host gave. A file the cache keeps
+that is not in it is fetched by its id first (as for an old version), and
+later readers share that fetch; files
 not in the cache that are asked for together (the images of a page) are
 fetched in one request. The answer
 is the same as now except that it carries `ETag` (the content id) instead of
 `Last-Modified`, so a browser revalidates with `If-None-Match` and gets `304`
-(finding a file's last commit would cost a walk of the history); `Range` and
-the other headers are as now. A path under `assets/` that the
+(finding a file's last commit would cost a walk of the history); the other
+headers are as now, and `Range` works on both (see "`GET
+/api/spaces/{space}/files/{path}`"). A path under `assets/` that the
 table does not have is `404 not_found`, without asking the remote.
 
 **Checks** ("attachment reference to a file that does not exist") use the same
@@ -5603,8 +5776,9 @@ cannot be reached, the table is the last one the server had: an unreachable
 repository does not make attachments look missing.
 
 **Unreachable.** The page text is read and written as usual. Attachments in the
-cache are served. Others answer `503 not_cached` with `Retry-After`, as an old
-version does; a client shows a placeholder where an image would be. Uploads
+cache are served. Others answer `503 not_cached` (with `Retry-After`, as an old
+version does) or `503 unavailable`; a client shows a placeholder where an image
+would be. Uploads
 answer `503 unavailable` and store nothing. The attachment repository has a
 state of its own (`ok`, `offline`, `error` with `errorCode`, as a Remote); it
 does not pause the space.
@@ -5657,7 +5831,8 @@ background, and `move` says how far it is:
 ```
 
 `direction` is `in` here and `back` for `…/move-back`; `state` is `copying`,
-`switching`, `done` or `failed`.
+`switching`, `done` or `failed`. One that failed has a `code` too, one of those of
+a move of the space (see "When the mode changes").
 
 1. **Copying.** The files of `assets/` at the current commit are committed to
    the attachment repository and pushed, in commits of at most 500 MB
@@ -5683,6 +5858,13 @@ for its turn with the tenant's other storage work (one at a time per
 organization, two on the server; `copying` while it waits), and a stop of the
 server, or a crash, leaves it to go on at the next start. `503 unavailable`
 while the server is stopping: nothing is added.
+
+`409 busy` while the space itself is being connected to a repository or moved to
+another storage place, or waits for that. After a move of the attachments that
+ended well, in either direction, the next one is `409 move_cooldown` with
+`retryAt` and `Retry-After` until the cooldown is over (see "Cooldown" under "When
+the mode changes"). It is counted apart from the moves of the space, and a move by
+an administrator who does not own the space neither waits nor counts.
 
 #### `DELETE /api/spaces/{space}/remote/assets`
 
@@ -5715,7 +5897,8 @@ attachments (`failed`, `error` says why); commits already pushed to the space
 stay, and the next `POST …/move-back` goes on from them (a file already in
 `assets/` with the same content is not committed again). The same one-at-a-
 time rule as `…/move` (`409 conflict`), the same job kind (`assets.move`, with
-`direction`) and turn, and `503 unavailable` while the server is stopping.
+`direction`) and turn, `503 unavailable` while the server is stopping, and the
+same `409 busy` and `409 move_cooldown`.
 `409 conflict` when the space has no attachment repository, and when the
 policy locks attachments to a repository (`storage.assets` locked to
 `repository`; `current: {"setting": "storage.assets"}`). Like `…/move`, it is
@@ -5770,7 +5953,7 @@ cache): a tenant administrator gets `403 forbidden`.
 Each optional. `pin` keeps everything of the space on the server: it is never
 evicted, its clone becomes a full one (all versions are fetched in the
 background, and from then on every pull brings every version) and its attachments are all kept in the cache, outside
-`assetsBytes`. A pinned local space is the same as an unpinned one.
+`storage.advanced.attachmentCacheBytes`. A pinned local space is the same as an unpinned one.
 `exempt` leaves the space out of the requirement of a remote. `200` with the
 item of `GET /api/admin/spaces`. Pinning while the remote cannot be reached is
 accepted; the full fetch waits for the remote, and an evicted space is
@@ -5817,7 +6000,7 @@ the sums of the stored measurements (one query) and of the cache in memory.
 |---|---|---|
 | Remote unreachable | reads as now; writes `503 unavailable`; old versions and attachments not on the server `503 not_cached` | lists and search from the index; anything needing a file `503 unavailable` |
 | Credential refused, a connection expired or missing (`connection_expired`, `connection_missing`) | the same, with the remote's `errorCode` | the same, with the remote's `errorCode` |
-| Attachment repository unreachable | text as usual; cached attachments served; others `503 not_cached`; uploads `503 unavailable` | as above once restored |
+| Attachment repository unreachable | text as usual; cached attachments served; others `503 not_cached` or `503 unavailable`; uploads `503 unavailable` | as above once restored |
 
 A space is never evicted in any of these states, so a space in use when its
 remote goes away keeps working from its clone. Drafts keep being saved in every
@@ -6907,17 +7090,26 @@ fetching the body into memory, so that the browser streams it to disk; it calls 
   control character, no trailing dot or space, no reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
   `LPT1`–`LPT9`, with or without an extension), at most 120 bytes for one name. Two names that become the same, or
   differ only by case, get ` (2)`, ` (3)`.
-- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and every
-  attachment must be a file of the space itself (one only in the attachment repository would have to be fetched, which a
-  download does not do, neither for the plan nor in the middle of a stream). Over them the plan says `job` and the
-  export answers `413 export_too_large`. The stream itself is capped as well: it is cut when it carries more than the
+- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and at most
+  200 attachments that are kept outside the space's files (in an attachment repository or a bucket), which may have to
+  be fetched as the export is sent, whatever the attachment cache keeps. The plan asks for the sizes of those it does
+  not know (at most 20, within 5 seconds). Over the limits the plan says `job` and the export answers `413
+  export_too_large`, whose message says which it is; a page is not made in the background by itself, its folder is. An
+  attachment whose size was not known and that would take the export over 64 MiB is left out and listed (below). The stream itself is capped as well: it is cut when it carries more than the
   limit plus a margin (an eighth and 1 MiB), whatever the plan said, since a file may change between the two calls.
 - **At most one export being sent for a person, and two on the server**: another answers `429 rate_limited` with
   `Retry-After` (seconds). The place is taken before the pages are read. A person who is making an export is never put
   behind other requests: exports are the server's lowest priority.
 - **A slow reader does not keep a place**: the connection's write deadline is renewed on each write (30 seconds), and
   after the first 30 seconds the average rate must stay at 64 KiB a second or more. A download that stalls or crawls is
-  cut and its place is given back; a slow one that moves is not.
+  cut and its place is given back; a slow one that moves is not. Only the time the reader takes counts, not the time
+  the server needs to fetch an attachment.
+- **Nothing is left out in silence.** An attachment that cannot be read is asked for again a few times (a direct download
+  waits up to about two minutes in all and then asks once, for a second, for each of the others; an export made in the
+  background waits as long as each file needs, and loses up to about 30 minutes in all on files that do not come). If it
+  still cannot be read, the export goes on without it, and the zip has the list, `NOT-INCLUDED.txt` in its top folder, in
+  English and Chinese, a line for each: `<path of the page>: <path of the attachment>`. So is a file whose name cannot be
+  used in a site. A link to a file that does not exist is not one of them.
 - **Errors**: `400 invalid` (format missing, or not one this export has: a page is `md` or `html`, a folder or space `md`
   or `site`; both or neither of `page` and `folder`), `403 export_forbidden` (the policy below), `403 forbidden` in a view
   as a person, `404` (no such page or folder, or a folder without pages; and a space the caller is not in), `409
@@ -6953,7 +7145,7 @@ or saving what they can see in a browser; it controls what the server hands out 
 - A page downloaded: `page_downloaded`, category `downloads` (`audit.downloads`, off by default), with the page id, the
   format, the `outcome` and the bytes `sent`.
 - A folder or space: `export_created`, category `data` (always written), with `{scope, folder, format, files, bytes,
-  sent, outcome, streamed: true}`.
+  sent, outcome, streamed: true}`, and `missing`, how many attachments could not be included, when it is not 0.
 
 A row is written for every download that began, that is, that was given its place and its plan and started to stream,
 whatever its end: `outcome` is `complete`, `cut` (the reader went away or was too slow) or `failed` (the server could
@@ -7001,7 +7193,7 @@ may now), the single one `<export>`:
 
 ```json
 {"id": "01JE…", "state": "ready", "kind": "space", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",
- "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "warnings": []}
+ "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "warnings": [], "missing": 0}
 ```
 
 - `kind` is `space` (an export of a space) or `account` (the person's account data: see "Download my account data"). For
@@ -7011,7 +7203,9 @@ may now), the single one `<export>`:
   it cannot be downloaded). `bytes` is the size of the file once ready (`0` before: a person is told the state of an export being made, never how far it is).
   `finished` is absent until the job ended, and `expires` is `""` until then: the days of keeping count from the end of
   the job, not from the request, so a job that waits long is not swept. `open` says whether the person can still read that space. `warnings` lists
-  what the export could not include (an attachment that could not be fetched).
+  what the export could not include, a line for each attachment (at most 100, and then a line that says how many more there
+  are; `NOT-INCLUDED.txt` in the zip has them all), and `missing` is how many attachments that is, `0` for an export that
+  has everything.
 
 #### `GET /api/exports/{id}/download`
 
@@ -7178,7 +7372,7 @@ without the words about verifying again), and **Sign out**.
   that was running is queued again, a person's and the administration's alike (at most three tries; progress and the
   partial file are removed). It is the same export: no second `export_created` is written, and the second factor is not
   asked again.
-- **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`) when it
+- **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`, with `missing` when it is not 0) when it
   is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
   many and `admin` is `true`; for a person's account data `format` is `account` and `space` and `name` are empty), with
@@ -7202,7 +7396,8 @@ or in one they can neither write nor export, has the page with My exports only, 
 A dialog asks nothing of the server until a format is picked; it then calls the plan and shows its errors in place (not
 allowed, or busy: try again in a moment), or how much the file holds and **Download**. A plan that says `job` offers
 **Generate in the background** instead (`POST …/exports`), after saying where the file will be and for how long it is kept;
-that button is the only confirmation.
+that button is the only confirmation. An export that lacks attachments says how many on My exports, with the list to
+open, and in the notice that it is ready.
 
 **Download my account data** is on Settings, **Profile**, directly above **Delete account**: it says what is included, its
 button asks to verify again as the other actions that ask do, and it shows the last one with its state, **Download** and
@@ -8797,10 +8992,39 @@ hexadecimal digits>.<extension>`) it is the name without those digits, so a
 saved file has the name it was uploaded with.
 
 From milestone 3.1 a space may keep its attachments in an attachment
-repository (see "Server storage", "Attachment repository"). The paths and
-links stay the same; `assets/…` is then read from the attachment cache, an
-attachment not in it is fetched first, and `503 not_cached` (with
-`Retry-After`) is the answer while that repository cannot be reached. Uploads
+repository (see "Server storage", "Attachment repository") or in a bucket.
+The paths and links stay the same; `assets/…` is then read from the
+attachment cache, fetched into it first, or, for a file the cache does not
+keep, passed through from where it is (see "The attachment cache").
+
+Such a file carries `ETag` (the content id) and `Accept-Ranges: bytes`, and
+the headers above; `If-None-Match` with that tag answers `304`, without
+anything being asked of the host. A file that is passed through answers `GET`
+and `HEAD` (for which the server asks the host only for the size) in the same
+way:
+
+- One byte range, `bytes=a-b`, `bytes=a-` or `bytes=-n` (the last `n` bytes),
+  answers `206` with `Content-Range` and the `Content-Length` of the part.
+- Several ranges, or a `Range` header that cannot be read, answer `200` with
+  the whole file.
+- `If-Match` is compared with the file's `ETag`, strongly; a mismatch answers
+  `412`.
+- `If-Range` is compared with the file's `ETag`; anything else, a date
+  included, answers `200` with the whole file.
+- A range that has no byte of the file answers `416` with
+  `Content-Range: bytes */<size>` and no body.
+
+`503 not_cached` (with `Retry-After`) is the answer while a file cannot be had
+now: it is still being fetched, there is no room to hold it, too many files
+are being passed through, the host has limited the server's requests, or the
+repository or the bucket does not answer. `503 unavailable` is the answer when
+waiting does not help: the repository or the bucket refuses the server, or does
+not have the file. An error before the first byte is answered in this way. After
+the first byte there is no status left to give: when the host stops, or a
+whole file turns out not to have the contents its id names, the server cuts
+the connection (HTTP/2: resets the stream), so that a short or wrong file
+never looks complete. A download that takes long is not cut by the server's
+limit on writing an answer, as long as the reader keeps reading. Uploads
 are pushed to the attachment repository, and a local space over the
 administrator's limit answers `507 space_full`.
 
@@ -9258,7 +9482,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
 | `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
-| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
+| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` and, when attachments could not be included, `"missing"`, how many (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
 | `export_failed` | an export made in the background could not be made; to the person who asked; `ref` is the export; written with the `export_failed` audit row | `{"export", "space", "name", "error"}` |
 | `report_received` | a report opened for the organization or the site (see "Reports and content rules"); to its enabled built-in administrators who may read it, at most one an hour for each with the count of what opened meanwhile, `child_safety` at once; `ref` is the organization's id or `site` | `{"to": "organisation" \| "site", "count"}` |
 | `report_closed` | a report the person sent was closed; `ref` is their entry | `{"kind", "title", "action": bool}` (whether anything was done, never what) |
@@ -11488,7 +11712,8 @@ whole organizations, and the safeguards of administrators' views.
   once never both pass. The dry run
   answers `200` with `source`, `target` (`{id, name}`), `members`
   (`{total, alsoInTarget, raised}`), `groups` (`{total, renamed}`), `spaces`
-  (`{total, bytes, pages}`), `invitations` and `requests` (what will end),
+  (`{total, bytes, pages, open}`: `bytes` and `pages` as last measured, `open` how many of them have a stored general
+  access that the merge ends, 0 for none), `invitations` and `requests` (what will end),
   `quota` (as above, against the target's totals) and `notCarried`
   (`{settings: [keys], providers: [{id, name}], domains, hosts, roles,
   storageTargets}`): the source's settings, sign-in providers, email domains,
@@ -11518,6 +11743,9 @@ whole organizations, and the safeguards of administrators' views.
   or put in a merge of its own meanwhile (two merges accepted before either ran:
   the one that runs first goes on), the job ends `failed` without changing more,
   and a source that an earlier run of it had switched off is switched on again.
+  The target's totals are looked at again too, before the merge changes anything: over one, the job ends `failed` with
+  the reason the request would have been refused with. A merge that has begun is not stopped by them when it is taken
+  up again.
 - **The recycle bin** holds the source as an item of kind `tenant` (see "Recycle
   item": `space` and `user` are null, `name` is the organization's name,
   `restorable` is false: its people and spaces are in the target now, so a restore
@@ -11795,8 +12023,13 @@ attachments by relative path).
   for quotas, at most 10,000 pages and 200 MiB a space: `409 publish_too_large`
   when making a page public would go over). A request reads one stored file.
   Attachments are read from the space's attachment storage as the app reads
-  them (a file on disk, or a stream from the bucket); a space with public pages
-  is never evicted, so its files stay on the server.
+  them (from the attachment cache, or passed through, see "The attachment
+  cache"), with ranges and `ETag` as for the app's files (see "`GET
+  /api/spaces/{space}/files/{path}`") and `Cache-Control: public, max-age=60`.
+  An attachment that cannot be had now answers `503` with `Retry-After` and
+  `Cache-Control: no-store`, any other failure before the first byte `404`;
+  after it the connection is cut. A space with public pages is never evicted, so its files stay on the
+  server.
 - **Answers** are `text/html; charset=utf-8` with `ETag` (the commit),
   `Cache-Control: public, max-age=60`, a strict `Content-Security-Policy`
   (scripts only the KaTeX file from the same host; no inline script; no
@@ -12006,6 +12239,17 @@ Counting only: nothing is limited or refused because of it.
   history**: pushes are never forced, so earlier commits keep it. If the
   space's settings do not agree with the target the server holds (a pull rewrote
   them), the site is emptied until they do.
+- **What is withdrawn during a push.** A push looks at the pages and the settings
+  again when it takes the target and once more just before the branch moves: a
+  page, an attachment or a setting withdrawn by then does not go out, and the site
+  is built again. Known limits:
+  - What is withdrawn after that last look, and before GitHub has moved the
+    branch, goes out once. The next push removes it; it stays in the branch's
+    history.
+  - What was uploaded before the last look is on no branch, but whoever knows its
+    id may be able to read it until GitHub cleans up.
+  - A site whose attachments are larger than the server's cache takes long to
+    push when the remote they come from is slow.
 - **GitHub's own Pages setting** is turned on for the branch through the API
   when the credential used may (`Pages: write` for the App, administrator
   access for a person); an App made before that permission existed needs it
@@ -14249,6 +14493,9 @@ address"), and the rule of who holds an address applies to each.
   link is followed becomes the primary one, whether it was a row or a claim. An account that
   loses an unverified primary to whoever proved it has its oldest verified
   address as the primary again.
+- **Linking a sign-in provider** adds the provider's address, verified, when the
+  sign-in vouches for it (see "Linked accounts"): the primary of an account that
+  has none, else a further one.
 - **A new primary typed in the profile** (`PATCH /api/account` with an `email`):
   it is the primary at once, unverified until its link is followed. The old
   primary, when the person holds it verified, stays as another address and
@@ -14530,9 +14777,9 @@ theirs or does not exist). People by usage, largest bytes first, then by id:
 ```json
 {"items": [{"user": {"id": "…", "username": "tang", "name": "Tang"}, "tenant": "0000000000",
   "spaces": 3, "bytes": 52428800, "pages": 2100,
-  "limits": {"spaces": 20, "bytes": null, "pages": 2000},
-  "own": {"spaces": null, "bytes": null, "pages": 2000},
-  "ownInEffect": {"spaces": true, "bytes": true, "pages": true},
+  "limits": {"spaces": 20, "bytes": null, "pages": 2000, "fileBytes": 10485760},
+  "own": {"spaces": null, "bytes": null, "pages": 2000, "fileBytes": null},
+  "ownInEffect": {"spaces": true, "bytes": true, "pages": true, "fileBytes": true},
   "over": ["pages"], "near": ["bytes"], "measuredAt": "2026-11-23T02:10:00Z"}],
  "next": "52428800:01JD3K7A2M"}
 ```
@@ -14567,9 +14814,10 @@ only.
 
 #### `quota` on `PATCH /api/users/{id}`
 
-`quota: {"spaces": 50, "bytes": null, "pages": 100000}`: each key given is a
-number (`spaces` 0 to 10,000, `0` meaning none; `bytes` and `pages` at least 1)
-or `null` to follow the tenant and the site; the keys left out stay. `200` with
+`quota: {"spaces": 50, "bytes": null, "pages": 100000, "fileBytes": 5242880}`: each key given is a
+number (`spaces` 0 to 10,000, `0` meaning none; `bytes` and `pages` at least 1;
+`fileBytes`, the largest file the person may write, 1 to 256 MiB, see "The size
+of one file") or `null` to follow the tenant and the site; the keys left out stay. `200` with
 the user, whose `quota` is the person's own limits as they are now.
 
 - `400 invalid` for an unknown key, a value that is no whole number in range, or
@@ -14585,7 +14833,8 @@ the user, whose `quota` is the person's own limits as they are now.
   administrator's value answers to the site's rule, a tenant administrator's to
   the stricter of the site's and the tenant's). Under a lock the own value is
   not in effect: the tenant's value applies. Under a restriction it counts up
-  to the restriction's `max` (no limit is above any `max`). The value is kept,
+  to the restriction's `max` (no limit is above any `max`), and under `tighten`
+  up to the value of the layer that holds it. The value is kept,
   shown with `inEffect: false` (`ownInEffect` in `GET /api/admin/usage`), and
   counts again when the rule is lifted.
 - A person of another tenant is `404 not_found`, a member `403 forbidden`.
@@ -15661,7 +15910,10 @@ or `interrupted`, and `failed` when the job broke (a panic, which the server
 survives, or progress that could not be written after a few tries; `failed` names
 the item it was on); `GET /api/admin/jobs/{id}` is the tenant's, and while the job runs it is answered from memory (progress is written at most once a second or every 100 items). Each item is done
 with the rights the administrator who started the job has at that moment (one who
-is no longer an administrator gets `403 forbidden` for the items left). A job
+is no longer an administrator gets `403 forbidden` for the items left).
+`move_storage` only queues: each space gets a `storage.move` job of its own, and the
+bulk job is `done` when they are queued, not when the spaces have moved; `failed`
+lists the spaces that were refused then. A job
 waits in the queue of each tenant it works on (a site administrator's job on one
 tenant is that tenant's turn, not their own tenant's) and its row is that
 tenant's; a job a site administrator started is the site's: a tenant
@@ -15709,14 +15961,22 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   for the queued and stored exports apply (`507 insufficient_storage`, `429 rate_limited`; the per-person limits
   `exports.activePerPerson`, `exports.keptPerPerson` and `exports.bytesPerPerson` do not, but the organisation's cap of
   console archives does, with the same two settings); the rest wait. The one
-  who asked is told when it is ready or failed (`export_ready`, `export_failed`). Several spaces
+  who asked is told when it failed, or is ready without some attachments (`export_failed`, `export_ready`). Several spaces
   make one export, one folder each, and it needs a fresh session
   (`403 reverify_required`).
 
 **As built.** An export's `state` is `queued` (waiting for its turn), `running`,
 `ready` or `failed` (with `error`); a ready export lists in `warnings` what it
-could not include (an attachment that could not be fetched), and the zip has the
-same list as `NOT-INCLUDED.txt` in the space's folder. The folder of a space is
+could not include (at most 100 lines, and then one that says how many more there
+are), `missing` is how many attachments that is, and the zip has the whole list as
+`NOT-INCLUDED.txt` in the space's folder. An attachment that is not on the server is
+waited for as long as it needs and asked for a few times before it is left out.
+An export that is ready is told to whoever asked for it (`export_ready`) only when
+attachments are missing. Attachments kept in a repository or a bucket are not in the
+export of a space in the recycle bin: those of a bucket are listed as missing, those
+of a repository are one line of `warnings` and not counted (they are in the
+repository `REMOTE.txt` names). When the table of an attachment repository cannot be
+read, a line says so and counts as one. The folder of a space is
 `<name>-<id>/`. A space in the recycle bin whose directory was never there (it was
 evicted when it was deleted) exports its drafts and addresses but no files. The
 notice to a space's owners is not sent (there is no account notice to put it in);
@@ -15737,7 +15997,7 @@ then. One query answers it for a whole page.
 `GET /api/admin/exports/{id}/download` (`Content-Disposition: attachment`,
 `Range` supported). `GET /api/admin/exports/{id}` is gone: `GET /api/admin/jobs/{id}`
 answers for one export. A row of the list is the export as before (`id`, `tenant`,
-`madeBy`, `spaces`, `history`, `state`, `error`, `warnings`, `bytes`, `created`,
+`madeBy`, `spaces`, `history`, `state`, `error`, `warnings`, `missing`, `bytes`, `created`,
 `expires`) with its job's progress: `total` (the spaces), `done` and `bytesDone`.
 An export made by a tenant administrator is visible to that tenant's
 administrators and the site's.
@@ -15780,8 +16040,10 @@ than one tenant (only a site administrator can make one).
 Every background action is a row of `jobs`, run by one runner (`internal/jobs`):
 a bulk action (`bulk`), an export (`export`) and the actions of the recycle bin
 (`recycle.move`, `recycle.restore`, `recycle.purge`) and a purge of the audit
-log by hand (`audit.purge`, site administrators only). One shape answers for each
-kind:
+log by hand (`audit.purge`, site administrators only), the move of a space to
+another storage place (`storage.move`, see "When the mode changes") and the
+connection of a space to a repository (`remote.connect`, see `PUT
+/api/spaces/{space}/remote`). One shape answers for each kind:
 
 ```json
 {"id": "01JDJB…", "kind": "export", "subject": "", "state": "running",
@@ -15792,13 +16054,28 @@ kind:
 
 `state` is `queued`, `running`, `done`, `failed` (it broke: `error` says how),
 `interrupted` (the server stopped and the kind does not take it up again) or
-`cancelled` (reserved: no endpoint cancels a job yet). `subject` is what the job
-works on (a recycle item); `action` is added to a `bulk` job. `total` and `done`
+`cancelled` (what it worked on went away, as a space that was deleted or disabled;
+no endpoint cancels a job). `subject` is what the job
+works on (a recycle item, a space); `action` is added to a `bulk` job. `total` and `done`
 count the items (the spaces of an export), `bytesDone` the bytes written;
 `expires` is when an export's file goes (`null` for any other job). For a job of kind
 `export` the counts (`total`, `done`, `bytesTotal`, and `bytesDone` until it is `done`) are
 filled for site administrators only and `0` for anyone else, as is `updated` (the creation time) while it is queued or running, on both routes below; its `state` is
 told to everyone (see "Exports"). A `done` export's `bytesDone` is its final size.
+
+A job may have more, each left out when there is nothing to say: `step`, where a
+`remote.connect` or `storage.move` job is; `started`, when its last run began (a
+job that waited and went on has a later one than `created`); `notBefore`, when a
+`queued` job goes on, if the job itself was told to wait; and, when it `failed`,
+the `code` of a `remote.connect`, a `storage.move` or an `assets.move`, and the
+`retryable` of a `remote.connect`. A client shows a step it does not know as work
+going on.
+
+`address` and `branch` say which repository a `remote.connect` is for. They are in
+the answers of the space's own routes (`PUT …/remote`, `…/remote/job` and its
+retry), and only for a caller who manages the space's remote; the two routes below
+never have them. An address holds no password or token; an SSH address keeps its
+login name (`git@…`).
 
 - Both routes admit a caller with any one of `tenant.bulk.run`,
   `tenant.data.export` and `tenant.recycle.read` (`403 forbidden` naming
@@ -15813,16 +16090,20 @@ told to everyone (see "Exports"). A `done` export's `bytesDone` is its final siz
   scoped like every administration list (a site administrator sees all, narrowed
   by `tenant`; a tenant administrator their tenant's, never the site's). Which
   kinds the caller sees follows their keys: `bulk` with `tenant.bulk.run`,
-  `export` with `tenant.data.export`, `recycle.*` with `tenant.recycle.read`.
+  `export` with `tenant.data.export`, `recycle.*` with `tenant.recycle.read`,
+  `storage.move` with `tenant.bulk.run`, `remote.connect` with `tenant.spaces.manage` (which
+  does not admit to these routes by itself). The connection of a personal space is
+  listed for site administrators only.
   `next` is the cursor of the following page.
 - Slots: a tenant runs at most `jobs.perTenant` (default 1) bulk actions and,
-  apart from them, as many moves of attachments; the server runs at
+  apart from them, as many moves of spaces and of attachments; the server runs at
   most `jobs.maxRunning` (default 2) of all of them together. Exports are not
-  among them: they run in lanes of their own, behind these (see "Large exports as jobs"). A recycle action
+  among them: they run in lanes of their own, behind these (see "Large exports as jobs"). Nor are
+  connections, of which the server runs eight at once. A recycle action
   takes none but holds its item (one job at a time per item).
   After a restart a running `bulk` job reads `interrupted`; an `export` is queued
-  again (three tries at most, then `failed`); a move or a purge is taken up
-  again, a restore is undone (the item is at rest again).
+  again (three tries at most, then `failed`); a move (of a space too), a connection
+  or a purge is taken up again, a restore is undone (the item is at rest again).
 - A job that ended is kept 30 days after its last change; an export is kept for
   its days (`exports.days`), and its file with it.
 
@@ -15976,12 +16257,16 @@ space already does.
 of kind `limit`, the largest file a write may create or replace, for every kind
 of file, images included.
 
-- The **ceiling** is the site's: `--max-upload` (10 MiB by default, at most
-  256 MiB) is the site value and its `lower` is `restrict` with `max` equal to
-  it, so a tenant can set any value up to it and never above. From 3.6 a
-  tenant's ceiling is a rule restricting `files.maxBytes` for it (itself at most
-  `--max-upload`). Lowering a ceiling below a tenant's value makes that value
-  `inEffect: false` and the ceiling applies.
+- The **site's** value is a setting, from 1 byte to 256 MiB. Until an
+  administrator sets it, it is `--max-upload` (10 MiB by default). Its `lower`
+  is `tighten` by default: a tenant follows the site, or sets a value that is
+  not above it (`409 setting_restricted`). Lowering the site's value below a
+  tenant's makes that value `inEffect: false` and the site's applies. A site
+  administrator may give one tenant a rule of its own, as for any setting.
+- A **person** may have a value of their own, `fileBytes` in their `quota` (see
+  "`quota` on `PATCH /api/users/{id}`"). It follows the tenant until it is set
+  and is held to the rules above it like the person's other limits; it applies
+  to whatever the person writes, in any space, by the app, a token or MCP.
 - **Where it is enforced**, before the file is written anywhere:
   - `POST …/assets` (the `Content-Length` first, then a reader that stops at
     the limit for a body without one);
@@ -15998,14 +16283,11 @@ of file, images included.
   unreadable.
 - **Refusal**: `413 file_too_large` with `{"limit": 10485760, "size": 23068672, "name": "street.jpg"}`
   (`size` is absent when the body was cut off at the limit). MCP answers a tool error with `code: "file_too_large"`.
-- `GET /api/meta`'s `maxUpload` is the effective value for the caller's tenant
-  (the site's for a caller not signed in).
-- The effective value is read from the settings cache (one map lookup), never
-  per layer on a request.
-- **As built.** The site's value is `--max-upload` and cannot be written
-  (`PUT /api/admin/settings/files.maxBytes` with a `value` answers `409
-  conflict`, as for any setting a flag sets); its `lower` can be changed, but the
-  value in effect is never above `--max-upload` whatever the layers say. A page
+- `GET /api/meta`'s `maxUpload` is the effective value for the caller: their
+  own, else their tenant's (the site's for a caller not signed in).
+- The effective value is read from the settings cache (one map lookup) and the
+  cached account, never per layer on a request.
+- **As built.** No value in effect is above 256 MiB, whatever the layers say. A page
   that is over the limit already (the limit was lowered) can still be saved
   again at its size or smaller: only a write that makes an over-limit file
   larger, or a new one, is refused. Templates and types are judged as pages are.
@@ -16025,7 +16307,7 @@ of file, images included.
 | `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk`, `self` (`user_deleted`: `true` for the person's own deletion, absent otherwise) |
 | `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | a person's deletion of their own account: asked for, canceled by a sign-in, stopped by a blocker when due | `mode`, `due`; `by`; `reason` |
 | `export_created`, `export_downloaded`, `export_deleted` | an export | `export`, `spaces` (ids), `names` (as they were called); for an export of one space made in the background, `space`, `folder`, `format`, `streamed: false` |
-| `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error` |
+| `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error`; `missing` (how many attachments could not be included) when it is not 0 |
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |
 | `page_viewed` | an administrator opened a page or file in a view (once an hour per page) | `space`, `page` or `path`; `viewAs` in a view as a person |
 | `view_as_started` | an administrator started a view as a person (about the person) | `viewAs`, `reason`, `until` |
@@ -16174,6 +16456,8 @@ fields left out keep their values, `null` restores a field's default.
              "advanced": {"preset": "balanced", "mode": "auto",
                           "bands": {"elevated": 70, "high": 85, "critical": 95}, "hysteresis": 10,
                           "reserveBytes": null, "attachmentCacheBytes": null,
+                          "attachmentCacheMode": "small", "attachmentCacheMaxFileBytes": 5242880,
+                          "attachmentCacheDays": 7,
                           "evictDays": 30, "evictDaysElevated": 14,
                           "archiveDays": 180, "archiveDaysHigh": 90,
                           "protectHours": 24, "minArchiveBytes": 1048576,
@@ -16188,7 +16472,10 @@ fields left out keep their values, `null` restores a field's default.
 | `advanced.bands` | 70 / 85 / 95 | increasing, 50–99 | site |
 | `advanced.hysteresis` | 10 | 1–30 points | site |
 | `advanced.reserveBytes` | `null` = max(5% of budget, 2 GiB) | ≥ 0 | site |
-| `advanced.attachmentCacheBytes` | `null` = 10% of budget | ≥ 64 MiB | site |
+| `advanced.attachmentCacheBytes` | `null` = 10% of budget | ≥ 16 MiB | site |
+| `advanced.attachmentCacheMode` | `small` | `small`, `all`, `none` | site |
+| `advanced.attachmentCacheMaxFileBytes` | 5 MiB | ≥ 0 | site |
+| `advanced.attachmentCacheDays` | 7 | 1–365 | site |
 | `advanced.evictDays`, `.evictDaysElevated` | 30, 14 | 1–365 | site, tenant (`tighten`: fewer days) |
 | `advanced.archiveDays`, `.archiveDaysHigh` | 180, 90 | 0 (never by time) or 1–3650 | site, tenant (`tighten`) |
 | `advanced.protectHours` | 24 | 1–720 | site |
@@ -16312,7 +16599,7 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 
 | Key | Kind | Layers | Site default | Site's `lower` by default |
 |---|---|---|---|---|
-| `files.maxBytes` | limit in bytes | site, tenant | `--max-upload` (10 MiB) | `restrict`, `max` = the site value |
+| `files.maxBytes` | limit in bytes, 1 to 256 MiB | site, tenant; a person's in their `quota` | `--max-upload` (10 MiB) | `tighten` |
 | `recycle.days` | limit, 1 to 365 | site (server-wide) | 30 | — |
 | `exports.days` | limit, 1 to 365 | site (a site administrator may set it for one tenant: an export keeps the days of the tenant that made it) | 7 | — |
 | `exports.maxBytes` | limit | site (server-wide: the room of every export) | 20 GiB | — |
@@ -17022,10 +17309,11 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `outbound.perMinute`, `outbound.tenantPerMinute` | limit, 1 or more, default 600 and 120 | S! (the cap counts the requests made for every tenant's configuration together) |
 | `storage.assets` | choice `space` < `repository` | S, T, Sp (the owner's request when the space is made) |
 | `storage.assets.ownStorageExempt`, `storage.pinnedBytes` | boolean, limit | S + rule |
-| `storage.target.createsPerHour` | limit, 0 or more, default 20 (a burst of 5): the repositories a tenant's spaces make at its storage target in an hour | S + rule |
+| `storage.target.createsPerHour` | limit, 0 to 100000, default 100 (a burst of 20): the repositories made in an hour through one installation at a storage target; for the site's own installation the site's value applies, and a rule for one tenant holds for that tenant's own storage target only | S + rule |
+| `storage.moveCooldownHours` | limit, 0 (off) to 720, default 24: the hours before a space may be moved again after a move that ended well | S! (what a move costs the platform is the site's to bear) |
 | `storage.remotes.require`, `.scope`, `.graceDays`, `storage.localSpaces.maxBytes` | text, choice, limits | S, T (the site's lock: a tenant may only tighten) |
 | `storage.hosts`, `cache.*` | list, limits | S! |
-| `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
+| `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T (`files.maxBytes` also P, in the person's `quota`) |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
 | `todos.email` | boolean, default on: whether reminders about an organization's pages may leave by email | S, T (see "To-dos") |
@@ -17134,8 +17422,10 @@ repository): an S3-compatible bucket the site's administrators set up.
   (`Content-MD5` or the checksum header the endpoint supports) and read back
   by size.
 - **Reading** is always through the server, after the permission check, and
-  through the same size-limited attachment cache as an attachment repository;
-  no bucket address is ever handed out. A bucket that does not answer gives
+  as for an attachment repository (see "The attachment cache"): small files
+  are kept in the same cache, and large ones are passed through from the
+  bucket, a range of one by a ranged read, without being stored. No bucket
+  address is ever handed out. A bucket that does not answer gives
   `503 unavailable` for the attachments not in the cache; the space's pages
   are not affected.
 - **Measured** from what the server recorded when it wrote each object (one
@@ -17150,7 +17440,8 @@ repository): an S3-compatible bucket the site's administrators set up.
   their objects (a purge deletes the whole `<prefix><space id>/`); the recycle
   bin keeps them until the purge, as it keeps a repository. Deletes are
   retried until they succeed and recorded until then.
-- **Cost**: an upload is one PUT; a read not in the cache one GET; nothing
+- **Cost**: an upload is one PUT; a read not in the cache one GET (a ranged
+  one for a part of a large file); nothing
   lists the bucket except a purge (one LIST per 1000 objects of that space).
 
 #### Where attachments go (`storage.assets`)
@@ -17243,8 +17534,8 @@ The inventory's (a) items, and the reasons that matter for security:
   and eviction settings; tenants tune only the fields marked tenant), `storage.modes.available`, the
   recycle bin's retention and the exports' limits of 3.5,
   the outbound cap below, the list of public mail
-  domains, the manual domain-check cap, `--max-upload` and `--max-import` as
-  ceilings.
+  domains, the manual domain-check cap, the site's `files.maxBytes` and
+  `--max-import` as ceilings.
 - **Unique usernames and email addresses**: sign-in names no tenant, so both
   are unique on the server (see "Signing in by email address").
 
@@ -18428,7 +18719,10 @@ ones that spaces are still on:
     name nothing outside the target's organization, and it is held to the
     platform's rules for a repository name. A taken name is tried once more
     with the last 6 characters of the space's id added; if that is taken too,
-    the answer is `502 storage_target_error`.
+    the answer is `502 storage_target_error`. A move of a space to the target
+    goes on trying with `-2` to `-9` after those characters, because the space's
+    own earlier repositories may still be there; when all are taken it fails and
+    says that they have to be deleted or renamed.
   - **What it is made as.** Private; its description is `PetalBook space <name>
     (<space id>, tenant <tenant id>)`; no topic is set; and the
     space's `.petalbook/space.yml` carries `id` and `tenant`, so the repository
@@ -18456,13 +18750,25 @@ ones that spaces are still on:
     without finishing (a crash) is listed the same way after ten minutes; one
     that a running creation or move holds is not. A repository that was there
     already is never touched.
-  - **The cap.** The organization may make `storage.target.createsPerHour`
-    repositories an hour (a limit; 20 by default; a rule for one tenant may
-    replace it), with a burst of 5: each repository takes one, so a space with
+  - **The cap.** `storage.target.createsPerHour` repositories may be made an hour
+    (a limit; 100 by default; a rule for one tenant may
+    replace it), with a burst of 20 (or the cap, when that is less), counted for each
+    installation: organizations
+    whose spaces go to the site's own installation share one count, and the site's
+    value applies there: a rule for one tenant holds for that tenant's own storage
+    target only. It is kept in
+    memory, so a restart gives back up to one burst. When GitHub itself says that
+    there were too many, nothing more is made through that installation until the
+    time it gives, a minute at least. Each repository takes one, so a space with
     its attachment repository takes two, taken together before anything is made
     (a cap of 1 an hour gives up a default attachment repository, and refuses a
     space whose attachment repository is locked). Over it, `429 rate_limited` with
-    `Retry-After`, and nothing is made. Each call to GitHub also spends one
+    `Retry-After`, and nothing is made; a move waits instead. A move of
+    a space takes its repositories one at a time; one that is part of moving or
+    merging an organization takes all it needs before anything is made, and fails
+    at once when the cap can never give them. Both leave a part of the burst (a
+    quarter, 5 at most) to people who make spaces. A changed cap holds at once for
+    the moves that wait. Each call to GitHub also spends one
     request of the tenant's outbound share (`rate.outboundPerMinute`).
   - **A failure** to make the repository at the target is `502
     storage_target_error` with `reason` (the code the platform's refusal had);
@@ -18748,8 +19054,9 @@ removes a mode, or the tenant changes its target:
   spaces whose mode or target is not the effective one; one query over the index
   `(tenant_id, storage_mode, storage_target, id)`.
 - `POST /api/spaces/{space}/storage/move` with `{"mode": "tenant" | "site" | "server" | "own"}`
-  (the space's owners, the tenant's administrators, site administrators). `202`
-  with a job (`GET /api/admin/jobs/{id}`, 3.5):
+  (the space's owners, the tenant's administrators, site administrators; a personal
+  space only its owner and site administrators). `202`
+  with a job of kind `storage.move` (`GET /api/admin/jobs/{id}`, 3.5):
   - to `tenant`: the whole history is fetched (an evicted or partial space is
     restored first, 3.1), the repositories are made at the target, every branch
     and the attachment repository are pushed, then the space's remote is
@@ -18764,13 +19071,70 @@ removes a mode, or the tenant changes its target:
   - The old remote repositories are never touched, except a repository in the
     site's organization, which is deleted `recycle.days` after the move.
   - `GET /api/spaces/{space}/storage/move` (the same people): the space's
-    latest move since the server started, `{"job": …}` as above, so its owners,
-    who cannot read the administration's jobs, can follow it and see why it
-    failed; `404 no_move` when there is none. One move per space, one per
-    tenant at a time and two on the server; a move survives nothing (after a
-    restart it reads `interrupted` and the space is still on its old remote).
-    Several spaces at once: 3.5's bulk with `action: "move_storage"` and a
-    confirmation.
+    latest move, `{"job": …}` as above, so its owners, who cannot read the
+    administration's jobs, can follow it; `404 no_move` when it has not been moved
+    (a job is kept 30 days after it ended). While a cooldown runs it has `retryAt`
+    too.
+  - `total` is always 5 and `done` how many parts are behind it. `step` is, to a
+    target, `history`, `create` (the repositories), `attachments`, `upload`,
+    `switch` and `verify`; to the server, `history`, `attachments`, `switch` and
+    `verify`. `bytesDone` and `bytesTotal` are those of the upload, `0` until they
+    are known.
+  - **It goes on after a restart**, from where it was. A limit of the platform is
+    waited out, a minute at least, and is not counted; a platform that cannot be
+    reached is tried again after 30 seconds, then after two minutes, and three
+    runs in a row that get nowhere end the move. Meanwhile the job is `queued` with
+    `notBefore`. One that the cap on new repositories holds back may be `queued`
+    without it: before it has begun or, with `step` `create`, between the content
+    repository and the attachment repository, which are made one at a time. A cap
+    that can never be met fails at once.
+  - One move per space, one per tenant at a time and two on the server
+    (`jobs.perTenant`, `jobs.maxRunning`). The moves of each person take turns
+    with those of the others. While it is queued or running, another
+    move, a connection, `DELETE …/remote` and taking the space to another
+    organization (by itself or in a merge) are `409 busy`. Deleting or disabling the
+    space cancels a move that waits.
+  - A move that failed has a `code`, and in `error` one plain sentence of the
+    server's, never what Git or the platform said. It has no `retryable`. The codes
+    are those of a connection (see `PUT /api/spaces/{space}/remote`), and:
+
+    | `code` | What happened |
+    |---|---|
+    | `attachments_differ` | an attachment is not the same in both places, or has a name the space would not give it |
+    | `remote_changed` | the new repository holds commits that the space does not have, which may be the space's own later edits; they are kept, and in that case `error` names the repository |
+    | `conflict` | it cannot be moved there as things are now |
+    | `quota_exceeded`, `space_full` | there is no room for it |
+    | `rate_limited` | the cap on new repositories can never be met |
+    | `move_cooldown` | an earlier move holds it back |
+    | `no_storage_target`, `no_site_storage` | the organization's storage target, or the site's storage organization, is there no more |
+    | a setting's own code, such as `setting_restricted` | the rules no longer allow that place |
+    | `may_follow_either` | the space could not be put back on its old remote |
+    | `saved_here_only` | the space, on its way to the server, could not be connected to its repository again |
+
+    The space is still where it was, except after the last two. Until the server is
+    started again, the space may follow either repository after `may_follow_either`,
+    and after `saved_here_only` it is saved on this server only and nothing is sent
+    to its repository. Nothing is lost, and an administrator has to start the server
+    again. Repositories the move made are deleted when nothing was pushed to them,
+    and else listed in the target's `leftovers`.
+  - Whether the person who asked may still move the space is looked at when a run
+    begins and again before the switch. The move ends as `forbidden` when they are
+    disabled, deleted or without the right, or when the organization is disabled and
+    they are not a site administrator. A move of the attachments whose switch has
+    landed finishes all the same.
+  - **Cooldown.** After a move that ended well the space may be moved again after
+    `storage.moveCooldownHours` (24 by default; 0 for none). Until then the answer
+    is `409 move_cooldown` with `retryAt` (RFC 3339) and `Retry-After`. Moves of
+    the notes and of the attachments are counted apart; one that failed or was
+    cancelled does not count. A move that an administrator makes of a space they do
+    not own neither waits nor counts. The plan of a bulk `move_storage` (`POST
+    /api/admin/confirm`) names a space the caller owns that has to wait among its
+    `blockers`, with `reason: "move_cooldown"` and `retryAt`. `{"mode": "own"}` moves nothing and has none.
+  - A storage target at which a waiting move has repositories cannot be removed
+    (`409 conflict`); setting another one keeps the old, as for one with spaces.
+  - Several spaces at once: 3.5's bulk with `action: "move_storage"` and a
+    confirmation. Each space is a job of its own (see "Confirmations and bulk
+    actions").
 
 ### Signing in by email address
 
@@ -19683,7 +20047,10 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the repository id its host gave it, through any provider on that host, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
 | `no_storage_target` | 409 | making a space in `tenant` mode when the organization has no usable storage target |
 | `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organization |
-| `no_move` | 404 | following a space's move when it has had none since the server started |
+| `no_move` | 404 | following a space's move when it has not been moved |
+| `move_cooldown` | 409 | moving a space, or its attachments, again before `storage.moveCooldownHours` have passed; with `retryAt` and `Retry-After` |
+| `no_connect` | 404 | following, or trying again, a space's connection when it has none |
+| `credential_needed` | 409 | trying a connection again whose token is no longer kept |
 | `storage_target_error` | 502 | the storage target could not make a space's repository (the name was taken twice, the platform refused); with `reason` |
 | `rate_limited` | 429 | as today, also a domain check within its cooldown, with `Retry-After` |
 | `domain_claimed` | 409 | another tenant holds the verified claim |

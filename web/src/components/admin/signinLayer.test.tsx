@@ -79,7 +79,7 @@ describe('the sign-in policy on the tenant page', () => {
     await open()
     const [, max] = rows('sessions.maxDays')
     expect(max.textContent).toContain(tt.settings.tightenedBy)
-    expect(max.textContent).toContain(tt.settings.stricterThan('90'))
+    expect(max.textContent).toContain(tt.settings.atMost('90'))
     await click(follow(max))
     await settle(() => max.querySelector('input[type="number"]') !== null, 'the number')
     expect(max.querySelector('input[type="number"]')!.getAttribute('max')).toBe('90')

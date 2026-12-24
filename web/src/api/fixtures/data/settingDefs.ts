@@ -91,7 +91,7 @@ const DEFS: SiteSetting[] = [
     key: 'files.maxBytes',
     kind: 'limit',
     layers: ['site', 'tenant'],
-    site: { value: 10485760, lower: { mode: 'restrict', max: 10485760 }, fromFlag: true },
+    site: { value: 10485760, lower: { mode: 'tighten' } },
   },
   {
     key: 'publishing.site',
@@ -219,6 +219,13 @@ const DEFS: SiteSetting[] = [
     layers: ['site', 'tenant'],
     choices: ['allow', 'refuse'],
     site: { value: 'allow', lower: { mode: 'allow' } },
+  },
+  {
+    key: 'storage.moveCooldownHours',
+    kind: 'limit',
+    layers: ['site'],
+    serverWide: "how often spaces move is for the site's administrators, who bear what a move costs the platform",
+    site: { value: 24, lower: { mode: 'allow' } },
   },
   {
     key: 'outbound.perMinute',

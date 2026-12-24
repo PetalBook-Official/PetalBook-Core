@@ -53,8 +53,7 @@ import {
 import { ownTenantOf } from '@/lib/access'
 import { AdminTabs } from './AdminTabs'
 import {
-  categoryOf,
-  categoryRank,
+  byCategory,
   GROUP_IDS,
   groupOfCategory,
   groupOfKey,
@@ -1130,7 +1129,9 @@ function TenantRow({
                 s.kind !== 'doc' &&
                 !(Array.isArray(floor) && floor.length === 0) && (
                   <p className="text-xs text-muted-foreground" data-slot="rule-floor">
-                    {ts.stricterThan(floorText(s, floor))}
+                    {s.kind === 'limit' && s.strictness === 'lower' && !locked
+                      ? ts.atMost(floorText(s, floor))
+                      : ts.stricterThan(floorText(s, floor))}
                   </p>
                 )}
               {reason?.note && (
@@ -1187,21 +1188,18 @@ function Grouped<T extends { key: string }>({
 }) {
   const draft = useSettingsDraft()
   const [search] = useSearchParams()
-  const groups = new Map<string, T[]>()
-  for (const it of items) groups.set(categoryOf(it.key), [...(groups.get(categoryOf(it.key)) ?? []), it])
-  const order = [...groups.keys()].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))
+  const groups = byCategory(items, (it) => it.key)
   const asked = search.get(param) ?? ''
   const root = useRef<HTMLDivElement>(null)
   // A link to a category brings its section to the top, once, when the page is drawn.
-  const target = order.includes(asked) ? asked : ''
+  const target = groups.some(([id]) => id === asked) ? asked : ''
   useEffect(() => {
     if (target === '') return
     root.current?.querySelector<HTMLElement>(`[data-group="${target}"]`)?.scrollIntoView({ block: 'start' })
   }, [target])
   return (
     <div ref={root} data-slot="setting-layer" className="@container grid min-w-0 gap-6">
-      {order.map((id) => {
-        const rows = groups.get(id)!
+      {groups.map(([id, rows]) => {
         const changed = rows.filter((it) => draft?.changed.has(rowId(it))).length
         return (
           <section

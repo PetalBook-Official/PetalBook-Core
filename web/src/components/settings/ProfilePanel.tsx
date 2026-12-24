@@ -160,7 +160,6 @@ function AllGroups({
         {groups.length >= 10 && (
           <Input
             type="search"
-            data-ghost-text=""
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={tg.account.search}
@@ -277,7 +276,7 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
           </Button>
         )}
       </div>
-      <Reveal open={!user.emailVerified}>
+      <Reveal open={!user.emailVerified && mailOn}>
         <p className="text-xs text-muted-foreground">{tm.account.help}</p>
       </Reveal>
       <Reveal open={!!message}>{message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}</Reveal>

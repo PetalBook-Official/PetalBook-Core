@@ -1203,10 +1203,17 @@ In an app the shell draws it natively; in a browser the web draws it
   once the big title has scrolled out of view. **A folder** has the same, with its
   name over the list, and Back leads to the folder above where nothing is before it;
   the bar at the bottom stays.
-  To-dos and Drop have the same Back beside the sidebar's button. **Every list**, and
-  home, has its big title over the page and its name in the capsule at the left once
-  that has scrolled away; home's big title is the greeting, with the space's name in a
-  small line over it. Nothing stands in the middle of the bar.
+  To-dos and Drop have the same Back beside the sidebar's button. **Every list**
+  has its big title over the page and its name in the capsule at the left once
+  that has scrolled away. Nothing stands in the middle of the bar.
+- **A space's home**, on a window narrower than 768 px, has a capsule at the start
+  of its bar, there at any scroll: the space's own icon (the logo where it has none
+  or the picture cannot be loaded), its name and, where there is something to switch
+  to, a chevron; a tap opens the sidebar's space menu under it. It stands as far
+  from the side as the buttons at the end of the bar, and takes the place of the
+  sidebar's button in a browser (home has every place the drawer lists). A space
+  switched off or being restored has it too. A space chosen there opens at its home,
+  as a move between places at one level, and its capsule takes the focus.
 - **What a press does** is the web's part, the same in both: another entry comes back
   to where the person was in it, with its scroll; the entry that is on goes to its
   first page, and from there to the top. A document is not a place that is come

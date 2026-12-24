@@ -11,6 +11,7 @@ import { exitGhostSwitch, useExitGhost } from '@/components/ui/exitGhost'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import { installKeyboardAway } from './keyboardAway'
 import { installDomShims } from '@/testing/harness'
 import { useAsksToLeave, useLayer, useStepInPage } from './layers'
 import { createOrgRouter } from './orgAddress'
@@ -260,8 +261,10 @@ const scrim = () => document.querySelector<HTMLElement>('[data-slot$="-overlay"]
 // Where a held or a starting animation puts its element: between its two frames, by its moment.
 function at(p: Played | undefined, k = p!.state === 'paused' ? p!.currentTime! / Number(p!.options.duration) : 0) {
   const parse = (f: Keyframe) => {
-    const [x = 0, y = 0, scale = 1] = (String(f.transform ?? '').match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number)
-    return { x, y, scale, opacity: Number(f.opacity) }
+    // (A sheet moves by the property it comes and goes by, and is never see-through.)
+    const said = String(f.transform ?? f.translate ?? '')
+    const [x = 0, y = 0, scale = 1] = (said.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number)
+    return { x, y, scale, opacity: Number(f.opacity ?? 1) }
   }
   const [a, b] = p!.frames.map(parse) as [ReturnType<typeof parse>, ReturnType<typeof parse>]
   const mix = (n: keyof typeof a) => Math.round((a[n] + (b[n] - a[n]) * k) * 1000) / 1000
@@ -272,9 +275,9 @@ const STILL = { x: 0, y: 0, scale: 1, opacity: 1 }
 describe('a layer under the finger', () => {
   it.each([
     // Half of its height, however wide the window.
-    ['bottom', { ...STILL, y: 100 }, { ...STILL, y: 400 }, 0.75],
+    ['bottom', { ...STILL, y: 100 }, { ...STILL, y: 416 }, 0.75],
     ['top', { ...STILL, y: -100 }, { ...STILL, y: -400 }, 0.75],
-    ['low', { ...STILL, y: 100 }, { ...STILL, y: 400 }, 0.75],
+    ['low', { ...STILL, y: 100 }, { ...STILL, y: 416 }, 0.75],
     // As far as the finger: half of the window's 390 px, whatever its own width.
     ['left', { ...STILL, x: -195 }, { ...STILL, x: -300 }, 0.35],
     ['right', { ...STILL, x: 195 }, { ...STILL, x: 300 }, 0.35],
@@ -298,7 +301,7 @@ describe('a layer under the finger', () => {
     const [exit] = on(el)
     expect(at(exit)).toEqual(half)
     expect(at(exit, 1)).toEqual(end)
-    expect(Number(exit!.options.duration)).toBeLessThanOrEqual(200)
+    expect(exit!.options.duration).toBe(['bottom', 'low'].includes(name) ? 250 : 200)
     expect(at(on(under)[0], 1).opacity).toBe(0)
   })
 
@@ -431,7 +434,7 @@ describe('a gesture that is given up', () => {
     const [spring] = on(el)
     expect(at(spring).y).toBe(100)
     expect(at(spring, 1)).toEqual(STILL)
-    expect(Number(spring!.options.duration)).toBeLessThanOrEqual(200)
+    expect(spring!.options.duration).toBe(250)
     await act(async () => live().forEach((p) => p.finish()))
     expect(live()).toEqual([])
     expect(popup()).toBe(el)
@@ -578,6 +581,60 @@ describe('a layer that would ask or refuse', () => {
     expect(popup()).toBe(el)
     expect(at(on(el)[0]).y).toBe(200)
     expect(at(on(el)[0], 1)).toEqual(STILL)
+  })
+})
+
+describe('a dialog that is sending, with the keyboard up', () => {
+  const touch = (el: Element, type: string, x: number, y: number) => {
+    const e = new Event(type, { bubbles: true, cancelable: true })
+    const point = { clientX: x, clientY: y, target: el }
+    Object.assign(e, { touches: type === 'touchend' ? [] : [point], changedTouches: [point] })
+    act(() => void el.dispatchEvent(e))
+  }
+  let remove = () => {}
+  let field: HTMLTextAreaElement
+  beforeEach(async () => {
+    busy = true
+    await boot()
+    remove = installKeyboardAway()
+    await press('open low')
+    field = popup()!.appendChild(document.createElement('textarea'))
+    await act(async () => field.focus())
+    document.documentElement.setAttribute('data-keyboard', '')
+  })
+  afterEach(() => {
+    remove()
+    document.documentElement.removeAttribute('data-keyboard')
+  })
+
+  it('a drag back does not put the keyboard away, and does not close it', async () => {
+    const el = popup()!
+    // What the page is told of a swipe from the edge, and of one that the system takes over.
+    for (const last of ['touchend', 'touchcancel']) {
+      touch(el, 'touchstart', 5, 300)
+      touch(el, 'touchmove', 80, 310)
+      touch(el, 'touchmove', 200, 330)
+      touch(el, last, 200, 330)
+    }
+    await backing('begin', 0.3)
+    await backing('move', 1)
+    await navBack()
+    await wait(300)
+    expect(popup()).toBe(el)
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('a tap or a drag beside it puts the keyboard away, and does not close it', async () => {
+    const el = popup()!
+    for (const to of [0, 60]) {
+      await act(async () => field.focus())
+      touch(scrim()!, 'touchstart', 100, 100)
+      if (to) touch(scrim()!, 'touchmove', 100, 100 + to)
+      touch(scrim()!, 'touchend', 100, 100 + to)
+      await wait(5)
+      expect(document.activeElement).not.toBe(field)
+      expect(popup()).toBe(el)
+    }
   })
 })
 

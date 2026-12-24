@@ -12,9 +12,12 @@ import { inPhoneApp, printsHere } from '@/lib/shell'
 export const PRINT_WAIT_MS = 5000
 const POLL_MS = 50
 
-// Whether something of the page is still being drawn: a formula whose library is loading, a diagram being rendered.
+// Whether something of the page is still being drawn: a formula whose library is loading, a diagram being rendered, the
+// words of a picture that cannot be shown.
 export function pendingDrawing(root: ParentNode): boolean {
   if (root.querySelector('.pb-math-fallback[data-state="loading"]')) return true
+  // A picture that failed, whose box does not say why yet (lib/brokenPicture).
+  if (root.querySelector('[data-slot="broken-picture"] .pb-picture-line:empty')) return true
   for (const diagram of root.querySelectorAll('.pb-diagram')) {
     // A picture, or the reason there is none, ends the wait; the note alone is "rendering".
     if (

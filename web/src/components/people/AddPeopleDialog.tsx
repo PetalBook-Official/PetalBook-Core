@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useBatchRunner, type BatchAnswer, type BatchRunner, type PeopleScope } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { tp } from '@/i18n/people'
@@ -106,24 +107,25 @@ function AddPeopleInner({
   // Not while the rows are being applied or a link is being made: the answer holds what is shown only once.
   const onTheWay = () => (csv.busy && csv.answer !== null) || !!extra?.busy?.current
   // A CSV that was not applied, or a link that is shown only this once, is asked about before it goes.
-  const question = () => {
+  const lossOf = () => {
     const links = (applied && csv.answer!.results.some((r) => r.token)) || !!extra?.holds?.current
-    return links ? tp.discardLinks : unapplied ? tp.discardCsv : ''
+    return links ? tp.discardLinks : unapplied ? tp.discardCsv : null
   }
-  const close = () => {
+  const { ask, question } = useQuestion()
+  const close = async () => {
     if (onTheWay()) return
-    const ask = question()
-    if (ask && !window.confirm(ask)) return
+    const loss = lossOf()
+    if (loss && !(await ask(loss))) return
     onOpenChange(false)
   }
   // "Done" says the person is done with the links; a CSV left on another tab is still asked about.
-  const done = () => {
-    if (onTheWay() || (unapplied && !window.confirm(tp.discardCsv))) return
+  const done = async () => {
+    if (onTheWay() || (unapplied && !(await ask(tp.discardCsv)))) return
     onOpenChange(false)
   }
 
   const cancel = (
-    <Button type="button" variant="outline" onClick={close}>
+    <Button type="button" variant="outline" onClick={() => void close()}>
       {tp.cancel}
     </Button>
   )
@@ -161,7 +163,7 @@ function AddPeopleInner({
     )
   } else
     footer = (
-      <Button type="button" onClick={done}>
+      <Button type="button" onClick={() => void done()}>
         {tp.done}
       </Button>
     )
@@ -169,12 +171,13 @@ function AddPeopleInner({
   return (
     <ResponsiveDialog
       open={open}
-      asks={() => onTheWay() || question() !== ''}
-      onOpenChange={(o) => !o && close()}
+      asks={() => onTheWay() || lossOf() !== null}
+      onOpenChange={(o) => !o && void close()}
       title={title}
       description={description}
       footer={footer}
     >
+      {question}
       <div className="grid gap-4 py-1">
         {tabs.length > 1 && <DialogTabs tabs={tabs} value={tab} onChange={setTab} />}
         <div ref={tabBody} className="flex flex-col gap-4">

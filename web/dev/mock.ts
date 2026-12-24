@@ -7,6 +7,8 @@ import type { Plugin } from 'vite'
 import { downloadsShell } from './downloadsShell.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
+import { CONNECT_SCENES, sceneOfConnect } from '../src/api/fixtures/data/connect.ts'
+import { MOVE_SCENES, sceneOfMove } from '../src/api/fixtures/data/moves.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
 import { seedTraffic } from '../src/api/fixtures/data/traffic.ts'
 import { seedUsage, seedUsageVersions } from '../src/api/fixtures/data/usage.ts'
@@ -40,7 +42,7 @@ import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { exportLimits } from '../src/api/fixtures/routes/exports.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
-import type { ApprovalExport, ReverifyMethod } from '../src/api/types.ts'
+import type { ApprovalExport, OwnLevel, ReverifyMethod } from '../src/api/types.ts'
 
 // The body as bytes: an uploaded file must reach the server unchanged. JSON requests read the same bytes as text.
 // It rejects after 30 seconds without a byte, or 2 minutes in all, as the server gives up on one.
@@ -255,6 +257,9 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    "notes", so a search of every space has several groups and goes on ("Search more spaces")
 //   MOCK_MANY_FOLDERS=1  the first space has 40 more folders (the first with 15 subfolders, a few with accents in the name):
 //                    the sidebar lists twelve and "All folders", a page with a search
+//   MOCK_CONNECT=1   a space for each state of a connection to a repository (data/connect.ts, CONNECT_SCENES) and of a
+//                    storage move (data/moves.ts, MOVE_SCENES), named by it; each stays as it is, but for a retry. An
+//                    address with "slow", "unreached", "expired" or "denied" in it plays the case as it runs
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
 //   MOCK_DISABLED=1  the administrator's account is disabled: signing in gives the restricted session, and the app its one
 //                    page (Download my account data, Sign out)
@@ -300,7 +305,8 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    the mock runs: curl -X PUT -H 'content-type: application/json' -d '{"band":"critical"}' <origin>/api/_mock/pressure
 //   MOCK_MOVES=1     with MOCK_ORGS: Acme stores new spaces at its own storage target, and three of its spaces are still on the
 //                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
-//                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
+//                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved;
+//                    MOCK_MOVES=many: a hundred spaces, all of them on their way (some done, two failed, two uploading)
 //   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Spaces, Public traffic); otherwise a few have
 //   MOCK_USAGE=empty|off|many  the usage overview (Administration, Users, Usage) has counted nothing yet, or is switched off;
 //                    otherwise it has two months of made-up counts
@@ -368,6 +374,21 @@ function seedAttachments(d: FixtureData) {
     commit: '3f2a9c0d1b7e4a5f6c8d9e0a1b2c3d4e5f60718a',
   })
   space.attachmentKeeps = { 'assets/01FX00000B/diagram-a1b2c3d4.svg': 'referenced' }
+}
+
+// MOCK_MOVES=many (see above): a hundred spaces of the organization in the middle of moving all of them.
+function seedManyMoves(d: FixtureData, tenant: string) {
+  const kinds = ['会议记录', '产品手册', '研究笔记', '客户支持', '设计规范']
+  for (let i = 0; i < 100; i++) {
+    const name =
+      i === 13
+        ? '市场部 2026 年度品牌活动策划、供应商往来与复盘资料汇总（含历史版本与附件）'
+        : `${kinds[i % kinds.length]} ${i + 1}`
+    const s = sharedSpace(d, 'owner', name)
+    s.tenant = tenant
+    const scene = i < 12 ? 'moved' : i < 14 ? 'failed' : i < 16 ? 'uploading' : i < 17 ? 'waiting' : 'queued'
+    sceneOfMove(d, s.info.id, scene, Date.now())
+  }
 }
 
 export function optionsFromEnv(): FixtureOptions {
@@ -454,7 +475,26 @@ function seedExports(d: FixtureData) {
   const day = 86_400_000
   const at = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
   const space = { id: d.spaces[0]!.info.id, name: d.spaces[0]!.info.name, open: true }
-  const base = { owner: me, kind: 'space' as const, space, folder: '', error: '', warnings: [] as string[] }
+  const base = { owner: me, kind: 'space' as const, space, folder: '', error: '', warnings: [] as string[], missing: 0 }
+  d.admin.exports.push({
+    id: '01EJMOCKAD',
+    tenant: '0000000000',
+    madeBy: { id: me, username: d.auth.users[0]!.username },
+    spaces: [{ space: space.id, name: space.name, spaceId: space.id, open: true }],
+    history: false,
+    state: 'ready',
+    warnings: [
+      `${space.name}: assets/01JD3K8Q7Z/film-3f9a1c2b.mp4: The attachment bucket could not give the attachment.`,
+      `${space.name}: assets/01JD3K8Q7Z/street-7be01d44.jpg: The attachment bucket could not give the attachment.`,
+    ],
+    missing: 2,
+    bytes: 42_300_000,
+    created: at(now - day),
+    expires: at(now + 6 * day),
+    total: 1,
+    done: 1,
+    bytesDone: 0,
+  })
   d.myExports.push(
     {
       ...base,
@@ -473,7 +513,11 @@ function seedExports(d: FixtureData) {
       format: 'site',
       folder: '工作/随笔',
       bytes: 5_600_000,
-      warnings: ['assets/missing.png'],
+      warnings: [
+        '工作/随笔/旅行.md: assets/01JD3K8Q7Z/film-3f9a1c2b.mp4',
+        '工作/随笔/旅行.md: assets/01JD3K8Q7Z/street-7be01d44.jpg',
+      ],
+      missing: 2,
       created: at(now - 6 * day),
       finished: at(now - 6 * day + 60_000),
       expires: at(now + day / 2),
@@ -648,6 +692,18 @@ function seedAccounts(d: FixtureData) {
     }
   }
 
+  // MOCK_OWN_LEVEL=off|suggest|new|all and MOCK_COOLDOWN=<hours>: what the settings say to a person who stores a space.
+  const level = process.env.MOCK_OWN_LEVEL as OwnLevel | undefined
+  const cooldown = process.env.MOCK_COOLDOWN
+  if (level || cooldown)
+    d.admin.storageRules = { ...(level ? { level } : {}), ...(cooldown ? { cooldownHours: Number(cooldown) } : {}) }
+
+  if (process.env.MOCK_CONNECT === '1') {
+    d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: true }
+    for (const scene of CONNECT_SCENES)
+      sceneOfConnect(d, sharedSpace(d, 'owner', `connect ${scene}`).info.id, scene, Date.now())
+    for (const scene of MOVE_SCENES) sceneOfMove(d, sharedSpace(d, 'owner', `move ${scene}`).info.id, scene, Date.now())
+  }
   const remote = process.env.MOCK_REMOTE
   if (remote) {
     if (!(REMOTE_STATES as readonly string[]).includes(remote))
@@ -778,9 +834,10 @@ function seedAccounts(d: FixtureData) {
         ]
       if (slug === 'acme' || slug === 'northwind') deepLinks[slug] = own.info.id
       if (slug === 'acme' && process.env.MOCK_SHARING) seedSharing(d, id, own, process.env.MOCK_SHARING)
-      if (slug === 'acme' && (process.env.MOCK_MOVES === '1' || process.env.MOCK_MOVES === 'unusable')) {
-        d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: process.env.MOCK_MOVES === '1' }
+      if (slug === 'acme' && ['1', 'unusable', 'many'].includes(process.env.MOCK_MOVES ?? '')) {
+        d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: process.env.MOCK_MOVES !== 'unusable' }
         for (const extra of ['Acme 研究笔记', 'Acme 会议记录']) sharedSpace(d, 'owner', extra).tenant = id
+        if (process.env.MOCK_MOVES === 'many') seedManyMoves(d, id)
       }
       // Acme has custom roles (the Roles page): two of its own and two of its spaces, one held by a member of its space.
       if (slug === 'acme') {

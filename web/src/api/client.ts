@@ -4,7 +4,7 @@ import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
 import { featureName } from '@/i18n/featureNames'
 import { formatBytes } from '@/lib/bytes'
-import { shortDate } from '@/lib/time'
+import { momentText, shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
@@ -20,7 +20,7 @@ import {
 import { currentTenantId, keepMadeFor, runInTenant, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 import { tcn } from '@/i18n/connection'
 
-import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, type Answer } from './exchange'
+import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, waitOf, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
 import { REQUEST_HEADER, writeIds } from './writeIds'
 
@@ -77,6 +77,7 @@ import type {
   BatchAnswer,
   AssetsPlace,
   AssetsRemote,
+  ConnectAnswer,
   ConnectAssetsInput,
   ConnectRemoteInput,
   AuthProviders,
@@ -169,6 +170,7 @@ import type {
   SharedPageState,
   SharedRedirect,
   SpaceInfo,
+  SpaceMove,
   RoleRef,
   SpaceRoleChoice,
   Appearance,
@@ -319,6 +321,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     wait: retryAfter ? t.auth.wait(retryAfter) : undefined,
     eta: code === 'restoring' ? count(b.eta) : undefined,
     date: str(b.nextAt) ? shortDate(new Date(str(b.nextAt)!)) : undefined,
+    when: str(b.retryAt) ? momentText(str(b.retryAt)!) : undefined,
   }
 }
 
@@ -802,6 +805,9 @@ function lostText(kind: Kind, path: string, lost: NonNullable<ApiError['lost']>,
 const CHECKS_FIRST = [401, 403, 404, 507]
 
 const aborted = () => new DOMException('The operation was aborted.', 'AbortError')
+// A read that met a fault is asked for once more: after the time that was named, when that is this short (seconds).
+const SHORT_WAIT = 5
+const shortWait = (waits: number | undefined) => (waits !== undefined && waits <= SHORT_WAIT ? waits * 1000 : undefined)
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 type AlreadyDoneListener = (tenant: string | null) => void
@@ -889,8 +895,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       } catch (e) {
         if (opts.signal?.aborted) throw e instanceof Lost ? aborted() : e
         if (e instanceof Lost) {
+          const fault = () => e.status !== undefined && e.status >= 500 && connection.state() !== 'away'
           if (!again && sentAgain(kind, barePath)) {
             const reached = await connection.decided()
+            const wait = !write && reached && fault() ? shortWait(e.waits) : undefined
+            if (wait) await pause(wait)
             if (opts.signal?.aborted) throw aborted()
             const same = instance !== null && connection.instance() === instance
             if (reached && (!id || (same && writeIds.remembered(id)))) {
@@ -898,8 +907,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
               continue
             }
           }
-          const fault = e.status !== undefined && e.status >= 500 && connection.state() !== 'away'
-          const told = (error: ApiError) => Object.assign(error, fault ? { answered: e.status } : {})
+          // What is said of a read is what is known once it is clear whether the server is there.
+          if (!write && again) await connection.decided()
+          if (opts.signal?.aborted) throw aborted()
+          const told = (error: ApiError) =>
+            Object.assign(error, fault() ? { answered: e.status, ...(e.waits ? { waits: e.waits } : {}) } : {})
           if (!id) throw told(noAnswer('read'))
           const kept = sentAgain(kind, barePath) && writeIds.keep(place, body, id, instance)
           // Which server comes back is not known while none answers.
@@ -929,9 +941,9 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
           throw e
         }
         if (id && (again || id.before) && CHECKS_FIRST.includes(e.status)) throw unknown()
-        // A fault of the server's own: asked for once more, unless it said when.
-        if (!write && !again && e.status >= 500 && !e.waits && limits.serverError !== null) {
-          await pause(limits.serverError)
+        // A fault of the server's own: asked for once more.
+        if (!write && !again && e.status >= 500 && limits.serverError !== null) {
+          await pause(shortWait(e.waits) ?? limits.serverError)
           if (opts.signal?.aborted) throw aborted()
           again = true
           continue
@@ -1084,8 +1096,7 @@ async function send<T>(s: Sending): Promise<T> {
       if (space || err.error !== 'not_found')
         accessListeners.forEach((fn) => fn(space ? decodeURIComponent(space) : null, err.error === 'not_found', tenant))
     }
-    const retry = Number(res.headers.get('Retry-After'))
-    const wait = Number.isFinite(retry) && retry > 0 ? retry : undefined
+    const wait = waitOf((h) => res.headers.get(h))
     // A space that is being restored: its gate shows how long it takes and asks again (lib/restoring).
     if (res.status === 503 && err.error === 'restoring') {
       const space = /^\/spaces\/([^/]+)/.exec(barePath)?.[1]
@@ -1378,7 +1389,14 @@ export function spaceApi(space: string, tenant?: string) {
     getRemote: (signal?: AbortSignal) => request<Remote>(base('/remote'), { signal }),
     remoteKey: (rotate = false) =>
       request<RemoteKey>(base('/remote/key'), { method: 'POST', body: rotate ? { rotate: true } : {} }),
-    connectRemote: (input: ConnectRemoteInput) => request<Remote>(base('/remote'), { method: 'PUT', body: input }),
+    // 200 with the remote when it is connected within a few seconds, else 202 with the job that goes on with it.
+    connectRemote: (input: ConnectRemoteInput) =>
+      request<ConnectAnswer>(base('/remote'), { method: 'PUT', body: input }),
+    // The latest connection of the space: for who started it and who manages the space; 404 no_connect when there is none.
+    connectJob: (signal?: AbortSignal) => request<{ job: Job }>(base('/remote/job'), { signal }),
+    // The connection that failed, once more, by who started it: answers as connecting does; 409 credential_needed when
+    // its token is no longer kept.
+    retryConnect: () => request<ConnectAnswer>(base('/remote/job/retry'), { method: 'POST' }),
     disconnectRemote: () => request<void>(base('/remote'), { method: 'DELETE' }),
     syncRemote: () => request<Remote>(base('/remote/sync'), { method: 'POST' }),
     // Moves the space to another storage mode (docs/api.md, "When the mode changes"): its owners, its organization's
@@ -1386,8 +1404,8 @@ export function spaceApi(space: string, tenant?: string) {
     moveStorage: (mode: StorageMode) =>
       request<StorageMoveAnswer>(base('/storage/move'), { method: 'POST', body: { mode } }),
     // The latest move of the space, for those who may move it (its owners cannot read the administration's jobs);
-    // 404 no_move when there is none since the server started.
-    storageMove: (signal?: AbortSignal) => request<{ job: Job }>(base('/storage/move'), { signal }),
+    // 404 no_move when there is none.
+    storageMove: (signal?: AbortSignal) => request<SpaceMove>(base('/storage/move'), { signal }),
     // The attachment repository (docs/api.md, "Server storage"); 404 when the space has none.
     getAssetsRemote: (signal?: AbortSignal) => request<AssetsRemote>(base('/remote/assets'), { signal }),
     connectAssets: (input: ConnectAssetsInput) =>

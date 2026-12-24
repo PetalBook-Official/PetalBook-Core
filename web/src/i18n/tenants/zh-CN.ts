@@ -417,7 +417,7 @@ export const tenantsZhCN = {
     savedCount: (n: number) => `已保存 ${n} 项`,
     savedSome: (saved: number, attention: number) => `已保存 ${saved} 项，${attention} 项需要处理`,
     skippedAfter: '未发出：该项依赖本页上另一项未能保存的修改。请先处理那一项，再保存。',
-    leaveUnsaved: (n: number) => `尚有 ${n} 项修改未保存。离开将丢弃这些修改，确定吗？`,
+    leaveUnsaved: { title: (n: number) => `放弃 ${n} 项未保存的更改？`, text: '离开后，这些更改将丢失。' },
     lockedValue: (what: string) => `全站已锁定该项：${what}`,
     errors: {
       setting_locked: '上一级已锁定此项，请先在上一级解除锁定。',
@@ -574,9 +574,14 @@ export const tenantsZhCN = {
       'feedback.publicUrl': '公开想法与投票的链接（仅 https，留空则不提供）',
       'welcome.space': '为新用户提供页面副本的空间',
       'features.ownGithub': '组织自己的 GitHub App',
-      'storage.target.createsPerHour': '每个组织的空间每小时可在其存储目标上新建的仓库数（突发 5 个）',
+      'storage.target.createsPerHour': '每个 GitHub App 安装每小时可新建的仓库数（一次最多 20 个）',
+      'storage.moveCooldownHours': '空间迁移冷却时间（小时）',
     } as Record<string, string>,
     helps: {
+      'storage.moveCooldownHours':
+        '空间成功迁移后，须经过该时长方可再次迁移。笔记与附件分别计算。失败或已取消的迁移不计入。管理员代他人执行的迁移不受此限制。设为 0 表示不限制，最大值为 720。',
+      'storage.target.createsPerHour':
+        '新建或迁移空间时在存储目标上创建的仓库，按 GitHub App 的每个安装合并计算。达到上限后，后续迁移将等待。设为 0 表示不允许创建。',
       'features.tokens':
         '默认开启。关闭后，组织内任何人都不能创建或使用 API 令牌；令牌会保留，重新开启后即恢复。组织可以为自己关闭，全站也可以为某个组织强制关闭。',
       'features.mcp':
@@ -649,7 +654,7 @@ export const tenantsZhCN = {
       'quota.bytesPerPerson': '每人的空间可占用的磁盘容量，留空表示不限。超出时仅提醒，不拒绝。',
       'quota.pagesPerPerson': '每人的空间中的页面总数，留空表示不限。超出时仅提醒，不拒绝。',
       'files.maxBytes':
-        '单次写入的大小上限，页面、附件和导入中的每个文件均计入，图片亦然。站点的值来自 --max-upload，不能在此更改；组织可以设置不超过该值的上限。超出时保存会被拒绝，已输入的内容会保留在原处，不会丢失。',
+        '单次写入的大小上限，页面、附件和导入中的每个文件均计入，图片亦然，最大 256 MB。组织和个人默认沿用上一级的值，可以设为更小的值。超出时保存会被拒绝，已输入的内容会保留在原处，不会丢失。',
       'domains.joinRole':
         '通过邮箱域名加入的成员获得的角色，直接加入或管理员批准申请后均使用该角色。仅提供非管理员角色。',
       'signin.mode':

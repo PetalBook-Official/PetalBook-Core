@@ -1078,6 +1078,8 @@ export interface AssetMove {
   bytes: number
   bytesDone: number
   error: string
+  // Why it failed.
+  code?: ErrorCode
 }
 // The attachment repository of a space: a Remote, and the move.
 export interface AssetsRemote extends Remote {
@@ -1700,6 +1702,22 @@ export type ErrorCode =
   | 'last_owner'
   | 'personal_space'
   | 'busy'
+  | 'move_cooldown'
+  | 'no_connect'
+  | 'no_move'
+  | 'credential_needed'
+  | 'remote_unavailable'
+  | 'stalled'
+  | 'remote_refused'
+  | 'connection_refused'
+  | 'connection_not_allowed'
+  | 'both_have_content'
+  | 'attachments_differ'
+  | 'may_follow_either'
+  | 'saved_here_only'
+  | 'remote_changed'
+  | 'space_changed'
+  | 'space_gone'
   | 'remote_required'
   | 'partial_unsupported'
   | 'no_storage_target'
@@ -2960,6 +2978,7 @@ export interface TenantStorageUsage {
 }
 // The value of `storage.advanced`: a document whose fields may be left out or null (null: the preset's value).
 export type PresetName = 'conservative' | 'balanced' | 'aggressive'
+export type AttachmentCacheMode = 'small' | 'all' | 'none'
 export interface StorageAdvancedDoc {
   preset?: PresetName | null
   mode?: 'auto' | 'manual' | null
@@ -2967,6 +2986,10 @@ export interface StorageAdvancedDoc {
   hysteresis?: number | null
   reserveBytes?: number | null
   attachmentCacheBytes?: number | null
+  // What the attachment cache keeps: files up to attachmentCacheMaxFileBytes, every file, or none.
+  attachmentCacheMode?: AttachmentCacheMode | null
+  attachmentCacheMaxFileBytes?: number | null
+  attachmentCacheDays?: number | null
   evictDays?: number | null
   evictDaysElevated?: number | null
   archiveDays?: number | null
@@ -3703,8 +3726,10 @@ export interface ClearedRule {
 // --- quotas and usage (3.3) ---
 
 export type PersonQuotaKey = 'spaces' | 'bytes' | 'pages'
+// What a person may have limits of their own for: the quotas, and the largest file they may write.
+export type PersonLimitKey = PersonQuotaKey | 'fileBytes'
 // A person's own limits: a number, or null to follow the tenant and the site.
-export type OwnQuota = Record<PersonQuotaKey, number | null>
+export type OwnQuota = Record<PersonLimitKey, number | null>
 // A quota that is over: the person's own (scope person) or the tenant's total (scope tenant).
 export interface UsageNotice {
   quota: TenantQuotaKey
@@ -3727,11 +3752,11 @@ export interface PersonUsage {
   spaces: number
   bytes: number
   pages: number
-  limits: Record<PersonQuotaKey, number | null>
+  limits: Record<PersonLimitKey, number | null>
   // The person's own limits (null follows the tenant), what the edit form starts with.
   own: OwnQuota
   // false for an own limit a lock or restriction put on the setting later forbids (kept, in force again when lifted).
-  ownInEffect: Record<PersonQuotaKey, boolean>
+  ownInEffect: Record<PersonLimitKey, boolean>
   over: PersonQuotaKey[]
   // The quotas the person is at 80 % of or more and not over.
   near: PersonQuotaKey[]
@@ -3925,6 +3950,9 @@ export interface MySettings {
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
 }
+// How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in
+// one place, `suggest` leaves the choice to each person, `new` and `all` ask for one.
+export type OwnLevel = 'off' | 'suggest' | 'new' | 'all'
 // What GET /api/settings says of a setting that a space or a person can change.
 export interface MySetting {
   key: string
@@ -4157,8 +4185,8 @@ export interface ConfirmResult {
   bytes: number
   // The people (ids) whose shared spaces have nobody to inherit them, with those spaces.
   needsHeir: { user: string; spaces: PlanSpace[] }[]
-  // Why something cannot be done: `user` or `space` is an id.
-  blockers: { user?: string; space?: string; reason: string; message?: string }[]
+  // Why something cannot be done: `user` or `space` is an id; `retryAt` is when a `move_cooldown` ends.
+  blockers: { user?: string; space?: string; reason: string; message?: string; retryAt?: string }[]
 }
 // A background action: one shape for every kind (docs/api.md, "Jobs"). `total` and `done` count the items (the spaces of
 // an export), `bytesDone` the bytes written; `subject` is what a recycle job works on; `action` is a bulk job's;
@@ -4175,6 +4203,10 @@ export type JobKind =
   | 'storage.rebuild'
   | 'tenant.move'
   | 'tenant.merge'
+  | 'remote.connect'
+// What a `remote.connect` and a `storage.move` job are doing, in the order of the steps.
+export type ConnectStep = 'check' | 'history' | 'upload' | 'confirm' | 'switch'
+export type MoveStep = 'history' | 'create' | 'attachments' | 'upload' | 'switch' | 'verify'
 export interface Job {
   id: string
   kind: JobKind
@@ -4193,6 +4225,24 @@ export interface Job {
   updated: string
   expires: string | null
   madeBy: { id: string; username: string }
+  // Of a connection and of a move: the step it is at. When its last run began, and, while it waits for a time, when it
+  // goes on.
+  step?: ConnectStep | MoveStep
+  started?: string
+  notBefore?: string
+  // Of a connection or a move that failed: why. Of a connection, whether it can be tried again as it is.
+  code?: ErrorCode
+  retryable?: boolean
+  // Of a connection, for those who manage the space's remote: the repository it is for. Never with a password or token.
+  address?: string
+  branch?: string
+}
+// What connecting answers: the remote when it was done within a few seconds, else the job that goes on with it.
+export type ConnectAnswer = Remote | { job: Job }
+// The latest move of a space; `retryAt` is when it may be moved again, while an earlier move holds that back.
+export interface SpaceMove {
+  job: Job
+  retryAt?: string
 }
 export interface JobList {
   items: Job[]
@@ -4216,7 +4266,9 @@ export interface ExportRec {
   history: boolean
   state: ExportState
   error?: string
+  // What it could not include, a line each (of many, the first), and how many attachments are missing.
   warnings: string[]
+  missing: number
   bytes: number
   created: string
   expires: string
@@ -4835,7 +4887,8 @@ export interface TenantMergePlan {
   target: { id: string; name: string }
   members: { total: number; alsoInTarget: number; raised: number }
   groups: { total: number; renamed: number }
-  spaces: { total: number; bytes: number; pages: number }
+  // `open`: for how many of them the merge ends a stored general access. Absent from a server that does not say.
+  spaces: { total: number; bytes: number; pages: number; open?: number }
   invitations: number
   requests: number
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
@@ -4964,7 +5017,9 @@ export interface MyExport {
   finished?: string
   expires: string
   error: string
+  // As ExportRec's.
   warnings: string[]
+  missing: number
 }
 // What a person may have, and what they use now.
 export interface MyExportLimits {

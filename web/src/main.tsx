@@ -4,6 +4,8 @@ import './lib/viewAsBoot'
 import './index.css'
 import App from './App.tsx'
 import { installAppReady } from './lib/appReady'
+import { installFocusRing } from './lib/focusRing'
+import { installKeyboardAway } from './lib/keyboardAway'
 import { installLastPointer } from './lib/lastPointer'
 import { installStaleChunkHandler } from './lib/staleChunk'
 import { installTitleBar } from './lib/titleBar'
@@ -14,8 +16,12 @@ installStaleChunkHandler()
 installTitleBar()
 // So that the first page drawn already reaches the window's edges.
 installWindowEdges()
+// A tap beside a field, or a drag of the page, puts a touch screen's keyboard away.
+installKeyboardAway()
 // What shows on hover, for a mouse attached to a touch screen.
 installLastPointer()
+// The focus ring is drawn for the keyboard alone.
+installFocusRing()
 
 const root = document.getElementById('root')!
 installAppReady(root)

@@ -527,7 +527,8 @@ describe.each([375, 768])('at %i px', (width) => {
     setWidth(width)
     await boot({
       scene: (d) => void d.spaces.push(emptySpace({ id: '01FSLONGPATH', name: 'Long', path: LONG })),
-      path: '/s/01FSLONGPATH',
+      // (On a phone the space's home has its capsule where the drawer's button is.)
+      path: width < 768 ? '/s/01FSLONGPATH/recent' : '/s/01FSLONGPATH',
     })
     if (width < 768) {
       const toggle = () => document.querySelector(`button[aria-label="${t.nav.toggleSidebar}"]`)

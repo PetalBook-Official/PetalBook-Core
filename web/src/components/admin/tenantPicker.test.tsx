@@ -6,6 +6,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, press, settle, type, type FxMounted } from '@/testing/harness'
+import { answer } from '@/testing/question'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { saveBar } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
@@ -180,13 +181,12 @@ describe('the organization picker', () => {
     const first = locationText()
     await click(approval())
     expect(saveBar()).not.toBeNull()
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const shown = box().value
     await focus()
     await press(box(), 'ArrowDown')
     await settle(() => options().length > 1, 'the organizations')
     await click(options().find((o) => labelOf(o) === 'Beta'))
-    expect(ask).toHaveBeenCalledWith(ts.leaveUnsaved(1))
+    await answer({ title: ts.leaveUnsaved.title(1) }, 'keep')
     expect(locationText()).toBe(first)
     expect(box().value).toBe(shown)
   })

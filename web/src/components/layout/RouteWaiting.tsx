@@ -65,8 +65,7 @@ export function RouteWaiting({
   )
 }
 
-// Home, waited for. On a phone its bar has no name at first: the space's stands over the greeting, and the skeleton has a
-// line for it (HomeSkeleton).
+// Home, waited for. On a phone its bar has no name: the space's capsule comes with the page.
 export function HomeWaiting() {
   const phone = useIsMobile()
   return <RouteWaiting kind="home" title={phone ? undefined : () => t.nav.home} icon={PAGE_ICONS.home} />
