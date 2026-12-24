@@ -2163,20 +2163,32 @@ html[data-keyboard-shell] {
     box-sizing: border-box;
 }
 
-/* A toast keeps clear of a floating bar (ui/floating-bar): the actions on a list's ticked rows, a page's save bar. */
+/* A toast stands above what is at the bottom of the window, and keeps clear of a floating bar
+   (ui/floating-bar): the actions on a list's ticked rows, a page's save bar. */
+[data-sonner-toaster] {
+    --offset-bottom: calc(var(--float-under) + 1.5rem) !important;
+    --mobile-offset-bottom: calc(var(--float-under) + 1.5rem) !important;
+}
 html[data-floating-bar] [data-sonner-toaster] {
-    --offset-bottom: 6rem !important;
-    --mobile-offset-bottom: 6rem !important;
+    --offset-bottom: calc(var(--float-under) + 6rem) !important;
+    --mobile-offset-bottom: calc(var(--float-under) + 6rem) !important;
+}
+/* And of the label of the connection, which is under it at every width (ConnectionLabel sets --label-room while it is
+   seen). `translate` is not sonner's own: it moves its messages by `transform`. */
+[data-sonner-toaster] {
+    translate: 0 calc(-1 * var(--label-room, 0px));
+    transition: translate 150ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-sonner-toaster] {
+        transition: none;
+    }
 }
 /* On a phone it stands above what is at the bottom of the screen (--bottom-inset: the bar, the home indicator). */
 @media (width < 48rem) {
     [data-sonner-toaster] {
         --offset-bottom: calc(var(--float-under) + 1rem) !important;
         --mobile-offset-bottom: calc(var(--float-under) + 1rem) !important;
-    }
-    html[data-floating-bar] [data-sonner-toaster] {
-        --offset-bottom: calc(var(--float-under) + 6rem) !important;
-        --mobile-offset-bottom: calc(var(--float-under) + 6rem) !important;
     }
 }
 

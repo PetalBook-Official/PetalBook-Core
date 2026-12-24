@@ -31,6 +31,12 @@ export const connectionEn: ConnectionMessages = {
   // The title and the sentence after it, as one text.
   whole: (title, body) => `${title}. ${body}`,
   part: 'This part could not be loaded.',
+  unread: {
+    body: 'The page you want to open has not been loaded yet. This page and what is on it stay as they are.',
+    asking: 'Waiting for the server to answer…',
+    back: 'Connected again',
+    open: 'Open the page',
+  },
   write: {
     notSent: 'Not connected. The change was not made.',
     unknown: 'It could not be confirmed that the change was made. Try again.',

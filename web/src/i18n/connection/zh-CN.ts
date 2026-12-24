@@ -35,6 +35,13 @@ export const connectionZhCN = {
   // 标题与其后的一句，连成一段。
   whole: (title: string, body: string) => `${title}。${body}`,
   part: '此部分无法加载。',
+  // 要打开的页面尚未读取而又无法连接：停留在原页面，并如此说明；恢复连接后可以打开。
+  unread: {
+    body: '要打开的页面尚未加载。当前页面和其中的内容保持不变。',
+    asking: '正在等待服务器回应…',
+    back: '已恢复连接',
+    open: '打开页面',
+  },
   write: {
     notSent: '未连接。更改未生效。',
     unknown: '无法确认更改是否已生效。请重试。',

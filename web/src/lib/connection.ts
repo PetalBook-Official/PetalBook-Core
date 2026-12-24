@@ -235,6 +235,15 @@ export class Connection {
     all.forEach((fn) => fn(reached))
   }
 
+  // Whether the server can be reached now, for something that cannot be taken back: it is asked, also when all seems well.
+  sure(): Promise<boolean> {
+    if (this.current === 'away') return this.knock()
+    this.suspect(true)
+    return this.decided()
+  }
+  // Something of the server's arrived no longer than this ago.
+  heardWithin = (ms: number): boolean => this.current === 'good' && this.deps.now() - this.proof < ms
+
   // The next ping, `ms` from now.
   private ask(ms: number) {
     if (this.asking) return

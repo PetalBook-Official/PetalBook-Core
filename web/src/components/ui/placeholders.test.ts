@@ -33,17 +33,13 @@ type Rule = keyof typeof RULES
 
 // What stays as it is, and why.
 const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
-  'App.tsx': { suspense: 'the sign-in card has its own steps' },
-  'components/ErrorBoundary.tsx': { words: 'a mark nobody sees, as the page is about to be loaded again' },
   'components/admin/AuditSection.tsx': { words: 'for a screen reader alone, in the shape of the table' },
   'components/admin/SpacesPanel.tsx': { words: 'follows what is typed in the search' },
   'components/admin/TenantLogo.tsx': { words: 'for a screen reader alone, over a `<Skeleton>`' },
   'components/admin/manage/shared.tsx': { words: 'follows what is typed in the search' },
   'components/admin/reports/CloseDialog.tsx': { words: 'for a screen reader alone, in a shape made of `<Skeleton>`' },
-  'components/files/FileOps.tsx': { suspense: 'dialogs, which open by themselves' },
   'components/files/StyleDialog.tsx': { nothing: 'a dialog, which opens by itself' },
   'components/history/HistoryMode.tsx': { nothing: 'a computation, not something drawn' },
-  'components/onboarding/OnboardingHost.tsx': { suspense: 'dialogs, which open by themselves' },
   'components/icons/IconPicker.tsx': { words: 'for a screen reader alone, in a shape made of `<Skeleton>`' },
   'components/search/AllSpaces.tsx': { nothing: 'the footer, which fades in with `pb-fade`' },
   'components/search/FilterChips.tsx': { words: 'its lists follow what is typed' },
