@@ -38,12 +38,18 @@ func (n *names) add(p string) {
 	get := func(p string) *named {
 		k := n.fold(p)
 		if n.at[k] == nil {
-			n.at[k] = &named{dirs: map[string]int{}}
+			n.at[k] = &named{}
 		}
 		return n.at[k]
 	}
 	get(p).file = p
-	above(p, func(d string) { get(d).dirs[d]++ })
+	above(p, func(d string) {
+		x := get(d)
+		if x.dirs == nil {
+			x.dirs = map[string]int{}
+		}
+		x.dirs[d]++
+	})
 }
 
 func (n *names) remove(p string) {

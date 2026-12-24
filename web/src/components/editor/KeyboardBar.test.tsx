@@ -327,14 +327,15 @@ describe('when the bar is up', () => {
     const { resize } = viewport(400)
     await openEditorPage('正文')
     const wrapper = () => topToolbar()!.closest('.sticky')!
-    const has = (c: string) => wrapper().className.split(' ').includes(c)
-    expect(has('invisible')).toBe(false)
+    // (The stylesheet slides and fades it out with the keyboard: index.css.)
+    const away = () => wrapper().hasAttribute('data-away')
+    expect(away()).toBe(false)
     await focusEditor()
     await settle(() => bar() !== null, 'the bar')
-    expect(has('invisible')).toBe(true)
-    expect(has('hidden')).toBe(false)
+    expect(away()).toBe(true)
+    expect(wrapper().classList.contains('hidden')).toBe(false)
     await resize({ height: 800 })
-    await settle(() => !has('invisible'), 'the toolbar again')
+    await settle(() => !away(), 'the toolbar again')
     expect(bar()).toBeNull()
   })
 
@@ -472,7 +473,7 @@ describe('a window of 768 by 600 or more', () => {
     return v
   }
   const strip = () => topToolbar()!.closest('.bar-strip')!
-  const hidden = () => strip().className.split(' ').includes('invisible')
+  const hidden = () => strip().hasAttribute('data-away')
 
   it('keeps the format bar at the top, in the shell, with nothing above the keyboard', async () => {
     await writing(800)
@@ -1190,6 +1191,32 @@ describe('on a phone', () => {
     await wait(500)
     expect(low()).toBe(false)
     expect(mark()).toBeNull()
+  })
+
+  // What the stylesheet needs to bring the bars back with the keyboard, and to leave the words where they stand.
+  it('the bars at the top are on their way back as soon as the keyboard goes, and nothing scrolls for them', async () => {
+    const { resize } = await up('正文')
+    const page = q('[data-editor-shell]')!
+    const box = scroller()
+    let top = 300
+    const set: number[] = []
+    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (y) => set.push((top = y)) })
+    Object.defineProperty(q('[data-editor-shell] > header')!, 'offsetHeight', { configurable: true, value: 61 })
+    await resize({ height: 200 })
+    expect(page.hasAttribute('data-low')).toBe(true)
+    expect(page.hasAttribute('data-bars-back')).toBe(false)
+    // The browser is not to make up for the room that comes into the scroller.
+    expect(box.style.overflowAnchor).toBe('none')
+    await resize({ height: 800 })
+    expect(page.hasAttribute('data-bars-back')).toBe(true)
+    await resize({ height: 200 })
+    expect(page.hasAttribute('data-bars-back')).toBe(false)
+    await resize({ height: 800 })
+    await wait(500)
+    expect(page.hasAttribute('data-low')).toBe(false)
+    // (By less than the bar is high: that is the cursor, brought into view.)
+    expect(set.filter((y) => Math.abs(y - 300) >= 61)).toEqual([])
+    await settle(() => box.style.overflowAnchor === '', 'the anchoring again')
   })
 
   it('has every tool of the format bar, in the row or in one of its sheets', async () => {

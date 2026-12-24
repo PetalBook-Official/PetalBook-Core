@@ -267,7 +267,6 @@ func (s *Store) putAsideRecord(name string) error {
 
 // remember takes a record into what is known, without its texts. Hold mu.
 func (s *Store) remember(r *record) {
-	s.gen++
 	k := r.key()
 	s.forget(k)
 	c := *r
@@ -279,10 +278,10 @@ func (s *Store) remember(r *record) {
 }
 
 func (s *Store) forget(k key) {
-	s.gen++
-	if s.placing != nil {
-		// A move flushes only names, and a key can come to be that of another file.
-		delete(s.placing.flushed, k)
+	for _, pl := range []*placing{s.placing, s.planned} {
+		if pl != nil {
+			pl.touch(k, s.recs[k])
+		}
 	}
 	if old := s.recs[k]; old != nil {
 		if s.at[old.To.Path] == k {
@@ -706,7 +705,6 @@ func (s *Store) letGo(name string) error {
 		}
 	}
 	delete(s.held, name)
-	s.gen++
 	return nil
 }
 
@@ -768,7 +766,7 @@ func (s *Store) PutRight(ctx context.Context) (moved []string, err error) {
 }
 
 func (s *Store) putRight(ctx context.Context) (moved []string, err error) {
-	s.placing = nil
+	s.dropPlans()
 	// A batch that was placed in part: all its paths are looked at.
 	noted, err := noted(ctx, s.db)
 	if err != nil {

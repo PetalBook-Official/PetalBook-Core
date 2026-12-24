@@ -23,6 +23,7 @@ func (s *Space) TakeIn(ctx context.Context, leave func(page string) bool) (ids [
 	}
 	var took time.Duration // of the last part
 	for {
+		store.Plan(ctx) // changes go on meanwhile
 		if err := ctx.Err(); err != nil {
 			return ids, all, err
 		}

@@ -160,6 +160,7 @@ func TestThePageComesWhereSomethingUnknownIs(t *testing.T) {
 					}
 					return nil
 				}
+				d.st.Plan(context.Background())
 				if _, err := d.st.Place(context.Background(), nil, 0); !errors.Is(err, stopped) {
 					t.Fatal(err)
 				}
@@ -168,6 +169,7 @@ func TestThePageComesWhereSomethingUnknownIs(t *testing.T) {
 				d.open()
 			}
 			for i := 0; ; i++ {
+				d.st.Plan(context.Background())
 				p, err := d.st.Place(context.Background(), nil, 0)
 				if err != nil {
 					t.Fatal(err)
@@ -299,7 +301,7 @@ func TestNothingIsLeftAtAPathThatIsGone(t *testing.T) {
 	had := []row{{key: pk, side: side{Path: first, Blob: "1"}, here: true}, {key: fk, side: side{Path: second, Blob: "1"}, here: true}}
 	waiting := map[key]theirs{pk: {side: side{Path: second, Blob: "2"}}}
 	for range 30 { // whatever the order of the maps is
-		items, _ := d.st.items([]File{goneFrom(second), {Page: idA, Deleted: true}}, had, waiting, nil, false)
+		items, _ := d.st.items(d.st.unsent(), []File{goneFrom(second), {Page: idA, Deleted: true}}, had, waiting, nil, false)
 		gone := map[key]bool{}
 		for _, i := range items {
 			gone[i.key] = i.gone

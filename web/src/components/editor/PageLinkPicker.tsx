@@ -195,7 +195,8 @@ function Open({
   return createPortal(
     <div
       className="fixed z-50 flex w-[min(22rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
-      style={pos ?? { left: 8, top: 56 }}
+      style={pos?.style ?? { left: 8, top: 56 }}
+      data-tight={pos?.tight || undefined}
       // Pressing on the list must not take the focus from the text.
       onMouseDown={(e) => e.preventDefault()}
       data-testid="page-link-picker"
@@ -277,7 +278,7 @@ function Open({
           </div>
         )}
       </div>
-      <div className="border-t px-2 py-1 text-xs text-muted-foreground">
+      <div className="border-t px-2 py-1 text-xs text-muted-foreground pointer-coarse:hidden">
         {shown ? t.pageLinks.headingsHint : t.pageLinks.pickerHint}
       </div>
     </div>,

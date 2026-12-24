@@ -693,6 +693,24 @@ describe('the page while the keyboard moves', () => {
     expect(top()).toBe(20)
   })
 
+  it('scrolls a field so far up that the list it opens fits above the keyboard, but not out of view', async () => {
+    await open(['keyboard'], true)
+    const input = document.querySelector('input')!
+    input.getBoundingClientRect = () => new DOMRect(0, 400 - box().scrollTop, 300, 36)
+    // How high its list is, with the gap: lib/listRoom.
+    input.dataset.listRoom = '244'
+    input.focus()
+    await say(336)
+    await wait(1000)
+    const { top, bottom } = input.getBoundingClientRect()
+    expect(bottom + 244).toBeLessThanOrEqual(812 - 336 - 48)
+    // Too little room for both: the field stands at the top.
+    await say(620)
+    await wait(1000)
+    expect(top).toBeGreaterThan(8)
+    expect(input.getBoundingClientRect().top).toBe(8)
+  })
+
   it('says when a transform moves the text, whose cursor is not drawn meanwhile, and not where the text stands', async () => {
     const said = () => shell().hasAttribute('data-text-moving')
     const had = Element.prototype.animate

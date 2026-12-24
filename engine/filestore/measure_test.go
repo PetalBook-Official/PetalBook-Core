@@ -82,7 +82,9 @@ func TestMeasureAFirstCopy(t *testing.T) {
 	saves := make(chan []time.Duration)
 	go func() {
 		var took []time.Duration
+		at := time.Now() // the first one counts: it comes while the set is planned
 		p, err := d.s.Create(space.Author{}, space.CreateInput{Folder: "Mine", Body: "begun\n"})
+		took = append(took, time.Since(at))
 		for i := 0; err == nil; i++ {
 			select {
 			case <-over:
@@ -90,7 +92,7 @@ func TestMeasureAFirstCopy(t *testing.T) {
 				return
 			case <-time.After(20 * time.Millisecond):
 			}
-			at := time.Now()
+			at = time.Now()
 			p, err = d.s.Update(space.Author{}, p.ID, p.Rev, func(m page.Meta, _ string) (page.Meta, string, error) {
 				return m, fmt.Sprintf("save %d\n", i), nil
 			})
@@ -105,6 +107,10 @@ func TestMeasureAFirstCopy(t *testing.T) {
 	all := time.Since(start)
 	close(over)
 	most, took := <-peak, <-saves
+	first := all
+	if len(took) > 0 {
+		first = took[0]
+	}
 	slices.Sort(took)
 	if len(took) == 0 {
 		took = append(took, all)
@@ -114,8 +120,8 @@ func TestMeasureAFirstCopy(t *testing.T) {
 			t.Errorf("page %d: %v", i, err)
 		}
 	}
-	t.Logf("%d pages: received in %v, placed in %v; %d saves meanwhile, p50 %v, p95 %v, longest %v; memory +%.0f MB before, at most +%.0f MB",
-		n, received.Round(time.Millisecond), all.Round(time.Millisecond), len(took), took[len(took)/2].Round(time.Millisecond),
+	t.Logf("%d pages: received in %v, placed in %v; %d saves meanwhile, the first %v, p50 %v, p95 %v, longest %v; memory +%.0f MB before, at most +%.0f MB",
+		n, received.Round(time.Millisecond), all.Round(time.Millisecond), len(took), first.Round(time.Millisecond), took[len(took)/2].Round(time.Millisecond),
 		took[len(took)*95/100].Round(time.Millisecond), took[len(took)-1].Round(time.Millisecond), between-base, most-base)
 }
 

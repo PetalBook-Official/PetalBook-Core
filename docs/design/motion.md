@@ -99,7 +99,7 @@ A change of theme or palette touches every element. A transition on each of them
 | Floating bar | 200 ms, `ease-enter`; narrower than 768 px as a sheet | 150 ms; as a sheet |
 | A phone's editing bar with no keyboard on the screen | as a sheet | as a sheet |
 | Tools of the editing bar, as it widens or narrows (`Rows`) | 200 ms | 150 ms |
-| Top bar, while a phone held sideways is typed on | 200 ms, `ease-move` | 200 ms, `ease-move` |
+| Top bar and format bar, while a phone held sideways is typed on | with the keyboard, in its time and curve | with the keyboard, in its time and curve |
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
 | A page of the settings over their list (narrower than 768 px) | 250 ms, `ease-move`, from the right | 200 ms, `ease-leave`, to the right |
 
@@ -199,6 +199,7 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 - The surface is a flex column and is never held to a fixed height: an empty last item makes up the difference and goes to nothing. A message or a captcha that opens meanwhile has its room.
 - On a scrolled page the motion starts from where the surface was on the screen, not from where the browser put it for the new step.
 - `depth` gives the way: deeper comes from the right, back comes from the left, the same depth only fades.
+- Steps that are pages of their own, alike in shape (the tour), say how far they travel (`shift`): 64 px in 250 ms, the one before out in 200 ms.
 - Between two addresses (sign-in and sign-up) there is no way: a fade, and the card goes on from the height of the one before (`join`).
 
 ## The pages without a session

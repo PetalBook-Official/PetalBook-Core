@@ -358,6 +358,21 @@ html:not([data-titlebar])
         overflow: visible;
     }
 }
+/* The search of a list of actions, a sheet on a phone, typed in with the keyboard up: the room is the list's, and what is
+   said about the page under it is there again without the keyboard. In a low window the head goes as well. */
+@media (width < 48rem) {
+    html[data-keyboard] [data-slot="sheet-content"] [data-slot="action-menu-footer"] {
+        display: none;
+    }
+}
+@media (width < 48rem) and (height < 40rem) {
+    html[data-keyboard] [data-slot="sheet-content"]:has([data-slot="action-menu"]) {
+        max-height: calc(100% - var(--view-top) - var(--safe-top)) !important;
+    }
+    html[data-keyboard] [data-slot="sheet-content"] [data-slot="action-menu-head"] {
+        display: none;
+    }
+}
 html[data-keyboard] [data-slot="popover-content"] {
     max-height: min(32rem, calc(var(--view-h) - var(--safe-top) - 1rem));
     overflow-y: auto;
