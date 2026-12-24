@@ -65,7 +65,7 @@ function lineNow(): { el: Element; top: number } | null {
 // What scrolls the page there: the window (null), or a box that is most of it (a page in a phone app, a source's pane).
 function pageScroller(el: Element): HTMLElement | null {
   const box = scrollerOf(el)
-  return box && box.clientHeight > window.innerHeight / 2 ? box : null
+  return box && box.clientHeight > root().clientHeight / 2 ? box : null
 }
 const scrolledBy = (box: HTMLElement | null) => (box ? box.scrollTop : window.scrollY)
 
@@ -87,7 +87,7 @@ interface Held {
 // What is to stay in its place on the screen; null: the page stands at its top, and goes along.
 function toHold(take: boolean, bar: HTMLElement | null): Held | null {
   const line = lineNow()
-  const el = line?.el ?? document.elementFromPoint?.(window.innerWidth / 2, window.innerHeight / 2)
+  const el = line?.el ?? document.elementFromPoint?.(root().clientWidth / 2, root().clientHeight / 2)
   if (!el) return null
   const box = pageScroller(el)
   const holds = line ? lineHolds(line, take, bar?.offsetHeight || ROW_MOST) : scrolledBy(box) > 0
