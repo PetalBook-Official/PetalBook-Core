@@ -18,8 +18,8 @@ import { forgetBack, underPicture } from './pageBack'
 //  (c) every `nav.back` with a finger that is for a page has one answer (two before it share it), and no other is sent.
 
 const RUNS = 100
-// Found by a longer run: a page that is opened under the picture of a shell.
-const FOUND = [1710]
+// Found by longer runs: a page that is opened under the picture of a shell; a page shorter than the window.
+const FOUND = [1710, 5415]
 const STEPS = 14
 const VIEW = 768
 const WAIT = 1100
@@ -329,7 +329,7 @@ async function run(seed: number, withShell: boolean) {
       entries.splice(at + 1)
       entries.push({ at: to })
       comes(at + 1, undefined)
-      if (Math.abs(y - Math.min(top, full() - VIEW)) > 1) fail(`heading left for ${y}`)
+      if (Math.abs(y - Math.max(0, Math.min(top, full() - VIEW))) > 1) fail(`heading left for ${y}`)
       steady = true
     } else if (what === 'back' || what === 'forward') {
       const by = what === 'back' ? -1 : 1

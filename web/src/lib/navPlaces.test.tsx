@@ -206,7 +206,7 @@ describe('what is kept', () => {
     await tap('me')
     scrollBy(120)
     scrolls.mockClear()
-    await go('/settings/profile')
+    await act(async () => void (await router.navigate('/settings/profile', { state: { from: '/me' } })))
     scrollBy(5)
     y = 120
     await go(-1)
@@ -220,6 +220,17 @@ describe('what is kept', () => {
 })
 
 describe('the browser’s back', () => {
+  it('puts the page back that was not kept under the settings: they were opened by their address', async () => {
+    await go('/s/a/p/1')
+    scrollBy(640)
+    await go('/settings/profile')
+    // Another page was behind them.
+    y = 0
+    await go(-1)
+    expect(at()).toBe('/s/a/p/1')
+    expect(y).toBe(640)
+  })
+
   it('goes back a page, to where it was scrolled', async () => {
     scrollBy(640)
     await go('/s/a/p/1')

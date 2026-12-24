@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router'
-import { isSettingsPath } from '@/components/settings/useSettings'
+import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
 import { onLanded } from '@/components/ui/arrive'
 import { onItsWay } from './layers'
@@ -294,6 +294,7 @@ export function useNavPlaces({
   // A move that takes a page's place and is to start at its top (Back with nothing before it, BackButton).
   const top = type === 'REPLACE' && (location.state as { top?: boolean } | null)?.top === true
   const active = activeEntry(pathname)
+  const from = isSettingsPath(pathname) ? (location.state as SettingsState | null)?.from : undefined
 
   // The entry of the history on the screen; null while the settings lie over it, or before its page is.
   const here = useRef<string | null>(null)
@@ -353,7 +354,8 @@ export function useNavPlaces({
       stopSettings.current = null
     }
     if (isSettingsPath(pathname)) {
-      covered.current = true
+      // Only the page they were opened from is kept under them (layout/AppPages).
+      covered.current = from !== undefined && from === last.current?.addr
       here.current = null
       tell()
       // A back that led here, or that waited for the page they were opened over: they are the answer.
@@ -408,7 +410,7 @@ export function useNavPlaces({
       memory.scrolls.set(key, window.scrollY)
       tell()
     })
-  }, [places, person, tenant, space, whose, addr, key, pathname, location.hash, top, active, type, tell, arrived])
+  }, [places, person, tenant, space, whose, addr, key, pathname, from, location.hash, top, active, type, tell, arrived])
 
   // Once the commit that drew the secret is done (it may have changed the page too), and before it is painted.
   useLayoutEffect(() => onPrivate(() => queueMicrotask(() => tell())), [tell])
