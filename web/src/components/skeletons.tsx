@@ -103,7 +103,7 @@ function Line({
 // lines have the text's own heights (20 and 16 px), so the bars stand where the words will.
 function SectionHead({ description = true, help }: { description?: boolean; help?: boolean }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5 border-b pb-2">
+    <div className="grid grid-cols-1 gap-0.5 border-b pb-2">
       {/* With a "?" beside it the title's row is the button's own height (40 px). */}
       {help ? (
         <div className="flex h-10 items-center justify-between gap-2">
