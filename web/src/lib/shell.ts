@@ -233,12 +233,20 @@ export const setNavBackState = (state: NavBackState) => void call('nav.back.stat
 // a text that changes with whatever makes older pictures wrong. And what became of a `nav.back` that was for a page.
 export interface NavPage {
   key: string
+  // Its place in the history, from 0.
+  index: number
   scroll: number
   scope: string
   // It shows a secret once (lib/privateEntry): no picture of it is kept.
   private?: true
 }
 export const setNavPage = (page: NavPage) => void call('nav.page', page)
+// Its picture, or the plain ground in place of one, is taken away. A shell that does not say so is given 4 s.
+export const saysPictureGone = () => hasEvent('nav.back.gone')
+export function onNavBackGone(handler: () => void): (() => void) | null {
+  if (!saysPictureGone()) return null
+  return current()!.on('nav.back.gone', () => handler())
+}
 export const setNavBackDone = (result: 'arrived' | 'stayed' | 'asking') => void call('nav.back.done', { result })
 
 // The downloads are the shell's (apps.md §7.7): it keeps the list and draws it, and the web draws an icon that opens it.

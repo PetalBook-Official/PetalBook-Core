@@ -102,6 +102,7 @@ export function returnTo(ret: AdminReturn, root: string) {
 }
 
 const keyNow = () => (window.history.state as { key?: string } | null)?.key
+const indexNow = () => (window.history.state as { idx?: number } | null)?.idx ?? 0
 const isPlace = (id: string): id is NavPlace => id === 'home' || id === 'notifications' || id === 'me'
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -249,8 +250,8 @@ function scopeOf(look: string): string {
   return scope.name
 }
 let told = ''
-function tellPage(key: string, y: number, look: string) {
-  const page: NavPage = { key, scroll: Math.max(0, Math.round(y)), scope: scopeOf(look) }
+function tellPage(key: string, index: number, y: number, look: string) {
+  const page: NavPage = { key, index, scroll: Math.max(0, Math.round(y)), scope: scopeOf(look) }
   if (isPrivate()) page.private = true
   const text = JSON.stringify(page)
   if (text !== told) setNavPage(page)
@@ -309,11 +310,13 @@ export function useNavPlaces({
   const stopSettings = useRef<(() => void) | null>(null)
   // What the shell is told: of the entry on the screen, the settings' too.
   const whose = JSON.stringify([person, tenant, space, look])
-  const shown = useRef({ key, whose })
+  const shown = useRef({ key, whose, index: 0 })
+  // The place in the history of each entry that was on the screen.
+  const indexes = useRef(new Map<string, number>())
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const tell = useCallback((y = window.scrollY) => {
     clearTimeout(rest.current)
-    tellPage(shown.current.key, y, shown.current.whose)
+    tellPage(shown.current.key, shown.current.index, y, shown.current.whose)
   }, [])
   // Two frames: the page has been painted where it stands. (Where nothing is painted, a moment.)
   const arrived = useCallback(() => {
@@ -361,7 +364,13 @@ export function useNavPlaces({
     memory.space = space
     named.current = keyNow()
     const other = shown.current.key !== key
-    shown.current = { key, whose }
+    // (The browser may have gone on already: then it is told from the entry before.)
+    const { index: was } = shown.current
+    const index =
+      indexes.current.get(key) ??
+      (type === 'POP' || (keyNow() ?? 'default') === key ? indexNow() : type === 'PUSH' ? was + 1 : was)
+    indexes.current.set(key, index)
+    shown.current = { key, whose, index }
     if (other) {
       stopSettings.current?.()
       stopSettings.current = null
@@ -446,7 +455,7 @@ export function useNavPlaces({
   useLayoutEffect(() => onPrivate(() => queueMicrotask(() => tell())), [tell])
 
   // The app goes from the page: what was a page of it is no longer the person's to be seen.
-  useEffect(() => () => tellPage(keyNow() ?? 'default', 0, `gone ${scopes}`), [])
+  useEffect(() => () => tellPage(keyNow() ?? 'default', indexNow(), 0, `gone ${scopes}`), [])
 
   useEffect(() => {
     // The browser would scroll the page that is still on the screen; it does so again for a reload.

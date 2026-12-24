@@ -16,7 +16,7 @@ import {
 import type { NavPlace } from './navEntries'
 import { Skeleton } from '@/components/ui/skeleton'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { backAsked, backDone, backLeft, forgetBack, underPicture } from './pageBack'
+import { backAsked, backDone, backLeft, forgetBack, pictureGone, underPicture } from './pageBack'
 import { stepTo } from './pageMotion'
 import type { NavPage } from './shell'
 import { throughLayers } from './layers'
@@ -645,9 +645,9 @@ describe('an address that is given another part of the page by hand', () => {
 
 describe('a shell that keeps pictures of pages', () => {
   let shell: FakeShell
-  const start = async (calls: string[]) => {
+  const start = async (calls: string[], events = ['nav.back']) => {
     await act(async () => root.unmount())
-    shell = installFakeShell({ platform: 'android', calls, events: ['nav.back'] })
+    shell = installFakeShell({ platform: 'android', calls, events })
     root = createRoot(document.createElement('div'))
     await act(async () => root.render(<RouterProvider router={router} />))
     vi.useFakeTimers()
@@ -664,7 +664,7 @@ describe('a shell that keeps pictures of pages', () => {
     shell.calls.length = 0
     await go('/s/a/recent')
     const { key } = router.state.location
-    expect(pages()).toEqual([{ key, scroll: 0, scope: expect.any(String) }])
+    expect(pages()).toEqual([{ key, index: 1, scroll: 0, scope: expect.any(String) }])
     scrollBy(200)
     scrollBy(300.4)
     expect(pages()).toHaveLength(1)
@@ -673,6 +673,21 @@ describe('a shell that keeps pictures of pages', () => {
     await go('/s/a/p/1')
     await go(-1)
     expect(pages().at(-1)).toEqual({ ...pages()[0], scroll: 300 })
+  })
+
+  it('is told the place of each entry in the history', async () => {
+    await start(all)
+    const index = () => pages().at(-1)!.index
+    expect(index()).toBe(0)
+    await go('/s/a/recent')
+    await go('/s/a/p/1')
+    expect(index()).toBe(2)
+    await go(-1)
+    expect(index()).toBe(1)
+    await act(async () => void (await router.navigate('/s/a/away', { replace: true })))
+    expect(index()).toBe(1)
+    await go(-1)
+    expect(index()).toBe(0)
   })
 
   it('is told another scope, that says nothing, when whose the page is or how it looks changes', async () => {
@@ -860,6 +875,72 @@ describe('a shell that keeps pictures of pages', () => {
     await act(async () => vi.advanceTimersByTime(300))
     expect(done()).toEqual([{ result: 'arrived' }])
     expect(y).toBe(3000)
+  })
+
+  describe('that says when its picture is gone', () => {
+    const says = ['nav.back', 'nav.back.gone']
+
+    it('has the page held still until then, also after the answer', async () => {
+      await start(all, says)
+      scrollBy(3000)
+      await go('/s/a/p/1')
+      backAsked(true)
+      backLeft()
+      await go(-1)
+      await settle()
+      expect(done()).toEqual([{ result: 'arrived' }])
+      expect(underPicture()).toBe(true)
+      // A finger under what is still there of the picture.
+      scrollBy(3100)
+      expect(y).toBe(3000)
+      pictureGone()
+      expect(underPicture()).toBe(false)
+      window.history.replaceState(null, '')
+      scrollBy(3100)
+      resized()
+      expect(y).toBe(3100)
+      vi.advanceTimersByTime(200)
+      expect(pages().at(-1)!.scroll).toBe(3100)
+    })
+
+    it('gives the page back at once, before the answer too, which still comes', async () => {
+      await start(all, says)
+      await go('/s/a/p/1')
+      backAsked(true)
+      backLeft()
+      pictureGone()
+      expect(underPicture()).toBe(false)
+      await go(-1)
+      await settle()
+      expect(done()).toEqual([{ result: 'arrived' }])
+      expect(underPicture()).toBe(false)
+    })
+
+    it('is not waited for longer than the 4 s, nor after a page that stayed or asked', async () => {
+      await start(all, says)
+      backAsked(true)
+      backDone('arrived')
+      vi.advanceTimersByTime(3900)
+      expect(underPicture()).toBe(true)
+      vi.advanceTimersByTime(100)
+      expect(underPicture()).toBe(false)
+      for (const result of ['stayed', 'asking'] as const) {
+        backAsked(true)
+        backDone(result)
+        expect(underPicture()).toBe(false)
+      }
+    })
+  })
+
+  it('has its 4 s again with another back', async () => {
+    await start(all)
+    backAsked(true)
+    vi.advanceTimersByTime(3000)
+    backAsked(true)
+    vi.advanceTimersByTime(3900)
+    expect(underPicture()).toBe(true)
+    vi.advanceTimersByTime(100)
+    expect(underPicture()).toBe(false)
   })
 
   it('is not listened to by a hand while its picture lies over the page', async () => {

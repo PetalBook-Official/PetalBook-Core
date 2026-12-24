@@ -9,7 +9,8 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { leaveBy } from './layers'
+import { leaveBy, openLayer } from './layers'
+import { underPicture } from './pageBack'
 import { createOrgRouter, rewriteAddress, writeAddressOrg } from './orgAddress'
 
 // Open layers as steps of the history (jsdom's own, with the app's router on it).
@@ -1243,6 +1244,57 @@ describe('a shell that goes back itself', () => {
     await navBack()
     expect(window.location.hash).toBe('')
     expect(at()).toBe('two')
+  })
+
+  it('says when its picture is gone, and is listened to only where it lists that', async () => {
+    const calls = ['nav.layers', 'nav.back.state', 'nav.back.done']
+    for (const says of [true, false]) {
+      inShell({ calls, events: says ? ['nav.back', 'nav.back.gone'] : ['nav.back'] })
+      await boot()
+      await swipe()
+      expect(at()).toBe('one')
+      expect(underPicture()).toBe(true)
+      shell!.emit('nav.back.gone')
+      expect(underPicture()).toBe(!says)
+      await act(async () => root!.unmount())
+      root = undefined
+      host.remove()
+      shell!.remove()
+    }
+  })
+
+  describe('two backs, of which the second comes before the page has taken the first', () => {
+    const calls = ['nav.layers', 'nav.back.state', 'nav.back.done']
+    const both = (between?: () => void) =>
+      act(async () => {
+        shell!.emit('nav.back', { began: Date.now() })
+        shell!.emit('nav.back', { began: Date.now() })
+        between?.()
+      })
+
+    it('are two pages', async () => {
+      inShell({ calls })
+      await boot()
+      await both()
+      await still()
+      expect(at()).toBe('zero')
+    })
+
+    it('are a page and the layer that has opened meanwhile, and not a page more', async () => {
+      inShell({ calls })
+      await boot()
+      let closed = 0
+      let gone = () => {}
+      await both(() => {
+        gone = openLayer(() => {
+          closed++
+          gone()
+        })
+      })
+      await still()
+      expect(closed).toBe(1)
+      expect(at()).toBe('one')
+    })
   })
 
   it('is told at load, when a layer opens and when the last one closes, and at no other time', async () => {

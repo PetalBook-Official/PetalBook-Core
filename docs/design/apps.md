@@ -1004,8 +1004,9 @@ them on desktop):
 | `nav.back` | event | `{began?}`: milliseconds since 1970, a whole number; once for each completed gesture (§7.6) | The web closes the topmost layer. For a shell that lists `nav.back.state` it goes back a page when no layer is open |
 | `nav.backing` | event | `{phase: 'begin' \| 'move' \| 'cancel', progress, edge: 'left' \| 'right'}`; `progress` from 0 to 1 (§7.6) | The gesture itself: the topmost layer goes with the finger |
 | `nav.back.state` | call | `{does: 'none' \| 'web' \| 'shell', asks}`; at load and on every change (§7.6) | For a shell that goes back from page to page with its own gesture too: what back would do now, and whether a question comes first |
-| `nav.page` | call | `{key, scroll, scope, private?}`; on every other entry and when its scroll has come to rest (§7.6) | Which entry of the history is on the screen, how far it is scrolled, and whose it is, for a shell that keeps pictures of pages |
+| `nav.page` | call | `{key, index, scroll, scope, private?}`; on every other entry and when its scroll has come to rest (§7.6) | Which entry of the history is on the screen, how far it is scrolled, and whose it is, for a shell that keeps pictures of pages |
 | `nav.back.done` | call | `{result: 'arrived' \| 'stayed' \| 'asking'}` ; once for each `nav.back` that was for a page (§7.6) | What became of a `nav.back` that was for a page |
+| `nav.back.gone` | event | none; once each time the shell has taken away its picture, or the plain ground in place of one (§7.6) | The page scrolls and moves by itself again at once |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
@@ -1292,14 +1293,25 @@ In an app the shell draws it natively; in a browser the web draws it
     one. The web keeps `does` at `web` for as long as such a touch lasts, or 3 s
     where the system has taken the touch over and its end is not told.
   - `nav.back` with no layer open is one step back in the web view's history, and
-    never past the app's first page, also when two come at once: they are two
-    steps. Where the first comes to a question, the second is for nothing. The rule of
-    `began` holds here too. The shell never goes back by itself.
-  - **`nav.page {key, scroll, scope, private?}`** is sent when another entry of the history is on
+    never past the app's first page. The rule of `began` holds here too. The shell
+    never goes back by itself.
+  - **A `nav.back` is not lost because the one before is still on its way.** It is kept,
+    and taken when that one is done:
+    - it goes back one more page; the shell gets one `arrived` for both, for the page it
+      ends at, also where there was no further page to go to;
+    - if a layer has opened meanwhile, it closes that layer, and the page stays. The one
+      `arrived` is for the first; a layer that closes has no answer of its own;
+    - if the first comes to a question, it is for nothing, so that nobody answers a
+      question that was not seen yet. The shell gets one `asking` for both.
+  - **`nav.page {key, index, scroll, scope, private?}`** is sent when another entry of the history is on
     the screen, the settings' too, and 150 ms after its scroll has come to rest.
     - `key` names the entry. The same page opened twice has two, and so has a page that was
       gone on in by the address of a heading. Back from there is a step like any other:
       `nav.back.state` says so, and it has its answer.
+    - `index` is the entry's place in the history, a whole number from 0 for the app's
+      first page. A step deeper is one more; an entry that takes another's place has its
+      index. An open layer changes nothing. It is the same number as `history.state.idx`,
+      which a shell may read from a web that does not send it.
     - `scroll` is how far the window is scrolled, in whole CSS pixels. For a page that is
       come back to it is the place it is being put back to; if the page has become too
       short for that, the real place follows.
@@ -1335,8 +1347,18 @@ In an app the shell draws it natively; in a browser the web draws it
       shares its answer. One that closes a layer, or was for a step the web draws, has none.
   - **The shell's picture lies over the page until the answer, for 4 s at most.** The web takes
     a `nav.back` with `began` from a shell that lists `nav.back.done` as one whose page
-    the shell has moved: for those 4 s, or until the answer, it draws no motion of its own,
-    and a touch does not count as the person's scrolling. A finger that stays down longer
+    the shell has moved: for that time it draws no motion of its own,
+    and a touch does not count as the person's scrolling. Another `nav.back` starts the
+    4 s again, for the shell and for the web.
+    - A shell that lists the event **`nav.back.gone`** sends it when the picture, or the
+      plain ground in place of one, is off the page: after `arrived`, once it has faded,
+      or when its time was up. From then on the page scrolls and moves by itself. The web
+      holds the page still until it comes, for 4 s after the last `nav.back` at most. After
+      `stayed` and `asking` it does not wait for it.
+    - For a shell that does not list it the time ends with the answer, or after the 4 s.
+    - Neither ends the wait for the answer: it still comes.
+
+    A finger that stays down longer
     counts from where it is when the picture goes. Without `began` (a button, a
     key) nothing has been moved, and the web moves the page
     ([motion.md](motion.md#from-page-to-page)). An `arrived` may still come after the 4 s.

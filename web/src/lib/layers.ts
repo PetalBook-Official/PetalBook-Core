@@ -11,8 +11,16 @@ import {
   letGo as letGoOfLayer,
   type LayerParts,
 } from './backing'
-import { backAsked, backDone, backLeft, backUnmoved, forgetBack } from './pageBack'
-import { onNavBack, setNavBackState, setNavLayers, shellGoesBack, shellGoesBackPages, type NavBackState } from './shell'
+import { backAsked, backDone, backLeft, backUnmoved, forgetBack, pictureGone } from './pageBack'
+import {
+  onNavBack,
+  onNavBackGone,
+  setNavBackState,
+  setNavLayers,
+  shellGoesBack,
+  shellGoesBackPages,
+  type NavBackState,
+} from './shell'
 import { ownStep } from './swiped'
 
 // On a narrow screen, and on a wide one that is touched, every open layer (a dialog, a sheet, a menu, a popover, the
@@ -95,6 +103,7 @@ let asked = false
 let said: boolean | undefined
 let wentAt = -Infinity
 let offBack: (() => void) | null = null
+let offGone: (() => void) | null = null
 let saidBack: NavBackState | undefined
 let offBacking: (() => void) | null = null
 // What is drawn as a part of the page and is an entry of the history all the same (`useStepInPage`), and the parts of the
@@ -418,17 +427,22 @@ function shellBack(began?: number) {
   }
   if (spent) return letGoOfLayer()
   if (aimed !== undefined && aimed !== top) return letGoOfLayer()
-  if (top)
-    return closeBy(top, () => {
-      if (open.has(top) && !top.closing) shut(top)
+  const close = (layer: Layer) =>
+    closeBy(layer, () => {
+      if (open.has(layer) && !layer.closing) shut(layer)
       changed()
     })
+  if (top) return close(top)
   if (!shellGoesBackPages()) return
   // Looked at when it is its turn: one before it may have come to the first page. Or to a question, which was not there to
-  // be seen when this one was made: then it is for nothing.
+  // be seen when this one was made: then it is for nothing. Or a layer has opened since, which goes before a page.
   const before = undone
   whenStill(() => {
-    if (undone === before && (stateNow().idx ?? 0) > 0) {
+    const over = undone === before ? topmost() : undefined
+    if (over) {
+      if (backUnmoved()) backDone('stayed')
+      close(over)
+    } else if (undone === before && (stateNow().idx ?? 0) > 0) {
       if (forPage) backLeft()
       goBy(-1)
     } else if (backUnmoved()) backDone('stayed')
@@ -577,6 +591,8 @@ export function throughLayers(w: Window) {
   askers.clear()
   offBack?.()
   offBack = shellGoesBack() ? onNavBack(shellBack) : null
+  offGone?.()
+  offGone = shellGoesBackPages() ? onNavBackGone(pictureGone) : null
   offBacking?.()
   offBacking = followBacking(topForGesture, gestureOver)
   goneBy()
