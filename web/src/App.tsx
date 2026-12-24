@@ -66,6 +66,7 @@ import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
 import { MY_EXPORTS_PATH } from '@/components/settings/sections'
 import { chunk, CodeWait } from '@/lib/chunk'
 import { SettingsRoute } from '@/lib/preload'
+import { installKeepPlace } from '@/lib/keepPlace'
 import { SettingsSpacePlace } from '@/components/spaces/SettingsSpacePlace'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
@@ -458,6 +459,8 @@ export default function App() {
   useEffect(() => onViewAsEnded(() => setViewEnded(true)), [])
   // Ctrl/⌘+P on any page prints it in its light colors, whatever the theme.
   useEffect(() => installPrintLight(), [])
+  // A window that gets wider or narrower shows the same part of the page.
+  useEffect(() => installKeepPlace(), [])
   // A refused origin makes every request fail the same way; one notice that
   // stays until the page is reloaded says why.
   useEffect(() => onForbidden((message) => void toast.error(message, { id: 'forbidden', duration: Infinity })), [])

@@ -918,9 +918,9 @@ export function EditorSession({
     return forwardScroll(el)
   }, [inPeek, shell])
   const sourceRef = useRef<SourceHandle>(null)
-  const [narrowTo, setNarrowTo] = useState<EditMode>('rich')
-  // Side by side on a screen too narrow for it shows one side: the editor,
-  // unless the source text has a problem that only the source view can fix.
+  // Side by side on a screen too narrow for it shows one side: the one the person was last in, or the source while its
+  // text has a problem that only the source view can fix.
+  const [narrowTo, setNarrowTo] = useState<'rich' | 'source'>('rich')
   const mode: EditMode = peek ? 'rich' : chosenMode === 'split' && !wide ? narrowTo : chosenMode
   const sv = useSourceView({
     id: initial.id,
@@ -934,8 +934,27 @@ export function EditorSession({
     draftRef: ref,
     withHeader,
   })
-  if (narrowTo !== (sv.broken ? 'source' : 'rich') && (sv.broken || mode !== 'source'))
-    setNarrowTo(sv.broken ? 'source' : 'rich')
+  if (sv.broken) {
+    if (narrowTo !== 'source') setNarrowTo('source')
+  } else if (chosenMode !== 'split' && narrowTo !== chosenMode) setNarrowTo(chosenMode)
+  const enterSide = (side: 'rich' | 'source') => {
+    sv.settle(side)
+    setNarrowTo(side)
+  }
+  // Two panes again: the one that was away follows the one that stayed, whose own place is kept (lib/keepPlace). At
+  // once, or the scrolling of a pane that comes back would move the other, and when the new layout has been measured.
+  const stayed = useRef(narrowTo)
+  useEffect(() => {
+    stayed.current = narrowTo
+  }, [narrowTo])
+  const { onSourceScroll, onRichScroll } = sv
+  useEffect(() => {
+    if (mode !== 'split') return
+    const follow = () => (stayed.current === 'source' ? onSourceScroll() : onRichScroll())
+    follow()
+    const later = setTimeout(follow, 400)
+    return () => clearTimeout(later)
+  }, [mode, onSourceScroll, onRichScroll])
   const { noteRichChange, noteHeaderChange, settle, hasProblem, landed, brokenText } = sv
   // The session ends (the sign-in page then replaces the editor): what was typed and is not on the server must be in
   // a local draft. It is written now; when the browser cannot store it, the whole page is held in memory for the
@@ -1583,8 +1602,8 @@ export function EditorSession({
                 <div
                   ref={sourcePane}
                   className={`flex min-h-0 min-w-0 flex-col ${sourceColumn(width)}`}
-                  onPointerDownCapture={() => sv.settle('source')}
-                  onFocusCapture={() => sv.settle('source')}
+                  onPointerDownCapture={() => enterSide('source')}
+                  onFocusCapture={() => enterSide('source')}
                 >
                   {manage && !readOnly && (
                     <BarStrip under={underSource} className={`relative z-10 ${editorStrip}`}>
@@ -1600,7 +1619,7 @@ export function EditorSession({
                     ref={sourceRef}
                     getInitialText={sv.currentText}
                     onChange={sv.onSourceChange}
-                    onScroll={sv.onSourceScroll}
+                    onScroll={onSourceScroll}
                     problemLine={sv.problem?.line ?? null}
                     label={t.modes.sourceLabel}
                     className="pointer-coarse:isolate h-full"
@@ -1611,9 +1630,9 @@ export function EditorSession({
               {mode === 'split' && <SplitDivider gridRef={splitGrid} ratio={splitRatio} onCommit={setSplit} />}
               <div
                 ref={richScroller}
-                onScroll={mode === 'split' ? sv.onRichScroll : undefined}
-                onPointerDownCapture={mode === 'split' ? () => sv.settle('rich') : undefined}
-                onFocusCapture={mode === 'split' ? () => sv.settle('rich') : undefined}
+                onScroll={mode === 'split' ? onRichScroll : undefined}
+                onPointerDownCapture={mode === 'split' ? () => enterSide('rich') : undefined}
+                onFocusCapture={mode === 'split' ? () => enterSide('rich') : undefined}
                 // While the source text does not read as a page the editor side cannot
                 // follow it, so it is out of reach: an edit there would be on old text.
                 inert={mode === 'split' && sv.broken}
@@ -1621,7 +1640,8 @@ export function EditorSession({
                   mode === 'source'
                     ? 'hidden'
                     : mode === 'split'
-                      ? `min-h-0 min-w-0 overflow-y-auto border-l [--clear-l:0px] ${sv.broken ? 'opacity-50' : ''}`
+                      ? // (`relative`: what is placed inside must not make the window scroll.)
+                        `relative min-h-0 min-w-0 overflow-y-auto border-l [--clear-l:0px] ${sv.broken ? 'opacity-50' : ''}`
                       : 'flex flex-1 flex-col'
                 }
               >
