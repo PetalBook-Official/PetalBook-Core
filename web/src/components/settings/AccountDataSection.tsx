@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { formatBytes } from '@/lib/bytes'
-import { tmx } from '@/i18n/myExports'
+import { exportErrorText, tmx } from '@/i18n/myExports'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
@@ -132,7 +132,9 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
               <span className="text-muted-foreground [overflow-wrap:anywhere]">{statusText(last)}</span>
             )}
             {last.state === 'failed' && last.error !== '' && (
-              <span className="text-destructive [overflow-wrap:anywhere]">{tmx.reason(last.error)}</span>
+              <span className="text-destructive [overflow-wrap:anywhere]">
+                {tmx.reason(exportErrorText(last.error, last.errorCode))}
+              </span>
             )}
           </p>
         )}

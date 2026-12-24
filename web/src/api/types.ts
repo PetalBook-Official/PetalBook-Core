@@ -4337,6 +4337,14 @@ export interface JobsParams {
   limit?: number
 }
 export type ExportState = 'queued' | 'running' | 'ready' | 'failed'
+// One line of an export's warnings: `code` says why ("" when only the line says it), `space` the space (an export of
+// several), `path` the attachment, `count` how many more there are (`more`).
+export interface ExportLack {
+  code: string
+  space?: string
+  path?: string
+  count?: number
+}
 export interface ExportRec {
   id: string
   tenant: string
@@ -4346,9 +4354,13 @@ export interface ExportRec {
   spaces: { space?: string; item?: string; name: string; spaceId: string; open: boolean }[]
   history: boolean
   state: ExportState
+  // Why it failed, in English, and the code the web has a text for (exportErrorText).
   error?: string
+  errorCode?: string
   // What it could not include, a line each (of many, the first), and how many attachments are missing.
   warnings: string[]
+  // The same line for line, for the web to say in the language of the page (exportLackText).
+  lacks?: ExportLack[]
   missing: number
   bytes: number
   created: string
@@ -5100,8 +5112,10 @@ export interface MyExport {
   finished?: string
   expires: string
   error: string
-  // As ExportRec's.
+  // These as ExportRec's.
+  errorCode?: string
   warnings: string[]
+  lacks?: ExportLack[]
   missing: number
 }
 // What a person may have, and what they use now.
