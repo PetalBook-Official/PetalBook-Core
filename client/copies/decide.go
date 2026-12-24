@@ -39,6 +39,7 @@ const (
 	ReasonMoving    = "moving"            // its files are half way between two versions
 	ReasonRestored  = "no_common_history" // the local state is older than the copy
 	ReasonFailed    = "failed"
+	ReasonNotYet    = "not_yet" // a copy without Git: writing is not built yet
 )
 
 // reach is whether another credential of the account still reaches a space.

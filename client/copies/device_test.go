@@ -18,6 +18,8 @@ import (
 	"petalbook.app/core/client/copies/copiestest"
 	"petalbook.app/core/client/localstate"
 	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/engine/filestore"
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -39,6 +41,8 @@ type device struct {
 	ran   time.Duration // by the clock that nobody sets
 	// live: the service runs by itself.
 	live bool
+	// phone: there is no Git; the copies are kept by engine/filestore.
+	phone bool
 	// final, when set, bounds the last sending of a close.
 	final time.Duration
 	// step, when set, is told of every step.
@@ -56,9 +60,21 @@ func newDevice(t *testing.T) *device {
 	return openDevice(t, filepath.Join(dir, "data"))
 }
 
-func openDevice(t *testing.T, dir string) *device {
+func newGitless(t *testing.T) *device {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return openDevice(t, filepath.Join(dir, "data"), func(d *device) { d.phone = true })
+}
+
+func openDevice(t *testing.T, dir string, more ...func(*device)) *device {
 	t.Helper()
 	d := &device{t: t, dir: dir, free: 1 << 40, clock: time.Now()}
+	for _, f := range more {
+		f(d)
+	}
 	d.open()
 	t.Cleanup(d.close)
 	return d
@@ -104,6 +120,15 @@ func (d *device) open() {
 		Running: func() time.Duration { d.mu.Lock(); defer d.mu.Unlock(); return d.ran }}
 	if runtime.GOOS != "windows" {
 		opt.SetInUse(func() []string { d.mu.Lock(); defer d.mu.Unlock(); return slices.Collect(maps.Keys(d.inUse)) })
+	}
+	if d.phone {
+		beside := func(id string) []string {
+			return []string{filepath.Join(d.dir, "unsent", id), filepath.Join(d.dir, "kept", id)}
+		}
+		opt.Beside = beside
+		opt.Stores = func(id, root, state string, look bool) gitstore.Store {
+			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Look: look})
+		}
 	}
 	if svc, err = copies.New(ctx, opt); err != nil {
 		d.t.Fatal(err)
@@ -197,7 +222,7 @@ func (d *device) killAt(step string, nth int, f func()) (next *device) {
 	case <-dead:
 	}
 	d.gone = true
-	next = openDevice(d.t, to)
+	next = openDevice(d.t, to, func(n *device) { n.phone = d.phone })
 	// When all is over it goes on after all, on a disk nobody looks at any more,
 	// so that it can be closed: the test's folder is deleted next, and Windows
 	// deletes no open file.

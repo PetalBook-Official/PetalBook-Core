@@ -65,9 +65,11 @@ type Coming struct {
 	// Commit is that of the set that is being received or placed, "" when there
 	// is none, and Since what it begins from.
 	Commit, Since string
-	// After is where its next part begins; Whole says that there is none.
+	// After is where its next part begins; Whole says that there is none. Files
+	// is how many files are here of it.
 	After string
 	Whole bool
+	Files int
 	// Begun: files are being placed. Nothing else is received before that has
 	// ended.
 	Begun bool
@@ -104,6 +106,7 @@ type comingSet struct {
 	Since  string `json:"since,omitempty"`
 	After  string `json:"after,omitempty"`
 	Parts  int    `json:"parts"` // that are here whole
+	Files  int    `json:"files"` // of these parts
 	Whole  bool   `json:"whole,omitempty"`
 	Begun  bool   `json:"begun,omitempty"`
 }
@@ -160,7 +163,7 @@ func (s *Store) Coming(ctx context.Context) (c Coming, err error) {
 		if err != nil {
 			return err
 		}
-		c = Coming{Commit: set.Commit, Since: set.Since, After: set.After, Whole: set.Whole, Begun: set.Begun}
+		c = Coming{Commit: set.Commit, Since: set.Since, After: set.After, Whole: set.Whole, Files: set.Files, Begun: set.Begun}
 		if c.Tip, err = getState(ctx, s.db, stateTip); err != nil {
 			return err
 		}
@@ -267,10 +270,12 @@ func (s *Store) Receive(ctx context.Context, p Part) error {
 		}
 		return s.step("files received")
 	}
+	came := 0
 	next, err := p.Read(func(f File) error {
 		if err := checkFile(&f); err != nil {
 			return err
 		}
+		came++
 		if f.Text != nil {
 			f.Text = append([]byte{}, f.Text...)
 		}
@@ -296,7 +301,7 @@ func (s *Store) Receive(ctx context.Context, p Part) error {
 		if err := still(ctx, tx, set); err != nil {
 			return err
 		}
-		set.Parts, set.After, set.Whole = part, next, next == ""
+		set.Parts, set.After, set.Whole, set.Files = part, next, next == "", set.Files+came
 		return setComing(ctx, tx, set)
 	}); err != nil {
 		return err

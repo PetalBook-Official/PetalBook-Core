@@ -23,6 +23,7 @@ import (
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 	"petalbook.app/core/internal/osfile"
@@ -97,8 +98,17 @@ type Options struct {
 	// repository in root. It is the one place where that is chosen. With look it
 	// is only to be looked at, and the space may be open: it changes nothing
 	// (filestore.Options.Look).
+	//
+	// Such a copy is filled from the answers of Upstream.Changes, not by a fetch
+	// (take.go), keeps no attachment but in the cache, and can only be read:
+	// sending from it is not built yet.
 	Stores func(id, root, state string, look bool) gitstore.Store
-	disk   disk // a test's
+	// Beside are the folders that such a store has elsewhere: they go with the
+	// copy.
+	Beside func(id string) []string
+	// IndexLimits bound the memory of a rebuild of an index, on a phone.
+	IndexLimits index.Limits
+	disk        disk // a test's
 }
 
 // credential is one way to reach an account.
@@ -157,6 +167,7 @@ type copyState struct {
 	failed         string // what the last sync hit, "" when it did not
 	quotaAt        string // the commit at which the server had no room for more
 	conflicts      int
+	progress       Progress  // of what is being taken in, without Git
 	kept           bool      // to be released, but for what is unsent in it
 	why            string    // one of the Reasons for failed, or ""
 	askedOthers    time.Time // when the other sign-ins were last asked about it
@@ -314,8 +325,8 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 		c := newCopy(r)
 		if r.State != stateMaking {
 			// What the last run left is told by files alone: no Git, nothing
-			// opened.
-			c.dirty = r.Looked == "" || headFile(s.root(r.ID)) != r.Looked || space.StateClean(opt.Layout.StateDir(r.ID)) != ""
+			// opened. From a store without Git nothing is sent.
+			c.dirty = opt.Stores == nil && (r.Looked == "" || headFile(s.root(r.ID)) != r.Looked || space.StateClean(opt.Layout.StateDir(r.ID)) != "")
 			snd, err := getSend(ctx, opt.DB.Q(), r.ID)
 			if err != nil {
 				return nil, err
@@ -879,6 +890,7 @@ func (s *Service) OpenOptions(e spaces.Entry, o *space.Options) {
 		return
 	}
 	o.NoServiceWrites = true
+	o.Index = s.opt.IndexLimits
 	id := e.ID
 	if s.opt.Stores != nil {
 		o.StateDir = s.opt.Layout.StateDir(id)
@@ -886,7 +898,8 @@ func (s *Service) OpenOptions(e spaces.Entry, o *space.Options) {
 	}
 	o.WriteGate = func() error { return s.MayWrite(id) }
 	if c, a := s.get(id); c != nil && a != nil {
-		if r, _ := s.row(id); r.Assets != AssetsInSpace {
+		// A store without Git only lists the attachments, wherever they are.
+		if r, _ := s.row(id); r.Assets != AssetsInSpace || s.opt.Stores != nil {
 			o.Assets = &backend{s: s, a: a, id: id, space: r.Space}
 		}
 	}
@@ -909,6 +922,8 @@ func (s *Service) MayWrite(id string) error {
 		return &ReadOnlyError{Reason: c.Reason}
 	case c.halfway:
 		return &ReadOnlyError{Reason: ReasonMoving} // a page may be half of one
+	case s.opt.Stores != nil:
+		return &ReadOnlyError{Reason: ReasonNotYet}
 	}
 	return nil
 }
@@ -923,6 +938,9 @@ func (s *Service) Attach(ctx context.Context, e spaces.Entry, sp *space.Space) {
 	if c == nil || a == nil {
 		s.log.Warn("a copy of a server's space is not known any more; it does not sync", "space", e.ID)
 		return
+	}
+	if s.opt.Stores != nil {
+		return // it is written from here, by TakeIn
 	}
 	r, _ := s.row(e.ID)
 	id := e.ID
@@ -1677,12 +1695,17 @@ type Status struct {
 	Held      []Held
 	Conflicts int
 	Synced    time.Time
+	// Progress is how far a first copy without Git is, while StateMaking.
+	Progress Progress
 	// KeptUntil is, for ReasonGone, the date until which the copy is held as
 	// things stand: later when the device is off meanwhile. It is zero when that
 	// is over and the copy is still there: for what is unsent in it, or until the
 	// server has said it once more.
 	KeptUntil time.Time
 }
+
+// Progress is how many files are here of how many, 0 of 0 when that is not known.
+type Progress struct{ Files, Of int }
 
 // The states of a Status.
 const (
@@ -1724,7 +1747,7 @@ func (s *Service) statusLocked(c *copyState) Status {
 	case c.Removing != "":
 		st.State, st.Reason = StateRemoving, c.Removing
 	case c.State == stateMaking:
-		st.State = StateMaking
+		st.State, st.Progress = StateMaking, c.progress
 		if c.Reason != "" {
 			st.State = StateError
 		}
