@@ -660,7 +660,7 @@ func TestAStoppedGitIsNoAnswer(t *testing.T) {
 		"CommonBase":   func() error { _, err := m.dev.CommonBase(ctx, m.to); return err },
 		"KeepHead":     func() error { return m.dev.KeepHead(ctx) },
 		"FindApplied":  func() error { _, err := m.dev.FindApplied(ctx, "change", m.last); return err },
-		"Apply":        func() error { _, err := m.dev.Apply(ctx, Author{}, "change", m.last, nil); return err },
+		"Apply":        func() error { _, err := m.dev.Apply(ctx, Author{}, "change", nil); return err },
 	}
 	for name, f := range calls {
 		if err := f(); err == nil || errors.Is(err, ErrBaseUnknown) {
