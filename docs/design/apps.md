@@ -1716,6 +1716,9 @@ small database with what the server has; what is unsent is kept apart from both.
   [server-spaces-offline.md §8](milestones/server-spaces-offline.md#8-phones-what-carries-over)).
 - **No Git library on phones.** The measurement that was planned here is not needed:
   a phone needs neither commits nor a history of its own.
+- **No temporary folder is needed**, which an app on Android does not have, and the
+  first copy of a space is written in short parts
+  ([storage-and-sync.md §4.13](storage-and-sync.md#413-no-temporary-files)).
 - A phone reuses the web editor, the bridge (§7) and the sign-in (§8, with its own
   redirect form).
 

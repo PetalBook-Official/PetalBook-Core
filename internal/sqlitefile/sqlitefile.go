@@ -8,6 +8,23 @@
 // and '%' escaped, and on Windows a drive letter after a third slash
 // (file:///C:/...), since in file://C:/... SQLite reads "C:" as the host and
 // refuses it.
+//
+// The URI also has SQLite keep in memory what it puts aside while it works: what
+// a statement can take back, big sorts (temp_store). By itself it makes files for
+// that. It looks for a folder in SQLITE_TMPDIR, TMPDIR, /var/tmp, /usr/tmp, /tmp
+// and the working directory, and an app on Android may write in none of these:
+// a big change of a table then fails (6410, SQLITE_IOERR_GETTEMPPATH). Naming a
+// folder would not do:
+//
+//   - the driver copies the environment once, when the process opens its first
+//     database: a variable set later is not seen;
+//   - PRAGMA temp_store_directory counts for the whole process, and may not be
+//     changed while another connection is at work, so spaces in different folders
+//     could not each have their own.
+//
+// In memory no text of a page reaches a file nobody knows of, nothing is left by
+// a process that was killed, and a full disk is no matter. What it costs is in
+// docs/design/storage-and-sync.md, section 4.13.
 package sqlitefile
 
 import (
@@ -17,12 +34,17 @@ import (
 )
 
 // URI is the file: URI of the database at path, which is made absolute
-// first, with query (already encoded, without the '?') as its options.
+// first, with query (already encoded, without the '?') as its options, and no
+// temporary files (see above).
 func URI(path, query string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
 	}
+	if query != "" {
+		query = "&" + query
+	}
+	query = "_pragma=temp_store(MEMORY)" + query
 	return uriOf(abs, query, runtime.GOOS == "windows"), nil
 }
 
