@@ -23,12 +23,26 @@ export class Lost extends Error {
   readonly how: LostHow
   // What a foreign answer's status was.
   readonly status: number | undefined
-  constructor(how: LostHow, status?: number) {
+  // The seconds of its Retry-After.
+  readonly waits: number | undefined
+  constructor(how: LostHow, status?: number, waits?: number) {
     super(`no answer of the server's (${how})`)
     this.name = 'Lost'
     this.how = how
     this.status = status
+    this.waits = waits
   }
+}
+
+// A date in Retry-After, or a proxy, is not believed for longer than a day.
+const DAY = 24 * 60 * 60
+// How many seconds Retry-After says to wait: it is a number of them, or a date by the clock of who says it.
+export function waitOf(header: (name: string) => string | null): number | undefined {
+  const said = header('Retry-After')
+  if (!said) return undefined
+  const date = () => Math.min(DAY, (Date.parse(said) - (Date.parse(header('Date') ?? '') || Date.now())) / 1000)
+  const wait = Number.isNaN(Number(said)) ? date() : Number(said)
+  return Number.isFinite(wait) && wait > 0 ? wait : undefined
 }
 
 export interface Outgoing {
@@ -48,7 +62,7 @@ export interface Outgoing {
 const API_HEADER = 'PetalBook-API'
 const INSTANCE_HEADER = 'PetalBook-Instance'
 export const REQUEST_NUMBER_HEADER = 'PetalBook-Request-Number'
-const PASSED_ON = [API_HEADER, INSTANCE_HEADER, REQUEST_NUMBER_HEADER, 'Retry-After', 'Location']
+const PASSED_ON = [API_HEADER, INSTANCE_HEADER, REQUEST_NUMBER_HEADER, 'Retry-After', 'Date', 'Location']
 
 const { now } = clock
 
@@ -146,7 +160,10 @@ class Run {
 // Whether the server gave this answer. A redirect is not followed, and never its own: the ones it sends are opened by
 // the browser as pages.
 function prove(run: Run, status: number, header: (name: string) => string | null, opaque = false) {
-  if (opaque || header(API_HEADER) !== '1') throw new Lost('foreign', status)
+  if (opaque || header(API_HEADER) !== '1') {
+    const waits = waitOf(header)
+    throw new Lost('foreign', status, waits && Math.min(DAY, waits))
+  }
   // How long it took is counted from the last byte that went out.
   const ms = now() - run.moved
   run.answered = true

@@ -17,7 +17,7 @@ export const editorColumn = (width: PageWidth) => `mx-auto w-full ${PAGE_MAX[wid
 // tools': a 720 px column holds five of the toolbar's groups, the pane holds them all), left aligned as in Docs. It
 // does not depend on the page's width.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const editorToolbarColumn = (_width: PageWidth) => 'w-full px-3'
+export const editorToolbarColumn = (_width: PageWidth) => 'w-full px-(--bar-side)'
 // The strip the tools float in on a touch screen: 4 px above and below them, which their tap areas reach over. Its ends keep clear
 // of the screen's round corners (`bar-clear`, edges.css).
 export const editorStrip = 'bar-clear pointer-coarse:py-1'
