@@ -1107,8 +1107,9 @@ export const en: Messages = {
     close: 'Close settings',
     back: 'Back',
     nav: 'Settings sections',
-    groups: { account: 'Account', space: 'Space' },
+    groups: { account: 'Account', space: 'Space', app: 'PetalBook' },
     sections: {
+      about: 'About',
       profile: 'Profile',
       preferences: 'Preferences',
       security: 'Security',

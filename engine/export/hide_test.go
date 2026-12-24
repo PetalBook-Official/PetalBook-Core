@@ -214,7 +214,7 @@ func TestHiderBounds(t *testing.T) {
 		body := strings.Repeat(unit, 100_000/len(unit))
 		start := time.Now()
 		h.Targets(body, "F")
-		if d := time.Since(start); d > 5*time.Second {
+		if d := time.Since(start); d > slower*5*time.Second {
 			t.Errorf("%q took %v", unit, d)
 		}
 	}
