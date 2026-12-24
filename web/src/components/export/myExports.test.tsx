@@ -158,6 +158,36 @@ describe('what the page shows', () => {
     expect(row('E-warn').querySelector('[data-slot="warnings"]')!.textContent).toContain('assets/a.png')
   })
 
+  it('says in the language of the page why an export failed or lacks something, from the codes', async () => {
+    const lines = ['a: the bucket is away', 'b: something new', 'and 9 more']
+    await boot([
+      made('failed', { error: 'no room', errorCode: 'exports_full' }),
+      made('failed', { id: 'E-new', error: 'something new', errorCode: 'new_code' }),
+      made('ready', {
+        id: 'E-lacks',
+        warnings: lines,
+        lacks: [
+          { code: 'bucket', space: 'Notes', path: 'assets/a.png' },
+          { code: 'constructor' },
+          { code: 'more', count: 9 },
+        ],
+        missing: 11,
+      }),
+      // Not one for each line: the lines are shown.
+      made('ready', { id: 'E-short', warnings: lines, lacks: [{ code: 'bucket' }], missing: 11 }),
+    ])
+    const reason = (id: string) => row(id).querySelector('[data-slot="reason"]')!.textContent
+    const items = (id: string) => [...row(id).querySelectorAll('[data-slot="warnings"] li')].map((l) => l.textContent)
+    expect(reason('E-failed')).toBe(tmx.reason(tmx.errors.exports_full!))
+    expect(reason('E-new')).toBe(tmx.reason('something new'))
+    expect(items('E-lacks')).toEqual([
+      tmx.lackLine(['Notes', 'assets/a.png'], tmx.lacks.bucket!),
+      'b: something new',
+      tmx.lackMore(9),
+    ])
+    expect(items('E-short')).toEqual(lines)
+  })
+
   it('says how many are kept of how many are allowed, and how much room they take', async () => {
     await boot([made('ready', { id: 'E1' }), made('ready', { id: 'E2', bytes: 1024 }), made('queued')])
     const text = document.querySelector('[data-slot="exports-limits"]')!.textContent

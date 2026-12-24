@@ -10,6 +10,8 @@ import (
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+
+	"petalbook.app/core/internal/mdparse"
 )
 
 // Math notation, read as the editor reads it (web/src/markdown/math.ts): `$...$`
@@ -186,7 +188,7 @@ func (mathBlockParser) Open(_ ast.Node, reader text.Reader, pc parser.Context) (
 	if indent < 0 {
 		return nil, parser.NoChildren
 	}
-	fence := run(line[indent:], '$')
+	fence := mdparse.Run(line[indent:], '$')
 	rest := line[indent+fence:]
 	if fence < 2 || fence == 2 && !util.IsBlank(rest) || bytes.IndexByte(rest, '$') >= 0 {
 		return nil, parser.NoChildren
@@ -210,7 +212,7 @@ func lastFence(src []byte, pc parser.Context) int {
 	for end := len(src); end > 0 && at < 0; {
 		start := bytes.LastIndexByte(src[:end], '\n') + 1
 		line := bytes.TrimRight(bytes.TrimLeft(src[start:end], " \t>"), " \t\r")
-		if len(line) > 2 && run(line, '$') == len(line) {
+		if len(line) > 2 && mdparse.Run(line, '$') == len(line) {
 			at = start
 		}
 		end = start - 1
@@ -224,7 +226,7 @@ func (mathBlockParser) Continue(node ast.Node, reader text.Reader, _ parser.Cont
 	line, seg := reader.PeekLine()
 	width, at := util.IndentWidth(line, reader.LineOffset())
 	if width < 4 && at < len(line) {
-		if fence := run(line[at:], '$'); fence >= n.fence && util.IsBlank(line[at+fence:]) {
+		if fence := mdparse.Run(line[at:], '$'); fence >= n.fence && util.IsBlank(line[at+fence:]) {
 			reader.AdvanceToEOL()
 			return parser.Close
 		}

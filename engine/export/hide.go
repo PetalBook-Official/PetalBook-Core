@@ -72,7 +72,10 @@ func (h Hider) FileLink(rel string) string { return "/" + escapePath(h.FileAddre
 //
 // Code is words. The parser reads the result again. A destination that could
 // not be found in the text as it is written takes its whole paragraph with it:
-// nothing is let through because it was written oddly.
+// nothing is let through because it was written oddly. An address that is no
+// link for a "<" in it is hidden too, and cells after the last column of a table,
+// which nobody is shown, go when they hold what may be HTML. Of a text that is beyond a
+// limit of the parser (internal/mdparse) nothing is left.
 func (h Hider) Targets(body, folder string) (out string, files map[string]string) {
 	m := h.hide(body, folder)
 	return m.out, m.files
@@ -136,10 +139,25 @@ func (h Hider) hide(body, folder string) *hidden {
 		return m
 	}
 	sh := links.Look(body)
+	if !sh.Whole {
+		return nothing()
+	}
 	out := m.apply(body, append(h.links(body, folder, sh, files), h.html(body, folder, sh)...))
 	for range 4 {
 		var cuts []links.Dest
-		sh = links.Look(out)
+		if sh = links.Look(out); !sh.Whole {
+			return nothing()
+		}
+		for _, r := range sh.Refused {
+			if !h.safe(out[r.Start+1:r.End-1], files) {
+				cuts = append(cuts, links.Dest{Start: r.Start, End: r.End})
+			}
+		}
+		for _, r := range sh.Surplus {
+			if strings.ContainsAny(out[r.Start:r.End], "<\f\v") {
+				cuts = append(cuts, links.Dest{Start: r.Start, End: r.End})
+			}
+		}
 		for _, d := range sh.Dests {
 			if h.safe(d.Dest, files) {
 				continue
@@ -159,15 +177,16 @@ func (h Hider) hide(body, folder string) *hidden {
 			continue
 		}
 		m.cut = true
-		// From the end, each up to where the one after it began.
-		slices.SortFunc(cuts, func(a, b links.Dest) int { return b.Start - a.Start })
-		end := len(out)
+		slices.SortFunc(cuts, func(a, b links.Dest) int { return a.Start - b.Start })
+		var rest strings.Builder
+		at := 0
 		for _, d := range cuts {
-			if d.Start < end {
-				out = out[:d.Start] + out[max(min(d.End, end), d.Start):]
-				end = d.Start
+			if d.Start > at {
+				rest.WriteString(out[at:d.Start])
 			}
+			at = max(at, d.End)
 		}
+		out = rest.String() + out[at:]
 	}
 	return nothing()
 }
@@ -256,8 +275,13 @@ func (h Hider) links(body, folder string, sh links.Shape, files map[string]strin
 			add(d.DestStart, d.DestEnd, d.Dest, links.Span{Start: d.TitleStart, End: d.TitleEnd})
 		}
 	}
+	written := refs(body, sh.Code)
+	for _, r := range sh.Refused {
+		written = append(written, ref{start: r.Start, end: r.End, dest: body[r.Start+1 : r.End-1], angle: true})
+	}
+	slices.SortStableFunc(written, func(a, b ref) int { return a.start - b.start })
 	line, seen := 0, 0
-	for _, r := range refs(body, sh.Code) {
+	for _, r := range written {
 		if i := strings.LastIndexByte(body[seen:r.start], '\n'); i >= 0 {
 			line = seen + i + 1
 		}
