@@ -614,7 +614,7 @@ it('signing out asks when unreadable source text cannot be set aside', async () 
   expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
 })
 
-it('signing out asks about text that is on this device alone, which is kept there', async () => {
+it('signing out does not ask about text that is on this device, which is kept there', async () => {
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   fx.fail('PUT', '/api/spaces/:space/pages/:id/draft', 500, { code: 'internal', message: 'it broke' })
@@ -627,11 +627,7 @@ it('signing out asks about text that is on this device alone, which is kept ther
   await settle(() => fx.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/draft')), 'the save')
   await wait()
   await signOut()
-  await answer(t.editor.signOutUnsent, 'keep')
-  expect(title()!.value).toBe('Typed here')
-  expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
-  await signOut()
-  await answer(t.editor.signOutUnsent, 'discard')
+  expect(question()).toBeNull()
   await settle(() => at() === '/login', 'the sign-in page', 15_000)
   expect(Object.values(localStorage).join('')).toContain('Typed here')
 }, 30_000)
