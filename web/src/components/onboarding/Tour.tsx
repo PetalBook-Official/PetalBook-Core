@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, FilePlus2, PenLine, Search, ShieldCheck, Spark
 import { RepositoryIcon } from '@/lib/placeIcons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Steps } from '@/components/ui/motion'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { tourSteps, type TourStep } from '@/lib/onboarding'
@@ -72,7 +73,13 @@ export function Tour({
         full
         className="max-sm:px-6 max-sm:pb-5 sm:max-w-md motion-reduce:data-open:animate-none"
       >
-        <div className="flex h-full flex-col gap-4">
+        {/* A step travels under the edges of the dialog, not to a line inside them. */}
+        <Steps
+          step={id}
+          depth={i}
+          shift={64}
+          className="-mx-4 flex h-full flex-col gap-4 overflow-x-clip px-4 max-sm:-mx-6 max-sm:px-6"
+        >
           {/* On a phone the way back is an arrow at the top, so that the button below stays the same at every step. */}
           <div className="relative flex items-center max-sm:h-12 max-sm:justify-center">
             {i > 0 && (
@@ -80,21 +87,17 @@ export function Tour({
                 variant="ghost"
                 size="icon"
                 aria-label={to.tour.back}
-                className="absolute -left-2 animate-in duration-base fade-in-0 motion-reduce:animate-none sm:hidden [&_svg]:size-5!"
+                className="absolute -left-2 sm:hidden [&_svg]:size-5!"
                 onClick={() => setI(i - 1)}
               >
                 <ArrowLeft aria-hidden="true" />
               </Button>
             )}
-            <p className="text-xs text-muted-foreground" data-slot="tour-progress">
+            <p className="text-xs text-muted-foreground" data-slot="tour-progress" data-carry="progress">
               {to.tour.step(i + 1, steps.length)}
             </p>
           </div>
-          <div
-            key={id}
-            data-slot="tour-step"
-            className="flex flex-1 flex-col gap-3 animate-in duration-base fade-in-0 slide-in-from-right-2 motion-reduce:animate-none"
-          >
+          <div key={id} data-slot="tour-step" className="flex flex-1 flex-col gap-3">
             <span aria-hidden className="flex size-10 items-center justify-center rounded-xl bg-brand/10 text-brand">
               <Icon className="size-5" />
             </span>
@@ -147,13 +150,14 @@ export function Tour({
             )}
             <Button
               ref={next}
+              data-carry="next"
               className="max-sm:min-h-12! max-sm:w-full max-sm:text-base!"
               onClick={() => (last ? onClose(true) : setI(i + 1))}
             >
               {last ? to.tour.finish : to.tour.next}
             </Button>
           </div>
-        </div>
+        </Steps>
       </DialogContent>
     </Dialog>
   )

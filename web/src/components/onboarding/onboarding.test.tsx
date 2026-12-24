@@ -115,9 +115,7 @@ describe('the tour on a first sign-in', () => {
     // that is the whole window does (edges.css).
     expect(tour()!.className).toMatch(/\boverflow-y-auto\b/)
     expect(tour()!.dataset.layer).toBe('dialog')
-    // The step's slide and the progress dots do not move for prefers-reduced-motion.
-    const step = tour()!.querySelector('[data-slot="tour-step"]')!
-    expect(step.className).toMatch(/motion-reduce:animate-none/)
+    // The progress dots do not move for prefers-reduced-motion (the steps are ui/motion's, which asks for itself).
     const dot = tour()!.querySelector('[data-slot="tour-dots"] span')!
     expect(dot.className).toMatch(/motion-reduce:transition-none/)
   })
