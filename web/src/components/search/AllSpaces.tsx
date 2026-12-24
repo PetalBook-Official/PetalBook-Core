@@ -9,6 +9,7 @@ import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { Button } from '@/components/ui/button'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
+import { FORCED_EDGE, FORCED_FOCUS, QUIET } from './capsule'
 
 // The search over every space (docs/api.md, "Searching every space"): results by space, never one ranked list, since
 // relevance is only comparable inside one space's index. A request may stop early and give a cursor; "Search more
@@ -50,6 +51,10 @@ export function useAllSpacesSearch(text: string, enabled: boolean) {
 }
 export type AllSpacesSearch = ReturnType<typeof useAllSpacesSearch>
 
+// On a phone the chosen one has the dialog's ground, or the page's darker one. With the system's own colors it has the system's color for it: its ground would not be seen.
+const CHOSEN =
+  'bg-popover dark:bg-background forced-colors:focus-visible:-outline-offset-4 forced-colors:focus-visible:outline-[HighlightText] forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]'
+
 // "In this space" / "In all spaces".
 export function ScopeSwitch({
   value,
@@ -60,7 +65,7 @@ export function ScopeSwitch({
   value: SearchScope
   onChange: (v: SearchScope) => void
   className?: string
-  // Lower to the eye (34 px in all), for the dialog on a phone.
+  // Lower to the eye (34 px in all) and round, for the dialog on a phone. Large words take a second line.
   compact?: boolean
 }) {
   const choice = (v: SearchScope, label: string) => (
@@ -68,8 +73,10 @@ export function ScopeSwitch({
       type="button"
       aria-pressed={value === v}
       onClick={() => onChange(v)}
-      className={`${compact ? 'h-7.5' : 'min-h-9'} flex-1 rounded-md px-3 text-[0.8rem] font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${
-        value === v ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+      className={`${compact ? `min-h-7.5 min-w-0 rounded-full py-0.5 leading-tight ${FORCED_FOCUS}` : 'min-h-9 rounded-md whitespace-nowrap'} flex-1 px-3 text-[0.8rem] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${
+        value === v
+          ? `text-foreground shadow-sm ${compact ? CHOSEN : 'bg-background'}`
+          : `${compact ? QUIET : 'text-muted-foreground'} hover:text-foreground`
       }`}
     >
       {label}
@@ -80,7 +87,7 @@ export function ScopeSwitch({
       role="group"
       aria-label={t.search.scope.label}
       data-slot="search-scope"
-      className={`inline-flex rounded-lg bg-muted p-0.5 ${className}`}
+      className={`inline-flex p-0.5 ${compact ? `rounded-full bg-(--dialog-capsule) ${FORCED_EDGE}` : 'rounded-lg bg-muted'} ${className}`}
     >
       {choice('here', t.search.scope.here)}
       {choice('all', t.search.scope.all)}

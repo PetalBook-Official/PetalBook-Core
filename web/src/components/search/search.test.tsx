@@ -148,6 +148,48 @@ describe('the search dialog', () => {
     await settle(() => TIME_GROUPS.some((g) => dialog()!.textContent!.includes(t.search.groups[g])), 'groups')
   })
 
+  it('has a filter that is on as one chip, with its clear button in it', async () => {
+    await openSearch()
+    await click(chip(t.search.chips.tags))
+    await settle(() => popover()?.querySelector('[role="option"]') != null, 'the tags')
+    await click(popover()!.querySelector('[role="option"]'))
+    const whole = () => dialog()!.querySelector<HTMLElement>('[data-slot="search-chip"][data-on]')
+    await settle(() => whole() !== null, 'the chip')
+    expect(whole()!.className).toMatch(/items-stretch.*bg-\(--bar-pill\)/)
+    const [open, clear] = whole()!.querySelectorAll('button')
+    expect(clear.getAttribute('aria-label')).toBe(t.search.clear(t.search.chips.tags))
+    // The ground is the chip's: neither half has one, or a line, of its own.
+    for (const half of [open, clear]) {
+      expect(half.className).toContain('border-transparent')
+      expect(half.className).not.toMatch(/(^| )bg-/)
+    }
+    await click(clear)
+    await settle(() => whole() === null, 'cleared')
+  })
+
+  it('says its keys with a mouse, and on a wide touch screen only leads to all the results', async () => {
+    await openSearch()
+    expect(dialog()!.querySelector('[data-slot="search-keys"] kbd')).not.toBeNull()
+    await m!.unmount()
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia
+    try {
+      await openSearch()
+      expect(dialog()!.querySelector('kbd')).toBeNull()
+      const all = () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === t.search.seeAll)
+      expect(all()).toBeUndefined()
+      await search('a')
+      await settle(() => all() !== undefined, 'the way to all of them')
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
   it('says so when nothing matches, and offers the full results page', async () => {
     await openSearch()
     await search('这个词不会出现xyz')
@@ -658,6 +700,33 @@ describe('on a phone', () => {
       expectCompactHit(b)
       expect(b.className).toMatch(/(^| )h-8( |$)/)
     }
+  })
+
+  it('has the field as a capsule and beside it a round button that closes, with no lines under them', async () => {
+    await openPhone()
+    const field = dialog()!.querySelector<HTMLElement>('[data-slot="search-field"]')!
+    expect(field.className).toMatch(/rounded-full/)
+    expect(field.contains(input())).toBe(true)
+    expect(document.activeElement).toBe(input())
+    const lines = [field.parentElement!, field.parentElement!.nextElementSibling!]
+    for (const el of lines) expect(el.className).not.toMatch(/(^| )border-b( |$)/)
+    for (const b of chipRow().querySelectorAll('button')) expect(b.className).toContain('border-transparent')
+    const close = field.nextElementSibling as HTMLElement
+    expect(close.textContent).toBe(t.common.close)
+    expect(close.className).toContain('rounded-full')
+    await click(close)
+    await settle(() => dialog() === null, 'closed')
+  })
+
+  it('has a ground of the dialog’s own under the capsules, and the pill of the bars under a filter that is on', async () => {
+    await openPhone()
+    expect(dialog()!.querySelector('[data-slot="search-field"]')!.className).toContain('bg-(--dialog-capsule)')
+    const title = chip(t.search.chips.titleOnly)
+    expect(title.className).toContain('bg-(--dialog-capsule)')
+    await click(title)
+    expect(chip(t.search.chips.titleOnly).className).toContain('bg-(--bar-pill)')
+    expect(chip(t.search.chips.titleOnly).className).not.toContain('bg-(--dialog-capsule)')
+    expect(chip(t.search.chips.titleOnly).className).toContain('forced-colors:bg-[Highlight]')
   })
 
   it('keeps no room for the sort, which joins the end of the row once there are words', async () => {

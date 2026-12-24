@@ -59,6 +59,9 @@ const BROWSERS: Record<string, string> = {
   opera: 'Opera',
 }
 
+// The system as people write it; "" for one without a name of its own.
+export const systemName = (os: string): string => SYSTEMS[os] ?? ''
+
 const joined = (...parts: string[]) => parts.filter(Boolean).join(' ')
 
 function appName(platform: string, os: string): string {
