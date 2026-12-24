@@ -912,13 +912,13 @@ export function EditorSession({
   // scroller the page scrolls in then, and the shell's last row, which the bar is drawn in.
   const shellRef = useRef<HTMLDivElement>(null)
   const pageScroller = useRef<HTMLDivElement>(null)
-  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   // In a phone app the page scrolls in its own box all along, not only over the keyboard, and is laid out so for its other
   // fields too (ownScroll.ts).
   const ownScroll = useScrollsItself(!inPeek && !readOnly) && !historyOpen
   useOwnScroll(pageScroller, ownScroll)
   const field = useFieldShell(shellRef, ownScroll)
   const shell = writing || field
+  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
   const low = useLowView() && shell
