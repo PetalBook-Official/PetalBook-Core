@@ -274,11 +274,14 @@ export function markDollars(children: MdNode[]): MdNode[] {
   return children
 }
 
+// Where the last line of a formula starts.
+const lastLine = (value: string) => Math.max(value.lastIndexOf('\n'), value.lastIndexOf('\r')) + 1
+
 // How far the last line of a formula with line breaks is indented, in columns. A tab goes to the next multiple of
 // four, counted from the edge of the page and not from the list item or quote (`shift` columns wide) it stands in.
 function lastIndent(value: string, shift: number): number {
   let column = shift
-  for (const c of value.slice(Math.max(value.lastIndexOf('\n'), value.lastIndexOf('\r')) + 1)) {
+  for (const c of value.slice(lastLine(value))) {
     if (c === '\t') column += 4 - (column % 4)
     else if (c === ' ') column++
     else return Infinity
@@ -291,7 +294,7 @@ function lastIndent(value: string, shift: number): number {
 function severalLines(node: MdNode, parent: MdNode, info: any): string {
   let value: string = node.value
   // The end: four spaces keep the line part of the paragraph, and in TeX they are one space, as the line break is.
-  if (!node.dollarAfter && lastIndent(value, info.lineShift) < 4) value = value.replace(/[ \t]*$/, '    ')
+  if (!node.dollarAfter && lastIndent(value, info.lineShift) < 4) value = `${value.slice(0, lastLine(value))}    `
   const out = `$$${value}$$`
   const lineStart = !node.afterBox && (info.before === '' || /[\r\n]$/.test(info.before))
   if (!lineStart || /^[^\r\n]*\$/.test(value)) return out
