@@ -241,7 +241,7 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
         className={`@container flex min-w-0 flex-col gap-3 rounded-xl border p-4 outline-none ${CARD_EDGE}`}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <Swap on={`${kind} ${title}`} className={buttons > 1 ? 'min-w-48 flex-1' : 'min-w-0 flex-1'}>
+          <Swap on={`${kind} ${title}`} className={buttons > 1 ? 'min-w-[min(12rem,100%)] flex-1' : 'min-w-0 flex-1'}>
             <span className="flex min-w-0 items-center gap-3">
               <PlaceTile>
                 <Icon />
@@ -266,7 +266,7 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
             </span>
           </Swap>
           {buttons > 0 && (
-            <div className="pb-fade flex shrink-0 flex-wrap gap-2">
+            <div className="pb-fade flex max-w-full shrink-0 flex-wrap gap-2">
               {remote && (
                 <Button type="button" variant="outline" onClick={(e) => openDialog('manage', e.currentTarget)}>
                   {tm.card.manage}

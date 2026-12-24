@@ -123,13 +123,13 @@ export function SettingsRow({
   required?: boolean
   changed?: boolean
   // The control is small (a switch, a badge, one short button): on a touch screen it stays beside the name however
-  // narrow the page is.
+  // narrow the page is. (In large text a button of words would leave the name no room: there it stands below.)
   inline?: boolean
 }) {
   const helpId = useId()
   return (
     <div
-      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
+      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} @max-[14rem]:has-[[data-slot=button]]:flex-col @max-[14rem]:has-[[data-slot=button]]:items-stretch @max-[14rem]:has-[[data-slot=button]]:gap-2.5 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
       data-slot="settings-row"
       data-changed={changed ? '' : undefined}
     >
@@ -153,7 +153,7 @@ export function SettingsRow({
         {changed && <ChangedMark />}
       </div>
       <div
-        className={`shrink-0 has-[>[data-slot=switch]]:flex ${inline ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}
+        className={`max-w-full shrink-0 has-[>[data-slot=switch]]:flex ${inline ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}
         aria-describedby={help ? helpId : undefined}
       >
         {children}

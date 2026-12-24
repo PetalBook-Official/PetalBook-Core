@@ -236,6 +236,25 @@ describe('the words of a button in large text', () => {
     }
     expect(bad).toEqual([])
   })
+
+  it('grow in every row: what holds a button of words gives it a least height too, not a height', () => {
+    // [&_button[data-variant]]:h-9, *:data-[slot=button]:h-10, with any variant in front.
+    const FROM_ABOVE = /(?:\[&[^\s'"`]*button[^\s'"`]*\]|\*:data-\[slot=button\]):h-(?:\d|\[)[^\s'"`]*/g
+    const bad: string[] = []
+    for (const [file, text] of Object.entries(sources)) {
+      if (/\.test\./.test(file)) continue
+      for (const [found] of text.matchAll(FROM_ABOVE)) bad.push(`${file}: ${found}`)
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('have a place that is no wider than the phone, in the rows of the settings', () => {
+    const settings = (name: string) => sources[`/src/components/settings/${name}.tsx`]
+    expect(settings('SettingsParts')).toContain('`max-w-full shrink-0 ')
+    expect(settings('StorageCard')).toContain('flex max-w-full shrink-0 flex-wrap gap-2')
+    expect(settings('StorageCard')).not.toContain('min-w-48')
+    expect(settings('PublishingPanel')).toContain('flex max-w-full shrink-0 flex-wrap items-center gap-1')
+  })
 })
 
 // A row of controls is one height on a desktop: a field is 32 like a Button (the Input and the select are h-8 by
