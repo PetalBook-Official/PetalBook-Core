@@ -44,7 +44,7 @@ export function SettingsSection({
   title: string
   children: ReactNode
   id?: string
-  description?: string
+  description?: ReactNode
   icon?: ReactNode
   // What is too long for the line under the heading: in a "?" beside it.
   help?: ReactNode

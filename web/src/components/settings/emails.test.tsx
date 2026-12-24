@@ -52,6 +52,89 @@ const second = (d: FixtureData) => {
   d.area.account.emails.push({ email: 'work@example.test', primary: false, verified: true, created })
 }
 
+// An account with no address at all (the first administrator, an account made with a username).
+const none = (d: FixtureData) => void Object.assign(d.auth.users[0], { email: '', emailVerified: false })
+const noMail = (d: FixtureData) => void (d.auth.forgot = false)
+const section = () => document.getElementById('emails-heading')?.closest('section') ?? null
+
+describe('an account without an address', () => {
+  it('says so in one line with the one button that opens the dialog, and draws no empty box', async () => {
+    await open(none, () => section() !== null && byText('button', tm.emails.add) !== null)
+    expect(section()!.textContent).toContain(tm.emails.none)
+    expect(list()).toBeNull()
+    await click(byText('button', tm.emails.add))
+    await settle(() => document.querySelector('#add-email-form input') !== null, 'the dialog')
+  })
+
+  it('on a server without mail says why nothing can be added here and where to do it, and names no link', async () => {
+    await open(
+      (d) => {
+        none(d)
+        noMail(d)
+      },
+      () => section() !== null && section()!.textContent!.includes(tm.emails.noneNoMail),
+    )
+    expect(byText('button', tm.emails.add)).toBeNull()
+    expect(section()!.textContent).not.toContain(tm.emails.help)
+    expect(list()).toBeNull()
+  })
+
+  it('on a server without mail speaks of no links when there are addresses either, and draws no rules', async () => {
+    await open(noMail, () => list() !== null && section()!.textContent!.includes(tm.emails.helpNoMail))
+    expect(section()!.textContent).toContain(tm.emails.helpNoMail)
+    expect(section()!.textContent).not.toContain(tm.emails.help)
+    expect(list()!.className).not.toMatch(/divide-|border/)
+  })
+})
+
+describe('while the server has not said whether it sends mail', () => {
+  const unanswered = async (answer: () => number, wait: () => boolean) => {
+    m = await mount(routes, {
+      entries: ['/settings/profile'],
+      signIn: true,
+      delay: (_method, url) => (url.startsWith('/api/auth/providers') ? answer() : 0),
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          d.auth.forgot = true
+          Object.assign(d.auth.users[0], { email: '', emailVerified: false })
+        },
+      },
+    })
+    await settle(wait, 'the section', 6000)
+  }
+  const shown = () => document.querySelector('[data-slot="page-gate"][data-state="open"]') !== null
+
+  it('says that it failed in the place of the part, speaks of no link, and asks again', async () => {
+    let broken = true
+    await unanswered(
+      () => {
+        if (broken) throw new TypeError('no network')
+        return 0
+      },
+      () => shown() && section() !== null,
+    )
+    await settle(() => section()!.querySelector('[data-slot="error-state"]') !== null, 'the error')
+    expect(section()!.textContent).not.toContain(tm.emails.help)
+    broken = false
+    await click(byText('button', t.list.retry))
+    await settle(() => byText('button', tm.emails.add) !== null, 'the button')
+    expect(section()!.textContent).toContain(tm.emails.none)
+    expect(section()!.querySelector('[data-slot="error-state"]')).toBeNull()
+  })
+
+  it('keeps a placeholder of the part when the answer is late', async () => {
+    await unanswered(
+      () => Infinity,
+      () => shown() && section() !== null,
+    )
+    expect(section()!.querySelector('[data-slot="skeleton"]')).not.toBeNull()
+    // Nothing in it can be read or pressed.
+    for (const el of section()!.querySelectorAll('[data-slot="skeleton"]'))
+      expect(el.closest('[aria-hidden]')).not.toBeNull()
+  }, 10_000)
+})
+
 describe('the email addresses of an account', () => {
   it('shows the one address as before while the switch is off', async () => {
     await open(off, () => document.querySelector('[data-slot="email-verification"]') !== null)
