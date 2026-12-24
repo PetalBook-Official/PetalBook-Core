@@ -23,6 +23,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
@@ -124,12 +125,42 @@ func Body(body string, o Options) Rendered {
 			e.n.Parent().ReplaceChild(e.n.Parent(), e.n, alt)
 		}
 	}
+	markCodeGaps(doc)
 	var buf bytes.Buffer
 	if err := md.Renderer().Render(&buf, src, doc); err != nil {
 		buf.Reset()
 	}
 	out.HTML = buf.String()
 	return out
+}
+
+// markCodeGaps gives a piece of code that another one follows with nothing
+// between, as in **`a`***`b`*, the class the style draws a small gap for: each
+// has its own ground, and without it they look like one that was cut.
+func markCodeGaps(doc ast.Node) {
+	var before *ast.CodeSpan
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		switch v := n.(type) {
+		case *ast.CodeSpan:
+			if entering {
+				if before != nil {
+					before.SetAttributeString("class", []byte("gap"))
+				}
+				before = v
+			}
+			return ast.WalkSkipChildren, nil
+		case *ast.Emphasis, *extast.Strikethrough, *ast.Link:
+			return ast.WalkContinue, nil // shows nothing of its own
+		case *ast.RawHTML:
+			return ast.WalkContinue, nil // dropped
+		case *ast.Text:
+			if v.Segment.IsEmpty() && !v.SoftLineBreak() && !v.HardLineBreak() {
+				return ast.WalkContinue, nil
+			}
+		}
+		before = nil
+		return ast.WalkContinue, nil
+	})
 }
 
 // unwrap replaces a link by what it holds.
