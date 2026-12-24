@@ -9,7 +9,7 @@ import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import { exits, makeGhost } from '@/components/ui/exitGhost'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
-import { midway } from '@/lib/rise'
+import { midway, movesOf } from '@/lib/rise'
 import { useLayer } from '@/lib/layers'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
@@ -51,12 +51,14 @@ type Pickers = Parameters<typeof useEditTools>[1]['pickers']
 // the block's actions end), so what goes down is a picture of it: a copy of the sheet as it stood just before the
 // change, put in its place, slid away and removed. Nothing in the copy can be pressed or is read out.
 class SheetExit extends Component<{ open: boolean; sheet: () => HTMLElement | null; children: ReactNode }> {
+  moves: (ghost: HTMLElement) => void = () => {}
   getSnapshotBeforeUpdate(prev: { open: boolean }): HTMLElement | null {
     const el = this.props.sheet()
     if (!prev.open || this.props.open || !el?.parentElement) return null
     const ghost = el.cloneNode(true) as HTMLElement
     // It may still be on its way up.
     Object.assign(ghost.style, midway(el))
+    this.moves = movesOf(el)
     const from = el.querySelectorAll<HTMLElement>(SHEET_SCROLLERS)
     ghost.querySelectorAll<HTMLElement>(SHEET_SCROLLERS).forEach((g, i) => {
       g.dataset.scrollTop = String(from[i]?.scrollTop ?? 0)
@@ -74,6 +76,7 @@ class SheetExit extends Component<{ open: boolean; sheet: () => HTMLElement | nu
     ghost.classList.remove('hidden')
     ghost.classList.add('pointer-events-none')
     parent.appendChild(ghost)
+    this.moves(ghost)
     // One frame where it was, and from there down (sheets.css).
     void ghost.offsetWidth
     Object.assign(ghost.style, { translate: '', opacity: '' })

@@ -261,13 +261,6 @@ function goesOn(m: Moved, part: 0 | 1, copy: HTMLElement) {
   if (real?.currentTime != null) a.currentTime = real.currentTime
   real?.cancel()
   if (!part) scrollTo(copy, m.scrolled)
-  // What is in it has been seen long since: in a copy its own fades would begin again.
-  for (const inner of copy.getAnimations?.({ subtree: true }) ?? [])
-    if (
-      (inner.effect as KeyframeEffect | null)?.target !== copy &&
-      inner.effect?.getComputedTiming().endTime !== Infinity
-    )
-      inner.finish()
 }
 
 /** A layer opens. The last one may have left in the same element. */

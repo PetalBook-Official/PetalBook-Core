@@ -42,7 +42,7 @@ html[data-corner] {
 
 /* Two buttons side by side, wherever they are in a dialog, a sheet or a card. (Not bare icons, whose room is around what is
    seen of them, nor a word without a ground.) */
-:is([data-layer="dialog"], [data-layer="sheet"], [data-bar-sheet], .card-edge)
+:is([data-layer="dialog"], [data-layer="sheet"], [data-bar-sheet], [class*="card-edge"])
     :has(
         > [data-slot="button"]:not([data-variant="ghost"], [data-variant="link"], [data-size^="icon"])
             + [data-slot="button"]:not([data-variant="ghost"], [data-variant="link"], [data-size^="icon"])
@@ -50,16 +50,13 @@ html[data-corner] {
     column-gap: var(--press-gap);
 }
 
-/* The inside of a card on a narrow screen (CARD_EDGE, lib/density): one with a button in it has as much room under the
-   button as at its side, and as much above. */
+/* The inside of a card on a narrow screen (`max-md:card-edge`: CARD_EDGE, lib/density): one with a button in it has as much
+   room under the button as at its side, and as much above. It weighs one class, whatever is in it, so that a row can say
+   otherwise for a side of its own (a box to tick stands before it: `max-md:pl-0`). */
 @utility card-edge {
-    @media (width < 48rem) {
-        && {
-            padding: 0.75rem var(--press-side);
-            &:has([data-slot="button"]:not([data-variant="ghost"], [data-variant="link"])) {
-                padding-block: var(--press-under);
-            }
-        }
+    padding: 0.75rem var(--press-side);
+    &:has(:where([data-slot="button"]:not([data-variant="ghost"], [data-variant="link"]))) {
+        padding-block: var(--press-under);
     }
 }
 

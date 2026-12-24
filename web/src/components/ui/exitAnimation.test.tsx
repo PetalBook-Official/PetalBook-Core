@@ -5,6 +5,7 @@ import { act, useEffect, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { installDomShims, settle } from '@/testing/harness'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { HEIGHT } from '@/lib/rise'
 import { EXIT_MS, exitGhostSwitch, makeGhost } from './exitGhost'
 
 // A dialog that its owner unmounts the moment it is closed still plays its exit: a copy stays, in the closed state,
@@ -238,6 +239,120 @@ describe('a sheet whose page goes while it is closing', () => {
     await settle(() => document.querySelector('[data-slot="sheet-content"]') === null, 'the end of the exit')
     await act(async () => set('gone'))
     expect(ghosts()).toHaveLength(0)
+  })
+})
+
+// A copy is what the eye goes on following: nothing in it starts over, and nothing moves under it.
+describe('the copy of a sheet', () => {
+  interface Fake {
+    animationName?: string
+    id: string
+    currentTime: number
+    playState: string
+    effect: {
+      target: Element
+      getKeyframes: () => Keyframe[]
+      getTiming: () => EffectTiming
+      getComputedTiming: () => { endTime: number; delay: number }
+    }
+    finish: () => void
+  }
+  const proto = Element.prototype as { getAnimations?: unknown; animate?: unknown }
+  let running: Fake[] = []
+  let played: { el: Element; frames: unknown; timing: unknown; currentTime: number }[] = []
+  const fake = (target: Element, more: Partial<Fake> & { endTime?: number }): Fake => {
+    const a: Fake = {
+      id: '',
+      currentTime: 0,
+      playState: 'running',
+      effect: {
+        target,
+        getKeyframes: () => [{ transform: 'translateY(100px)' }, { transform: 'translateY(0px)' }],
+        getTiming: () => ({ duration: 320, easing: 'ease' }),
+        getComputedTiming: () => ({ endTime: more.endTime ?? 150, delay: 0 }),
+      },
+      finish: () => void (a.playState = 'finished'),
+      ...more,
+    }
+    return a
+  }
+  const root = document.documentElement
+  let fresh: Fake[] = []
+  const open = async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    m = { container, root: createRoot(container) }
+    await act(async () => m!.root.render(<Owner />))
+    const popup = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
+    popup.style.setProperty('--rises', '1')
+    Object.defineProperty(popup, 'offsetHeight', { value: 589 })
+    return popup
+  }
+  const close = async () => {
+    await act(async () => document.querySelector<HTMLElement>('[data-slot="dialog-close"]')!.click())
+    return document.querySelector<HTMLElement>('[data-slot="dialog-content"][data-exit-ghost]')!
+  }
+  beforeAll(() => {
+    // A copy has the animations of its content from the start again, as a browser does it.
+    proto.getAnimations = function (this: Element) {
+      if (!this.hasAttribute('data-exit-ghost')) return running.filter((a) => this.contains(a.effect.target))
+      fresh = [...this.querySelectorAll('textarea, [data-slot="dialog-title"]')].map((el) =>
+        fake(el, { animationName: 'pb-fade' }),
+      )
+      return fresh
+    }
+    proto.animate = function (this: Element, frames: unknown, timing: unknown) {
+      const a = { el: this, frames, timing, currentTime: 0, id: '', cancel() {} }
+      played.push(a)
+      return a
+    }
+  })
+  afterEach(async () => {
+    running = []
+    played = []
+    root.removeAttribute('data-keyboard')
+    root.removeAttribute('style')
+    await new Promise((r) => setTimeout(r, EXIT_MS + 100))
+  })
+  afterAll(() => {
+    delete proto.getAnimations
+    delete proto.animate
+  })
+
+  it('stands where the sheet stood when the keyboard goes as it closes', async () => {
+    root.setAttribute('data-keyboard', '')
+    root.style.setProperty('--keyboard', '336px')
+    root.style.setProperty('--window-under', '336px')
+    await open()
+    const copy = await close()
+    root.removeAttribute('data-keyboard')
+    root.style.setProperty('--keyboard', '0px')
+    root.style.setProperty('--window-under', '34px')
+    const kept = getComputedStyle(copy)
+    expect(kept.getPropertyValue('--keyboard')).toBe('336px')
+    expect(kept.getPropertyValue('--window-under')).toBe('336px')
+    expect(copy.style.height).toBe('589px')
+    expect(copy.hasAttribute('data-over-keyboard')).toBe(true)
+  })
+
+  it('shows what is in it as it was: what had faded in stays, and what was on its way goes on', async () => {
+    const popup = await open()
+    running = [fake(popup.querySelector('textarea')!, { animationName: 'pb-fade', currentTime: 60 })]
+    await close()
+    const [title, text] = ['H2', 'TEXTAREA'].map((tag) => fresh.find((a) => a.effect.target.tagName === tag)!)
+    expect(title!.playState).toBe('finished')
+    expect(text).toMatchObject({ playState: 'running', currentTime: 60 })
+  })
+
+  it('goes on with the motion of the height it was in, and its filled ground', async () => {
+    const popup = await open()
+    popup.style.boxShadow = '0 100px 0 0 red'
+    running = [fake(popup, { id: HEIGHT, currentTime: 80 })]
+    const copy = await close()
+    const mine = played.filter((a) => a.el === copy)
+    expect(mine).toHaveLength(1)
+    expect(mine[0]).toMatchObject({ timing: { duration: 320 }, currentTime: 80 })
+    expect(copy.style.boxShadow).toContain('100px')
   })
 })
 

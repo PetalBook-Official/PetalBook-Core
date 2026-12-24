@@ -1,7 +1,8 @@
 import { useCallback, useRef, type Ref } from 'react'
 import { EASE, flow, motionOk, MS, ROOM } from '@/lib/motion'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { give } from '@/lib/backing'
-import { rises, sunk } from '@/lib/rise'
+import { comesUp, FEET, HEIGHT, rises, sunk } from '@/lib/rise'
 
 // A sheet stands on the bottom of the window, so when what is in it grows, or the keyboard comes, its top jumps. This puts
 // it back where it was, by `transform`, and lets it go from there to its place (docs/design/motion.md, "Sheets"). The
@@ -11,9 +12,6 @@ import { rises, sunk } from '@/lib/rise'
 //   the sheet is still on its way in, changes nothing of where its top is.
 // - The foot stands: it stays at the bottom while the sheet grows over it, and is neither carried off nor brought back.
 // - A sheet that gets lower is above the window's edge for the moment. What would show under it is filled with its ground.
-const FEET = ['dialog-footer', 'alert-dialog-footer', 'sheet-footer', 'action-menu-footer']
-  .map((slot) => `[data-slot="${slot}"]`)
-  .join()
 
 interface Size {
   width: number
@@ -98,6 +96,7 @@ export function followHeight(el: HTMLElement): () => void {
         return flow(foot, down(start), timing)
       }),
     ]
+    for (const a of running) a.id = HEIGHT
     const mine = running
     mine[0]!.onfinish = () => running === mine && rest()
   }
@@ -118,6 +117,7 @@ export function useSheetHeight(also?: Ref<HTMLElement>) {
       // (What it was before it goes is what a copy of it goes on from: first the other ref, and then this ends.)
       give(also, node)
       stop.current?.()
+      if (node && !exitGhostSwitch.off) comesUp(node)
       stop.current = node ? followHeight(node) : undefined
     },
     [also],

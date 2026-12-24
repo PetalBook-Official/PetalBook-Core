@@ -1,7 +1,9 @@
 // @ts-expect-error: a test runs in Node, whose types the app does not load
 import { readFileSync } from 'node:fs'
+import { compile } from 'tailwindcss'
 import { describe, expect, it } from 'vitest'
-import { SUNK } from '@/lib/rise'
+import { CARD_EDGE } from '@/lib/density'
+import { KEPT_ROOM, SUNK } from '@/lib/rise'
 
 // Everything that comes from the bottom of the window moves in one way, and what can be pressed in it has the same room
 // everywhere: sheets.css says both, and nothing else does (docs/design/motion.md, "Sheets").
@@ -56,6 +58,23 @@ describe('the motion of a sheet', () => {
       has(path, /useSheetHeight\(/)
   })
 
+  it('leaves with the room it had: a copy keeps every value that goes with the keyboard', () => {
+    const vars = new Map(
+      [...flat(sources['/src/edges.css']!).matchAll(/(--[\w-]+): ([^;{}]+);/g)].map((m) => [m[1]!, m[2]!]),
+    )
+    const goes = new Set(['--keyboard', '--view-h', '--view-top', '--view-under'])
+    for (let size = 0; size !== goes.size;) {
+      size = goes.size
+      for (const [name, value] of vars) if ([...goes].some((g) => value.includes(`var(${g})`))) goes.add(name)
+    }
+    // (Of the search beside a sidebar, which says it itself.)
+    goes.delete('--search-top')
+    expect([...KEPT_ROOM].sort()).toEqual([...goes].sort())
+    // What a rule says of a layer over the keyboard, it says of its copy.
+    const alone = flat(sources['/src/edges.css']!).match(/(?<!:is\()html\[data-keyboard\] \[data-layer/g)
+    expect(alone).toBeNull()
+  })
+
   it('is no sheet’s own', () => {
     // (The bar at the bottom of a phone goes out of sight with the times of a sheet.)
     const BAR = 'components/layout/BottomBar.tsx'
@@ -107,6 +126,26 @@ describe('the room of what can be pressed', () => {
         .map(([, classes]) => `${path}: ${classes}`),
     )
     expect(own).toEqual([])
+  })
+
+  it('in a card gives way to what a row says of itself', async () => {
+    const card = /@utility card-edge \{[\s\S]*?\n\}/.exec(css)![0]
+    const theme = '@theme { --spacing: 0.25rem; --breakpoint-md: 48rem; }'
+    const out = (await compile(`${theme} @tailwind utilities; ${card}`)).build([
+      ...CARD_EDGE.split(' '),
+      ...['px-3', 'py-2', 'p-4', 'pl-0', 'max-md:pl-0', 'max-md:pr-2'],
+    ])
+    const at = (name: string) => {
+      const i = out.indexOf(name)
+      expect(i, name).toBeGreaterThan(-1)
+      return i
+    }
+    const edge = at('card-edge')
+    // One class each, and the later wins: over what the row has on a wide window, under what it has on a narrow one.
+    for (const wide of ['.p-4', '.px-3', '.py-2', '.pl-0']) expect(at(wide), wide).toBeLessThan(edge)
+    for (const own of ['.max-md\\:pl-0', '.max-md\\:pr-2']) expect(at(own), own).toBeGreaterThan(edge)
+    expect(card).not.toMatch(/&&/)
+    expect(card).toMatch(/:has\(:where\(/)
   })
 
   it('is what the close button has', () => {

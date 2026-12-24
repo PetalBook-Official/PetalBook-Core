@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { midway } from '@/lib/rise'
+import { midway, movesOf, roomOf } from '@/lib/rise'
 
 // Most dialogs here are drawn as `{thing && <Dialog open onOpenChange={(o) => !o && close()}>}`: the close request is
 // answered by unmounting, so the exit animation would never run and the dialog would pop away. A popup or backdrop
@@ -133,9 +133,11 @@ export function useExitOwner(): ExitOwner {
   return owner
 }
 
-// Where a sheet and the ground under it were when what draws them went. A portal is off the page before the refs of what is
-// in it are let go, so the component above it looks first: its effects end before those of what it draws.
-const seen = new WeakMap<Element, ReturnType<typeof midway>>()
+// How something stood when what draws it went: a sheet, and the ground under it, on their way (null for what is none), the
+// room it was laid out in, and what moved in it. A portal is off the page before the refs of what is in it are let go, so
+// the component above it looks first: its effects end before those of what it draws.
+const stood = (el: HTMLElement) => ({ sheet: midway(el), room: roomOf(el), moves: movesOf(el) })
+const seen = new WeakMap<Element, ReturnType<typeof stood>>()
 
 // With `owner`, a copy is left as well when the owner goes while this is closing; `popup` is the one that scrolls.
 export function useExitGhost(owner?: ExitOwner, popup = false) {
@@ -146,7 +148,8 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
   useLayoutEffect(
     () => () => {
       if (!exitGhostSwitch.off)
-        for (const el of held.current?.parentElement?.children ?? []) if (el.isConnected) seen.set(el, midway(el))
+        for (const el of held.current?.parentElement?.children ?? [])
+          if (el.isConnected && el instanceof HTMLElement) seen.set(el, stood(el))
     },
     [],
   )
@@ -174,7 +177,8 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
       watch.current?.disconnect()
       if (!gone) return
       // A sheet may still be on its way in, and turns round from where it is.
-      const sheet = exitGhostSwitch.off ? null : (midway(gone) ?? seen.get(gone) ?? null)
+      const was = exitGhostSwitch.off ? undefined : gone.isConnected ? stood(gone) : seen.get(gone)
+      const sheet = was?.sheet ?? null
       // The node is taken out of the page after this runs, with what is in it still in it: look then.
       queueMicrotask(() => {
         if (exitGhostSwitch.off || gone.isConnected) return
@@ -193,7 +197,10 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
         if (begun !== null) ghost.style.transitionDelay = ghost.style.animationDelay = `${-Math.round(begun)}ms`
         if (sheet && begun === null) Object.assign(ghost.style, sheet)
         document.body.appendChild(ghost)
+        // (The room before anything is measured, so that nothing goes there from another.)
+        was?.room(ghost)
         scrollTo(ghost, scrolled)
+        was?.moves(ghost)
         // One frame in the open look, so that a transition has something to start from; then the closed one.
         void ghost.offsetWidth
         if (sheet) Object.assign(ghost.style, { translate: '', opacity: '' })

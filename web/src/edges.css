@@ -265,17 +265,19 @@ html:not([data-titlebar])
     }
 }
 
-/* Over a keyboard the head and the foot can take all the room. What is between them keeps some, and the whole dialog
+/* (`data-over-keyboard`: a copy that leaves, laid out as it was over a keyboard that may have gone; lib/rise.)
+   Over a keyboard the head and the foot can take all the room. What is between them keeps some, and the whole dialog
    scrolls when that is too much. */
-html[data-keyboard] [data-layer="dialog"] {
+:is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard]) {
     overflow-y: auto;
 }
-html[data-keyboard] [data-layer="dialog"] [data-slot="dialog-body"] {
+:is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard]) [data-slot="dialog-body"] {
     min-height: 8rem;
 }
 /* On a phone on its side that is always too much: only the whole scrolls, not one inside the other. */
 @media (height < 30rem) and (orientation: landscape) {
-    html[data-keyboard] [data-layer="dialog"] [data-slot="dialog-body"] {
+    :is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard])
+        [data-slot="dialog-body"] {
         min-height: auto;
         max-height: none;
         overflow: visible;
@@ -397,13 +399,14 @@ html[data-keyboard] [data-slot="popover-content"] {
         height: var(--layer-under);
     }
     /* Over a keyboard it ends at the keyboard. */
-    html[data-keyboard] [data-layer="window"] {
+    :is(html[data-keyboard] [data-layer="window"], [data-layer="window"][data-over-keyboard]) {
         border-bottom-width: var(--window-under);
     }
-    html[data-keyboard] [data-layer="window"] [data-pane-scroll] {
+    :is(html[data-keyboard] [data-layer="window"], [data-layer="window"][data-over-keyboard]) [data-pane-scroll] {
         scroll-padding-bottom: 0;
     }
-    html[data-keyboard] [data-layer="window"] [data-pane-scroll]::after {
+    :is(html[data-keyboard] [data-layer="window"], [data-layer="window"][data-over-keyboard])
+        [data-pane-scroll]::after {
         content: none;
     }
 }

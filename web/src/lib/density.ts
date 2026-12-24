@@ -6,7 +6,7 @@
 // The inside of a row that has a line around it (a card, a list in a box): 16 px at the sides and 12 above and below, on
 // every narrow screen, whatever the pointer; 16 all around where there is a button in it (sheets.css). Without it an icon
 // stands on the line.
-export const CARD_EDGE = 'card-edge'
+export const CARD_EDGE = 'max-md:card-edge'
 // Between the sections of a page: 32 px, 24 on a phone.
 export const SECTION_STACK = 'gap-8 phone:gap-section'
 export const SECTION_STACK_Y = 'space-y-8 phone:space-y-section'

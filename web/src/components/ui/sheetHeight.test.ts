@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MS, ROOM } from '@/lib/motion'
+import { comesUp } from '@/lib/rise'
 import { exitGhostSwitch } from './exitGhost'
 import { followHeight } from './sheetHeight'
 
@@ -163,4 +164,35 @@ describe('a sheet whose height changes', () => {
     becomes({ height: 400, inner: 366 })
     expect(live()).toEqual([])
   })
+})
+
+describe('what is in a sheet as it comes up', () => {
+  const comes = (more: { delay?: number; endTime?: number; rises?: boolean } = {}) => {
+    const el = document.body.appendChild(document.createElement('div'))
+    if (more.rises !== false) el.style.setProperty('--rises', '1')
+    const inner = el.appendChild(document.createElement('p'))
+    const finish = vi.fn()
+    const effect = (target: Element) => ({
+      target,
+      getComputedTiming: () => ({ delay: more.delay ?? 0, endTime: more.endTime ?? 150 }),
+    })
+    const own = vi.fn()
+    Object.assign(el, {
+      getAnimations: () => [
+        { animationName: 'pb-fade', effect: effect(inner), finish },
+        { animationName: 'other', effect: effect(el), finish: own },
+      ],
+    })
+    comesUp(el)
+    comesUp(el)
+    el.remove()
+    expect(own).not.toHaveBeenCalled()
+    return finish.mock.calls.length
+  }
+  it('is there from the first frame, once', () => expect(comes()).toBe(1))
+  it.each([
+    ['a placeholder that waits', { delay: 150 }],
+    ['what turns all the time', { endTime: Infinity }],
+    ['what is in no sheet', { rises: false }],
+  ])('leaves %s alone', (_, more) => expect(comes(more)).toBe(0))
 })
