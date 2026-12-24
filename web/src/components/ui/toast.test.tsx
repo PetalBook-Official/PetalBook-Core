@@ -115,6 +115,8 @@ describe('the look of a notice (toast.css)', () => {
     expect(css()).toContain('left: calc(16px + var(--safe-left))')
     expect(css()).toContain('right: calc(16px + var(--safe-right))')
     expect(css()).toContain('var(--keyboard) + 10px')
+    // The editor's bar at the bottom of a low window (--float-under, index.css).
+    expect(css()).toContain('var(--edit-bar, 0px)')
   })
 
   it('moves in 150 to 250 ms, and not at all for a person who asked for that', () => {

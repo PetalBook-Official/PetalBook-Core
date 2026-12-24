@@ -11,7 +11,7 @@ html body [data-sonner-toaster] {
    with the reader's font size.
 
    A wide window: at the bottom right, clear of the safe area, the round corners, the keyboard, a floating bar
-   (ui/floating-bar) and what is said about the connection. */
+   (ui/floating-bar), the editor's bar in a low window and what is said about the connection. */
 @media (width >= 768px) {
     html[data-floating-bar] {
         --toast-over-bar: 4.5rem;
@@ -22,8 +22,8 @@ html body [data-sonner-toaster] {
     html body [data-sonner-toaster][data-y-position="bottom"] {
         right: calc(24px + max(var(--safe-right), var(--corner)));
         bottom: calc(
-            max(24px, var(--safe-bottom) + 10px, var(--corner), var(--keyboard) + 10px) + var(--toast-over-bar, 0px) +
-                var(--toast-over-connection, 0px)
+            max(24px, var(--safe-bottom) + 10px, var(--corner), var(--keyboard) + 10px) + var(--edit-bar, 0px) +
+                var(--toast-over-bar, 0px) + var(--toast-over-connection, 0px)
         );
     }
 }
@@ -98,7 +98,7 @@ html body [data-sonner-toaster] [data-sonner-toast]:has([data-close-button]) {
         margin-inline: auto 0;
     }
 }
-html body [data-sonner-toaster] [data-sonner-toast]:focus-visible {
+html body [data-sonner-toaster] [data-sonner-toast]:focus-visible:not(:where(html[data-pointed] *)) {
     box-shadow:
         0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent),
         var(--bar-shadow);
@@ -220,7 +220,9 @@ html body [data-sonner-toaster] [data-sonner-toast] [data-close-button][data-clo
     width: 0.875rem;
     height: 0.875rem;
 }
-[data-sonner-toaster] [data-sonner-toast] :is([data-button], [data-close-button]):focus-visible {
+[data-sonner-toaster]
+    [data-sonner-toast]
+    :is([data-button], [data-close-button]):focus-visible:not(:where(html[data-pointed] *)) {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
 }
