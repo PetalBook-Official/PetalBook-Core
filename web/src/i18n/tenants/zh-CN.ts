@@ -417,7 +417,7 @@ export const tenantsZhCN = {
     savedCount: (n: number) => `已保存 ${n} 项`,
     savedSome: (saved: number, attention: number) => `已保存 ${saved} 项，${attention} 项需要处理`,
     skippedAfter: '未发出：该项依赖本页上另一项未能保存的修改。请先处理那一项，再保存。',
-    leaveUnsaved: { title: (n: number) => `放弃 ${n} 项未保存的修改？`, text: '离开后，这些修改将丢失。' },
+    leaveUnsaved: { title: (n: number) => `放弃 ${n} 项未保存的更改？`, text: '离开后，这些更改将丢失。' },
     lockedValue: (what: string) => `全站已锁定该项：${what}`,
     errors: {
       setting_locked: '上一级已锁定此项，请先在上一级解除锁定。',

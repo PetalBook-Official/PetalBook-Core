@@ -90,7 +90,11 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn('dialog-foot -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 phone:py-3', className)}
+      className={cn(
+        // A question has nothing but its answers to press: they are larger than elsewhere, and the foot is no higher for it.
+        'dialog-foot -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 px-4 py-2.5 phone:py-2 [&_button[data-variant]]:h-9 [&_button[data-variant]]:min-w-22 [&_button[data-variant]]:px-3.5 phone:[&_button[data-variant]]:h-10 phone:[&_button[data-variant]]:min-w-24 phone:[&_button[data-variant]]:text-[0.9375rem]',
+        className,
+      )}
       {...props}
     />
   )
