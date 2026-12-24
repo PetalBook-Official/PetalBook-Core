@@ -82,7 +82,7 @@ describe('the bars', () => {
     const panel = put(
       '<div data-layer="sheet" data-side="right"><div data-slot="sheet-footer"></div><button data-slot="sheet-close"></button></div>',
     )
-    const clear = /max\([\d.]+rem, calc\(var\(--corner\) - var\(--safe-right\)\)\)/
+    const clear = /max\(var\(--(?:press|foot)-side\), calc\(var\(--corner\) - var\(--safe-right\)\)\)/
     expect(said(panel.querySelector('[data-slot="sheet-close"]')!)).toMatch(clear)
     expect(said(panel.querySelector('[data-slot="sheet-footer"]')!)).toMatch(clear)
   })
@@ -157,7 +157,11 @@ describe('what lies over the page', () => {
       expect(sources[`/src/components/${path}.tsx`]!.split('data-pane-scroll').length - 1, path).toBe(lists)
   })
   it('has the tint of a foot go on to the edge, and no foot of another color than its side strips in a shared window', () => {
-    for (const kind of ['data-sheet', 'data-full']) {
+    // (A sheet has one ground.)
+    const sheet = put('<div data-layer="dialog" data-sheet><div data-slot="dialog-footer"></div></div>')
+    expect(said(sheet, PHONE)).not.toContain('border-bottom-color')
+    expect(said(sheet.firstElementChild!, PHONE)).toMatch(/background(-color)?: transparent/)
+    for (const kind of ['data-full']) {
       const layer = put(`<div data-layer="dialog" ${kind}><div data-slot="dialog-footer"></div></div>`)
       const foot = layer.firstElementChild!
       expect(said(layer, PHONE), kind).toMatch(/border-bottom-color: color-mix\([^;]*var\(--muted\)/)

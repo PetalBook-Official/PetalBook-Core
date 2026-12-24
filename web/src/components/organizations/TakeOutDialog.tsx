@@ -178,7 +178,7 @@ export function TakeOutDialog({
           <Reveal open={!!error}>
             <FormMessage>{error}</FormMessage>
           </Reveal>
-          <DialogFooter className="gap-2">
+          <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {torg.cancel}
             </Button>

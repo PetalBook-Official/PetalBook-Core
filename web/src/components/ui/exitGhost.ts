@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { midway } from '@/lib/rise'
 
 // Most dialogs here are drawn as `{thing && <Dialog open onOpenChange={(o) => !o && close()}>}`: the close request is
 // answered by unmounting, so the exit animation would never run and the dialog would pop away. A popup or backdrop
@@ -132,12 +133,23 @@ export function useExitOwner(): ExitOwner {
   return owner
 }
 
+// Where a sheet and the ground under it were when what draws them went. A portal is off the page before the refs of what is
+// in it are let go, so the component above it looks first: its effects end before those of what it draws.
+const seen = new WeakMap<Element, ReturnType<typeof midway>>()
+
 // With `owner`, a copy is left as well when the owner goes while this is closing; `popup` is the one that scrolls.
 export function useExitGhost(owner?: ExitOwner, popup = false) {
   const held = useRef<HTMLElement | null>(null)
   // Its exit: null while it is open; `since`, the first frame that showed it going (none yet: it is still seen open).
   const closing = useRef<{ since: number | null } | null>(null)
   const watch = useRef<MutationObserver | null>(null)
+  useLayoutEffect(
+    () => () => {
+      if (!exitGhostSwitch.off)
+        for (const el of held.current?.parentElement?.children ?? []) if (el.isConnected) seen.set(el, midway(el))
+    },
+    [],
+  )
   return useCallback(
     (node: HTMLElement | null) => {
       if (node) {
@@ -161,11 +173,13 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
       held.current = null
       watch.current?.disconnect()
       if (!gone) return
+      // A sheet may still be on its way in, and turns round from where it is.
+      const sheet = exitGhostSwitch.off ? null : (midway(gone) ?? seen.get(gone) ?? null)
       // The node is taken out of the page after this runs, with what is in it still in it: look then.
       queueMicrotask(() => {
         if (exitGhostSwitch.off || gone.isConnected) return
-        // With less motion asked for it is gone at once.
-        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+        // With less motion asked for it is gone at once; a sheet fades (sheets.css).
+        if (!sheet && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
         const left = owner?.gone() ?? null
         const scrolled = popup && left ? left.scrolled : []
         // Closed by the press that takes its page away as well, which comes a moment later: the copy goes on from there.
@@ -177,15 +191,18 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
           ghost.removeAttribute(name)
         ghost.dataset.exitGhost = ''
         if (begun !== null) ghost.style.transitionDelay = ghost.style.animationDelay = `${-Math.round(begun)}ms`
+        if (sheet && begun === null) Object.assign(ghost.style, sheet)
         document.body.appendChild(ghost)
         scrollTo(ghost, scrolled)
         // One frame in the open look, so that a transition has something to start from; then the closed one.
         void ghost.offsetWidth
+        if (sheet) Object.assign(ghost.style, { translate: '', opacity: '' })
         ghost.setAttribute('data-closed', '')
         ghost.setAttribute('data-ending-style', '')
         // Let go of by a finger that had moved it (lib/backing): from where it was.
         exits.get(gone)?.(ghost)
-        setTimeout(() => ghost.remove(), EXIT_MS)
+        // (A sheet may be a frame late in going: it is not to end in sight.)
+        setTimeout(() => ghost.remove(), sheet ? EXIT_MS + 50 : EXIT_MS)
       })
     },
     [owner, popup],

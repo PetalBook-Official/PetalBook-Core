@@ -539,7 +539,7 @@ describe("the block's actions", () => {
     expect(list()!.nextElementSibling).toBe(bar())
     expect(list()!.className).toContain('absolute')
     expect(list()!.className).toContain('bottom-0')
-    expect(list()!.className).toContain('pb-bar-sheet-up')
+    expect(list()!.className).toContain('pb-rise')
     expect(list()!.className).toContain('max-h-[calc(var(--vvh,100dvh)-max(3.5rem,var(--safe-top)+0.5rem))]')
     expect(list()!.style.height).toBe('')
     expect(list()!.className).not.toMatch(/(^|\s)h-/)
@@ -589,8 +589,8 @@ describe("the block's actions", () => {
     await click(sheetButton('返回编辑工具'))
     expect(listShown()).toBe(false)
     const g = ghost()!
-    expect(g.className).toContain('pb-bar-sheet-down')
-    expect(g.className).not.toContain('pb-bar-sheet-up')
+    expect(g.className).toContain('pb-rise')
+    expect(g.hasAttribute('data-ending-style')).toBe(true)
     expect(g.classList.contains('hidden')).toBe(false)
     // It shows what the sheet held, and is no part of the page for a finger or a screen reader.
     expect(g.textContent).toContain('创建副本')
@@ -598,7 +598,7 @@ describe("the block's actions", () => {
     expect(g.getAttribute('aria-hidden')).toBe('true')
     expect(g.querySelector('[id]')).toBeNull()
     expect(document.querySelectorAll('[data-keyboard-list]').length).toBe(1)
-    await act(async () => void g.dispatchEvent(new Event('animationend')))
+    await act(async () => void g.dispatchEvent(new Event('transitionend')))
     expect(ghost()).toBeNull()
   })
 

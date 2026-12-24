@@ -1,0 +1,157 @@
+/* The sheets: everything that comes from the bottom of the window (docs/design/motion.md, "Sheets"). This is the one place
+   that says how one moves and how much room its buttons have; sheets.test.ts finds a sheet that has a motion of its own.
+   `pb-rise` is the sheet, `pb-rise-ground` what it lies on. The script side is lib/rise.ts and ui/sheetHeight.ts. */
+
+:root {
+    /* Out of sight: under the window's lower edge, with the shadow above its own top. (SUNK in lib/rise.ts.) */
+    --sunk: calc(100% + 1rem);
+
+    /* ---- the room of what can be pressed ----
+       From the sides of a sheet, a dialog or a card, and between two buttons. */
+    --press-side: 1rem;
+    --press-gap: 0.75rem;
+    /* From the lower edge: of a dialog in the middle and of a card; of the window, where nothing is there; and above what is
+       there (the home indicator, the keyboard). */
+    --press-under: 1rem;
+    --press-edge: 1rem;
+    --press-safe: 0.75rem;
+    /* The foot of what stands in the middle. */
+    --foot-under: var(--press-under);
+    --foot-side: var(--press-side);
+}
+/* In the round corners of a screen a button needs more, unless what is at the lower edge has it above the curve already. */
+html[data-corner] {
+    --press-edge: 1.25rem;
+}
+
+/* What touches the window's lower edge. (Under its content is a border as wide as what is there: edges.css.) */
+[data-layer="sheet"] {
+    --foot-under: max(var(--press-safe), calc(var(--press-edge) - var(--window-under)));
+    --foot-side: max(var(--press-side), calc(var(--press-edge) - var(--window-under)));
+}
+@media (width < 40rem) {
+    [data-layer="dialog"]:is([data-sheet], [data-full]) {
+        --foot-under: max(var(--press-safe), calc(var(--press-edge) - var(--window-under)));
+        --foot-side: max(var(--press-side), calc(var(--press-edge) - var(--window-under)));
+    }
+    /* With no foot, what comes last has that room. */
+    [data-layer="dialog"][data-sheet]:not(:has(.dialog-foot)) {
+        padding-bottom: max(1rem, var(--foot-under));
+    }
+}
+
+/* Two buttons side by side, wherever they are in a dialog, a sheet or a card. (Not bare icons, whose room is around what is
+   seen of them, nor a word without a ground.) */
+:is([data-layer="dialog"], [data-layer="sheet"], [data-bar-sheet], .card-edge)
+    :has(
+        > [data-slot="button"]:not([data-variant="ghost"], [data-variant="link"], [data-size^="icon"])
+            + [data-slot="button"]:not([data-variant="ghost"], [data-variant="link"], [data-size^="icon"])
+    ) {
+    column-gap: var(--press-gap);
+}
+
+/* The inside of a card on a narrow screen (CARD_EDGE, lib/density): one with a button in it has as much room under the
+   button as at its side, and as much above. */
+@utility card-edge {
+    @media (width < 48rem) {
+        && {
+            padding: 0.75rem var(--press-side);
+            &:has([data-slot="button"]:not([data-variant="ghost"], [data-variant="link"])) {
+                padding-block: var(--press-under);
+            }
+        }
+    }
+}
+
+/* Says that an element is a sheet as the window stands now: a dialog is one on a phone alone. */
+@property --rises {
+    syntax: "*";
+    inherits: false;
+}
+
+/* The whole sheet comes up from under the window's lower edge and goes back under it, in one piece and never see-through.
+   A transition, so that closing it on its way turns round from where it is. `@starting-style` is for one that its owner
+   draws open from the start; a copy that leaves (ui/exitGhost) has come in long since. Three times its own class: more
+   than the classes that the layer has where it is no sheet. */
+@utility pb-rise {
+    --rises: 1;
+    &&& {
+        animation: none;
+        opacity: 1;
+        translate: 0 0;
+        transition-property: translate, filter;
+        transition-duration: var(--transition-duration-rise);
+        transition-timing-function: var(--ease-move);
+        &:is([data-starting-style], [data-ending-style]) {
+            translate: 0 var(--sunk);
+        }
+        &[data-ending-style] {
+            transition-duration: var(--transition-duration-sink);
+        }
+        &:not([data-exit-ghost], [data-keyboard-ghost]) {
+            @starting-style {
+                translate: 0 var(--sunk);
+            }
+        }
+    }
+    /* A short fade, and nothing moves. (Important: index.css takes the time of every other transition.) */
+    @media (prefers-reduced-motion: reduce) {
+        &&& {
+            transition-property: opacity;
+            transition-duration: var(--transition-duration-fast) !important;
+            &:is([data-starting-style], [data-ending-style]) {
+                translate: 0 0;
+                opacity: 0;
+            }
+            &:not([data-exit-ghost], [data-keyboard-ghost]) {
+                @starting-style {
+                    translate: 0 0;
+                    opacity: 0;
+                }
+            }
+        }
+    }
+}
+
+/* The ground fades, in the same time. It blurs nothing: that would be worked out anew in every frame of the sheet over it. */
+@utility pb-rise-ground {
+    --rises: 1;
+    &&& {
+        animation: none;
+        opacity: 1;
+        backdrop-filter: none;
+        background-color: rgb(0 0 0 / 0.3);
+        transition-property: opacity;
+        transition-duration: var(--transition-duration-rise);
+        transition-timing-function: var(--ease-move);
+        &:is([data-starting-style], [data-ending-style]) {
+            opacity: 0;
+        }
+        &[data-ending-style] {
+            transition-duration: var(--transition-duration-sink);
+        }
+        &:not([data-exit-ghost]) {
+            @starting-style {
+                opacity: 0;
+            }
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        &&& {
+            transition-duration: var(--transition-duration-fast) !important;
+        }
+    }
+}
+
+/* A floating bar (ui/floating-bar) stands at the bottom of a phone's window, and comes and goes there as a sheet does: all
+   of it, by as much as takes it past the window's edge (--bar-way, which the script measures: a page may end higher up).
+   On a wider window it is a small thing in the page, with a motion of its own (index.css). */
+@media (width < 48rem) and (prefers-reduced-motion: no-preference) {
+    .pb-bar {
+        transition: translate var(--transition-duration-rise) var(--ease-move);
+    }
+    .pb-bar[data-state="closed"] {
+        translate: 0 var(--bar-way, calc(var(--sunk) + var(--bottom-inset)));
+        transition-duration: var(--transition-duration-sink);
+    }
+}

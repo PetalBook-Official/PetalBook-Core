@@ -267,7 +267,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
         {notice.text}
       </FormNotice>
       {/* In reach however many are found and chosen. */}
-      <div className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-4 dialog-foot">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under) dialog-foot">
         <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}
         </Button>

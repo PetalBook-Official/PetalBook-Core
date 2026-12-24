@@ -100,6 +100,49 @@ describe('closing a dialog its owner unmounts', () => {
     expect(ghosts()).toHaveLength(0)
   })
 
+  it('a sheet on its way in turns round from where it is, and fades where less motion is asked for', async () => {
+    for (const less of [false, true]) {
+      const container = document.createElement('div')
+      document.body.appendChild(container)
+      const root = createRoot(container)
+      m = { container, root }
+      await act(async () => root.render(<Owner />))
+      const popup = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
+      popup.style.setProperty('--rises', '1')
+      const real = window.getComputedStyle
+      const look = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, p) => {
+        if (el !== popup) return real(el, p)
+        const now = {
+          translate: '0px 40%',
+          opacity: '1',
+          getPropertyValue: (n: string) => (n === '--rises' ? '1' : ''),
+        }
+        return now as unknown as CSSStyleDeclaration
+      })
+      const put = vi.spyOn(document.body, 'appendChild')
+      const from: string[] = []
+      put.mockImplementation((node) => {
+        from.push((node as unknown as HTMLElement).style.translate)
+        return Node.prototype.appendChild.call(document.body, node) as never
+      })
+      const media = window.matchMedia
+      if (less) window.matchMedia = ((q: string) => ({ ...media(q), matches: q.includes('reduce') })) as typeof media
+      await act(async () => document.querySelector<HTMLElement>('[data-slot="dialog-close"]')!.click())
+      window.matchMedia = media
+      look.mockRestore()
+      put.mockRestore()
+      expect(from).toContain('0px 40%')
+      const [left] = ghosts().filter((g) => g.dataset.slot === 'dialog-content')
+      expect(left!.style.translate).toBe('')
+      expect(left!.hasAttribute('data-ending-style')).toBe(true)
+      await act(async () => void (await new Promise((r) => setTimeout(r, EXIT_MS + 100))))
+      expect(ghosts()).toHaveLength(0)
+      await act(async () => root.unmount())
+      container.remove()
+      m = undefined
+    }
+  })
+
   it('leaves nothing when the dialog is simply unmounted while closed, or never opened', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)

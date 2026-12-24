@@ -260,8 +260,10 @@ const scrim = () => document.querySelector<HTMLElement>('[data-slot$="-overlay"]
 // Where a held or a starting animation puts its element: between its two frames, by its moment.
 function at(p: Played | undefined, k = p!.state === 'paused' ? p!.currentTime! / Number(p!.options.duration) : 0) {
   const parse = (f: Keyframe) => {
-    const [x = 0, y = 0, scale = 1] = (String(f.transform ?? '').match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number)
-    return { x, y, scale, opacity: Number(f.opacity) }
+    // (A sheet moves by the property it comes and goes by, and is never see-through.)
+    const said = String(f.transform ?? f.translate ?? '')
+    const [x = 0, y = 0, scale = 1] = (said.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number)
+    return { x, y, scale, opacity: Number(f.opacity ?? 1) }
   }
   const [a, b] = p!.frames.map(parse) as [ReturnType<typeof parse>, ReturnType<typeof parse>]
   const mix = (n: keyof typeof a) => Math.round((a[n] + (b[n] - a[n]) * k) * 1000) / 1000
@@ -272,9 +274,9 @@ const STILL = { x: 0, y: 0, scale: 1, opacity: 1 }
 describe('a layer under the finger', () => {
   it.each([
     // Half of its height, however wide the window.
-    ['bottom', { ...STILL, y: 100 }, { ...STILL, y: 400 }, 0.75],
+    ['bottom', { ...STILL, y: 100 }, { ...STILL, y: 416 }, 0.75],
     ['top', { ...STILL, y: -100 }, { ...STILL, y: -400 }, 0.75],
-    ['low', { ...STILL, y: 100 }, { ...STILL, y: 400 }, 0.75],
+    ['low', { ...STILL, y: 100 }, { ...STILL, y: 416 }, 0.75],
     // As far as the finger: half of the window's 390 px, whatever its own width.
     ['left', { ...STILL, x: -195 }, { ...STILL, x: -300 }, 0.35],
     ['right', { ...STILL, x: 195 }, { ...STILL, x: 300 }, 0.35],
@@ -298,7 +300,7 @@ describe('a layer under the finger', () => {
     const [exit] = on(el)
     expect(at(exit)).toEqual(half)
     expect(at(exit, 1)).toEqual(end)
-    expect(Number(exit!.options.duration)).toBeLessThanOrEqual(200)
+    expect(exit!.options.duration).toBe(['bottom', 'low'].includes(name) ? 250 : 200)
     expect(at(on(under)[0], 1).opacity).toBe(0)
   })
 
@@ -431,7 +433,7 @@ describe('a gesture that is given up', () => {
     const [spring] = on(el)
     expect(at(spring).y).toBe(100)
     expect(at(spring, 1)).toEqual(STILL)
-    expect(Number(spring!.options.duration)).toBeLessThanOrEqual(200)
+    expect(spring!.options.duration).toBe(250)
     await act(async () => live().forEach((p) => p.finish()))
     expect(live()).toEqual([])
     expect(popup()).toBe(el)

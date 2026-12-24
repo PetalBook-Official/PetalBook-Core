@@ -1,0 +1,125 @@
+import { useCallback, useRef, type Ref } from 'react'
+import { EASE, flow, motionOk, MS, ROOM } from '@/lib/motion'
+import { give } from '@/lib/backing'
+import { rises, sunk } from '@/lib/rise'
+
+// A sheet stands on the bottom of the window, so when what is in it grows, or the keyboard comes, its top jumps. This puts
+// it back where it was, by `transform`, and lets it go from there to its place (docs/design/motion.md, "Sheets"). The
+// sheet is laid out once, at its new height, and nothing in it is measured or drawn again on the way.
+//
+// - The way it comes and goes is another property (`translate`, sheets.css): the two add up, so what comes late, while
+//   the sheet is still on its way in, changes nothing of where its top is.
+// - The foot stands: it stays at the bottom while the sheet grows over it, and is neither carried off nor brought back.
+// - A sheet that gets lower is above the window's edge for the moment. What would show under it is filled with its ground.
+const FEET = ['dialog-footer', 'alert-dialog-footer', 'sheet-footer', 'action-menu-footer']
+  .map((slot) => `[data-slot="${slot}"]`)
+  .join()
+
+interface Size {
+  width: number
+  // Its height, and that of what it shows: without the edge it keeps clear (the keyboard, the home indicator).
+  height: number
+  inner: number
+}
+const sizeOf = (el: HTMLElement): Size => ({ width: el.offsetWidth, height: el.offsetHeight, inner: el.clientHeight })
+
+// How far down a motion of this file has it at the moment.
+function lowered(el: Element): number {
+  const { transform } = getComputedStyle(el)
+  return transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m42 : 0
+}
+
+// Something in it changes its height step by step already (a message that opens, ui/motion): the sheet goes with that.
+const opens = (el: Element) =>
+  el.getAnimations?.({ subtree: true }).some((a) => a.id === ROOM && a.playState === 'running') ?? false
+
+// Shadows of the sheet's own shape, which reach `by` pixels further down and leave no gap on the way.
+function fill(by: number, height: number, ground: string): string {
+  const at: number[] = []
+  for (let y = Math.max(1, height); y < by; y += height) at.push(y)
+  return [...at, by].map((y) => `0 ${y}px 0 0 ${ground}`).join(', ')
+}
+
+/** Follows the height of a sheet. Returns how to stop. */
+export function followHeight(el: HTMLElement): () => void {
+  if (typeof ResizeObserver !== 'function') return () => {}
+  let was: Size | undefined
+  let running: Animation[] = []
+  let undo: (() => void)[] = []
+  const rest = () => {
+    for (const a of running) a.cancel()
+    for (const f of undo) f()
+    running = []
+    undo = []
+  }
+  const put = (on: HTMLElement, name: string, value: string) => {
+    const own = on.style.getPropertyValue(name)
+    on.style.setProperty(name, value)
+    undo.push(() => (own ? on.style.setProperty(name, own) : on.style.removeProperty(name)))
+  }
+
+  const look = () => {
+    const now = sizeOf(el)
+    const before = was
+    was = now
+    if (!before || (before.height === now.height && before.inner === now.inner && before.width === now.width)) return
+    // Turned, folded, or not on the screen: there is nothing to go on from.
+    if (before.width !== now.width || !before.height || !now.height) return rest()
+    if (!rises(el) || !motionOk() || opens(el)) return
+    const grown = now.height - before.height
+    const shown = now.inner - before.inner
+    // On its way in or out it is a part of its height further down, and that part has grown too.
+    const from = lowered(el) + grown * (1 - sunk(el).part)
+    const box = el.getBoundingClientRect()
+    const bottom = box.bottom - (now.height - el.clientTop - now.inner)
+    const fits = el.scrollHeight <= el.clientHeight + 1
+    const feet = [...el.querySelectorAll<HTMLElement>(FEET)].flatMap((foot) => {
+      const at = lowered(foot)
+      const stands = Math.abs(foot.getBoundingClientRect().bottom - at - bottom) < 2
+      const start = at - shown
+      // Further down than the sheet is only where the sheet need not cut off what is in it.
+      return stands && Math.abs(start) > 0.5 && (start < 0 || fits) ? [{ foot, start }] : []
+    })
+    rest()
+    if (Math.abs(from) <= 0.5) return
+    const { backgroundColor, boxShadow } = getComputedStyle(el)
+    if (from < 0) {
+      const under = fill(Math.ceil(-from), now.height, backgroundColor)
+      put(el, 'box-shadow', boxShadow && boxShadow !== 'none' ? `${under}, ${boxShadow}` : under)
+      if (feet.some((f) => f.start > 0)) put(el, 'overflow', 'visible')
+    }
+    const timing = { ms: MS.rise, ease: EASE.move }
+    const down = (y: number) => [{ transform: `translateY(${y}px)` }, { transform: 'translateY(0px)' }]
+    running = [
+      flow(el, down(from), timing),
+      ...feet.map(({ foot, start }) => {
+        // What it goes over is not to be seen through it.
+        put(foot, 'background-color', backgroundColor)
+        return flow(foot, down(start), timing)
+      }),
+    ]
+    const mine = running
+    mine[0]!.onfinish = () => running === mine && rest()
+  }
+
+  const watch = new ResizeObserver(look)
+  watch.observe(el, { box: 'border-box' })
+  return () => {
+    watch.disconnect()
+    rest()
+  }
+}
+
+/** The ref of a sheet, along with a ref it has already. */
+export function useSheetHeight(also?: Ref<HTMLElement>) {
+  const stop = useRef<(() => void) | undefined>(undefined)
+  return useCallback(
+    (node: HTMLElement | null) => {
+      // (What it was before it goes is what a copy of it goes on from: first the other ref, and then this ends.)
+      give(also, node)
+      stop.current?.()
+      stop.current = node ? followHeight(node) : undefined
+    },
+    [also],
+  )
+}
