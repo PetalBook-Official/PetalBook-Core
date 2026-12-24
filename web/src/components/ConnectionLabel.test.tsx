@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { connection } from '@/api/exchange'
 import { tcn } from '@/i18n/connection'
+import type { SaveSnapshot } from '@/editor/saveController'
+import { SaveIndicator } from './editor/SaveIndicator'
 import { ErrorState } from './common'
 import { ConnectionLabel } from './ConnectionLabel'
 
@@ -153,6 +155,75 @@ describe('what is said of the connection', () => {
     expect(label()).toBe('')
     await act(async () => root.render(two('two')))
     await pass(1_000)
+    expect(label()).toBe('')
+  })
+
+  const editing = (snapshot: SaveSnapshot, there = true) => (
+    <>
+      {there && (
+        <SaveIndicator
+          snapshot={snapshot}
+          draftSafe
+          kept
+          savedAt="2026-12-23T12:00:00Z"
+          onRetry={() => undefined}
+          onOpenConflict={() => undefined}
+        />
+      )}
+      <ConnectionLabel />
+    </>
+  )
+  const icon = () => host.querySelector<HTMLElement>('[data-slot="save-state"]')!
+
+  it('the label is silent while the save state of a page says it, also with nothing unsaved', async () => {
+    for (const state of ['saved', 'drafted', 'dirty', 'storing'] as const) {
+      await act(async () => root.render(editing({ state })))
+      expect(icon().dataset.icon).not.toBe('cloud-off')
+      await goAway()
+      expect(icon().dataset.icon).toBe('cloud-off')
+      expect(icon().getAttribute('aria-label')).toContain('离线')
+      expect(label()).toBe('')
+      // Heard once, from here.
+      expect(region().textContent).toBe(tcn.label.away)
+      expect(host.querySelectorAll('[role="status"], [role="alert"]')).toHaveLength(1)
+      await act(async () => connection.heard('one', 10))
+      await pass(200_000)
+      expect(icon().dataset.icon).not.toBe('cloud-off')
+      expect(label()).toBe('')
+    }
+  })
+
+  it('the label says it when the save state has something more urgent to say, and when the page is left', async () => {
+    await act(async () => root.render(editing({ state: 'conflict' })))
+    await goAway()
+    expect(icon().dataset.icon).toBe('cloud-alert')
+    expect(label()).toBe(tcn.label.away)
+    await act(async () => root.render(editing({ state: 'saved' })))
+    await pass(10)
+    expect(label()).toBe('')
+    await act(async () => root.render(editing({ state: 'saved' }, false)))
+    await pass(500)
+    expect(label()).toBe(tcn.label.away)
+  })
+
+  it('the label says it while the save state cannot be seen', async () => {
+    let tell: (e: { isIntersecting: boolean }[]) => void = () => undefined
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(fn: typeof tell) {
+          tell = fn
+        }
+        observe() {
+          tell([{ isIntersecting: false }])
+        }
+        disconnect() {}
+      },
+    )
+    await act(async () => root.render(editing({ state: 'saved' })))
+    await goAway()
+    expect(label()).toBe(tcn.label.away)
+    await act(async () => tell([{ isIntersecting: true }]))
     expect(label()).toBe('')
   })
 })

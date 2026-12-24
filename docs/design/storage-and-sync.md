@@ -143,6 +143,42 @@ somebody who pauses often already makes. The factor of 20 keeps the conversion
 to Markdown, half a second for 200,000 characters, under a twentieth of the
 page's time.
 
+**When a store fails** (`web/src/editor/saveController.ts`). A refusal that another
+try does not change (401, 403, 404, 413, 501, 505, 507; a 409 is a question to the
+person) is said and not repeated. No answer, 408, 429 and every other 5xx are tried
+again while the page is open:
+
+- after 1 second, then 2, 4, 8 … up to 60, each up to half longer at random, and
+  not before the time in `Retry-After`, in seconds or as a date, whoever names it, the
+  server or a proxy before it, but for 2 minutes at most and up to a quarter more at
+  random. That the server can be reached again, or "Try now", ends the wait at once,
+  and so does a look at the window, once: another look does it again only when the
+  time of that wait is over, so that looks that follow each other are not each a
+  request. The waits are counted by a clock that is never set back
+  (`web/src/lib/clock.ts`). The client repeats a question that met a fault once by
+  itself, so a try can be two requests;
+- one try at a time and one timer, the one typing uses, so typing makes no more
+  tries;
+- not while the server cannot be reached ([connection.md](connection.md)): it goes on
+  when it can; not in a window hidden for more than 5 minutes: it goes on when it is
+  looked at; not after the page was left, which sends once more as always;
+- each try first asks what the server holds, since the failed one may have landed,
+  and then stores the text as it is by then on the base it has by then. Whatever is
+  newer there is met as at any store;
+- a version ("Save version") that failed is tried in the same way, unless the remote
+  is away (`unavailable`): the server has the draft and writes it later. It holds back
+  no draft: what is typed while it is out or after it is stored at the usual pace, and
+  ends its tries. That is said, "Version not saved", with "Try again", which stores
+  the text and then makes the version. It stays until a version is made or the person
+  puts it away; it makes room for the question of a conflict, and is back after it
+  when the person kept their own text, which is stored as a draft;
+- leaving the page, signing out and changing the organization ask first from the
+  failure until the text is stored, also while a try is out (`notSafe`, the one
+  answer for all who ask).
+
+The browser's copy stays until the server has the text. After a reload the page opens
+with it and stores it.
+
 **Which of two texts is newer.** On opening a page there may be the file, the
 draft on the server and the copy in the browser, and after a crash the copy may
 be from before stores the server has. Clocks do not decide it, since they differ
@@ -408,7 +444,7 @@ the server's phase 3 milestone document.
   have: it goes out on `textRev` and is merged again. With nothing typed the
   editor takes the merged page block by block, so the caret, the scroll position
   and the undo history stay the person's own; undo never takes out what others
-  wrote.
+  wrote. The save state says it ([editor-and-frontend.md](editor-and-frontend.md), 8.3).
 
 ### 4.7 Two devices using the same repository of their own (owner, 2026-11-23)
 

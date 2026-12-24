@@ -231,7 +231,7 @@ export function TextFilterChip({
         <PopoverTrigger className={`${BODY} ${set ? 'pr-1.5' : ''}`}>
           <ChipFace label={label} value={shown ?? value} set={set} />
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-72 max-w-[calc(100vw-1rem)] p-3">
+        <PopoverContent align="start" className="w-72">
           <form className="flex items-center gap-2" onSubmit={submit}>
             <Input
               name="value"
@@ -343,7 +343,7 @@ export function SearchFilterChip({
             <ChipFace label={label} value="" set={false} />
           )}
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 max-w-[calc(100vw-1rem)] gap-1 p-1">
+        <PopoverContent align="start" className="w-64 gap-1 rounded-lg p-1">
           <div onKeyDown={onKey} className="flex min-w-0 flex-col gap-1">
             {options.length >= 10 && (
               <Input
