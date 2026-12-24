@@ -27,6 +27,23 @@ export const connectionEn: ConnectionMessages = {
     slow: 'Slow connection',
     loading: 'Loading is taking longer than usual.',
   },
+  bar: {
+    region: 'Connection',
+    reason: {
+      offline: 'This device has no network',
+      network: 'This network may require you to sign in',
+      server: 'PetalBook is temporarily unavailable',
+    },
+    kept: 'What you wrote is kept on this device and will be sent when the connection is back.',
+    keptBrief: 'Your text is kept on this device and sent later.',
+    keptShort: 'Your text is kept',
+    trying: 'Trying again…',
+    back: 'Connected again',
+  },
+  under: {
+    page: { title: 'This page cannot be opened right now', body: 'It opens by itself when the connection returns.' },
+    part: { title: 'This cannot be loaded right now', body: 'The app keeps trying to connect.' },
+  },
   tryAgain: 'Try again',
   // The title and the sentence after it, as one text.
   whole: (title, body) => `${title}. ${body}`,

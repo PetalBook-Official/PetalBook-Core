@@ -5,10 +5,14 @@ import { useBarPresence } from '@/components/ui/floating-bar'
 import { tcn } from '@/i18n/connection'
 import { awayNotice } from '@/lib/awayNotice'
 import { connectionLabel, longLoading } from '@/lib/connectionWatch'
+import { useOfflineBar } from '@/lib/offlineBar'
 
 // What is said about the connection (lib/connectionLabel), at the bottom of the window over whatever page is open: it
 // takes no room from the page, and nothing moves when it comes and goes. On a phone it stands at the left, beside the
 // quick-capture button; it is lifted above a floating bar as the toasts are (index.css).
+//
+// Where the bar at the top of the window says that there is no connection (components/OfflineBar), this is not seen to; a
+// screen reader hears it, and that the connection is back, from the region here all the same.
 export function ConnectionLabel() {
   const label = useSyncExternalStore(connectionLabel.subscribe, connectionLabel.get)
   const long = useSyncExternalStore(longLoading.subscribe, longLoading.get)
@@ -16,14 +20,23 @@ export function ConnectionLabel() {
   // still hears it from here, and only from here.
   const said = useSyncExternalStore(awayNotice.subscribe, awayNotice.said)
   const [hidden, setHidden] = useState(said)
+  const { told, here } = useOfflineBar()
+  const atTop = here && label === 'away'
   // (What it was at last holds while the bar goes.)
   if (label === 'away' && hidden !== said) setHidden(said)
   // That it cannot be reached says more than that something takes long; that something takes long, with its button,
   // says more than that the line is slow, and than what the page says already.
-  const what: keyof typeof tcn.label | null =
-    (label === 'away' && !(said && long)) || label === 'unstable' ? label : long ? 'loading' : label
+  const what: keyof typeof tcn.label | null = atTop
+    ? told === 'wobble'
+      ? 'unstable'
+      : null
+    : (label === 'away' && !(said && long)) || label === 'unstable'
+      ? label
+      : long
+        ? 'loading'
+        : label
   const bar = useBarPresence(what !== null, what)
-  const quiet = bar.last === 'away' && (label === 'away' ? said : hidden)
+  const quiet = bar.last === 'away' && !here && (label === 'away' ? said : hidden)
   return (
     // The region is always there: a screen reader reads what appears in one it already knows.
     <div
@@ -34,6 +47,9 @@ export function ConnectionLabel() {
         quiet && 'opacity-0',
       )}
     >
+      {here && (told === 'away' || told === 'back') && (
+        <span className="sr-only">{told === 'away' ? tcn.label.away : tcn.bar.back}</span>
+      )}
       {bar.render && bar.last && (
         <div
           data-state={bar.state}

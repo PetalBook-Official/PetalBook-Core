@@ -156,6 +156,13 @@ export function laterIn(): number | undefined {
 export const textWaits = (): boolean =>
   [...marks].some(([ref, kind]) => kind === 'waiting' && !isShared(ref) && !verdictOf(ref))
 
+// Whether there are such texts, and every one of them is sent by itself: what may be promised of all of them. (Not of one
+// that is shared on its own, or that somebody has to look at.)
+export const allGoByThemselves = (): boolean =>
+  marks.size > 0 &&
+  [...marks].every(([ref, kind]) => kind === 'waiting' && !isShared(ref)) &&
+  [...texts.keys()].every((ref) => !verdictOf(ref))
+
 // The text with `token` was not sent, and why.
 export function judge(ref: string, token: string, kind: Verdict['kind']): void {
   if (texts.get(ref)?.token !== token) return

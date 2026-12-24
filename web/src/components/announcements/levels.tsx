@@ -28,11 +28,11 @@ const ON_COLOR = {
   icon: '',
 }
 // What sets a pale bar apart from the page: a shadow too for the line, as a border would take a pixel from the row.
-const HAIR_LINE = 'shadow-[0_1px_0_var(--border),0_2px_8px_rgb(0_0_0/0.08)]'
+export const HAIR_LINE = 'shadow-[0_1px_0_var(--border),0_2px_8px_rgb(0_0_0/0.08)]'
 const BLUE_TINT = 'text-blue-700 dark:text-blue-400'
-// A pale ground has dark words (light words on a deep ground in a dark theme). Its buttons take the words' color, their
+// (Also for the bar that says there is no connection, components/OfflineBar.) A pale ground has dark words (light words on a deep ground in a dark theme). Its buttons take the words' color, their
 // focus ring too.
-const ON_PALE = {
+export const ON_PALE = {
   button:
     'border-current/40 bg-transparent text-current hover:bg-black/10 hover:text-current focus-visible:border-current focus-visible:ring-current/70 dark:border-current/40 dark:bg-transparent dark:hover:bg-black/20',
   close: 'text-current hover:bg-black/10 hover:text-current focus-visible:ring-current/70 dark:hover:bg-black/20',

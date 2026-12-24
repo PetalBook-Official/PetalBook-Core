@@ -146,8 +146,11 @@ html[data-pointed]
 
 :root {
     /* What is above the app: the safe area (the notch, or the status bar of an installed app), and in a tab that views
-       the app as a person the banner of the view, which sits in it (components/viewas/Banner.tsx). */
-    --viewas-h: 0px;
+       the app as a person the banner of the view, which sits in it (components/viewas/Banner.tsx). Under a banner may
+       stand a second row, that there is no connection (components/OfflineBar.tsx). */
+    --banner-h: 0px;
+    --offline-h: 0px;
+    --viewas-h: calc(var(--banner-h) + var(--offline-h));
     --app-top: var(--safe-top);
     /* The top bar: 56 px, under what is above the app. */
     --topbar-h: calc(3.5rem + var(--app-top) + var(--bar-raise));
@@ -2028,14 +2031,15 @@ html[data-palette="rose-pine"].dark {
 
 /* A tab that views the app as a person: its banner, 44 px under the safe area, is above the app (lib/viewAs.ts). */
 html[data-view-as] {
-    --viewas-h: calc(2.75rem + var(--safe-top));
+    --banner-h: calc(2.75rem + var(--safe-top));
     --app-top: var(--viewas-h);
 }
 
 /* A session for one organization only: its bar (organizations/ScopedBanner.tsx) takes the same room as the one above. */
 html[data-scoped],
-html[data-announcing] {
-    --viewas-h: calc(2.75rem + var(--safe-top));
+html[data-announcing],
+html[data-offline] {
+    --banner-h: calc(2.75rem + var(--safe-top));
     --app-top: var(--viewas-h);
 }
 /* The format bar while its tools are above the keyboard, or of no use: out of sight, and its room is kept, or the text under
@@ -2366,10 +2370,11 @@ html[data-floating-bar] .pb-connection {
     @page {
         margin: 18mm;
     }
-    /* Paper has no announcement bar (components/announcements/AnnouncementBar.tsx), and keeps no room for one. */
-    html[data-announcing] {
-        --viewas-h: 0px;
-        --app-top: var(--safe-top);
+    /* Paper has no such row above the app (components/layout/TopRow.tsx), and keeps no room for one. */
+    html:is([data-announcing], [data-offline]) {
+        --banner-h: 0px !important;
+        --offline-h: 0px !important;
+        --app-top: var(--safe-top) !important;
     }
     /* Nothing is kept free for the bar of a phone. */
     :root {

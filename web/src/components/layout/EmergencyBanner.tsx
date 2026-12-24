@@ -8,7 +8,7 @@ import { t } from '@/i18n'
 
 // The bar of a session that holds an organization's emergency proof (docs/api.md, "Emergency accounts"): only that
 // organization's administration is open, until the time it says (the hour does not slide). It leads out to the
-// personal home. It sits where the view-as bar does (--viewas-h, index.css), above everything and in the safe area.
+// personal home. It sits where the view-as bar does (--banner-h, index.css), above everything and in the safe area.
 export function EmergencyBanner({ org, until, onLeave }: { org: string; until: string; onLeave: () => void }) {
   const titleRow = useTitleBanner()
   useEffect(() => {
@@ -21,7 +21,7 @@ export function EmergencyBanner({ org, until, onLeave }: { org: string; until: s
       role="region"
       aria-label={t.emergency.region}
       data-slot="emergency-banner"
-      className="window-banner fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-amber-700 text-sm text-white shadow-sm pb-fade dark:bg-amber-900"
+      className="window-banner fixed inset-x-0 top-0 z-50 flex h-(--banner-h) items-center gap-2 bg-amber-700 text-sm text-white shadow-sm pb-fade dark:bg-amber-900"
     >
       {'ref' in titleRow && <RowMenuButton className={onBanner} />}
       <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
