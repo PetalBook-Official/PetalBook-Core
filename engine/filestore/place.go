@@ -96,10 +96,12 @@ type placing struct {
 	loose bool
 	limit int  // files of the last batch, at most
 	idle  bool // nothing is to be done
-	// flushed are the files of a first copy that are on the disk, by path with
-	// their content, and flush are those that are to follow.
-	flushed map[string]string
+	// flushed are the files of a first copy that are on the disk and that no
+	// change has touched since (Store.forget), and flush, when it is listed, are
+	// those that are to follow.
+	flushed map[key]bool
 	flush   []row
+	listed  bool
 }
 
 // Place is gitstore.Taker's.
@@ -672,7 +674,7 @@ func together(fold func(string) string, items []*item, had []row) [][]*item {
 func (s *Store) batch(ctx context.Context, leave func(string) bool, took time.Duration) (p gitstore.Placed, err error) {
 	pl := s.placing
 	if pl.names == nil || pl.gen != s.gen {
-		pl.names, pl.gen = newNames(s.fold), s.gen
+		pl.names, pl.gen, pl.listed = newNames(s.fold), s.gen, false
 		now, err := s.view(ctx, "")
 		if err != nil {
 			return p, err
@@ -1160,33 +1162,29 @@ func (s *Store) finishSet(ctx context.Context, pl *placing) error {
 // at most as many as a batch has. done says that all of them are there, also those
 // that came or moved since the first of them was. Hold mu.
 func (s *Store) flushSome(ctx context.Context, pl *placing) (done bool, err error) {
-	left := func() error {
+	if !pl.listed {
 		all, err := s.view(ctx, "")
 		if err != nil {
-			return err
-		}
-		pl.flush = slices.DeleteFunc(all, func(r row) bool {
-			blob, ok := pl.flushed[r.side.Path]
-			return !r.here || ok && blob == r.side.Blob
-		})
-		return nil
-	}
-	if pl.flushed == nil {
-		pl.flushed = map[string]string{}
-		if err := left(); err != nil {
 			return false, err
 		}
+		pl.flush = slices.DeleteFunc(all, func(r row) bool { return !r.here || pl.flushed[r.key] })
+		pl.listed = true
+	}
+	if pl.flushed == nil {
+		pl.flushed = map[key]bool{}
 	}
 	part := pl.flush[:min(pl.limit, len(pl.flush))]
 	ps := make([]string, len(part))
-	todo := make(chan string)
+	there := make([]bool, len(part))
+	todo := make(chan int)
 	errs := make([]error, min(noteWorkers, len(part)))
 	var wg sync.WaitGroup
 	for w := range errs {
 		wg.Go(func() {
-			for p := range todo {
+			for n := range todo {
 				if errs[w] == nil {
-					if err := osfile.WriteOut(s.abs(p)); !gone(err) {
+					err := osfile.WriteOut(s.abs(part[n].side.Path))
+					if there[n] = err == nil; !gone(err) {
 						errs[w] = err
 					}
 				}
@@ -1195,7 +1193,7 @@ func (s *Store) flushSome(ctx context.Context, pl *placing) (done bool, err erro
 	}
 	for n, r := range part {
 		ps[n] = r.side.Path
-		todo <- r.side.Path
+		todo <- n
 	}
 	close(todo)
 	wg.Wait()
@@ -1205,13 +1203,11 @@ func (s *Store) flushSome(ctx context.Context, pl *placing) (done bool, err erro
 	if err := s.settled(ps); err != nil {
 		return false, err
 	}
-	for _, r := range part {
-		pl.flushed[r.side.Path] = r.side.Blob
-	}
-	if pl.flush = pl.flush[len(part):]; len(pl.flush) == 0 {
-		if err := left(); err != nil {
-			return false, err
+	for n, r := range part {
+		if there[n] {
+			pl.flushed[r.key] = true
 		}
 	}
+	pl.flush = pl.flush[len(part):]
 	return len(pl.flush) == 0, s.step("copy flushed")
 }

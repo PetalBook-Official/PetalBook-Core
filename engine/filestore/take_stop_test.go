@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/space"
 )
 
 type taken struct {
@@ -404,6 +405,105 @@ func TestALargeFirstCopyIsPlacedInShortParts(t *testing.T) {
 	}
 	if err := same(want, d.files()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// What a first copy has flushed is known by the file: one that was away when its
+// turn came, or that took the place of another one, is flushed before the copy is
+// said to be there, although the same text is at the same place.
+func TestAFirstCopyFlushesWhatMovedInBetween(t *testing.T) {
+	t.Parallel()
+	skipWithoutADisk(t)
+	const idZ = "0PZZZZZZZZ"
+	move := func(from, to string) func(d *device) error {
+		return func(d *device) error { _, err := d.s.MoveFolder(space.Author{}, from, to); return err }
+	}
+	alder, birch, zinnia := pageText(idA, "Alder", "alder\n"), pageText(idB, "Birch", "birch\n"), pageText(idZ, "Zinnia", "zinnia\n")
+	for _, c := range []struct {
+		name    string
+		files   map[string]string
+		changes map[int]func(d *device) error // after so many files were flushed
+	}{
+		{"a page that goes and comes back", map[string]string{"Alder.md": alder, "Birch.md": birch, "F/Zinnia.md": zinnia},
+			map[int]func(d *device) error{
+				1: func(d *device) error { _, err := d.s.Move(space.Author{}, idZ, "G"); return err },
+				3: func(d *device) error { _, err := d.s.Move(space.Author{}, idZ, "F"); return err },
+			}},
+		{"a folder that goes and comes back", map[string]string{"Alder.md": alder, "Birch.md": birch, "F/Zinnia.md": zinnia},
+			map[int]func(d *device) error{1: move("F", "G"), 3: move("G", "F")}},
+		{"a page without an id in the place of one like it", map[string]string{"A/List.md": "a list\n", "B/List.md": "a list\n", "Zinnia.md": zinnia},
+			map[int]func(d *device) error{1: func(d *device) error { return errors.Join(move("A", "C")(d), move("B", "A")(d)) }}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := newDevice(t)
+			d.more = append(d.more, func(o *Options) { o.batch = 1 })
+			d.open()
+			d.receive(commit(1), "", allOf(c.files)...)
+			r := d.record()
+			flushes, add := 0, d.step
+			d.step = func(name string) {
+				if name == "copy flushed" {
+					flushes++
+				}
+				add(name)
+			}
+			for calls, done := 0, false; !done; calls++ {
+				if calls == 50 {
+					t.Fatal("it does not end")
+				}
+				was := flushes
+				p, err := d.st.Place(context.Background(), nil, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if done = p.Done; done && flushes < len(c.files) {
+					t.Fatalf("it is over after %d parts", flushes)
+				}
+				if f := c.changes[flushes]; f != nil && flushes > was {
+					if err := f(d); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			d.step("copied")
+			if tip := d.coming().Tip; tip != commit(1) {
+				t.Fatal(tip)
+			}
+			stops := r.end()
+			for _, p := range stops[len(stops)-1].files.unflushed() {
+				t.Errorf("copied, and not on the disk: %s", p)
+			}
+		})
+	}
+}
+
+// A file that something else took away does not keep a first copy from ending.
+func TestAFirstCopyEndsWithoutAFile(t *testing.T) {
+	t.Parallel()
+	d := newDevice(t)
+	d.more = append(d.more, func(o *Options) { o.batch = 1 })
+	d.open()
+	d.receive(commit(1), "", allOf(seeds)...)
+	for calls, placed := 0, 0; ; calls++ {
+		if calls == 50 {
+			t.Fatal("it does not end")
+		}
+		p, err := d.st.Place(context.Background(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Done {
+			break
+		}
+		if placed += len(p.Changed); placed == len(seeds) && len(p.Changed) > 0 {
+			if err := os.Remove(filepath.Join(d.root(), "Wood", "Dogwood.md")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if tip := d.coming().Tip; tip != commit(1) {
+		t.Fatal(tip)
 	}
 }
 
