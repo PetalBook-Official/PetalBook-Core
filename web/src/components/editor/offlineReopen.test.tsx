@@ -345,4 +345,116 @@ describe('when the connection is back', () => {
     expect(page().draft!.body).toBe('另一个窗口\n')
     expect(kept()).toContain('离线三')
   }, 40_000)
+
+  // Another window with the same text wrote on, and was closed before anything answered: its text is the copy now.
+  const writeOn = (change: (doc: { content: unknown[] }) => void) => {
+    const copy = JSON.parse(kept()!) as { mark: string; bodyJson: { content: unknown[] } }
+    change(copy.bodyJson)
+    const { mark } = copy
+    localStorage.setItem(
+      `pb.draft.${ref()}`,
+      JSON.stringify({ ...copy, token: 'of another window', mark: `otherwin-2_${mark}` }),
+    )
+  }
+  const line = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+
+  it('another window wrote on and was closed: its later text is shown and sent, never the older one', async () => {
+    await reopened()
+    writeOn((doc) => doc.content.push(line('另一个窗口接着写')))
+    await returns()
+    await saved()
+    await nap(400)
+    expect(asks()).toBe(false)
+    expect(words()).toBe('第一段第二段离线一离线二另一个窗口接着写')
+    expect(puts()).toHaveLength(1)
+    expect(page().draft!.body).toBe('第一段\n\n第二段\n\n离线一\n\n离线二\n\n另一个窗口接着写\n')
+    // Nothing is left beside it, and it becomes the page.
+    expect(Object.keys(localStorage).filter((k) => k.startsWith(`pb.draft.${ref()}/`))).toEqual([])
+    await back()
+    await settle(() => !page().draft && page().body.includes('接着写'), 'the version', 750)
+    expect(kept()).toBeNull()
+  }, 40_000)
+
+  it('another window wrote on in Markdown: that text goes out as it was typed', async () => {
+    await reopened()
+    writeOn((doc) => {
+      doc.content.length = 0
+    })
+    const { bodyJson: _, ...copy } = JSON.parse(kept()!) as Record<string, unknown>
+    void _
+    const bodyText = '第一段\n\n*  手写的\n'
+    localStorage.setItem(`pb.draft.${ref()}`, JSON.stringify({ ...copy, bodyText }))
+    await returns()
+    await saved()
+    expect(words()).toBe('第一段手写的')
+    expect(puts()).toHaveLength(1)
+    expect(page().draft!.body).toBe(bodyText)
+  }, 40_000)
+
+  it('another window wrote on, and others changed the page: it asks with the later text', async () => {
+    await reopened()
+    writeOn((doc) => doc.content.push(line('另一个窗口接着写')))
+    const now = page()
+    onServer('PUT', '', { baseRev: now.rev, meta: now.meta, body: '别人的\n' })
+    await returns()
+    await settle(asks, 'the question', 750)
+    expect(puts()).toEqual([])
+    expect(words()).toContain('接着写')
+    expect(kept()).toContain('接着写')
+  }, 40_000)
+
+  it('another window wrote on while the page was being read: its text goes, not the one found first', async () => {
+    await reopened()
+    const plain = globalThis.fetch
+    globalThis.fetch = async (...a: Parameters<typeof fetch>) => {
+      const r = await plain(...a)
+      const url = a[0] instanceof Request ? a[0].url : String(a[0])
+      if (new URL(url, 'http://x').pathname.endsWith(`/pages/${id}`) && !kept()!.includes('接着写'))
+        writeOn((doc) => doc.content.push(line('另一个窗口接着写')))
+      return r
+    }
+    await returns()
+    await saved()
+    globalThis.fetch = plain
+    expect(puts()).toHaveLength(1)
+    expect(page().draft!.body).toContain('接着写')
+    expect(words()).toContain('接着写')
+  }, 40_000)
+
+  it('a text that was let go in another window is not sent: it asks, also when it is left without an answer', async () => {
+    await reopened()
+    localStorage.removeItem(`pb.draft.${ref()}`)
+    const { rev } = page()
+    await returns()
+    await settle(() => document.body.textContent!.includes(t.conflict.goneTitle), 'the question', 750)
+    expect(words()).toContain('离线二')
+    await act(async () => window.history.back())
+    await settle(() => title() === null, 'the list', 750)
+    await nap(1800)
+    expect(puts()).toEqual([])
+    expect(page().rev).toBe(rev)
+    await open()
+    await settle(asks, 'the question again', 750)
+    expect(puts()).toEqual([])
+  }, 40_000)
+
+  it.each([
+    ['kept', () => t.conflict.keepMine, true],
+    ['given up', () => t.conflict.useTheirs, false],
+  ])(
+    'a text that was let go in another window can be %s',
+    async (_, name, mine) => {
+      await reopened()
+      localStorage.removeItem(`pb.draft.${ref()}`)
+      await returns()
+      const button = () => [...document.querySelectorAll('button')].find((b) => b.textContent === name())
+      await settle(() => !!button(), 'the question', 750)
+      await click(button()!)
+      await saved()
+      expect(words()).toBe(mine ? '第一段第二段离线一离线二' : '第一段第二段')
+      expect(puts()).toHaveLength(mine ? 1 : 0)
+      if (!mine) expect(kept()).toBeNull()
+    },
+    40_000,
+  )
 })

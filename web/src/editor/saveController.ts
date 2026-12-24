@@ -76,7 +76,7 @@ import type { DocJSON } from '@/markdown'
 import { oursOf, reconcile, sameContent, type Ours } from './reconcile'
 import type { DraftContent, DraftStore, StoredDraft } from './draftStore'
 import type { RestorePlan } from './draftRestore'
-import { formatMark, markOfVersion, mergeMarks, newEditorId, type Mark } from './editMark'
+import { formatMark, markOfVersion, mergeMarks, newEditorId, parseMark, type Mark } from './editMark'
 
 // saved       the file has this content, nothing is waiting
 // dirty       typed, not yet on the server (only in the browser's draft)
@@ -171,6 +171,8 @@ export interface ConflictInfo {
   // For kind `file`: the text on the left comes from a copy in this browser of which nothing says whether it is newer
   // than the file. (For kind `draft` that is always so.)
   unsure?: true
+  // For kind `file`: the text on the left was let go in another window, and is only on this screen.
+  gone?: true
   // For kind `draft`, when the other draft is itself stale: after this is
   // settled, the chosen text still disagrees with this file, and that is asked
   // next.
@@ -200,9 +202,13 @@ export interface Unread {
   error: ApiError
   // The text as it was found.
   copy: StoredDraft
-  plan: (page: Page, now: StoredDraft) => RestorePlan
-  // It has been read, and what becomes of the text: told before anything is shown, stored or asked.
-  onRead?: (page: Page, plan: RestorePlan) => void
+  // What has become of that copy by now (draftStore.ts, copyNow): null when it was let go in another window.
+  now?: () => StoredDraft | null
+  // `gone`: it was let go, and is only on this screen.
+  plan: (page: Page, now: StoredDraft, gone: boolean) => RestorePlan
+  // It has been read, and what becomes of the text: told before anything is shown, stored or asked. `later`: the text is
+  // not the one on screen, but one that goes on from it.
+  onRead?: (page: Page, plan: RestorePlan, later: boolean) => void
 }
 
 export interface SaveControllerOptions {
@@ -1036,7 +1042,7 @@ export class SaveController {
       bodyJson,
       ...(bodyText === undefined ? {} : { bodyText }),
       // An old copy that is only being asked about is as old as it was.
-      savedAt: (this.edits === 0 && (found?.savedAt ?? this.conflict?.writtenAt)) || at,
+      savedAt: (this.edits === 0 && this.conflict?.writtenAt) || at,
       token: `${at}-${++this.tokenSeq}-${Math.random().toString(36).slice(2, 8)}`,
       sent: found ? found.sent : this.knownOurs(),
       mark: formatMark(this.mark()),
@@ -1786,20 +1792,40 @@ export class SaveController {
 
   // The page that could not be read when it was opened. Once it is there everything follows at once, so that nothing
   // is typed in between: the text as it is now is weighed against the page as on any opening, and goes on from that.
+  // Where nothing was typed that is the text this device keeps by now, which another window may have gone on with, or let
+  // go: the older one on screen is not sent in its place.
   private async readStep(): Promise<StepResult> {
     const unread = this.unread!
     this.activity++
     this.set('storing')
     let page: Page
     let plan: RestorePlan
+    let later = false
     try {
-      page = await this.opts.api.getPage(this.file.id)
-      if (this.closed) {
-        this.settle()
-        return 'stop'
+      const look = () => (unread.now ? unread.now() : unread.copy)
+      let kept = look()
+      for (let again = 2; ; again--) {
+        page = await this.opts.api.getPage(this.file.id)
+        if (this.closed) {
+          this.settle()
+          return 'stop'
+        }
+        const before = kept
+        kept = look()
+        // Changed meanwhile: the page may have been as well (that window has sent it, say).
+        if (this.edits > 0 || again === 0 || kept?.token === before?.token) break
       }
-      const now = this.opts.readDraft?.() ?? { fields: this.opts.read() }
-      plan = unread.plan(page, { ...this.content(now), v: 1, id: unread.copy.id })
+      if (this.edits === 0) {
+        later = kept !== null && kept.token !== unread.copy.token
+        plan = unread.plan(page, kept ?? unread.copy, kept === null)
+        if (kept) {
+          this.draftToken = kept.token
+          this.marks = parseMark(kept.mark)
+        }
+      } else {
+        const now = this.opts.readDraft?.() ?? { fields: this.opts.read() }
+        plan = unread.plan(page, { ...this.content(now), v: 1, id: unread.copy.id }, false)
+      }
     } catch (e) {
       this.fail(e)
       return 'stop'
@@ -1809,7 +1835,7 @@ export class SaveController {
     if ('dropLocal' in plan && plan.dropLocal) {
       // The server has it, or a text that comes after it.
       this.resetTo(page)
-      unread.onRead?.(page, plan)
+      unread.onRead?.(page, plan, later)
       this.opts.onExternalChange?.(page)
       return 'ok'
     }
@@ -1826,7 +1852,7 @@ export class SaveController {
     // From here on it is a text of this editor's.
     if (this.edits === 0) this.edits++
     this.marks = mergeMarks(this.marks, plan.seed.marks)
-    unread.onRead?.(page, plan)
+    unread.onRead?.(page, plan, later)
     if (plan.kind === 'conflict') this.enterConflict(plan.info, plan.unsaved)
     else if (plan.kind === 'server') {
       this.markStored(this.editSeq, 'draft')

@@ -40,9 +40,10 @@ import {
 } from '@/api/hooks'
 import type { Page, PageMeta } from '@/api/types'
 import type { VersionContent } from '@/diff'
-import { docToMarkdown, markdownToDoc } from '@/markdown'
+import { docToMarkdown, markdownToDoc, type DocJSON } from '@/markdown'
 import { planRestore, planReturn, type Content, type RestorePlan, type UnreadPlan } from '@/editor/draftRestore'
 import {
+  copyNow,
   draftRefFor,
   draftStoreFor,
   draftsToOpen,
@@ -364,7 +365,7 @@ export function EditorSession({
   const [reload] = useState(() => new LateBound<[Page]>())
   const [mergeShown] = useState(() => new LateBound<[Merge]>())
   const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
-  const [wasRead] = useState(() => new LateBound<[Page, RestorePlan]>())
+  const [wasRead] = useState(() => new LateBound<[Page, RestorePlan, boolean]>())
   // What the person's listings name the page by now: the draft's label while there is one, else the file's. A listing
   // is read again only when what is stored or dropped changes it.
   const listedAs = useRef<string | null>(null)
@@ -387,7 +388,9 @@ export function EditorSession({
         unread: unread && {
           error: unread.error,
           copy: unread.copy,
-          plan: (page, now) => planReturn(page, now, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md))),
+          now: () => copyNow(unread.copy),
+          plan: (page, now, gone) =>
+            planReturn(page, now, gone, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md))),
           onRead: wasRead.call,
         },
         onExternalChange: reload.call,
@@ -938,12 +941,13 @@ export function EditorSession({
 
   // Put these fields and this Markdown on screen, replacing what is there.
   // `chosen`: the person picked this content themself, so unfinished source text gives way to it.
-  const showContent = (f: Fields, markdown: string, chosen = false) => {
+  const showContent = (f: Fields, body: string | DocJSON, chosen = false) => {
     if (!editor) return
     live.reset(f)
     setFields(f)
-    if (chosen) editor.commands.setContent(markdownToDoc(markdown), { emitUpdate: false })
-    else showInPlace(editor, markdownToDoc(markdown))
+    const doc = typeof body === 'string' ? markdownToDoc(body) : body
+    if (chosen) editor.commands.setContent(doc, { emitUpdate: false })
+    else showInPlace(editor, doc)
     // After the caller has finished (it may still mark the body as edited).
     noteRich.current({ fields: true, force: chosen })
   }
@@ -965,13 +969,17 @@ export function EditorSession({
   // unsaved: show it. (With something unsaved the controller stores now and the
   // person meets the conflict dialog instead.)
   useEffect(() => {
-    reload.bind((fresh) => {
-      // Source text that does not read was about the page as it was: it is set
-      // aside, the page is shown as it is now, and the person is asked.
-      // (When the browser cannot store it, the view keeps it and says so.)
+    // Source text that does not read was about the page as it was: it is set
+    // aside, the page is shown as it is now, and the person is asked.
+    // (When the browser cannot store it, the view keeps it and says so.)
+    const park = () => {
       const had = sv.hasProblem()
       const parked = had && setAsideBroken()
       if (had && !parked) toast.warning(t.modes.changedUnderBroken, { duration: 12_000 })
+      return parked
+    }
+    reload.bind((fresh) => {
+      const parked = park()
       const plan = planRestore(fresh, null, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
       if (plan.kind === 'file') showContent(fieldsOf(fresh.meta), fresh.body)
       else {
@@ -983,13 +991,24 @@ export function EditorSession({
       if (parked) sv.noteRichChange({ fields: true, now: true })
     })
     // The page has been read after all, and the text on screen goes on from it (SaveController, Unread).
-    wasRead.bind((fresh, plan) => {
-      offerOthers(fresh, others)
+    wasRead.bind((fresh, plan, later) => {
+      offerOthers(
+        fresh,
+        others.filter((d) => d.token !== controller.keptAs),
+      )
       if (plan.kind === 'file' || ('dropLocal' in plan && plan.dropLocal)) return
       const opened = fresh.draft ?? fresh
       listedAs.current = draftLabelKey(opened.meta, opened.body)
-      // Nobody has edited the body: it is what the text stands on by now.
-      if (live.bodyKind() === 'none') {
+      if (later) {
+        // Another window went on with the text that was on screen: this is what goes on from here.
+        const { fields, doc, markdown, typed } = plan.content
+        const parked = park()
+        showContent(fields, doc ?? markdown ?? fresh.body)
+        if (typed) live.setBodyText(markdown ?? '')
+        else live.bodyChanged()
+        if (parked) sv.noteRichChange({ fields: true, now: true })
+      } else if (live.bodyKind() === 'none') {
+        // Nobody has edited the body: it is what the text stands on by now.
         showContent(plan.content.fields, plan.content.markdown ?? fresh.body)
         live.bodyChanged()
       }

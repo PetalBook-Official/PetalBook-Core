@@ -754,6 +754,9 @@ export const zhCN = {
     olderTheirs: '页面文件的当前版本',
     olderKeepMine: '保留较早的副本',
     olderKeepMineHint: '把这份较早的副本存到文件最新版本之上',
+    goneTitle: '此设备已不再保留这份文字',
+    goneDescription:
+      '没有连接期间，这份文字的本地副本已被移除（可能是在另一个窗口中撤销或放弃了它）。它目前仅显示在此窗口中，尚未发送。请选择要保留哪一份。',
     draftTitle: '服务器上还有另一份草稿',
     draftDescription:
       '此页面在服务器上已有一份草稿（可能来自另一个窗口或另一台设备），与你这里的文字不一致。两份都仍保留，请选择保留哪一份。',

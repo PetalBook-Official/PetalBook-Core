@@ -347,13 +347,15 @@ export const takenOut = (page: Page, draft: StoredDraft): boolean =>
 
 // A page that was opened without an answer of the server's, on the text kept here, once it has been read: as when it is
 // opened, with the text as it is by then. And as an editor asks that was open all along, where an earlier part of the
-// text has been taken out meanwhile.
+// text has been taken out meanwhile. `gone`: the text was let go in another window.
 export function planReturn(
   page: Page,
   local: StoredDraft,
+  gone: boolean,
   toMarkdown: (doc: DocJSON) => string,
   normalizeBody: (md: string) => string,
 ): RestorePlan {
+  if (gone) return planGone(page, local, toMarkdown, normalizeBody)
   const plan = planRestore(page, local, toMarkdown, normalizeBody)
   if (plan.kind !== 'local' || !takenOut(page, local)) return plan
   const { fields, doc, markdown, typed } = plan.content
@@ -371,4 +373,23 @@ export function planReturn(
     dropLocal: false,
     seed: { lineage: local.baseRev, ours: [], marks: parseMark(local.mark) },
   }
+}
+
+// A text that is only on the screen: unless the server has it or a later one, the person is asked, whatever it was typed
+// on. It is taken as one of which nothing is known (no file has the rev ''), and is stored that way while the question is
+// open, so that it is asked again and not sent when it is left without an answer.
+function planGone(
+  page: Page,
+  local: StoredDraft,
+  toMarkdown: (doc: DocJSON) => string,
+  normalizeBody: (md: string) => string,
+): RestorePlan {
+  const { held: _held, lost: _lost, ...text } = local
+  void [_held, _lost]
+  // (Beside a draft that is there it is the draft that is asked about.)
+  const unknown: StoredDraft = { ...text, baseRev: page.draft ? local.baseRev : '', sent: [] }
+  let plan = planRestore(page, unknown, toMarkdown, normalizeBody)
+  if (plan.kind === 'local') plan = planRestore(page, { ...unknown, mark: undefined }, toMarkdown, normalizeBody)
+  if (plan.kind === 'conflict' && plan.info.kind === 'file') plan.info.gone = true
+  return plan
 }

@@ -752,6 +752,9 @@ export const en: Messages = {
     olderTheirs: 'Current version of the page file',
     olderKeepMine: 'Keep the older copy',
     olderKeepMineHint: 'Save this older copy on top of the latest version of the file',
+    goneTitle: 'This device no longer keeps this text',
+    goneDescription:
+      'While there was no connection, the copy of this text on this device was removed (it may have been undone or discarded in another window). It is now shown only in this window and has not been sent. Choose which copy to keep.',
     draftTitle: 'There is another draft on the server',
     draftDescription:
       'This page already has a draft on the server (perhaps from another window or device), and it differs from the text here. Both still exist. Choose which one to keep.',
