@@ -152,10 +152,10 @@ function Remove({ onClose }: { onClose: () => void }) {
         </AlertDialogHeader>
         <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
-          <AlertDialogCancel className="min-h-11">{tb.cancel}</AlertDialogCancel>
+          <AlertDialogCancel className="min-h-11!">{tb.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            className="min-h-11"
+            className="min-h-11!"
             disabled={del.isPending}
             onClick={(e) => {
               e.preventDefault()

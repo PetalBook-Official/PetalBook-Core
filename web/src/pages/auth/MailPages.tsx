@@ -248,7 +248,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
               )
               going.follow(e, 'sso', { ...sso, org: true })
             }}
-            className={`${buttonVariants({ variant: 'outline' })} h-10 w-full min-w-0`}
+            className={buttonVariants({ variant: 'outline', className: 'min-h-10 w-full min-w-0' })}
           >
             {going.pressed && <Spinner />}
             <span className="min-w-0 truncate">{ts.ended.continueWith(ssoFor.sso.name)}</span>

@@ -363,7 +363,7 @@ function AcceptAsAccount({
       </FormNotice>
       <Button
         type="button"
-        className="h-auto min-h-10"
+        className="min-h-10"
         busy={accept.isPending}
         onClick={() => {
           hold()
@@ -372,7 +372,7 @@ function AcceptAsAccount({
       >
         {accept.isPending ? torg.accept.joining : torg.accept.button(org)}
       </Button>
-      <Button type="button" variant="ghost" className="h-auto min-h-10" onClick={onOther}>
+      <Button type="button" variant="ghost" className="min-h-10" onClick={onOther}>
         {torg.accept.other}
       </Button>
     </div>

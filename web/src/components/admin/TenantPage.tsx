@@ -137,7 +137,8 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className={`min-w-0 rounded-lg border px-3 py-2.5 ${CARD_EDGE}`} data-stat={label}>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      {/* Only large text on a phone breaks a word: a tile of three may be a little narrower than "Administrators". */}
+      <dt className="text-xs text-muted-foreground @min-[14rem]:[overflow-wrap:normal]">{label}</dt>
       <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd>
     </div>
   )
@@ -167,7 +168,7 @@ function Overview({ o }: { o: TenantOverview }) {
   return (
     <div className="grid min-w-0 gap-4 break-words @min-[44rem]:grid-cols-2" data-slot="tenant-overview">
       <Card title={to.identity}>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-sm @min-[14rem]:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="text-muted-foreground">{to.slug}</dt>
           <dd className="[overflow-wrap:anywhere]">{tenant.slug}</dd>
           <dt className="text-muted-foreground">{to.state}</dt>

@@ -22,7 +22,7 @@ export const topBarPanelFrame =
 export const topBarButton = `${base} size-9 touch-hit max-sm:border-transparent`
 /** A button with a label (and usually an icon): 36 px tall, a 44 px tap area on touch. Where its label folds away it also
  *  takes `squareFrom` (topBarFold). */
-export const topBarTextButton = `${base} h-9 touch-hit gap-1.5 px-3 text-sm font-medium`
+export const topBarTextButton = `${base} h-9 touch-hit gap-1.5 px-3 text-sm font-medium whitespace-nowrap`
 /** The bordered group of a segmented switch; add `flex` or a container-query `display` to show it. */
 export const topBarGroup = 'bar-segments items-center rounded-lg border border-input p-0.5'
 const SEGMENT =

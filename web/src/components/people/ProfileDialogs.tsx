@@ -232,7 +232,7 @@ export function PendingEmail({ user, pending }: { user: User; pending: string })
         type="button"
         variant="link"
         size="sm"
-        className="h-auto p-0 text-xs"
+        className="h-auto min-h-0 p-0 text-xs"
         disabled={busy}
         onClick={() => void withdraw()}
       >

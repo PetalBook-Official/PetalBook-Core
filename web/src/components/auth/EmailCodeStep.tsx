@@ -116,7 +116,13 @@ export function EmailCodeStep({
           autoFocus
           required
         />
-        <Button type="submit" data-carry="submit" className="h-10" busy={busy} disabled={code.length !== CODE_LENGTH}>
+        <Button
+          type="submit"
+          data-carry="submit"
+          className="min-h-10"
+          busy={busy}
+          disabled={code.length !== CODE_LENGTH}
+        >
           {busy ? ts.emailCode.submitting : ts.emailCode.submit}
         </Button>
         {resendIn === 0 && captcha}

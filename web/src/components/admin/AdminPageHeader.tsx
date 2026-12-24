@@ -50,8 +50,8 @@ export function AdminPageHeader({
       data-slot="admin-page-actions"
       className={
         detail
-          ? 'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 max-sm:ml-0 max-sm:basis-full max-sm:justify-start sm:min-h-10'
-          : 'ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 phone:*:data-[slot=button]:h-9'
+          ? 'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:min-h-10 max-sm:ml-0 max-sm:basis-full max-sm:justify-start sm:min-h-10'
+          : 'ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:min-h-10 phone:*:data-[slot=button]:min-h-9'
       }
     >
       {actions}
@@ -65,15 +65,16 @@ export function AdminPageHeader({
           className={`flex min-w-0 items-start gap-3 ${detail ? 'flex-wrap sm:flex-nowrap' : ''}`}
         >
           {leading}
-          <div className={`min-w-0 flex-1 ${detail ? 'max-sm:basis-[calc(100%-4.75rem)]' : ''}`}>
+          <div className={`min-w-0 flex-1 ${detail ? 'max-sm:basis-[calc(100%-4.75rem)]' : '@container/title'}`}>
             <div
               data-slot="admin-page-title-row"
-              className={`flex min-w-0 flex-wrap items-center gap-y-2 ${detail ? 'min-h-10 gap-x-3' : `${ADMIN_HEADER_ROW} min-h-fit gap-x-3 max-sm:gap-x-2`}`}
+              className={`flex min-w-0 items-center gap-x-3 gap-y-2 ${detail ? 'min-h-10 flex-wrap' : `${ADMIN_HEADER_ROW} @max-[17rem]/title:flex-wrap`}`}
             >
-              {/* The title gives way to the action, and is cut. In large text there would be nothing left of it: there it asks
-                  for a width of its own (none at 16 px), and the action goes onto the next line. */}
+              {/* The title gives way to the action, and is cut. In large text there would be nothing left of it: where the row
+                  is under 17rem (a phone at the normal size has 18) it asks for a width of its own, and
+                  the action goes onto the next line. */}
               <div
-                className={`flex min-w-0 flex-1 items-center gap-x-2 ${detail ? 'max-sm:basis-40' : 'max-sm:basis-[max(0px,16rem-256px)]'}`}
+                className={`flex min-w-0 flex-1 items-center gap-x-2 ${detail ? 'max-sm:basis-40' : '@max-[17rem]/title:basis-[max(0px,16rem-256px)]'}`}
               >
                 <h1
                   title={title}

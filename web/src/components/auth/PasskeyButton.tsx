@@ -91,7 +91,7 @@ export function PasskeyButton({
     <Button
       type="button"
       variant="outline"
-      className="h-10 w-full min-w-0 gap-2"
+      className="min-h-10 w-full min-w-0 gap-2"
       busy={busy}
       disabled={disabled}
       onClick={() => void go()}

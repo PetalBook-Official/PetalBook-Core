@@ -818,7 +818,7 @@ function LoginForm({
                 required
               />
               <CaptchaField captcha={captcha} disabled={busy} />
-              <Button type="submit" className="h-10" busy={busy} disabled={waiting || !pass || captcha.missing}>
+              <Button type="submit" className="min-h-10" busy={busy} disabled={waiting || !pass || captcha.missing}>
                 {busy ? t.login.submitting : t.login.submit}
               </Button>
             </form>
@@ -841,7 +841,7 @@ function LoginForm({
         {m.type === 'email' && (
           <Button
             type="button"
-            className="h-10"
+            className="min-h-10"
             busy={finding}
             disabled={waiting}
             onClick={() => {
@@ -885,7 +885,7 @@ function LoginForm({
       </FormNotice>
       {/* For the site's own providers: an organization's single sign-on has its button on its step. */}
       <Reveal open={!!(ssoError && error && showButtons && !back && !found)} className="self-start">
-        <Button type="button" variant="outline" className="h-10" onClick={retry}>
+        <Button type="button" variant="outline" className="min-h-10" onClick={retry}>
           {ts.login.ssoRetry}
         </Button>
       </Reveal>
@@ -940,7 +940,7 @@ function LoginForm({
               <Button
                 type="submit"
                 data-carry="submit"
-                className="h-10"
+                className="min-h-10"
                 busy={finding}
                 disabled={waiting || !username.trim() || captcha.missing}
               >
@@ -1070,7 +1070,7 @@ function LoginForm({
               <Button
                 type="submit"
                 data-carry="submit"
-                className="h-10"
+                className="min-h-10"
                 busy={busy}
                 disabled={waiting || !username || !pass || captcha.missing}
               >
@@ -1188,7 +1188,7 @@ function SignupStep({
         checked={accept}
         onChange={setAccept}
       />
-      <Button type="submit" data-carry="submit" className="h-10" busy={busy}>
+      <Button type="submit" data-carry="submit" className="min-h-10" busy={busy}>
         {busy ? s.submitting : s.submit}
       </Button>
     </form>

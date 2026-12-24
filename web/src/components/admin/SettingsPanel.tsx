@@ -302,7 +302,10 @@ function ValueControl({
         return (
           <div className="flex flex-wrap gap-x-4 gap-y-1" role="group" aria-label={label}>
             {entries.map((e) => (
-              <label key={e} className="flex min-h-10 items-center gap-2 text-sm lg:min-h-0">
+              <label
+                key={e}
+                className="flex min-h-10 max-w-full items-center gap-2 text-sm [overflow-wrap:anywhere] lg:min-h-0"
+              >
                 <Checkbox
                   // An entry the minimum holds cannot be dropped.
                   disabled={disabled || (held.includes(e) && looser?.(held.filter((x) => x !== e)) === true)}
@@ -444,7 +447,14 @@ export function RuleEditor({
   ]
   return (
     <div className="grid gap-2">
-      <Segmented label={label} value={lower.mode} options={modes} disabled={disabled} onChange={set} />
+      <Segmented
+        label={label}
+        value={lower.mode}
+        options={modes}
+        disabled={disabled}
+        onChange={set}
+        className={STACKED}
+      />
       <Reveal open={lower.mode === 'restrict' && kind === 'limit'}>
         {lower.mode === 'restrict' && kind === 'limit' && (
           <div className="flex items-center gap-2">
@@ -523,6 +533,11 @@ export function RuleEditor({
 const COLS = SETTING_COLS
 // --ctl is the height of one line of controls: the rule's segmented control (36px; 44px under 1024px; 48px on touch). Its
 // classes follow those of the Segmented control.
+// In large text on a phone three choices side by side have no room for a word: they stand under one another, and the chosen
+// one has the highlight itself (the moving one goes sideways only).
+const STACKED =
+  '@max-[14rem]:flex-col @max-[14rem]:*:data-[slot=segmented-indicator]:hidden @max-[14rem]:*:aria-checked:bg-background @max-[14rem]:*:aria-checked:shadow-sm'
+
 const ROW = `relative grid scroll-mt-32 items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} ${SITE_SETTING_ROW} outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
 
 // The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each
@@ -611,7 +626,12 @@ function RowTitle({
         >
           {name}
         </span>
-        {children && <span className="inline-flex min-h-(--line) max-w-full items-center gap-1">{children}</span>}
+        {/* A mark may reach 10 px into the row's padding (16 px) before it wraps: at the normal size it is one line. */}
+        {children && (
+          <span className="inline-flex min-h-(--line) max-w-[calc(100%+10px)] shrink-0 items-center gap-1">
+            {children}
+          </span>
+        )}
         {long && (
           // The "?" is 40px to touch; it does not make the line taller than the controls.
           <span className="-ml-1 inline-flex h-(--line) items-center">

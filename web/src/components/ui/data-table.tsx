@@ -1034,14 +1034,17 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     )}
                   </>
                 )
-                const face = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60 pointer-coarse:min-h-row ${CARD_EDGE} ${selection ? 'pl-0 max-md:pl-0' : ''} ${card.actions ? 'max-md:pr-2' : ''}`
+                // In large text (a phone at the normal size has 18rem) the box and the menu leave the words no room: they stand
+                // on a line of their own then, over the words.
+                const beside = Boolean(selection || card.actions)
+                const face = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60 pointer-coarse:min-h-row ${CARD_EDGE} ${selection ? 'pl-0 max-md:pl-0' : ''} ${card.actions ? 'max-md:pr-2' : ''} ${beside ? '@max-[17rem]:order-last @max-[17rem]:basis-full @max-[17rem]:pl-4!' : ''}`
                 return (
                   <li
                     key={rid}
                     {...rowAttrs?.(row)}
                     data-row={rid}
                     aria-selected={selected?.has(rid) || undefined}
-                    className={`flex items-center transition-colors ${selected?.has(rid) ? 'bg-primary/5' : ''} ${rowClass?.(row) ?? ''}`}
+                    className={`flex items-center transition-colors ${beside ? '@max-[17rem]:flex-wrap @max-[17rem]:justify-between' : ''} ${selected?.has(rid) ? 'bg-primary/5' : ''} ${rowClass?.(row) ?? ''}`}
                   >
                     {selection && (
                       <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center max-md:w-12.5">

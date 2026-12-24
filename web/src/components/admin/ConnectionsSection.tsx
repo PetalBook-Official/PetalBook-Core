@@ -674,7 +674,13 @@ function CreateApp({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
       {inUse && <p className="text-xs text-muted-foreground">{tg.admin.createInUse}</p>}
       <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" disabled={start.isPending || inUse} onClick={() => void go()}>
+        {/* It may reach 4 px into the padding around it: in Chinese it is 3 px wider than its place on a 320 px phone. */}
+        <Button
+          type="button"
+          className="max-w-[calc(100%+4px)]"
+          disabled={start.isPending || inUse}
+          onClick={() => void go()}
+        >
           {start.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
           {start.isPending ? tg.admin.createStarting : tg.admin.createButton}
         </Button>

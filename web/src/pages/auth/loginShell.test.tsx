@@ -147,10 +147,10 @@ describe('provider buttons', () => {
   })
 
   it('the wide buttons are 44px on touch too, not the lower height of a Button there', () => {
-    const heights = (classes: string) => classes.split(' ').filter((c) => /(^|:)(min-)?h-(\d|auto)/.test(c))
-    expect(heights(providerButtonClass('preset:google'))).toEqual(['h-11', 'pointer-coarse:h-11'])
+    const heights = (classes: string) => classes.split(' ').filter((c) => /(^|:)(min-)?h-(\d|auto|fit)/.test(c))
+    expect(heights(providerButtonClass('preset:google'))).toEqual(['h-fit', 'min-h-11', 'pointer-coarse:min-h-11'])
     // An organization's may be higher, for a long name.
-    expect(heights(SSO_BUTTON)).toEqual(['h-auto', 'min-h-11', 'pointer-coarse:h-auto'])
+    expect(heights(SSO_BUTTON)).toEqual(['h-fit', 'min-h-11', 'pointer-coarse:min-h-11'])
   })
 
   it('keeps the brand wording in both languages and puts a Chinese name against its text without spaces', () => {

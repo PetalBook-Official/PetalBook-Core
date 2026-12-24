@@ -10,7 +10,7 @@ import { ts } from '@/i18n/signin'
 import { ProviderIcon, presetOf } from './ProviderIcon'
 
 // 44px high: a touch target on a phone or tablet, and the least the brands' guidelines ask for.
-export const WIDE = 'w-full min-w-0 justify-center gap-2.5 px-3 h-11 pointer-coarse:h-11 touch-hit'
+export const WIDE = 'w-full min-w-0 justify-center gap-2.5 px-3 min-h-11 pointer-coarse:min-h-11 touch-hit'
 
 // Google, Microsoft and Apple ask for their button in set colors, light and dark: Google's white (dark gray in the
 // dark) with its gray border, Microsoft's white (dark gray) with the gray text, Apple's white with an outline (its style
@@ -52,11 +52,7 @@ export const TILE_MARK = 'absolute left-3.5 top-1/2 size-5 -translate-y-1/2'
 
 // The one main button of the step an organization's single sign-on has: the app's own colors, whatever the provider.
 // The name of the organization may be long: it wraps, so that the button always ends in what it does.
-export const SSO_BUTTON = cn(
-  buttonVariants({ variant: 'default' }),
-  WIDE,
-  'h-auto min-h-11 py-2 whitespace-normal pointer-coarse:h-auto',
-)
+export const SSO_BUTTON = cn(buttonVariants({ variant: 'default' }), WIDE, 'py-2 whitespace-normal')
 
 // A choice of a step that is not its main one: plain words, 44px high for a finger.
 export const QUIET =

@@ -175,14 +175,19 @@ describe('the words of a button in large text', () => {
   it('wrap inside the place the button stands in, and its height is the least it has', () => {
     for (const size of ['default', 'xs', 'sm', 'lg'] as const) {
       const c = classes(size)
-      expect(c, size).toEqual(expect.arrayContaining(['min-h-fit', 'max-w-full', 'shrink-0']))
+      expect(c, size).toEqual(expect.arrayContaining(['h-fit', 'max-w-full', 'shrink-0']))
       // text-balance would say text-wrap: balance, which wraps in a cell that keeps to one line.
       for (const own of ['whitespace-nowrap', 'whitespace-normal', 'text-balance', 'text-wrap'])
         expect(c, size).not.toContain(own)
       expect(
-        c.some((x) => /^h-\d+$/.test(x)),
+        c.some((x) => /^min-h-\d+$/.test(x)),
         size,
       ).toBe(true)
+      // Firefox does not grow a box that has a height, whatever least height it says.
+      expect(
+        c.filter((x) => /^(?:[\w-]+:)*h-/.test(x)),
+        size,
+      ).toEqual(['h-fit'])
     }
   })
 
@@ -190,20 +195,45 @@ describe('the words of a button in large text', () => {
     for (const size of ['icon', 'icon-xs', 'icon-sm', 'icon-lg'] as const) {
       const c = classes(size)
       expect(c, size).toContain('whitespace-nowrap')
-      expect(c, size).not.toContain('min-h-fit')
+      expect(c, size).not.toContain('h-fit')
       expect(c, size).not.toContain('max-w-full')
     }
   })
 
-  it('grow a button that is given a least height of its own too: it says h-auto with it', () => {
-    const bad = Object.entries(sources)
-      .filter(([file]) => !/\.test\./.test(file))
-      .flatMap(([file, text]) =>
-        [...text.matchAll(/<Button\b(?:[^>]|=>)*?className="([^"]*)"/g)]
-          .map((m) => m[1].split(/\s+/))
-          .filter((c) => c.some((x) => /^(?:[\w-]+:)*min-h-/.test(x)) && !c.includes('h-auto'))
-          .map((c) => `${file}: ${c.join(' ')}`),
-      )
+  it('are as high to touch as for a mouse in the dialogs that ask for 44 px', () => {
+    const bad: string[] = []
+    for (const [file, text] of Object.entries(sources))
+      for (const [, c] of text.matchAll(/<AlertDialog(?:Action|Cancel)\b(?:[^>]|=>)*?className="([^"]*)"/g))
+        if (/(?<![\w:-])min-h-1\d(?!!)/.test(c)) bad.push(`${file}: ${c}`)
+    expect(bad).toEqual([])
+  })
+
+  it('grow in every page: a button of words is given a least height (min-h-*), not a height', () => {
+    // The editor's list of text styles: one line in a box of a set width, cut with an ellipsis.
+    const KEEPS = ['/src/components/editor/EditorToolbar.tsx']
+    const FIXED = /(?<![\w-])(?:[\w-]+:)*h-(?:\d|\[)[^\s'"`]*/
+    const bad: string[] = []
+    for (const [file, text] of Object.entries(sources)) {
+      if (/\.test\./.test(file) || KEEPS.includes(file)) continue
+      const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+      const visit = (n: ts.Node) => {
+        let own = ''
+        if ((ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) && n.tagName.getText(sf) === 'Button') {
+          const of = (name: string) =>
+            n.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === name)?.getText(sf) ?? ''
+          if (!of('size').includes('icon')) own = of('className')
+        } else if (
+          ts.isJsxAttribute(n) &&
+          /buttonVariants\(/.test(n.getText(sf)) &&
+          !/size: '?icon/.test(n.getText(sf))
+        )
+          own = n.getText(sf)
+        const found = own.match(FIXED)
+        if (found) bad.push(`${file}: ${found[0]}`)
+        ts.forEachChild(n, visit)
+      }
+      visit(sf)
+    }
     expect(bad).toEqual([])
   })
 })

@@ -163,12 +163,12 @@ function StepBody({
       {s.links && (
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {s.links.map((l) => (
-            <li key={l.href}>
+            <li key={l.href} className="max-w-full">
               <a
                 href={l.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-7 touch-hit-y items-center gap-1 text-sm underline underline-offset-4"
+                className="inline-flex min-h-7 max-w-full touch-hit-y items-center gap-1 text-sm [overflow-wrap:anywhere] underline underline-offset-4"
               >
                 {l.label}
                 <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />

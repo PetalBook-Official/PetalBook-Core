@@ -116,7 +116,14 @@ export function ManageAsButton({
   variant?: 'default' | 'outline'
 }) {
   return (
-    <Button render={<Link to={adminPath('users', 'all', tenant)} />} nativeButton={false} size={size} variant={variant}>
+    // It may reach 8 px into the page's padding: its words are that much wider than a 320 px phone's column.
+    <Button
+      render={<Link to={adminPath('users', 'all', tenant)} />}
+      nativeButton={false}
+      size={size}
+      variant={variant}
+      className="max-w-[calc(100%+8px)]"
+    >
       <UserCog aria-hidden="true" />
       {tt.scope.manageAs}
     </Button>
