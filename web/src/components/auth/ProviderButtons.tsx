@@ -45,7 +45,11 @@ export function signInText(p: { name: string; icon: string }): string {
 // One way in of the sign-in page's list: the mark at the start, then what it does in full ("Sign in with Google"),
 // full width and 44px high, the same for every way in.
 export const TILE =
-  'relative flex min-h-11 w-full min-w-0 items-center justify-center gap-2 rounded-lg border border-border bg-background px-11 py-2 text-sm font-medium text-foreground outline-none pb-press hover:bg-muted active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_8%)] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50 dark:active:bg-input/70'
+  'relative flex min-h-11 w-full min-w-0 items-center justify-center gap-2 rounded-lg border border-border bg-background px-11 py-2 @max-[17rem]/tiles:pr-3 text-sm font-medium text-foreground outline-none pb-press hover:bg-muted active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_8%)] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50 dark:active:bg-input/70'
+
+// The words of a row, on one line. In large text on a phone they take more lines: cut, every row would say "Sign…".
+export const TILE_TEXT =
+  'min-w-0 truncate @max-[17rem]/tiles:text-center @max-[17rem]/tiles:[overflow-wrap:anywhere] @max-[17rem]/tiles:whitespace-normal'
 
 // Where the mark sits in a row of the list: at the start, so the words of every row line up in the middle.
 export const TILE_MARK = 'absolute left-3.5 top-1/2 size-5 -translate-y-1/2'
@@ -70,7 +74,7 @@ export function TileSpinner() {
 // The ways in, one under another.
 export function TileGrid({ children }: { children: ReactNode }) {
   return (
-    <div data-slot="tiles" className="grid grid-cols-1 gap-2">
+    <div data-slot="tiles" className="@container/tiles grid grid-cols-1 gap-2">
       {children}
     </div>
   )
@@ -106,7 +110,7 @@ export function ProviderLinks({
           ) : (
             <ProviderIcon icon={p.icon} color className={TILE_MARK} />
           )}
-          <span className="min-w-0 truncate">{signInText(p)}</span>
+          <span className={TILE_TEXT}>{signInText(p)}</span>
         </a>
       ))}
     </>
@@ -182,7 +186,7 @@ export function ProviderActions({
   disabled?: boolean
 }) {
   return (
-    <div className="grid grid-cols-1 gap-2">
+    <div className="@container/tiles grid grid-cols-1 gap-2">
       {providers.map((p) => (
         <Button
           key={`${p.kind}/${p.slug}`}
@@ -193,7 +197,7 @@ export function ProviderActions({
           onClick={() => onPick(p)}
         >
           <ProviderIcon icon={p.icon} color />
-          <span className="min-w-0 truncate">{label(p.name)}</span>
+          <span className={TILE_TEXT}>{label(p.name)}</span>
         </Button>
       ))}
     </div>

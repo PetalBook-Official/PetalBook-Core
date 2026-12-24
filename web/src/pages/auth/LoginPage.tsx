@@ -30,6 +30,7 @@ import {
   SSO_BUTTON,
   TILE,
   TILE_MARK,
+  TILE_TEXT,
   TileGrid,
   TileSpinner,
   WaysIn,
@@ -722,13 +723,13 @@ function LoginForm({
           disabled={finding || waiting || (codeCaptcha && captcha.missing)}
         >
           {finding ? <TileSpinner /> : <Mail aria-hidden="true" className={TILE_MARK} />}
-          <span className="min-w-0 truncate">{finding ? ts.emailCode.sending : ts.login.codeSignIn}</span>
+          <span className={TILE_TEXT}>{finding ? ts.emailCode.sending : ts.login.codeSignIn}</span>
         </button>
       )}
       {step === 'sso' && optional && (
         <button type="button" className={TILE} onClick={toPassword}>
           <RectangleEllipsis aria-hidden="true" className={TILE_MARK} />
-          <span className="min-w-0 truncate">{ts.login.passwordSignIn}</span>
+          <span className={TILE_TEXT}>{ts.login.passwordSignIn}</span>
         </button>
       )}
       {optional && sso}
@@ -861,7 +862,7 @@ function LoginForm({
             className={providerButtonClass(provider.icon)}
           >
             {going.pressed ? <Spinner /> : <ProviderIcon icon={provider.icon} color />}
-            <span className="min-w-0 truncate">{ts.ended.continueWith(provider.name)}</span>
+            <span className={TILE_TEXT}>{ts.ended.continueWith(provider.name)}</span>
           </a>
         )}
         <button type="button" className={LINK} onClick={onOther}>
