@@ -60,3 +60,18 @@ func equalIDs(a, b []int32) bool {
 	}
 	return true
 }
+
+// Onto brings what ours changed since base onto theirs, another version of
+// base, line by line: where both changed the same lines, ours is taken whole.
+// A line ours left alone is the one theirs has.
+func Onto(base, ours, theirs string) string {
+	if ours == base {
+		return theirs
+	}
+	bl, bnl := splitLines(base)
+	ol, onl := splitLines(ours)
+	tl, tnl := splitLines(theirs)
+	lines, _ := merge3(bl, ol, tl)
+	nl, _ := scalar3(bnl, onl, tnl)
+	return joinLines(lines, nl)
+}

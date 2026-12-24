@@ -34,6 +34,10 @@ type Hider struct {
 	// page (/p/…).
 	// Without it every absolute address leads out.
 	Own func(host string) bool
+
+	// again: the body was hidden before and changed since (Back). What stands for
+	// a target in it stays.
+	again bool
 }
 
 // Where the files outside assets/ are, as the reader sees them.
@@ -64,15 +68,55 @@ func (h Hider) FileLink(rel string) string { return "/" + escapePath(h.FileAddre
 //   - an address of the app (Own) is hidden the same way, also where it is
 //     only written out: there its host stays, as the text of the link;
 //   - an address outside the space stays, and so do all the words;
-//   - comments are emptied.
+//   - a comment, and a list of pictures (srcset), is hidden:<code>.
 //
 // Code is words. The parser reads the result again. A destination that could
 // not be found in the text as it is written takes its whole paragraph with it:
 // nothing is let through because it was written oddly.
 func (h Hider) Targets(body, folder string) (out string, files map[string]string) {
-	files = map[string]string{}
+	m := h.hide(body, folder)
+	return m.out, m.files
+}
+
+// Whole says whether Targets gives all the words of a body: when it had to leave
+// a part out, nobody can change the page from what they are shown.
+func (h Hider) Whole(body, folder string) bool { return !h.hide(body, folder).cut }
+
+// hidden is a body with its targets hidden.
+type hidden struct {
+	out   string
+	files map[string]string
+	cut   bool // a part of it is left out
+	// was is what stood where something stands for it now, see edit.key; rooted
+	// is the same written from the root of the space.
+	was, rooted map[string]string
+}
+
+func (m *hidden) apply(s string, edits []edit) string {
+	for _, e := range edits {
+		if e.key == "" {
+			continue
+		}
+		if _, had := m.was[e.key]; had {
+			continue
+		}
+		m.was[e.key], m.rooted[e.key] = s[e.start:e.end], s[e.start:e.end]
+		if e.rooted != "" {
+			m.rooted[e.key] = e.rooted
+		}
+	}
+	return apply(s, edits)
+}
+
+func (h Hider) hide(body, folder string) *hidden {
+	m := &hidden{files: map[string]string{}, was: map[string]string{}, rooted: map[string]string{}}
+	files := m.files
+	nothing := func() *hidden {
+		m.out, m.files, m.cut = "", map[string]string{}, true
+		return m
+	}
 	sh := links.Look(body)
-	out = apply(body, append(h.links(body, folder, sh, files), h.html(body, folder, sh)...))
+	out := m.apply(body, append(h.links(body, folder, sh, files), h.html(body, folder, sh)...))
 	for range 4 {
 		var cuts []links.Dest
 		sh = links.Look(out)
@@ -81,18 +125,20 @@ func (h Hider) Targets(body, folder string) (out string, files map[string]string
 				continue
 			}
 			if d.Start < 0 || d.End <= d.Start || d.End > len(out) {
-				return "", map[string]string{}
+				return nothing()
 			}
 			cuts = append(cuts, d)
 		}
 		if len(cuts) == 0 {
 			edits := h.written(out, sh, nil)
 			if len(edits) == 0 {
-				return out, files
+				m.out = out
+				return m
 			}
-			out = apply(out, edits)
+			out = m.apply(out, edits)
 			continue
 		}
+		m.cut = true
 		// From the end, each up to where the one after it began.
 		slices.SortFunc(cuts, func(a, b links.Dest) int { return b.Start - a.Start })
 		end := len(out)
@@ -103,14 +149,27 @@ func (h Hider) Targets(body, folder string) (out string, files map[string]string
 			}
 		}
 	}
-	return "", map[string]string{}
+	return nothing()
 }
 
 // edit puts text in place of the bytes [start, end).
 type edit struct {
 	start, end int
 	text       string
+	// key names what stands there now, by the kind of place and the text itself, for
+	// Back; "" for what is not put back. rooted is what stood there written from the
+	// root of the space, where that is another text.
+	key, rooted string
 }
+
+// The kinds of places something stands for a target in.
+const (
+	inMarkdown = "md\x00"
+	inHTML     = "html\x00"
+	inStyle    = "style\x00"
+	inComment  = "comment\x00"
+	inText     = "text\x00"
+)
 
 // apply makes the edits; of two that overlap, the one that begins first.
 func apply(s string, edits []edit) string {
@@ -142,18 +201,28 @@ func (h Hider) links(body, folder string, sh links.Shape, files map[string]strin
 				id = t
 			}
 		}
-		to, open, change := h.dest(dest, id, folder, files)
-		if change {
-			if strings.HasPrefix(to, "hidden:") {
-				if open != "" || id != "" {
-					end = max(end, titleAt.End)
+		to := h.dest(dest, id, folder, files)
+		if to.change {
+			e := edit{start: start, end: end, text: to.out, key: inMarkdown + to.out}
+			if to.key != "" {
+				e.key = inMarkdown + to.key
+				if to.open != "" || id != "" {
+					if titleAt.End > end {
+						to.rooted += body[end:titleAt.End]
+						e.end = titleAt.End
+					}
 					titleAt = links.Span{}
 				}
-				if open != "" {
-					to += ` "` + open + `"`
+				if to.open != "" {
+					e.text += ` "` + to.open + `"`
 				}
+			} else {
+				e.key = inMarkdown + links.Unescape(to.out)
 			}
-			edits = append(edits, edit{start, end, to})
+			if to.at != "" {
+				e.rooted = to.rooted
+			}
+			edits = append(edits, e)
 		}
 		if titleAt.End > titleAt.Start {
 			titles = append(titles, titleAt)
@@ -291,7 +360,11 @@ func (h Hider) written(body string, sh links.Shape, titles []links.Span) []edit 
 		if link {
 			text = "[" + text + "](hidden:" + h.Code("other\x00"+d) + ")"
 		}
-		edits = append(edits, edit{start, end, text})
+		e := edit{start: start, end: end, text: text}
+		if link {
+			e.key = inText + text
+		}
+		edits = append(edits, e)
 	}
 	for _, d := range sh.Dests {
 		if d.Auto && d.Start >= 0 {
@@ -423,12 +496,27 @@ func within(l []links.Span, at int) bool { return spanAt(l, at) != nil }
 // empties its comments. HTML is shown as text, so no file is given for it.
 func (h Hider) html(body, folder string, sh links.Shape) []edit {
 	var edits []edit
-	value := func(start, end int, quote string) {
+	value := func(start, end int, quote, place string) {
 		v := body[start:end]
-		dest, _, change := h.dest(strings.Trim(v, `"'`), "", folder, map[string]string{})
-		if change {
-			edits = append(edits, edit{start, end, quote + dest + quote})
+		to := h.dest(strings.Trim(v, `"'`), "", folder, map[string]string{})
+		if to.change {
+			e := edit{start: start, end: end, text: quote + to.out + quote, key: place + to.out}
+			if to.key != "" {
+				e.key = place + to.key
+			}
+			if to.at != "" {
+				e.rooted = quote + to.rooted + quote
+			}
+			edits = append(edits, e)
 		}
+	}
+	comment := func(start, end int, after string) {
+		words := body[start:end]
+		if h.again && stands.MatchString(strings.TrimSpace(words)) && after == "" {
+			return
+		}
+		code := "hidden:" + h.Code("comment\x00"+strings.TrimSpace(words))
+		edits = append(edits, edit{start: start, end: end, text: " " + code + " " + after, key: inComment + code})
 	}
 	for _, l := range sh.HTML {
 		if len(l) == 0 {
@@ -445,16 +533,16 @@ func (h Hider) html(body, folder string, sh links.Shape) []edit {
 			i = len(piece)
 			if k = strings.Index(piece[from:], "-->"); k >= 0 {
 				i = from + k
-				edits = append(edits, edit{start + from, start + i, " "})
+				comment(start+from, start+i, "")
 			} else {
-				edits = append(edits, edit{start + from, end, " -->\n"})
+				comment(start+from, end, "-->\n")
 			}
 		}
 		for _, m := range moreAddress.FindAllStringSubmatchIndex(piece, -1) {
-			value(start+m[2], start+m[3], `"`)
+			value(start+m[2], start+m[3], `"`, inHTML)
 		}
 		for _, m := range styleAddress.FindAllStringSubmatchIndex(piece, -1) {
-			value(start+m[2], start+m[3], "")
+			value(start+m[2], start+m[3], "", inStyle)
 		}
 	}
 	for _, m := range tagAddress.FindAllStringSubmatchIndex(body, -1) {
@@ -462,13 +550,21 @@ func (h Hider) html(body, folder string, sh links.Shape) []edit {
 			continue
 		}
 		if name := strings.ToLower(body[m[2]:m[3]]); strings.HasSuffix(name, "srcset") {
-			edits = append(edits, edit{m[4], m[5], `""`})
+			v := strings.Trim(body[m[4]:m[5]], `"'`)
+			if v == "" || h.again && stands.MatchString(v) {
+				continue
+			}
+			code := "hidden:" + h.Code("srcset\x00"+v)
+			edits = append(edits, edit{start: m[4], end: m[5], text: `"` + code + `"`, key: inHTML + code})
 			continue
 		}
-		value(m[4], m[5], `"`)
+		value(m[4], m[5], `"`, inHTML)
 	}
 	return edits
 }
+
+// stands is what stands for a target.
+var stands = regexp.MustCompile(`^hidden:[A-Za-z0-9_-]+$`)
 
 const attrValue = `\s*=\s*("[^"]*"|'[^']*'|[^\s"'<>]+)`
 
@@ -481,23 +577,39 @@ var (
 	styleAddress = regexp.MustCompile(`(?i)\burl\(\s*("[^"]*"|'[^']*'|[^)"']*?)\s*\)`)
 )
 
-// dest is what is written for a destination; change is false for one that
-// stays.
-func (h Hider) dest(dest, id, folder string, files map[string]string) (out, open string, change bool) {
+// place is what is written for a destination.
+type place struct {
+	out    string
+	open   string // the id of the page there, when the reader may open it
+	change bool   // else the destination stays
+	key    string // out, for one that is hidden, without the anchor
+	at     string // the file it is, from the root of the space
+	rooted string // the destination written from the root of the space
+}
+
+func (h Hider) dest(dest, id, folder string, files map[string]string) place {
 	d := links.Unescape(dest)
-	if h.outside(d) {
-		return "", "", false
+	if h.outside(d) || h.again && strings.HasPrefix(d, "/"+hiddenFiles) {
+		return place{}
 	}
 	from := path.Join(folder, "page.md")
 	if p, _, _, anchor, ok := links.Resolve(from, dest); ok {
+		t := place{change: true, at: p, rooted: "/" + escapePath(p)}
+		target := "page\x00" + p
+		if anchor != "" {
+			target += "\x00" + anchor
+			anchor = "#" + strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E", `"`, "%22", "\n", "").Replace(anchor)
+			t.rooted += anchor
+		}
 		if h.Page != nil {
-			open = h.Page(p, id)
+			t.open = h.Page(p, id)
 		}
-		out = "hidden:" + h.Code("page\x00"+p)
-		if open != "" && anchor != "" {
-			out += "#" + strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E", `"`, "%22", "\n", "").Replace(anchor)
+		t.key = "hidden:" + h.Code(target)
+		t.out = t.key
+		if t.open != "" {
+			t.out += anchor
 		}
-		return out, open, true
+		return t
 	}
 	if rel, ok := publish.ResolveFile(folder, d); ok && (strings.HasPrefix(rel, assetsDir) || h.File != nil && h.File(rel)) {
 		suffix := ""
@@ -506,9 +618,10 @@ func (h Hider) dest(dest, id, folder string, files map[string]string) (out, open
 		}
 		at := h.FileAddress(rel)
 		files[at] = rel
-		return "/" + escapePath(at) + suffix, "", true
+		return place{out: "/" + escapePath(at) + suffix, change: true, at: rel, rooted: "/" + escapePath(rel) + suffix}
 	}
-	return "hidden:" + h.Code("other\x00"+d), "", true
+	code := "hidden:" + h.Code("other\x00"+d)
+	return place{out: code, change: true, key: code}
 }
 
 var plainSuffix = regexp.MustCompile(`^[A-Za-z0-9#?=&._~-]*$`)
@@ -584,7 +697,7 @@ func (h Hider) Inside(d string) bool {
 
 // safe says that a destination of the finished text tells nothing.
 func (h Hider) safe(d string, files map[string]string) bool {
-	if strings.HasPrefix(d, "hidden:") || h.outside(links.Unescape(d)) {
+	if strings.HasPrefix(d, "hidden:") || h.outside(links.Unescape(d)) || h.again && strings.HasPrefix(d, "/"+hiddenFiles) {
 		return true
 	}
 	rel, ok := publish.ResolveFile("", links.Unescape(d))

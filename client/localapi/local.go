@@ -580,7 +580,7 @@ func (s localSpaces) Acquire(ctx context.Context, id string) (*space.Space, func
 
 // MayWrite: the person may write in every space there is, as its owner, but for
 // a copy of a server's space that is read-only: a draft of it waits.
-func (s localSpaces) MayWrite(_ context.Context, _, id string) (bool, error) {
+func (s localSpaces) MayWrite(_ context.Context, _, id, _ string) (bool, error) {
 	_, ok := s.l.spaces.Get(id)
 	return ok && (s.l.opt.MayWrite == nil || s.l.opt.MayWrite(id)), nil
 }

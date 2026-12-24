@@ -38,6 +38,6 @@ func (o oneSpace) Acquire(_ context.Context, id string) (*space.Space, func(), e
 	return o.sp, func() {}, nil
 }
 
-func (oneSpace) MayWrite(context.Context, string, string) (bool, error) { return true, nil }
+func (oneSpace) MayWrite(context.Context, string, string, string) (bool, error) { return true, nil }
 
 func (oneSpace) AuthorByID(context.Context, string) (space.Author, error) { return space.Author{}, nil }
