@@ -6,6 +6,7 @@ import type { AdminDaily, DailyLine, LinesFormat } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -73,12 +74,15 @@ export function LinesDrawer({
   const setRow = (i: number, patch: Partial<DailyLine>) =>
     setRows((all) => (all ? all.map((r, at) => (at === i ? { ...r, ...patch } : r)) : all))
   // Typed, pasted or uploaded text, or split rows being corrected, are lost on closing: ask first.
-  const close = () => {
-    if ((text.trim() !== '' || rows !== null) && !window.confirm(d.discardInput)) return
+  const entered = text.trim() !== '' || rows !== null
+  const { ask, question } = useQuestion(entered)
+  const close = async () => {
+    if (entered && !(await ask(d.discardInput))) return
     onClose()
   }
   return (
-    <Sheet open asks onOpenChange={(o) => !o && close()}>
+    <Sheet open asks onOpenChange={(o) => !o && void close()}>
+      {question}
       <SheetContent
         side="right"
         data-slot="lines-drawer"
