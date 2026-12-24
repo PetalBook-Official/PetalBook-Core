@@ -9,6 +9,7 @@ import type { ConnectionOwner, GeneralAccess, NewSync, SpaceInfo } from '@/api/t
 import { Field } from '@/components/auth/Field'
 import { useFaultInView } from '@/lib/faultInView'
 import { Spinner } from '@/components/common'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -31,6 +32,8 @@ import { t } from '@/i18n'
 import { useToldByToast } from './useSpaceState'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { tg } from '@/i18n/github'
+import { tm } from '@/i18n/moves'
+import { levelOf, ownFirst } from '@/lib/ownLevel'
 import { tp } from '@/i18n/pressure'
 import { useTold } from '@/lib/kept'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
@@ -159,6 +162,7 @@ function NewSpaceForm({
             locked: !!shared.locked,
           }
         : undefined
+      const level = levelOf(all)
       return found
         ? {
             on: found.effective === 'repository',
@@ -171,6 +175,7 @@ function NewSpaceForm({
             locked: !!found.locked || !found.allowed?.includes('space'),
             modes,
             sharing,
+            level,
           }
         : {
             on: false,
@@ -181,6 +186,7 @@ function NewSpaceForm({
             locked: false,
             modes,
             sharing,
+            level,
           }
     },
   }).data
@@ -395,6 +401,91 @@ function NewSpaceForm({
 
   const [leftOwner, leftName] = left ? left.fullName.split('/') : ['', '']
 
+  // A repository of one's own comes first, unless the administrators keep everything in one place.
+  const ownIsFirst = ownFirst(rule?.level)
+  const ownPlaces = (
+    <>
+      {shownProviders.map((p) => (
+        <label key={p.id} className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+          <Radio
+            name="new-space-where"
+            className={CHECK_LINE}
+            checked={where === p.id}
+            onChange={() => setWhere(p.id)}
+          />
+          <span className="min-w-0">
+            <span className="flex flex-wrap items-center gap-1.5 font-medium">
+              <BrandIcon type={p.type} className="size-4" />
+              {tg.newSpace.whereSync(p.name)}
+              {ownIsFirst && <Badge variant="secondary">{tm.change.recommended}</Badge>}
+            </span>
+            <span className="block text-xs text-muted-foreground">{tg.newSpace.optionHelp}</span>
+          </span>
+        </label>
+      ))}
+      {places.includes(OTHER) && (
+        <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+          <Radio
+            name="new-space-where"
+            className={CHECK_LINE}
+            checked={where === OTHER}
+            onChange={() => setWhere(OTHER)}
+          />
+          <span className="min-w-0">
+            <span className="block font-medium">{tg.newSpace.whereOther}</span>
+            <span className="block text-xs text-muted-foreground">{tg.newSpace.whereOtherHelp}</span>
+          </span>
+        </label>
+      )}
+      {!canServer && canOwn && (
+        <p className="text-xs break-words text-muted-foreground">
+          {shownProviders.length > 0 ? tg.newSpace.addressNeedsServer : tg.newSpace.noPlatform}
+        </p>
+      )}
+    </>
+  )
+  const sharedPlaces = (
+    <>
+      {places.includes(TENANT) && (
+        <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+          <Radio
+            name="new-space-where"
+            className={CHECK_LINE}
+            checked={where === TENANT}
+            onChange={() => setWhere(TENANT)}
+          />
+          <span className="min-w-0">
+            <span className="block font-medium">{tg.newSpace.whereTenant}</span>
+            <span className="block text-xs text-muted-foreground">{tg.newSpace.whereTenantHelp}</span>
+          </span>
+        </label>
+      )}
+      {places.includes(SITE) && (
+        <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+          <Radio
+            name="new-space-where"
+            className={CHECK_LINE}
+            checked={where === SITE}
+            onChange={() => setWhere(SITE)}
+          />
+          <span className="min-w-0">
+            <span className="block font-medium">{tg.newSpace.whereSite}</span>
+            <span className="block text-xs text-muted-foreground">{tg.newSpace.whereSiteHelp}</span>
+          </span>
+        </label>
+      )}
+      {canServer && (
+        <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+          <Radio name="new-space-where" className={CHECK_LINE} checked={where === ''} onChange={() => setWhere('')} />
+          <span className="min-w-0">
+            <span className="block font-medium">{tg.newSpace.whereServer}</span>
+            <span className="block text-xs text-muted-foreground">{tg.newSpace.whereServerHelp}</span>
+          </span>
+        </label>
+      )}
+    </>
+  )
+
   return (
     // Not all of it fits over a keyboard: the fields scroll, and the buttons stay in view.
     <DialogContent className="flex flex-col overflow-hidden">
@@ -446,85 +537,8 @@ function NewSpaceForm({
           {(places.length > 1 || (!canServer && canOwn && places.length > 0)) && (
             <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 pb-fade">
               <legend className="px-1 text-xs text-muted-foreground">{tg.newSpace.legend}</legend>
-              {canServer && (
-                <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                  <Radio
-                    name="new-space-where"
-                    className={CHECK_LINE}
-                    checked={where === ''}
-                    onChange={() => setWhere('')}
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{tg.newSpace.whereServer}</span>
-                    <span className="block text-xs text-muted-foreground">{tg.newSpace.whereServerHelp}</span>
-                  </span>
-                </label>
-              )}
-              {shownProviders.map((p) => (
-                <label key={p.id} className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                  <Radio
-                    name="new-space-where"
-                    className={CHECK_LINE}
-                    checked={where === p.id}
-                    onChange={() => setWhere(p.id)}
-                  />
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <BrandIcon type={p.type} className="size-4" />
-                      {tg.newSpace.whereSync(p.name)}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">{tg.newSpace.optionHelp}</span>
-                  </span>
-                </label>
-              ))}
-              {places.includes(OTHER) && (
-                <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                  <Radio
-                    name="new-space-where"
-                    className={CHECK_LINE}
-                    checked={where === OTHER}
-                    onChange={() => setWhere(OTHER)}
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{tg.newSpace.whereOther}</span>
-                    <span className="block text-xs text-muted-foreground">{tg.newSpace.whereOtherHelp}</span>
-                  </span>
-                </label>
-              )}
-              {!canServer && canOwn && (
-                <p className="text-xs break-words text-muted-foreground">
-                  {shownProviders.length > 0 ? tg.newSpace.addressNeedsServer : tg.newSpace.noPlatform}
-                </p>
-              )}
-              {places.includes(SITE) && (
-                <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                  <Radio
-                    name="new-space-where"
-                    className={CHECK_LINE}
-                    checked={where === SITE}
-                    onChange={() => setWhere(SITE)}
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{tg.newSpace.whereSite}</span>
-                    <span className="block text-xs text-muted-foreground">{tg.newSpace.whereSiteHelp}</span>
-                  </span>
-                </label>
-              )}
-              {places.includes(TENANT) && (
-                <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                  <Radio
-                    name="new-space-where"
-                    className={CHECK_LINE}
-                    checked={where === TENANT}
-                    onChange={() => setWhere(TENANT)}
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{tg.newSpace.whereTenant}</span>
-                    <span className="block text-xs text-muted-foreground">{tg.newSpace.whereTenantHelp}</span>
-                  </span>
-                </label>
-              )}
-
+              {ownIsFirst ? ownPlaces : sharedPlaces}
+              {ownIsFirst ? sharedPlaces : ownPlaces}
               <Reveal open={useRepo}>
                 <div className="flex min-w-0 flex-col gap-3">
                   {bucketChoice && rule && (

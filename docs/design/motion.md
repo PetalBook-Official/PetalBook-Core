@@ -71,6 +71,12 @@ A message about a failed try stays while the next try runs, at 60%, and fades in
 - **One surface fades once.** Where a part of the page and what is in it would both fade in, the part does (`arrive`, `settleFades`): two fades over each other are slower than either. What comes into a part that is already half seen has a fade of its own, and the rest of the part goes on by itself; a part with a ground or a line of its own keeps its fade.
 - **Under a cover** nothing of this plays while the copy is in full: the copy that fades off the page is its motion. It waits for the placeholders under it, within its longest time. If the wait is longer, the copy fades to the placeholder, which then shows without its delay, never to bare ground; content that comes while the copy is still going fades in as the copy goes on from where it is. What comes after that fades in as anywhere.
 
+### A page as a whole
+
+A page of the settings (`<PageGate>`, `components/ui/page-gate`) appears at once: its code and the first answer of every part of it (not of the app around it) are waited for behind one placeholder, then it fades in over 200 ms, and nothing comes in one after another or moves afterwards. A part whose request failed counts as there and says so in its place. The placeholder shows after 200 ms and then stays at least 300 ms. After 3 s what is there is shown, and the late part keeps its own placeholder. Reading again never brings the placeholder back. A section says nothing of this: it waits for what it reads as any component does.
+
+The code of the listed sections is read when the settings are open and the page is idle (not where data is saved), and what a section reads first is asked for as its entry is pointed at, pressed or moved to (`components/settings/sectionData`).
+
 ### The theme
 
 A change of theme or palette touches every element. A transition on each of them costs more the longer the page is, and holds up the first frame; `document.startViewTransition` fades one picture instead, whatever is on the page. Only the old page is a picture. The new one is the page itself, so presses and keys reach it while the picture fades. Without it, or with less motion, the colors change at once.
