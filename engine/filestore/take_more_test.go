@@ -26,6 +26,7 @@ func TestAStoppedWholeSetLeavesNoPageTwice(t *testing.T) {
 		want[fmt.Sprintf("Many/Page %d.md", i)] = pageText(fmt.Sprintf("0M%08d", i), fmt.Sprint("Page ", i), "text\n")
 	}
 	d.receive(commit(2), "", allOf(want)...)
+	d.st.Plan(context.Background())
 	if p, err := d.st.Place(context.Background(), nil, 0); err != nil || p.Done {
 		t.Fatal(p.Done, err)
 	}
@@ -157,8 +158,14 @@ func TestRandomHistories(t *testing.T) {
 func randomHistory(t *testing.T, r *rand.Rand) {
 	ctx := context.Background()
 	folds := r.IntN(2) == 0
+	var between func() // a save now and then, while a set is planned
 	d := copied(t, func(o *Options) {
 		o.batch = 1 + r.IntN(3)
+		o.planned = func() {
+			if between != nil && r.IntN(12) == 0 {
+				between()
+			}
+		}
 		if folds {
 			o.fold = page.NameKey
 		}
@@ -258,6 +265,7 @@ func randomHistory(t *testing.T, r *rand.Rand) {
 		for {
 			var done bool
 			if r.IntN(2) == 0 {
+				d.st.Plan(ctx)
 				p, err := d.st.Place(ctx, func(id string) bool { return slices.Contains(leave, id) }, 0)
 				if err != nil {
 					t.Fatal(err)
@@ -278,18 +286,22 @@ func randomHistory(t *testing.T, r *rand.Rand) {
 			}
 		}
 	}
+	save := func() {
+		id := ids[r.IntN(4)]
+		if p, err := d.s.Get(id); err == nil && first[id] != "" && strings.HasSuffix(titles[id], p.Meta.Title()) {
+			text := fmt.Sprintf("mine %d\n", r.IntN(1000))
+			if mine[id] == "" {
+				first[id] = p.Body
+			}
+			mustUpdate(t, d, id, text)
+			mine[id] = text
+		}
+	}
+	between = save
 	for range 12 {
 		switch r.IntN(4) {
 		case 0:
-			id := ids[r.IntN(4)]
-			if p, err := d.s.Get(id); err == nil && first[id] != "" && strings.HasSuffix(titles[id], p.Meta.Title()) {
-				text := fmt.Sprintf("mine %d\n", r.IntN(1000))
-				if mine[id] == "" {
-					first[id] = p.Body
-				}
-				mustUpdate(t, d, id, text)
-				mine[id] = text
-			}
+			save()
 		case 1:
 			serverMoves()
 		default:
@@ -300,6 +312,7 @@ func randomHistory(t *testing.T, r *rand.Rand) {
 			take(leave)
 		}
 	}
+	between = nil
 	for id := range mine { // as it was: nothing is unsent
 		mustUpdate(t, d, id, first[id])
 	}

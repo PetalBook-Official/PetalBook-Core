@@ -220,11 +220,15 @@ func (r *record) at() string {
 
 // onItsWay says that the record of k has to stay. A change that cannot be read
 // may name any page.
-func (s *Store) onItsWay(k key) bool { return s.wayBad || s.isNamed(k) }
+func (s *Store) onItsWay(k key) bool { return s.unsent().onItsWay(k) }
+
+func (u unsent) onItsWay(k key) bool { return u.wayBad || u.isNamed(k) }
 
 // isNamed says that a change on its way is known to name k.
-func (s *Store) isNamed(k key) bool {
-	for _, keys := range s.sent {
+func (s *Store) isNamed(k key) bool { return s.unsent().isNamed(k) }
+
+func (u unsent) isNamed(k key) bool {
+	for _, keys := range u.sent {
 		if slices.Contains(keys, k) {
 			return true
 		}

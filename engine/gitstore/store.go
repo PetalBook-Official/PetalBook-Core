@@ -145,14 +145,20 @@ type Keeper interface {
 // already; what remains is to write the files, under the space's lock.
 type Taker interface {
 	Keeper
-	// Place writes the next few of them, with everything on the disk when it
-	// returns, and is called again until Done. What is not sent is never written
-	// over, nor is a page leave says is in use (a draft): the server's version of
-	// those is kept beside them and is placed by a later call, when they are free.
-	// After an error the space has to be put right (Unsound, PutRight) before the
-	// next change. took is how long the caller held the lock for the part before,
-	// 0 for the first: by it Place chooses how much it does, so that a change that
-	// comes in between never waits long.
+	// Plan works out what Place will have to do, which takes the longer the more
+	// files there are. It is called before each Place, without the space's lock:
+	// changes may come in between, and count. It has nothing to do while a plan is
+	// being carried out. What goes wrong Place says.
+	Plan(ctx context.Context)
+	// Place writes the next few of them, with everything on the disk when it returns,
+	// and is called again until Done. Without a plan it does nothing, and is not
+	// Done; after a few times it plans by itself, and a change waits for all of that.
+	// What is not sent is never written over, nor is a page leave says is in use (a
+	// draft): the server's version of those is kept beside them and is placed by a
+	// later call, when they are free. After an error the space has to be put right
+	// (Unsound, PutRight) before the next change. took is how long the caller held
+	// the lock for the part before, 0 for the first: by it Place chooses how much it
+	// does, so that a change that comes in between never waits long.
 	Place(ctx context.Context, leave func(page string) bool, took time.Duration) (Placed, error)
 }
 
