@@ -260,3 +260,41 @@ func TestBackKnowsWhatWasGivenBefore(t *testing.T) {
 		t.Error("an invented code", err)
 	}
 }
+
+// Places a page has targets in without showing them, and addresses that are no
+// links: what is put back there is what was there, whatever else is changed.
+func TestBackKeepsWhatIsNotShown(t *testing.T) {
+	for _, base := range []string{
+		"[^b]: [a]: ../Layoffs.md \"01JAAAAAAA\"\n",
+		"[^b]: <!-- SECRET words -->\n",
+		"x[^b]\n\n[^b]: a\n\n[^b]: [x](../Layoffs.md \"01JAAAAAAA\")\n",
+		"[a](<SECRET/x<y.md>) b\n",
+		"> [a](\n> <SECRET/x<y.md>\n> \"01JAAAAAAA\") b\n",
+	} {
+		base = "First.\n\n" + base
+		for name, change := range map[string]func(string) string{
+			"nothing":         func(s string) string { return s },
+			"another line":    replace("First.", "Second."),
+			"the same line":   replace(" b\n", " c\n"),
+			"what is with it": replace("[^b]", "[^d]"),
+		} {
+			if got, err := back(t, base, change); err != nil || got != change(base) {
+				t.Errorf("%s: %v\n%q\n%q", name, err, base, got)
+			}
+		}
+	}
+	for name, change := range map[string]func(string) string{
+		"no link for a <":  func(s string) string { return s + "\n![x](<salaries<1.png>)\n" },
+		"in a stray note":  func(s string) string { return s + "\n[^n]: ![x](salaries.png)\n" },
+		"its definition":   func(s string) string { return s + "\n[^n]: [x]: hidden:cdeadbeef\n" },
+		"beyond the limit": func(s string) string { return s + "\n" + strings.Repeat("> ", 200) + "![x](salaries.png)\n" },
+	} {
+		if got, err := back(t, "First.\n", change); !errors.Is(err, ErrReference) {
+			t.Errorf("%s: %v\n%s", name, err, got)
+		}
+	}
+	// A part that is left out of what is given cannot be kept: nobody changes such a page.
+	if backHider().Whole("|a|\n|-|\n|x|<!-- SECRET -->|\n", backFolder) {
+		t.Error("a page with cells that were taken out counts as whole")
+	}
+}

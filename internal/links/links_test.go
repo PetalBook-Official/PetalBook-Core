@@ -217,3 +217,24 @@ func TestUnescapeLikeCommonMark(t *testing.T) {
 		t.Fatalf("%+v", ls)
 	}
 }
+
+// The links in a footnote that no mark leads to are found, with their places.
+func TestLinksInNotesWithNoMark(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"[^a]: see [p](b.md)", "[^a]: see [p](c.md)"},
+		{"[a]\n\n[^x]: [a]: b.md", "[a]\n\n[^x]: [a]: c.md"},
+		{"x[^a]\n\n[^a]: y\n\n[^a]: [p](b.md)", "x[^a]\n\n[^a]: y\n\n[^a]: [p](c.md)"},
+		{"x[^a](b.md)\n\n[^a]: [^b]: [p](b.md)", "x[^a](b.md)\n\n[^a]: [^b]: [p](c.md)"},
+	} {
+		data := pageOf(c.in)
+		var edits []Edit
+		for _, l := range Extract("a.md", data) {
+			if e, ok := l.DestEdit(data, "a.md", "c.md"); ok {
+				edits = append(edits, e)
+			}
+		}
+		if got := string(Apply(data, edits)); got != string(pageOf(c.want)) {
+			t.Errorf("%q became %q", c.in, got)
+		}
+	}
+}

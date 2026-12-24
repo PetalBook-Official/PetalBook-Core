@@ -980,6 +980,7 @@ export class SaveController {
         token,
         sent: this.knownOurs(),
         mark: formatMark(this.mark()),
+        ...this.onServer(),
         ...confirmed,
       } satisfies DraftContent
       const stored = drafts.write(next, this.olderToken ?? this.draftToken)
@@ -1000,10 +1001,25 @@ export class SaveController {
     return othersOf((this.typedOn() ?? this.file).meta)
   }
 
+  // The draft the server has as far as is known, and the store that may have replaced it.
+  private onServer(): { held?: string; lost?: string } {
+    const held = this.heldVersion()
+    const lost = this.lostMark()
+    return { ...(held ? { held } : {}), ...(lost ? { lost } : {}) }
+  }
+  // (Not one whose delete was asked for and never answered.)
+  private heldVersion(): string | undefined {
+    const version = this.serverDraft?.version
+    return version === this.lostDelete ? undefined : version
+  }
+  private lostMark(): string | undefined {
+    return this.uncertain ? this.sentHeaders.at(-1)?.mark : undefined
+  }
+
   // The browser's copy learns where its text is now and what was sent, without being read again.
   private rebaseLocal() {
     if (this.draftToken !== undefined)
-      this.opts.drafts?.rebase(this.draftToken, this.lineageRev(), this.knownOurs(), this.baseHeader())
+      this.opts.drafts?.rebase(this.draftToken, this.lineageRev(), this.knownOurs(), this.baseHeader(), this.onServer())
   }
 
   private clearLocal() {
@@ -1840,7 +1856,7 @@ export class SaveController {
   // refused to delete a draft, which is asked for when the text is the file: what
   // is there now was typed on that file since.
   private diverged(server: { file: Page; draft: PageDraft | null }, seq: number, emptied = false): StepResult {
-    const lost = this.uncertain ? this.sentHeaders.at(-1)?.mark : undefined
+    const lost = this.lostMark()
     this.uncertain = false
     if (!this.detached) this.persistNow()
     const { draft: _d, committed: swept, ...file } = server.file
@@ -1866,7 +1882,7 @@ export class SaveController {
         ours: this.knownOurs(),
         // (Of a draft whose text is not known nothing can go on.)
         draftVersion: this.wentOnFrom() ? this.serverDraft!.version : null,
-        heldVersion: this.serverDraft?.version === this.lostDelete ? null : this.serverDraft?.version,
+        heldVersion: this.heldVersion(),
         lost,
         chosen: this.chosenOver === file.rev,
         mark: this.frozen ? this.frozenMark : this.mark(),

@@ -98,13 +98,9 @@ func (x *exporter) askSize(ctx context.Context, rel string) int64 {
 func (x *exporter) writeMissing(zo *zipOut) error {
 	var b strings.Builder
 	part := func(en, zh string, files []string) {
-		if len(files) == 0 {
-			return
+		if len(files) > 0 {
+			listPart(&b, en, zh, files)
 		}
-		if b.Len() > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString(en + "\n" + zh + "\n\n" + strings.Join(files, "\n") + "\n")
 	}
 	part("These attachments could not be included (the file could not be read, or its name cannot be used in an archive):",
 		"以下附件未能包含在内（文件无法读取，或其名称无法用于压缩包）：", x.missing)

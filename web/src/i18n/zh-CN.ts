@@ -1269,6 +1269,13 @@ export const zhCN = {
     previewSource: '出处',
   },
   // Folder pins: the pages a folder shows first.
+  // The marks of a page whose text is on this device and not on the server.
+  unsent: {
+    waiting: '未发出',
+    waitingHelp: '未发出：内容保留在此设备上，将自动发送',
+    attention: '需要处理',
+    attentionHelp: '需要处理：内容保留在此设备上，请打开此页面查看',
+  },
   pins: {
     heading: '置顶',
     section: '置顶的页面',

@@ -10,12 +10,10 @@ import (
 	"strings"
 	"unicode"
 
-	cjkfriendly "github.com/tats-u/goldmark-cjk-friendly/v2"
-	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+
+	"petalbook.app/core/internal/mdparse"
 )
 
 // MaxPerPage is the most headings of one page that are kept.
@@ -28,11 +26,8 @@ type Heading struct {
 	Anchor string // what a link's # names; never empty
 }
 
-// md parses what the editor's converter parses (the rules of internal/links).
-var md = goldmark.New(goldmark.WithExtensions(
-	extension.Table, extension.TaskList, extension.Footnote,
-	cjkfriendly.CJKFriendlyEmphasisAndStrikethrough,
-))
+// md reads a page as links and the published page do.
+var md = mdparse.New()
 
 // Slug is the anchor a heading text gives before repeats are numbered.
 func Slug(s string) string {
@@ -117,7 +112,7 @@ func Of(body string) []Heading {
 		return nil
 	}
 	b := []byte(body)
-	root := md.Parser().Parse(text.NewReader(b))
+	root, _ := mdparse.Parse(md, b)
 	var out []Heading
 	var mk Maker
 	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {

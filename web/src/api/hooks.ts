@@ -19,8 +19,11 @@ import { forgetKept } from '@/lib/kept'
 import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
 import { currentTenantId } from '@/lib/currentTenant'
+import { currentPersonId } from '@/lib/currentPerson'
 import { forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
 import { browserNotifyOn } from '@/lib/browserNotify'
+import { draftRef } from '@/editor/draftStore'
+import { pageOf, settled } from '@/editor/pageLock'
 import { waitForSaves } from '@/editor/saveController'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { spaceUrls } from '@/lib/urls'
@@ -1033,6 +1036,8 @@ export function usePage(space: string, id: string) {
     queryFn: async ({ signal }) => {
       const n = ++pageReads
       await waitForSaves(space, id)
+      // A text left here that is on its way to the server, from this window or another.
+      await settled(pageOf(draftRef(currentPersonId() ?? 'local', space, id)))
       const page = await spaceApi(space).getPage(id, signal)
       readNumbers.set(page, n)
       return page

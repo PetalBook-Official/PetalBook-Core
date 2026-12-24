@@ -28,7 +28,15 @@ import {
 import { Rows } from '@/components/ui/motion'
 import { useNavigate, type NavigateFunction } from 'react-router'
 import { FileText, Folder as FolderIcon, Star } from 'lucide-react'
-import { favoriteKey, useCanFavorite, useFavorites, useSpacePermissions, useTagColors, useUrls } from '@/api/hooks'
+import {
+  favoriteKey,
+  useCanFavorite,
+  useFavorites,
+  useSpaceId,
+  useSpacePermissions,
+  useTagColors,
+  useUrls,
+} from '@/api/hooks'
 import type { PageSummary, TagColor } from '@/api/types'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { OpenBesideButton, useEntryPeek } from '@/components/peek/PeekProvider'
@@ -62,11 +70,13 @@ import { ENTRY_ATTR, MoreButton } from './FileContextMenu'
 import { useFileOps, type FileOps } from './FileOps'
 import { PinMark } from './PinMark'
 import { PublicMark } from './PublicMark'
+import { UnsentMark } from './UnsentMark'
 import { useDropTargetAs } from './useDropTarget'
 
 // What every row of a list shares, read once by the list. It changes only when one of these does (not with the
 // selection), so a change of the list draws only the rows whose own props changed.
 interface Shared {
+  space: string
   urls: SpaceUrls
   write: boolean
   // Selecting: for moving and deleting, so `write` or `erase` (a space read only over a quota still deletes).
@@ -200,7 +210,8 @@ interface RowProps {
 
 function EntryRowView({ row, selected, selecting: anySelected, favorite, icon, color }: RowProps) {
   const shared = useContext(SharedCtx)!
-  const { urls, write, select, tapPicks, colors, ops, navigate, spansFolders, pins, details, two, query, live } = shared
+  const { space, urls, write, select, tapPicks, colors, ops, navigate, spansFolders, pins, details, two, query, live } =
+    shared
   const page = row.kind === 'page' ? row.page : undefined
   const folder = row.kind === 'folder' ? row.folder : undefined
   const name = page ? page.label || t.list.blankPage : folder!.name
@@ -246,6 +257,7 @@ function EntryRowView({ row, selected, selecting: anySelected, favorite, icon, c
       {favorite && <FavoriteMark />}
       {pins && page?.pinned && <PinMark />}
       {page?.public && <PublicMark />}
+      {page && <UnsentMark space={space} page={page.id} />}
     </>
   )
   return (
@@ -331,6 +343,7 @@ export function EntryRows({
   query?: string
   className?: string
 }) {
+  const space = useSpaceId()
   const urls = useUrls()
   const { write, erase: select } = useSpacePermissions()
   const colors = useTagColors()
@@ -353,8 +366,23 @@ export function EntryRows({
     live.current = stateOf
   })
   const shared = useMemo<Shared>(
-    () => ({ urls, write, select, tapPicks, colors, ops, navigate, spansFolders, pins, details, two, query, live }),
-    [urls, write, select, tapPicks, colors, ops, navigate, spansFolders, pins, details, two, query],
+    () => ({
+      space,
+      urls,
+      write,
+      select,
+      tapPicks,
+      colors,
+      ops,
+      navigate,
+      spansFolders,
+      pins,
+      details,
+      two,
+      query,
+      live,
+    }),
+    [space, urls, write, select, tapPicks, colors, ops, navigate, spansFolders, pins, details, two, query],
   )
   return (
     <SharedCtx.Provider value={shared}>
