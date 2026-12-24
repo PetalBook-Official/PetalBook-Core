@@ -25,7 +25,7 @@ export function HelpPopover({ children, label = tc.help.label }: { children: Rea
       >
         <CircleHelp className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-3 text-sm text-muted-foreground">
+      <PopoverContent align="end" className="w-80 text-sm text-muted-foreground">
         {children}
       </PopoverContent>
     </Popover>
