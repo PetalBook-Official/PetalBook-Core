@@ -27,7 +27,7 @@ export const updateEn: UpdateMessages = {
   downloading: (v, percent) => `Downloading version ${v} (${percent})`,
   progress: 'Download progress',
   readyAbout: (v) => `Version ${v} is ready and is installed on restart.`,
-  tellOnly: 'Automatic updates are turned off for this installation. Get the new version by hand.',
+  tellOnly: 'This installation does not update itself. Get the new version by hand.',
   manual: 'Download the new version by hand',
   news: 'See what is new',
   problems: {

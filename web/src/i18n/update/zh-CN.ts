@@ -25,7 +25,7 @@ export const updateZhCN = {
   downloading: (v: string, percent: string) => `正在下载版本 ${v}（${percent}）`,
   progress: '下载进度',
   readyAbout: (v: string) => `版本 ${v} 已就绪，重启后安装。`,
-  tellOnly: '此安装已关闭自动更新，请手动获取新版本。',
+  tellOnly: '此安装不支持自动更新，请手动获取新版本。',
   manual: '手动下载新版本',
   news: '查看新内容',
   problems: {
