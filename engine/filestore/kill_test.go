@@ -1,6 +1,7 @@
 package filestore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -104,6 +105,15 @@ func pageText(id, title, body string) string {
 
 // files are all files of the space, by path.
 func (d *device) files() map[string]string { return filesIn(d.t, d.root()) }
+
+// kept are the files that were moved aside.
+func (d *device) kept() map[string]string {
+	dir := filepath.Join(d.dir, "kept")
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return filesIn(d.t, dir)
+}
 
 func filesIn(t testing.TB, root string) map[string]string {
 	t.Helper()
@@ -354,6 +364,71 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 				}
 			}
 			t.Logf("%d stops, %d cuts", len(stops)-first, n)
+		})
+	}
+}
+
+// A stop after a change took its names and before the journal has it leaves
+// nothing of it, and no copy is moved aside: also where a second name of a file
+// is a copy, as on Android, which gives apps no hard links.
+func TestAStopBeforeAChangeIsJournaled(t *testing.T) {
+	t.Parallel()
+	for _, c := range changes {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := seeded(t).open()
+			if c.before != nil {
+				if err := c.before(d); err != nil {
+					t.Fatal(err)
+				}
+			}
+			type cutOff struct {
+				d   *device
+				was map[string]string
+			}
+			var stops []cutOff
+			was := d.files()
+			d.step = func(name string) {
+				switch name {
+				case "journaled":
+					k := d.copyTo(filepath.Join(t.TempDir(), "d")) // of links it makes copies
+					file := filepath.Join(k.dir, "state", "pending.journal")
+					data, err := os.ReadFile(file)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					// Without the change, which is the last there.
+					x := bytes.LastIndex(data, []byte(`"op":"x"`))
+					if x < 0 {
+						t.Errorf("no change in %q", data)
+						return
+					}
+					if err := os.WriteFile(file, data[:bytes.LastIndexByte(data[:x], '\n')+1], 0o644); err != nil {
+						t.Error(err)
+					}
+					stops = append(stops, cutOff{k, was})
+				case "records ended":
+					was = d.files()
+				}
+			}
+			err := c.after(d)
+			d.step = nil
+			if err != nil || len(stops) == 0 {
+				t.Fatal(len(stops), err)
+			}
+			for i, s := range stops {
+				k := s.d.open()
+				if err := same(s.was, k.files()); err != nil {
+					t.Errorf("transaction %d: %v", i, err)
+				}
+				if err := same(s.was, k.listed()); err != nil {
+					t.Errorf("transaction %d: the store says otherwise: %v", i, err)
+				}
+				if kept := k.kept(); len(kept) > 0 {
+					t.Errorf("transaction %d: moved aside: %q", i, kept)
+				}
+			}
 		})
 	}
 }
