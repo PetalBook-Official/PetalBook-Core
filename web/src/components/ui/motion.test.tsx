@@ -100,15 +100,7 @@ function Card({ step, depth }: { step: string; depth: number }) {
       {step === 'address' && (
         <form data-at="form">
           <label data-at="label">Address</label>
-          <input
-            data-at="field"
-            id="address"
-            data-carry="address"
-            data-box="80 40"
-            data-ghost-text=""
-            autoFocus
-            defaultValue="a@b.c"
-          />
+          <input data-at="field" id="address" data-carry="address" data-box="80 40" autoFocus defaultValue="a@b.c" />
         </form>
       )}
       {step !== 'address' && (
@@ -438,10 +430,9 @@ describe('the tokens', () => {
     expect(calm).toMatch(/\.pb-spinner[^}]*animation-delay: var\(--pb-wait\) !important/)
     expect(calm).toMatch(/\.pb-late[^}]*animation-delay: var\(--pb-late, 150ms\) !important/)
   })
-  it('lie between 150 and 250 ms, but for the release of a press and a whole page', () => {
-    expect(tokens.page).toBe(300)
+  it('lie between 150 and 250 ms, but for the release of a press and a sheet or a page that comes in', () => {
     for (const [name, ms] of Object.entries(tokens)) {
-      if (name === 'press' || name === 'page') continue
+      if (name === 'press' || name === 'rise') continue
       expect(ms, name).toBeGreaterThanOrEqual(150)
       expect(ms, name).toBeLessThanOrEqual(250)
     }

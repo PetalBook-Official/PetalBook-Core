@@ -3,6 +3,7 @@ import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { cn } from 'cn'
 import { gapFrom, TriggerContext, useEdgeRoom, useTriggerPlace, useTriggerRef, useUnderBar } from './floatingGap'
 import { useLayerPart } from '@/lib/backing'
+import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { useLayerRoot } from '@/lib/layers'
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
@@ -26,8 +27,8 @@ function PopoverContent({
   sideOffset,
   contain = true,
   anchor,
-  collisionAvoidance,
   ref,
+  collisionAvoidance,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
@@ -39,7 +40,7 @@ function PopoverContent({
     // content (`w-auto`) cannot be one (a container does not take its width from what is in it): it says false.
     contain?: boolean
   }) {
-  const popup = useLayerPart('popup', ref)
+  const popup = useLayerPart('popup', useSheetHeight(ref))
   const edges = useEdgeRoom()
   const place = React.useContext(TriggerContext)
   // Where it opens from: the element it is anchored to, or else its trigger.
@@ -71,6 +72,8 @@ function PopoverContent({
             contain &&
               '@container/popover max-h-(--available-height) overflow-x-hidden overflow-y-auto overscroll-contain',
             'z-50 flex w-72 max-w-(--available-width) origin-(--transform-origin) flex-col gap-2.5 rounded-(--popover-radius) bg-popover p-(--popover-pad) text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-fast ease-enter data-closed:ease-out data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+            // Short of room under the top bar it is a sheet (ui/floatingGap).
+            'in-data-bar-sheet:pb-rise',
             className,
           )}
           {...props}

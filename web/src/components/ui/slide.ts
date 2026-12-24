@@ -32,7 +32,7 @@ let ready: { start: (main: HTMLElement) => void } | null = null
 // The copies in the page, the last one and those still on their way out as another step back began. Each goes with its
 // motion, and by the clock where that does not end (a tab that is hidden).
 const leaving = new Map<HTMLElement, ReturnType<typeof setTimeout>>()
-const MOST_MS = 2 * MS.page
+const MOST_MS = 2 * MS.rise
 
 /** Whether a page is on its way, or about to be: nothing else is to move it, or to bring it in. */
 export const sliding = () => ready !== null || running !== null
@@ -152,7 +152,7 @@ const along = ([from, to]: number[]) => [{ transform: `translateX(${from}px)` },
 function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live: number[]; copy: number[] }) {
   const root = main.parentElement!
   const bar = root.querySelector<HTMLElement>(':scope > [data-slot="bottom-bar"]')
-  const motion = { ms: MS.page, ease: EASE.move }
+  const motion = { ms: MS.rise, ease: EASE.move }
   const shade = document.createElement('div')
   shade.dataset.motionGhost = ''
   shade.setAttribute('aria-hidden', 'true')

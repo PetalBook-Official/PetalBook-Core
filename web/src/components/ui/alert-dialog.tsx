@@ -78,7 +78,8 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>)
     <div
       data-slot="alert-dialog-header"
       className={cn(
-        'grid grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]',
+        // At the left on every window, as in every other dialog: its answers stand at the right.
+        'grid grid-rows-[auto_1fr] place-items-start gap-1.5 text-left has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]',
         className,
       )}
       {...props}
@@ -92,7 +93,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
       data-slot="alert-dialog-footer"
       className={cn(
         // A question has nothing but its answers to press: they are larger than elsewhere, and the foot is no higher for it.
-        'dialog-foot -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 px-4 py-2.5 phone:py-2 [&_button[data-variant]]:h-9 [&_button[data-variant]]:min-w-22 [&_button[data-variant]]:px-3.5 phone:[&_button[data-variant]]:h-10 phone:[&_button[data-variant]]:min-w-24 phone:[&_button[data-variant]]:text-[0.9375rem]',
+        'dialog-foot -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 px-(--foot-side) py-2.5 phone:py-2 [&_button[data-variant]]:h-9 [&_button[data-variant]]:min-w-22 [&_button[data-variant]]:px-3.5 phone:[&_button[data-variant]]:h-10 phone:[&_button[data-variant]]:min-w-24 phone:[&_button[data-variant]]:text-[0.9375rem]',
         className,
       )}
       {...props}
@@ -134,7 +135,7 @@ function AlertDialogDescription({
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
       className={cn(
-        'text-sm text-balance text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground',
+        'text-sm text-pretty text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground',
         className,
       )}
       {...props}

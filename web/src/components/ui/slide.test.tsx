@@ -99,7 +99,7 @@ describe('the two pages', () => {
     expect(wayOf(main)).toEqual([x(W), x(0)])
     expect(wayOf(bar)).toEqual([x(W), x(0)])
     expect(wayOf(copies()[0])).toEqual([x(0), x(-W / 3)])
-    expect(new Set(played.map((p) => p.ms))).toEqual(new Set([300]))
+    expect(new Set(played.map((p) => p.ms))).toEqual(new Set([320]))
     finish()
     clean()
     played = []
@@ -210,14 +210,14 @@ describe('the two pages', () => {
     expect(copy.querySelector('input')!.value).toBe('x')
   })
 
-  it('shows no password, and loads and plays nothing again', () => {
+  it('shows no secret, and loads and plays nothing again', () => {
     slide(
       false,
-      '<input type="password" value="secret"><iframe src="/a"></iframe><video src="/b"></video><embed src="/c">',
+      '<input type="password" value="tulips"><input autocomplete="one-time-code" value="tulips"><input data-secret value="tulips"><iframe src="/a"></iframe><video src="/b"></video><embed src="/c">',
     )
     const [copy] = copies()
-    expect(copy.querySelector('input')!.value).toBe('')
-    expect(copy.innerHTML).not.toContain('secret')
+    expect([...copy.querySelectorAll('input')].map((el) => el.value)).toEqual(['••••••', '', ''])
+    expect(copy.innerHTML).not.toContain('tulips')
     expect(copy.querySelector('iframe, video, embed, [src]')).toBeNull()
   })
 
@@ -267,7 +267,7 @@ describe('the two pages', () => {
       },
     ],
     ['the page is left', () => window.dispatchEvent(new Event('pagehide'))],
-    ['its motion never ends', () => vi.advanceTimersByTime(600)],
+    ['its motion never ends', () => vi.advanceTimersByTime(640)],
   ])('is gone when %s', (_, happens) => {
     for (const back of [true, false]) {
       slide(back)

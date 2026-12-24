@@ -8,10 +8,12 @@
     --transition-duration-fast: 150ms;
     /* Arriving, moving, height, steps. */
     --transition-duration-base: 200ms;
-    /* Sheets and large surfaces only. */
+    /* Drawers and large surfaces only. */
     --transition-duration-slow: 250ms;
-    /* A whole page, which goes the width of the screen. With --ease-move. */
-    --transition-duration-page: 300ms;
+    /* A sheet comes up from the bottom of the window, and goes back down (sheets.css); a whole page on a phone goes the
+       width of the screen in the first of the two, both ways (ui/slide). With --ease-move, and for nothing else. */
+    --transition-duration-rise: 320ms;
+    --transition-duration-sink: 250ms;
     --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-leave: cubic-bezier(0.4, 0, 1, 1);
     --ease-move: cubic-bezier(0.32, 0.72, 0, 1);
