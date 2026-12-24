@@ -4,6 +4,7 @@ import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, shortDate } from '@/lib/time'
 import { adminPath, spaceUrls } from '@/lib/urls'
 import { whenText } from '@/lib/todoTime'
+import { tan } from '@/i18n/announcements'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { tp } from '@/i18n/publish'
@@ -286,6 +287,9 @@ export function describeNotification(n: NotificationItem): Described {
         to: '',
       }
     }
+    // An announcement of the site's administrators: its title is their own text.
+    case 'announcement':
+      return { title: str(p.title) || tn.filters.announcement, body: p.test === true ? tan.bar.onlyYou : '', to: '' }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
       const names = p2.accountChanged.fields as Record<string, string>

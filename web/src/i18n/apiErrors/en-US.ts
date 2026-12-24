@@ -402,4 +402,6 @@ export const apiErrorsEn: ApiErrorTexts = {
   sync_nobranch:
     'The repository no longer has the branch this space syncs with. Check the branch name, or connect it again.',
   sync_failed: 'Syncing did not finish.',
+  announcement_state: 'The announcement cannot be changed this way now. Open it again to see where it stands.',
+  announcement_problems: 'The announcement cannot be sent yet. Correct what is marked, then send it again.',
 }

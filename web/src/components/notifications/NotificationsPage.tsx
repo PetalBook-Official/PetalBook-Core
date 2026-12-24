@@ -4,7 +4,7 @@ import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { topBarButton, topBarTextButton } from '@/components/layout/topBarStyles'
 import { useSearchParams } from 'react-router'
 import { CheckCheck } from 'lucide-react'
-import { useMarkAllNotificationsRead, useNotificationList } from '@/api/hooks'
+import { useMarkAllNotificationsRead, useNotificationList, useSession } from '@/api/hooks'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
 import { BarTitle } from '@/components/layout/BarTitle'
@@ -31,6 +31,8 @@ const isFilter = (v: string | null): v is Filter => FILTERS.includes(v as Filter
 // The full page of notifications: filters by kind, and the history, a cursor page at a time. On a phone it is where the
 // bell goes; on a desktop it is behind "see all" in the popover.
 export default function NotificationsPage() {
+  // A server with one user has no announcements, and no filter for them.
+  const alone = useSession().data?.mode !== 'accounts'
   const fadeRef = useRef<HTMLDivElement>(null)
   useScrollFade(fadeRef)
   useDocumentTitle(tn.title)
@@ -89,7 +91,7 @@ export default function NotificationsPage() {
             aria-label={tn.filterLabel}
             className={`${scrollFadeClass} flex min-w-0 flex-1 gap-2 px-4 pb-1`}
           >
-            {FILTERS.map((f) => (
+            {FILTERS.filter((f) => !alone || f !== 'announcement').map((f) => (
               <button
                 key={f}
                 type="button"

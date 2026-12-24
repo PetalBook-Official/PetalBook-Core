@@ -25,6 +25,7 @@ import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './l
 import { REQUEST_HEADER, writeIds } from './writeIds'
 
 import { ENDED_REASONS } from './types'
+import type { AnnouncementBar } from './announcementTypes'
 import type {
   Avatar,
   ExportFormat,
@@ -1783,7 +1784,7 @@ export const api = {
     return request<NotificationList>(`/notifications${qs ? `?${qs}` : ''}`, { signal })
   },
   unreadNotifications: (signal?: AbortSignal) =>
-    request<{ count: number }>('/notifications/unread', { signal, background: true }),
+    request<{ count: number; bars?: AnnouncementBar[] }>('/notifications/unread', { signal, background: true }),
   markNotificationsRead: (ids: string[]) =>
     request<{ unread: number }>('/notifications/read', { method: 'POST', body: { ids } }),
   markAllNotificationsRead: (kind?: string) =>

@@ -153,6 +153,10 @@ const (
 	// "category", "note", "contact", "overturned", "username"}; ref is the space,
 	// or the person). Never says who reported.
 	NotifyModerationNotice = "moderation_notice"
+	// NotifyAnnouncement: an announcement of the site's administrators (payload
+	// {"level", "title", "lang"}; ref is the announcement). Derived: no row
+	// (docs/api.md, "Announcements").
+	NotifyAnnouncement = "announcement"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -163,7 +167,7 @@ var NotifyKindNames = []string{
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPagesLeftOnGitHub,
 	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply, NotifyExportReady, NotifyExportFailed,
-	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice,
+	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice, NotifyAnnouncement,
 }
 
 // KnownNotifyKind says whether the registry has the kind.
