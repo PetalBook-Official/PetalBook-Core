@@ -15,6 +15,7 @@ import type { DocJSON, MdNode } from './types'
 
 export { extensions, createExtensions } from './extensions'
 export { normalizeDoc } from './normalize'
+export { CODE_GAP } from './codeGap'
 export type { DocJSON } from './types'
 
 export function docToMarkdown(json: DocJSON): string {

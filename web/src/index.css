@@ -687,6 +687,11 @@
     padding: 0.12em 0.38em;
     border-radius: 0.35em;
 }
+/* Before a piece of code that follows without a character between (markdown/codeGap.ts). */
+.pb-prose code.pb-code-gap,
+.pb-prose code:has(.pb-code-gap) {
+    margin-inline-end: 0.25em;
+}
 .pb-prose pre {
     font-family: var(--font-mono);
     font-size: 0.9em;
