@@ -1233,15 +1233,62 @@
         opacity: 0.6;
     }
 }
-/* A picture that could not be loaded keeps its description visible. */
-.pb-prose img[data-broken] {
+/* The frame of a picture (markdown/imageView, the reading view): as large as the picture and where it was. No line box
+   of its own, so that the picture sits on the line as before. */
+.pb-prose .pb-picture {
     display: inline-block;
-    min-width: 4em;
-    min-height: 1.6em;
-    padding: 0.15em 0.5em;
-    border: 1px dashed var(--border);
+    max-width: 100%;
+    line-height: 0;
+    border-radius: var(--radius-md);
+}
+.pb-prose .pb-picture > img {
+    display: block;
+}
+.pb-prose .pb-picture[data-returned] > img {
+    animation: pb-fade var(--transition-duration-base) var(--ease-enter);
+}
+.pb-prose .pb-picture[data-broken] > img {
+    display: none;
+}
+/* What stands for a picture that cannot be shown (lib/brokenPicture): a calm box of its size, or else a small one of a
+   fixed height, so that nothing moves when the words arrive. */
+.pb-picture-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    box-sizing: border-box;
+    width: 22rem;
+    min-width: min(12rem, 100%);
+    max-width: 100%;
+    min-height: 7.5rem;
+    padding: 0.75rem;
+    /* Two that follow each other stay two. */
+    margin-block: 0.25rem;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--muted);
     color: var(--muted-foreground);
-    font-size: 0.875em;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: center;
+    user-select: none;
+    animation: pb-fade var(--transition-duration-base) var(--ease-enter);
+}
+/* One line, whatever the file is called. */
+.pb-picture-line {
+    min-height: 1.25rem;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+    .pb-picture-box,
+    .pb-prose .pb-picture[data-returned] > img {
+        animation: none;
+    }
 }
 
 /* ---- code blocks ----
@@ -2356,6 +2403,9 @@ html[data-floating-bar] .pb-connection {
     .pb-prose .pb-math-block,
     .pb-prose tr {
         break-inside: avoid;
+    }
+    .pb-picture-box button {
+        display: none;
     }
     .pb-prose img,
     .pb-prose .pb-diagram img {
