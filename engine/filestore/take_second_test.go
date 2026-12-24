@@ -288,3 +288,24 @@ func TestNoSecondFileComesBesideAPageThatIsLeftAlone(t *testing.T) {
 		})
 	}
 }
+
+// Where a page waits for the place of a second file that is not gone here yet, a
+// set that says the place is empty is about both.
+func TestNothingIsLeftAtAPathThatIsGone(t *testing.T) {
+	t.Parallel()
+	const first, second = "Alder.md", "Wood/Alder.md"
+	d := copied(t)
+	pk, fk := pageKey(idA), fileKey(second)
+	had := []row{{key: pk, side: side{Path: first, Blob: "1"}, here: true}, {key: fk, side: side{Path: second, Blob: "1"}, here: true}}
+	waiting := map[key]theirs{pk: {side: side{Path: second, Blob: "2"}}}
+	for range 30 { // whatever the order of the maps is
+		items, _ := d.st.items([]File{goneFrom(second), {Page: idA, Deleted: true}}, had, waiting, nil, false)
+		gone := map[key]bool{}
+		for _, i := range items {
+			gone[i.key] = i.gone
+		}
+		if !gone[pk] || !gone[fk] {
+			t.Fatalf("%v", gone)
+		}
+	}
+}

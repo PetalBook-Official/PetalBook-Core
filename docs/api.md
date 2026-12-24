@@ -11950,6 +11950,7 @@ line feed, with the bytes of a text right after the line that announces it.
 - **`text: true`**: `size` bytes follow, and then the next line. It is said for
   pages and for the settings under `.petalbook/`. Attachments, other files,
   symbolic links (`120000`) and other repositories (`160000`) are only listed.
+- **`also` lists every file with such an id**, when more than one has it.
 - **A page of `also` that the space does not have** is
   `{"path":"","page":"…","deleted":true}`, in the first part.
 - **A file whose name is not UTF-8** is left out.

@@ -288,8 +288,8 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, seconds m
 	}
 	known := lastKnown(had, waiting)
 	at := make(map[string]key, len(known))
-	for k, p := range known {
-		at[p] = k
+	for _, k := range slices.Sorted(maps.Keys(known)) {
+		at[known[k]] = k // of a page and a second file, the page, which comes later
 	}
 	listed, gone := map[string]string{}, map[string]bool{}
 	for _, f := range files {
@@ -387,8 +387,9 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, seconds m
 		if items[k] != nil {
 			continue
 		}
-		if _, other := listed[p]; other || all {
-			// Another one is there now, or nothing.
+		if _, other := listed[p]; other || gone[p] || all {
+			// Another one is there now, or nothing. More than one can be known at a
+			// path: a page may wait for that of a second file that is still here.
 			put(k, File{Deleted: true})
 			items[k].from = ""
 		}

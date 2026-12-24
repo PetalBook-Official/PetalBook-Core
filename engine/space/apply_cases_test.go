@@ -395,3 +395,59 @@ func TestApplyTheSameAnswerWithSecondFiles(t *testing.T) {
 		})
 	}
 }
+
+// The same where the index did not know of the second file yet when the change was
+// made: it was copied by hand just before.
+func TestApplyTheSameAnswerWithASecondFileNobodySaw(t *testing.T) {
+	t.Parallel()
+	const id = "N000000001"
+	text := titled(id, "New", lines)
+	for name, c := range map[string]struct {
+		moved bool // others moved the page before the change
+		file  func(b *ApplyBase) ApplyFile
+		at    string
+	}{
+		"deleted, and others moved it": {true, func(b *ApplyBase) ApplyFile { return ApplyFile{Page: id, Delete: true, Base: b} }, "Srv/New.md"},
+		"as it was, others moved it":   {true, func(b *ApplyBase) ApplyFile { return putPage(id, "New.md", text, b) }, "Srv/New.md"},
+		"deleted":                      {false, func(b *ApplyBase) ApplyFile { return ApplyFile{Page: id, Delete: true, Base: b} }, ""},
+		"as it was":                    {false, func(b *ApplyBase) ApplyFile { return putPage(id, "New.md", text, b) }, "New.md"},
+		"moved":                        {false, func(b *ApplyBase) ApplyFile { return putPage(id, "Else/New.md", text, b) }, "Else/New.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := open(t)
+			if err := os.Mkdir(s.Root()+"/Srv", 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeRaw(t, s, "New.md", text)
+			commitRaw(t, s, "a page")
+			s.resyncNow()
+			b := fromCommit(t, s, "New.md")
+			if c.moved {
+				if _, err := s.Move(Author{}, id, "Srv"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeRaw(t, s, "Copy.md", text)
+			commitRaw(t, s, "a copy")
+			f := c.file(b)
+			first, err := s.Apply(context.Background(), deviceBo, "chg-1", []ApplyFile{f})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r := first.Files[0]; r.Deleted != (c.at == "") || c.at != "" && r.Path != c.at {
+				t.Fatalf("%+v", first.Files)
+			}
+			s.resyncNow()
+			if c.at != "" {
+				if _, err := s.Move(Author{}, id, "Far"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			again, err := s.Apply(context.Background(), deviceBo, "chg-1", []ApplyFile{f})
+			if err != nil || !reflect.DeepEqual(again.Files, first.Files) {
+				t.Errorf("%v\n%+v\n%+v", err, again, first)
+			}
+		})
+	}
+}

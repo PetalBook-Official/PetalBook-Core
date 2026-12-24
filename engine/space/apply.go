@@ -79,7 +79,8 @@ const digestTrailer = "Offline-digest"
 
 // pagesTrailer is the key of the one that says where pages of the change are, as
 // JSON: paths by id, "" for one that is gone. It is there for ids that several
-// files have, which the commit alone does not tell apart.
+// files have, which the commit alone does not tell apart, and for pages that are not
+// where the device wanted them.
 const pagesTrailer = "Offline-pages"
 
 // The bounds of one apply. A device splits a larger change.
@@ -1267,7 +1268,8 @@ func (pl *applyPlan) keepLast(pages []merge.Page, involved map[string]bool, othe
 }
 
 // inDoubt are where the pages of the change are whose id more than one file has,
-// or had before it.
+// or had before it, and those that are not where the device wants them: a second
+// file may be there that the index has not seen yet.
 func (pl *applyPlan) inDoubt() (map[string]string, error) {
 	several, err := pl.s.idx.DuplicateIDs()
 	if err != nil {
@@ -1292,8 +1294,8 @@ func (pl *applyPlan) inDoubt() (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for _, f := range pl.files {
-		if f.page && f.Page != "" && several[f.Page] {
-			out[f.Page] = pl.pageAt[f.Page]
+		if at := pl.pageAt[f.Page]; f.page && f.Page != "" && (several[f.Page] || at != "" && at != f.Path) {
+			out[f.Page] = at
 		}
 	}
 	return out, nil
