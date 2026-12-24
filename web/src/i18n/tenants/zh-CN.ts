@@ -569,6 +569,7 @@ export const tenantsZhCN = {
       'exports.keptPerPerson': '每人可保留的已完成导出数',
       'exports.bytesPerPerson': '每人的导出可占用的存储空间',
       'features.feedback': '给管理员的站内反馈',
+      'features.offline': '在个人设备上保留离线副本',
       'usage.overview': '使用统计',
       'todos.email': '待办的邮件提醒',
       'feedback.publicUrl': '公开想法与投票的链接（仅 https，留空则不提供）',

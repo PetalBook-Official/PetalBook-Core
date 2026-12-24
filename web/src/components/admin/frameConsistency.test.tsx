@@ -247,7 +247,13 @@ describe('the column of an administration page', () => {
     expect(own(/max-w-\[1600px\]/)).toEqual([])
     // Every page with a header (a section's, a person's, an organization's) gets it from AdminPage.
     expect(own(/<AdminPageHeader[\s>]/)).toEqual(['AdminPage.tsx'])
-    expect(own(/<AdminPage[\s>]/).sort()).toEqual(['AdminRoute.tsx', 'TenantPage.tsx', 'users/PersonPage.tsx'])
+    expect(own(/<AdminPage[\s>]/).sort()).toEqual([
+      'AdminRoute.tsx',
+      'TenantPage.tsx',
+      'announcements/DraftEditor.tsx',
+      'announcements/SentAnnouncement.tsx',
+      'users/PersonPage.tsx',
+    ])
   })
 })
 

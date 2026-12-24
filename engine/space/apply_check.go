@@ -173,10 +173,15 @@ func blobOfFile(name string) (string, int64, error) {
 
 // digestOf is what a change says, whatever the order and the words it says it
 // in: of each file the page, where it is and its content, or that it is gone, and
-// what it comes from.
+// what it comes from. Attachments are left out: where the space keeps them can change
+// between a change and its repeat, and the caller takes them out of the one and not of
+// the other (ErrApplyAssets).
 func digestOf(files []*applyFile) string {
-	of := make([]string, len(files))
-	for i, f := range files {
+	of := make([]string, 0, len(files))
+	for _, f := range files {
+		if strings.HasPrefix(f.Path, AssetsDir+"/") {
+			continue
+		}
 		p := []string{f.Page, f.Path, f.blob}
 		if f.Delete {
 			p = []string{f.Page, "", ""} // the path is the base's
@@ -188,7 +193,7 @@ func digestOf(files []*applyFile) string {
 		for _, v := range p {
 			fmt.Fprintf(&line, "%d:%s,", len(v), v)
 		}
-		of[i] = line.String()
+		of = append(of, line.String())
 	}
 	slices.Sort(of)
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(of, "\n"))))

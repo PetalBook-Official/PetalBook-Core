@@ -155,8 +155,8 @@ func New(t testing.TB) *Server {
 		"DELETE /api/app/copies/{space}":            {Unregister, s.unregister},
 		"GET /api/app/git/{space}/info/refs":        {Refs, s.refs},
 		"POST /api/app/git/{space}/git-upload-pack": {Pack, s.pack},
-		"HEAD /api/app/blobs/{sum}":                 {StageHead, s.stageHead},
-		"PUT /api/app/blobs/{sum}":                  {Stage, s.stage},
+		"HEAD /api/app/blobs/{sha256}":              {StageHead, s.stageHead},
+		"PUT /api/app/blobs/{sha256}":               {Stage, s.stage},
 		"POST /api/app/spaces/{space}/apply":        {Apply, s.apply},
 		"POST /api/app/spaces/{space}/files":        {Files, s.files},
 		"GET /api/app/spaces/{space}/changes":       {Changes, s.changes},
@@ -343,6 +343,12 @@ func (p *Space) Asset(rel string) []byte {
 	}
 	b, _ := os.ReadFile(filepath.Join(p.assets.dir, filepath.FromSlash(rel)))
 	return b
+}
+
+// made says whether a commit holds the change.
+func (p *Space) made(change string) bool {
+	commit, err := p.sp.FindApplied(context.Background(), change, "")
+	return err == nil && commit != ""
 }
 
 func (p *Space) open(first bool) {
@@ -808,7 +814,7 @@ func (s *Server) pack(w http.ResponseWriter, r *http.Request, c *Credential) {
 
 func (s *Server) stageHead(w http.ResponseWriter, r *http.Request, _ *Credential) {
 	s.mu.Lock()
-	_, ok := s.staged[r.PathValue("sum")]
+	_, ok := s.staged[r.PathValue("sha256")]
 	s.mu.Unlock()
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
@@ -821,12 +827,12 @@ func (s *Server) stage(w http.ResponseWriter, r *http.Request, _ *Credential) {
 		return
 	}
 	sum := sha256.Sum256(b)
-	if hex.EncodeToString(sum[:]) != r.PathValue("sum") {
+	if hex.EncodeToString(sum[:]) != r.PathValue("sha256") {
 		deny(w, 400, "invalid", "")
 		return
 	}
 	s.mu.Lock()
-	s.staged[r.PathValue("sum")] = b
+	s.staged[r.PathValue("sha256")] = b
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusOK)
 }
@@ -845,11 +851,23 @@ type answered struct {
 	body []byte
 }
 
+// at is where the file is or, for a deletion, was.
+func (f *sentFile) at() string {
+	if f.Deleted && f.Base != nil {
+		return f.Base.Path
+	}
+	return f.Path
+}
+
 // meant is what a change says, whatever the order of its files and whether a
 // content that is the base's was sent with it: an honest repeat is the same.
+// Attachments are left out, as the engine leaves them out.
 func meant(files []sentFile) string {
 	var of []string
 	for _, f := range files {
+		if strings.HasPrefix(f.at(), "assets/") {
+			continue
+		}
 		what, base := "", []string(nil)
 		if b := f.Base; b != nil {
 			blob := b.Blob
@@ -917,7 +935,9 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	}
 	var files []space.ApplyFile
 	var assets []space.AssetFile
+	var noBase []any
 	apart := map[int]string{} // the attachments the space does not keep itself, by their place
+	moved := map[string]bool{}
 	for i, f := range in.Files {
 		a := space.ApplyFile{Page: f.Page, Path: f.Path, Delete: f.Deleted}
 		if f.Content != nil {
@@ -940,22 +960,49 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 				return
 			}
 		}
-		at := f.Path
-		if f.Deleted && f.Base != nil {
-			at = f.Base.Path
-		}
+		at := f.at()
 		if rel, ok := strings.CutPrefix(at, "assets/"); ok && sp.Separate {
 			if !space.ValidAssetPath(at) {
 				deny(w, 400, "invalid", at)
 				return
 			}
 			apart[i] = at
-			if !f.Deleted {
-				assets = append(assets, space.AssetFile{Rel: rel, Data: a.Data})
+			if f.Deleted {
+				continue
 			}
+			if f.Content == nil && f.SHA256 == "" { // it only moved
+				if f.Base == nil || moved[f.Base.Path] {
+					deny(w, 400, "invalid", at)
+					return
+				}
+				moved[f.Base.Path] = true
+				from, _ := sp.assets.Lookup(strings.TrimPrefix(f.Base.Path, "assets/"))
+				if from.ID == "" || from.ID != f.Base.Blob {
+					noBase = append(noBase, map[string]any{"page": f.Page, "path": f.Path})
+					continue
+				}
+				a.Data = sp.Asset(f.Base.Path)
+			}
+			if slices.ContainsFunc(assets, func(f space.AssetFile) bool { return f.Rel == rel }) {
+				deny(w, 400, "invalid", at)
+				return
+			}
+			assets = append(assets, space.AssetFile{Rel: rel, Data: a.Data})
 			continue
 		}
+		if strings.HasPrefix(at, "assets/") && !f.Deleted && f.Base == nil && a.Data != nil {
+			// Another attachment is never put aside for it either; a change that was
+			// made already is answered.
+			if had, err := os.ReadFile(filepath.Join(sp.Root, filepath.FromSlash(at))); err == nil && !bytes.Equal(had, a.Data) && !sp.made(in.Change) {
+				deny(w, 409, "conflict", at)
+				return
+			}
+		}
 		files = append(files, a)
+	}
+	if len(noBase) > 0 {
+		writeJSON(w, 409, map[string]any{"error": "base_unknown", "message": "Refused.", "files": noBase})
+		return
 	}
 	for _, f := range assets { // all of them are looked at before the first is stored
 		if had, ok := sp.assets.Lookup(f.Rel); ok && had.ID != gitstore.BlobID(f.Data) {
@@ -994,10 +1041,10 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	default:
 		conflicts := []any{}
 		for _, x := range res.Conflicts {
-			conflicts = append(conflicts, x)
+			conflicts = append(conflicts, map[string]any{"kind": x.Kind, "page": x.ID, "path": x.Path, "copyPage": x.CopyID, "copyPath": x.CopyPath})
 		}
 		for _, x := range res.FileConflicts {
-			conflicts = append(conflicts, x)
+			conflicts = append(conflicts, map[string]any{"kind": "file", "path": x.Path, "copyPath": x.CopyPath})
 		}
 		out := []any{}
 		rest := res.Files

@@ -45,6 +45,12 @@ export const apiErrorsEn: ApiErrorTexts = {
     }${p.notified ? ' The site administrators have been notified.' : ''}`,
 
   // Files and sizes.
+  at_unknown: 'The space went back to an older state meanwhile. Start again.',
+  base_unknown: 'The space no longer has the version these changes were made from.',
+  blob_unknown: 'The bytes of an attachment are not on the server any more. Send them again.',
+  change_too_large: 'The change is too large to be sent at once. Send it in parts.',
+  form_unknown: 'This server is older than the app and does not know this kind of change.',
+  staging_full: 'Too many attachments are waiting to be used. Send the changes they belong to first.',
   file_too_large: (p) =>
     p.name && p.size
       ? `"${p.name}" (${p.size}) is over the limit for one file${p.limit ? ` of ${p.limit}` : ''}.`
@@ -396,4 +402,6 @@ export const apiErrorsEn: ApiErrorTexts = {
   sync_nobranch:
     'The repository no longer has the branch this space syncs with. Check the branch name, or connect it again.',
   sync_failed: 'Syncing did not finish.',
+  announcement_state: 'The announcement cannot be changed this way now. Open it again to see where it stands.',
+  announcement_problems: 'The announcement cannot be sent yet. Correct what is marked, then send it again.',
 }
