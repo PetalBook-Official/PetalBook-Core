@@ -1,4 +1,4 @@
-import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import { useEditorState } from '@tiptap/react'
@@ -6,7 +6,7 @@ import { Copy, MoreHorizontal, Trash2, X } from 'lucide-react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
-import { makeGhost } from '@/components/ui/exitGhost'
+import { exits, makeGhost } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { useLayer } from '@/lib/layers'
 import { cn } from '@/lib/utils'
@@ -70,6 +70,8 @@ class SheetExit extends Component<{ open: boolean; sheet: () => HTMLElement | nu
     ghost.classList.remove('pb-bar-sheet-up', 'hidden')
     ghost.classList.add('pb-bar-sheet-down', 'pointer-events-none')
     parent.appendChild(ghost)
+    // Let go of by a finger that had moved it: from where it was.
+    exits.get(this.props.sheet()!)?.(ghost)
     ghost.querySelectorAll<HTMLElement>('[data-scroll-top]').forEach((g) => (g.scrollTop = Number(g.dataset.scrollTop)))
     const done = () => ghost.remove()
     ghost.addEventListener('animationend', done)
@@ -206,7 +208,14 @@ export function KeyboardBar({
 
   const closeBlock = () => handle.set({ menu: null })
   // The phone's back closes the block's sheet. Not the `/` menu's: it comes and goes with what is typed.
-  useLayer(blockOpen, closeBlock)
+  const parts = useLayer(blockOpen, closeBlock)
+  const sheetRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      sheet.current = el
+      parts.take('popup', el)
+    },
+    [parts],
+  )
   const closeSheet = () => {
     if (slashOpen) slash.dismiss()
     if (blockOpen) closeBlock()
@@ -280,8 +289,9 @@ export function KeyboardBar({
           than what the keyboard leaves (less a strip of the page, so it is plain there is a page behind). */}
       <SheetExit open={sheetOpen} sheet={() => sheet.current}>
         <div
-          ref={sheet}
+          ref={sheetRef}
           data-keyboard-list
+          data-back-way="down"
           className={cn(
             'absolute inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--vvh,100dvh)-max(3.5rem,var(--safe-top)+0.5rem))] flex-col overflow-hidden rounded-t-2xl border-t bg-background pb-(--view-under) text-foreground shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.12)]',
             // (A display that changes starts the animation again each time it opens.)

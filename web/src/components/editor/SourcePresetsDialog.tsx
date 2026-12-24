@@ -48,7 +48,7 @@ export function SourcePresetsDialog({
   }
   // Not while it saves: opened again it would offer the same list to be saved a second time.
   return (
-    <Dialog open asks onOpenChange={(o) => !o && !save.isPending && onClose()}>
+    <Dialog open asks={() => save.isPending} onOpenChange={(o) => !o && !save.isPending && onClose()}>
       <DialogContent className="flex flex-col">
         <DialogHeader>
           <DialogTitle>{t.sources.presetsTitle}</DialogTitle>

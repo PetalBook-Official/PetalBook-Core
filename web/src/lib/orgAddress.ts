@@ -27,8 +27,9 @@ import {
 const PREFIX = /^\/o\/([^/]+)(\/.*)?$/
 // The pages outside the app, which belong to no organization (sign-in, registration, invitations, the server's own
 // authorization pages, the content rules and the report of a
-// public page): their addresses never carry one.
-const OUTSIDE = /^\/(login|setup|invite|register|forgot|reset-password|verify-email|oauth|as|rules|report)(\/|$)/
+// public page, a page opened by its link or shown on its own): their addresses never carry one.
+const OUTSIDE =
+  /^\/((login|setup|invite|register|forgot|reset-password|verify-email|oauth|as|rules|report|l)(\/|$)|shared\/)/
 
 // The organization's slug and the path inside the app, from an address's path: `/o/acme/s/x` is `acme` and `/s/x`.
 // The path inside is always one of this site: `/o/x//host` is `/host` (the slashes at its start are folded into one),
@@ -93,6 +94,13 @@ export function rewriteAddress(key: string, slug: string | null): void {
 // The browser's address, as the router sees it only with `/o/{slug}` on: for a place to come back to.
 export function browserAddress(): string {
   return typeof window === 'undefined' ? '/' : window.location.pathname + window.location.search
+}
+
+// The same with what follows the `#`, for a place that must keep it (a heading, a section). Not on a link's page
+// (`/l/{link}#{key}`): the key never goes into a return address.
+export function hereAddress(): string {
+  if (typeof window === 'undefined') return '/'
+  return browserAddress() + (/^\/l\//.test(window.location.pathname) ? '' : window.location.hash)
 }
 
 // Whether the tab has been in the app for a moment: its first address may name no organization and still be an

@@ -8,6 +8,7 @@ import (
 )
 
 func TestUnavailableDelayGrowsAndIsBounded(t *testing.T) {
+	t.Parallel()
 	s := &Service{backoff: map[string]int{}}
 	d := &userstate.Draft{SpaceID: "S", PageID: "P", UserID: "U"}
 	var got []time.Duration

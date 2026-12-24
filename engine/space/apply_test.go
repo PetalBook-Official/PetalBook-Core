@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -62,35 +65,35 @@ func (d *away) move(from, to string) {
 
 // changes is what the device sends.
 func (d *away) changes() []ApplyFile {
-	var out []ApplyFile
-	blob := func(m map[string]string, p string) string {
-		if c, ok := m[p]; ok {
-			return gitstore.BlobID([]byte(c))
+	var out []PathChange
+	at := map[string]PathChange{}
+	id := func(p, c string) string {
+		if !isPagePath(p) {
+			return ""
 		}
-		return ""
+		return page.Parse([]byte(c)).Meta().ID()
 	}
-	for p := range d.was {
-		if _, ok := d.now[p]; !ok {
-			out = append(out, ApplyFile{Path: p, BaseBlob: blob(d.was, p), Delete: true})
-		}
+	for p, c := range d.was {
+		at[p] = PathChange{File: ApplyFile{Path: p, Delete: true}, WasBlob: gitstore.BlobID([]byte(c)), WasPage: id(p, c)}
 	}
 	for p, c := range d.now {
+		f := at[p]
 		if had, ok := d.was[p]; ok && had == c {
+			delete(at, p)
 			continue
 		}
-		f := ApplyFile{Path: p, BaseBlob: blob(d.was, p), Data: []byte(c)}
-		if isPagePath(p) {
-			f.ID = page.Parse(f.Data).Meta().ID()
-		}
-		out = append(out, f)
+		f.File = ApplyFile{Page: id(p, c), Path: p, Data: []byte(c)}
+		at[p] = f
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out
+	for _, p := range slices.Sorted(maps.Keys(at)) {
+		out = append(out, at[p])
+	}
+	return FilesOfPaths(d.base, out)
 }
 
 func mustApply(t *testing.T, s *Space, d *away, change string) *ApplyResult {
 	t.Helper()
-	res, err := s.Apply(context.Background(), deviceBo, change, d.base, d.changes())
+	res, err := s.Apply(context.Background(), deviceBo, change, d.changes())
 	if err != nil {
 		t.Fatalf("apply: %v", err)
 	}
@@ -132,11 +135,12 @@ func TestApplyOnAnUnchangedSpace(t *testing.T) {
 	if res.Written != 4 || len(res.Conflicts)+len(res.FileConflicts) != 0 || res.Repeated {
 		t.Fatalf("%+v", res)
 	}
-	if res.Tip != headOf(t, s) || res.Commit != res.Tip || countCommits(t, s) != before+1 {
+	if res.Commit != headOf(t, s) || countCommits(t, s) != before+1 {
 		t.Fatalf("not one commit: %+v", res)
 	}
-	want := "Bo <bo@example.test>|Service <svc@example.test>|Offline changes: add Gamma, edit Alpha, delete Beta, update data.csv\n\nChanged-via: offline\nOffline-change: chg-1"
-	if got := git(t, s.Root(), "log", "-1", "--format=%an <%ae>|%cn <%ce>|%B"); strings.TrimSpace(got) != want {
+	want := "Bo <bo@example.test>|Service <svc@example.test>|Offline changes: add Gamma, edit Alpha, delete Beta, update data.csv\n\nChanged-via: offline\nOffline-digest: ?\nOffline-change: chg-1"
+	got := regexp.MustCompile("[0-9a-f]{64}").ReplaceAllString(git(t, s.Root(), "log", "-1", "--format=%an <%ae>|%cn <%ce>|%B"), "?")
+	if strings.TrimSpace(got) != want {
 		t.Errorf("the commit is\n%s", got)
 	}
 	if got := bodyOf(t, s, a.ID); !strings.Contains(got, "zwei") {
@@ -156,7 +160,7 @@ func TestApplyOnAnUnchangedSpace(t *testing.T) {
 	}
 	applied(t, s)
 	// Nothing was left for a later commit.
-	if err := s.Flush(); err != nil || headOf(t, s) != res.Tip {
+	if err := s.Flush(); err != nil || headOf(t, s) != res.Commit {
 		t.Errorf("a second commit followed: %v", err)
 	}
 }
@@ -369,8 +373,7 @@ func TestApplyRefusesAndChangesNothing(t *testing.T) {
 	}
 	d := goAway(t, s)
 	delete(d.now, "link")
-	old := mustApplyBlob(d, a.Path)
-	pg := func(p, id, text string) ApplyFile { return ApplyFile{Path: p, ID: id, Data: []byte(text)} }
+	pg := func(p, id, text string) ApplyFile { return ApplyFile{Path: p, Page: id, Data: []byte(text)} }
 	good := pg("Good.md", "AAAAAAAAA1", pageText("AAAAAAAAA1", "Good", "g\n"))
 	raw := func(p string) ApplyFile { return ApplyFile{Path: p, Data: []byte("x")} }
 	big := make([]ApplyFile, MaxApplyFiles+1)
@@ -382,9 +385,9 @@ func TestApplyRefusesAndChangesNothing(t *testing.T) {
 	var tooLarge *FileTooLargeError
 
 	before := snapshot(t, s)
-	try := func(name string, by Author, change, base string, want error, fs ...ApplyFile) {
+	try := func(name string, by Author, change string, want error, fs ...ApplyFile) {
 		t.Helper()
-		_, err := s.Apply(context.Background(), by, change, base, append([]ApplyFile{good}, fs...))
+		_, err := s.Apply(context.Background(), by, change, append([]ApplyFile{good}, fs...))
 		if want == nil && !errors.As(err, &tooLarge) || want != nil && !errors.Is(err, want) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -396,46 +399,65 @@ func TestApplyRefusesAndChangesNothing(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"", ".petalbook/space.yml", ".petalbook/types/x.md", ".git/config", ".gitignore", "Sub/.gitattributes", "Sub/.gitkeep",
-		"../out.md", "a/../b.md", "/abs.md", "a//b.md", "Assets/x.png", "assets/.x", "assets/../x", "x\x00.md", "a\nb.md", "CON:.md", "End ", "New.md/x.csv", "\xff.md", "Good.md"} {
-		try(fmt.Sprintf("path %q", p), deviceBo, "c", d.base, ErrApplyPath, raw(p))
+		"../out.md", "a/../b.md", "/abs.md", "a//b.md", "Assets/x.png", "assets/.x", "assets/../x", "x\x00.md", "a\nb.md", "CON:.md", "End ", "New.md/x.csv", "\xff.md"} {
+		try(fmt.Sprintf("path %q", p), deviceBo, "c", ErrApplyPath, raw(p))
 	}
 	for _, m := range []string{"120000", "100755", "160000", "040000"} {
 		f := raw("new.txt")
 		f.Mode = m
-		try("mode "+m, deviceBo, "c", d.base, ErrApplyMode, f)
+		try("mode "+m, deviceBo, "c", ErrApplyMode, f)
 	}
-	try("clash in the change", deviceBo, "c", d.base, ErrApplyClash, raw("x.txt"), raw("X.txt"))
-	try("clash of folders", deviceBo, "c", d.base, ErrApplyClash, raw("n/x.txt"), raw("N/y.txt"))
-	try("clash with the space", deviceBo, "c", d.base, ErrApplyClash, pg("alpha.md", "AAAAAAAAA2", pageText("AAAAAAAAA2", "alpha", "x\n")))
-	try("clash with a file", deviceBo, "c", d.base, ErrApplyClash, raw("DATA.csv"))
-	try("file and folder", deviceBo, "c", d.base, ErrApplyPath, raw("x"), raw("x/y"))
-	try("file as a folder", deviceBo, "c", d.base, ErrApplyBlocked, raw("data.csv/y"))
-	try("folder as a file", deviceBo, "c", d.base, ErrApplyBaseBlob, raw("Sub"))
-	try("link", deviceBo, "c", d.base, ErrApplyBlocked, raw("link/x.txt"))
-	try("wrong id", deviceBo, "c", d.base, ErrApplyPage, pg("P.md", "AAAAAAAAA3", pageText("AAAAAAAAA4", "P", "")))
-	try("no id", deviceBo, "c", d.base, ErrApplyPage, pg("P.md", "", "text\n"))
-	try("one id twice", deviceBo, "c", d.base, ErrApplyPage, pg("P.md", "AAAAAAAAA1", pageText("AAAAAAAAA1", "P", "")))
-	try("not UTF-8", deviceBo, "c", d.base, ErrApplyPage, pg("P.md", "AAAAAAAAA3", pageText("AAAAAAAAA3", "P", "\xff\n")))
-	wrong := ApplyFile{Path: a.Path, ID: a.ID, BaseBlob: gitstore.BlobID([]byte("other")), Data: []byte(d.now[a.Path] + "x\n")}
-	try("wrong blob", deviceBo, "c", d.base, ErrApplyBaseBlob, wrong)
-	wrong.BaseBlob = ""
-	try("no blob", deviceBo, "c", d.base, ErrApplyBaseBlob, wrong)
-	try("deletion of nothing", deviceBo, "c", d.base, ErrApplyBaseBlob, ApplyFile{Path: "None.md", Delete: true, BaseBlob: old})
-	try("too many", deviceBo, "c", d.base, ErrApplyTooLarge, big...)
-	try("too much text", deviceBo, "c", d.base, ErrApplyTooLarge, pg("P.md", "AAAAAAAAA3", pageText("AAAAAAAAA3", "P", strings.Repeat("x", MaxApplyText))))
-	try("one file too large", limited, "c", d.base, nil, pg("P.md", "AAAAAAAAA3", pageText("AAAAAAAAA3", "P", strings.Repeat("x", 200))))
-	try("unknown base", deviceBo, "c", strings.Repeat("a", 40), ErrBaseUnknown)
-	try("no base", deviceBo, "c", "", ErrBaseUnknown)
-	try("a name for a base", deviceBo, "c", "HEAD", ErrBaseUnknown)
+	try("one file twice", deviceBo, "c", ErrApplyPath, raw("x.txt"), raw("x.txt"))
+	try("file and folder", deviceBo, "c", ErrApplyPath, raw("x"), raw("x/y"))
+	try("file as a folder", deviceBo, "c", ErrApplyBlocked, raw("data.csv/y"))
+	try("folder as a file", deviceBo, "c", ErrApplyBlocked, raw("Sub"))
+	try("link", deviceBo, "c", ErrApplyBlocked, raw("link/x.txt"))
+	try("wrong id", deviceBo, "c", ErrApplyPage, pg("P.md", "AAAAAAAAA3", pageText("AAAAAAAAA4", "P", "")))
+	try("no id", deviceBo, "c", ErrApplyPage, pg("P.md", "", "text\n"))
+	try("one id twice", deviceBo, "c", ErrApplyPage, pg("P.md", "AAAAAAAAA1", pageText("AAAAAAAAA1", "P", "")))
+	try("not UTF-8", deviceBo, "c", ErrApplyPage, pg("P.md", "AAAAAAAAA3", pageText("AAAAAAAAA3", "P", "\xff\n")))
+	base := ApplyBase{Commit: d.base, Path: a.Path, Blob: gitstore.BlobID([]byte(d.was[a.Path]))}
+	from := func(edit func(*ApplyFile, *ApplyBase)) ApplyFile {
+		b := base
+		f := ApplyFile{Page: a.ID, Path: a.Path, Data: []byte(d.was[a.Path] + "x\n"), Base: &b}
+		edit(&f, &b)
+		return f
+	}
+	other := goAway(t, s).was["Sub/Beta.md"]
+	try("a deletion of nothing said", deviceBo, "c", ErrApplyBase, from(func(f *ApplyFile, _ *ApplyBase) { f.Base, f.Data, f.Delete = nil, nil, true }))
+	try("no content of nothing said", deviceBo, "c", ErrApplyBase, from(func(f *ApplyFile, _ *ApplyBase) { f.Base, f.Data = nil, nil }))
+	try("no commit said", deviceBo, "c", ErrApplyBase, from(func(_ *ApplyFile, b *ApplyBase) { b.Commit = "" }))
+	try("a name for a commit", deviceBo, "c", ErrApplyBase, from(func(_ *ApplyFile, b *ApplyBase) { b.Commit = "HEAD" }))
+	try("no blob said", deviceBo, "c", ErrApplyBase, from(func(_ *ApplyFile, b *ApplyBase) { b.Blob = "" }))
+	try("no path said", deviceBo, "c", ErrApplyPath, from(func(_ *ApplyFile, b *ApplyBase) { b.Path = "" }))
+	try("a file of the space's own", deviceBo, "c", ErrApplyPath, from(func(f *ApplyFile, b *ApplyBase) {
+		f.Page, f.Data, f.Delete, b.Path = "", nil, true, ".petalbook/space.yml"
+	}))
+	try("another page's text for its base", deviceBo, "c", ErrApplyPage, from(func(_ *ApplyFile, b *ApplyBase) {
+		b.Path, b.Blob = "Sub/Beta.md", gitstore.BlobID([]byte(other))
+	}))
+	try("another page deleted", deviceBo, "c", ErrApplyPage, from(func(f *ApplyFile, b *ApplyBase) {
+		f.Data, f.Delete, b.Path, b.Blob = nil, true, "Sub/Beta.md", gitstore.BlobID([]byte(other))
+	}))
+	try("another page's text as sent before", deviceBo, "c", ErrApplyPage, from(func(_ *ApplyFile, b *ApplyBase) {
+		b.Change, b.Content = "chg-0", []byte(other)
+	}))
+	try("too many", deviceBo, "c", ErrApplyTooLarge, big...)
+	try("too much text", deviceBo, "c", ErrApplyTooLarge, pg("P.md", "AAAAAAAAA3", pageText("AAAAAAAAA3", "P", strings.Repeat("x", MaxApplyText))))
+	try("one file too large", limited, "c", nil, pg("P.md", "AAAAAAAAA3", pageText("AAAAAAAAA3", "P", strings.Repeat("x", 200))))
+	try("unknown base", deviceBo, "c", ErrBaseUnknown, from(func(_ *ApplyFile, b *ApplyBase) { b.Commit = strings.Repeat("a", 40) }))
+	try("another blob", deviceBo, "c", ErrBaseUnknown, from(func(_ *ApplyFile, b *ApplyBase) { b.Blob = gitstore.BlobID([]byte("other")) }))
+	try("another path", deviceBo, "c", ErrBaseUnknown, from(func(_ *ApplyFile, b *ApplyBase) { b.Path = "None.md" }))
+	try("a change that commit does not name", deviceBo, "c", ErrBaseUnknown, from(func(_ *ApplyFile, b *ApplyBase) {
+		b.Change, b.Content = "chg-0", []byte(d.was[a.Path])
+	}))
 	for _, c := range []string{"", "a b", "a\nX: y", strings.Repeat("a", 65), "é"} {
-		try("change "+c, deviceBo, c, d.base, ErrApplyChange)
+		try("change "+c, deviceBo, c, ErrApplyChange)
 	}
 	// A commit that is not in the history of the tip.
 	side := git(t, s.Root(), "-c", "user.name=x", "-c", "user.email=x@example.test", "commit-tree", "-m", "side", "HEAD^{tree}")
-	try("base beside the history", deviceBo, "c", side, ErrBaseUnknown)
+	try("base beside the history", deviceBo, "c", ErrBaseUnknown, from(func(_ *ApplyFile, b *ApplyBase) { b.Commit = side }))
 }
-
-func mustApplyBlob(d *away, p string) string { return gitstore.BlobID([]byte(d.was[p])) }
 
 // A commit that cannot be made leaves everything as it was, and the same apply
 // works after.
@@ -451,7 +473,7 @@ func TestApplyWhoseCommitFails(t *testing.T) {
 	if err := os.WriteFile(lock, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()); err == nil {
+	if _, err := s.Apply(context.Background(), deviceBo, "chg-1", d.changes()); err == nil {
 		t.Fatal("applied without a commit")
 	}
 	os.Remove(lock)
@@ -485,7 +507,7 @@ func TestApplyTheSameChangeAgain(t *testing.T) {
 	}
 	tip := headOf(t, s)
 	res := mustApply(t, s, d, "chg-1")
-	if !res.Repeated || res.Commit != first.Commit || res.Tip != tip || headOf(t, s) != tip {
+	if !res.Repeated || res.Commit != first.Commit || headOf(t, s) != tip {
 		t.Fatalf("%+v, first %+v", res, first)
 	}
 	if bodyOf(t, s, a.ID) != "a\n" || exists(s, b.Path) {
@@ -525,7 +547,7 @@ func TestApplyCrash(t *testing.T) {
 			delete(d.now, c.Path)
 			before := countCommits(t, s)
 			stopAt(s, step, 1)
-			survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+			survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.changes()) })
 			crash(s)
 
 			s = openAt(t, root)
@@ -565,7 +587,7 @@ func TestApplyCrashThenAFileChangedOutside(t *testing.T) {
 	d.edit(t, a.Path, "eight\n", "device\n")
 	d.edit(t, b.Path, "b\n", "device\n")
 	stopAt(s, "apply journaled", 1)
-	survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+	survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.changes()) })
 	crash(s)
 	writeRaw(t, s, a.Path, strings.Replace(d.was[a.Path], "one\n", "outside\n", 1))
 
@@ -599,7 +621,7 @@ func TestApplyInASpaceThatFollowsARemote(t *testing.T) {
 	before := snapshot(t, f.s)
 	f.net.setDown(true)
 	var un *UnavailableError
-	if _, err := f.s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()); !errors.As(err, &un) {
+	if _, err := f.s.Apply(context.Background(), deviceBo, "chg-1", d.changes()); !errors.As(err, &un) {
 		t.Fatalf("unreachable: %v", err)
 	}
 	f.net.setDown(false)
@@ -620,7 +642,7 @@ func TestApplyInASpaceThatFollowsARemote(t *testing.T) {
 	}
 	f.net.mu.Unlock()
 	res := mustApply(t, f.s, d, "chg-1")
-	if !once || res.Commit == "" || res.Commit != f.tip() || res.Tip != res.Commit || res.Written != 3 {
+	if !once || res.Commit == "" || res.Commit != f.tip() || res.Written != 3 {
 		t.Fatalf("%+v, the remote is at %s", res, f.tip())
 	}
 	if got := bodyOf(t, f.s, a.ID); !strings.HasPrefix(got, "theirs\n") || !strings.HasSuffix(got, "device\n") {
@@ -654,7 +676,7 @@ func TestApplyWhosePushAlwaysFails(t *testing.T) {
 	f.net.mu.Lock()
 	f.net.beforePush = func() { f.net.setDown(true) }
 	f.net.mu.Unlock()
-	if _, err := f.s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()); err == nil {
+	if _, err := f.s.Apply(context.Background(), deviceBo, "chg-1", d.changes()); err == nil {
 		t.Fatal("applied without a push")
 	}
 	f.net.mu.Lock()
@@ -680,7 +702,7 @@ func TestApplyCrashBeforeThePush(t *testing.T) {
 	d := goAway(t, f.s)
 	d.edit(t, a.Path, "a\n", "device\n")
 	stopAt(f.s, "remote committed", 1)
-	survive(t, func() { f.s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+	survive(t, func() { f.s.Apply(context.Background(), deviceBo, "chg-1", d.changes()) })
 	crash(f.s)
 	f.reopen()
 	if got, err := f.s.FindApplied(context.Background(), "chg-1", d.base); err != nil || got != "" {
@@ -707,7 +729,7 @@ func TestApplyAttachments(t *testing.T) {
 	rel := "assets/" + a.ID + "/x.png"
 	d.edit(t, a.Path, "a\n", "![x](assets/"+a.ID+"/x.png)\n")
 	fs := append(d.changes(), ApplyFile{Path: rel, File: file})
-	res, err := s.Apply(context.Background(), deviceBo, "chg-1", d.base, fs)
+	res, err := s.Apply(context.Background(), deviceBo, "chg-1", fs)
 	if err != nil || res.Written != 2 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -777,25 +799,28 @@ func TestApplyRandomEditsSurvive(t *testing.T) {
 					t.Fatal(err)
 				}
 				cut := headOf(t, dev)
-				var send []ApplyFile
+				var paths []PathChange
 				for _, p := range unsentPaths(t, dev, last) {
-					fl := ApplyFile{Path: p}
-					fl.BaseBlob, _ = dev.syn.Load().repo.BlobIDAt(context.Background(), last, p)
-					if data, _, err := dev.syn.Load().repo.ReadBlob(context.Background(), cut, p); err == nil {
-						fl.Data, fl.ID = data, page.Parse(data).Meta().ID()
-					} else {
-						fl.Delete = true
+					if strings.Contains(p, "/.") {
+						continue
 					}
-					if !strings.Contains(p, "/.") {
-						send = append(send, fl)
+					repo := dev.syn.Load().repo
+					c := PathChange{File: ApplyFile{Path: p, Delete: true}}
+					if data, _, err := repo.ReadBlob(context.Background(), cut, p); err == nil {
+						c.File = ApplyFile{Path: p, Data: data, Page: page.Parse(data).Meta().ID()}
 					}
+					if data, id, err := repo.ReadBlob(context.Background(), last, p); err == nil {
+						c.WasBlob, c.WasPage = id, page.Parse(data).Meta().ID()
+					}
+					paths = append(paths, c)
 				}
+				send := FilesOfPaths(last, paths)
 				change := fmt.Sprintf("c-%d-%d", seed, round)
-				res, err := srv.Apply(context.Background(), deviceBo, change, last, send)
+				res, err := srv.Apply(context.Background(), deviceBo, change, send)
 				if err != nil {
 					t.Fatalf("round %d: %v", round, err)
 				}
-				if again, err := srv.Apply(context.Background(), deviceBo, change, last, send); err != nil || again.Tip != res.Tip {
+				if again, err := srv.Apply(context.Background(), deviceBo, change, send); err != nil || again.Commit != res.Commit || !reflect.DeepEqual(again.Files, res.Files) {
 					t.Fatalf("again: %+v %v", again, err)
 				}
 				mustSync(t, srv)
@@ -868,7 +893,7 @@ func TestApplyWithSavesGoingOn(t *testing.T) {
 						p := pages[(dev+i)%len(pages)].Path
 						d.now[p] += fmt.Sprintf("dev-%d-%d\n", dev, i)
 						d.now[fmt.Sprintf("New/%d.md", i)] = pageText(fmt.Sprintf("DDDDDDD%d%02d", dev, i), fmt.Sprint(i), fmt.Sprintf("new-%d-%d\n", dev, i))
-						if _, err := s.Apply(context.Background(), deviceBo, fmt.Sprintf("c-%d-%d", dev, i), d.base, d.changes()); err != nil {
+						if _, err := s.Apply(context.Background(), deviceBo, fmt.Sprintf("c-%d-%d", dev, i), d.changes()); err != nil {
 							t.Errorf("apply: %v", err)
 						}
 					}
@@ -946,7 +971,7 @@ func TestApplyCrashAfterThePush(t *testing.T) {
 	d := goAway(t, f.s)
 	d.edit(t, a.Path, "a\n", "device\n")
 	stopAt(f.s, "remote pushed", 1)
-	survive(t, func() { f.s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+	survive(t, func() { f.s.Apply(context.Background(), deviceBo, "chg-1", d.changes()) })
 	crash(f.s)
 	f.reopen()
 	setBody(t, f.s, a.ID, func(b string) string { return b + "later\n" })
@@ -962,9 +987,8 @@ func TestApplyRefusesAttachmentsKeptElsewhere(t *testing.T) {
 	t.Parallel()
 	s := open(t)
 	mustCreate(t, s, "", meta("title", "Alpha"), "a\n")
-	d := goAway(t, s)
 	s.SetAssets(&fakeRepo{got: map[string][]byte{}, via: map[string]AssetFile{}})
-	_, err := s.Apply(context.Background(), deviceBo, "chg-1", d.base, []ApplyFile{{Path: "assets/AAAAAAAAA1/x.png", Data: []byte("x")}})
+	_, err := s.Apply(context.Background(), deviceBo, "chg-1", []ApplyFile{{Path: "assets/AAAAAAAAA1/x.png", Data: []byte("x")}})
 	if !errors.Is(err, ErrApplyAssets) {
 		t.Fatal(err)
 	}
@@ -984,7 +1008,9 @@ func TestApplyUsesTheFoldersOfTheSpace(t *testing.T) {
 	applied(t, s)
 }
 
-// A change that comes to nothing makes no commit.
+// A change that comes to nothing is a commit all the same: it is what says that
+// the change was made. Sent again it writes nothing, also when others took back
+// what it had in common with them.
 func TestApplyOfNothing(t *testing.T) {
 	t.Parallel()
 	s := open(t)
@@ -995,13 +1021,20 @@ func TestApplyOfNothing(t *testing.T) {
 	if err := s.Flush(); err != nil {
 		t.Fatal(err)
 	}
-	tip := headOf(t, s)
-	if res := mustApply(t, s, d, "chg-1"); res.Tip != tip || res.Commit != "" || res.Written != 0 || headOf(t, s) != tip {
+	n := countCommits(t, s)
+	res := mustApply(t, s, d, "chg-1")
+	if res.Commit != headOf(t, s) || res.Repeated || res.Written != 0 || countCommits(t, s) != n+1 {
 		t.Fatalf("%+v", res)
 	}
-	if res, err := s.Apply(context.Background(), deviceBo, "chg-2", d.base, nil); err != nil || res.Tip != tip {
+	setBody(t, s, a.ID, func(string) string { return "a\n" })
+	if again := mustApply(t, s, d, "chg-1"); !again.Repeated || again.Commit != res.Commit || !reflect.DeepEqual(again.Files, res.Files) || bodyOf(t, s, a.ID) != "a\n" {
+		t.Errorf("%+v, %q", again, bodyOf(t, s, a.ID))
+	}
+	tip := headOf(t, s)
+	if res, err := s.Apply(context.Background(), deviceBo, "chg-2", nil); err != nil || res.Commit != tip || headOf(t, s) != tip {
 		t.Fatalf("no files: %+v %v", res, err)
 	}
+	applied(t, s)
 }
 
 // idsAt is where each page of the space is, by id; a page that is there twice
@@ -1284,7 +1317,7 @@ func TestApplyCrashAfterItsCommitThenFilesChangedOutside(t *testing.T) {
 			d.now["data.csv"] = "device\n"
 			d.now["New.md"] = pageText("AAAAAAAAA1", "New", "device\n")
 			stopAt(s, "apply committed", 1)
-			survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+			survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.changes()) })
 			crash(s)
 			outside := func(p, from string) {
 				writeRaw(t, s, p, strings.Replace(readDisk(t, s, p), from, "outside\n", 1))
@@ -1358,7 +1391,7 @@ func TestApplyCrashAfterItsCommitThenAFileInTheWay(t *testing.T) {
 	d.edit(t, a.Path, "a\n", "device\n")
 	d.edit(t, b.Path, "b\n", "device\n")
 	stopAt(s, "apply committed", 1)
-	survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+	survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.changes()) })
 	crash(s)
 	if err := os.Remove(filepath.Join(root, a.Path)); err != nil {
 		t.Fatal(err)
@@ -1432,13 +1465,13 @@ func TestTimingApplyBelowALargeFolder(t *testing.T) {
 			for i := range 500 {
 				p := fmt.Sprintf("Sub/s%d.md", i)
 				had := readDisk(t, s, p)
-				edits = append(edits, ApplyFile{Path: p, ID: fmt.Sprintf("B%09X", i), BaseBlob: gitstore.BlobID([]byte(had)), Data: []byte(had + "device\n")})
+				edits = append(edits, ApplyFile{Path: p, Page: fmt.Sprintf("B%09X", i), Base: &ApplyBase{Commit: headOf(t, s), Path: p, Blob: gitstore.BlobID([]byte(had))}, Data: []byte(had + "device\n")})
 				id := fmt.Sprintf("C%d%08X", round, i)
-				news = append(news, ApplyFile{Path: fmt.Sprintf("Sub/n%d-%d.md", round, i), ID: id, Data: []byte(pageText(id, "n", "n\n"))})
+				news = append(news, ApplyFile{Path: fmt.Sprintf("Sub/n%d-%d.md", round, i), Page: id, Data: []byte(pageText(id, "n", "n\n"))})
 			}
 			for name, fs := range map[string][]ApplyFile{"edits": edits, "new pages": news} {
 				start := time.Now()
-				if _, err := s.Apply(context.Background(), deviceBo, fmt.Sprintf("%s-%d", name[:3], round), headOf(t, s), fs); err != nil {
+				if _, err := s.Apply(context.Background(), deviceBo, fmt.Sprintf("%s-%d", name[:3], round), fs); err != nil {
 					t.Fatal(err)
 				}
 				t.Logf("%d pages at the root, 500 %s: %v", total, name, time.Since(start))
@@ -1491,7 +1524,7 @@ func TestTimingApply(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				fs = append(fs, ApplyFile{Path: at(i), ID: id(i), BaseBlob: gitstore.BlobID(data), Data: append(data, fmt.Sprintf("device %d\n", n)...)})
+				fs = append(fs, ApplyFile{Path: at(i), Page: id(i), Base: &ApplyBase{Commit: base, Path: at(i), Blob: gitstore.BlobID(data)}, Data: append(data, fmt.Sprintf("device %d\n", n)...)})
 				if moved && k == 0 {
 					setBody(t, s, id(i), func(b string) string { return fmt.Sprintf("server %d\n", n) + b })
 					if err := s.Flush(); err != nil {
@@ -1500,8 +1533,12 @@ func TestTimingApply(t *testing.T) {
 				}
 			}
 			start := time.Now()
-			got, err := s.checkApply(ctx, deviceBo, s.cm.git.own(), base, fs)
+			got, err := s.checkApply(ctx, deviceBo, s.cm.git.own(), fs)
 			if err != nil {
+				t.Fatal(err)
+			}
+			c := &applyChange{id: fmt.Sprintf("c-%d", n), files: got, since: base, upTo: headOf(t, s)}
+			if err := s.checkBases(ctx, s.cm.git.own(), c); err != nil {
 				t.Fatal(err)
 			}
 			bases := map[string][]byte{}
@@ -1510,11 +1547,12 @@ func TestTimingApply(t *testing.T) {
 			}
 			in := time.Now()
 			res, err := mutateIn(ctx, s, deviceBo, func(tx *txn) (*ApplyResult, error) {
-				return s.applyLocked(tx, fmt.Sprintf("c-%d", n), base, got, bases)
+				res, _, err := s.applyLocked(context.Background(), tx, c, bases)
+				return res, err
 			})
 			locked = append(locked, time.Since(in))
 			whole = append(whole, time.Since(start))
-			if err != nil || res.Written != pages {
+			if err != nil || res.Commit == "" {
 				t.Fatalf("%+v %v", res, err)
 			}
 		}

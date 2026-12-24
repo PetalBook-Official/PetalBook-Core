@@ -19,6 +19,10 @@ export const exitGhostSwitch = {
   },
 }
 
+// What leaves from where a finger had moved it to (lib/backing, which knows this file and not the other way round): how
+// its copy goes on from there.
+export const exits = new WeakMap<HTMLElement, (copy: HTMLElement) => void>()
+
 // A copy of an element for the eye alone, while it leaves: inert, out of the accessibility tree, with no ids, names or
 // roles, so nothing in the page (a shortcut, a label, a password manager, a screen reader) takes it for the real one.
 // Nothing typed stays in it, except in a field marked `data-ghost-text` (the address and the used code on the
@@ -84,10 +88,20 @@ export function showSpinner(ghost: Element, opacity: string) {
 }
 
 // How far everything in an element is scrolled, by its place in it: a copy starts at the top.
-function scrolls(el: HTMLElement): [number, number, number][] {
+export function scrolls(el: HTMLElement): [number, number, number][] {
   return [el, ...el.querySelectorAll('*')].flatMap((x, i) =>
     x.scrollTop || x.scrollLeft ? [[i, x.scrollTop, x.scrollLeft] as [number, number, number]] : [],
   )
+}
+
+export function scrollTo(copy: HTMLElement, scrolled: [number, number, number][]) {
+  if (scrolled.length === 0) return
+  const all = [copy, ...copy.querySelectorAll('*')]
+  for (const [i, top, left] of scrolled) {
+    // (What was scrolled may be there no longer.)
+    const el = all[i]
+    if (el) Object.assign(el, { scrollTop: top, scrollLeft: left })
+  }
 }
 
 // The component a sheet's popup and backdrop are drawn by. It stays through an ordinary exit; when it goes itself, it
@@ -164,12 +178,13 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
         ghost.dataset.exitGhost = ''
         if (begun !== null) ghost.style.transitionDelay = ghost.style.animationDelay = `${-Math.round(begun)}ms`
         document.body.appendChild(ghost)
-        const copies = [ghost, ...ghost.querySelectorAll('*')]
-        for (const [i, top, left] of scrolled) Object.assign(copies[i]!, { scrollTop: top, scrollLeft: left })
+        scrollTo(ghost, scrolled)
         // One frame in the open look, so that a transition has something to start from; then the closed one.
         void ghost.offsetWidth
         ghost.setAttribute('data-closed', '')
         ghost.setAttribute('data-ending-style', '')
+        // Let go of by a finger that had moved it (lib/backing): from where it was.
+        exits.get(gone)?.(ghost)
         setTimeout(() => ghost.remove(), EXIT_MS)
       })
     },

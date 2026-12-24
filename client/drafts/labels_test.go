@@ -13,6 +13,7 @@ import (
 // A draft is labeled as its file would be (page.Label), from its title or
 // the first line of its body, and only the start of the body is read.
 func TestLabelsOfTheUsersDrafts(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		titled, lined, long, theirs := f.page("a", "x\n"), f.page("b", "x\n"), f.page("c", "x\n"), f.page("d", "x\n")
@@ -81,6 +82,7 @@ func TestTheLabelOfTheStartOfABody(t *testing.T) {
 // One draft whose header cannot be read does not fail the listing: it keeps
 // its file's label and the others are labeled.
 func TestADraftWithAnUnreadableHeaderIsSkipped(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		bad, good := f.page("a", "x\n"), f.page("b", "x\n")
@@ -104,6 +106,7 @@ func TestADraftWithAnUnreadableHeaderIsSkipped(t *testing.T) {
 // A first line of text longer than what is read gives no label from the
 // draft: the page keeps its file's label rather than show raw markup.
 func TestALongFirstLineKeepsTheFilesLabel(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("", "x\n")
@@ -124,6 +127,7 @@ func TestALongFirstLineKeepsTheFilesLabel(t *testing.T) {
 // The files the drafts of a space name, everyone's, in the text or the header,
 // across more than one batch.
 func TestAssetRefsOfTheDraftsOfASpace(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		a, b := f.page("a", "x\n"), f.page("b", "x\n")
