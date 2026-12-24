@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, useEffect, useLayoutEffect, useState } from 'react'
+import { act, use, useEffect, useLayoutEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { createBrowserRouter, createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
@@ -16,10 +16,12 @@ import {
 import type { NavPlace } from './navEntries'
 import { Skeleton } from '@/components/ui/skeleton'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { backAsked, backDone, backLeft, forgetBack, underPicture } from './pageBack'
+import * as pageBack from './pageBack'
+import { forgetBack, pictureGone, underPicture } from './pageBack'
 import { stepTo } from './pageMotion'
-import type { NavPage } from './shell'
+import type { NavBackResult, NavPage } from './shell'
 import { throughLayers } from './layers'
+import { createOrgRouter } from './orgAddress'
 import { LEFT_MS, usePrivate } from './privateEntry'
 
 // Where a press on the phone's bar goes, and what is on the screen then. The window's scroll is made up: jsdom has none.
@@ -645,9 +647,9 @@ describe('an address that is given another part of the page by hand', () => {
 
 describe('a shell that keeps pictures of pages', () => {
   let shell: FakeShell
-  const start = async (calls: string[]) => {
+  const start = async (calls: string[], events = ['nav.back']) => {
     await act(async () => root.unmount())
-    shell = installFakeShell({ platform: 'android', calls, events: ['nav.back'] })
+    shell = installFakeShell({ platform: 'android', calls, events })
     root = createRoot(document.createElement('div'))
     await act(async () => root.render(<RouterProvider router={router} />))
     vi.useFakeTimers()
@@ -657,6 +659,14 @@ describe('a shell that keeps pictures of pages', () => {
     window.dispatchEvent(Object.assign(new Event(type), { touches: [{ clientY }] }))
   const pages = () => shell.calls.filter((c) => c.name === 'nav.page').map((c) => c.payload as NavPage)
   const done = () => shell.calls.filter((c) => c.name === 'nav.back.done').map((c) => c.payload)
+  // What lib/layers does with a `nav.back` with a finger, for a router whose history is in memory.
+  let last: pageBack.Back | null
+  const backAsked = () => (last = pageBack.backAsked({ page: true, swiped: true }))
+  const backLeft = () => {
+    pageBack.backLeft(last)
+    pageBack.backTaken()
+  }
+  const backDone = (result: NavBackResult) => pageBack.backDone(last, result)
   afterEach(() => shell.remove())
 
   it('is told the entry that is on the screen, and its scroll when that has come to rest', async () => {
@@ -664,7 +674,7 @@ describe('a shell that keeps pictures of pages', () => {
     shell.calls.length = 0
     await go('/s/a/recent')
     const { key } = router.state.location
-    expect(pages()).toEqual([{ key, scroll: 0, scope: expect.any(String) }])
+    expect(pages()).toEqual([{ key, index: expect.any(Number), scroll: 0, scope: expect.any(String) }])
     scrollBy(200)
     scrollBy(300.4)
     expect(pages()).toHaveLength(1)
@@ -673,6 +683,78 @@ describe('a shell that keeps pictures of pages', () => {
     await go('/s/a/p/1')
     await go(-1)
     expect(pages().at(-1)).toEqual({ ...pages()[0], scroll: 300 })
+  })
+
+  describe('is told the place of an entry in the history', () => {
+    const index = () => pages().at(-1)!.index
+    let browser: ReturnType<typeof createOrgRouter>
+    let sign: (inside: boolean) => void
+    const never = new Promise<string>(() => {})
+    const Late = () => <>{use(never)}</>
+    // The app is drawn once it is known who the person is.
+    function Signed() {
+      const [inside, set] = useState(false)
+      useEffect(() => void (sign = set), [])
+      return inside ? <Shell /> : <Outlet />
+    }
+    const load = async () => {
+      await act(async () => root.unmount())
+      browser?.dispose()
+      browser = createOrgRouter([
+        {
+          element: <Signed />,
+          children: [
+            { path: '/s/a/late', element: <Late /> },
+            { path: '*', element: <p>page</p> },
+          ],
+        },
+      ])
+      root = createRoot(document.createElement('div'))
+      await act(async () => root.render(<RouterProvider router={browser} />))
+    }
+    const open = (to: string, replace = false) => act(async () => void (await browser.navigate(to, { replace })))
+    const back = () =>
+      act(async () => {
+        const come = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+        window.history.back()
+        await come
+      })
+    beforeEach(async () => {
+      shell = installFakeShell({ platform: 'android', calls: all, events: ['nav.back'] })
+      window.history.replaceState(null, '', '/s/a/')
+      await load()
+      await act(async () => sign(true))
+    })
+    afterEach(() => browser.dispose())
+
+    it('from 0, one more with each step, and the same where one takes the place of another', async () => {
+      expect(index()).toBe(0)
+      await open('/s/a/recent')
+      await open('/s/a/p/1')
+      expect(index()).toBe(2)
+      await back()
+      expect(index()).toBe(1)
+      await open('/s/a/away', true)
+      expect(index()).toBe(1)
+      await back()
+      expect(index()).toBe(0)
+    })
+
+    it.each([
+      ['another page', (): Promise<void> => open('/s/a/late'), 2, 3],
+      ['back', async (): Promise<void> => (await open('/s/a/late', true), back()), 2, 1],
+    ])('also loaded again, when the browser has gone on to %s as it is drawn', async (_, on, index, after) => {
+      for (const to of ['/s/a/recent', '/s/a/p/1']) await open(to)
+      const { key } = window.history.state as { key: string }
+      await load()
+      shell.calls.length = 0
+      await on()
+      expect(window.history.state).toMatchObject({ idx: after })
+      await act(async () => sign(true))
+      const first = pages()[0]!
+      if (first.key === key) expect(first.index).toBe(index)
+      else expect(first).toMatchObject({ key: (window.history.state as { key: string }).key, index: after })
+    })
   })
 
   it('is told another scope, that says nothing, when whose the page is or how it looks changes', async () => {
@@ -742,7 +824,7 @@ describe('a shell that keeps pictures of pages', () => {
     await go('/s/a/recent')
     scrollBy(400)
     await go('/s/a/p/1')
-    backAsked(true)
+    backAsked()
     expect(underPicture()).toBe(true)
     backLeft()
     await go(-1)
@@ -772,7 +854,7 @@ describe('a shell that keeps pictures of pages', () => {
     await start(all)
     await go('/settings/general')
     await go('/s/a/check')
-    backAsked(true)
+    backAsked()
     backLeft()
     await go(-1)
     await settle()
@@ -795,7 +877,7 @@ describe('a shell that keeps pictures of pages', () => {
   it('has its answer also when the settings are opened while the page is waited for', async () => {
     await start(all)
     await go('/s/a/p/1')
-    backAsked(true)
+    backAsked()
     backLeft()
     await go(-1)
     await go('/settings/general')
@@ -810,7 +892,7 @@ describe('a shell that keeps pictures of pages', () => {
     await start(all)
     scrollBy(3000)
     await go('/s/a/p/1')
-    backAsked(true)
+    backAsked()
     finger('touchstart', 600)
     backLeft()
     await go(-1)
@@ -832,7 +914,7 @@ describe('a shell that keeps pictures of pages', () => {
 
   it('leaves the page to a finger the browser scrolls with, of which it tells no moves', async () => {
     await start(all)
-    backAsked(true)
+    backAsked()
     backLeft()
     restoreScroll(3000)
     finger('touchstart', 600)
@@ -852,7 +934,7 @@ describe('a shell that keeps pictures of pages', () => {
     await start(all)
     scrollBy(3000)
     await go('/s/a/p/1')
-    backAsked(true)
+    backAsked()
     backLeft()
     await go(-1)
     window.history.replaceState({ key: router.state.location.key }, '')
@@ -863,9 +945,129 @@ describe('a shell that keeps pictures of pages', () => {
     expect(y).toBe(3000)
   })
 
+  describe('that says when its picture is gone', () => {
+    const says = ['nav.back', 'nav.back.gone']
+
+    it('has the page held still until then, also after the answer', async () => {
+      await start(all, says)
+      scrollBy(3000)
+      await go('/s/a/p/1')
+      backAsked()
+      backLeft()
+      await go(-1)
+      await settle()
+      expect(done()).toEqual([{ result: 'arrived' }])
+      expect(underPicture()).toBe(true)
+      // A finger under what is still there of the picture.
+      scrollBy(3100)
+      expect(y).toBe(3000)
+      pictureGone()
+      expect(underPicture()).toBe(false)
+      window.history.replaceState(null, '')
+      scrollBy(3100)
+      resized()
+      expect(y).toBe(3100)
+      vi.advanceTimersByTime(200)
+      expect(pages().at(-1)!.scroll).toBe(3100)
+    })
+
+    it('gives the page back at once, before the answer too, which still comes', async () => {
+      await start(all, says)
+      await go('/s/a/p/1')
+      backAsked()
+      backLeft()
+      pictureGone()
+      expect(underPicture()).toBe(false)
+      await go(-1)
+      await settle()
+      expect(done()).toEqual([{ result: 'arrived' }])
+      expect(underPicture()).toBe(false)
+    })
+
+    it('says it once for two pictures, of which the second came while the first faded', async () => {
+      await start(all, says)
+      await go('/s/a/recent')
+      scrollBy(700)
+      await go('/s/a/p/1')
+      await go('/s/a/p/2')
+      backAsked()
+      backLeft()
+      await go(-1)
+      await settle()
+      expect(done()).toHaveLength(1)
+      vi.advanceTimersByTime(3000)
+      // The first is still fading, so nothing is said of it.
+      backAsked()
+      backLeft()
+      await go(-1)
+      await settle()
+      expect(done()).toEqual([{ result: 'arrived' }, { result: 'arrived' }])
+      vi.advanceTimersByTime(3000)
+      expect(underPicture()).toBe(true)
+      scrollBy(750)
+      expect(y).toBe(700)
+      pictureGone()
+      expect(underPicture()).toBe(false)
+    })
+
+    it('does no harm by saying it once too often', async () => {
+      await start(all, says)
+      await go('/s/a/recent')
+      scrollBy(700)
+      // With no back at all.
+      pictureGone()
+      await go('/s/a/p/1')
+      pictureGone()
+      expect(done()).toEqual([])
+      expect(at()).toBe('/s/a/p/1')
+      // While the next one waits for its page: that is still brought to its place and answered, once.
+      backAsked()
+      pictureGone()
+      pictureGone()
+      backLeft()
+      await go(-1)
+      await settle()
+      pictureGone()
+      expect(done()).toEqual([{ result: 'arrived' }])
+      expect(y).toBe(700)
+      // And the one after that has its 4 s in full.
+      backAsked()
+      vi.advanceTimersByTime(3900)
+      expect(underPicture()).toBe(true)
+      vi.advanceTimersByTime(100)
+      expect(underPicture()).toBe(false)
+    })
+
+    it('is not waited for longer than the 4 s, nor after a page that stayed or asked', async () => {
+      await start(all, says)
+      backAsked()
+      backDone('arrived')
+      vi.advanceTimersByTime(3900)
+      expect(underPicture()).toBe(true)
+      vi.advanceTimersByTime(100)
+      expect(underPicture()).toBe(false)
+      for (const result of ['stayed', 'asking'] as const) {
+        backAsked()
+        backDone(result)
+        expect(underPicture()).toBe(false)
+      }
+    })
+  })
+
+  it('has its 4 s again with another back', async () => {
+    await start(all)
+    backAsked()
+    vi.advanceTimersByTime(3000)
+    backAsked()
+    vi.advanceTimersByTime(3900)
+    expect(underPicture()).toBe(true)
+    vi.advanceTimersByTime(100)
+    expect(underPicture()).toBe(false)
+  })
+
   it('is not listened to by a hand while its picture lies over the page', async () => {
     await start(all)
-    backAsked(true)
+    backAsked()
     restoreScroll(800)
     window.dispatchEvent(new Event('wheel'))
     scrollBy(10)

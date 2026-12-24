@@ -5,21 +5,24 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 // the bar's fit. On a touch screen it is a capsule of its own (bars.css). `of` is the big title; `under` is what is stuck
 // under the bar and covers the page too (the editor's tools), if there is such a thing now; `within` is the scroller the
 // page scrolls in, while it is not the window. `end` stays whether the title is away or not (a page's save state): the
-// capsule is then that alone, and opens out for the name.
+// capsule is then that alone, and opens out for the name. `away`: the title is out of view from the start (the page is shown
+// as Markdown, which has none).
 export function BarPageTitle({
   of,
   under,
   within,
   text,
   end,
+  away: from = false,
 }: {
   of: RefObject<HTMLElement | null>
   under?: HTMLElement | null
   within?: RefObject<HTMLElement | null> | null
   text: string
   end?: ReactNode
+  away?: boolean
 }) {
-  const [away, setAway] = useState(false)
+  const [away, setAway] = useState(from)
   const self = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {

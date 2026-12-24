@@ -230,15 +230,16 @@ export function onKeyboard(handler: (message: KeyboardMessage) => void): (() => 
 
 // A shell that lists both goes back itself while a layer is open (apps.md §7.6, lib/layers): it is told whether one
 // is, and sends `nav.back` for its own gesture, with when the finger came down (ms since 1970; not there for a gesture
-// without a finger).
+// without a finger), and a number of its own that the answer repeats (an older shell sends none).
 export const shellGoesBack = () => has('nav.layers') && hasEvent('nav.back')
 export const setNavLayers = (open: boolean) => void call('nav.layers', { open })
-export function onNavBack(handler: (began?: number) => void): (() => void) | null {
+const numberIn = (payload: unknown, name: string): number | undefined => {
+  const v = (payload as Record<string, unknown> | null | undefined)?.[name]
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined
+}
+export function onNavBack(handler: (began?: number, n?: number) => void): (() => void) | null {
   if (!hasEvent('nav.back')) return null
-  return current()!.on('nav.back', (payload) => {
-    const began = (payload as { began?: unknown } | null)?.began
-    handler(typeof began === 'number' && Number.isFinite(began) ? began : undefined)
-  })
+  return current()!.on('nav.back', (payload) => handler(numberIn(payload, 'began'), numberIn(payload, 'n')))
 }
 
 // The gesture itself, while a layer is open: how far the finger has come, 0 to 1, and from which side (apps.md §7.6,
@@ -272,13 +273,23 @@ export const setNavBackState = (state: NavBackState) => void call('nav.back.stat
 // a text that changes with whatever makes older pictures wrong. And what became of a `nav.back` that was for a page.
 export interface NavPage {
   key: string
+  // Its place in the history, from 0.
+  index: number
   scroll: number
   scope: string
   // It shows a secret once (lib/privateEntry): no picture of it is kept.
   private?: true
 }
 export const setNavPage = (page: NavPage) => void call('nav.page', page)
-export const setNavBackDone = (result: 'arrived' | 'stayed' | 'asking') => void call('nav.back.done', { result })
+// Its picture, or the plain ground in place of one, is taken away. A shell that does not say so is given 4 s.
+export const saysPictureGone = () => hasEvent('nav.back.gone')
+export function onNavBackGone(handler: (n?: number) => void): (() => void) | null {
+  if (!saysPictureGone()) return null
+  return current()!.on('nav.back.gone', (payload) => handler(numberIn(payload, 'n')))
+}
+export type NavBackResult = 'arrived' | 'stayed' | 'asking'
+export const setNavBackDone = (result: NavBackResult, n?: number) =>
+  void call('nav.back.done', n === undefined ? { result } : { result, n })
 
 // The downloads are the shell's (apps.md §7.7): it keeps the list and draws it, and the web draws an icon that opens it.
 export const keepsDownloads = () => has('downloads.show') && hasEvent('downloads.changed')
