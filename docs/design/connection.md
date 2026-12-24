@@ -74,5 +74,5 @@ Over HTTP/1.1 a browser opens 6 connections to a server. At most 4 reads run at 
 - What could not be read says so where it would have been (`ErrorState`), and the app around it stays usable: a part of a page or a dialog in its own box, a list in the list's place, a page under its bar. The whole screen is used only when nothing else can be shown: the app was opened and the session could not be read. What was read before stays when reading it again gets no answer.
 - Such a notice gives the reason only for what got no answer; a refusal or a fault keeps its own words. That the system reports no network only picks the words: whether PetalBook can be reached is the pings' to decide.
 - While a notice is in view, the label is not seen to say "Not connected" again, nor between one such page and the next (`lib/awayNotice.ts`). A screen reader hears it from the label alone, whose region is always there; the notice is no live region of its own.
-- The label stands under the messages at the bottom of the window, at every width: they are lifted by its height while it is seen (`--label-room`).
 - Try again in a notice asks for the server first, and reads only once it answers, so that the notice does not go and come.
+- The label stands under the messages at the bottom of the window, at every width: they are lifted by its height while it is seen (`--label-room`).
