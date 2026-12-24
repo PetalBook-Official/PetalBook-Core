@@ -259,6 +259,7 @@ export function DayChart<D extends { day: string }>({
                   aria-label={`${summary}. ${words.keys}`}
                   tabIndex={0}
                   onKeyDown={onKey}
+                  data-pressable
                   onBlur={() => setActive(null)}
                   onPointerMove={onMove}
                   onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { Rows } from '@/components/ui/motion'
 
@@ -47,6 +47,7 @@ export function ChipInput({
   const [open, setOpen] = useState(true)
   const [active, setActive] = useState(-1)
   const listId = useId()
+  const field = useRef<HTMLInputElement>(null)
 
   const matches = useMemo(() => {
     const q = text.trim().toLowerCase()
@@ -62,6 +63,11 @@ export function ChipInput({
     setText('')
     setActive(-1)
     if (v && !values.includes(v)) onChange([...values, v])
+  }
+
+  const leave = () => {
+    setFocused(false)
+    if (text.trim()) commit(text)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -130,6 +136,7 @@ export function ChipInput({
           </span>
         ))}
         <input
+          ref={field}
           role="combobox"
           aria-expanded={showList}
           aria-controls={listId}
@@ -152,9 +159,9 @@ export function ChipInput({
             setFocused(true)
             setOpen(true)
           }}
-          onBlur={() => {
-            setFocused(false)
-            if (text.trim()) commit(text)
+          onBlur={(e) => {
+            // The suggestions are read by scrolling (lib/keyboardAway): what is typed stays as it is.
+            if (e.relatedTarget?.id !== listId) leave()
           }}
           placeholder={values.length ? '' : placeholder}
           aria-label={placeholder}
@@ -165,6 +172,7 @@ export function ChipInput({
         <ul
           id={listId}
           role="listbox"
+          onBlur={(e) => e.relatedTarget !== field.current && leave()}
           className="absolute top-full left-0 z-40 mt-1 max-h-60 w-full overflow-auto rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10 sm:left-5 sm:w-64"
         >
           {matches.map((m, i) => (
@@ -177,6 +185,8 @@ export function ChipInput({
               onMouseDown={(e) => {
                 e.preventDefault()
                 commit(m.value)
+                // Chosen from the list alone, without the keyboard: that is all.
+                if (document.activeElement !== field.current) setFocused(false)
               }}
               className={`flex min-h-10 cursor-pointer items-center justify-between rounded-md px-2 py-1.5 transition-colors sm:min-h-0 ${i === active ? 'bg-muted' : 'hover:bg-muted/60'}`}
             >
