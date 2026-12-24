@@ -3,9 +3,9 @@
 // as its own request, and their reports are added up.
 
 import { fileTooLargeText } from '@/lib/fileTooLarge'
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { isSettingsHop } from '@/components/settings/useSettings'
-import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileText, Upload } from 'lucide-react'
@@ -17,6 +17,7 @@ import type { ImportReport } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { IMPORT_COLUMN } from '@/components/layout/frames'
+import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { RouteSkeleton } from '@/components/skeletons'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
@@ -25,7 +26,6 @@ import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import { checkFolderPath } from '@/lib/folders'
-import { isAsking, onMayLeave } from '@/lib/leaving'
 import { addReports, classifyFiles, emptyReport, mergeFiles } from '@/lib/importFiles'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { useMaxImport } from '@/lib/useMaxImport'
@@ -74,18 +74,6 @@ export default function ImportPage() {
       abort.current?.abort()
     }
   }, [])
-  useEffect(
-    () =>
-      onMayLeave(
-        () => {
-          if (!busyRef.current) return true
-          agreed.current = window.confirm(t.import.leaveWhileRunning)
-          return agreed.current
-        },
-        () => (agreed.current = false),
-      ),
-    [],
-  )
   useEffect(() => {
     busyRef.current = running !== null
   }, [running])
@@ -98,31 +86,33 @@ export default function ImportPage() {
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      isAsking() && busyRef.current && !isSettingsHop(currentLocation, nextLocation),
+  // Whatever is drawn, also while the space is read again in the middle of an import.
+  const asking = (page: ReactNode) => (
+    <>
+      {page}
+      <LeaveQuestion
+        asks={running !== null}
+        lost={() => (busyRef.current ? t.import.leaveWhileRunning : null)}
+        leaves={(from, to) => !isSettingsHop(from, to)}
+        agreed={agreed}
+        onLeave={() => (agreed.current = true)}
+      />
+    </>
   )
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    if (window.confirm(t.import.leaveWhileRunning)) {
-      agreed.current = true
-      blocker.proceed()
-    } else blocker.reset()
-  }, [blocker])
 
-  if (!session || resolving) return <RouteSkeleton kind="import" />
+  if (!session || resolving) return asking(<RouteSkeleton kind="import" />)
   if (spaces.isError && !spaces.data)
-    return (
+    return asking(
       <ErrorState
         place="list"
         error={spaces.error}
         message={spaces.error.message}
         onRetry={() => void spaces.refetch()}
-      />
+      />,
     )
-  if (!current) return <NotFoundPage message={t.editor.spaceMissing} />
+  if (!current) return asking(<NotFoundPage message={t.editor.spaceMissing} />)
   // An import makes pages.
-  if (!canWrite(current)) return <NotFoundPage message={t.permissions.readOnlyNote} />
+  if (!canWrite(current)) return asking(<NotFoundPage message={t.permissions.readOnlyNote} />)
 
   const picked = classifyFiles(files)
   const pickError = picked.kind === 'error' ? (picked.error === 'zipAlone' ? t.import.zipAlone : t.import.oneZip) : ''
@@ -205,7 +195,7 @@ export default function ImportPage() {
 
   const urls = spaceUrls(space)
 
-  return (
+  return asking(
     <>
       <TopBar>
         <BarTitle icon={PAGE_ICONS.import} of={heading}>
@@ -341,7 +331,7 @@ export default function ImportPage() {
           )}
         </Swap>
       </div>
-    </>
+    </>,
   )
 }
 

@@ -30,6 +30,7 @@ import { AdminPageActions } from '../AdminPageHeader'
 import { RowActionsMenu } from '../RowActionsMenu'
 import { StatusDot } from '../StatusDot'
 import { CARD_EDGE } from '@/lib/density'
+import { usePrivate } from '@/lib/privateEntry'
 
 const tl = tc.lists.invites
 
@@ -269,6 +270,7 @@ function FreshInvite({
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
   useTold(holdsRef, link !== '' && !copied)
+  usePrivate(link !== '')
 
   const copy = async () => {
     setFailed(false)
@@ -302,6 +304,7 @@ function FreshInvite({
               className="min-w-0 flex-1 basis-56 font-mono text-xs"
               readOnly
               value={link}
+              data-secret=""
               aria-label={t.users.linkTitle}
               onFocus={(e) => e.currentTarget.select()}
             />

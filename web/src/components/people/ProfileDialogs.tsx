@@ -71,6 +71,8 @@ function EditProfileInner({
 }) {
   const store = useStoreUser()
   const emailResult = useEmailResult()
+  // No link goes out from a server without mail: the field does not speak of one.
+  const mailOn = useAuthProviders(true).data?.forgot === true
   const [name, setName] = useState(user.name)
   const [username, setUsername] = useState(user.username)
   const [email, setEmail] = useState(user.email)
@@ -177,7 +179,7 @@ function EditProfileInner({
         />
         <Field
           label={tp.profile.email}
-          help={tp.profile.changeEmailHelp}
+          help={mailOn ? tp.profile.changeEmailHelp : undefined}
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -232,7 +234,7 @@ export function PendingEmail({ user, pending }: { user: User; pending: string })
         type="button"
         variant="link"
         size="sm"
-        className="h-auto p-0 text-xs"
+        className="h-auto min-h-0 p-0 text-xs"
         disabled={busy}
         onClick={() => void withdraw()}
       >

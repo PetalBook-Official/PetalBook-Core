@@ -343,7 +343,7 @@ export default function DropPage() {
         >
           {/* It has its room while it is read. */}
           {usage ? (
-            <div className="pb-fade min-w-40 flex-1">
+            <div className="pb-fade min-w-[min(10rem,100%)] flex-1">
               <div className="mb-1 flex justify-between gap-2 text-xs text-muted-foreground">
                 <span>{tdr.usage.label}</span>
                 <span>{tdr.usage.of(formatBytes(usage.bytes), formatBytes(usage.maxBytes))}</span>
@@ -361,13 +361,17 @@ export default function DropPage() {
               <p className="mt-1 text-xs text-muted-foreground">{tdr.usage.count(usage.items, usage.maxItems)}</p>
             </div>
           ) : (
-            <div aria-hidden="true" className="invisible min-w-40 flex-1 text-xs" data-slot="drop-usage-room">
+            <div
+              aria-hidden="true"
+              className="invisible min-w-[min(10rem,100%)] flex-1 text-xs"
+              data-slot="drop-usage-room"
+            >
               <div className="mb-1">{tdr.usage.label}</div>
               <div className="h-2" />
               <p className="mt-1">{tdr.usage.label}</p>
             </div>
           )}
-          <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs text-muted-foreground sm:max-w-56">
+          <label className="flex min-w-[min(10rem,100%)] flex-1 flex-col gap-1 text-xs text-muted-foreground sm:max-w-56">
             <span>{tdr.expiry.label}</span>
             <NativeSelect
               value={String(expiryDays)}

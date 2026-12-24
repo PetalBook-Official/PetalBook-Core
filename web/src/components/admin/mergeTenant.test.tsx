@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { pollMs } from '@/api/manage'
@@ -7,10 +8,13 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tg } from '@/i18n/manage'
 import { tt } from '@/i18n/tenants'
 import { tmv } from '@/i18n/tenantMoves'
+import { tenantMovesEn } from '@/i18n/tenantMoves/en-US'
+import { tenantMovesZhCN } from '@/i18n/tenantMoves/zh-CN'
 import { click, installDomShims, mount, openTenantPage, settle, type, type FxMounted } from '@/testing/harness'
-import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
+import { addSpace, addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { expectCompactHit } from '@/testing/touch'
+import { expectReadByKeyboard, expectScrollingBody } from '@/testing/dialogs'
 
 // "Merge into…" on an organization's page in the site console: the dry run, the list of what will not carry over, the
 // extra confirmation, and the job that follows.
@@ -140,7 +144,7 @@ describe('Merge into…', () => {
     expect(t).toContain(tmv.merge.quotaOk)
     const not = plan()!.querySelector<HTMLElement>('[data-slot="merge-not-carried"]')!
     expect(not.textContent).toContain(tmv.merge.notCarried)
-    for (const part of ['registration.mode', 'Acme SSO', 'acme.example', 'docs.acme.example']) {
+    for (const part of [tt.settings.names['registration.mode'], 'Acme SSO', 'acme.example', 'docs.acme.example']) {
       expect(not.textContent).toContain(part)
     }
     expect(not.textContent).toContain(tmv.merge.roles(2))
@@ -148,6 +152,93 @@ describe('Merge into…', () => {
     expect(t).toContain(tmv.merge.release)
     expect(bodies()).toEqual([{ target: globex, dryRun: true }])
     expect(proceed().disabled).toBe(false)
+  })
+
+  // The settings the plan lists, as [the heading of a category, the names under it].
+  const settings = () =>
+    [...plan()!.querySelectorAll('[data-slot="merge-setting-group"]')].map((g) => [
+      g.querySelector('[data-slot="merge-setting-category"]')!.textContent,
+      [...g.querySelectorAll('li')].map((li) => li.textContent),
+    ])
+  async function planWith(keys: string[]) {
+    await open()
+    const p = mergePlan()
+    m!.fx.reply('POST', '/api/admin/tenants/:id/merge-into', {
+      ...p,
+      notCarried: { ...p.notCarried, settings: keys },
+    })
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+  }
+
+  it('names the settings as the settings page does, under its categories and in their order', async () => {
+    const { names, groups } = tt.settings
+    const keys = ['audit.signins', 'features.mcp', 'features.scim', 'signin.lockout.scope']
+    await planWith(keys)
+    expect(settings()).toEqual([
+      [groups.features, [names['features.mcp'], names['features.scim']]],
+      [groups.signin, [names['signin.lockout.scope']]],
+      [groups.audit, [names['audit.signins']]],
+    ])
+    for (const k of keys) expect(plan()!.textContent).not.toContain(k)
+  })
+
+  it('shows the key of a setting it has no name for', async () => {
+    await planWith(['features.fromLater', 'later.thing'])
+    expect(settings()).toEqual([
+      [tt.settings.groups.features, ['features.fromLater']],
+      ['later', ['later.thing']],
+    ])
+  })
+
+  const ends = () => plan()!.querySelector<HTMLElement>('[data-slot="merge-open-ends"]')
+  it.each([1, 3])('says how many spaces stop being open to the organization (%i)', async (n) => {
+    await open()
+    m!.fx.reply(
+      'POST',
+      '/api/admin/tenants/:id/merge-into',
+      mergePlan({ spaces: { total: 5, bytes: 0, pages: 0, open: n } }),
+    )
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    expect(ends()?.textContent).toBe(tmv.merge.openEnds(n, 'Acme'))
+    expect(proceed().disabled).toBe(false)
+  })
+
+  // Left out by a server that does not say.
+  it.each([0, undefined])('says nothing of open spaces when none is (%s)', async (n) => {
+    await open()
+    m!.fx.reply(
+      'POST',
+      '/api/admin/tenants/:id/merge-into',
+      mergePlan({ spaces: { total: 5, bytes: 0, pages: 0, open: n } }),
+    )
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    expect(ends()).toBeNull()
+  })
+
+  it('words one open space and several', () => {
+    expect(tenantMovesEn.merge.openEnds(1, 'Acme')).toBe('1 space will no longer be open to Acme.')
+    expect(tenantMovesEn.merge.openEnds(3, 'Acme')).toBe('3 spaces will no longer be open to Acme.')
+    expect(tenantMovesZhCN.merge.openEnds(3, 'Acme')).toBe('3 个空间将不再对 Acme 开放。')
+    expect(tenantMovesZhCN.merge.openEnds(3, '示例公司')).toBe('3 个空间将不再对示例公司开放。')
+  })
+
+  it('counts the open spaces of the source with the mock server', async () => {
+    await open()
+    for (const access of ['read', 'edit', 'none'] as const) {
+      const s = addSpace(m!.fx.data, access)
+      s.tenant = acme
+      s.access = access
+    }
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    expect(ends()?.textContent).toBe(tmv.merge.openEnds(2, 'Acme'))
   })
 
   it('holds the confirmation back when the quota is not ok, with an error line', async () => {
@@ -203,12 +294,36 @@ describe('Merge into…', () => {
     expect(dlg().querySelector('[data-slot="job-failed"]')!.textContent).toContain(tg.errors.busy)
   })
 
-  it('has touch-sized controls and scrolls inside itself', async () => {
+  it('has touch-sized controls, and scrolls between its title and its buttons, which stay in view', async () => {
     await open()
+    m!.fx.reply('POST', '/api/admin/tenants/:id/merge-into', mergePlan())
     await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
     expect(targetSelect().className).toContain('pointer-coarse:h-9')
     expectCompactHit(proceed())
-    expect(dlg().className).toContain('overflow-y-auto')
+    expectScrollingBody(dlg(), [targetSelect(), plan()!], proceed())
+    expectReadByKeyboard(plan()!)
+  })
+
+  it('starts at its first line when the plan takes the focus by the keyboard, and stays where it is for a click', async () => {
+    await open()
+    m!.fx.reply('POST', '/api/admin/tenants/:id/merge-into', mergePlan())
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    const box = plan()!
+    const asked: unknown[] = []
+    box.scrollIntoView = (how) => void asked.push(how)
+    let keyboard = false
+    box.matches = ((s: string) =>
+      s === ':focus-visible' ? keyboard : Element.prototype.matches.call(box, s)) as typeof box.matches
+    await act(async () => box.focus())
+    expect(asked).toEqual([])
+    await act(async () => targetSelect().focus())
+    keyboard = true
+    await act(async () => box.focus())
+    expect(asked).toEqual([{ block: 'start' }])
   })
 
   it('merges with the mock server: the job runs to done and the source is disabled', async () => {

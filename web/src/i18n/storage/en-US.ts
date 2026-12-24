@@ -166,10 +166,15 @@ export const storageEn = {
   },
   // The attachment repository, in a space's settings.
   assets: {
-    title: 'Attachment repository',
+    title: 'Attachments',
+    where: { space: 'Stored with the notes', repository: 'Separate repository', bucket: "Site's bucket" },
+    moving: 'Moving',
+    unread: 'Could not be read',
+    progressLabel: 'Progress of the attachments',
+    onServer:
+      'While the space is stored on this server, attachments are stored with the notes. After you connect your own repository, they can be stored separately.',
     intro:
       'Keep this space’s attachments in a second Git repository. The space’s own repository then holds only text and stays small; attachments are fetched when someone opens them and kept in a cache of limited size. Links in pages do not change.',
-    needsRemote: 'The space has to follow a remote repository first.',
     address: 'Repository address',
     token: 'Token',
     connect: 'Connect',
@@ -212,6 +217,8 @@ export const storageEn = {
     moveBackStart: 'Move attachments back',
     moveBackStarted: 'Moving the attachments back.',
     moveBackFailed: 'Could not start the move back',
+    // Counted apart from the moves of the space itself.
+    cooldown: (when: string) => `The attachments were moved recently. They may be moved again after ${when}.`,
     moveBackTitle: 'Move the attachments back into the space?',
     moveBackConfirmHelp:
       'The space’s repository grows by the size of the attachments, as it was before they moved. Nothing is deleted from the attachment repository.',
@@ -220,6 +227,7 @@ export const storageEn = {
     moveBackCancel: 'Cancel',
     retry: 'Try again',
     large: {
+      hint: (size: string) => `The space takes up ${size}. Attachments can be stored separately`,
       body: (size: string) =>
         `This space takes ${size} on the server. While its attachments are in the space’s own repository, every current attachment sits on the server’s disk; in an attachment repository or the site’s bucket the server keeps only a cache of limited size.`,
       toRepository: 'You can move the attachments to the attachment repository (below).',

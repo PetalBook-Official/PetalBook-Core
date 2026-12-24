@@ -7,7 +7,7 @@ import type { TenantOverview } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { AdminPageSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { OrgLogo } from '@/components/people/Avatar'
-import { Badge } from '@/components/ui/badge'
+import { Badge, badgeWraps } from '@/components/ui/badge'
 import { featureName } from '@/i18n/featureNames'
 import { kindLabel } from './auditView'
 import { tt } from '@/i18n/tenants'
@@ -17,6 +17,7 @@ import { relativeTime } from '@/lib/time'
 import { adminPath, adminTenantPath } from '@/lib/urls'
 import { formatUsed, share } from '@/lib/usage'
 import { AdminPage } from './AdminPage'
+import { useBackInBar } from './listBack'
 import { Panel } from './Panel'
 import { TenantSignin } from './OrgDomains'
 import { TenantCaptcha } from './TenantCaptcha'
@@ -60,6 +61,7 @@ const SCOPED: readonly TenantTab[] = ['members', 'spaces', 'audit']
 export function TenantPage({ id, tab }: { id: string; tab?: string }) {
   const overview = useTenantOverview(id)
   const navigate = useNavigate()
+  const inBar = useBackInBar()
   const active = TENANT_TABS.find((x) => x === tab)
   if (tab !== undefined && !active) return <Navigate to={adminTenantPath(id)} replace />
   if (overview.isPending) return <AdminPageSkeleton tabs detail actions />
@@ -103,13 +105,15 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
   }
   return (
     <div className="grid min-w-0 gap-3">
-      <Link
-        to={adminPath('tenants', 'tenants')}
-        className="inline-flex h-10 w-fit items-center gap-1.5 rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 lg:h-8"
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {td.back}
-      </Link>
+      {!inBar && (
+        <Link
+          to={adminPath('tenants', 'tenants')}
+          className="inline-flex h-10 w-fit items-center gap-1.5 rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 lg:h-8"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          {td.back}
+        </Link>
+      )}
       <AdminPage
         title={tenant.name}
         description={tenant.slug}
@@ -137,7 +141,8 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className={`min-w-0 rounded-lg border px-3 py-2.5 ${CARD_EDGE}`} data-stat={label}>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      {/* Only large text on a phone breaks a word: a tile of three may be a little narrower than "Administrators". */}
+      <dt className="text-xs text-muted-foreground @min-[14rem]:[overflow-wrap:normal]">{label}</dt>
       <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd>
     </div>
   )
@@ -165,9 +170,9 @@ function Overview({ o }: { o: TenantOverview }) {
   const more = o.adminCount - o.admins.length
   const measured = !!u.measuredAt
   return (
-    <div className="grid min-w-0 gap-4 @min-[44rem]:grid-cols-2" data-slot="tenant-overview">
+    <div className="grid min-w-0 gap-4 break-words @min-[44rem]:grid-cols-2" data-slot="tenant-overview">
       <Card title={to.identity}>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-sm @min-[14rem]:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="text-muted-foreground">{to.slug}</dt>
           <dd className="[overflow-wrap:anywhere]">{tenant.slug}</dd>
           <dt className="text-muted-foreground">{to.state}</dt>
@@ -182,7 +187,7 @@ function Overview({ o }: { o: TenantOverview }) {
         </dl>
       </Card>
       <Card title={to.counts}>
-        <dl className="grid grid-cols-2 gap-2 @xl:grid-cols-3">
+        <dl className="grid grid-cols-1 gap-2 @min-[14rem]:grid-cols-2 @xl:grid-cols-3">
           {/* People, spaces and pages are the stored counts of the last measurement: before the first one they are
               not zeros but unknown. Administrators and groups are read live. */}
           <Stat label={to.people} value={measured ? formatUsed('people', u.people) : <NotYet />} />
@@ -222,7 +227,10 @@ function Overview({ o }: { o: TenantOverview }) {
           <ul className="flex flex-wrap gap-1.5" data-slot="features-off">
             {o.featuresOff.map((f) => (
               <li key={f}>
-                <Badge variant="secondary">{featureName(f)}</Badge>
+                {/* Its name can be longer than a phone is wide in large text. */}
+                <Badge variant="secondary" className={badgeWraps}>
+                  {featureName(f)}
+                </Badge>
               </li>
             ))}
           </ul>
@@ -243,7 +251,9 @@ function Overview({ o }: { o: TenantOverview }) {
                 </Link>
                 <span className="min-w-0 truncate text-xs text-muted-foreground">{a.username}</span>
                 {adminKindOf({ role: 'admin', siteAdmin: a.siteAdmin }) === 'site' && (
-                  <Badge variant="outline">{to.siteAdmin}</Badge>
+                  <Badge variant="outline" className={badgeWraps}>
+                    {to.siteAdmin}
+                  </Badge>
                 )}
                 {a.disabled && <Badge variant="secondary">{tt.list.disabled}</Badge>}
               </li>
@@ -260,7 +270,11 @@ function Overview({ o }: { o: TenantOverview }) {
             {o.recentAdminActivity.map((r) => (
               <li key={r.id} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5">
                 <span className="min-w-0 [overflow-wrap:anywhere]">{kindLabel(r.kind)}</span>
-                {r.capacity === 'site_admin' && <Badge variant="outline">{to.byAdmin}</Badge>}
+                {r.capacity === 'site_admin' && (
+                  <Badge variant="outline" className={badgeWraps}>
+                    {to.byAdmin}
+                  </Badge>
+                )}
                 {r.username && <span className="text-xs text-muted-foreground">{to.by(r.username)}</span>}
                 <span className="ml-auto text-xs text-muted-foreground">{relativeTime(r.at)}</span>
               </li>

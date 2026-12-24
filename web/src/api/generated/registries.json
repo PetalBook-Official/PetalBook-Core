@@ -391,6 +391,13 @@
       "feature": "",
       "description": "Rename the space; its inbox, remote, sync, types and templates",
       "builtInOnly": false
+    },
+    {
+      "name": "site.announcements.manage",
+      "scope": "site",
+      "feature": "",
+      "description": "Write, send and withdraw the site's announcements to everyone; held by the built-in site administrator only",
+      "builtInOnly": true
     }
   ],
   "auditCategories": [
@@ -744,6 +751,21 @@
           "sensitive": false
         },
         {
+          "name": "announcement_bar_changed",
+          "site": true,
+          "sensitive": false
+        },
+        {
+          "name": "announcement_sent",
+          "site": true,
+          "sensitive": true
+        },
+        {
+          "name": "announcement_withdrawn",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "attachments_auto_cleanup_changed",
           "site": false,
           "sensitive": false
@@ -874,6 +896,36 @@
           "sensitive": false
         },
         {
+          "name": "link_created",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "link_end_changed",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "link_ended",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "link_person_blocked",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "link_person_unblocked",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "link_renewed",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "mail_not_sent",
           "site": false,
           "sensitive": false
@@ -900,6 +952,41 @@
         },
         {
           "name": "members_batch",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_invitation_accepted",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_invitation_removed",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_invited",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_person_added",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_person_changed",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_person_removed",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_sharing_changed",
           "site": false,
           "sensitive": false
         },
@@ -1468,6 +1555,9 @@
     "sharing.maxOpen",
     "sharing.maxEdit",
     "sharing.spaceDefault",
+    "sharing.newPeoplePerHour",
+    "sharing.peoplePerPage",
+    "people.showEmails",
     "attachments.autoCleanup",
     "attachments.autoCleanupDays",
     "daily.default",
@@ -1499,6 +1589,7 @@
     "features.mcp",
     "features.scim",
     "features.feedback",
+    "features.offline",
     "feedback.publicUrl",
     "moderation.respondHours",
     "moderation.keepDays",
@@ -1563,6 +1654,7 @@
     "features.ownGithub",
     "features.customRoles",
     "storage.mode",
+    "storage.moveCooldownHours",
     "storage.target.createsPerHour",
     "storage.pinnedBytes",
     "quota.people",
@@ -1600,6 +1692,7 @@
     "exports.members": "order",
     "files.maxBytes": "lower",
     "limits.credentialPerMinute": "lower",
+    "people.showEmails": "lower",
     "registration.approval": "higher",
     "registration.mode": "order",
     "registration.perHour": "lower",
@@ -1607,6 +1700,8 @@
     "sessions.maxDays": "lower",
     "sharing.maxEdit": "order",
     "sharing.maxOpen": "order",
+    "sharing.newPeoplePerHour": "lower",
+    "sharing.peoplePerPage": "lower",
     "sharing.spaceDefault": "order",
     "signin.emailCode": "lower",
     "signin.lockout.enabled": "higher",

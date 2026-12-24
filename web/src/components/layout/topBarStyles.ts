@@ -7,22 +7,22 @@ const base =
   'bar-button relative inline-flex shrink-0 items-center justify-center rounded-lg border border-input bg-background text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60 aria-pressed:bg-muted data-popup-open:bg-accent'
 
 /** The bar itself: 56 px under the safe area at the top (and the banner of a view as a person, in its tab), with room
- *  at the sides for a notch in landscape and for the round corners of the screen (12 px is the least), and for the window's controls at the left (titlebar.css): `--bar-l` is how far
+ *  at the sides for a notch in landscape and for the round corners of the screen (--bar-side is the least, bars.css), and for the window's controls at the left (titlebar.css): `--bar-l` is how far
  *  from the window's left edge the bar begins. Where the system's status shares the row, the bar ends before it (edges.css). On a touch screen the icon of every button in it is 20 px, whatever the
  *  button says (bar-icons, index.css). */
 export const topBarFrame =
-  'bar-icons bar-line bar-strip sticky top-0 z-30 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background/85 pt-(--app-top) pr-[max(0.75rem,var(--clear-r),var(--row-end))] pb-(--topbar-under) pl-[max(0.75rem,var(--clear-l),calc(var(--row-l,0px)-var(--bar-l,0px)-var(--main-l)))] backdrop-blur'
+  'bar-icons bar-line bar-strip sticky top-0 z-30 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background/85 pt-(--app-top) pr-[max(var(--bar-side),var(--clear-r),var(--row-end))] pb-(--topbar-under) pl-[max(var(--bar-side),var(--clear-l),calc(var(--row-l,0px)-var(--bar-l,0px)-var(--main-l)))] backdrop-blur'
 
 /** The head of a side panel: as tall as the bar, inside the panel, with nothing of the window's top to clear. */
 export const topBarPanelFrame =
-  'bar-icons bar-strip relative z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background pr-[max(0.75rem,var(--clear-r))] pl-3'
+  'bar-icons bar-strip relative z-10 flex h-[calc(3.5rem+var(--bar-raise))] shrink-0 items-center gap-2 border-b bg-background pr-[max(var(--bar-side),var(--clear-r))] pl-(--bar-side)'
 
 /** A square icon button: 36 px, a 44 px tap area on touch. On a phone it has no border: three or four boxes side by side fill
  *  the bar and crowd the page's name, and the icon alone says as much (the tap area stays). */
 export const topBarButton = `${base} size-9 touch-hit max-sm:border-transparent`
 /** A button with a label (and usually an icon): 36 px tall, a 44 px tap area on touch. Where its label folds away it also
- *  takes `squareFrom` (topBarFold). */
-export const topBarTextButton = `${base} h-9 touch-hit gap-1.5 px-3 text-sm font-medium`
+ *  takes `squareFrom` (topBarFold). The bar says how high it is: the least height of a Button's size does not count here. */
+export const topBarTextButton = `${base} h-9 min-h-0 pointer-coarse:min-h-0 touch-hit gap-1.5 px-3 text-sm font-medium whitespace-nowrap`
 /** The bordered group of a segmented switch; add `flex` or a container-query `display` to show it. */
 export const topBarGroup = 'bar-segments items-center rounded-lg border border-input p-0.5'
 const SEGMENT =

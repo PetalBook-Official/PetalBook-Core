@@ -16,8 +16,9 @@ export function useToggleFavorite(ref: FavoriteRef | null) {
     if (!ref) return
     const fail = (e: unknown) =>
       void toast.error(e instanceof ApiError && e.code === 'invalid' ? e.message : t.fav.failed)
-    if (on) remove.mutate(ref, { onSuccess: () => void toast.success(t.fav.removed), onError: fail })
-    else add.mutate(ref, { onSuccess: () => void toast.success(t.fav.added), onError: fail })
+    // The promise, not the callbacks of `mutate`: another bar may have taken this one's place before the answer.
+    const done = on ? remove.mutateAsync(ref) : add.mutateAsync(ref)
+    done.then(() => toast.success(on ? t.fav.removed : t.fav.added), fail)
   }
   return { on, toggle, busy: add.isPending || remove.isPending }
 }

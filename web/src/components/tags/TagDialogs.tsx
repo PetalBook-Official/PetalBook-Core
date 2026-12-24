@@ -149,6 +149,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
     return (
       <ResponsiveDialog
         open
+        busy={busy}
         onOpenChange={(o) => !o && !busy && onClose()}
         title={t.tags.renameTitle(tag)}
         footer={
@@ -209,6 +210,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
     return (
       <ResponsiveDialog
         open
+        busy={busy}
         onOpenChange={(o) => !o && !busy && onClose()}
         title={t.tags.mergeConfirmTitle(tag, into)}
         footer={
@@ -236,6 +238,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
   return (
     <ResponsiveDialog
       open
+      busy={busy}
       onOpenChange={(o) => !o && !busy && onClose()}
       title={t.tags.deleteTitle(tag)}
       footer={
@@ -299,7 +302,6 @@ function PickDialog({
           <>
             <Input
               type="search"
-              data-ghost-text=""
               autoFocus
               autoComplete="off"
               value={search}

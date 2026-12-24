@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/engine/space"
 )
 
 type taken struct {
@@ -18,6 +21,31 @@ type taken struct {
 	before func(t *testing.T, d *device)
 	files  []File
 	want   map[string]string
+	// undone is a file that was deleted before the set, whose deletion ends with
+	// it, and its text.
+	undone, text string
+	more         map[string]string // what the server had before beside seeds
+}
+
+var (
+	secondText = pageText(idA, "Alder", "theirs\n")
+	secondFile = map[string]string{"Wood/Alder.md": secondText}
+)
+
+// secondDeleted deletes the second file with the id of a page.
+func secondDeleted(t *testing.T, d *device) {
+	if err := d.drop("Wood/Alder.md"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// server is what the server has after the set.
+func (c taken) server() map[string]string { return server(c.had(), c.files) }
+
+func (c taken) had() map[string]string {
+	had := maps.Clone(seeds)
+	maps.Copy(had, c.more)
+	return had
 }
 
 // kind is how a set comes: what differs or every file, and how many files are
@@ -30,7 +58,7 @@ type kind struct {
 
 func (k kind) part(c taken) Part {
 	if k.whole {
-		return Part{Commit: commit(2), Read: reading(allOf(server(seeds, c.files)), "")}
+		return Part{Commit: commit(2), Read: reading(allOf(c.server()), "")}
 	}
 	return Part{Commit: commit(2), Since: commit(1), Read: reading(c.files, "")}
 }
@@ -67,6 +95,10 @@ var taking = []taken{
 		want: with(seeds, "Alder.md", "", "Alder.md/Elm.md", pageText(idE, "Elm", "elm\n"))},
 	{name: "beside an edited page", before: edited, files: []File{has("Alder.md", pageText(idA, "Alder", "two\n")), has("Birch.md", pageText(idB, "Birch", "two\n"))},
 		want: with(seeds, "Alder.md", pageText(idA, "Alder", "mine\n"), "Birch.md", pageText(idB, "Birch", "two\n"))},
+	{name: "the page where a second file was deleted", before: secondDeleted, files: []File{goneFrom("Alder.md"), has("Wood/Alder.md", pageText(idA, "Alder", "two\n"))},
+		want: with(seeds, "Alder.md", "", "Wood/Alder.md", pageText(idA, "Alder", "two\n")), undone: "Wood/Alder.md", text: secondText, more: secondFile},
+	{name: "the page gone where a second file was deleted", before: secondDeleted, files: []File{goneFrom("Alder.md")},
+		want: with(seeds, "Alder.md", "", "Wood/Alder.md", secondText), undone: "Wood/Alder.md", text: secondText, more: secondFile},
 }
 
 // A stop at any moment of a set that comes, of the process or of the power,
@@ -84,11 +116,15 @@ func TestAStopWhileTakingIn(t *testing.T) {
 			more = append(more, func(o *Options) { o.fold = page.NameKey })
 		}
 		more = append(more, func(o *Options) { o.batch = k.batch })
-		d := copied(t, more...)
+		d := copiedOf(t, c.had(), more...)
 		if c.before != nil {
 			c.before(t, d)
 		}
 		before, unsent := d.files(), d.unsent()
+		after, back := unsent, before // back: with the deletion undone, and no more
+		if c.undone != "" {
+			after, back = "", with(before, c.undone, c.text)
+		}
 		r := d.record()
 		k.receive(d, c)
 		d.takeIn()
@@ -98,7 +134,7 @@ func TestAStopWhileTakingIn(t *testing.T) {
 		for _, p := range stops[len(stops)-1].files.unflushed() {
 			t.Errorf("taken in, and not on the disk: %s", p)
 		}
-		all := allOf(server(seeds, c.files))
+		all := allOf(c.server())
 		n := 0
 		for i, s := range stops {
 			for _, cu := range s.files.cuts(false) {
@@ -112,13 +148,13 @@ func TestAStopWhileTakingIn(t *testing.T) {
 					t.Fatalf("%s: %v", where, err)
 				}
 				files := p.files()
-				if was, is := same(before, files), same(c.want, files); was != nil && is != nil && !cu.noDB && (k.batch == 0 || !eachOfOne(files, before, c.want)) {
+				if was, is := same(before, files), same(c.want, files); was != nil && is != nil && same(back, files) != nil && !cu.noDB && (k.batch == 0 || !eachOfOne(files, back, c.want)) {
 					t.Fatalf("%s: neither before nor after: %v; %v", where, was, is)
 				}
 				if err := same(files, p.listed()); err != nil {
 					t.Fatalf("%s: in the store: %v", where, err)
 				}
-				if got := p.unsent(); got != unsent {
+				if got := p.unsent(); got != unsent && got != after {
 					t.Fatalf("%s: not sent: %q, not %q", where, got, unsent)
 				}
 				p.finish(all, c.files)
@@ -126,7 +162,7 @@ func TestAStopWhileTakingIn(t *testing.T) {
 					t.Fatalf("%s: when it was ended: %v", where, err)
 				}
 				p.is(c.want)
-				if got := p.unsent(); got != unsent {
+				if got := p.unsent(); got != after {
 					t.Fatalf("%s: not sent at the end: %q", where, got)
 				}
 				if es, _ := os.ReadDir(filepath.Join(p.dir, "kept")); len(es) > 0 && !cu.noDB {
@@ -176,7 +212,7 @@ func TestAFailureWhileTakingIn(t *testing.T) {
 	t.Parallel()
 	eachTaking(t, func(t *testing.T, c taken, k kind) {
 		for n := 0; ; n++ {
-			d := copied(t, func(o *Options) {
+			d := copiedOf(t, c.had(), func(o *Options) {
 				o.batch = k.batch
 				if c.folds {
 					o.fold = page.NameKey
@@ -186,6 +222,9 @@ func TestAFailureWhileTakingIn(t *testing.T) {
 				c.before(t, d)
 			}
 			unsent := d.unsent()
+			if c.undone != "" {
+				unsent = ""
+			}
 			at, step := 0, ""
 			d.fail = func(name string) error {
 				if at++; at == n+1 {
@@ -209,7 +248,7 @@ func TestAFailureWhileTakingIn(t *testing.T) {
 				t.Fatalf("after %s: %v", step, err)
 			}
 			mustUpdate(t, d, idD, "dogwood\n")
-			d.finish(allOf(server(seeds, c.files)), c.files)
+			d.finish(allOf(c.server()), c.files)
 			d.is(c.want)
 			if got := d.unsent(); got != unsent {
 				t.Fatalf("after %s: not sent: %q", step, got)
@@ -259,7 +298,9 @@ func TestAStopInAFirstCopy(t *testing.T) {
 			}
 		}
 	}
-	d := newDevice(t).open()
+	d := newDevice(t)
+	d.more = append(d.more, func(o *Options) { o.batch = 4 }) // two batches, and flushed in two parts
+	d.open()
 	r := d.record()
 	if n := copyAll(d); n != 3 {
 		t.Fatal(n)
@@ -303,6 +344,169 @@ func TestAStopInAFirstCopy(t *testing.T) {
 	t.Logf("%d stops, %d cuts", len(stops), n)
 }
 
+// A first copy never holds the space for long, however large it is: a batch has as
+// many files as the time of the one before allows, few of them when they are
+// large, and they are put on the disk in parts as well. What is saved and moved
+// in between is there in the end.
+func TestALargeFirstCopyIsPlacedInShortParts(t *testing.T) {
+	t.Parallel()
+	d := newDevice(t).open()
+	want := map[string]string{}
+	for i := range 700 {
+		want[fmt.Sprintf("Folder %d/Page %d.md", i%5, i)] = pageText(fmt.Sprintf("0M%08d", i), fmt.Sprint("Page ", i), "text\n")
+	}
+	for i := range 10 {
+		want[fmt.Sprintf("Large/Page %d.md", i)] = pageText(fmt.Sprintf("0N%08d", i), fmt.Sprint("Large ", i), strings.Repeat("a line\n", 40_000))
+	}
+	d.receive(commit(1), "", allOf(want)...)
+	flushes := 0
+	d.step = func(name string) {
+		if name == "copy flushed" {
+			flushes++
+		}
+	}
+	limit, placed, took := batchFiles, 0, time.Duration(0)
+	for calls := 0; ; calls++ {
+		if calls == 100 {
+			t.Fatal("it does not end")
+		}
+		was := flushes
+		p, err := d.st.Place(context.Background(), nil, took)
+		if err != nil {
+			t.Fatal(err)
+		}
+		size := 0
+		for _, c := range p.Changed {
+			size += len(want[c.New])
+		}
+		if len(p.Changed) > limit || size > batchBytes || flushes > was+1 {
+			t.Fatalf("part %d has %d files with %d bytes, not at most %d with %d; %d flushes", calls, len(p.Changed), size, limit, batchBytes, flushes-was)
+		}
+		if placed += len(p.Changed); p.Done {
+			break
+		}
+		// Quick ones at first, then slow ones.
+		if took = looseTime / 100; calls < 4 {
+			limit = min(2*limit, looseFiles)
+		} else if placed == len(want) {
+			took, limit = time.Hour, batchFiles
+			if flushes == 1 {
+				p := "Folder 0/Page 0.md" // flushed already, or not
+				mustUpdate(t, d, "0M00000000", "in between\n")
+				want[p] = pageText("0M00000000", "Page 0", "in between\n")
+			}
+		}
+	}
+	if placed != len(want) || flushes < 5 {
+		t.Fatalf("%d files placed, flushed in %d parts", placed, flushes)
+	}
+	if c := d.coming(); c.Tip != commit(1) {
+		t.Fatalf("%+v", c)
+	}
+	if err := same(want, d.files()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What a first copy has flushed is known by the file: one that was away when its
+// turn came, or that took the place of another one, is flushed before the copy is
+// said to be there, although the same text is at the same place.
+func TestAFirstCopyFlushesWhatMovedInBetween(t *testing.T) {
+	t.Parallel()
+	skipWithoutADisk(t)
+	const idZ = "0PZZZZZZZZ"
+	move := func(from, to string) func(d *device) error {
+		return func(d *device) error { _, err := d.s.MoveFolder(space.Author{}, from, to); return err }
+	}
+	alder, birch, zinnia := pageText(idA, "Alder", "alder\n"), pageText(idB, "Birch", "birch\n"), pageText(idZ, "Zinnia", "zinnia\n")
+	for _, c := range []struct {
+		name    string
+		files   map[string]string
+		changes map[int]func(d *device) error // after so many files were flushed
+	}{
+		{"a page that goes and comes back", map[string]string{"Alder.md": alder, "Birch.md": birch, "F/Zinnia.md": zinnia},
+			map[int]func(d *device) error{
+				1: func(d *device) error { _, err := d.s.Move(space.Author{}, idZ, "G"); return err },
+				3: func(d *device) error { _, err := d.s.Move(space.Author{}, idZ, "F"); return err },
+			}},
+		{"a folder that goes and comes back", map[string]string{"Alder.md": alder, "Birch.md": birch, "F/Zinnia.md": zinnia},
+			map[int]func(d *device) error{1: move("F", "G"), 3: move("G", "F")}},
+		{"a page without an id in the place of one like it", map[string]string{"A/List.md": "a list\n", "B/List.md": "a list\n", "Zinnia.md": zinnia},
+			map[int]func(d *device) error{1: func(d *device) error { return errors.Join(move("A", "C")(d), move("B", "A")(d)) }}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := newDevice(t)
+			d.more = append(d.more, func(o *Options) { o.batch = 1 })
+			d.open()
+			d.receive(commit(1), "", allOf(c.files)...)
+			r := d.record()
+			flushes, add := 0, d.step
+			d.step = func(name string) {
+				if name == "copy flushed" {
+					flushes++
+				}
+				add(name)
+			}
+			for calls, done := 0, false; !done; calls++ {
+				if calls == 50 {
+					t.Fatal("it does not end")
+				}
+				was := flushes
+				p, err := d.st.Place(context.Background(), nil, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if done = p.Done; done && flushes < len(c.files) {
+					t.Fatalf("it is over after %d parts", flushes)
+				}
+				if f := c.changes[flushes]; f != nil && flushes > was {
+					if err := f(d); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			d.step("copied")
+			if tip := d.coming().Tip; tip != commit(1) {
+				t.Fatal(tip)
+			}
+			stops := r.end()
+			for _, p := range stops[len(stops)-1].files.unflushed() {
+				t.Errorf("copied, and not on the disk: %s", p)
+			}
+		})
+	}
+}
+
+// A file that something else took away does not keep a first copy from ending.
+func TestAFirstCopyEndsWithoutAFile(t *testing.T) {
+	t.Parallel()
+	d := newDevice(t)
+	d.more = append(d.more, func(o *Options) { o.batch = 1 })
+	d.open()
+	d.receive(commit(1), "", allOf(seeds)...)
+	for calls, placed := 0, 0; ; calls++ {
+		if calls == 50 {
+			t.Fatal("it does not end")
+		}
+		p, err := d.st.Place(context.Background(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Done {
+			break
+		}
+		if placed += len(p.Changed); placed == len(seeds) && len(p.Changed) > 0 {
+			if err := os.Remove(filepath.Join(d.root(), "Wood", "Dogwood.md")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if tip := d.coming().Tip; tip != commit(1) {
+		t.Fatal(tip)
+	}
+}
+
 // A set of more files than are placed at a time comes in parts, and saves come in
 // between; stopped there, it is ended without the server.
 func TestALargeSetInParts(t *testing.T) {
@@ -319,7 +523,7 @@ func TestALargeSetInParts(t *testing.T) {
 		}
 	}
 	d.receive(commit(2), commit(1), set...)
-	if p, err := d.st.Place(context.Background(), nil); err != nil || p.Done || len(p.Changed) != batchFiles {
+	if p, err := d.st.Place(context.Background(), nil, 0); err != nil || p.Done || len(p.Changed) != batchFiles {
 		t.Fatal(len(p.Changed), p.Done, err)
 	}
 	if err := d.st.Receive(context.Background(), Part{Commit: commit(3), Read: reading(nil, "")}); !errors.Is(err, ErrPlacing) {

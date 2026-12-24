@@ -47,8 +47,21 @@ The limits are in `api/limits.ts`. A request ends when its first byte, its next 
 
 ## Coming back
 
-- What is on screen and could not be read is read again by itself: after 15 seconds, a minute, then every 5 minutes, and at once when the state becomes good. `Retry-After` is kept, with up to a quarter more.
+- What is on screen and could not be read is read again by itself: after 15 seconds, a minute, then every 5 minutes, and at once when the state becomes good. The server's own `Retry-After` is kept, with up to a quarter more.
+- Before that, a read that met a 5xx is asked for once more: after the time in `Retry-After` when that is 5 seconds or less, whoever names it; otherwise after a second when PetalBook answered, and when a proxy did, as soon as a ping shows whether the server is there. Only when that fails too is there an error, and its words are those of what is known by then.
 - When the server was away, every window comes back at the same moment. So a screen with nothing on it asks at once, one that shows something within 15 seconds, unsent text goes within 5, and event streams open after 1 to 5 seconds. After a failure of one's own network, or a press, nothing waits. A draft or a preference that is stored by itself is no press.
+- A draft that got no answer, or a fault of the server's, while the server can be reached is tried again after growing waits ([storage-and-sync.md](storage-and-sync.md), 4.4).
+
+## The code of a page
+
+Each page is a file of its own that is read when it is first needed (`lib/chunk`). In an app all of it is in the package, and none of this section applies.
+
+- **Read ahead.** Once the first page is there, the code of the usual pages (the home page, a document with its editor, a list's table and tools, the settings; the lists and the search are in the app itself) is read, one file after the other (`lib/preload`, `readUsualWhenIdle`). Each waits until the browser is idle and the person has not typed, pressed or scrolled for a second, since what is read is also run. Nothing is read on a connection that saves data or is 2g; after a loss the rest is read when the connection is back. The administration is read only when somebody who has one reaches a way in.
+- **A page whose code is not there is not gone to while nothing answers** (`lib/codeGate`). The person stays where they are with everything typed, and a message says so: not connected, and this page cannot be opened right now. That the text is kept on this device is added only when some was written that the server does not have, and it is there. Nothing is asked about unsaved text, as nothing is left. This holds for links, buttons, Back and Forward. The browser has already moved for the last two when the app hears of it: the router is not told, and the browser is sent back the same way, so the address and what lies before and after it are what they were.
+- **How that is known.** Code that was read, or a server that was heard within the last second: the move is made at once, with the page's shape. Otherwise the server is pinged first, and the move waits for that one short answer; after a second that is said. The code itself is not asked for meanwhile, because a browser keeps an `import()` that hangs for as long as the page lives. When the system says that it is offline the code is tried all the same: the browser may have kept the file.
+- **When the connection is back** the message offers the page, and a press goes there. It never opens by itself: by then the person may be typing again.
+- **When the connection goes during the reading**, the part's place says so, with Try again, under the page's own bar. It is read again by itself when the connection is back: nothing can have been typed there. A dialog has no place in the page, so it says it in a message and is not opened.
+- **A file that is gone** after an update looks the same to the browser. So the server is asked, and the page is loaded again for the new build, once, only when it answers (`lib/staleChunk`). Offline that reload would put the browser's error page in the app's place.
 
 ## Few connections
 
@@ -63,4 +76,6 @@ Over HTTP/1.1 a browser opens 6 connections to a server. At most 4 reads run at 
 - What could not be read says so where it would have been (`ErrorState`), and the app around it stays usable: a part of a page or a dialog in its own box, a list in the list's place, a page under its bar. The whole screen is used only when nothing else can be shown: the app was opened and the session could not be read. What was read before stays when reading it again gets no answer.
 - Such a notice gives the reason only for what got no answer; a refusal or a fault keeps its own words. That the system reports no network only picks the words: whether PetalBook can be reached is the pings' to decide.
 - While a notice is in view, the label is not seen to say "Not connected" again, nor between one such page and the next (`lib/awayNotice.ts`). A screen reader hears it from the label alone, whose region is always there; the notice is no live region of its own.
+- On a page that is edited the save state is such a notice: its icon says offline as long as the label would, also with nothing unsaved. Where it has something more urgent to say, or cannot be seen, the label is there.
+- The label and the messages at the bottom of the window stand above a page's bar of tools (`--edit-bar`).
 - Try again in a notice asks for the server first, and reads only once it answers, so that the notice does not go and come.

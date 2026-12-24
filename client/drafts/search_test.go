@@ -59,6 +59,7 @@ func found(hits map[string][]Hit) string {
 }
 
 func TestSearchFindsAPersonsDraftsOfTheSpacesNamed(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newSearchDrafts(t, st)
 		f.put("A", "S1", "P1", 1, `{"title":"Body"}`, "one needle\n")
@@ -86,6 +87,7 @@ func TestSearchFindsAPersonsDraftsOfTheSpacesNamed(t *testing.T) {
 }
 
 func TestSearchSkipsADraftWhoseHeaderCannotBeReadAndSaysNoneOfIt(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newSearchDrafts(t, st)
 		f.put("A", "S1", "P1", 1, `{"secretkey": needlesecret`, "secretbody needle\n")
@@ -101,6 +103,7 @@ func TestSearchSkipsADraftWhoseHeaderCannotBeReadAndSaysNoneOfIt(t *testing.T) {
 }
 
 func TestSearchReadsAtMostTwoHundredDrafts(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newSearchDrafts(t, st)
 		for i := range MaxSearchDrafts + 1 {
@@ -119,6 +122,7 @@ func TestSearchReadsAtMostTwoHundredDrafts(t *testing.T) {
 }
 
 func TestSearchReadsAtMostTwoMiBOfDrafts(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newSearchDrafts(t, st)
 		big := "needle " + strings.Repeat("a ", 300<<10) // 600 KiB
@@ -174,6 +178,7 @@ func (q countedQ) QueryRow(ctx context.Context, query string, args ...any) *sql.
 }
 
 func TestSearchCostsOneQueryWithNoDraftsAndNoneWithNothingToAsk(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newSearchDrafts(t, st)
 		c := &countingDB{DB: st}
@@ -198,6 +203,7 @@ func TestSearchCostsOneQueryWithNoDraftsAndNoneWithNothingToAsk(t *testing.T) {
 }
 
 func TestSearchStopsBetweenDraftsWhenTheRequestEnds(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newSearchDrafts(t, st)
 		for i := range 5 {
@@ -218,6 +224,7 @@ func TestSearchStopsBetweenDraftsWhenTheRequestEnds(t *testing.T) {
 }
 
 func TestSearchPassesOverADraftThatIsGoneSinceItWasListed(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newSearchDrafts(t, st)
 		f.put("A", "S1", "P1", 1, `{}`, "needle\n")

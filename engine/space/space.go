@@ -558,6 +558,7 @@ func Open(opt Options) (_ *Space, rerr error) {
 	if err != nil {
 		return nil, err
 	}
+	idx.SetLog(log)
 	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), mb: openMergeBases(stateDir), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, moving: moving, stuck: stuck, unflushed: true}
 	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())

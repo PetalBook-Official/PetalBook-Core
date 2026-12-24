@@ -26,14 +26,13 @@ import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
 import { useAcrossSite, useAdminPaths, useIsSiteAdministrator, useScope } from '../TenantScope'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { adminUserPath as userPathIn } from '@/lib/urls'
-import { useCursorPages } from '@/lib/useCursorPages'
-import { useDebounced } from '@/lib/useDebounced'
 import { adminKindOf, can, isAdminAccount } from '@/lib/access'
 import { useTablePrefs } from '@/lib/tablePrefs'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/manage'
 import { AdminPageActions } from '../AdminPageHeader'
+import { useListAddress, useListPages, useListWords, usePageRefused } from '../listAddress'
 import { Avatar } from '@/components/people/Avatar'
 import { StatusDot } from '../StatusDot'
 import { CreateAccountDialog } from './CreateAccountDialog'
@@ -45,6 +44,8 @@ const INACTIVE_DAYS = 90
 const ACTIVE_DAYS = 30
 const SORTS: readonly UserSort[] = ['created', 'name', 'lastActive']
 const isSort = (v: string): v is UserSort => (SORTS as readonly string[]).includes(v)
+const ROLES = ['member', 'viewer', 'admin', 'site'] as const satisfies readonly NonNullable<UsersParams['role']>[]
+const STATES = ['enabled', 'disabled'] as const satisfies readonly NonNullable<UsersParams['state']>[]
 
 // The console's people. In an organization's scope (3.7) they are its members, whose memberships its administrators
 // manage; across the site they are the accounts, which only the site's administrators act on. The default organization
@@ -76,12 +77,17 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const prefs = useTablePrefs('users')
-  const [text, setText] = useState('')
-  const q = useDebounced(text.trim(), 300)
-  const [role, setRole] = useState<'' | NonNullable<UsersParams['role']>>('')
-  const [state, setState] = useState<'' | NonNullable<UsersParams['state']>>('')
-  const [active, setActive] = useState<'' | 'inactive' | 'recent'>('')
-  const [sort, setSort] = useState<{ key: UserSort; order: 'asc' | 'desc' }>({ key: 'created', order: 'asc' })
+  const site = useAcrossSite()
+  // What the list shows is in its address (role, state, active, sort and order), but for the words and the page.
+  const address = useListAddress('users')
+  const { text, setText, q } = useListWords(address)
+  const role = address.oneOf('role', site ? ROLES : ROLES.filter((r) => r !== 'site'))
+  const state = address.oneOf('state', STATES)
+  const active = address.oneOf('active', ['recent', 'inactive'])
+  const sort = {
+    key: address.oneOf('sort', SORTS) || 'created',
+    order: address.oneOf('order', ['asc', 'desc']) || 'asc',
+  } as const
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [bulk, setBulk] = useState<ConfirmAction | null>(null)
   const [creating, setCreating] = useState(false)
@@ -98,11 +104,11 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
     order: sort.order,
     limit: prefs.prefs.pageSize,
   }
-  const pages = useCursorPages(JSON.stringify(params))
+  const pages = useListPages(address, prefs.prefs.pageSize)
   const list = useUsersPage({ ...params, cursor: pages.cursor || undefined })
+  const refused = usePageRefused(pages, list.error)
   const rows = list.data?.users ?? []
   const next = list.data?.next ?? ''
-  const site = useAcrossSite()
 
   const columns = useMemo<Column<User>[]>(
     () => [
@@ -286,18 +292,14 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
               placeholder: tc.users.searchPlaceholder,
             }}
             active={Boolean(role || state || active)}
-            onClear={() => {
-              setRole('')
-              setState('')
-              setActive('')
-            }}
+            onClear={() => address.set({ role: '', state: '', active: '' })}
           >
             <FilterChip
               name="role"
               label={tc.users.role}
               allLabel={tc.users.roleAll}
               value={role}
-              onChange={(v) => setRole(v as typeof role)}
+              onChange={(v) => address.set({ role: v })}
               options={[
                 { value: 'member', label: tc.users.roleMember },
                 { value: 'viewer', label: tc.users.roleViewer },
@@ -310,7 +312,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
               label={tc.users.state}
               allLabel={tc.users.stateAll}
               value={state}
-              onChange={(v) => setState(v as typeof state)}
+              onChange={(v) => address.set({ state: v })}
               options={[
                 { value: 'enabled', label: tc.users.stateEnabled },
                 { value: 'disabled', label: tc.users.stateDisabled },
@@ -321,7 +323,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
               label={tc.users.active}
               allLabel={tc.users.activeAll}
               value={active}
-              onChange={(v) => setActive(v as typeof active)}
+              onChange={(v) => address.set({ active: v })}
               options={[
                 { value: 'recent', label: tc.users.activeWithin(ACTIVE_DAYS) },
                 { value: 'inactive', label: tc.users.inactive(INACTIVE_DAYS) },
@@ -343,13 +345,14 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                   <div className="truncate text-xs text-muted-foreground">{u.email || u.username}</div>
                 </div>
               </div>
-              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pointer-coarse:mt-0.5 pl-11 text-xs text-muted-foreground">
+              {/* Under the name (44 px in); in large text, where that leaves no room for a word, under the picture. */}
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pointer-coarse:mt-0.5 pl-[max(0px,88px-2.75rem)] text-xs text-muted-foreground">
                 <StatusDot tone={u.disabled ? 'warning' : 'success'}>
                   {u.disabled ? tc.users.stateDisabled : tc.users.stateEnabled}
                 </StatusDot>
                 <DeletionDueMark due={u.deletionDue} />
                 <span aria-hidden="true">·</span>
-                <span>{t.roles[u.role]}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{t.roles[u.role]}</span>
                 <span aria-hidden="true">·</span>
                 <span>{u.lastActive ? relativeTime(u.lastActive) : tc.users.never}</span>
               </div>
@@ -363,9 +366,9 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         rowId={(u) => u.id}
         rowLabel={(u) => u.name}
         rowAttrs={(u) => ({ 'data-user': u.id })}
-        loading={list.isPending}
+        loading={list.isPending || refused}
         fetching={list.isFetching && !list.isPending}
-        error={list.isError ? t.fmt.labeled(t.users.loadFailed, list.error.message) : undefined}
+        error={list.isError && !refused ? t.fmt.labeled(t.users.loadFailed, list.error.message) : undefined}
         onRetry={() => void list.refetch()}
         empty={q || role || state || active ? tc.users.noMatch : tc.users.empty}
         paging={{
@@ -376,7 +379,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
           onNext: () => pages.next(next),
         }}
         sort={sort}
-        onSort={(s) => isSort(s.key) && setSort({ key: s.key, order: s.order })}
+        onSort={(s) => isSort(s.key) && address.set({ sort: s.key, order: s.order })}
         selection={canManage ? { selected: picked, onChange: setPicked } : undefined}
         bulk={
           canManage ? (

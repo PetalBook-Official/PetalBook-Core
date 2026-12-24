@@ -2,14 +2,16 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
-import { loadMode } from '@/source/useSourceView'
+import { loadMode } from '@/source/editMode'
 import { UserMenu } from '@/components/layout/UserMenu'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
+import { tm } from '@/i18n/moves'
 import { tsg } from '@/i18n/setup'
+import { ts as tst } from '@/i18n/storage'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { tp } from '@/i18n/people'
@@ -99,12 +101,13 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.sync,
       t.settingsUi.sections.publishing,
       t.settingsUi.sections.import,
+      t.settingsUi.sections.about,
     ]
     // Entries that depend on what the server offers (tokens, usage…) arrive with their answers: wait for all of them.
     await settle(() => JSON.stringify(navLinks()) === JSON.stringify(want), 'the sections')
     expect(navLinks()).toEqual(want)
     const groups = [...dialog()!.querySelectorAll('nav [role="group"]')].map((g) => g.getAttribute('aria-label'))
-    expect(groups).toEqual([t.settingsUi.groups.account, t.settingsUi.groups.space])
+    expect(groups).toEqual([t.settingsUi.groups.account, t.settingsUi.groups.space, t.settingsUi.groups.app])
   })
 
   it('scrolls the current tab into view when it opens, and again when another is chosen', async () => {
@@ -174,11 +177,11 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await open('/settings/profile')
     // Entries that depend on what the server offers come and go with their answers: wait for all of them.
     await settle(
-      () => navLinks().length === 14 && !navLinks().includes(t.settingsUi.sections.connections),
+      () => navLinks().length === 15 && !navLinks().includes(t.settingsUi.sections.connections),
       'the sections',
     )
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(14)
+    expect(items).toHaveLength(15)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 
@@ -227,12 +230,14 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(JSON.parse(m!.requests.find((r) => r.method === 'PATCH')!.body!)).toEqual({ name: '新名字' })
   })
 
-  it('sync: the remote repository, as before', async () => {
+  it('sync: where the space is stored, and its attachments', async () => {
     await open('/settings/sync')
-    await settle(() => panelText().includes(t.remote.intro), 'sync')
+    await settle(() => panelText().includes(tm.card.now.server), 'sync')
     expect(heading()).toBe(t.settingsUi.sections.sync)
-    expect(panelText()).toContain(t.remote.intro)
-    expect(dialog()!.textContent).toContain(tsg.remote.title)
+    expect(panelText()).toContain(tm.card.title)
+    expect(panelText()).toContain(tst.assets.title)
+    // The guide is behind the button.
+    expect(dialog()!.textContent).not.toContain(tsg.remote.repo.title)
   })
 
   it('import: the way to the import page', async () => {
@@ -306,6 +311,7 @@ describe('the settings dialog, single-user mode', () => {
       t.settingsUi.sections.templates,
       t.settingsUi.sections.home,
       t.settingsUi.sections.import,
+      t.settingsUi.sections.about,
     ])
   })
 

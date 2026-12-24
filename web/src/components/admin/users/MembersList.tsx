@@ -40,13 +40,12 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Reveal } from '@/components/ui/motion'
 import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
 import { can, isAdminAccount } from '@/lib/access'
-import { useCursorPages } from '@/lib/useCursorPages'
-import { useDebounced } from '@/lib/useDebounced'
 import { useTablePrefs } from '@/lib/tablePrefs'
 import { useInScope } from '@/lib/scopedClient'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminPageActions } from '../AdminPageHeader'
+import { useListAddress, useListPages, useListWords, usePageRefused } from '../listAddress'
 import { useAdminPaths } from '../TenantScope'
 import { Avatar } from '@/components/people/Avatar'
 import { StatusDot } from '../StatusDot'
@@ -62,6 +61,7 @@ import { CARD_EDGE } from '@/lib/density'
 // (403 account_not_held).
 
 const ROLES: readonly Role[] = ['admin', 'member', 'viewer']
+const STATES: readonly MemberState[] = ['active', 'suspended']
 const tm = tc.members
 
 const viaLabel = (via: string): string => (tm.via as Record<string, string>)[via] ?? via
@@ -79,10 +79,11 @@ export function MembersList({ tenant }: { tenant: string }) {
   const qc = useQueryClient()
   const inScope = useInScope()
   const prefs = useTablePrefs('members')
-  const [text, setText] = useState('')
-  const q = useDebounced(text.trim(), 300)
-  const [role, setRole] = useState<'' | Role>('')
-  const [state, setState] = useState<'' | MemberState>('')
+  // What the list shows is in its address (role and state), but for the words and the page.
+  const address = useListAddress(`members:${tenant}`)
+  const { text, setText, q } = useListWords(address)
+  const role = address.oneOf('role', ROLES)
+  const state = address.oneOf('state', STATES)
   // Whether the organization's custom roles are offered here (on, and the person may read them), and whose are open.
   const rolesOn = useRolesAccess().available
   const [rolesOf, setRolesOf] = useState<OrgMember | null>(null)
@@ -98,8 +99,9 @@ export function MembersList({ tenant }: { tenant: string }) {
     sort: 'name',
     limit: prefs.prefs.pageSize,
   }
-  const pages = useCursorPages(JSON.stringify(params))
+  const pages = useListPages(address, prefs.prefs.pageSize)
   const list = useOrgMembersPage(tenant, { ...params, cursor: pages.cursor || undefined })
+  const refused = usePageRefused(pages, list.error)
   const rows = list.data?.members ?? []
   const next = list.data?.next ?? ''
   // The emergency accounts are counted among the organization's administrators, not among the rows of this page.
@@ -385,17 +387,14 @@ export function MembersList({ tenant }: { tenant: string }) {
             search={{ value: text, onChange: setText, label: tm.search, placeholder: tm.searchPlaceholder }}
             help={<p>{tm.note}</p>}
             active={Boolean(role || state)}
-            onClear={() => {
-              setRole('')
-              setState('')
-            }}
+            onClear={() => address.set({ role: '', state: '' })}
           >
             <FilterChip
               name="role"
               label={tm.role}
               allLabel={tm.roleAll}
               value={role}
-              onChange={(v) => setRole(v as typeof role)}
+              onChange={(v) => address.set({ role: v })}
               options={[
                 { value: 'member', label: tm.roleMember },
                 { value: 'viewer', label: tm.roleViewer },
@@ -407,7 +406,7 @@ export function MembersList({ tenant }: { tenant: string }) {
               label={tm.state}
               allLabel={tm.stateAll}
               value={state}
-              onChange={(v) => setState(v as typeof state)}
+              onChange={(v) => address.set({ state: v })}
               options={[
                 { value: 'active', label: tm.stateActive },
                 { value: 'suspended', label: tm.stateSuspended },
@@ -428,7 +427,7 @@ export function MembersList({ tenant }: { tenant: string }) {
                   <div className="truncate text-xs text-muted-foreground">{m.username}</div>
                 </div>
               </div>
-              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pointer-coarse:mt-0.5 pl-11 text-xs text-muted-foreground">
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pointer-coarse:mt-0.5 pl-[max(0px,88px-2.75rem)] text-xs text-muted-foreground">
                 <StatusDot tone={m.state === 'suspended' ? 'warning' : 'success'}>
                   {m.state === 'suspended' ? tm.stateSuspended : tm.stateActive}
                 </StatusDot>
@@ -449,9 +448,9 @@ export function MembersList({ tenant }: { tenant: string }) {
         rowId={(m) => m.userId}
         rowLabel={(m) => m.name}
         rowAttrs={(m) => ({ 'data-member': m.userId })}
-        loading={list.isPending}
+        loading={list.isPending || refused}
         fetching={list.isFetching && !list.isPending}
-        error={list.isError ? t.fmt.labeled(tm.loadFailed, list.error.message) : undefined}
+        error={list.isError && !refused ? t.fmt.labeled(tm.loadFailed, list.error.message) : undefined}
         onRetry={() => void list.refetch()}
         empty={q || role || state ? tm.noMatch : tm.empty}
         paging={{

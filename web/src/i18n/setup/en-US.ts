@@ -45,9 +45,7 @@ export const setupEn: SetupMessages = {
     },
   },
   remote: {
-    title: 'Set up the space’s remote repository',
-    intro:
-      'Sync this space’s files with a Git repository. Follow the steps; if you already have the address and credential, use “Advanced” to fill them in directly.',
+    title: 'Connect your own repository',
     repo: {
       title: 'Get a repository ready',
       body: 'On your Git host (GitHub, GitLab, Gitea or your own server) create a repository for this space’s files. It can be empty, or already have content.',

@@ -104,17 +104,16 @@ import {
   type ViewState,
 } from '@/lib/savedViews'
 import { applyClick, emptySelection, prune, type Selection } from '@/lib/selection'
+import { TableView, ViewTools } from '@/lib/preload'
 import { t } from '@/i18n'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 
-// The table view, with the virtual list it needs, is a chunk of its own: it loads when a table is first shown.
-const TableView = chunk(() => import('@/components/table/TableView'))
-// So are the board, continuous reading and the tools of a view: each is fetched when first shown.
+// The table view, with the virtual list it needs, and the tools of a view are chunks of their own (lib/preload). So are
+// the board, continuous reading and the calendars: each is fetched when first shown.
 const BoardView = chunk(() => import('@/components/board/BoardView'))
 const ReadingView = chunk(() => import('@/components/reading/ReadingView'))
 const CalendarView = chunk(() => import('@/components/calendar/CalendarView'))
 const TimelineView = chunk(() => import('@/components/calendar/TimelineView'))
-const ViewTools = chunk(() => import('@/components/views/ViewTools'))
 
 // Where the listing will be, while its code is read.
 const WAITING = <Skeleton className="h-40 w-full" />

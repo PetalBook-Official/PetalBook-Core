@@ -1,7 +1,7 @@
-import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { markdownToDoc, type DocJSON } from '@/markdown'
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CODE_GAP, markdownToDoc, type DocJSON } from '@/markdown'
 import { addressToUrl, linkOpening } from '@/lib/fileAddress'
-import { ts } from '@/i18n/storage'
+import { watchPicture } from '@/lib/brokenPicture'
 import { currentHighlighter, loadHighlighter, type HNode, type Root } from '@/components/editor/code/highlighter'
 import { isDiagramLanguage } from '@/components/editor/code/diagrams'
 import { highlightWord, languageLabel } from '@/components/editor/code/languages'
@@ -10,8 +10,6 @@ import { useDarkTheme, useDiagram } from '@/components/editor/code/useDiagram'
 import { tb } from '@/i18n/boards'
 import { MathRender } from '@/components/editor/math/MathRender'
 import { Checkbox } from '@/components/ui/checkbox'
-import { inPlace } from '@/lib/place'
-import { t } from '@/i18n'
 
 // A page's text drawn as a read-only layout, for continuous reading. The Markdown is parsed to the document the
 // editor would hold (the same parser, so the same reading of every construct) and drawn straight from that, with
@@ -50,11 +48,13 @@ function linked(node: Node, ctx: Ctx, key: number, out: ReactNode): ReactNode {
   return <Fragment key={key}>{out}</Fragment>
 }
 
-function text(node: Node, ctx: Ctx, key: number): ReactNode {
+const isCode = (node?: Node) => node?.type === 'text' && !!node.marks?.some((m: Mark) => m.type === 'code')
+
+function text(node: Node, ctx: Ctx, key: number, next?: Node): ReactNode {
   let out: ReactNode = node.text ?? ''
   const marks = node.marks ?? []
   const has = (name: string) => marks.find((m: Mark) => m.type === name)
-  if (has('code')) out = <code>{out}</code>
+  if (has('code')) out = <code className={isCode(next) ? CODE_GAP : undefined}>{out}</code>
   if (has('bold')) out = <strong>{out}</strong>
   if (has('italic')) out = <em>{out}</em>
   if (has('strike')) out = <s>{out}</s>
@@ -62,25 +62,25 @@ function text(node: Node, ctx: Ctx, key: number): ReactNode {
 }
 
 function Image({ node, ctx }: { node: Node; ctx: Ctx }) {
-  const [broken, setBroken] = useState(false)
-  const src = String(node.attrs?.src ?? '')
+  const frame = useRef<HTMLSpanElement>(null)
+  const url = addressToUrl(ctx.space, ctx.folder, String(node.attrs?.src ?? ''))
+  // Before the browser can say that the file failed.
+  useLayoutEffect(() => watchPicture(frame.current!, frame.current!.querySelector('img')!).stop, [url])
   return (
-    <img
-      src={addressToUrl(ctx.space, ctx.folder, src)}
-      alt={(node.attrs?.alt as string | null) ?? ''}
-      title={
-        broken
-          ? inPlace(ts.assets.placeholder, t.local.attachmentAway)
-          : ((node.attrs?.title as string | null) ?? undefined)
-      }
-      loading="lazy"
-      data-broken={broken ? '' : undefined}
-      onError={() => setBroken(true)}
-    />
+    <span ref={frame} className="pb-picture">
+      <img
+        key={url}
+        src={url}
+        alt={(node.attrs?.alt as string | null) ?? ''}
+        title={(node.attrs?.title as string | null) ?? undefined}
+        loading="lazy"
+      />
+    </span>
   )
 }
 
-const kids = (node: Node, ctx: Ctx): ReactNode[] => (node.content ?? []).map((c, i) => render(c, ctx, i))
+const kids = (node: Node, ctx: Ctx): ReactNode[] =>
+  (node.content ?? []).map((c, i, all) => render(c, ctx, i, all[i + 1]))
 
 function hast(nodes: HNode[]): ReactNode[] {
   return nodes.map((n, i) => {
@@ -157,10 +157,10 @@ function CodeBlock({ node }: { node: Node }) {
   )
 }
 
-function render(node: Node, ctx: Ctx, key: number): ReactNode {
+function render(node: Node, ctx: Ctx, key: number, next?: Node): ReactNode {
   switch (node.type) {
     case 'text':
-      return text(node, ctx, key)
+      return text(node, ctx, key, next)
     case 'paragraph':
       return <p key={key}>{kids(node, ctx)}</p>
     case 'heading': {
@@ -270,6 +270,11 @@ function render(node: Node, ctx: Ctx, key: number): ReactNode {
       return null
   }
 }
+
+/** Blocks of a page that have been read already. */
+export const StaticDoc = memo(function StaticDoc({ blocks, space, folder }: { blocks: Node[] } & Ctx) {
+  return <div className="pb-prose">{kids({ type: 'doc', content: blocks }, { space, folder })}</div>
+})
 
 // `folder` is where the page lives: the addresses of its images and links are relative to it.
 export const StaticBody = memo(function StaticBody({

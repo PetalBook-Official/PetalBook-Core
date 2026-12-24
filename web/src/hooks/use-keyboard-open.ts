@@ -1,46 +1,27 @@
 import { useSyncExternalStore } from 'react'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
+import { typedIn } from '@/lib/typedIn'
 
-// Less than this is a browser's own bar coming and going, not a keyboard.
-const KEYBOARD_MIN = 120
-const NOT_TYPED = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
+export { typedIn as typing }
 
-function typing(): boolean {
-  const el = document.activeElement
-  if (!(el instanceof HTMLElement)) return false
-  if (el instanceof HTMLInputElement) return !NOT_TYPED.test(el.type) && !el.readOnly
-  if (el instanceof HTMLTextAreaElement) return !el.readOnly
-  return el.isContentEditable || el.getAttribute('contenteditable') === 'true'
-}
+// A keyboard on the screen is up for a field: it is what covers a part of the page (lib/windowEdges). That the page is
+// lower than it was tells nothing: so is a window made lower with a mouse, or on a tablet with a keyboard of its own.
+export const keyboardUp = (): boolean => typedIn() && document.documentElement.hasAttribute('data-keyboard')
 
-// The greatest height seen at each width: a phone that turns has another width, and starts over.
-const tallest = new Map<number, number>()
-
-// Whether a phone's keyboard is on the screen: the editor says so (keyboardShell), or a field has the focus and the part
-// in view is much shorter than it has been at this width. A pinch zoom makes it shorter too, and is not a keyboard.
-export function keyboardOpen(): boolean {
-  if (document.documentElement.hasAttribute(SHELL_ATTR)) return true
-  const vv = window.visualViewport
-  if (!vv || vv.scale > 1.01) return false
-  const most = Math.max(tallest.get(window.innerWidth) ?? 0, vv.height)
-  tallest.set(window.innerWidth, most)
-  return typing() && most - vv.height > KEYBOARD_MIN
-}
+// The same, or the editor says that it is laid out for one (keyboardShell).
+export const keyboardOpen = (): boolean => document.documentElement.hasAttribute(SHELL_ATTR) || keyboardUp()
 
 function subscribe(changed: () => void) {
   // The focus moves from field to field through nothing: what it comes to rest on is read.
   const later = () => void setTimeout(changed)
-  const vv = window.visualViewport
-  const shell = new MutationObserver(changed)
-  shell.observe(document.documentElement, { attributes: true, attributeFilter: [SHELL_ATTR] })
+  const marks = new MutationObserver(changed)
+  marks.observe(document.documentElement, { attributes: true, attributeFilter: [SHELL_ATTR, 'data-keyboard'] })
   document.addEventListener('focusin', later)
   document.addEventListener('focusout', later)
-  vv?.addEventListener('resize', changed)
   return () => {
-    shell.disconnect()
+    marks.disconnect()
     document.removeEventListener('focusin', later)
     document.removeEventListener('focusout', later)
-    vv?.removeEventListener('resize', changed)
   }
 }
 

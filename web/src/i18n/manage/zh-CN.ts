@@ -382,7 +382,6 @@ export const manageZhCN: ManageMessages = {
     downloadFor: (id) => `下载导出 ${id}`,
     delete: '删除',
     deleteFor: (id) => `删除导出 ${id}`,
-    warnings: '未能包含的内容',
     madeBy: (who, when) => `${who} 于 ${when} 开始`,
     detail: {
       started: (when) => `${when}开始`,

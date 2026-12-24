@@ -16,9 +16,12 @@ export interface Question {
   confirm: string
 }
 
-// How open each value of the default is; the two limits are open or not.
-const OPEN: Record<string, number> = { members: 0, organizationRead: 1, organizationEdit: 2, organization: 2 }
+// How open each value of the default is.
+const OPEN: Record<string, number> = { members: 0, organizationRead: 1, organizationEdit: 2 }
 const open = (v: unknown) => OPEN[String(v)] ?? 0
+// The steps of the two limits, narrowest first; the last two are of pages and their links, and open no space.
+const STEPS = ['members', 'organization', 'signedIn', 'anyone']
+const step = (v: unknown) => Math.max(0, STEPS.indexOf(String(v)))
 
 // The most open choice a layer below may have under this one.
 function most(x: Layer): number {
@@ -54,11 +57,12 @@ function forcing(access: 'read' | 'edit', org?: string): Question {
 export function widening(key: string, before: Layer, after: Layer, org?: string, forced?: Forced): Question | null {
   const loosen = { title: tsh.loosenTitle, text: tsh.loosenText, confirm: tsh.loosen }
   if (key === 'sharing.maxOpen' || key === 'sharing.maxEdit') {
-    if (open(after.value) <= open(before.value)) return null
+    if (step(after.value) <= step(before.value)) return null
+    if (step(before.value) > 0) return loosen
     const to = open(forced?.value)
-    const editing = to === 2 && open(key === 'sharing.maxEdit' ? after.value : forced?.maxEdit) > 0
+    const editing = to === 2 && step(key === 'sharing.maxEdit' ? after.value : forced?.maxEdit) > 0
     if (key === 'sharing.maxOpen') return to > 0 ? forcing(editing ? 'edit' : 'read', org) : loosen
-    return editing && open(forced?.maxOpen) > 0 ? forcing('edit', org) : loosen
+    return editing && step(forced?.maxOpen) > 0 ? forcing('edit', org) : loosen
   }
   if (key !== 'sharing.spaceDefault') return null
   const locked = (x: Layer) => (x.lower.mode === 'lock' ? open(x.value) : 0)

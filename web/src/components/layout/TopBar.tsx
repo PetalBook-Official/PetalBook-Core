@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigationType } from 'react-router'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { DownloadsButton } from '@/components/downloads/DownloadsButton'
 import { topBarFrame, topBarPanelFrame } from './topBarStyles'
@@ -12,12 +12,16 @@ import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { FOLD_MAX, pickFold } from './topBarFold'
 import { arrive, leaveName } from '@/components/ui/arrive'
+import { drawnStep } from '@/lib/swiped'
 import { useScrolledUnder, type Under } from '@/lib/scrolledUnder'
 import { BarGroup } from './BarStrip'
 
 // The step the bar is on (topBarFold), for the menus that are drawn outside it: what the bar has folded away is in them.
 const FoldContext = createContext(0)
 export const useBarFold = () => useContext(FoldContext)
+
+// The step the last bar like this one came to: the next one most likely comes to the same.
+const lastFold = new Map<string, number>()
 
 // How many buttons each group of the bar shows at this step: one alone is a circle, and none is nothing (bars.css).
 function countGroups(bar: HTMLElement) {
@@ -59,6 +63,7 @@ export function TopBar({
   up = '/',
   onBack,
   ownBack = false,
+  drawer = true,
 }: {
   children?: ReactNode
   actions?: ReactNode
@@ -73,6 +78,8 @@ export function TopBar({
   onBack?: () => void
   // The page has Back on a phone though it is no document.
   ownBack?: boolean
+  // False where a phone's bar has no button for the drawer: a space's home has its capsule there (SpaceCapsule).
+  drawer?: boolean
 }) {
   const panel = variant === 'panel'
   const bar = useRef<HTMLElement>(null)
@@ -119,22 +126,28 @@ export function TopBar({
     const fit = () => {
       // With less motion every change of size still takes a moment (index.css): not while it is measured.
       el.dataset.measuring = ''
-      const step = pickFold((s) => {
-        el.dataset.fold = String(s)
-        countGroups(el)
-        // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbors,
-        // not off the bar's edge, so the bar alone would not see it.
-        const head = title.current
-        // And the bar's own end, which may keep clear of the system's status or a strip beside the page: what runs into
-        // that room does not count as running over.
-        const last = end.current?.getBoundingClientRect().right ?? 0
-        const edge = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight || '0')
-        return (
-          el.scrollWidth <= el.clientWidth &&
-          (panel || last <= edge + 1) &&
-          (!head || head.scrollWidth <= head.clientWidth + 1)
-        )
-      }, FOLD_MAX)
+      const like = `${panel}|${!!el.querySelector('[data-slot="bar-back"]')}|${el.clientWidth}`
+      const step = pickFold(
+        (s) => {
+          el.dataset.fold = String(s)
+          countGroups(el)
+          // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbors,
+          // not off the bar's edge, so the bar alone would not see it.
+          const head = title.current
+          // And the bar's own end, which may keep clear of the system's status or a strip beside the page: what runs into
+          // that room does not count as running over.
+          const last = end.current?.getBoundingClientRect().right ?? 0
+          const edge = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight || '0')
+          return (
+            el.scrollWidth <= el.clientWidth &&
+            (panel || last <= edge + 1) &&
+            (!head || head.scrollWidth <= head.clientWidth + 1)
+          )
+        },
+        FOLD_MAX,
+        lastFold.get(like),
+      )
+      lastFold.set(like, step)
       el.dataset.fold = String(step)
       countGroups(el)
       delete el.dataset.measuring
@@ -185,7 +198,7 @@ export function TopBar({
     }
   }, [controlsAtEnd, grab, panel])
 
-  const keep = useBarMove(bar, `${back}`, phone || coarse)
+  const keep = useBarMove(bar, `${back}`, phone || coarse, useNavigationType() === 'POP' && drawnStep() === true)
   useLayoutEffect(() => {
     kept.current = keep
   }, [keep])
@@ -198,7 +211,7 @@ export function TopBar({
       className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}
       {...row}
     >
-      {!panel && <WindowButtons where="topbar" />}
+      {!panel && <WindowButtons where="topbar" drawer={drawer} />}
       {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
       <div
         ref={title}

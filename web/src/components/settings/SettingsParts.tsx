@@ -3,9 +3,9 @@ import { createContext, useContext, useId, type ReactNode } from 'react'
 import {
   ArrowDownUp,
   Gauge,
-  GitBranch,
   Globe,
   House,
+  Info,
   KeyRound,
   LayoutTemplate,
   Link2,
@@ -21,6 +21,7 @@ import type { SectionId } from './sections'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { HelpPopover } from '@/components/ui/list-toolbar'
 import { ChangedMark } from '@/components/admin/settings/Changed'
+import { RepositoryIcon } from '@/lib/placeIcons'
 import { CARD_EDGE, SECTION_BODY, SETTING_ROW, SETTING_ROW_INLINE, SETTING_ROW_STACKED } from '@/lib/density'
 
 // The building blocks every settings section is made of, so spacing and rows
@@ -43,7 +44,7 @@ export function SettingsSection({
   title: string
   children: ReactNode
   id?: string
-  description?: string
+  description?: ReactNode
   icon?: ReactNode
   // What is too long for the line under the heading: in a "?" beside it.
   help?: ReactNode
@@ -62,11 +63,14 @@ export function SettingsSection({
       className={`grid grid-cols-1 gap-3 ${SECTION_BODY}`}
     >
       {(line || description) && (
-        <div className={`grid gap-0.5 ${said ? '' : 'border-b pb-2'}`}>
+        <div className={`grid grid-cols-1 gap-0.5 ${said ? '' : 'border-b pb-2'}`}>
           {line && (
             <div className="flex items-center justify-between gap-2">
               {!said && (
-                <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold">
+                <h3
+                  id={headingId}
+                  className="flex min-w-0 items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]"
+                >
                   {icon}
                   {title}
                 </h3>
@@ -119,13 +123,13 @@ export function SettingsRow({
   required?: boolean
   changed?: boolean
   // The control is small (a switch, a badge, one short button): on a touch screen it stays beside the name however
-  // narrow the page is.
+  // narrow the page is. (In large text a button of words would leave the name no room: there it stands below.)
   inline?: boolean
 }) {
   const helpId = useId()
   return (
     <div
-      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
+      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} @max-[14rem]:has-[[data-slot=button]]:flex-col @max-[14rem]:has-[[data-slot=button]]:items-stretch @max-[14rem]:has-[[data-slot=button]]:gap-2.5 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
       data-slot="settings-row"
       data-changed={changed ? '' : undefined}
     >
@@ -149,7 +153,7 @@ export function SettingsRow({
         {changed && <ChangedMark />}
       </div>
       <div
-        className={`shrink-0 has-[>[data-slot=switch]]:flex ${inline ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}
+        className={`max-w-full shrink-0 has-[>[data-slot=switch]]:flex ${inline ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}
         aria-describedby={help ? helpId : undefined}
       >
         {children}
@@ -170,10 +174,11 @@ const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   types: Shapes,
   templates: LayoutTemplate,
   home: House,
-  sync: GitBranch,
+  sync: RepositoryIcon,
   publishing: Globe,
   import: ArrowDownUp,
   members: Users,
+  about: Info,
 }
 
 // The small mark in front of a navigation entry. Profile shows the person's

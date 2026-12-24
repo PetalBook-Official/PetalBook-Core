@@ -115,7 +115,7 @@ describe('a document page on a phone', () => {
       window.dispatchEvent(new PopStateEvent('popstate', { state }))
     })
     await settle(() => backs().length === 1, 'the loading page')
-    expect(document.querySelector('.pb-title')).toBeNull()
+    expect(document.querySelector('textarea.pb-title')).toBeNull()
     await click(backs()[0])
     const folder = `${base(app.fx)}/f/${page.folder.split('/').map(encodeURIComponent).join('/')}`
     await settle(() => where() === folder, 'its folder')

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   Children,
   Component,
   createRef,
@@ -10,9 +11,19 @@ import {
   type RefObject,
 } from 'react'
 import { cn } from 'cn'
-import { arrive, follow, settleFades, spotOf, usePlaceholder, Waiting, type Spot } from '@/components/ui/arrive'
+import {
+  arrive,
+  follow,
+  leaveSame,
+  settleFades,
+  spotOf,
+  usePlaceholder,
+  Waiting,
+  type Spot,
+} from '@/components/ui/arrive'
 import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
+import { sliding } from '@/components/ui/slide'
 import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
 
 // The shared pieces of the app's motion (docs/design/motion.md). In every one of them React puts the finished page in
@@ -51,18 +62,37 @@ function Placeholder({ children, className }: { children: ReactNode; className?:
 
 // A page, a tab or a view that takes the place of another in the element this is the ref of: what is in it fades in
 // when `on` changes, whether it was there already (from the cache) or not. Not when it is first drawn. An element that
-// has a ref already gives it.
-export function useOpening<T extends HTMLElement>(on: string, given?: RefObject<T | null>) {
+// has a ref already gives it. `still` says whether a whole page comes in at all: it may be on its way already (ui/slide).
+export function useOpening<T extends HTMLElement>(on: string, given?: RefObject<T | null>, still?: () => boolean) {
   const own = useRef<T>(null)
   const root = given ?? own
   const shown = useRef(on)
+  const latest = useRef(still)
+  useLayoutEffect(() => {
+    latest.current = still
+  })
   useLayoutEffect(() => {
     if (shown.current === on) return
     shown.current = on
     // What a person writes changes nothing with a motion (how the text is saved, in the bar over it).
-    if (root.current) arrive([...root.current.children], undefined, !typing())
+    if (!root.current) return
+    const parts = [...root.current.children]
+    const there = latest.current?.() ?? false
+    arrive(parts, undefined, !there && !typing())
+    if (there && motionOk()) settleFades(parts)
   }, [on, root])
   return root
+}
+
+// What stands both in a placeholder and in what comes in its place (the title of a page): spread on both, with the same
+// `key`, it stays while the rest fades in.
+export function useStays(key: string) {
+  const held = useRef<HTMLDivElement | null>(null)
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    if (!el && held.current) leaveSame(held.current)
+    held.current = el
+  }, [])
+  return { ref, 'data-stands': 'same', 'data-same': key } as const
 }
 
 // Words that become others where they stand (a title, the name in a trail): the element this is the ref of fades in when
@@ -130,7 +160,7 @@ export class Reveal extends Component<
     })
     // Shut is also its own style while it closes, so nothing shows between the end of the motion and its removal.
     Object.assign(el.style, to ? { gridTemplateRows: '', opacity: '', marginTop: '' } : at(0))
-    if (!motionOk()) return
+    if (!motionOk() || (to && sliding())) return
     this.span = [from, to]
     const m = flow(el, [at(from), at(to)], { ms: to ? MS.base : MS.fast, ease: EASE.move })
     m.id = ROOM
@@ -473,7 +503,7 @@ export class Rows extends Component<
     const root = this.root.current
     if (!root || this.props.still || prev.children === this.props.children) return null
     if (Rows.keys(prev.children) === Rows.keys(this.props.children)) return null
-    if (typing() || !motionOk()) return null
+    if (typing() || !motionOk() || sliding()) return null
     // Where they are now, halfway to a place if need be; the box as it will be left.
     const at = new Map(this.rows().map((el) => [el, el.getBoundingClientRect()]))
     const spot = spotOf(root)
@@ -590,7 +620,7 @@ export class Swap extends Component<{ on: string; children: ReactNode; className
 
   componentDidUpdate(prev: { on: string }, _: unknown, was: Spot | null) {
     const el = this.root.current
-    if (prev.on === this.props.on || !el || !motionOk()) return
+    if (prev.on === this.props.on || !el || !motionOk() || sliding()) return
     flow(el, { opacity: 0 }, { ms: MS.fast })
     if (was) follow(was)
   }

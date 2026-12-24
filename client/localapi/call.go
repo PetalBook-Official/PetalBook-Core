@@ -31,6 +31,9 @@ type Call struct {
 	// Host is the host's own value for the request (the server's call); the
 	// handlers never read it, only the host's methods do.
 	Host any
+	// Deleted are the pages the handler deleted, for the host to read once it
+	// returned, also from a change that failed part way.
+	Deleted []string
 }
 
 // Opened is the space of a space route, as its host opened it for the caller.
@@ -93,6 +96,9 @@ type Host interface {
 	// Opened notes that the caller opened or downloaded something, for the
 	// audit of reads and of views: nothing in the engine, which has no audit.
 	Opened(c *Call, what Read)
+	// PageAccess is what a page of the caller's space lets them do that their role
+	// there does not, nil for nothing (always in the engine).
+	PageAccess(c *Call, id string) (*PageAccess, error)
 	// DailyOwn says whether the caller's space may have a daily source of its
 	// own (what GET …/daily/settings reports as in effect).
 	DailyOwn(c *Call) (bool, error)
@@ -125,6 +131,10 @@ type Host interface {
 	// those of the tenant the request acts in, so the name of a space of one
 	// organization is never listed in another.
 	Problems(c *Call) (list []space.Problems, more int, err error)
+	// Announcements are the site's announcements that apply to the caller,
+	// worked out without a query of the host's: it is asked at every poll of
+	// the badge. The engine has none.
+	Announcements(c *Call) (Announcements, error)
 	// Personal opens the caller's own space, where their preferences are
 	// kept, and says who a write there is credited to. release is called when
 	// the space is no longer needed. The errors are ErrNoPersonalSpace for a

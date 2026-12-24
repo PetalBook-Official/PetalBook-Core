@@ -7,8 +7,15 @@ import { useCallback, useEffect, useState, type RefObject, type SetStateAction }
 
 const kept = new Map<string, unknown>()
 
+// Others that hold something typed and not sent: called when it is no longer the person's.
+const forgetting = new Set<() => void>()
+export const onForget = (fn: () => void) => void forgetting.add(fn)
+
 /** For another person. */
-export const forgetKept = () => kept.clear()
+export const forgetKept = () => {
+  kept.clear()
+  forgetting.forEach((fn) => fn())
+}
 
 const same = (a: unknown, b: unknown) =>
   Object.is(a, b) || (a instanceof Set && b instanceof Set && a.size === b.size && [...a].every((x) => b.has(x)))
@@ -30,6 +37,9 @@ export function useKept<T>(key: string, initial: T): [T, (value: SetStateAction<
   )
   return [value, set]
 }
+
+/** Keeps a value for a field of a form that is not open. */
+export const keep = (key: string, value: unknown) => void kept.set(key, value)
 
 /** Tells the dialog around a form, through `ref`, what decides whether it may close: a send on its way, input held. */
 export function useTold(ref: RefObject<boolean> | undefined, value: boolean) {

@@ -127,7 +127,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
   return (
     <SettingsSection title={tw.title} id="welcome-heading">
       <BlockPart id={PART}>
-        <div className="grid gap-4" data-slot="welcome-form">
+        <div className="grid grid-cols-1 gap-4" data-slot="welcome-form">
           {blocked && (
             <p className={`rounded-lg border bg-muted/40 px-3 py-2 text-sm ${CARD_EDGE}`} data-slot="welcome-locked">
               {tw.lock.lockedBySite}
@@ -138,7 +138,6 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
             <Input
               id={ids.search}
               type="search"
-              data-ghost-text=""
               value={search}
               placeholder={tw.search}
               className="min-h-11 lg:min-h-8"

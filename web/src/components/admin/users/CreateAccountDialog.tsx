@@ -25,6 +25,7 @@ import { tc } from '@/i18n/console'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Reveal } from '@/components/ui/motion'
 import { CARD_EDGE } from '@/lib/density'
+import { usePrivate } from '@/lib/privateEntry'
 
 const LINK_DAYS = 7
 
@@ -175,6 +176,7 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
 
 // What came of it: the link to hand over (shown only now) and whether it was mailed too.
 function Made({ made, onClose }: { made: CreatedAccount; onClose: () => void }) {
+  usePrivate(!!made.link)
   const d = tc.users.createDialog
   const input = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState(false)
@@ -213,6 +215,7 @@ function Made({ made, onClose }: { made: CreatedAccount; onClose: () => void }) 
               className="min-w-0 flex-1 basis-48 font-mono text-xs"
               readOnly
               value={made.link}
+              data-secret=""
               aria-label={d.linkTitle}
               onFocus={(e) => e.currentTarget.select()}
             />

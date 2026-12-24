@@ -60,9 +60,9 @@ describe('the bars', () => {
     const bars = classes('components/layout/topBarStyles.ts')
     for (const bar of ['topBarFrame', 'topBarPanelFrame']) {
       const its = new RegExp(`${bar} =[^;]*`).exec(bars)![0]
-      expect(its, bar).toMatch(/pr-\[max\(0\.75rem,var\(--clear-r\)/)
+      expect(its, bar).toMatch(/pr-\[max\(var\(--bar-side\),var\(--clear-r\)/)
     }
-    // The strip of tools has 12 px of its own.
+    // The strip of tools has --bar-side of its own.
     expect(classes('components/layout/frames.ts')).toMatch(/editorStrip = 'bar-clear /)
     expect(classes('components/editor/EditorSession.tsx')).toMatch(/`\$\{editorStrip\} sticky /)
     expect(classes('components/editor/KeyboardBar.tsx')).toMatch(/barInsets =[^;]*var\(--corner\)[^;]*var\(--corner\)/)
@@ -76,13 +76,13 @@ describe('the bars', () => {
     expect(said(put('<div data-slot="peek"></div>'))).toContain('--kb-top: max(var(--safe-top), var(--viewas-h))')
     const shell = sources['/src/components/editor/EditorSession.tsx']!
     expect(shell).toContain('data-[keyboard-shell]:top-(--kb-top)')
-    expect(shell).toContain('data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))]')
+    expect(shell).toContain('data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top)+var(--kb-more,0px))]')
   })
   it('have the close button and the foot of a panel at the right keep out of the round corners', () => {
     const panel = put(
       '<div data-layer="sheet" data-side="right"><div data-slot="sheet-footer"></div><button data-slot="sheet-close"></button></div>',
     )
-    const clear = /max\([\d.]+rem, calc\(var\(--corner\) - var\(--safe-right\)\)\)/
+    const clear = /max\(var\(--(?:press|foot)-side\), calc\(var\(--corner\) - var\(--safe-right\)\)\)/
     expect(said(panel.querySelector('[data-slot="sheet-close"]')!)).toMatch(clear)
     expect(said(panel.querySelector('[data-slot="sheet-footer"]')!)).toMatch(clear)
   })
@@ -162,11 +162,18 @@ describe('what lies over the page', () => {
       const foot = layer.firstElementChild!
       expect(said(layer, PHONE), kind).toMatch(/border-bottom-color: color-mix\([^;]*var\(--muted\)/)
       expect(said(foot, PHONE), kind).toContain('border-radius: 0')
+      // Opaque: content of the sharing dialogs scrolls under it.
+      expect(said(foot, PHONE), kind).toMatch(
+        /background-color: color-mix\(in srgb, var\(--muted\) 50%, var\(--popover\)\)/,
+      )
       root.setAttribute('data-edges', '')
       expect(said(layer, PHONE), kind).toMatch(/border-bottom-color: transparent/)
-      expect(said(foot, PHONE), kind).toMatch(/background(-color)?: transparent/)
+      expect(said(foot, PHONE), kind).toContain('background-color: var(--popover)')
       root.removeAttribute('data-edges')
     }
+    // The other foot of a dialog that asks first.
+    const asks = put('<div data-layer="dialog" data-sheet><div data-slot="alert-dialog-footer"></div></div>')
+    expect(said(asks, PHONE)).toContain('border-bottom-color: color-mix')
   })
   it('leaves room for what is between the head and the foot over a keyboard, and scrolls as a whole instead', () => {
     const body = put('<div data-layer="dialog"><div data-slot="dialog-body"></div></div>').firstElementChild!

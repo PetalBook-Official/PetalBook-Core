@@ -2,6 +2,7 @@ import * as React from 'react'
 import { mergeProps } from '@base-ui/react/merge-props'
 import { useRender } from '@base-ui/react/use-render'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { goLevel } from '@/lib/pageMotion'
 import { cn } from 'cn'
 
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -190,7 +191,10 @@ function Sidebar({
             <SheetTitle>{t.nav.sidebar}</SheetTitle>
             <SheetDescription>{t.nav.sidebar}</SheetDescription>
           </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
+          {/* What it leads to is as deep as where the person was. */}
+          <div className="flex h-full w-full flex-col" onClickCapture={goLevel}>
+            {children}
+          </div>
         </SheetContent>
       </Sheet>
     )
@@ -243,7 +247,7 @@ function Sidebar({
   )
 }
 
-function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<typeof Button>) {
+function SidebarTrigger({ className, onClick, children, ...props }: React.ComponentProps<typeof Button>) {
   const { toggleSidebar } = useSidebar()
 
   return (
@@ -263,6 +267,7 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
     >
       <PanelLeftIcon />
       <span className="sr-only">{t.nav.toggleSidebar}</span>
+      {children}
     </Button>
   )
 }

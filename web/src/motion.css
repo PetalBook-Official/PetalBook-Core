@@ -8,8 +8,12 @@
     --transition-duration-fast: 150ms;
     /* Arriving, moving, height, steps. */
     --transition-duration-base: 200ms;
-    /* Sheets and large surfaces only. */
+    /* Drawers and large surfaces only. */
     --transition-duration-slow: 250ms;
+    /* A sheet comes up from the bottom of the window, and goes back down (sheets.css); a whole page on a phone goes the
+       width of the screen in the first of the two, both ways (ui/slide). With --ease-move, and for nothing else. */
+    --transition-duration-rise: 320ms;
+    --transition-duration-sink: 250ms;
     --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-leave: cubic-bezier(0.4, 0, 1, 1);
     --ease-move: cubic-bezier(0.32, 0.72, 0, 1);
@@ -133,5 +137,16 @@
 /* Across the frame's two sides (the app and the administration) the sidebar is put at its width, not moved there: the
    copy of the page that was left covers the change (components/ui/motion, Crossover). */
 [data-crossing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+    transition: none !important;
+}
+
+/* Nothing fades in on a page that slides (ui/slide): what is there, or comes meanwhile, stands at once. */
+[data-sliding] :is(.pb-fade, .pb-late, [data-placeholder]):not(.animate-pulse) {
+    animation-duration: 0s;
+}
+
+/* A copy of a page that is on its way (ui/slide) is as it was seen: nothing in it starts over. */
+[data-page-copy] * {
+    animation: none !important;
     transition: none !important;
 }

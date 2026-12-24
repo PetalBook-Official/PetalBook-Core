@@ -152,10 +152,10 @@ function Remove({ onClose }: { onClose: () => void }) {
         </AlertDialogHeader>
         <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
-          <AlertDialogCancel className="min-h-11">{tb.cancel}</AlertDialogCancel>
+          <AlertDialogCancel className="min-h-11!">{tb.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            className="min-h-11"
+            className="min-h-11!"
             disabled={del.isPending}
             onClick={(e) => {
               e.preventDefault()
@@ -217,7 +217,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
     label: string,
     value: string,
     set: (v: string) => void,
-    extra: { help?: string; type?: string; placeholder?: string } = {},
+    extra: { help?: string; type?: string; placeholder?: string; secret?: boolean } = {},
   ) => (
     <div className="grid gap-1.5">
       <Label htmlFor={`${id}-${key}`}>{label}</Label>
@@ -226,6 +226,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
         name={key}
         className="min-h-11 sm:min-h-9"
         type={extra.type ?? 'text'}
+        data-secret={extra.secret ? '' : undefined}
         autoComplete="off"
         spellCheck={false}
         placeholder={extra.placeholder}
@@ -236,7 +237,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
     </div>
   )
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-3" aria-label={tb.title} noValidate>
+    <form onSubmit={submit} className="grid min-w-0 grid-cols-1 gap-3" aria-label={tb.title} noValidate>
       {field('endpoint', tb.endpoint, endpoint, setEndpoint, {
         help: tb.endpointHelp,
         placeholder: 'https://s3.example.com',
@@ -253,7 +254,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
           checked={pathStyle}
           onCheckedChange={setPathStyle}
         />
-        <div className="grid gap-0.5">
+        <div className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 break-words">
           <Label htmlFor={`${id}-path`}>{tb.pathStyle}</Label>
           <p className="text-xs text-muted-foreground">{tb.pathStyleHelp}</p>
         </div>

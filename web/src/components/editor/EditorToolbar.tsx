@@ -181,12 +181,7 @@ function TableMenu({
         <Table2 />
         {word && <span>{word}</span>}
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        data-editor-menu=""
-        {...props.content}
-        align="start"
-        className="min-w-64 max-w-[calc(100vw-1rem)]"
-      >
+      <DropdownMenuContent data-editor-menu="" {...props.content} align="start" className="min-w-64">
         <CellItems editor={editor} cell={cell} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -304,7 +299,7 @@ export function EditorToolbar({
               finalFocus={() => (toText.current ? editor.view.dom : true)}
               {...moreMenu.content}
               align="end"
-              className="min-w-64 max-w-[calc(100vw-1rem)]"
+              className="min-w-64"
             >
               {gone.map((ids) => (
                 <div key={ids[0]} className="contents">

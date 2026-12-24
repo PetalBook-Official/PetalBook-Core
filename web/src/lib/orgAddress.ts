@@ -11,6 +11,7 @@
 // location in a transition, and a blocked back or forward shows its target for a moment), so the history notes the
 // organization of each entry it writes or reads.
 
+import { codeGate, type CodeAt } from './codeGate'
 import { addressRewritten, throughLayers } from './layers'
 import {
   UNSAFE_createBrowserHistory as createBrowserHistory,
@@ -26,8 +27,9 @@ import {
 const PREFIX = /^\/o\/([^/]+)(\/.*)?$/
 // The pages outside the app, which belong to no organization (sign-in, registration, invitations, the server's own
 // authorization pages, the content rules and the report of a
-// public page): their addresses never carry one.
-const OUTSIDE = /^\/(login|setup|invite|register|forgot|reset-password|verify-email|oauth|as|rules|report)(\/|$)/
+// public page, a page opened by its link or shown on its own): their addresses never carry one.
+const OUTSIDE =
+  /^\/((login|setup|invite|register|forgot|reset-password|verify-email|oauth|as|rules|report|l)(\/|$)|shared\/)/
 
 // The organization's slug and the path inside the app, from an address's path: `/o/acme/s/x` is `acme` and `/s/x`.
 // The path inside is always one of this site: `/o/x//host` is `/host` (the slashes at its start are folded into one),
@@ -92,6 +94,13 @@ export function rewriteAddress(key: string, slug: string | null): void {
 // The browser's address, as the router sees it only with `/o/{slug}` on: for a place to come back to.
 export function browserAddress(): string {
   return typeof window === 'undefined' ? '/' : window.location.pathname + window.location.search
+}
+
+// The same with what follows the `#`, for a place that must keep it (a heading, a section). Not on a link's page
+// (`/l/{link}#{key}`): the key never goes into a return address.
+export function hereAddress(): string {
+  if (typeof window === 'undefined') return '/'
+  return browserAddress() + (/^\/l\//.test(window.location.pathname) ? '' : window.location.hash)
 }
 
 // Whether the tab has been in the app for a moment: its first address may name no organization and still be an
@@ -172,11 +181,14 @@ export function createOrgHistory(window?: Window) {
   } as ReturnType<typeof createBrowserHistory>
 }
 
-// The app's router on the browser, with the organization in its addresses.
-export function createOrgRouter(routes: RouteObject[]) {
-  return createRouter({
-    history: createOrgHistory(),
-    routes,
-    mapRouteProperties: defaultMapRouteProperties,
-  }).initialize()
+// The app's router on the browser, with the organization in its addresses. `codeAt` says what code a page needs, for a
+// move that is not made while it cannot be read (lib/codeGate).
+export function createOrgRouter(routes: RouteObject[], codeAt?: CodeAt) {
+  const history = createOrgHistory()
+  const gate = codeAt && codeGate(codeAt, history.go)
+  const { listen } = history
+  if (gate) history.listen = (fn) => listen((u) => gate.heard(u, (to) => fn(to as typeof u)))
+  const router = createRouter({ history, routes, mapRouteProperties: defaultMapRouteProperties }).initialize()
+  gate?.watch(router)
+  return router
 }

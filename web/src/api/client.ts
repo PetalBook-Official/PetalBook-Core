@@ -4,7 +4,7 @@ import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
 import { featureName } from '@/i18n/featureNames'
 import { formatBytes } from '@/lib/bytes'
-import { shortDate } from '@/lib/time'
+import { momentText, shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
@@ -20,11 +20,12 @@ import {
 import { currentTenantId, keepMadeFor, runInTenant, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 import { tcn } from '@/i18n/connection'
 
-import { connection, exchange, Lost, REQUEST_NUMBER_HEADER, type Answer } from './exchange'
+import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, waitOf, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
 import { REQUEST_HEADER, writeIds } from './writeIds'
 
 import { ENDED_REASONS } from './types'
+import type { AnnouncementBar } from './announcementTypes'
 import type {
   Avatar,
   ExportFormat,
@@ -77,6 +78,7 @@ import type {
   BatchAnswer,
   AssetsPlace,
   AssetsRemote,
+  ConnectAnswer,
   ConnectAssetsInput,
   ConnectRemoteInput,
   AuthProviders,
@@ -160,7 +162,21 @@ import type {
   OpenSpaceList,
   GeneralAccess,
   SpaceSharing,
+  OpenedLink,
+  PageOpeners,
+  PageSharing,
+  PageSharingChange,
+  SharedList,
+  SharedPage,
+  SharedPageState,
+  SharedRedirect,
+  SharedDraftInput,
+  SharedInvited,
+  FoundPerson,
+  PageLevel,
+  PersonToAdd,
   SpaceInfo,
+  SpaceMove,
   RoleRef,
   SpaceRoleChoice,
   Appearance,
@@ -311,6 +327,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     wait: retryAfter ? t.auth.wait(retryAfter) : undefined,
     eta: code === 'restoring' ? count(b.eta) : undefined,
     date: str(b.nextAt) ? shortDate(new Date(str(b.nextAt)!)) : undefined,
+    when: str(b.retryAt) ? momentText(str(b.retryAt)!) : undefined,
   }
 }
 
@@ -794,6 +811,9 @@ function lostText(kind: Kind, path: string, lost: NonNullable<ApiError['lost']>,
 const CHECKS_FIRST = [401, 403, 404, 507]
 
 const aborted = () => new DOMException('The operation was aborted.', 'AbortError')
+// A read that met a fault is asked for once more: after the time that was named, when that is this short (seconds).
+const SHORT_WAIT = 5
+const shortWait = (waits: number | undefined) => (waits !== undefined && waits <= SHORT_WAIT ? waits * 1000 : undefined)
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 type AlreadyDoneListener = (tenant: string | null) => void
@@ -853,6 +873,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     if (id) writeIds.made(place, id)
     return noAnswer('unknown', retry)
   }
+  const release = holdWork(barePath, { method, kind, background: opts.background })
   try {
     // The same write was sent before without an answer, and the server that knows what became of it is gone: the person
     // looks first. Pressed after that, it is a new one.
@@ -880,8 +901,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       } catch (e) {
         if (opts.signal?.aborted) throw e instanceof Lost ? aborted() : e
         if (e instanceof Lost) {
+          const fault = () => e.status !== undefined && e.status >= 500 && connection.state() !== 'away'
           if (!again && sentAgain(kind, barePath)) {
             const reached = await connection.decided()
+            const wait = !write && reached && fault() ? shortWait(e.waits) : undefined
+            if (wait) await pause(wait)
             if (opts.signal?.aborted) throw aborted()
             const same = instance !== null && connection.instance() === instance
             if (reached && (!id || (same && writeIds.remembered(id)))) {
@@ -889,8 +913,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
               continue
             }
           }
-          const fault = e.status !== undefined && e.status >= 500 && connection.state() !== 'away'
-          const told = (error: ApiError) => Object.assign(error, fault ? { answered: e.status } : {})
+          // What is said of a read is what is known once it is clear whether the server is there.
+          if (!write && again) await connection.decided()
+          if (opts.signal?.aborted) throw aborted()
+          const told = (error: ApiError) =>
+            Object.assign(error, fault() ? { answered: e.status, ...(e.waits ? { waits: e.waits } : {}) } : {})
           if (!id) throw told(noAnswer('read'))
           const kept = sentAgain(kind, barePath) && writeIds.keep(place, body, id, instance)
           // Which server comes back is not known while none answers.
@@ -920,9 +947,9 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
           throw e
         }
         if (id && (again || id.before) && CHECKS_FIRST.includes(e.status)) throw unknown()
-        // A fault of the server's own: asked for once more, unless it said when.
-        if (!write && !again && e.status >= 500 && !e.waits && limits.serverError !== null) {
-          await pause(limits.serverError)
+        // A fault of the server's own: asked for once more.
+        if (!write && !again && e.status >= 500 && limits.serverError !== null) {
+          await pause(shortWait(e.waits) ?? limits.serverError)
           if (opts.signal?.aborted) throw aborted()
           again = true
           continue
@@ -933,6 +960,8 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   } catch (e) {
     if (e instanceof ApiError) e.madeFor = tenant
     throw e
+  } finally {
+    release()
   }
 }
 
@@ -1073,8 +1102,7 @@ async function send<T>(s: Sending): Promise<T> {
       if (space || err.error !== 'not_found')
         accessListeners.forEach((fn) => fn(space ? decodeURIComponent(space) : null, err.error === 'not_found', tenant))
     }
-    const retry = Number(res.headers.get('Retry-After'))
-    const wait = Number.isFinite(retry) && retry > 0 ? retry : undefined
+    const wait = waitOf((h) => res.headers.get(h))
     // A space that is being restored: its gate shows how long it takes and asks again (lib/restoring).
     if (res.status === 503 && err.error === 'restoring') {
       const space = /^\/spaces\/([^/]+)/.exec(barePath)?.[1]
@@ -1127,6 +1155,9 @@ export function listParamsToQuery(p: ListParams): string {
 }
 
 export const enc = encodeURIComponent
+const pageSharingPath = (space: string, page: string) => `/spaces/${enc(space)}/pages/${enc(page)}/sharing`
+
+const sharedPath = (space: string, page: string) => `/shared/${enc(space)}/${enc(page)}`
 
 export function groupsParamsToQuery(p: GroupsParams): string {
   const q = new URLSearchParams()
@@ -1145,6 +1176,13 @@ const scopeQuery = (s: ViewScope) => ('folder' in s ? `folder=${enc(s.folder)}` 
 export function fileUrl(space: string, path: string): string {
   const segments = path.split('/').filter((s) => s !== '')
   return `${API_BASE}/spaces/${enc(space)}/files/${segments.map(enc).join('/')}`
+}
+
+// Where a file of a page shared on its own is (docs/api.md, "Sharing one page, and links"): `path` is what the page's
+// text or cover says, under `files/`.
+export function sharedFileUrl(space: string, page: string, path: string): string {
+  const segments = path.split('/').filter((s) => s !== '')
+  return `${API_BASE}/shared/${enc(space)}/${enc(page)}/files/${segments.map(enc).join('/')}`
 }
 
 // Where an export of the space is downloaded from (docs/api.md, "Exports and downloads"): the address of a plain link
@@ -1359,7 +1397,14 @@ export function spaceApi(space: string, tenant?: string) {
     getRemote: (signal?: AbortSignal) => request<Remote>(base('/remote'), { signal }),
     remoteKey: (rotate = false) =>
       request<RemoteKey>(base('/remote/key'), { method: 'POST', body: rotate ? { rotate: true } : {} }),
-    connectRemote: (input: ConnectRemoteInput) => request<Remote>(base('/remote'), { method: 'PUT', body: input }),
+    // 200 with the remote when it is connected within a few seconds, else 202 with the job that goes on with it.
+    connectRemote: (input: ConnectRemoteInput) =>
+      request<ConnectAnswer>(base('/remote'), { method: 'PUT', body: input }),
+    // The latest connection of the space: for who started it and who manages the space; 404 no_connect when there is none.
+    connectJob: (signal?: AbortSignal) => request<{ job: Job }>(base('/remote/job'), { signal }),
+    // The connection that failed, once more, by who started it: answers as connecting does; 409 credential_needed when
+    // its token is no longer kept.
+    retryConnect: () => request<ConnectAnswer>(base('/remote/job/retry'), { method: 'POST' }),
     disconnectRemote: () => request<void>(base('/remote'), { method: 'DELETE' }),
     syncRemote: () => request<Remote>(base('/remote/sync'), { method: 'POST' }),
     // Moves the space to another storage mode (docs/api.md, "When the mode changes"): its owners, its organization's
@@ -1367,8 +1412,8 @@ export function spaceApi(space: string, tenant?: string) {
     moveStorage: (mode: StorageMode) =>
       request<StorageMoveAnswer>(base('/storage/move'), { method: 'POST', body: { mode } }),
     // The latest move of the space, for those who may move it (its owners cannot read the administration's jobs);
-    // 404 no_move when there is none since the server started.
-    storageMove: (signal?: AbortSignal) => request<{ job: Job }>(base('/storage/move'), { signal }),
+    // 404 no_move when there is none.
+    storageMove: (signal?: AbortSignal) => request<SpaceMove>(base('/storage/move'), { signal }),
     // The attachment repository (docs/api.md, "Server storage"); 404 when the space has none.
     getAssetsRemote: (signal?: AbortSignal) => request<AssetsRemote>(base('/remote/assets'), { signal }),
     connectAssets: (input: ConnectAssetsInput) =>
@@ -1749,7 +1794,7 @@ export const api = {
     return request<NotificationList>(`/notifications${qs ? `?${qs}` : ''}`, { signal })
   },
   unreadNotifications: (signal?: AbortSignal) =>
-    request<{ count: number }>('/notifications/unread', { signal, background: true }),
+    request<{ count: number; bars?: AnnouncementBar[] }>('/notifications/unread', { signal, background: true }),
   markNotificationsRead: (ids: string[]) =>
     request<{ unread: number }>('/notifications/read', { method: 'POST', body: { ids } }),
   markAllNotificationsRead: (kind?: string) =>
@@ -1916,6 +1961,93 @@ export const api = {
   sharing: (id: string, signal?: AbortSignal) => request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { signal }),
   setSharing: (id: string, general: GeneralAccess) =>
     request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { method: 'PUT', body: general }),
+  // One page and its link (docs/api.md, "Sharing one page, and links").
+  pageSharing: (space: string, page: string, signal?: AbortSignal) =>
+    request<PageSharing>(pageSharingPath(space, page), { signal }),
+  setPageSharing: (space: string, page: string, change: PageSharingChange) =>
+    request<PageSharing>(pageSharingPath(space, page), { method: 'PUT', body: change }),
+  // `ends` is an RFC 3339 moment, or null for no end.
+  setPageLinkEnds: (space: string, page: string, ends: string | null) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/link`, { method: 'PATCH', body: { ends } }),
+  renewPageLink: (space: string, page: string) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/link/renew`, { method: 'POST' }),
+  pageOpeners: (space: string, page: string, cursor = '', signal?: AbortSignal) =>
+    request<PageOpeners>(`${pageSharingPath(space, page)}/opened${cursor ? `?cursor=${enc(cursor)}` : ''}`, {
+      signal,
+    }),
+  blockPageOpener: (space: string, page: string, user: string) =>
+    request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'PUT' }),
+  unblockPageOpener: (space: string, page: string, user: string) =>
+    request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'DELETE' }),
+  findPagePeople: (space: string, page: string, q: string, signal?: AbortSignal) =>
+    request<{ people: FoundPerson[] }>(`${pageSharingPath(space, page)}/find?q=${enc(q)}`, { signal }),
+  addPagePeople: (space: string, page: string, people: PersonToAdd[], access: PageLevel) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/people`, { method: 'POST', body: { people, access } }),
+  setPagePerson: (space: string, page: string, user: string, access: PageLevel) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/people/${enc(user)}`, { method: 'PATCH', body: { access } }),
+  removePagePerson: (space: string, page: string, user: string) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/people/${enc(user)}`, { method: 'DELETE' }),
+  setPageInvite: (space: string, page: string, id: string, access: PageLevel) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/invited/${enc(id)}`, { method: 'PATCH', body: { access } }),
+  removePageInvite: (space: string, page: string, id: string) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/invited/${enc(id)}`, { method: 'DELETE' }),
+  resendPageInvite: (space: string, page: string, id: string) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/invited/${enc(id)}/resend`, { method: 'POST' }),
+  // The key goes into the body of this one request and nowhere else.
+  // Quiet, these: a refusal is about this link or this page, which its own page says, and nothing about the
+  // session or an organization of the app behind it. Nor are they made for an organization.
+  openLink: (link: string, key: string) =>
+    request<OpenedLink>(`/links/${enc(link)}/open`, { method: 'POST', body: { key }, quiet: true, tenant: null }),
+  sharedPage: (space: string, page: string, signal?: AbortSignal) =>
+    request<SharedPage | SharedRedirect | SharedInvited>(sharedPath(space, page), {
+      signal,
+      quiet: true,
+      tenant: null,
+    }),
+  sharedPageState: (space: string, page: string, signal?: AbortSignal) =>
+    request<SharedPageState | SharedRedirect>(`${sharedPath(space, page)}/state`, {
+      signal,
+      quiet: true,
+      tenant: null,
+      background: true,
+    }),
+  sharedPages: (cursor = '', signal?: AbortSignal) =>
+    request<SharedList>(`/shared${cursor ? `?cursor=${enc(cursor)}` : ''}`, { signal }),
+  leaveSharedPage: (space: string, page: string) =>
+    request<void>(`${sharedPath(space, page)}/me`, { method: 'DELETE' }),
+  // Changing a page that is shared (docs/api.md, "Editing a page that is shared").
+  putSharedDraft: (space: string, page: string, input: SharedDraftInput, opts: { keepalive?: boolean } = {}) =>
+    request<DraftReceipt>(`${sharedPath(space, page)}/draft`, {
+      method: 'PUT',
+      body: input,
+      keepalive: opts.keepalive,
+      quiet: true,
+      tenant: null,
+    }),
+  deleteSharedDraft: (space: string, page: string, version: string, rev: string) =>
+    request<void>(`${sharedPath(space, page)}/draft?version=${enc(version)}&rev=${enc(rev)}`, {
+      method: 'DELETE',
+      quiet: true,
+      tenant: null,
+    }),
+  commitSharedPage: (space: string, page: string, version: string) =>
+    request<SharedPage>(`${sharedPath(space, page)}/commit`, {
+      method: 'POST',
+      body: { version },
+      quiet: true,
+      tenant: null,
+    }),
+  uploadSharedAsset: (space: string, page: string, file: Blob, name: string) =>
+    request<UploadedAsset>(`${sharedPath(space, page)}/assets?name=${enc(name)}`, {
+      method: 'POST',
+      blob: file,
+      quiet: true,
+      tenant: null,
+    }),
+  acceptPageInvite: (space: string, page: string) =>
+    request<void>(`${sharedPath(space, page)}/accept`, { method: 'POST' }),
+  declinePageInvite: (space: string, page: string) =>
+    request<void>(`${sharedPath(space, page)}/accept`, { method: 'DELETE' }),
   renameSpace: (id: string, name: string) =>
     request<SpaceInfo>(`/spaces/${enc(id)}`, { method: 'PATCH', body: { name } }),
   // Either field or both; the server refuses a body with neither.

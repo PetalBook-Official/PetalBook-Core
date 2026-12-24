@@ -319,8 +319,17 @@ export const tenantsZhCN = {
         after: '开始查看后通知本人',
         before: '先征求本人同意',
       },
-      'sharing.maxOpen': { organization: '组织的所有成员', members: '仅空间成员' },
-      'sharing.maxEdit': { organization: '组织的所有成员', members: '仅空间成员' },
+      'sharing.maxOpen': {
+        anyone: '知道链接的任何人',
+        signedIn: '知道链接且已登录的任何人',
+        organization: '组织的所有成员',
+        members: '仅空间成员',
+      },
+      'sharing.maxEdit': {
+        signedIn: '知道链接且已登录的任何人',
+        organization: '组织的所有成员',
+        members: '仅空间成员',
+      },
       'sharing.spaceDefault': {
         organizationEdit: '组织的所有成员可以编辑',
         organizationRead: '组织的所有成员可以阅读',
@@ -383,6 +392,7 @@ export const tenantsZhCN = {
       groups: '组',
       publishing: '发布',
       sharing: '分享',
+      people: '个人信息',
       drop: '中转站',
       feedback: '反馈',
       todos: '待办',
@@ -412,7 +422,7 @@ export const tenantsZhCN = {
     savedCount: (n: number) => `已保存 ${n} 项`,
     savedSome: (saved: number, attention: number) => `已保存 ${saved} 项，${attention} 项需要处理`,
     skippedAfter: '未发出：该项依赖本页上另一项未能保存的修改。请先处理那一项，再保存。',
-    leaveUnsaved: (n: number) => `尚有 ${n} 项修改未保存。离开将丢弃这些修改，确定吗？`,
+    leaveUnsaved: { title: (n: number) => `放弃 ${n} 项未保存的更改？`, text: '离开后，这些更改将丢失。' },
     lockedValue: (what: string) => `全站已锁定该项：${what}`,
     errors: {
       setting_locked: '上一级已锁定此项，请先在上一级解除锁定。',
@@ -552,9 +562,12 @@ export const tenantsZhCN = {
       'language.default': '默认语言',
       'publishing.site': '空间可将页面发布为站点',
       'publishing.githubPages': '空间可通过 GitHub Pages 发布',
-      'sharing.maxOpen': '空间最多可对谁开放',
+      'sharing.maxOpen': '空间和页面最多可对谁开放',
       'sharing.maxEdit': '最多可允许谁编辑',
       'sharing.spaceDefault': '新空间的常规访问权限',
+      'sharing.newPeoplePerHour': '每人每小时最多可新分享的人数',
+      'sharing.peoplePerPage': '每个页面最多可按姓名分享的人数',
+      'people.showEmails': '组织成员可以看到彼此的邮箱地址',
       'exports.members': '可将页面、文件夹和空间下载为文件的对象',
       'exports.days': '导出文件保留的天数',
       'exports.maxBytes': '服务器上所有已存导出合计可占用的空间',
@@ -564,14 +577,20 @@ export const tenantsZhCN = {
       'exports.keptPerPerson': '每人可保留的已完成导出数',
       'exports.bytesPerPerson': '每人的导出可占用的存储空间',
       'features.feedback': '给管理员的站内反馈',
+      'features.offline': '在个人设备上保留离线副本',
       'usage.overview': '使用统计',
       'todos.email': '待办的邮件提醒',
       'feedback.publicUrl': '公开想法与投票的链接（仅 https，留空则不提供）',
       'welcome.space': '为新用户提供页面副本的空间',
       'features.ownGithub': '组织自己的 GitHub App',
-      'storage.target.createsPerHour': '每个组织的空间每小时可在其存储目标上新建的仓库数（突发 5 个）',
+      'storage.target.createsPerHour': '每个 GitHub App 安装每小时可新建的仓库数（一次最多 20 个）',
+      'storage.moveCooldownHours': '空间迁移冷却时间（小时）',
     } as Record<string, string>,
     helps: {
+      'storage.moveCooldownHours':
+        '空间成功迁移后，须经过该时长方可再次迁移。笔记与附件分别计算。失败或已取消的迁移不计入。管理员代他人执行的迁移不受此限制。设为 0 表示不限制，最大值为 720。',
+      'storage.target.createsPerHour':
+        '新建或迁移空间时在存储目标上创建的仓库，按 GitHub App 的每个安装合并计算。达到上限后，后续迁移将等待。设为 0 表示不允许创建。',
       'features.tokens':
         '默认开启。关闭后，组织内任何人都不能创建或使用 API 令牌；令牌会保留，重新开启后即恢复。组织可以为自己关闭，全站也可以为某个组织强制关闭。',
       'features.mcp':
@@ -615,9 +634,14 @@ export const tenantsZhCN = {
       'admin.viewAs.approval':
         '开启后，每次以他人身份查看，以及管理员导出某人的数据，都需同一组织的另一位管理员批准。任何人都不能批准自己的请求，24 小时内无人处理则失效。在「用户」下的「审批」中处理。',
       'sharing.maxOpen':
-        '空间的常规访问权限最多可开放到的范围。设为仅空间成员后，所有空间立即不再对组织的其他成员开放；已有的选择会保留，放宽限制后重新生效。空间成员不受影响。组织只能设置得比站点更严格。',
+        '页面的常规访问权限最多可开放到的范围；空间最多可对其组织开放。公开页面需要设为知道链接的任何人。收紧后，超出范围的链接、公开页面和已开放的空间立即停止访问；已有的选择会保留，放宽限制后重新生效。空间成员不受影响。组织只能设置得比站点更严格。',
       'sharing.maxEdit':
-        '空间是否可以允许组织的所有成员编辑。设为仅空间成员后，已设为可以编辑的空间按可以阅读处理。空间成员不受影响。组织只能设置得比站点更严格。',
+        '页面和空间最多可允许编辑的范围；空间最多可允许其组织编辑。超出范围的编辑权限按可以阅读处理。空间成员不受影响。组织只能设置得比站点更严格。',
+      'sharing.newPeoplePerHour': '新分享的用户和邮箱地址，以及按用户名进行的查找，均计入此数量。组织只能设置得更低。',
+      'sharing.peoplePerPage':
+        '按姓名添加的用户和等待中的邀请均计入此数量。降低后，已超出的用户会保留。组织只能设置得更低。',
+      'people.showEmails':
+        '开启：在选择或列出用户的位置，组织成员显示邮箱地址。关闭：显示用户名。组织以外的用户始终看不到邮箱地址。组织只能关闭此选项。',
       'sharing.spaceDefault':
         '新建空间时的常规访问权限。更改后不会开放或关闭现有空间。锁定后，组织的所有空间（包括现有空间）都使用此权限。个人空间不受影响。',
       'exports.members':
@@ -644,7 +668,7 @@ export const tenantsZhCN = {
       'quota.bytesPerPerson': '每人的空间可占用的磁盘容量，留空表示不限。超出时仅提醒，不拒绝。',
       'quota.pagesPerPerson': '每人的空间中的页面总数，留空表示不限。超出时仅提醒，不拒绝。',
       'files.maxBytes':
-        '单次写入的大小上限，页面、附件和导入中的每个文件均计入，图片亦然。站点的值来自 --max-upload，不能在此更改；组织可以设置不超过该值的上限。超出时保存会被拒绝，已输入的内容会保留在原处，不会丢失。',
+        '单次写入的大小上限，页面、附件和导入中的每个文件均计入，图片亦然，最大 256 MB。组织和个人默认沿用上一级的值，可以设为更小的值。超出时保存会被拒绝，已输入的内容会保留在原处，不会丢失。',
       'domains.joinRole':
         '通过邮箱域名加入的成员获得的角色，直接加入或管理员批准申请后均使用该角色。仅提供非管理员角色。',
       'signin.mode':

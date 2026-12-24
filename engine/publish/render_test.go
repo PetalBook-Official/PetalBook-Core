@@ -200,3 +200,24 @@ func TestFooterLinkIsEasyToTap(t *testing.T) {
 		t.Error("the footer's link has no larger tap area on a coarse pointer")
 	}
 }
+
+func TestCodeThatTouchesHasAGap(t *testing.T) {
+	for body, want := range map[string]string{
+		"*~~**`a`**~~`b`*":                    `<em><del><strong><code class="gap">a</code></strong></del><code>b</code></em>`,
+		"[`a`](https://e.com)`b`":             `<code class="gap">a</code></a><code>b</code>`,
+		"[`a`](x.md)**`b`**":                  `<code class="gap">a</code><strong><code>b</code></strong>`,
+		"***~~`a`~~**` b`*":                   `<em><strong><del><code class="gap">a</code></del></strong><code> b</code></em>`,
+		"**`a`** `b`":                         `<strong><code>a</code></strong> <code>b</code>`,
+		"**`a`**，`b`":                         `<strong><code>a</code></strong>，<code>b</code>`,
+		"**`a`**\n`b`":                        "<strong><code>a</code></strong><br>\n<code>b</code>",
+		"**`a`**\n\n`b`":                      "<p><strong><code>a</code></strong></p>\n<p><code>b</code></p>",
+		"**`a`**$x$`b`":                       `<strong><code>a</code></strong><`,
+		"**`a`**![i](https://e.com/i.png)`b`": `<strong><code>a</code></strong><img`,
+		"| **`a`** | `b` |\n| --- | --- |\n":  "<th><strong><code>a</code></strong></th>\n<th><code>b</code></th>",
+		"**`a`**[^1]`b`\n\n[^1]: `c`":         `<strong><code>a</code></strong><sup`,
+	} {
+		if got := Body(body, opts()).HTML; !strings.Contains(got, want) {
+			t.Errorf("%q: got %q, want %q in it", body, got, want)
+		}
+	}
+}

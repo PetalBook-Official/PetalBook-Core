@@ -126,7 +126,7 @@ export interface DataTableProps<T> {
     selected: ReadonlySet<string>
     onChange: (next: Set<string>, tick?: { id: string; shift: boolean }) => void
   }
-  // Shown above the table while something is ticked.
+  // The bar for what is ticked: it is drawn all along, and shows itself while something is (ui/floating-bar).
   bulk?: ReactNode
   // A row's common actions (at most one or two), at its right end.
   actions?: (row: T) => ReactNode
@@ -844,7 +844,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       }}
                       onDoubleClick={() => fitEdge(i)}
                       onKeyDown={(e) => nudge(i, e)}
-                      className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:-right-0.5 pointer-coarse:w-8 pointer-coarse:justify-end ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4'}`}
+                      className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:w-8 pointer-coarse:justify-end ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4 pointer-coarse:-right-0.5'}`}
                     >
                       <span className="h-5 w-0.5 rounded-full bg-muted-foreground/30 opacity-0 transition-opacity duration-fast group-focus-within/head:opacity-100 group-hover/head:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
                     </span>
@@ -1034,14 +1034,17 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     )}
                   </>
                 )
-                const face = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60 pointer-coarse:min-h-row ${CARD_EDGE} ${selection ? 'pl-0 max-md:pl-0' : ''} ${card.actions ? 'max-md:pr-2' : ''}`
+                // In large text (a phone at the normal size has 18rem) the box and the menu leave the words no room: they stand
+                // on a line of their own then, over the words.
+                const beside = Boolean(selection || card.actions)
+                const face = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60 pointer-coarse:min-h-row ${CARD_EDGE} ${selection ? 'pl-0 max-md:pl-0' : ''} ${card.actions ? 'max-md:pr-2' : ''} ${beside ? '@max-[17rem]:order-last @max-[17rem]:basis-full @max-[17rem]:pl-4!' : ''}`
                 return (
                   <li
                     key={rid}
                     {...rowAttrs?.(row)}
                     data-row={rid}
                     aria-selected={selected?.has(rid) || undefined}
-                    className={`flex items-center transition-colors ${selected?.has(rid) ? 'bg-primary/5' : ''} ${rowClass?.(row) ?? ''}`}
+                    className={`flex items-center transition-colors ${beside ? '@max-[17rem]:flex-wrap @max-[17rem]:justify-between' : ''} ${selected?.has(rid) ? 'bg-primary/5' : ''} ${rowClass?.(row) ?? ''}`}
                   >
                     {selection && (
                       <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center max-md:w-12.5">
@@ -1126,7 +1129,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
         </div>
       )}
       {/* Last, so that it can stay at the bottom of the screen while the rows scroll (it is `sticky`). */}
-      {selection && selection.selected.size > 0 && bulk}
+      {/* Drawn with nothing ticked as well: the bar shows itself, and goes with its motion. */}
+      {selection && bulk}
     </div>
   )
 }
@@ -1184,7 +1188,7 @@ function TableSettings<T>({
       >
         <ListFilter className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 max-w-[calc(100vw-1rem)] gap-3 p-3">
+      <PopoverContent align="end" className="w-72 gap-3">
         {/* One column that may be narrower than a long name, which is then cut. */}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
           <h3 className="text-sm font-medium">{tc.table.columns}</h3>

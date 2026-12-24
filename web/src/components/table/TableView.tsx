@@ -507,7 +507,7 @@ function MultiCell({
           )}
         </span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-56 gap-1">
+      <PopoverContent align="start" className="w-56 gap-1 rounded-lg p-2.5">
         {options.map((o) => (
           <label
             key={o}

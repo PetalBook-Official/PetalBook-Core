@@ -61,6 +61,7 @@ export function FormDialog({
   return (
     <ResponsiveDialog
       open={open}
+      busy={busy}
       onOpenChange={(next) => {
         if (!busy) onOpenChange(next)
       }}

@@ -9,16 +9,16 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { useBlocker, useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate, type Location } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
-import { EditorContent, useEditor } from '@tiptap/react'
-import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
+import { useEditor } from '@tiptap/react'
 import { toast } from 'sonner'
-import { isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
+import { api, isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
-import { isAsking, onMayLeave } from '@/lib/leaving'
+import { isRestoring } from '@/lib/navPlaces'
+import { MS } from '@/lib/motion'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
 import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
@@ -45,12 +45,13 @@ import { planRestore, type Content } from '@/editor/draftRestore'
 import {
   draftRefFor,
   draftStoreFor,
-  loadDraft,
+  draftsToOpen,
   parseSavedMarker,
   savedMarkerKey,
   type StoredDraft,
 } from '@/editor/draftStore'
-import { offer } from '@/editor/keptDrafts'
+import { offer, offerOthers } from '@/editor/keptDrafts'
+import { keepHere, losesText } from '@/editor/leaveRule'
 import { LateBound } from '@/editor/lateBound'
 import { LiveDraft } from '@/editor/liveDraft'
 import {
@@ -62,18 +63,17 @@ import {
   waitForSaves,
   type ConflictInfo,
   type Fields,
+  type Merge,
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
+import { loadMode, saveMode, type EditMode } from '@/source/editMode'
 import type { SourceHandle } from '@/source/SourceEditor'
 import {
   dropOldSource,
-  loadMode,
-  saveMode,
   saveRawSource,
   setAsideSource,
   takeOldSource,
   useSourceView,
-  type EditMode,
   type RawSource,
 } from '@/source/useSourceView'
 import {
@@ -86,30 +86,20 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { arrive } from '@/components/ui/arrive'
 import { Reveal } from '@/components/ui/motion'
-import { Skeleton } from '@/components/ui/skeleton'
 import { chunk } from '@/lib/chunk'
 import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
-import { StarButton } from '@/components/favorites/StarButton'
 import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
 import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
 import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
-import { BarChoice } from '@/components/layout/BarChoice'
+import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { TopBar } from '@/components/layout/TopBar'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
-import { FOLD, hideBefore, hideFrom, squareFrom } from '@/components/layout/topBarFold'
-import { topBarButton, topBarStatus, topBarTextButton } from '@/components/layout/topBarStyles'
+import { FOLD, hideFrom } from '@/components/layout/topBarFold'
+import { topBarButton } from '@/components/layout/topBarStyles'
 import { AutoTextarea } from '@/components/editor/AutoTextarea'
 import { ImagePopover, LinkPopover, SelectionBubble } from '@/components/editor/BubbleToolbar'
 import { ConflictDialog } from '@/components/editor/ConflictDialog'
@@ -120,12 +110,14 @@ import { cn } from '@/lib/utils'
 import { useLowView } from '@/hooks/use-visual-viewport'
 import { useBarPlace } from '@/components/editor/barPlace'
 import { useFilePickers } from '@/components/editor/useFilePickers'
-import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
+import { forwardScroll, useEditBarHeight, useKeyboardShell } from '@/components/editor/keyboardShell'
+import { ownScroller, useFieldShell, useOwnScroll, useScrollsItself } from '@/components/editor/ownScroll'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
 import { CoverBanner } from '@/components/editor/CoverBanner'
 import { CoverDialog } from '@/components/editor/CoverDialog'
-import { coverOf, pageImages, saveCover, type PageImage } from '@/components/editor/cover'
+import { pageImages, saveCover, type PageImage } from '@/components/editor/cover'
+import { coverOf } from '@/components/editor/coverOf'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { EditorToolbar } from '@/components/editor/EditorToolbar'
 import { TableControls } from '@/components/editor/table/TableControls'
@@ -135,10 +127,20 @@ import { headingAnchorsOf } from '@/components/editor/headingAnchors'
 import { findLink, LinkReport, pageLinksOf, type PageLinkTarget } from '@/components/editor/pageLinks'
 import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
-import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
+import { useRestored, useSaveEvents, useSaveNotices } from '@/components/editor/pageSaving'
+import { SaveIndicator, SaveNews, useSaidAway } from '@/components/editor/SaveIndicator'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
+import { useMergeNews } from '@/components/editor/mergeNews'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
+import { PageActions } from '@/components/editor/PageActions'
+import { coverKey, headKey, TitleRow } from '@/components/editor/PageHead'
+import { useFileOps } from '@/components/files/FileOps'
+import { PageText } from '@/components/editor/PageText'
+import { PANEL_WAITING, PropertyPanel } from '@/components/editor/propertyPanelPart'
+import { fieldsKey, subtitleKey, textKey } from '@/components/editor/stillPage'
+import type { StillTap } from '@/components/editor/stillTap'
+import { usePageStyle } from '@/lib/icons/useStyles'
 import { SystemFields } from '@/components/editor/SystemFields'
 import { SourcesEditor } from '@/components/editor/SourceEditor'
 import { DEFAULT_SOURCES } from '@/lib/sources'
@@ -156,11 +158,10 @@ import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { LostAccess } from '@/components/sharing/lostAccess'
 import { LostBar } from '@/components/sharing/LostBar'
-import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
-import { ShareDialog } from '@/components/sharing/ShareDialog'
+import { useCanShare } from '@/components/sharing/ShareButton'
+import { PageShareDialog } from '@/components/sharing/PageShareDialog'
 import { t } from '@/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
-import { inPlace } from '@/lib/place'
 
 // The history of a page (and the comparison code with it) loads when it is first
 // opened: someone who only writes never pays for it.
@@ -168,21 +169,8 @@ const loadHistory = () => import('@/components/history/HistoryMode')
 const HistoryMode = chunk(loadHistory)
 // The source view brings a code editor with it; it loads when first shown.
 const SourceEditor = chunk(() => import('@/source/SourceEditor'))
-// The properties of a page's type: a chunk of its own, asked for only by a page that has a type.
-const PropertyPanel = chunk(() => import('@/components/editor/PropertyPanel'))
 // Who links to the page: a chunk of its own, loaded when the panel is first opened.
 const BacklinksPanel = chunk(() => import('@/components/editor/BacklinksPanel'))
-
-// The shape of the properties while their code is read: the panel's own, which it keeps while the types are read.
-const PANEL_WAITING = (
-  <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
-    <div className="grid gap-1.5">
-      <Skeleton className="h-4 w-24" />
-      <Skeleton className="h-7 w-full" />
-      <Skeleton className="h-7 w-2/3" />
-    </div>
-  </div>
-)
 
 // The id of the page at `path` (from the root of the space), from the listing of its folder; undefined when there
 // is none. The name is matched as written first, then without regard to case (as a file system may).
@@ -222,92 +210,6 @@ const subscribeBeside = (cb: () => void) => {
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
 
-// A conflict is open, or text never reached the server: leaving asks first. (Signed out: the sign-in page takes over, and
-// the browser keeps the text.)
-function unsent(c: SaveController): boolean {
-  const s = c.getSnapshot()
-  return s.state === 'conflict' || (s.state === 'error' && !isUnauthenticated(s.error))
-}
-
-// What that question says. `lost`: source text that does not read and could not be stored.
-function leaveMessage(c: SaveController, lost: boolean): string {
-  if (lost) return t.modes.leaveBroken
-  if (!c.keptHere && c.hasUnsaved()) return t.editor.leaveNotKept
-  return c.state === 'conflict' ? t.editor.leaveConflict : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
-}
-
-function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; onChange: (m: EditMode) => void }) {
-  const modes = [
-    ['rich', t.modes.rich, Type],
-    ['source', t.modes.source, Code],
-    ...(wide ? [['split', t.modes.split, Columns2] as const] : []),
-  ] as const
-  const Current = modes.find(([m]) => m === mode)?.[2] ?? Type
-  return (
-    <>
-      {/* Like the list's view switch: one button per mode where the top bar is wide enough, one button that opens the
-          same choices where it is narrow. */}
-      <BarChoice
-        label={t.modes.label}
-        value={mode}
-        options={modes.map(([value, label, icon]) => ({ value, label, icon }))}
-        onChange={onChange}
-        className={hideFrom[FOLD.switches]}
-      />
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={t.modes.label}
-          title={t.modes.label}
-          className={`${topBarButton} ${hideBefore[FOLD.switches]}`}
-        >
-          <Current className="size-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-40">
-          <DropdownMenuRadioGroup value={mode} onValueChange={(v) => onChange(v as EditMode)}>
-            {modes.map(([m, label, Icon]) => (
-              <DropdownMenuRadioItem key={m} value={m}>
-                <Icon />
-                {label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
-  )
-}
-
-// Leaving the editor commits what was typed, which can take a moment. A slow
-// one gets a notice that does not block anything (the list refreshes by itself
-// when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
-// text, shows it to the person: the editor that had it is gone.
-function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
-  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too.
-  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) {
-    if (c.hasUnsaved()) rescue?.()
-    return
-  }
-  const toastId = `leave-${id}`
-  const slow = setTimeout(() => toast.loading(t.editor.leaving, { id: toastId }), 700)
-  void done.finally(() => {
-    clearTimeout(slow)
-    toast.dismiss(toastId)
-    const err = c.getSnapshot().error
-    if (rescue && c.hasUnsaved()) return rescue()
-    if (c.state === 'error') {
-      // Text that never reached the server is in this browser; a draft that did
-      // is the server's to write to the file.
-      if (c.hasUnsaved())
-        toast.error(
-          isUnauthenticated(err) ? t.editor.leaveSignedOut : inPlace(t.editor.leaveFailed, t.local.leaveFailed),
-          { duration: 8000 },
-        )
-      else if (!isUnauthenticated(err))
-        toast.warning(inPlace(t.editor.leaveDrafted, t.local.leaveDrafted), { duration: 8000 })
-    } else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
-  })
-}
-
 // What scrolls under a bar of the editor: the source text, the rich pane beside it, the panel of a peek, or the page (which
 // does so in the window, or in its own scroller while the bar at the bottom is up).
 const underNothing: Under = () => null
@@ -327,11 +229,14 @@ export function EditorSession({
   userId,
   initial,
   frame,
+  tap,
 }: {
   space: string
   userId: string
   initial: Page
   frame: EditorFrame
+  // A tap into the text of the page while it slid in.
+  tap?: StillTap
 }) {
   const peek = frame.kind === 'peek' ? frame : null
   const inPeek = peek !== null
@@ -365,13 +270,17 @@ export function EditorSession({
   const [ref] = useState(() => draftRefFor(userId, space, initial.id))
   const [drafts] = useState(() => draftStoreFor(ref))
   const [typingKept] = useState(
-    () => erase && !canWrite && quota !== null && (initial.draft != null || loadDraft(ref) != null),
+    () => erase && !canWrite && quota !== null && (initial.draft != null || draftsToOpen(ref).local !== null),
   )
   const [openedWritable] = useState(canWrite)
-  const write = canWrite || (erase && quota !== null && (typingKept || openedWritable))
+  // Somebody who can only read the space, and whom the page itself lets edit: its text, and its title where that is given
+  // (docs/api.md, "Editing in the space"). The rest of the header is as for a reader.
+  const [byPage] = useState(() => (canWrite ? undefined : initial.pageAccess))
+  const write = canWrite || !!byPage || (erase && quota !== null && (typingKept || openedWritable))
   // Saving a version is refused while the space is read only over a quota; drafts are not.
-  const versions = canWrite
+  const versions = canWrite || !!byPage
   const readOnly = !write
+  const headerFixed = readOnly || !!byPage
   const readOnlyRef = useRef(readOnly)
   const versionsRef = useRef(versions)
   useEffect(() => {
@@ -379,7 +288,7 @@ export function EditorSession({
     versionsRef.current = versions
   })
   // What this browser kept is the text of someone who could write; it is not offered back.
-  const [local] = useState(() => (write ? loadDraft(ref) : null))
+  const [{ local, others }] = useState(() => (write ? draftsToOpen(ref) : { local: null, others: [] }))
   const [{ restore, unreadable }] = useState(() => {
     const plan = (draft: StoredDraft | null) =>
       planRestore(write ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
@@ -441,6 +350,8 @@ export function EditorSession({
   // Called when another tab or device changed the server's copy and this one has
   // nothing unsaved.
   const [reload] = useState(() => new LateBound<[Page]>())
+  const [mergeShown] = useState(() => new LateBound<[Merge]>())
+  const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
   // What the person's listings name the page by now: the draft's label while there is one, else the file's. A listing
   // is read again only when what is stored or dropped changes it.
   const listedAs = useRef<string | null>(null)
@@ -464,6 +375,9 @@ export function EditorSession({
             ? restore.token
             : undefined,
         onExternalChange: reload.call,
+        onMerge: mergeShown.call,
+        onSavedOn: savedOnMerge.call,
+        reachable: () => connection.state() !== 'away',
         read: live.read,
         api: {
           putDraft: (id, input, opts) => client.putDraft(id, input, opts),
@@ -496,73 +410,23 @@ export function EditorSession({
       }),
   )
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
-  // Said in full once: where the bar is narrow its status is an icon alone.
-  const nowhere = snapshot.state === 'error' && !controller.keptHere && controller.hasUnsaved()
-  const nowhereToast = `nowhere-${initial.id}`
-  useEffect(() => {
-    if (!nowhere) return
-    toast.error(t.editor.save.notKept, { id: nowhereToast, description: t.editor.save.notKeptHint, duration: 12_000 })
-    return () => void toast.dismiss(nowhereToast)
-  }, [nowhere, nowhereToast])
+  useSaveNotices(controller, snapshot, initial.id)
   // Reads the whole page as a save would write it (the header with the values as edited, then the body as Markdown),
   // while the editor is there; what it returns holds that in memory for the person to copy. Null: nothing to read, or
   // text of the source view that does not read, which that view holds whole.
   const rescueWhole = useRef<() => (() => void) | null>(() => null)
 
-  // The person said yes to the app's own question: the browser does not ask it again.
+  // The app has asked, or found nothing to ask about: the browser does not ask again.
   const agreed = useRef(false)
 
   // Declared before useEditor on purpose: React runs cleanups in declaration
   // order, so the unsaved content is captured while the editor still exists.
-  useEffect(() => {
-    controller.attach()
-    const onHidden = () => {
-      if (document.visibilityState === 'hidden') controller.flushKeepalive()
-      else controller.noticeVisible() // back in view: retry a failed step, or see what changed elsewhere
-    }
-    const onPageHide = () => controller.flushKeepalive()
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      controller.persistNow()
-      if (agreed.current) return
-      // Text the server has not confirmed (typed, failed, in conflict) asks
-      // first. The local draft keeps it either way; a draft the server holds is
-      // committed by the server itself, so closing is fine.
-      if (controller.hasUnsaved() || controller.state === 'error' || controller.state === 'conflict') {
-        e.preventDefault()
-        e.returnValue = ''
-      }
-    }
-    const onOnline = () => controller.noticeOnline()
-    // Save a version, as the browser's own "save page" shortcut would suggest.
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
-        e.preventDefault()
-        if (!readOnlyRef.current && versionsRef.current) void controller.commit()
-      }
-    }
-    document.addEventListener('visibilitychange', onHidden)
-    window.addEventListener('pagehide', onPageHide)
-    window.addEventListener('beforeunload', onBeforeUnload)
-    window.addEventListener('online', onOnline)
-    // PetalBook answers again: what is typed goes out, within 5 seconds when every window comes back at once.
-    let late: ReturnType<typeof setTimeout> | undefined
-    const offBack = connection.onBack((serverWasAway) => {
-      clearTimeout(late)
-      late = setTimeout(onOnline, serverWasAway ? Math.random() * 5_000 : 0)
-    })
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('visibilitychange', onHidden)
-      window.removeEventListener('pagehide', onPageHide)
-      window.removeEventListener('beforeunload', onBeforeUnload)
-      window.removeEventListener('online', onOnline)
-      clearTimeout(late)
-      offBack()
-      window.removeEventListener('keydown', onKeyDown)
-      const done = controller.detach()
-      watchLeave(done, controller, initial.id, controller.keptHere ? null : rescueWhole.current())
-    }
-  }, [controller, initial.id])
+  useSaveEvents(controller, {
+    id: initial.id,
+    agreed,
+    maySave: () => !readOnlyRef.current && versionsRef.current,
+    rescue: () => rescueWhole.current(),
+  })
 
   // Before anything is stored: what this page cannot open stays, and its owner is shown the words of it.
   useEffect(() => {
@@ -570,32 +434,9 @@ export function EditorSession({
     drafts.hold(unreadable.token)
     offer(unreadable)
   }, [unreadable, drafts])
+  useEffect(() => offerOthers(initial, others), [initial, others])
 
-  // Once, on open: show the draft that was found, or raise the conflict it implies.
-  useEffect(() => {
-    switch (restore.kind) {
-      case 'file':
-        if (restore.dropLocal && local) drafts.clearIf(local.token)
-        return
-      case 'server':
-        // Already on the server; the editor just shows it.
-        if (restore.dropLocal && local) drafts.clearIf(local.token)
-        live.bodyChanged()
-        return
-      case 'local':
-        // Only in this browser: it goes to the server next. A body typed as
-        // Markdown stays that text; one edited in the editor is its document.
-        if (restore.content.typed) live.setBodyText(restore.content.markdown ?? '')
-        else live.bodyChanged()
-        controller.markDirty()
-        return
-      case 'conflict':
-        if (restore.content.typed) live.setBodyText(restore.content.markdown ?? '')
-        else live.bodyChanged()
-        if (restore.dropLocal && local) drafts.clearIf(local.token)
-        controller.enterConflict(restore.info, restore.unsaved)
-    }
-  }, [restore, local, drafts, live, controller])
+  useRestored(restore, local, drafts, live, controller)
 
   // Tells the source view (when it is open) that something changed outside it.
   const noteRich = useRef<(what?: { fields?: boolean; force?: boolean }) => void>(() => {})
@@ -658,11 +499,14 @@ export function EditorSession({
   useEffect(() => {
     if (editor) live.attachEditor(editor)
   }, [editor, live])
+  useEffect(() => {
+    if (editor) tap?.open(editor, shellRef.current)
+  }, [editor, tap])
   // Where the tools are: at the top of the page, or above the keyboard in a window that is narrow or low (barPlace.ts),
   // and whether the page is laid out inside what the keyboard leaves. A narrow touch window has no format bar at the top
   // at all. (Not for a page that has just become read-only, before the editor is told so.)
   const touchPhone = useTouchPhone()
-  const { place, shell } = useBarPlace(editor, !readOnly)
+  const { place, shell: writing, stays: barStays } = useBarPlace(editor, !readOnly)
   // One pair of file inputs for both bars, kept while either comes and goes.
   const pickers = useFilePickers(editor)
   const keyboardBar = place === 'keyboard'
@@ -706,7 +550,8 @@ export function EditorSession({
   const hashKey = location.key
   useEffect(() => {
     const anchor = anchorOfHash(hash)
-    if (!editor || peek || !anchor) return
+    // (A page that is come back to stands where it was left.)
+    if (!editor || peek || !anchor || isRestoring()) return
     // The editor may not be on the page yet when it exists: try again on the next frames (for half a second at most).
     let frame = 0
     let tries = 0
@@ -734,7 +579,7 @@ export function EditorSession({
     setBacklinksFor(initial.id)
     if (!beside) setBacklinksOpen(false)
   }
-  const backlinksPresence = usePresence(backlinksOpen && !historyOpen)
+  const backlinksPresence = usePresence(backlinksOpen && !historyOpen, MS.base)
   const toggleBacklinks = () => {
     setBacklinksOpen((open) => {
       try {
@@ -746,48 +591,23 @@ export function EditorSession({
     })
   }
 
+  // Settings opens over this page and closes back to it, and in a peek the listing around it changes its own address
+  // (sort, view, filters) and keeps the peek: neither leaves this page.
+  const leaves = (from: Location, to: Location) =>
+    !isSettingsHop(from, to) &&
+    !(peek && to.pathname === from.pathname && new URLSearchParams(to.search).get('peek') === initial.id)
   // Source text whose header does not read, if any (set once the source view exists).
   const brokenNow = useRef<() => RawSource | null>(() => null)
-  // The last attempt to leave found such text and could not store it.
-  const lostOnLeave = useRef(false)
-  // Signing out asks before it ends the session, and the navigation after it is not asked about again.
-  useEffect(
-    () =>
-      onMayLeave(
-        () => {
-          const text = brokenNow.current()
-          const lost = text !== null && !setAsideSource(ref, text).stored
-          if (!lost && !unsent(controller)) return true
-          return (agreed.current = window.confirm(leaveMessage(controller, lost)))
-        },
-        () => (agreed.current = false),
-      ),
-    [ref, controller],
-  )
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    if (!isAsking()) return false
-    // Settings opens over this page and closes back to it: the page is not left.
-    if (isSettingsHop(currentLocation, nextLocation)) return false
-    // In a peek the listing around it changes its own address (sort, view, filters) and keeps the peek: that is not
-    // leaving this page.
-    if (
-      peek &&
-      nextLocation.pathname === currentLocation.pathname &&
-      new URLSearchParams(nextLocation.search).get('peek') === initial.id
-    )
-      return false
-    // Unfinished source text is set aside on the way out, and offered again
-    // when the page is next opened. Only if the browser cannot keep it does
-    // leaving ask first: it would be gone.
+  // What would be gone if the page were left now, by whatever way. Unfinished source text is set aside on the way out, and
+  // offered again when the page is next opened; the rest is written once more on this device. Only what cannot be kept
+  // here is asked about.
+  const losing = () => {
     const text = brokenNow.current()
-    lostOnLeave.current = text !== null && !setAsideSource(ref, text).stored
-    return lostOnLeave.current || unsent(controller)
-  })
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    if (window.confirm(leaveMessage(controller, lostOnLeave.current))) blocker.proceed()
-    else blocker.reset()
-  }, [blocker, controller])
+    const gone = text !== null && !setAsideSource(ref, text).stored
+    keepHere(controller)
+    if (gone) return t.modes.leaveBroken
+    return losesText(controller) ? t.editor.leaveNotKept : null
+  }
 
   const page = controller.page
   // The sidebar follows the page being read: where it is now and what it is called as typed (not for a peek, which is
@@ -905,18 +725,27 @@ export function EditorSession({
   // scroller the page scrolls in then, and the shell's last row, which the bar is drawn in.
   const shellRef = useRef<HTMLDivElement>(null)
   const pageScroller = useRef<HTMLDivElement>(null)
+  // In a phone app the page scrolls in its own box all along, not only over the keyboard, and is laid out so for its other
+  // fields too (ownScroll.ts).
+  const ownScroll = useScrollsItself(!inPeek && !readOnly) && !historyOpen
+  useOwnScroll(pageScroller, ownScroll)
+  const field = useFieldShell(shellRef, ownScroll)
+  const shell = writing || field
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
+  useEditBarHeight(barSlot)
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
   const low = useLowView() && shell
-  useKeyboardShell(shellRef, pageScroller, shell, low, peek?.frameRef)
-  // In a peek the page scrolls in the panel, not the window: what is placed against the text (the bubble over a
-  // selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself while on).
+  useKeyboardShell(shellRef, pageScroller, shell, low, peek?.frameRef, barStays)
+  // In an app, and in a peek, whose panel scrolls, it is not the window that does: what is placed against the text (the
+  // bubble over a selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself
+  // while on).
+  const inBox = inPeek || ownScroll
   useEffect(() => {
     const el = pageScroller.current
-    if (!inPeek || shell || !el) return
+    if (!inBox || shell || !el) return
     return forwardScroll(el)
-  }, [inPeek, shell])
+  }, [inBox, shell])
   const sourceRef = useRef<SourceHandle>(null)
   // Side by side on a screen too narrow for it shows one side: the one the person was last in, or the source while its
   // text has a problem that only the source view can fix.
@@ -1120,7 +949,6 @@ export function EditorSession({
         live.bodyChanged()
         if (plan.kind === 'conflict') controller.enterConflict(plan.info, false)
       }
-      if (fresh.merged || fresh.draft?.merged || fresh.committed?.merged) toast(t.editor.merged, { id: 'merged' })
       // At once, not after a pause: a keystroke in between would be on the old text.
       if (parked) sv.noteRichChange({ fields: true, now: true })
     })
@@ -1265,6 +1093,19 @@ export function EditorSession({
   // As the header being edited has it (the source view's header too), else as the file has it.
   const coverAddress = coverOf(fields.others ?? page.meta)
   const coverSrc = coverAddress ? addressToUrl(space, page.folder, coverAddress) : ''
+  const ownIcon = typeof page.meta.icon === 'string' ? page.meta.icon : undefined
+  const headIcon = usePageStyle(!!page.effectiveType && !ownIcon)({
+    icon: ownIcon,
+    effectiveType: page.effectiveType,
+  }).icon
+  const ops = useFileOps()
+  const openIcon = () =>
+    ops?.setStyle({
+      kind: 'page',
+      id: initial.id,
+      folder: page.folder,
+      label: fields.title.trim() || t.editor.titlePlaceholder,
+    })
   const coverFile = coverAddress ? resolveAddress(coverAddress, page.folder) : null
   const [coverOpen, setCoverOpen] = useState(false)
   const [coverImages, setCoverImages] = useState<PageImage[]>([])
@@ -1329,7 +1170,36 @@ export function EditorSession({
     if (shown) arrive([shown])
   }, [mode, historyOpen, pageScroller, richScroller])
   // Where the text is, as the page shows it: calmer than what it is.
-  const { shown: shownSave, retrying, ask } = useAskedRetry(snapshot)
+  const {
+    shown: shownSave,
+    retrying,
+    trying,
+    ask,
+  } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
+  const [mergeReads] = useState(() => ({
+    history: (limit: number) => client.history(initial.id, { limit }),
+    spaces: () => api.spaces(),
+    session: () => api.session(),
+  }))
+  const saidAway = useSaidAway()
+  // Not over the text while the top bar is away: it is said when the bar is back.
+  const {
+    show: showMerge,
+    savedOn,
+    ...merged
+  } = useMergeNews(
+    low || saidAway || sv.broken || shownSave.state === 'error' || shownSave.state === 'conflict',
+    space,
+    mergeReads,
+  )
+  useEffect(() => {
+    mergeShown.bind(showMerge)
+    savedOnMerge.bind(savedOn)
+    return () => {
+      mergeShown.bind(null)
+      savedOnMerge.bind(null)
+    }
+  }, [mergeShown, showMerge, savedOnMerge, savedOn])
   const saveState = {
     snapshot: shownSave,
     draftSafe: !controller.hasUnsaved(),
@@ -1337,6 +1207,8 @@ export function EditorSession({
     savedAt: controller.savedAt,
     headerBroken: sv.broken,
     retrying,
+    trying,
+    merge: merged.news,
   }
   const saveIcon = readOnly ? null : (
     <SaveIndicator
@@ -1346,6 +1218,7 @@ export function EditorSession({
         void controller.retry()
       }}
       onOpenConflict={() => setConflictOpen(true)}
+      onReading={merged.onReading}
     />
   )
   // Not safe yet: a failure, a conflict, or still on its way.
@@ -1366,7 +1239,8 @@ export function EditorSession({
         ref={shellRef}
         data-editor-shell
         data-low={low || undefined}
-        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
+        data-own-scroll={ownScroll || undefined}
+        className={`group/shell flex flex-col ${ownScroll ? 'h-dvh flex-none print:h-auto' : 'flex-1'} ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top)+var(--kb-more,0px))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
       >
         {!readOnly && <SaveNews {...saveState} />}
         {/* What the bar says that must not go unseen: that the text is not saved yet, or that nothing gets through. */}
@@ -1374,7 +1248,7 @@ export function EditorSession({
           <div
             data-slot="low-status"
             className={cn(
-              'absolute right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in',
+              'absolute right-[max(var(--bar-side),var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in',
               // (Below the format bar, where that is what is at the top.)
               keyboardBar || readOnly ? 'top-[calc(var(--app-top)+0.25rem)]' : 'top-[calc(var(--app-top)+3.25rem)]',
             )}
@@ -1391,81 +1265,38 @@ export function EditorSession({
             <>
               {/* A peek's name is in the page: its save state starts the actions. */}
               {peek && saveIcon && <BarGroup>{saveIcon}</BarGroup>}
-              {/* A status, not a button: plain text on the same line, and only the icon where the bar is narrow. */}
-              {readOnly && (
-                <div
-                  data-slot="bar-status"
-                  onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
-                  className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px]`}
-                >
-                  <span className="inline-flex items-center gap-1 text-xs" title={t.permissions.readOnlyNote}>
-                    <Lock className="size-3.5" />
-                    {t.permissions.readOnly}
-                  </span>
-                </div>
-              )}
-              <BarGroup>
-                <StarButton
-                  target={{ kind: 'page', target: page.id }}
-                  labels={{ add: t.fav.addPage, remove: t.fav.removePage }}
-                  className={topBarButton}
-                />
-                {remindAvailable && !historyOpen && (
-                  <ReminderBell
-                    ref={remindBell}
-                    onOpen={() => setRemindOpen(true)}
-                    className={`${topBarButton} max-md:hidden ${hideFrom[FOLD.extras]}`}
-                  />
-                )}
-                {!historyOpen && !peek && <ModeSwitch mode={mode} wide={wide} onChange={changeMode} />}
-                {!historyOpen && !peek && (
-                  <Button
-                    variant="ghost"
-                    aria-pressed={backlinksOpen}
-                    onClick={toggleBacklinks}
-                    title={backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen}
-                    aria-label={backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen}
-                    className={`${topBarButton} ${hideFrom[FOLD.extras]}`}
-                  >
-                    <Link2 />
-                  </Button>
-                )}
-                {!historyOpen && (
-                  <Button
-                    variant="ghost"
-                    onClick={openHistory}
-                    onPointerEnter={() => void readAhead(loadHistory)}
-                    onFocus={() => void readAhead(loadHistory)}
-                    title={t.history.openHint}
-                    aria-label={t.history.open}
-                    className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
-                  >
-                    <History />
-                    <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
-                  </Button>
-                )}
-                {!historyOpen && !readOnly && versions && (
-                  <Button
-                    variant="ghost"
-                    disabled={!canSave}
-                    onClick={() => void controller.commit()}
-                    title={t.editor.saveVersionHint}
-                    aria-label={t.editor.saveVersion}
-                    className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
-                  >
-                    <Save />
-                    <span className={hideFrom[FOLD.words]}>{t.editor.saveVersion}</span>
-                  </Button>
-                )}
-                {canShare && !historyOpen && <ShareButton onClick={() => setShareOpen(true)} />}
-                {!historyOpen && (
+              <PageActions
+                id={page.id}
+                readOnly={readOnly}
+                versions={versions}
+                over={historyOpen}
+                bell={
+                  remindAvailable && (
+                    <ReminderBell
+                      ref={remindBell}
+                      onOpen={() => setRemindOpen(true)}
+                      className={`${topBarButton} max-md:hidden ${hideFrom[FOLD.extras]}`}
+                    />
+                  )
+                }
+                mode={mode}
+                wide={wide}
+                onMode={peek ? undefined : changeMode}
+                backlinksOpen={backlinksOpen}
+                onBacklinks={peek ? undefined : toggleBacklinks}
+                onHistory={openHistory}
+                onNearHistory={() => void readAhead(loadHistory)}
+                canSave={canSave}
+                onSave={() => void controller.commit()}
+                onShare={canShare ? () => setShareOpen(true) : undefined}
+                menu={
                   <PageMenu
                     page={page.id}
                     folder={page.folder}
                     title={fields.title.trim() || t.editor.titlePlaceholder}
                     updated={page.updated}
                     created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
-                    readOnly={readOnly || !versions}
+                    readOnly={headerFixed || !versions}
                     canErase={erase}
                     canSave={canSave}
                     backlinksOpen={backlinksOpen}
@@ -1484,8 +1315,8 @@ export function EditorSession({
                     onMove={() => setMoveOpen(true)}
                     onDelete={() => setDeleteOpen(true)}
                   />
-                )}
-              </BarGroup>
+                }
+              />
             </>
           }
         >
@@ -1494,6 +1325,7 @@ export function EditorSession({
           ) : phone ? (
             // A narrow window has no path (the menu goes to the folder), and the bar has the page's name once the big one is gone.
             <BarPageTitle
+              away={mode === 'source'}
               of={titleRef}
               // The tools are out of sight, and cover nothing, while the keyboard has a bar of its own.
               under={keyboardBar ? null : toolbar}
@@ -1522,7 +1354,7 @@ export function EditorSession({
           tabIndex={peek ? 0 : undefined}
           role={peek ? 'region' : undefined}
           aria-label={peek ? t.peek.page : undefined}
-          className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
+          className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} ${ownScroll ? ownScroller(mode === 'rich') : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
         >
           {historyOpen && (
             <HistoryMode
@@ -1534,7 +1366,7 @@ export function EditorSession({
               saveState={snapshot.state}
               onClose={() => setHistoryOpen(false)}
               onRestore={restoreVersion}
-              readOnly={readOnly || !versions}
+              readOnly={headerFixed || !versions}
             />
           )}
 
@@ -1622,7 +1454,7 @@ export function EditorSession({
                     onScroll={onSourceScroll}
                     problemLine={sv.problem?.line ?? null}
                     label={t.modes.sourceLabel}
-                    className="pointer-coarse:isolate h-full"
+                    className="pointer-coarse:isolate min-h-0 flex-1"
                     readOnly={readOnly}
                   />
                 </div>
@@ -1650,53 +1482,41 @@ export function EditorSession({
                 {formatBar && (
                   <BarStrip
                     ref={setToolbar}
-                    under={mode === 'split' ? underPane : peek ? underPanel : underPage}
-                    className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
+                    under={mode === 'split' ? underPane : inBox ? underPanel : underPage}
+                    className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || inBox ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
-                      <EditorToolbar editor={editor} pickers={pickers} held={shell} away={keyboardBar} />
+                      <EditorToolbar editor={editor} pickers={pickers} held={writing} away={keyboardBar} />
                     </div>
                   </BarStrip>
                 )}
 
                 <Reveal edge open={!!coverSrc} className="shrink-0">
                   {coverSrc && (
-                    <CoverBanner
-                      src={coverSrc}
-                      peek={inPeek}
-                      write={!readOnly}
-                      onChange={openCover}
-                      onRemove={removeCover}
-                    />
+                    <div data-stands="same" data-same={coverKey(coverSrc)}>
+                      <CoverBanner
+                        src={coverSrc}
+                        peek={inPeek}
+                        write={!headerFixed}
+                        onChange={openCover}
+                        onRemove={removeCover}
+                      />
+                    </div>
                   )}
                 </Reveal>
                 <div className={`group/title ${editorColumn(width)}`}>
-                  <div className="flex flex-wrap items-end gap-1">
-                    <PageHeaderIcon
-                      part="add"
-                      id={initial.id}
-                      folder={page.folder}
-                      label={fields.title.trim() || t.editor.titlePlaceholder}
-                      icon={typeof page.meta.icon === 'string' ? page.meta.icon : undefined}
-                      color={typeof page.meta.color === 'string' ? page.meta.color : undefined}
-                      effectiveType={page.effectiveType}
-                    />
-                    {!readOnly && !coverAddress && (
-                      <button
-                        type="button"
-                        data-slot="add-cover"
-                        onClick={openCover}
-                        className="mb-1 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground opacity-0 transition-opacity outline-none hover:bg-muted hover:text-foreground touch-hit focus-visible:opacity-100 pointer-coarse:opacity-70 [.group\/title:hover_&]:opacity-100"
-                      >
-                        <ImagePlus className="size-4" aria-hidden />
-                        {t.cover.add}
-                      </button>
-                    )}
-                  </div>
+                  <TitleRow
+                    id={initial.id}
+                    onIcon={canWrite && !headerFixed && ops && !headIcon ? openIcon : undefined}
+                    onCover={!headerFixed && !coverAddress ? openCover : undefined}
+                  />
                   {/* The icon stands on the title's first line, before it. */}
-                  <div className="flex items-start gap-2">
+                  <div
+                    className="flex items-start gap-2"
+                    data-stands="same"
+                    data-same={headKey(fields.title, headIcon)}
+                  >
                     <PageHeaderIcon
-                      part="glyph"
                       id={initial.id}
                       folder={page.folder}
                       label={fields.title.trim() || t.editor.titlePlaceholder}
@@ -1708,7 +1528,7 @@ export function EditorSession({
                       <AutoTextarea
                         ref={titleRef}
                         value={fields.title}
-                        readOnly={readOnly}
+                        readOnly={readOnly || byPage?.editTitle === false}
                         onChange={(v) => setField('title', v)}
                         onEnter={() => subtitleRef.current?.focus()}
                         placeholder={t.editor.titlePlaceholder}
@@ -1717,24 +1537,26 @@ export function EditorSession({
                       />
                     </div>
                   </div>
-                  {(!readOnly || fields.subtitle !== '') && (
-                    <AutoTextarea
-                      ref={subtitleRef}
-                      value={fields.subtitle}
-                      readOnly={readOnly}
-                      onChange={(v) => setField('subtitle', v)}
-                      onEnter={() => editor?.commands.focus('start')}
-                      placeholder={t.editor.subtitlePlaceholder}
-                      label={t.editor.subtitlePlaceholder}
-                      className="pb-subtitle mt-1"
-                    />
+                  {(!headerFixed || fields.subtitle !== '') && (
+                    <div data-stands="same" data-same={subtitleKey(initial.id)} className="mt-1">
+                      <AutoTextarea
+                        ref={subtitleRef}
+                        value={fields.subtitle}
+                        readOnly={headerFixed}
+                        onChange={(v) => setField('subtitle', v)}
+                        onEnter={() => editor?.commands.focus('start')}
+                        placeholder={t.editor.subtitlePlaceholder}
+                        label={t.editor.subtitlePlaceholder}
+                        className="pb-subtitle"
+                      />
+                    </div>
                   )}
-                  <div className="mt-4 mb-6 flex flex-col gap-2">
+                  <div className="mt-4 mb-6 flex flex-col gap-2" data-stands="same" data-same={fieldsKey(initial.id)}>
                     <TagsEditor
                       tags={fields.tags}
                       onChange={setTags}
                       suggestions={tags.data?.tags ?? []}
-                      readOnly={readOnly}
+                      readOnly={headerFixed}
                     />
                     <SourcesEditor
                       sources={fields.source}
@@ -1742,7 +1564,7 @@ export function EditorSession({
                       used={sourceList.data?.sources ?? []}
                       presets={presets}
                       chosen={appearance.data?.sourcePresets != null}
-                      readOnly={readOnly}
+                      readOnly={headerFixed}
                     />
                     <SystemFields
                       id={initial.id}
@@ -1756,7 +1578,7 @@ export function EditorSession({
                           typeName={typeName}
                           values={propValues}
                           onChange={setProps}
-                          readOnly={readOnly}
+                          readOnly={headerFixed}
                           onFieldRenamed={(from, to) => void fieldRenamed(from, to)}
                         />
                       )}
@@ -1781,10 +1603,12 @@ export function EditorSession({
                     <>
                       {/* What Tiptap floats over the text (the bubble over a selection, a link's and an image's popover)
                           is a child of this box: placed in it, it scrolls with the text whatever it is that scrolls. */}
-                      <EditorContent editor={editor} className="relative" />
+                      <div data-stands="same" data-same={textKey(initial.id)}>
+                        <PageText editor={editor} className="relative" />
+                      </div>
                       {!readOnly && (
                         <>
-                          <SelectionBubble editor={editor} bar={shell} />
+                          <SelectionBubble editor={editor} bar={writing} />
                           <PageLinkPicker
                             editor={editor}
                             space={space}
@@ -1797,7 +1621,7 @@ export function EditorSession({
                           <EditorTools
                             editor={editor}
                             bar={keyboardBar ? barSlot : null}
-                            shell={shell}
+                            shell={writing}
                             pickers={pickers}
                           />
                         </>
@@ -1810,7 +1634,11 @@ export function EditorSession({
           </div>
         </div>
         {/* The bar above the keyboard, and what opens over it, in the flow at the end of the shell. */}
-        <div ref={setBarSlot} className="shrink-0 empty:hidden" />
+        <div
+          ref={setBarSlot}
+          data-bar-slot
+          className="shrink-0 empty:hidden group-data-[moving]/shell:relative group-data-[moving]/shell:z-40"
+        />
       </div>
 
       {backlinksPresence.mounted && (
@@ -1822,6 +1650,8 @@ export function EditorSession({
         />
       )}
 
+      {/* (Source text that cannot be set aside is known only by trying to: then the question comes all the same.) */}
+      <LeaveQuestion asks={losesText(controller)} lost={losing} leaves={leaves} agreed={agreed} />
       {conflict && (
         <ConflictDialog
           open={conflictOpen}
@@ -1832,14 +1662,15 @@ export function EditorSession({
         />
       )}
       {canShare && shared && (
-        <ShareDialog
+        <PageShareDialog
           open={shareOpen}
           onOpenChange={setShareOpen}
           space={shared}
-          page={fields.title.trim() || t.editor.untitled}
+          page={initial.id}
+          title={fields.title.trim() || t.editor.untitled}
         />
       )}
-      {!readOnly && (
+      {!headerFixed && (
         <CoverDialog
           open={coverOpen}
           onOpenChange={setCoverOpen}
@@ -1852,7 +1683,7 @@ export function EditorSession({
           choose={chooseCover}
         />
       )}
-      {!readOnly && (
+      {!headerFixed && (
         <MovePageDialog
           open={moveOpen}
           onOpenChange={setMoveOpen}

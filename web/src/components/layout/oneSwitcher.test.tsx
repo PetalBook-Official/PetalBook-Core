@@ -129,6 +129,8 @@ describe('the one switcher', () => {
 
   it('closes with Escape and gives the focus back to the trigger', async () => {
     await boot(two)
+    // Not while the space is still being read, as Escape may then come before the menu listens.
+    await settle(() => text().includes('Acme 手册'), "Acme's space")
     await open()
     await act(async () => {
       document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))

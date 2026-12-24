@@ -39,6 +39,7 @@ export interface Mounted {
     signal?: AbortSignal | null
     scope?: string | null
     viewAs?: string | null
+    client?: string | null
   }[]
   unmount: () => Promise<void>
 }
@@ -83,6 +84,8 @@ interface MountOptions {
   entries?: InitialEntry[] | ((server: FixtureServer) => InitialEntry[])
   index?: number
   signIn?: boolean
+  // Reads nothing again only because the page is looked at again, as the app (App.tsx).
+  quietFocus?: boolean
   // How long a request is held back: a number of milliseconds, or until the promise settles (a request the test lets
   // go when it is ready, so no clock decides the order).
   delay?: (method: string, url: string) => number | Promise<unknown>
@@ -111,6 +114,7 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
       signal: init?.signal,
       scope: new Headers(init?.headers).get('petalbook-scope'),
       viewAs: new Headers(init?.headers).get('petalbook-view-as'),
+      client: new Headers(init?.headers).get('petalbook-client'),
     })
     const ms = options.delay?.(method, url) ?? 0
     // `Infinity` holds the request until it is canceled, so no clock decides whether it is still on its way.
@@ -135,7 +139,9 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, ...(options.quietFocus ? { refetchOnWindowFocus: false } : {}) } },
+  })
   const entries = typeof scene === 'function' ? scene(fx) : scene
   const router = options.routes
     ? createMemoryRouter(

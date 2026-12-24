@@ -152,7 +152,9 @@ func (h *handler) csp(r *http.Request) string {
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hd := w.Header()
 	hd.Set("X-Content-Type-Options", "nosniff")
-	hd.Set("Referrer-Policy", "same-origin")
+	if hd.Get("Referrer-Policy") == "" { // the host may ask more of an address
+		hd.Set("Referrer-Policy", "same-origin")
+	}
 
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		hd.Set("Allow", "GET, HEAD")
@@ -244,6 +246,7 @@ func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, name string,
 	switch {
 	case hashed:
 		hd.Set("Cache-Control", "public, max-age=31536000, immutable")
+	case name == indexName && hd.Get("Cache-Control") != "": // what the host said of the address
 	default:
 		hd.Set("Cache-Control", "no-cache")
 	}

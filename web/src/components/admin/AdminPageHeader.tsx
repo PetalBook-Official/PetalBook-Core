@@ -20,6 +20,7 @@ export function AdminPageHeader({
   title,
   description,
   actions,
+  back,
   leading,
   meta,
   tabbed = false,
@@ -28,6 +29,8 @@ export function AdminPageHeader({
   title: string
   description?: string
   actions?: ReactNode
+  // Before the title, on its line. Such a page has the line under the title only where it has words for it.
+  back?: ReactNode
   // Before the title (a person's avatar).
   leading?: ReactNode
   // After the title (a badge).
@@ -50,8 +53,8 @@ export function AdminPageHeader({
       data-slot="admin-page-actions"
       className={
         detail
-          ? 'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 max-sm:ml-0 max-sm:basis-full max-sm:justify-start sm:min-h-10'
-          : 'ml-auto flex shrink-0 items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 phone:*:data-[slot=button]:h-9'
+          ? 'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3 empty:hidden pointer-coarse:*:data-[slot=button]:min-h-10 max-sm:ml-0 max-sm:basis-full max-sm:justify-start sm:min-h-10'
+          : 'ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-3 empty:hidden pointer-coarse:*:data-[slot=button]:min-h-10 phone:*:data-[slot=button]:min-h-9'
       }
     >
       {actions}
@@ -65,12 +68,18 @@ export function AdminPageHeader({
           className={`flex min-w-0 items-start gap-3 ${detail ? 'flex-wrap sm:flex-nowrap' : ''}`}
         >
           {leading}
-          <div className={`min-w-0 flex-1 ${detail ? 'max-sm:basis-[calc(100%-4.75rem)]' : ''}`}>
+          <div className={`min-w-0 flex-1 ${detail ? 'max-sm:basis-[calc(100%-4.75rem)]' : '@container/title'}`}>
             <div
               data-slot="admin-page-title-row"
-              className={`flex min-w-0 items-center gap-x-3 ${detail ? 'min-h-10 flex-wrap gap-y-2' : ADMIN_HEADER_ROW}`}
+              className={`flex min-w-0 items-center gap-x-3 gap-y-2 ${detail ? 'min-h-10 flex-wrap' : `${ADMIN_HEADER_ROW} @max-[17rem]/title:flex-wrap`}`}
             >
-              <div className="flex min-w-0 flex-1 items-center gap-x-2 max-sm:basis-40">
+              {/* The title gives way to the action, and is cut. In large text there would be nothing left of it: where the row
+                  is under 17rem (a phone at the normal size has 18) it asks for a width of its own, and
+                  the action goes onto the next line. */}
+              <div
+                className={`flex min-w-0 flex-1 items-center gap-x-2 ${detail ? 'max-sm:basis-40' : '@max-[17rem]/title:basis-[max(0px,16rem-256px)]'}`}
+              >
+                {back}
                 <h1
                   title={title}
                   className={`min-w-0 text-xl font-semibold tracking-tight phone:text-lg phone:leading-6 ${detail ? '[overflow-wrap:anywhere]' : 'truncate'}`}
@@ -85,7 +94,7 @@ export function AdminPageHeader({
               ref={line}
               data-slot="page-description"
               title={description?.trim() || undefined}
-              className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate phone:text-xs phone:leading-4 ${tabbed ? '' : 'phone:h-auto phone:empty:hidden'}`}
+              className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate phone:text-xs phone:leading-4 ${tabbed ? '' : 'phone:h-auto phone:empty:hidden'} ${back ? 'empty:hidden' : ''}`}
             >
               {description}
             </p>

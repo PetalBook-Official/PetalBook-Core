@@ -244,7 +244,7 @@ export function ViewBar({
       )}
 
       {write && (
-        <div role="group" aria-label={t.views.actions} className="flex items-center gap-0.5">
+        <div role="group" aria-label={t.views.actions} className="flex min-w-0 flex-wrap items-center gap-0.5">
           <IconButton
             label={full ? t.views.tooMany(MAX_VIEWS) : t.views.add}
             disabled={busy || full}
@@ -401,7 +401,7 @@ function NameDialog({
     }
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+    <Dialog open busy={busy} onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent>
         <form className="grid gap-4" onSubmit={(e) => void send(e)} noValidate>
           <DialogHeader>

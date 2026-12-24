@@ -16,7 +16,15 @@ export const en: Messages = {
     sentences: (a, b) => `${a}. ${b}`,
     titled: (title, subtitle) => (subtitle ? `${title} – ${subtitle}` : title),
   },
-  common: { loading: 'Loading…', close: 'Close', required: 'Required', optionalMark: '(optional)' },
+  common: {
+    loading: 'Loading…',
+    close: 'Close',
+    required: 'Required',
+    optionalMark: '(optional)',
+    notices: 'Notifications',
+    closeNotice: 'Close notification',
+  },
+  question: { discard: 'Discard changes', keep: 'Keep editing' },
   nav: {
     home: 'Home',
     inbox: 'Inbox',
@@ -329,6 +337,10 @@ export const en: Messages = {
       versioning: 'Saving version…',
       noNetwork: 'Offline. The latest changes are only on this device and will be saved when the connection is back.',
       noNetworkDrafted: 'Offline. The draft is on the server; the version is not saved yet.',
+      offlineUpToDate: (when) => `Offline. The page was saved to the server, ${when}.`,
+      offlineUpToDateName: 'Offline; the page is saved to the server',
+      offlineDrafted: (when) => `Offline. The draft was saved to the server, ${when}.`,
+      offlineDraftedName: 'Offline; the draft is saved to the server',
       signInAgain: 'Sign in again. The latest changes are not saved.',
       failed: 'Could not save. The latest changes are not saved.',
       failedDrafted: 'Could not save the version. The draft is on the server.',
@@ -342,6 +354,16 @@ export const en: Messages = {
         'The storage on this device is full (it may hold other people’s unsaved texts) or not available. Keep this page open, and copy what matters first.',
       retry: 'Try again',
       retrying: 'Trying again…',
+      waiting:
+        'Cannot save to the server right now. The latest changes are kept on this device and are sent again automatically.',
+      waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on the server.',
+      trying: 'Trying again. The latest changes are still kept on this device.',
+      tryingDrafted: 'Trying to save the version again. The draft is on the server.',
+      retryNow: 'Try now',
+      versionLost: 'Version not saved',
+      merged: 'Other changes to this page were merged in',
+      mergedText: 'This page was also changed while you were editing. Those changes are merged in here.',
+      mergedBy: (name, when) => `${name}, ${when}`,
     },
     saveVersion: 'Save version',
     saveVersionHint: 'Write the draft to the page and update the list (⌘S / Ctrl+S)',
@@ -370,13 +392,11 @@ export const en: Messages = {
     moveFailed: 'Could not move the page',
     deleted: 'Page deleted',
     deleteFailed: 'Could not delete the page',
-    merged: 'Changes made by others were added to this page',
-    leaveConflict:
-      'This page has an unresolved conflict. Your text is not lost: it is kept as a draft, and you choose which copy to keep the next time you open the page. Leave now?',
-    leaveNotKept:
-      'The latest changes could not be saved, and could not be kept on this device (its storage is full or not available). If you leave, the text is shown for you to copy and is lost when this page is closed or opened again. Leave now?',
-    leaveUnsaved:
-      'The latest changes have not reached the server. They are kept on this device and will be used the next time you open this page here. Leave now?',
+    leaveNotKept: {
+      title: 'Leave without saving?',
+      text: 'The latest changes could not be saved or kept on this device. If you leave, the text is shown for you to copy, and is lost when this page is closed or opened again.',
+      discard: 'Leave',
+    },
     leftInConflict:
       'This page still has an unresolved conflict. Your text is kept as a draft; you choose which copy to keep the next time you open the page.',
     spaceMissing: 'This space does not exist, or you are not a member of it.',
@@ -524,7 +544,8 @@ export const en: Messages = {
     ready: (files, size) => `${files === 1 ? '1 file' : `${files} files`}, about ${size}`,
     download: 'Download',
     downloadHint: 'If the download does not start, press Download again.',
-    tooLarge: (files) => `This is too large to download directly (${files} files).`,
+    tooLarge: (files) =>
+      `This is too large to download directly (${files === 1 ? '1 file' : `${files} files`}). Export the page’s folder in the background instead.`,
     forbidden: 'Your organization does not allow downloading exports from this space.',
     busy: 'Another export is being made. Try again in a moment.',
     empty: 'There are no pages to export here.',
@@ -631,6 +652,14 @@ export const en: Messages = {
     tooLarge: (name, size, limit) => `“${name}” is ${size}, over the upload limit of ${limit}. It was not uploaded.`,
     failed: (name, why) => `Could not upload “${name}”${why ? `: ${why}` : ''}`,
     noPage: 'Files cannot be uploaded to this page yet.',
+    broken: {
+      missing: 'Image not found',
+      forbidden: 'No permission to view the image',
+      offline: 'Not connected, so the image did not load',
+      unshowable: 'The image cannot be shown',
+      named: (what, name) => `${what}: ${name}`,
+      retry: 'Try again',
+    },
     altPlaceholder: 'Image description',
     altLabel: 'Image description (alt text)',
     descriptionLabel: 'Description',
@@ -824,7 +853,7 @@ export const en: Messages = {
     address: 'Address',
     credentialLabel: 'Connected with',
     sshKeyOf: 'Deploy key',
-    tokenOf: (name) => `HTTPS token (username ${name}, token saved)`,
+    tokenOf: (name) => (name ? `HTTPS token (username ${name}, token saved)` : 'HTTPS token (token saved)'),
     lastSync: 'Last sync',
     never: 'Not synced yet',
     hostKey: 'Host key fingerprint',
@@ -877,7 +906,7 @@ export const en: Messages = {
     fileCopy: (path, copy) => `${path} (the other side’s version is saved as ${copy})`,
   },
   spaces: {
-    discardNew: 'Discard what was entered for this space? It has not been saved.',
+    discardNew: { title: 'Discard what was entered for this space?', text: 'It has not been saved.' },
     switcherOrg: 'Switch organization or space',
     section: 'Spaces',
     switcher: 'Switch space',
@@ -1083,7 +1112,11 @@ export const en: Messages = {
     notImage: (name) => `“${name}” is not an image that can be shown. It was not added.`,
     uploadingImages: (done, total) => `Uploading images (${done} of ${total})…`,
     dropImages: 'Drop images to add them',
-    discardImages: 'The images picked for this note have not been saved. Discard them?',
+    discardImages: {
+      title: 'Discard the images picked for this note?',
+      text: 'They have not been saved. The text entered is kept.',
+      discard: 'Discard images',
+    },
     partialTitle: 'Saved to the inbox, without some images',
     partialHelp: 'The text and the other images are saved. These images could not be uploaded:',
     failedImage: (name, why) => `“${name}”${why ? `: ${why}` : ''}`,
@@ -1107,8 +1140,9 @@ export const en: Messages = {
     close: 'Close settings',
     back: 'Back',
     nav: 'Settings sections',
-    groups: { account: 'Account', space: 'Space' },
+    groups: { account: 'Account', space: 'Space', app: 'PetalBook' },
     sections: {
+      about: 'About',
       profile: 'Profile',
       preferences: 'Preferences',
       security: 'Security',
@@ -1691,8 +1725,6 @@ export const en: Messages = {
     spaceSettings: 'Space settings',
     title: 'Remote repository',
     pageTitle: (space) => `${space} · Space settings`,
-    intro:
-      'By default the Git repository of this space lives only on the server. It can also follow a remote repository (on GitHub, for example): the remote branch is the truth, the server fetches from it every minute, and each change you make is pushed to it first.',
     singleUser:
       'There are no remote repository settings in single-user mode (--space). Start in accounts mode with --data to get them.',
     ownerOnly: 'Only the owner of this space can change the remote repository settings.',
@@ -1758,7 +1790,7 @@ export const en: Messages = {
     address: 'Address',
     credentialLabel: 'Connected with',
     sshKeyOf: 'Deploy key',
-    tokenOf: (name) => `HTTPS token (username ${name}, token saved)`,
+    tokenOf: (name) => (name ? `HTTPS token (username ${name}, token saved)` : 'HTTPS token (token saved)'),
     lastSync: 'Last sync',
     never: 'Not synced yet',
     hostKey: 'Host key fingerprint',
@@ -1806,11 +1838,10 @@ export const en: Messages = {
       'Common causes: the token expired or lacks permission, the deploy key was deleted, or the host key changed. After fixing it, choose “Sync now”.',
     rewrittenTitle: 'The remote’s history was rewritten, and this space is paused',
     rewrittenBody:
-      'The remote branch no longer contains the commit the server last synced to (for example someone force-pushed, or the branch was recreated). So that nothing gets overwritten, this space is read-only for now and cannot save changes; drafts are still kept as usual.',
+      'The remote branch no longer contains the commit the server last synced to. The space is read-only for now so that nothing is overwritten; drafts are still saved.',
     rewrittenLastGood: 'Commit the server last synced to',
     rewrittenRemote: 'Commit the remote is at now',
-    rewrittenChoices:
-      'You can: put the history back on the remote and choose “Sync now”; or accept the remote’s new history, which moves the space to the commit the remote is at now.',
+    rewrittenChoices: 'Restore the old history on the remote and sync again, or accept the new history.',
     accept: 'Accept the remote’s history',
     acceptTitle: 'Accept the remote’s history?',
     acceptDescription:
@@ -1850,8 +1881,10 @@ export const en: Messages = {
     staleRawDrop: 'Discard it',
     changedUnderBroken:
       'This page was just updated elsewhere. Your unfinished source is still here (this device has no room to set it aside). Once the header is fixed, it is used and overwrites the changes made there.',
-    leaveBroken:
-      'The source with the unfixed header is not saved, and this device has no room to keep it. If you leave now this text is gone. Leave anyway?',
+    leaveBroken: {
+      title: 'Discard the unsaved source text?',
+      text: 'Its header needs fixing, so it could not be saved, and it could not be kept on this device. If you leave, it is lost.',
+    },
     cannotSetAside:
       'The storage on this device is full, so this unfinished source cannot be set aside now. Fix it or discard it first, then continue with the other one.',
     rescued: {
@@ -1903,8 +1936,12 @@ export const en: Messages = {
     oneZip: 'Only one .zip can be imported at a time.',
     tooLarge: (name, size, limit) => `“${name}” is ${size}, over the import limit of ${limit}. It was not sent.`,
     failed: 'Could not import',
-    leaveWhileRunning:
-      'The import is not finished. Leaving now interrupts it: files already imported are kept, the file being sent may or may not be imported, and the remaining files will not be imported. Leave anyway?',
+    leaveWhileRunning: {
+      title: 'Interrupt the import?',
+      text: 'Leaving interrupts it: files already imported are kept, the file being sent may or may not be imported, and the remaining files will not be imported.',
+      discard: 'Interrupt and leave',
+      keep: 'Continue importing',
+    },
     interrupted:
       'The import was interrupted. Files already imported are kept, the file being sent may or may not have been imported, and the remaining files were not imported. Check the pages in the space before importing again.',
     failedAfter: (done, total) =>
@@ -1930,6 +1967,10 @@ export const en: Messages = {
       failedDrafted: 'Could not save the version. The draft is on this computer.',
       faultKept:
         'Could not save. The latest changes are still on this computer and are saved again when you type on, or with “Try again”.',
+      waiting: 'Cannot save right now. The latest changes are kept on this computer and are saved again automatically.',
+      waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on this computer.',
+      trying: 'Trying again. The latest changes are still kept on this computer.',
+      tryingDrafted: 'Trying to save the version again. The draft is on this computer.',
     },
     commitDraftHint:
       'Your content is kept as a draft on this computer and is not lost. When the remote is back, it is written to the page. Until then “Save version” will not succeed.',
@@ -1939,8 +1980,6 @@ export const en: Messages = {
       'The page file has not been updated, but your draft is saved on this computer and will be written to the file shortly.',
     recoverHelp:
       'The page no longer exists, but what you last typed here is still kept on this computer. You can restore it as a new page.',
-    leaveUnsaved:
-      'The latest changes have not been saved as a draft. They are kept and will be used the next time you open this page. Leave now?',
     olderDescription: (when) =>
       `This text you wrote (${when}) was once saved as a draft, but that draft is gone and the page file has a newer version. This copy has not been lost. The file’s version is suggested; if this copy has something you still want, keep it.`,
     olderMine: (when) => `Older copy (${when})`,

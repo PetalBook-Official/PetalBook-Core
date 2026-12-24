@@ -34,6 +34,7 @@ import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { usePrivate } from '@/lib/privateEntry'
 import { Reveal, Rows } from '@/components/ui/motion'
 
 const EXPIRY_CHOICES = [30, 90, 365, 0] as const
@@ -315,6 +316,7 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
 // The secret, once. It is in the response of the request that made the token
 // and nowhere else; closing this drops it.
 function FreshToken({ created, onDone }: { created: CreatedToken; onDone: () => void }) {
+  usePrivate()
   const input = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -346,6 +348,7 @@ function FreshToken({ created, onDone }: { created: CreatedToken; onDone: () => 
           className="w-full min-w-0 flex-1 basis-56 font-mono text-xs"
           readOnly
           value={created.secret}
+          data-secret=""
           aria-label={created.token.name}
           onFocus={(e) => e.currentTarget.select()}
         />

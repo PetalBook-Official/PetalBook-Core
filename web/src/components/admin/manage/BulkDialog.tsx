@@ -25,7 +25,9 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Reveal } from '@/components/ui/motion'
+import { ProgressBar } from '@/components/ui/progress-bar'
 import { formatBytes } from '@/lib/bytes'
+import { momentText } from '@/lib/time'
 import { tg } from '@/i18n/manage'
 import { tm } from '@/i18n/moves'
 import { manageError, UserPicker, fitScreen } from './shared'
@@ -87,33 +89,29 @@ function PlanLine({ line }: { line: ConfirmResult['plan'][number] }) {
   )
 }
 
-export function JobView({ job }: { job: Job }) {
+// `names` says what the ids of the failures are.
+export function JobView({ job, names }: { job: Job; names?: ReadonlyMap<string, string> }) {
+  // A bulk move only queues a move for each space: when it is done, none of them has moved yet.
+  const moves = job.action === 'move_storage'
   const done = job.state !== 'queued' && job.state !== 'running'
   const bad = job.failed
   return (
     <div className="grid gap-3" data-slot="job" data-state={job.state}>
       <p role="status" className="text-sm">
-        {tg.bulk.states[job.state]}
+        {moves && job.state === 'done'
+          ? tm.bulk.queued
+          : moves && job.state === 'running'
+            ? tm.bulk.queuing
+            : tg.bulk.states[job.state]}
       </p>
-      <div
-        className="h-2 overflow-hidden rounded-full bg-muted"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={job.total}
-        aria-valuenow={job.done}
-      >
-        <div
-          className="h-full bg-primary transition-all"
-          style={{
-            width: `${job.total ? Math.round((job.done / job.total) * 100) : 0}%`,
-          }}
-        />
-      </div>
+      <ProgressBar done={job.done} total={job.total} />
       <p className="text-xs text-muted-foreground tabular-nums">{tg.bulk.progress(job.done, job.total)}</p>
       <Reveal open={!!(done && job.state === 'done')}>
         {done && job.state === 'done' && (
           <p className="text-sm">
-            {bad.length === 0 ? tg.bulk.doneAll(job.total) : tg.bulk.doneSome(job.total - bad.length, bad.length)}
+            {bad.length === 0
+              ? (moves ? tm.bulk.queuedAll : tg.bulk.doneAll)(job.total)
+              : (moves ? tm.bulk.queuedSome : tg.bulk.doneSome)(job.total - bad.length, bad.length)}
           </p>
         )}
       </Reveal>
@@ -129,12 +127,14 @@ export function JobView({ job }: { job: Job }) {
             className={`grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
             data-slot="job-failed"
           >
-            <p className="font-medium">{tg.bulk.failedItems}</p>
+            <p className="font-medium">{moves ? tm.bulk.notQueued : tg.bulk.failedItems}</p>
             <ul className="list-disc pl-5 text-xs">
               {bad.map((f) => (
                 <li key={`${f.id}:${f.code}`}>
-                  {f.id ? `${f.id}: ` : ''}
-                  {(tg.errors as Record<string, string>)[f.code ?? ''] ?? f.error}
+                  {f.id ? `${names?.get(f.id) ?? f.id}: ` : ''}
+                  {(moves ? (tm.blockers as Record<string, string>)[f.code ?? ''] : undefined) ??
+                    (tg.errors as Record<string, string>)[f.code ?? ''] ??
+                    f.error}
                 </li>
               ))}
             </ul>
@@ -146,20 +146,23 @@ export function JobView({ job }: { job: Job }) {
 }
 
 // The second confirmation of an action on many things (or a purge): what it will do, the number of items typed, then
-// the job with its progress. `names` says what each id is, for the failures.
+// the job with its progress.
 export function BulkDialog({
   action,
   request,
   onClose,
+  onStarted,
   label,
 }: {
   action: ConfirmAction
   request: Omit<ConfirmRequest, 'action'>
   onClose: () => void
+  // The job runs, also when the dialog is closed before it ends.
+  onStarted?: (job: string) => void
   label: string
 }) {
   const confirm = useConfirm()
-  const start = useStartBulk()
+  const start = useStartBulk(onStarted)
   const [plan, setPlan] = useState<ConfirmResult | null>(null)
   // The heir the plan was made with ('' for none): a plan made for another can never be confirmed.
   const [planHeir, setPlanHeir] = useState('')
@@ -256,7 +259,10 @@ export function BulkDialog({
         </DialogHeader>
         {running ? (
           job.data ? (
-            <JobView job={job.data} />
+            <JobView
+              job={job.data}
+              names={new Map(plan?.plan.flatMap((l) => (isMoveLine(l) ? [[l.space.id, l.space.name] as const] : [])))}
+            />
           ) : (
             <Spinner />
           )
@@ -290,7 +296,10 @@ export function BulkDialog({
                       {plan.plan
                         .map((l) => (isMoveLine(l) && l.space.id === b.space ? l.space.name : null))
                         .find(Boolean) ?? b.space}
-                      : {(tm.blockers as Record<string, string>)[b.reason] ?? b.message ?? b.reason}
+                      :{' '}
+                      {b.reason === 'move_cooldown' && b.retryAt
+                        ? tm.cooldownUntil(momentText(b.retryAt))
+                        : ((tm.blockers as Record<string, string>)[b.reason] ?? b.message ?? b.reason)}
                     </li>
                   ))}
                 </ul>

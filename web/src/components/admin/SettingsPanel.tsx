@@ -19,7 +19,7 @@ import { ErrorState } from '@/components/common'
 import { SettingsTableSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './settings/rowLayout'
-import { Badge } from '@/components/ui/badge'
+import { Badge, badgeWraps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -53,8 +53,7 @@ import {
 import { ownTenantOf } from '@/lib/access'
 import { AdminTabs } from './AdminTabs'
 import {
-  categoryOf,
-  categoryRank,
+  byCategory,
   GROUP_IDS,
   groupOfCategory,
   groupOfKey,
@@ -302,7 +301,10 @@ function ValueControl({
         return (
           <div className="flex flex-wrap gap-x-4 gap-y-1" role="group" aria-label={label}>
             {entries.map((e) => (
-              <label key={e} className="flex min-h-10 items-center gap-2 text-sm lg:min-h-0">
+              <label
+                key={e}
+                className="flex min-h-10 max-w-full items-center gap-2 text-sm [overflow-wrap:anywhere] lg:min-h-0"
+              >
                 <Checkbox
                   // An entry the minimum holds cannot be dropped.
                   disabled={disabled || (held.includes(e) && looser?.(held.filter((x) => x !== e)) === true)}
@@ -444,7 +446,14 @@ export function RuleEditor({
   ]
   return (
     <div className="grid gap-2">
-      <Segmented label={label} value={lower.mode} options={modes} disabled={disabled} onChange={set} />
+      <Segmented
+        label={label}
+        value={lower.mode}
+        options={modes}
+        disabled={disabled}
+        onChange={set}
+        className={STACKED}
+      />
       <Reveal open={lower.mode === 'restrict' && kind === 'limit'}>
         {lower.mode === 'restrict' && kind === 'limit' && (
           <div className="flex items-center gap-2">
@@ -523,6 +532,11 @@ export function RuleEditor({
 const COLS = SETTING_COLS
 // --ctl is the height of one line of controls: the rule's segmented control (36px; 44px under 1024px; 48px on touch). Its
 // classes follow those of the Segmented control.
+// In large text on a phone three choices side by side have no room for a word: they stand under one another, and the chosen
+// one has the highlight itself (the moving one goes sideways only).
+const STACKED =
+  '@max-[14rem]:flex-col @max-[14rem]:*:data-[slot=segmented-indicator]:hidden @max-[14rem]:*:aria-checked:bg-background @max-[14rem]:*:aria-checked:shadow-sm'
+
 const ROW = `relative grid scroll-mt-32 items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} ${SITE_SETTING_ROW} outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
 
 // The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each
@@ -611,7 +625,12 @@ function RowTitle({
         >
           {name}
         </span>
-        {children && <span className="inline-flex h-(--line) items-center gap-1">{children}</span>}
+        {/* A mark may reach 10 px into the row's padding (16 px) before it wraps: at the normal size it is one line. */}
+        {children && (
+          <span className="inline-flex min-h-(--line) max-w-[calc(100%+10px)] shrink-0 items-center gap-1">
+            {children}
+          </span>
+        )}
         {long && (
           // The "?" is 40px to touch; it does not make the line taller than the controls.
           <span className="-ml-1 inline-flex h-(--line) items-center">
@@ -805,7 +824,11 @@ export function SiteRow({
           undoDisabled={saving}
           onUndo={() => clear()}
         >
-          {s.site.fromFlag && <Badge variant="secondary">{ts.fromFlag}</Badge>}
+          {s.site.fromFlag && (
+            <Badge variant="secondary" className={badgeWraps}>
+              {ts.fromFlag}
+            </Badge>
+          )}
         </RowTitle>
         <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
         {!managed && capability.dialog}
@@ -1041,7 +1064,11 @@ function TenantRow({
           undoDisabled={saving}
           onUndo={() => clear()}
         >
-          {forcedForTenant && <Badge variant="secondary">{ts.siteLockedByYou}</Badge>}
+          {forcedForTenant && (
+            <Badge variant="secondary" className={badgeWraps}>
+              {ts.siteLockedByYou}
+            </Badge>
+          )}
           <Reveal open={!!kept}>
             {kept && (
               <Badge variant="outline" data-slot="not-in-effect" title={ts.keptHint}>
@@ -1130,7 +1157,9 @@ function TenantRow({
                 s.kind !== 'doc' &&
                 !(Array.isArray(floor) && floor.length === 0) && (
                   <p className="text-xs text-muted-foreground" data-slot="rule-floor">
-                    {ts.stricterThan(floorText(s, floor))}
+                    {s.kind === 'limit' && s.strictness === 'lower' && !locked
+                      ? ts.atMost(floorText(s, floor))
+                      : ts.stricterThan(floorText(s, floor))}
                   </p>
                 )}
               {reason?.note && (
@@ -1187,21 +1216,18 @@ function Grouped<T extends { key: string }>({
 }) {
   const draft = useSettingsDraft()
   const [search] = useSearchParams()
-  const groups = new Map<string, T[]>()
-  for (const it of items) groups.set(categoryOf(it.key), [...(groups.get(categoryOf(it.key)) ?? []), it])
-  const order = [...groups.keys()].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))
+  const groups = byCategory(items, (it) => it.key)
   const asked = search.get(param) ?? ''
   const root = useRef<HTMLDivElement>(null)
   // A link to a category brings its section to the top, once, when the page is drawn.
-  const target = order.includes(asked) ? asked : ''
+  const target = groups.some(([id]) => id === asked) ? asked : ''
   useEffect(() => {
     if (target === '') return
     root.current?.querySelector<HTMLElement>(`[data-group="${target}"]`)?.scrollIntoView({ block: 'start' })
   }, [target])
   return (
     <div ref={root} data-slot="setting-layer" className="@container grid min-w-0 gap-6">
-      {order.map((id) => {
-        const rows = groups.get(id)!
+      {groups.map(([id, rows]) => {
         const changed = rows.filter((it) => draft?.changed.has(rowId(it))).length
         return (
           <section
@@ -1210,9 +1236,9 @@ function Grouped<T extends { key: string }>({
             aria-labelledby={`${idPrefix}-${id}-h`}
             data-slot="setting-group"
             data-group={id}
-            className="grid min-w-0 scroll-mt-24 gap-2"
+            className="grid min-w-0 scroll-mt-24 grid-cols-1 gap-2"
           >
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2">
               <h4 id={`${idPrefix}-${id}-h`} className="text-sm font-semibold">
                 {ts.groups[id] ?? id}
               </h4>

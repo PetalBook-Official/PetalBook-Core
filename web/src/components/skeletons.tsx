@@ -3,6 +3,7 @@ import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sidebarOpenAt } from '@/lib/sidebarMemory'
 import { SECTION_SHAPE, type AdminShape } from '@/components/admin/adminShapes'
+import { useBackInBar } from '@/components/admin/listBack'
 import { columns } from '@/components/admin/home/tileColumns'
 import { PANEL } from '@/components/admin/Panel'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from '@/components/admin/settings/rowLayout'
@@ -102,7 +103,7 @@ function Line({
 // lines have the text's own heights (20 and 16 px), so the bars stand where the words will.
 function SectionHead({ description = true, help }: { description?: boolean; help?: boolean }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5 border-b pb-2">
+    <div className="grid grid-cols-1 gap-0.5 border-b pb-2">
       {/* With a "?" beside it the title's row is the button's own height (40 px). */}
       {help ? (
         <div className="flex h-10 items-center justify-between gap-2">
@@ -610,9 +611,11 @@ export function AdminPageSkeleton({
   // The content keeps the readable width (a form, a detail), at the left edge.
   readable?: boolean
 }) {
+  // Where the bar at the top has the way back, the page has no row for it.
+  const inBar = useBackInBar()
   return (
     <Busy slot="admin-page" className={detail ? 'grid min-w-0 gap-3' : 'min-w-0 space-y-5 phone:space-y-page-y'}>
-      {detail && (
+      {detail && !inBar && (
         <div data-skeleton="back" className="flex h-10 w-fit items-center lg:h-8">
           <Skeleton className="h-4 w-28" />
         </div>
@@ -690,7 +693,10 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
   return (
     <Busy slot="admin-frame" className="flex min-h-dvh w-full min-w-0 flex-col bg-background">
       {wide && start && (
-        <div className="fixed top-0 left-[max(0.75rem,var(--row-l))] z-30 flex h-14 items-center pb-px" {...row}>
+        <div
+          className="fixed top-0 left-[max(var(--bar-side),var(--row-l))] z-30 flex h-[calc(3.5rem+var(--bar-raise))] items-center pb-px"
+          {...row}
+        >
           <AdminWindowButtons menu />
         </div>
       )}
@@ -741,27 +747,63 @@ function ToolbarBars({ width }: { width: PageWidth }) {
   )
 }
 
+// What is known of a page that is being read (editor/PageHead): it stands in the place of its bars.
+export interface KnownHead {
+  cover?: ReactNode
+  // The row above the title.
+  row: ReactNode
+  // Whether the person may write in it: then there is a line under the title.
+  writes: boolean
+  title: ReactNode
+  // (null: the page has none, and no room for one.)
+  subtitle?: ReactNode
+  // Its fields and its first lines, where the page itself has been read (editor/stillPage).
+  fields?: ReactNode
+  text?: ReactNode
+}
+
 // The title, the line under it, the properties and the first lines of text, in the editor's column.
-function RichBars({ width }: { width: PageWidth }) {
-  return (
-    <Busy slot="editor" className={editorColumn(width)}>
+function RichBars({ width, head }: { width: PageWidth; head?: KnownHead }) {
+  const bars = (
+    <Busy slot="editor" className={`group/title ${editorColumn(width)}`}>
       {/* The row of the page's icon, above the title. */}
-      <div className="h-9" />
-      <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />
-      <Line line="mt-1 h-[1.76rem]" bar="h-5" w="w-1/2" />
-      <div className="mt-4 mb-6 flex flex-col gap-2">
-        <Skeleton className="h-6 w-1/3" />
-        <Skeleton className="h-6 w-1/4" />
-      </div>
-      <div className="grid gap-3">
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
-        <Skeleton className="mt-3 h-4 w-full" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
+      {head ? head.row : <div className="h-9" />}
+      {head?.title ?? <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />}
+      {typeof head?.subtitle === 'string' && head.subtitle !== '' ? (
+        <div className="pb-subtitle mt-1 break-words whitespace-pre-wrap pointer-coarse:min-h-9">{head.subtitle}</div>
+      ) : head?.fields ? (
+        head.subtitle
+      ) : (
+        (!head || head.writes) && <Line line="mt-1 h-[1.76rem] pointer-coarse:h-9" bar="h-5" w="w-1/2" />
+      )}
+      {head?.fields ?? (
+        <div className="mt-4 mb-6 flex flex-col gap-2">
+          <Skeleton className="h-6 w-1/3" />
+          <Skeleton className="h-6 w-1/4" />
+        </div>
+      )}
+      {head?.text ?? (
+        <div className="grid gap-3">
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="mt-3 h-4 w-full" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      )}
     </Busy>
   )
+  if (!head?.cover) return bars
+  return (
+    <>
+      <Cover>{head.cover}</Cover>
+      {bars}
+    </>
+  )
+}
+
+function Cover({ children }: { children: ReactNode }) {
+  return <div {...usePlaceholder()}>{children}</div>
 }
 
 // What the source view shows while it loads: the lines of a text, not a table. A heading and two paragraphs, as most
@@ -789,8 +831,10 @@ export function EditorSkeleton({
   toolbar,
   width = 'standard',
   mode = 'rich',
+  head,
 }: {
   toolbar?: boolean
+  head?: KnownHead
   width?: PageWidth
   mode?: 'rich' | 'source' | 'split'
 }) {
@@ -801,14 +845,14 @@ export function EditorSkeleton({
         <SourceSkeleton width={width} className="max-md:hidden" />
         <div className="min-w-0">
           {toolbar && <ToolbarBars width={width} />}
-          <RichBars width={width} />
+          <RichBars width={width} head={head} />
         </div>
       </Busy>
     )
   return (
     <>
       {toolbar && <ToolbarBars width={width} />}
-      <RichBars width={width} />
+      <RichBars width={width} head={head} />
     </>
   )
 }
@@ -841,11 +885,7 @@ export function HomeSkeleton() {
   return (
     <Busy slot="home" className={HOME_COLUMN}>
       <div className="grid gap-4">
-        <div>
-          {/* The space's name over the greeting, on a phone. */}
-          <Line line="h-4 md:hidden" bar="h-3" w="w-24" />
-          <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
-        </div>
+        <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
       </div>
       {/* The note box: its title, the field of 80 px and the line under it. */}
       <div className="grid gap-2">
@@ -874,7 +914,7 @@ export function TopBarSkeleton() {
       <div
         data-skeleton="topbar"
         data-stands="all"
-        className="bar-strip flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
+        className="bar-strip flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(var(--bar-side),calc(var(--row-l,0px)-var(--bar-l,0px)))]"
         {...row}
       >
         <WindowButtons where="topbar" />
@@ -926,8 +966,11 @@ export function RouteSkeleton({
   bar = <TopBarSkeleton />,
   heading,
   above,
+  head,
 }: {
   kind: RouteKind
+  // Of a document.
+  head?: KnownHead
   bar?: ReactNode
   // The name a phone has over the page.
   heading?: ReactNode
@@ -939,7 +982,7 @@ export function RouteSkeleton({
         <>
           {bar}
           {/* Most people who open a page can write in it, and their page has the strip of tools. */}
-          <EditorSkeleton toolbar />
+          <EditorSkeleton toolbar head={head} />
         </>
       )
     case 'home':

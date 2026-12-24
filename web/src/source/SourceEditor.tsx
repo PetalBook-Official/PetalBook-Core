@@ -3,6 +3,7 @@
 // person makes and may replace the text from outside (which is not reported
 // back as a change).
 
+import { MultiLine } from '@/components/ui/multi-line'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { Annotation, Compartment, EditorState, StateEffect, StateField } from '@codemirror/state'
 import {
@@ -78,7 +79,7 @@ const problemField = StateField.define<DecorationSet>({
 
 // Colors come from the app's own variables, so both themes work.
 const theme = EditorView.theme({
-  '&': { height: '100%', color: 'var(--foreground)', backgroundColor: 'transparent', fontSize: '0.875rem' },
+  '&': { height: '100%', color: 'var(--foreground)', backgroundColor: 'transparent', fontSize: 'var(--text-sm)' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.75', overflow: 'auto' },
   '.cm-content': {
@@ -204,5 +205,9 @@ export default function SourceEditor({
     [],
   )
 
-  return <div ref={host} className={className} />
+  return (
+    <MultiLine over className={className}>
+      <div ref={host} className="h-full" />
+    </MultiLine>
+  )
 }

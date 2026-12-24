@@ -9,6 +9,11 @@
        is the one line to change. A theme whose icon would not be 3:1 against it has a share of its own (bars.test). */
     --bar-pill-tint: var(--primary);
     --bar-pill-mix: 13%;
+    --bar-pill: color-mix(in oklab, var(--bar-ground), var(--bar-pill-tint) var(--bar-pill-mix));
+    /* The capsules of a dialog (the search on a phone): the dialog's ground with this much of the text's color. Not
+       `--muted`, which in several dark themes is the dialog's own. (The plain theme's is what `--muted` is there.) */
+    --dialog-capsule: color-mix(in oklab, var(--popover), var(--foreground) var(--dialog-capsule-mix));
+    --dialog-capsule-mix: 3.5%;
     --bar-shadow:
         0 0 0 0.5px color-mix(in oklch, var(--foreground) 12%, transparent), 0 1px 2px rgb(0 0 0 / 0.06),
         0 4px 14px rgb(0 0 0 / 0.09);
@@ -18,12 +23,33 @@
     --bar-tool: 2.75rem;
     --bar-inset: 3px;
     --bar-inset-touching: 4px;
+    /* (In px: a larger text size does not move a bar further in.)
+       How far what floats in a bar stands from the sides of the screen, and how much higher than 56 px the row of the
+       top bar is, so that its 44 px stand 8 px from the top (the row has a line of 1 px under it, drawn or not). */
+    --bar-side: 12px;
+    --bar-raise: 0px;
+}
+/* Where there is a safe area above, the 6 px under it are enough, and the row stays as it is. */
+@media (pointer: coarse) {
+    :root {
+        --bar-raise: clamp(0px, calc((1px - var(--app-top)) * 9999), 5px);
+    }
+}
+@media (pointer: coarse) and (width >= 360px) {
+    :root {
+        --bar-side: 16px;
+    }
 }
 .dark {
     /* On a dark page a shadow alone lifts nothing: the ground is lighter (oklch 0.26 on the plain theme's 0.145). */
     --bar-ground: color-mix(in oklab, var(--background), var(--foreground) 13.7%);
     --bar-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 4px 14px rgb(0 0 0 / 0.5);
     --bar-pill-mix: 22%;
+    --dialog-capsule-mix: 8.2%;
+}
+/* The text of the other light themes is paler than the plain one's. */
+html[data-palette]:not(.dark) {
+    --dialog-capsule-mix: 5%;
 }
 /* The dark themes where the theme's color in the pill would leave the icon under 3:1. */
 html[data-palette="nord"].dark {
@@ -115,7 +141,7 @@ html[data-palette="gruvbox"].dark {
         border-color: transparent;
         background-clip: border-box;
     }
-    .bar-button:not(.bar-group *, [data-slot="window-buttons"] *):focus-visible {
+    .bar-button:not(.bar-group *, [data-slot="window-buttons"] *):focus-visible:not(:where(html[data-pointed] *)) {
         box-shadow:
             0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent),
             var(--bar-shadow);
@@ -197,7 +223,7 @@ html[data-palette="gruvbox"].dark {
         left: 0;
         height: calc(var(--bar-button, 2.75rem) - 0.5rem);
         border-radius: 9999px;
-        background-color: color-mix(in oklab, var(--bar-ground), var(--bar-pill-tint) var(--bar-pill-mix));
+        background-color: var(--bar-pill);
     }
     .bar-choice > [data-slot="bar-pill"][data-gone] {
         display: none;

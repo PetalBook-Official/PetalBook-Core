@@ -321,6 +321,7 @@ export const authRoutes: Route[] = [
       orgCreation: { open: c.data.auth.orgCreation },
       domainJoin: Object.keys(c.data.auth.joinDomains).length > 0,
       ...(c.data.auth.termsUrl ? { termsUrl: c.data.auth.termsUrl } : {}),
+      ...(c.data.auth.privacyUrl ? { privacyUrl: c.data.auth.privacyUrl } : {}),
     }),
   ],
   [
@@ -602,6 +603,12 @@ export const authRoutes: Route[] = [
             ...(siteUsable(c.data) ? [] : ['site']),
           ],
         },
+        ...(c.data.admin.storageRules?.level
+          ? [{ key: 'storage.remotes.scope', effective: c.data.admin.storageRules.level }]
+          : []),
+        ...(c.data.admin.storageRules?.cooldownHours !== undefined
+          ? [{ key: 'storage.moveCooldownHours', effective: c.data.admin.storageRules.cooldownHours }]
+          : []),
         // What the organization may do in a new space (docs/api.md, "Sharing: a space open to its organization").
         ...(c.data.auth.mode === 'accounts' ? [newSpaceSharing(c)] : []),
         // Where attachments may go: the bucket only while the site has one (docs/api.md, "Attachments in an S3-compatible

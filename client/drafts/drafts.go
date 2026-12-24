@@ -112,9 +112,10 @@ type DB interface {
 type Spaces interface {
 	// Acquire opens a space for the sweeper; release gives it back.
 	Acquire(ctx context.Context, spaceID string) (sp *space.Space, release func(), err error)
-	// MayWrite says whether a person may still write in a space: a draft of
-	// someone who may not is kept, and not applied.
-	MayWrite(ctx context.Context, userID, spaceID string) (bool, error)
+	// MayWrite says whether a person may still write a page of a space, by what
+	// they are in the space or by what the page is open to: a draft of someone who
+	// may not is kept, and not applied.
+	MayWrite(ctx context.Context, userID, spaceID, pageID string) (bool, error)
 	// AuthorByID is who a write by a person is credited to.
 	AuthorByID(ctx context.Context, userID string) (space.Author, error)
 }
@@ -157,6 +158,49 @@ type Service struct {
 	// commits the sweeper makes with no request to carry it (see SetFileLimit).
 	fmu       sync.Mutex
 	fileLimit func(ctx context.Context, userID string) int64
+	guard     func(ctx context.Context, sp *space.Space, d Applying) error
+}
+
+// Applying is a draft that is about to be written into its page.
+type Applying struct {
+	SpaceID, PageID, UserID string
+	BaseRev                 string
+	Meta                    page.Meta
+	Body                    string
+}
+
+// WaitError is a guard's answer for a draft that may be written later.
+type WaitError struct {
+	For time.Duration
+	Err error
+}
+
+func (e *WaitError) Error() string { return e.Err.Error() }
+func (e *WaitError) Unwrap() error { return e.Err }
+
+// SetGuard gives the service a last question before a draft is written, by the
+// sweeper or by a commit: the host looks at what the draft changes, for a person
+// who may write the page and not everything in it. The sweeper puts off a draft
+// whose answer is a *WaitError, and holds one with any other; Commit gives the
+// error back. The draft is kept.
+func (s *Service) SetGuard(f func(ctx context.Context, sp *space.Space, d Applying) error) {
+	s.fmu.Lock()
+	s.guard = f
+	s.fmu.Unlock()
+}
+
+func (s *Service) guarded(ctx context.Context, sp *space.Space, d *userstate.Draft) error {
+	s.fmu.Lock()
+	f := s.guard
+	s.fmu.Unlock()
+	if f == nil {
+		return nil
+	}
+	var meta page.Meta
+	if err := meta.UnmarshalJSON([]byte(d.Meta)); err != nil {
+		return err
+	}
+	return f(ctx, sp, Applying{SpaceID: d.SpaceID, PageID: d.PageID, UserID: d.UserID, BaseRev: d.BaseRev, Meta: meta, Body: d.Body})
 }
 
 // SetFileLimit gives the service the largest file a write by a person may make
@@ -796,6 +840,9 @@ func (s *Service) Commit(ctx context.Context, sp *space.Space, spaceID, userID, 
 	if d.Version != version {
 		return nil, s.conflict(spaceID, pageID, userID, d, cur)
 	}
+	if err := s.guarded(ctx, sp, d); err != nil {
+		return nil, err
+	}
 	p, err := s.applyUnder(ctx, sp, d, l)
 	var ce *space.ConflictError
 	if errors.As(err, &ce) {
@@ -1093,7 +1140,7 @@ func (s *Service) Sweep(ctx context.Context) SweepResult {
 // as it is and puts it off by deniedRetry. A failure of the check is no
 // refusal: the draft is tried again after the usual delay.
 func (s *Service) denied(ctx context.Context, d userstate.Draft, now time.Time, r *SweepResult) bool {
-	may, err := s.spaces.MayWrite(ctx, d.UserID, d.SpaceID)
+	may, err := s.spaces.MayWrite(ctx, d.UserID, d.SpaceID, d.PageID)
 	if err != nil {
 		s.log.Warn("could not check whether the author of a draft may still write", "space", d.SpaceID, "error", err)
 		s.delay(ctx, &d, now, r)
@@ -1129,6 +1176,20 @@ func (s *Service) sweepOne(ctx context.Context, d userstate.Draft, now time.Time
 	// The user may have committed or replaced it since the query.
 	cur, err := userstate.GetDraft(ctx, s.db.Q(), d.SpaceID, d.PageID, d.UserID)
 	if err != nil || cur.Held || cur.Applying || cur.Due.After(now) {
+		return false
+	}
+	if err := s.guarded(ctx, sp, cur); err != nil {
+		bk, cancel := bookkeeping(ctx)
+		defer cancel()
+		var wait *WaitError
+		if errors.As(err, &wait) {
+			r.Denied++
+			userstate.DelayDraft(bk, s.db.Q(), cur.SpaceID, cur.PageID, cur.UserID, cur.Version, now.Add(max(wait.For, s.cfg.Tick)))
+			return false
+		}
+		s.log.Debug("a draft is held: its author may not write all of it", "space", cur.SpaceID, "page", cur.PageID, "reason", err)
+		userstate.HoldDraft(bk, s.db.Q(), cur.SpaceID, cur.PageID, cur.UserID, cur.Version)
+		r.Held++
 		return false
 	}
 	_, err = s.applyUnder(ctx, sp, cur, l)

@@ -1,7 +1,10 @@
+import { UpdateDot } from '@/components/update/UpdateDot'
+import { useUpdateWaits } from '@/lib/appUpdate'
+import { tup } from '@/i18n/update'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { useActiveSpace, useSession, useUnreadCount, useUrls } from '@/api/hooks'
+import { useActiveSpace, useSession, useSpacePermissions, useUnreadCount, useUrls } from '@/api/hooks'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useKeyboardOpen } from '@/hooks/use-keyboard-open'
@@ -22,6 +25,7 @@ import { useNavPlaces } from '@/lib/navPlaces'
 import { has, onNavSelect, setNavBar } from '@/lib/shell'
 import { viewAsId } from '@/lib/viewAs'
 import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
+import { useTheme } from '@/providers/theme'
 import { tnav } from '@/i18n/nav'
 import { tn } from '@/i18n/notify'
 import { useQuickCapture } from './QuickCapture'
@@ -88,7 +92,11 @@ function useBar(mobile: boolean) {
   const signedIn = !!session?.user && session.mode === 'accounts'
   const unread = useUnreadCount(mobile && signedIn && !viewing).data ?? 0
   const active = activeEntry(pathname)
-  const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '' })
+  // What a picture of a page would be wrong without: an app that keeps some is told that it changed, and not what it is.
+  const { dark, palette } = useTheme()
+  const rights = useSpacePermissions()
+  const look = JSON.stringify([rights, viewAsId(), signedIn, dark, palette, document.documentElement.lang])
+  const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '', look })
   const roots = { home: space ? urls.home() : '/', notifications: NOTIFICATIONS_PATH, me: ME_PATH }
 
   // Search and New open over the page: from the settings the page under them comes back first, and then this is pressed.
@@ -169,6 +177,7 @@ function Bar({
   keyboard: boolean
   doc: boolean
 }) {
+  const waits = useUpdateWaits()
   const away = keyboard || doc
   // The room it takes (index.css, --bottom-inset). "away" is for the keyboard, which is over the safe area too; on a
   // document the page keeps that free as it does where there is no bar.
@@ -185,7 +194,7 @@ function Bar({
       data-slot="bottom-bar"
       data-state={away ? 'away' : 'shown'}
       inert={away}
-      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) backdrop-blur transition-[translate,opacity] duration-fast ease-out data-[state=away]:translate-y-full data-[state=away]:opacity-0 print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) backdrop-blur transition-[translate,visibility] duration-rise ease-move data-[state=away]:invisible data-[state=away]:translate-y-full data-[state=away]:duration-sink print:hidden"
     >
       {NAV_ENTRIES.map(({ id, icon }) => {
         const Icon = NAV_ICONS[icon.web]
@@ -206,6 +215,8 @@ function Bar({
                 strokeWidth={1.75}
               />
               {id === 'notifications' && <Count n={unread} />}
+              {/* A new version of the app: its card is on "Me". */}
+              {id === 'me' && <UpdateDot className="-top-1 left-[calc(50%+7px)]" />}
             </span>
             <span className="max-w-full truncate tracking-[-0.01em] text-[min(0.6875rem,14px)] leading-[min(0.875rem,18px)]">
               {label}
@@ -236,7 +247,13 @@ function Bar({
             data-nav={id}
             data-touch-free
             aria-current={on ? 'page' : undefined}
-            aria-label={id === 'notifications' && unread > 0 ? tn.bell.unread(unread) : undefined}
+            aria-label={
+              id === 'notifications' && unread > 0
+                ? tn.bell.unread(unread)
+                : id === 'me' && waits
+                  ? tup.dot(label)
+                  : undefined
+            }
             onClick={(e: MouseEvent) => {
               // A press with a key held opens a tab or a window: the link's own way.
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return

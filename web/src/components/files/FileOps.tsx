@@ -2,9 +2,10 @@
 // tree and the breadcrumbs: one place for the dialogs, the requests, the
 // undo after a move and the redirect when the folder being looked at moves.
 
-import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { chunk } from '@/lib/chunk'
 import { toast } from 'sonner'
 import {
   useActiveSpace,
@@ -40,17 +41,17 @@ import { NewFolderDialog } from '@/components/layout/NewFolderDialog'
 import { useSpaceState } from '@/components/layout/useSpaceState'
 
 // Binding a folder to a type: loaded when the dialog is first opened.
-const SetTypeDialog = lazy(() => import('./SetTypeDialog'))
+const SetTypeDialog = chunk(() => import('./SetTypeDialog'))
 // So are the choice of a template for a new page and a folder's default template (with the words of templates).
-const NewPageDialog = lazy(() => import('./NewPageDialog'))
-const SetTemplateDialog = lazy(() => import('./SetTemplateDialog'))
+const NewPageDialog = chunk(() => import('./NewPageDialog'))
+const SetTemplateDialog = chunk(() => import('./SetTemplateDialog'))
 // Taking a folder out as a zip (with the words of exports, loaded with it).
-const ExportFolderDialog = lazy(() => import('./ExportFolderDialog'))
+const ExportFolderDialog = chunk(() => import('./ExportFolderDialog'))
 // The icon and color of a folder or a page; the picker itself is a chunk of its own, loaded when it opens.
-const StyleDialog = lazy(() => import('./StyleDialog'))
+const StyleDialog = chunk(() => import('./StyleDialog'))
 // Changing a field, or the tags, of several pages at once (with the words of that, loaded with them).
-const SetFieldDialog = lazy(() => import('./SetFieldDialog'))
-const TagsDialog = lazy(() => import('./TagsDialog'))
+const SetFieldDialog = chunk(() => import('./SetFieldDialog'))
+const TagsDialog = chunk(() => import('./TagsDialog'))
 
 type Dialog =
   | { kind: 'newFolder'; parent: string }
@@ -312,45 +313,34 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
         <RenameFolderDialog path={dialog.path} index={index} onRename={ops.renameFolder} onClose={close} />
       )}
       {dialog?.kind === 'setType' && (
-        <Suspense fallback={null}>
-          <SetTypeDialog path={dialog.path} spaceName={spaceName} onClose={close} />
-        </Suspense>
+        <SetTypeDialog path={dialog.path} spaceName={spaceName} onClose={close} onUnread={close} />
       )}
       {dialog?.kind === 'setTemplate' && (
-        <Suspense fallback={null}>
-          <SetTemplateDialog path={dialog.path} spaceName={spaceName} onClose={close} />
-        </Suspense>
+        <SetTemplateDialog path={dialog.path} spaceName={spaceName} onClose={close} onUnread={close} />
       )}
-      {dialog?.kind === 'exportFolder' && (
-        <Suspense fallback={null}>
-          <ExportFolderDialog path={dialog.path} onClose={close} />
-        </Suspense>
-      )}
-      {dialog?.kind === 'style' && (
-        <Suspense fallback={null}>
-          <StyleDialog item={dialog.item} onClose={close} />
-        </Suspense>
-      )}
+      {dialog?.kind === 'exportFolder' && <ExportFolderDialog path={dialog.path} onClose={close} onUnread={close} />}
+      {dialog?.kind === 'style' && <StyleDialog item={dialog.item} onClose={close} onUnread={close} />}
       {dialog?.kind === 'newPage' && (
-        <Suspense fallback={null}>
-          <NewPageDialog
-            where={dialog.folder === '' ? spaceName : baseName(dialog.folder)}
-            templates={dialog.templates}
-            initial={dialog.initial}
-            onCreate={(template) => makePage(dialog.folder, dialog.meta, template)}
-            onClose={close}
-          />
-        </Suspense>
+        <NewPageDialog
+          where={dialog.folder === '' ? spaceName : baseName(dialog.folder)}
+          templates={dialog.templates}
+          initial={dialog.initial}
+          onCreate={(template) => makePage(dialog.folder, dialog.meta, template)}
+          onClose={close}
+          onUnread={close}
+        />
       )}
       {dialog?.kind === 'setField' && (
-        <Suspense fallback={null}>
-          <SetFieldDialog pages={dialog.pages} type={dialog.type} onDone={() => dialog.onDone?.()} onClose={close} />
-        </Suspense>
+        <SetFieldDialog
+          pages={dialog.pages}
+          type={dialog.type}
+          onDone={() => dialog.onDone?.()}
+          onClose={close}
+          onUnread={close}
+        />
       )}
       {dialog?.kind === 'tags' && (
-        <Suspense fallback={null}>
-          <TagsDialog pages={dialog.pages} onDone={() => dialog.onDone?.()} onClose={close} />
-        </Suspense>
+        <TagsDialog pages={dialog.pages} onDone={() => dialog.onDone?.()} onClose={close} onUnread={close} />
       )}
       {dialog?.kind === 'move' && (
         <MoveItemsDialog

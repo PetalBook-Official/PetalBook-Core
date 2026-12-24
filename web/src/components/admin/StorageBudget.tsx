@@ -22,6 +22,7 @@ import {
   PRESET_NAMES,
   shownByHand,
   shownValue,
+  withoutCache,
   type AdvancedDraft,
   type BudgetUnit,
   type FieldKey,
@@ -29,6 +30,7 @@ import {
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { useAcrossSite } from './TenantScope'
 import { Fact, Line, Meter, NextList, Notice, stepName, Waits } from './storageParts'
+import { AttachmentCache } from './AttachmentCache'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
@@ -88,6 +90,7 @@ function Budget() {
         </div>
         <Reveal open={!!p.waits}>{p.waits && <Waits waits={p.waits} />}</Reveal>
         {p.partialSync && p.partialSync.length > 0 && <PartialSync p={p} />}
+        {adv && <AttachmentCache p={p} doc={adv} />}
         {adv && <Advanced doc={adv} />}
       </SettingsDraft>
     </div>
@@ -334,7 +337,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
   const panel = useId()
   const a = tp.advanced
   return (
-    <section aria-labelledby={`${panel}-h`} className="grid min-w-0 gap-3" data-slot="storage-advanced">
+    <section aria-labelledby={`${panel}-h`} className="grid min-w-0 grid-cols-1 gap-3" data-slot="storage-advanced">
       <h3 id={`${panel}-h`} className="text-sm font-semibold">
         <button
           type="button"
@@ -344,7 +347,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
             setOpen((x) => !x)
             setDrawn(true)
           }}
-          className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${CARD_EDGE}`}
+          className={`flex min-h-11 w-full flex-wrap items-center justify-between gap-x-2 rounded-lg border px-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${CARD_EDGE}`}
         >
           <span>{a.title}</span>
           <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
@@ -354,7 +357,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
         </button>
       </h3>
       <div id={panel} hidden={!open} className="pb-fade">
-        {drawn && <AdvancedForm key={JSON.stringify(doc)} doc={doc} />}
+        {drawn && <AdvancedForm key={JSON.stringify(withoutCache(doc))} doc={doc} />}
       </div>
     </section>
   )
@@ -363,7 +366,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
 // The fields by group, in the order of the contract's table.
 const GROUPS: { keys: FieldKey[] }[] = [
   { keys: ['bandElevated', 'bandHigh', 'bandCritical', 'hysteresis'] },
-  { keys: ['reserve', 'attachmentCache'] },
+  { keys: ['reserve'] },
   { keys: ['evictDays', 'evictDaysElevated', 'archiveDays', 'archiveDaysHigh', 'protectHours', 'minArchive'] },
   { keys: ['activeDays', 'concurrency'] },
 ]
@@ -371,7 +374,6 @@ const HELP: Partial<Record<FieldKey, string>> = {
   bandElevated: tp.advanced.helps.bands,
   hysteresis: tp.advanced.helps.hysteresis,
   reserve: tp.advanced.helps.reserve,
-  attachmentCache: tp.advanced.helps.attachmentCache,
   evictDays: tp.advanced.helps.evict,
   archiveDays: tp.advanced.helps.archive,
   protectHours: tp.advanced.helps.protectHours,

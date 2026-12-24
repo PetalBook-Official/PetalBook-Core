@@ -334,8 +334,17 @@ export const tenantsEn: TenantsMessages = {
         after: 'Tell them once it starts',
         before: 'Ask them first',
       },
-      'sharing.maxOpen': { organization: 'Everyone in the organization', members: 'Members of the space only' },
-      'sharing.maxEdit': { organization: 'Everyone in the organization', members: 'Members of the space only' },
+      'sharing.maxOpen': {
+        anyone: 'Anyone with the link',
+        signedIn: 'Anyone signed in, with the link',
+        organization: 'Everyone in the organization',
+        members: 'Members of the space only',
+      },
+      'sharing.maxEdit': {
+        signedIn: 'Anyone signed in, with the link',
+        organization: 'Everyone in the organization',
+        members: 'Members of the space only',
+      },
       'sharing.spaceDefault': {
         organizationEdit: 'Everyone in the organization can edit',
         organizationRead: 'Everyone in the organization can read',
@@ -406,6 +415,7 @@ export const tenantsEn: TenantsMessages = {
       groups: 'Groups',
       publishing: 'Publishing',
       sharing: 'Sharing',
+      people: 'Personal information',
       drop: 'Drop area',
       feedback: 'Feedback',
       todos: 'To-dos',
@@ -435,8 +445,10 @@ export const tenantsEn: TenantsMessages = {
     savedCount: (n: number) => (n === 1 ? 'Saved 1 setting' : `Saved ${n} settings`),
     savedSome: (saved: number, attention: number) => `${saved} saved, ${attention} need attention`,
     skippedAfter: 'Not sent: it depends on a change on this page that was not saved. Fix that one and save again.',
-    leaveUnsaved: (n: number) =>
-      n === 1 ? 'You have 1 unsaved change. Leave and lose it?' : `You have ${n} unsaved changes. Leave and lose them?`,
+    leaveUnsaved: {
+      title: (n: number) => (n === 1 ? 'Discard 1 unsaved change?' : `Discard ${n} unsaved changes?`),
+      text: 'Unsaved changes are lost when you leave.',
+    },
     lockedValue: (what: string) => `Locked by the site: ${what}`,
     errors: {
       setting_locked: 'A higher level has locked this setting; lift the lock there first.',
@@ -578,9 +590,12 @@ export const tenantsEn: TenantsMessages = {
       'language.default': 'Default language',
       'publishing.site': 'Spaces may publish pages as a site',
       'publishing.githubPages': 'Spaces may publish through GitHub Pages',
-      'sharing.maxOpen': 'Who spaces may be opened to',
+      'sharing.maxOpen': 'Who spaces and pages may be opened to',
       'sharing.maxEdit': 'Who may be allowed to edit',
       'sharing.spaceDefault': 'General access of a new space',
+      'sharing.newPeoplePerHour': 'New people one person may share pages with in an hour',
+      'sharing.peoplePerPage': 'People one page may be shared with by name',
+      'people.showEmails': 'People of an organization see each other’s email address',
       'exports.members': 'Who may download pages, folders and spaces as files',
       'exports.days': 'Days an export is kept before it is removed',
       'exports.maxBytes': 'Total room all stored exports may take on the server',
@@ -590,15 +605,21 @@ export const tenantsEn: TenantsMessages = {
       'exports.keptPerPerson': 'Ready exports one person may keep',
       'exports.bytesPerPerson': 'Storage that one person’s exports may use',
       'features.feedback': 'In-app feedback to the administrators',
+      'features.offline': 'Offline copies on people’s devices',
       'usage.overview': 'Usage counting',
       'todos.email': 'Email reminders for to-dos',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
       'welcome.space': 'Space whose pages every new person gets a copy of',
       'features.ownGithub': 'The organization’s own GitHub App',
       'storage.target.createsPerHour':
-        'Repositories one organization’s spaces may create at its storage target per hour (burst of 5)',
+        'Repositories that may be created per hour through one installation of the GitHub App (at most 20 at once)',
+      'storage.moveCooldownHours': 'Cooldown between moves of a space (hours)',
     },
     helps: {
+      'storage.moveCooldownHours':
+        'The minimum time before a space may be moved again after a successful move. Notes and attachments are counted separately. Moves that failed or were canceled are not counted. Moves made by an administrator on behalf of others are not restricted. A value of 0 disables the restriction; the maximum is 720.',
+      'storage.target.createsPerHour':
+        'Repositories created at a storage target when spaces are created or moved are counted together for each installation of the GitHub App. When the limit is reached, further moves wait. A value of 0 allows none.',
       'features.tokens':
         'On by default. Off, nobody of the organization can create or use API tokens; the tokens are kept and work again when it is on. An organization may switch it off for itself; the site may force it for one organization.',
       'features.mcp':
@@ -645,9 +666,15 @@ export const tenantsEn: TenantsMessages = {
       'admin.viewAs.approval':
         'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organization approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
       'sharing.maxOpen':
-        'The widest general access a space may have. With members of the space only, every space is closed to the rest of its organization at once; what was chosen is kept and takes effect again when the limit is loosened. Members of a space are not affected. An organization can only tighten what the site sets.',
+        'The widest general access a page may have; a space can be opened to its organization at most. Public pages need anyone with the link. A tighter limit closes links, public pages and open spaces at once; what was chosen is kept and takes effect again when the limit is loosened. Members of a space are not affected. An organization can only tighten what the site sets.',
       'sharing.maxEdit':
-        'Whether a space may let everyone in its organization edit. With members of the space only, access that was set to editing counts as reading. Members of a space are not affected. An organization can only tighten what the site sets.',
+        'Who may be allowed to edit a page or a space. A space can let its organization edit at most. Beyond the limit, access that was set to editing counts as reading. Members of a space are not affected. An organization can only tighten what the site sets.',
+      'sharing.newPeoplePerHour':
+        'Counts people and email addresses that a page is newly shared with, and usernames that are looked up. An organization can only set a lower number.',
+      'sharing.peoplePerPage':
+        'Counts the people added by name and the invitations that wait. People who are over a lowered number stay. An organization can only set a lower number.',
+      'people.showEmails':
+        'On: where people are chosen or listed, the people of an organization are shown with their email address. Off: with their username. People outside the organization never see an address. An organization can only turn it off.',
       'sharing.spaceDefault':
         'The general access that a new space starts with. Changing it does not open or close existing spaces. When it is locked, every space of the organization has this access, including existing ones. Personal spaces are not affected.',
       'exports.members':
@@ -675,7 +702,7 @@ export const tenantsEn: TenantsMessages = {
       'quota.bytesPerPerson': "How much disk a person's spaces may take; empty is no limit. Going over only warns.",
       'quota.pagesPerPerson': "How many pages a person's spaces hold in all; empty is no limit. Going over only warns.",
       'files.maxBytes':
-        "The largest a single write may be: every page, attachment and file of an import counts, images too. The site's value is --max-upload and cannot be changed here; an organization may set any value up to it. Over it, saving is refused and what you wrote stays where it is.",
+        'The largest a single write may be: every page, attachment and file of an import counts, images too; at most 256 MB. Organizations and users follow the level above by default and may have a smaller value. Over it, saving is refused and what you wrote stays where it is.',
       'domains.joinRole':
         "The role given to a person who joins by the domain of their address, at once or when an administrator approves the request. Only roles that are not the administrator's are offered.",
       'signin.mode':

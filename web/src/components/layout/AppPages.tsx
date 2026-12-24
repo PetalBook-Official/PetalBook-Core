@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type ReactNode } from 'react'
+import { Component, createRef, memo, useMemo, useState, type ReactNode } from 'react'
 import {
   UNSAFE_LocationContext as LocationContext,
   parsePath,
@@ -10,6 +10,9 @@ import {
 } from 'react-router'
 import { HeldSpace, useActiveSpace } from '@/api/hooks'
 import { useOpening } from '@/components/ui/motion'
+import { prepareSlide, readySlide, sliding, startSlide, stopSlide } from '@/components/ui/slide'
+import { useStepInPage } from '@/lib/layers'
+import { stepTo } from '@/lib/pageMotion'
 import { isAdminPath } from '@/lib/realm'
 import { isSettingsPath, useHeldSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
 
@@ -27,6 +30,54 @@ function Routed({ routes }: { routes: RouteObject[] }) {
 // draw the page behind it again.
 const Page = memo(Routed)
 
+// Whether the last step was drawn by the browser: then the page is simply there.
+let drawn = false
+
+// Each step of the router's is told once, while the page that is left still stands: on a phone it slides (ui/slide). The
+// settings are no step of the page under them, and the administration has a motion of its own.
+class PageStep extends Component<{ real: Location; type: Held['navigationType']; page: string; children: ReactNode }> {
+  private at = createRef<HTMLSpanElement>()
+  private main = () => this.at.current?.closest('main') ?? null
+
+  private step() {
+    const { real, type } = this.props
+    const top = (real.state as { top?: boolean } | null)?.top === true
+    const way = stepTo(type, top, (window.history.state as { idx?: number } | null)?.idx)
+    drawn = way === 'none'
+    return { way, redirect: type === 'REPLACE' && !top }
+  }
+  componentDidMount() {
+    this.step()
+    readySlide()
+  }
+  getSnapshotBeforeUpdate(prev: { real: Location; page: string }) {
+    const { real, page } = this.props
+    const step = prev.real === real ? null : this.step()
+    if (prev.page === page || !step) return null
+    const { way, redirect } = step
+    const admin = page === ADMIN || prev.page === ADMIN
+    if ((way === 'deeper' || way === 'back') && !admin) prepareSlide(this.main(), way === 'back')
+    // (A redirect goes on with the move that led to it.)
+    else if (!redirect || admin) stopSlide()
+    return null
+  }
+  componentDidUpdate() {
+    startSlide(this.main())
+  }
+  componentWillUnmount() {
+    stopSlide()
+  }
+  render() {
+    return (
+      <>
+        <span ref={this.at} hidden />
+        {this.props.children}
+      </>
+    )
+  }
+}
+const ADMIN = 'admin'
+
 // The place the dialog was opened from, if it is a place of the app.
 function placeOf(from: string | undefined): string | null {
   if (!from || !from.startsWith('/') || from.startsWith('//') || isSettingsPath(from)) return null
@@ -37,6 +88,7 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
   const real = useLocation()
   const navigationType = useNavigationType()
   const open = isSettingsPath(real.pathname)
+  useStepInPage(open, true)
   const fresh = useMemo<Held>(() => ({ location: real, navigationType }), [real, navigationType])
   // The last place that was not settings, kept as it was (the same location object) for the page to stay under.
   const [held, setHeld] = useState<Held | null>(null)
@@ -65,14 +117,15 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
     return { location, navigationType: 'POP' as Held['navigationType'] }
   }, [open, live, held, target])
 
-  // A page that is opened fades in, also one that is there at once; a change of what is asked of it (a sort, a filter,
+  // A page that is opened comes in, also one that is there at once; a change of what is asked of it (a sort, a filter,
   // the words of a search) is the same page. Inside the administration the frame stands, and its page does this
   // (admin/AdminPage).
   const path = behind?.location.pathname ?? ''
-  const opening = useOpening<HTMLDivElement>(isAdminPath(path) ? 'admin' : path)
+  const page = isAdminPath(path) ? ADMIN : path
+  const opening = useOpening<HTMLDivElement>(page, undefined, () => drawn || sliding())
 
   return (
-    <>
+    <PageStep real={real} type={navigationType} page={page}>
       {/* No box of its own: the page is laid out as if it were drawn here; inert while the dialog is open. */}
       <div ref={opening} className="contents" inert={open}>
         {behind && (
@@ -82,6 +135,6 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
         )}
       </div>
       {open && <HeldSpace.Provider value={settingsSpace}>{dialog}</HeldSpace.Provider>}
-    </>
+    </PageStep>
   )
 }

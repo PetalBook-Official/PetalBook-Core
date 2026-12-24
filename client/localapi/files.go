@@ -45,37 +45,109 @@ func filenameStar(name string) string {
 	return b.String()
 }
 
+// GetFile is GET and HEAD /api/spaces/{space}/files/{path}.
 func (h *Handlers) GetFile(c *Call) {
 	rel := c.R.PathValue("path")
 	h.host.Opened(c, Read{Kind: ViewFile, Subject: rel})
-	// A browser that has the file of the attachment repository already is told
+	err := streamFile(h.longWrite(c.W), c.R, c.Space.Space, rel, func() {
+		kind := DownloadFile
+		if fileInline(rel) {
+			kind = ReadFile
+		}
+		h.host.Opened(c, Read{Kind: kind, Subject: rel})
+	}, func(err error) {
+		args := []any{"path", rel, "error", err}
+		// The errors of attachments say their own text only.
+		if cause := errors.Unwrap(err); cause != nil {
+			args = append(args, "cause", cause)
+		}
+		h.log.Warn("could not pass a file through", args...)
+	})
+	switch {
+	case err == nil:
+	case c.R.Context().Err() != nil:
+		// The reader left: not a failure, and nobody to answer. Returning
+		// would count as an empty 200.
+		panic(http.ErrAbortHandler)
+	case errors.Is(err, space.ErrNotFound):
+		WriteError(c.W, http.StatusNotFound, "not_found", "No such file.")
+	default:
+		h.fail(c.W, err)
+	}
+}
+
+// longWrite is the writer a file is sent through (Options.LongWrite).
+func (h *Handlers) longWrite(w http.ResponseWriter) http.ResponseWriter {
+	if h.opt.LongWrite != nil {
+		return h.opt.LongWrite(w)
+	}
+	return w
+}
+
+// ServeFile answers with the file of the space at rel, with the headers of
+// GetFile, also when it passes through: for a host that decided otherwise than
+// by the space who may read it. w is the writer the bytes go through. It writes
+// nothing when it returns an error (space.ErrNotFound for no such file); report,
+// when set, is told why a file could not be passed through.
+func ServeFile(w http.ResponseWriter, r *http.Request, sp *space.Space, rel string, report func(error)) error {
+	return streamFile(w, r, sp, rel, func() {}, report)
+}
+
+// streamFile is GetFile and ServeFile; opened is called before a file is sent.
+func streamFile(w http.ResponseWriter, r *http.Request, sp *space.Space, rel string, opened func(), report func(error)) error {
+	tag := sp.AssetTag(rel)
+	// A reader that has the file of the attachment repository already is told
 	// so from the table, before anything is fetched: also when the repository
 	// cannot be reached.
-	if tag := c.Space.Space.AssetTag(rel); tag != "" && NoneMatch(c.R.Header.Get("If-None-Match"), tag) {
-		hdr := c.W.Header()
-		hdr.Set("ETag", `"`+tag+`"`)
-		hdr.Set("Cache-Control", "private, no-cache")
-		c.W.WriteHeader(http.StatusNotModified)
-		return
+	if tag != "" && NoneMatch(r.Header.Get("If-None-Match"), tag) {
+		w.Header().Set("ETag", `"`+tag+`"`)
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.WriteHeader(http.StatusNotModified)
+		return nil
 	}
-	f, st, etag, err := c.Space.Space.OpenFileTag(c.R.Context(), rel)
-	if err != nil {
-		if errors.Is(err, space.ErrNotFound) {
-			WriteError(c.W, http.StatusNotFound, "not_found", "No such file.")
-			return
+	if from, below, err := sp.Passer(rel); err == nil {
+		err = ServePassed(w, r, Passing{From: from, Rel: below, ID: tag, Report: report, Headers: func(hdr http.Header, status int) {
+			switch status {
+			case http.StatusNotModified, http.StatusPreconditionFailed:
+				hdr.Set("Cache-Control", "private, no-cache")
+				return
+			case http.StatusRequestedRangeNotSatisfiable:
+				hdr.Set("Cache-Control", "no-store")
+			default:
+				fileHeaders(hdr, rel, "")
+			}
+			opened()
+		}})
+		if !errors.Is(err, space.ErrNotPassed) {
+			return err
 		}
-		h.fail(c.W, err)
-		return
+	}
+	f, st, etag, err := sp.OpenFileTag(r.Context(), rel)
+	if err != nil {
+		return err
 	}
 	defer f.Close()
-	hdr := c.W.Header()
-	ct, inline := inlineTypes[strings.ToLower(path.Ext(rel))]
-	disposition := "inline"
-	if inline {
-		h.host.Opened(c, Read{Kind: ReadFile, Subject: rel})
-	} else {
+	opened()
+	fileHeaders(w.Header(), rel, etag)
+	modTime := st.ModTime()
+	if etag != "" {
+		// A file of the attachment repository has no modification time
+		// (finding one would walk the history).
+		modTime = time.Time{}
+	}
+	http.ServeContent(w, r, "", modTime, f)
+	return nil
+}
+
+func fileInline(rel string) bool { return inlineTypes[strings.ToLower(path.Ext(rel))] != "" }
+
+// fileHeaders are the headers of a file that is sent. All of them are made
+// here, from our own lists and the file's path: nothing of where the file came
+// from. etag is its content id, "" for a file of the space's own folder.
+func fileHeaders(hdr http.Header, rel, etag string) {
+	ct, disposition := inlineTypes[strings.ToLower(path.Ext(rel))], "inline"
+	if ct == "" {
 		ct, disposition = "application/octet-stream", "attachment"
-		h.host.Opened(c, Read{Kind: DownloadFile, Subject: rel})
 	}
 	hdr.Set("Content-Type", ct)
 	// filename* carries any name safely (RFC 6266); no quoted form to escape.
@@ -86,14 +158,9 @@ func (h *Handlers) GetFile(c *Call) {
 		hdr.Set("Content-Security-Policy", fileCSP)
 	}
 	hdr.Set("Cache-Control", "private, no-cache")
-	modTime := st.ModTime()
 	if etag != "" {
-		// A file of the attachment repository: its content id is the tag, and it
-		// has no modification time (finding one would walk the history).
 		hdr.Set("ETag", `"`+etag+`"`)
-		modTime = time.Time{}
 	}
-	http.ServeContent(c.W, c.R, "", modTime, f)
 }
 
 // NoneMatch reports whether an If-None-Match header names the tag (weakly, as

@@ -4,6 +4,7 @@ import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, shortDate } from '@/lib/time'
 import { adminPath, spaceUrls } from '@/lib/urls'
 import { whenText } from '@/lib/todoTime'
+import { tan } from '@/i18n/announcements'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { tp } from '@/i18n/publish'
@@ -239,7 +240,11 @@ export function describeNotification(n: NotificationItem): Described {
     case 'export_ready':
       return {
         title: p.format === 'account' ? p2.accountDataReady.title : p2.exportReady.title(str(p.name)),
-        body: p2.exportReady.body(formatBytes(num(p.bytes)), str(p.expires) ? shortDate(new Date(str(p.expires))) : ''),
+        body: p2.exportReady.body(
+          formatBytes(num(p.bytes)),
+          str(p.expires) ? shortDate(new Date(str(p.expires))) : '',
+          num(p.missing),
+        ),
         to: exportTarget(p),
       }
     case 'export_failed':
@@ -282,6 +287,9 @@ export function describeNotification(n: NotificationItem): Described {
         to: '',
       }
     }
+    // An announcement of the site's administrators: its title is their own text.
+    case 'announcement':
+      return { title: str(p.title) || tn.filters.announcement, body: p.test === true ? tan.bar.onlyYou : '', to: '' }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
       const names = p2.accountChanged.fields as Record<string, string>
@@ -295,6 +303,20 @@ export function describeNotification(n: NotificationItem): Described {
     // An administrator gave the person a temporary password.
     case 'password_set':
       return { title: p2.passwordSet.title(str(p.by)), body: p2.passwordSet.body, to: settingsPath('profile') }
+    // Somebody shared a page with the person by name, or invited an address of theirs: then it names no title, and leads
+    // to where the invitation is accepted.
+    case 'page_shared': {
+      const by = str(p.by, str(p.byUsername))
+      const [space = '', page = ''] = n.ref.split('/')
+      const to = space && page ? spaceUrls(space).page(page) : ''
+      return p.invited === true
+        ? { title: p2.pageShared.invited(by), body: p2.pageShared.accept, to }
+        : {
+            title: p2.pageShared.title(by, str(p.title) || p2.pageShared.untitled),
+            body: p2.pageShared.body(p.access === 'edit'),
+            to,
+          }
+    }
     case 'mention':
       return { title: p2.mention.title, body: p2.mention.body, to: n.ref ? spaceUrls(n.ref).home() : '' }
     // A reminder fired: the to-do's own words (or its page's title), where it is and when it was for. It leads to the page,

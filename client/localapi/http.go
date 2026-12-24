@@ -172,6 +172,10 @@ type ErrorBody struct {
 	// ETA is the seconds a restore is estimated to need (restoring).
 	ETA       int    `json:"eta,omitempty"`
 	ErrorCode string `json:"errorCode,omitempty"`
+	// State is the state an announcement is in (announcement_state), and
+	// Problems what keeps one from being sent (announcement_problems).
+	State    string `json:"state,omitempty"`
+	Problems any    `json:"problems,omitempty"`
 	// Request is the request's number (RequestNumberHeader), set by WriteJSON.
 	Request string `json:"request,omitempty"`
 }
@@ -239,7 +243,8 @@ func ReadJSON(w http.ResponseWriter, r *http.Request, v any, optional bool, max 
 		WriteError(w, http.StatusBadRequest, "invalid", "The request body is not valid JSON for this endpoint: "+err.Error()+".")
 		return false
 	}
-	if dec.More() {
+	// (dec.More would let a closing bracket too many pass.)
+	if len(bytes.TrimSpace(raw[dec.InputOffset():])) > 0 {
 		WriteError(w, http.StatusBadRequest, "invalid", "The request body has data after the JSON value.")
 		return false
 	}

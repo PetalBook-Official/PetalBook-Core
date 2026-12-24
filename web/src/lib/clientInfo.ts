@@ -26,14 +26,27 @@ export function browserOs(ua = navigator.userAgent, touchPoints = navigator.maxT
 // The app's version is the shell's to tell, and it answers after the first requests are out.
 let asked: object | null = null
 let appVersion = ''
+let coming: Promise<boolean> | null = null
 function learnVersion() {
   const shell = shellNow()
   if (shell === asked) return
   asked = shell
   appVersion = ''
-  void shellInfo().then((info) => {
-    if (asked === shell && info && VALUE.test(info.app)) appVersion = info.app
+  coming = shellInfo().then((info) => {
+    if (asked !== shell) return false
+    coming = null
+    if (!info || !VALUE.test(info.app)) return false
+    appVersion = info.app
+    return true
   })
+}
+
+// While the shell has not answered, requests say no version: resolves to whether one was learned. Null in a browser and
+// once the shell has answered.
+export function versionToCome(): Promise<boolean> | null {
+  if (!shellIdentity()) return null
+  learnVersion()
+  return coming
 }
 
 export function clientHeader(): string {
@@ -58,6 +71,9 @@ const BROWSERS: Record<string, string> = {
   safari: 'Safari',
   opera: 'Opera',
 }
+
+// The system as people write it; "" for one without a name of its own.
+export const systemName = (os: string): string => SYSTEMS[os] ?? ''
 
 const joined = (...parts: string[]) => parts.filter(Boolean).join(' ')
 

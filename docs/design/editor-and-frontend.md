@@ -198,16 +198,33 @@ dollar signs back as it was, byte for byte; the round-trip tests are in
 - Block form: `$$` on a line, the lines of the formula, `$$` on a line. Two
   dollar signs at the start of a line in ordinary text are written escaped, and
   text the editor holds that would read as a formula is written with its
-  opening dollar sign escaped.
+  opening dollar sign escaped. A formula that holds two dollar signs has a
+  longer fence, from three.
+- Two dollar signs with a text after them (`$$\begin{aligned}`) open a formula of
+  the paragraph when others close it there. They open a block only up to a line
+  of dollar signs in the same paragraph, and a fence of three or more opens one
+  only when such a line follows; what nothing closes is text. So no formula takes
+  in the rest of a page.
+- In a table cell a bar is written with a backslash before it, which belongs to
+  the table and not to the formula or the code: `$\\|x\\|$` in a cell is the norm
+  `\|x\|`. A bar with a backslash before it never ends a cell, however many there
+  are (`web/src/markdown/tableBars.ts`), as on GitHub and on the published page.
 - The editor draws a formula with KaTeX (bundled, loaded when the first formula is
   shown, no network) and opens its source on a click or Enter; a formula that does
   not draw shows its source and the reason. KaTeX runs with `trust` off.
 - The server does not draw: `PlainText` (excerpts, the text searched) leaves
   formulas as written, and the anchor of a heading with a formula is made from
   the formula's source on both sides.
-- Not done: the server side does not read formulas as nodes (a link written
-  inside a formula is still found as a link), and no other renderer (public
-  publishing) exists yet.
+- The published page and the HTML export read formulas by the same rules
+  (`engine/publish/math.go`), with one exception: two dollar signs with a text
+  after them never open a block there, so where a line of dollar signs alone
+  closes them, that line opens the block.
+- The published page reads blocks up to 100 deep (a list and its item are two),
+  2000 marks of bold, italics or strikethrough and 100 open brackets in a
+  paragraph, and 2000 footnotes in a page (`engine/publish/limits.go`); what is
+  beyond is shown as text.
+- Not done: the engine's search for links does not read formulas as nodes (a link
+  written inside a formula is still found as a link).
 
 ## 8. Frontend
 
@@ -240,12 +257,39 @@ here). The UI supports Chinese and English from the first phase.
   capsule on a phone, after the path on a wider window, at the start of a peek's
   actions, and there while the history is open. A cloud is a server, a laptop this
   computer; the shape, not the color, tells offline from a failure. Offline is only a
-  server that cannot be reached: any 5xx answer is a failure, and the text goes again
-  with the next typing or "Try again". A press says the
+  server that cannot be reached: any 5xx answer is a failure. It is said also when
+  nothing is unsaved, in place of the label at the bottom of the window
+  ([connection.md](connection.md)). What another try can
+  change is tried again by itself ([storage-and-sync.md](storage-and-sync.md), 4.4),
+  and the sentence says so, with "Try now". For the first 10 seconds or so that is no
+  news: the icon says "on its way", unless this device could not keep the text. A try
+  is shown only when it takes longer than 0.6 seconds. A press says the
   state in one sentence, with "Try again" or "Resolve…" where there is something to
   do, and leaves the keyboard up. A screen reader hears a failure or a conflict as it
-  comes and the save after it, not autosaves. A state shows for a second at least,
-  so that typing does not make it flicker.
+  comes and the save after it, not autosaves and not the tries. A state shows for a
+  second at least, so that typing does not make it flicker.
+- A version that was asked for and given up, because the text went on, is a message at
+  the bottom, "Version not saved" with "Try again", above the bar of tools
+  ([storage-and-sync.md](storage-and-sync.md), 4.4).
+- That others' changes were merged into the text is said there too, never by a notice
+  over the text: another icon, and in its sentence who changed the page and when. A
+  screen reader hears each merge once. It goes when it has been read, or after 30
+  seconds in which it could be seen; a failure or a conflict comes before it, and what
+  that hid has not been read. Merges that come before the first was read are said
+  together.
+- The names come from the page's history, read when the sentence is opened
+  (`web/src/components/editor/mergeNews.ts`), since the answer to a save has none. They
+  are those of the versions between the one the text was on and the one it is now. A
+  name is given only when it is certain, and with any doubt there is none, only the
+  sentence. So there is none in a space that follows a remote (its commits come in by
+  their dates and under any name), in single-user mode, when a version is not in the
+  last 100 or is there twice, or when the person's own save may have been put together
+  with a later one. Whoever has the person's name, but for signs and capitals, counts
+  as the person. Two cases are known in which a name is wrong: a name the person had
+  before and still has in versions saved from another device counts as somebody else;
+  and when the person's own save never became a version, one that somebody made right
+  after it can be taken for part of the merge. All this holds until the answer to a
+  save names who made the merged changes; it then takes the place of the history.
 - Focus mode: hide the side columns and leave only the text.
 
 ### 8.4 Folder view
@@ -283,8 +327,8 @@ capture at the bottom.
 Notifications and Me have no top bar here: the bar at the bottom says which of them
 is open, and they begin under the system's status. Their name is a heading for
 screen readers only. "Mark all as read" is a button at the end of the row of
-filters. Home's title is its greeting, with the name of the space in a small line
-over it; once that has scrolled away the name is in the bar, as a list's is.
+filters. Home's title is its greeting; which space it is, the capsule at the start
+of the bar says, and switches from there (apps.md §7.6).
 
 While editing with the on-screen keyboard up (the editor has the focus and the
 visible height is more than 120 px less than the window's), the editor's page is
@@ -306,6 +350,68 @@ resize the page for the keyboard (`interactive-widget=resizes-content`): the
 keyboard is recognized by the visual viewport being smaller than the window,
 which that would hide, every page would be laid out again on each keyboard, and
 the shell does not need it.
+
+While the keyboard moves, nothing of the text is cut early (`lib/keyboardMove.ts`,
+`keyboardShell.ts`). The shell is laid out down to the window's end for so long, with
+the text going on under the bar and the keyboard, and takes its final height when the
+keyboard rests, in one step in which nothing on the screen changes place. The bar's
+row lies below the shell's end meanwhile, and one transform takes it up with the
+keyboard, from behind its upper edge, and down again. The line with the cursor is a
+part of that movement, and moves only where the keyboard would cover it. So there are
+two layouts for a movement and none within it. In an app the movement is known from the shell's event
+`keyboard` as it begins ([apps.md §7.8](apps.md#78-the-edges-of-the-window)). A browser says one thing at
+some moment of it, the final height: the bar then takes 250 ms from there. As the
+focus goes to nothing, which is before the keyboard does, the room behind it is laid
+out already. With less motion the bar is at its place at once, and the text is still
+cut only at the end.
+
+In an app a field that is left for nothing that is typed in (the bar's own button, or a
+press beside the text; the focus may then be on the page's `<main>`) sets the keyboard
+going for the page at once: it is taken to go as it moved last, by the shell's word, and the message corrects that. Without a message or a resize
+within 300 ms, or with the focus in a field again, it is back. Where the system closes
+the keyboard, the page hears of it a frame or two late: under the bar there is ground of
+its color for 160 px, behind the keyboard, so none of the page shows between them; as
+the keyboard comes up the ground is as deep as that will be. On the way up the bar begins
+50 ms after the message, because the keyboard does, and on the way down by the time in the
+message where the shell gives one. For another field of the page, as the title, the
+keyboard stays, and the bar goes down behind it by itself.
+
+A field that takes the focus is scrolled clear of the format bar at the top as well as of
+the keyboard: on a phone on its side that bar would lie over the title.
+
+While a transform moves the text (`data-text-moving` on the shell) the cursor is not
+drawn, which the system would go on drawing where the text was.
+
+Whatever is typed into has text of 16 px or more on a touch screen, by one rule
+(`fields.css`): iOS zooms the page in for a smaller one as it takes the focus, and not
+out again. What counts is the element with the focus, so code and tables in the text
+keep their size, and the source view has 16 px as a whole. `fields.test.ts` finds a new
+field that goes round the rule. The viewport meta does not forbid zooming.
+
+The source view is laid out in the same way, but its text is scrolled to the cursor by
+the browser: the source measures where its cursor is while it moves, and a transform
+would put it wrong.
+
+While the app is in the background nothing moves, and the keyboard counts as it was
+before (`lib/keyboardMove.ts`): the system takes it away and brings it back, and the
+page would jump on the return as if it opened. What comes in the second after the return
+is taken over in one step ([apps.md §7.8](apps.md#78-the-edges-of-the-window)).
+
+In an app on a phone or a tablet a page that can be written in scrolls in a box of
+its own from the moment it is opened (`ownScroll.ts`), and not only over the
+keyboard. There the page is laid out inside what the keyboard leaves for each of its
+fields, the title and the tags as well as the text, for nothing else would show them. The change from the document to the box is seen: WebKit's scroll view
+follows a scroll by script a frame or two late, and for so long the bars at the top
+are painted as far away as the page was scrolled. What it costs: a tap on the
+system's status does not go to the top of such a page. Pages that can only be read
+and the history scroll with the document. The place is kept for Back and Forward; a
+reload begins at the top. A browser keeps the change, for its own bars fold away only
+as the document scrolls: there the bars can still be off for a frame or two as the
+keyboard comes and goes on a page that is scrolled, and by the pan of iOS for as long
+as Safari takes to give it back.
+
+`web/scripts/keyboard-frames.js` logs where the bars, the text, the line with the cursor
+and a blank strip are in each frame, in any browser and on a device; it is in no build.
 
 Where the editing bar is goes by the size of the window, not the kind of device
 (`barPlace.ts`):
@@ -366,6 +472,32 @@ and Move down in the bar do the same work. The empty line says "Type / or tap
 +". From the first phase it is made an installable PWA (installable only;
 the web keeps no offline copies: offline use is for the native apps, see
 the server's phase 4 milestone document).
+
+**Putting the keyboard away** (`lib/keyboardAway.ts`) is the same for every field,
+and holds only for touches while a field has the focus and the on-screen keyboard is
+up; with a mouse or a hardware keyboard nothing changes. The keyboard is known by what it
+covers of the page (`data-keyboard`, `windowEdges.ts`), not by the page being lower than
+it was, which a window made lower is too. The bar at the bottom of a phone goes away for
+a field by the same sign, or while the editor is laid out for a keyboard.
+
+- A tap on an empty place puts it away and does nothing else: a dialog, a sheet or a
+  popover stays open, and the next tap closes it. What can be pressed acts with the
+  first tap. It is known by its element, its role or its pointer cursor; anything else
+  that takes a tap says so with `data-pressable`.
+- Dragging the page or a list up or down puts it away. In the text of a page and in its
+  source scrolling keeps it. A field that scrolls itself keeps it as well. Suggestions
+  that are scrolled take the focus from their field, so they stay open, with what was
+  typed.
+- The field only loses the focus, as with the system's Done: a composition ends with
+  what it shows, and nothing is sent.
+- A field of several lines (`components/ui/multi-line.tsx`, in every `Textarea`) has the
+  editor's "Hide keyboard" button in its corner while the keyboard is up. On a touch
+  screen its text keeps that room free at all times, so no line breaks anew.
+
+A shell has nothing to do for this. On iOS `keyboardDismissMode` stays at `.none`: the
+web view's scroll view knows neither the boxes that scroll inside the page nor the
+editor, which keeps its keyboard. A shell adds no tap recognizer of its own. Back on
+Android puts the keyboard away and leaves the focus; a tap is an ordinary one then.
 
 ### 8.7 History and diff highlighting
 
@@ -481,6 +613,39 @@ every width and size of text.
   in the middle go into "…", then all above the current folder, which stands whole;
   where even that does not fit no path is drawn, only Back, and a screen reader
   still has it.
+
+- **The search on a phone** (under 768 px, touched or not) has the same shapes. The
+  field is a capsule of 44 px, 8 px from the top and 12 px from the side, with 14 px
+  inside at its ends. The ground of the capsules is the dialog's own with a little of
+  the text's color (`--dialog-capsule`): in several dark themes the muted ground is the
+  dialog's. The button that closes is a circle of 44 px
+  beside it, 8 px away, as Back is. The choice between this space and all spaces is
+  round, frame and chosen part, and the filters and the sort are capsules of 32 px with
+  no border. No line lies under any of them. With large text the field grows and the
+  choice takes a second line.
+- **A filter of the search that is on** has the ground of what is chosen in a bar
+  (`--bar-pill`) and icons in the theme's color, at every width. Its value and the
+  button that clears it are one chip.
+- **The keys of the search** (move, open, close) are said at its bottom where a mouse is
+  the first input. On a touch screen that bar is not there, and the way to all the
+  results ends the list.
+- **The administration on a phone** has one button at the top left: on a page opened
+  from a list (a person, an organization, a plan) it is Back, to that list, and
+  everywhere else it opens the sections. Back is a step in the history where the list
+  is right before the page and its tabs, so the list is as far down as it was; else the
+  list takes the page's place. Where the list is, is noted for the page's entry in the
+  history and kept for the tab, so a trip to a space or a reload does not lose it. A
+  second press while the first is on its way does nothing. From 768 px on, and in a window with Back and Forward of
+  its own, the way back is a row over the page.
+
+- **A list of the administration** (people, the members of an organization,
+  organizations, plans) keeps what it shows in its entry of the history, so Back and a
+  reload find it as it was left. The filters and the order are in the address, where a
+  value that does not exist is as if it were not there. The words of the search and the
+  cursors of the pages are in the entry's state, together, and never in the address:
+  words may be a name or an email, and the server's cursor for an order by name has the
+  name of the last row. So a copied link opens the first page, with no words. A change
+  replaces the entry: nothing typed or chosen is a step in the history.
 
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's

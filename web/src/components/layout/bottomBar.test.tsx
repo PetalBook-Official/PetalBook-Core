@@ -305,30 +305,64 @@ describe('with the keyboard up', () => {
     expect(bar()!.hasAttribute('inert')).toBe(false)
   })
 
-  it('goes away for a field while the part in view is much shorter, and for nothing else', async () => {
-    const vv = Object.assign(new EventTarget(), { height: 800, scale: 1, offsetTop: 0 })
-    vi.stubGlobal('visualViewport', vv)
-    app = await openApp(home)
-    await barShown()
+  // What a window says of itself, `covered` of it by a keyboard on the screen.
+  const view = Object.assign(new EventTarget(), { width: 390, height: 800, scale: 1, offsetTop: 0 })
+  function size(height: number, covered = 0) {
+    return act(async () => {
+      vi.stubGlobal('innerHeight', height)
+      Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: height })
+      view.height = height - covered
+      window.dispatchEvent(new Event('resize'))
+      view.dispatchEvent(new Event('resize'))
+      await new Promise((r) => setTimeout(r, 5))
+    })
+  }
+  async function withField(check: (field: HTMLTextAreaElement) => Promise<void>) {
+    vi.stubGlobal('visualViewport', view)
+    view.height = 800
+    // (openApp installs the window's edges, which read this viewport.)
     const field = document.createElement('textarea')
-    document.body.append(field)
-    const set = (height: number) =>
-      act(async () => {
-        vv.height = height
-        vv.dispatchEvent(new Event('resize'))
-        await new Promise((r) => setTimeout(r, 5))
-      })
-    await set(450)
-    expect(bar()!.dataset.state).toBe('shown')
-    field.focus()
-    await set(740)
-    expect(bar()!.dataset.state).toBe('shown')
-    await set(450)
-    expect(bar()!.dataset.state).toBe('away')
-    await set(800)
-    expect(bar()!.dataset.state).toBe('shown')
-    field.remove()
-  })
+    try {
+      app = await openApp(home)
+      await barShown()
+      await size(800)
+      document.body.append(field)
+      await check(field)
+    } finally {
+      field.remove()
+      Reflect.deleteProperty(document.documentElement, 'clientHeight')
+    }
+  }
+  const focus = (field: HTMLElement) =>
+    act(async () => {
+      field.focus()
+      await new Promise((r) => setTimeout(r, 5))
+    })
+
+  it('goes away for a field while a keyboard covers a part of the page, and for nothing else', () =>
+    withField(async (field) => {
+      await size(800, 350)
+      expect(bar()!.dataset.state).toBe('shown')
+      await focus(field)
+      expect(bar()!.dataset.state).toBe('away')
+      // A bar of the browser's own.
+      await size(800, 60)
+      expect(bar()!.dataset.state).toBe('shown')
+      await size(800, 350)
+      expect(bar()!.dataset.state).toBe('away')
+      await size(800)
+      expect(bar()!.dataset.state).toBe('shown')
+    }))
+
+  it('stays in a window made lower, with a field typed in', () =>
+    withField(async (field) => {
+      await focus(field)
+      await size(450)
+      expect(bar()!.dataset.state).toBe('shown')
+      expect(bar()!.hasAttribute('inert')).toBe(false)
+      await size(450, 200)
+      expect(bar()!.dataset.state).toBe('away')
+    }))
 })
 
 describe('in a shell that draws the bar', () => {

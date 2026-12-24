@@ -2,7 +2,7 @@ import { exitGhostSwitch } from '@/components/ui/exitGhost'
 
 // The script side of the app's motion (docs/design/motion.md): the same durations and curves as motion.css, and the one
 // question everything that animates from script asks first.
-export const MS = { press: 100, fast: 150, base: 200, slow: 250 } as const
+export const MS = { press: 100, fast: 150, base: 200, slow: 250, rise: 320, sink: 250 } as const
 export const EASE = {
   enter: 'cubic-bezier(0.22, 1, 0.36, 1)',
   leave: 'cubic-bezier(0.4, 0, 1, 1)',
@@ -53,7 +53,7 @@ export const typing = () => performance.now() - typed < TYPING_MS
 export function flow(
   el: Element,
   from: Keyframe | Keyframe[],
-  // `keep`: it stays as it ends until it is canceled, by who asked for it.
+  // `keep`: it stays as it ends until it is canceled, by who asked for it (and is as it begins until then).
   {
     ms = MS.base,
     ease = EASE.enter,
@@ -65,6 +65,6 @@ export function flow(
     duration: ms,
     easing: ease,
     delay,
-    fill: keep ? 'forwards' : delay > 0 ? 'backwards' : 'none',
+    fill: keep ? 'both' : delay > 0 ? 'backwards' : 'none',
   })
 }
