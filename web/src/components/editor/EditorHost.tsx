@@ -16,7 +16,9 @@ import {
   useUrls,
 } from '@/api/hooks'
 import { docToMarkdown } from '@/markdown'
-import { draftRefFor, draftsToOpen } from '@/editor/draftStore'
+import { draftRef, draftRefFor, draftsToOpen } from '@/editor/draftStore'
+import { hold, pageOf } from '@/editor/pageLock'
+import { waitForSaves } from '@/editor/saveController'
 import { recoverDraft } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/components/common'
@@ -57,6 +59,13 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
     // never looked at it, and switching a live editor on must not look like typing.
     setGained((n) => n + 1)
   }, [write, resolving])
+
+  // From before the page is read until the last save after it is left: what waits on this device is not sent beside it.
+  useEffect(() => {
+    const release = hold(pageOf(draftRef(userId, space, id)))
+    // The editor inside is left after this.
+    return () => void setTimeout(() => void waitForSaves(space, id).finally(release))
+  }, [userId, space, id])
 
   // One session per page id. It reads its page once: later cache updates must
   // never reset what the person is typing.

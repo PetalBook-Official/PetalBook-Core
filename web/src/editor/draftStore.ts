@@ -82,6 +82,17 @@ export interface KeyValueStorage {
 const PREFIX = 'pb.draft.'
 const SAVED_PREFIX = 'pb.saved.'
 const keyOf = (ref: string) => PREFIX + ref
+export { PREFIX as DRAFT_KEYS, SAVED_PREFIX as SAVED_KEYS }
+
+// Told of every draft this window stores (what it is now) or removes (null), and when the server took something of its
+// page ('reached'). The storage tells the other windows.
+type DraftListener = (ref: string, what: Pick<StoredDraft, 'token' | 'confirmed'> | null | 'reached') => void
+const draftListeners = new Set<DraftListener>()
+export function onDraftChange(fn: DraftListener): () => void {
+  draftListeners.add(fn)
+  return () => void draftListeners.delete(fn)
+}
+const tell: DraftListener = (ref, what) => draftListeners.forEach((fn) => fn(ref, what))
 
 // A local draft belongs to a person, a space and a page: a second user of the
 // same browser is never offered someone else's text. In single-user mode that
@@ -168,6 +179,7 @@ export function loadDraft(
 }
 
 // The draft as this interface reads it, or null when it cannot.
+export { parseDraft as readDraft }
 function parseDraft(id: string, raw: string): StoredDraft | null {
   const v = parseObject(raw)
   return isDraft(id, v) ? v : null
@@ -293,6 +305,15 @@ export function draftsToOpen(
   return { local: aside[0], others: aside.slice(1) }
 }
 
+// Everything of this person's that is stored here.
+export function storedDraftsOf(userId: string, storage: KeyValueStorage | null = browserStorage()): StoredDraft[] {
+  try {
+    return [...(storage ? storedDrafts(storage, `${PREFIX}${encodeURIComponent(userId)}/`) : [])]
+  } catch {
+    return []
+  }
+}
+
 // What this person typed a day ago or earlier that no server confirmed, oldest first. (Younger ones may be of a page
 // that is open, or on their way. Those put aside are looked at whatever their age: this version may not read them.)
 export function unsentDrafts(
@@ -300,13 +321,9 @@ export function unsentDrafts(
   storage: KeyValueStorage | null = browserStorage(),
   now: number = Date.now(),
 ): StoredDraft[] {
-  try {
-    return [...(storage ? storedDrafts(storage, `${PREFIX}${encodeURIComponent(userId)}/`) : [])]
-      .filter((d) => d.confirmed === undefined && (isAside(d.id) || Math.abs(now - d.savedAt) >= 24 * 60 * 60 * 1000))
-      .sort((a, b) => a.savedAt - b.savedAt)
-  } catch {
-    return []
-  }
+  return storedDraftsOf(userId, storage)
+    .filter((d) => d.confirmed === undefined && (isAside(d.id) || Math.abs(now - d.savedAt) >= 24 * 60 * 60 * 1000))
+    .sort((a, b) => a.savedAt - b.savedAt)
 }
 
 // Returns whether the draft is now stored. When storage is full, the oldest
@@ -333,6 +350,7 @@ export function saveDraft(
     try {
       storage.setItem(keyOf(id), payload)
       written.set(id, payload)
+      tell(id, content)
       return true
     } catch {
       return false
@@ -353,7 +371,10 @@ export function saveDraft(
 export function clearDraft(id: string, storage: KeyValueStorage | null = browserStorage()): void {
   try {
     const raw = storage?.getItem(keyOf(id))
-    if (raw != null && !isForeign(id, raw)) storage!.removeItem(keyOf(id))
+    if (raw != null && !isForeign(id, raw)) {
+      storage!.removeItem(keyOf(id))
+      tell(id, null)
+    }
     written.delete(id)
   } catch {
     // Nothing to do: a draft that cannot be removed is compared with the
@@ -404,6 +425,7 @@ export function clearDraftIf(id: string, token: string, storage: KeyValueStorage
     if (raw === null || parseDraft(id, raw)?.token !== token) return
     storage.removeItem(keyOf(id))
     written.delete(id)
+    tell(id, null)
   } catch {
     // Unreadable or storage failing: leave it.
   }
@@ -447,6 +469,7 @@ export function announce(
   storage: KeyValueStorage | null = browserStorage(),
   now: number = Date.now(),
 ): void {
+  tell(id, 'reached')
   try {
     storage?.setItem(savedMarkerKey(id), JSON.stringify({ rev, draft, at: now } satisfies SavedMarker))
   } catch {

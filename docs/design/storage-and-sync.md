@@ -232,8 +232,52 @@ stored. One function decides it for buttons, the system's swipe, links, signing 
 and another organization (`editor/leaveRule.ts`, `losesText`), after writing the text
 once more. Signing out sends what it can first; the rest stays in this browser under
 the person's id. Closing the window still asks about everything the server does not
-have. A text that was left like this is sent when its page is opened again, and not
-before.
+have. A text that was left like this is sent by itself once the server can be reached,
+or when its page is opened again.
+
+**Sent by itself.** While somebody is signed in, the app sends their texts that no
+editor stored (`editor/draftSender.ts`): after it has started, when the server is back,
+and when its window is shown again. It writes what the editor would have written, a
+draft and no version.
+
+- **Nothing is decided there.** The page is read first, and the table above says which
+  text wins. Only a text that is typed on top of what the server has goes up; one the
+  server has already is removed here. In every other case the copy stays as it is until
+  the page is opened: the page has another version, or a draft this copy does not know;
+  it is gone; the person may no longer write it; the space is archived, switched off, or
+  read only over a quota. An archived space is not restored for this.
+- **Whose.** Only the texts of the person signed in now, which is checked again before
+  each request; each request is bound to them as well. A text put aside is never sent.
+- **Once.** A store names the draft it replaces (`prev`), so the server takes one of two
+  that name the same. The copy goes after the server confirmed, and only when it is still
+  the text that was sent; before a store it notes what goes out. When the window ends
+  between the two, the next look finds the text on the server by its mark, and sends
+  nothing.
+- **Beside other windows** (`editor/pageLock.ts`). An open editor shares its page's lock,
+  the sender takes it alone and leaves the page when it cannot; one window sends for all.
+  An editor that opens waits up to 4 seconds for a text on its way. With
+  `navigator.locks` the browser lets go of the locks of a window that was killed. Without
+  them (no https, an old web view) each window leaves a note in the storage every 20
+  seconds, which counts for two and a half minutes. A window that is frozen with a lock
+  delays a text and loses none: opening the page sends it whoever has the lock. The locks
+  spare requests and questions; `prev` and the mark are what the text relies on.
+- **Pace.** One page at a time. The first goes 1 to 3 seconds after the connection is
+  back, or 3 to 20 when the server had been away for everybody. After a failure of the
+  server it waits 5 seconds, twice as long each time up to 5 minutes, up to half longer
+  at random, and never less than `Retry-After`. A refusal concerns one text, and the
+  next goes on. Saving data does not hold it back: it is text only.
+- **Not covered.** A page that is shared with somebody outside its space has an editor
+  and a store of its own; its text goes when that page is opened. A page that itself
+  lets somebody edit, in a space they only read, is covered. In the apps that hold
+  spaces on the device it is the same code: their engines send the files they hold, and
+  not what a window keeps in its storage.
+
+**The marks.** In the lists, on the home page and in the favorites a page whose text the
+server does not have says "Not sent", or "Needs attention" when it does not go by itself
+(`components/files/UnsentMark.tsx`). Text counts once nothing of the page reached the
+server for 10 seconds, at once while the server cannot be reached. A text put aside
+counts as one that needs attention. What was found out about a text is looked at again
+after half an hour, or when it changes.
 
 A page that is still there offers an unsent text when it is opened. When the page
 or its space is gone, the person may only read it now, or this version cannot

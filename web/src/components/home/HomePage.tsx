@@ -26,6 +26,7 @@ import { HomeFavorites } from './HomeFavorites'
 import { HomePlaces } from './HomePlaces'
 import { QuickNote } from './QuickNote'
 import { viewAsId } from '@/lib/viewAs'
+import { UnsentMark } from '@/components/files/UnsentMark'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import { TEXT_LINK } from '@/lib/density'
@@ -82,7 +83,7 @@ function PageIconSlot({ page }: { page: PageSummary }) {
   )
 }
 
-function PageLines({ pages, empty }: { pages: PageSummary[]; empty: string }) {
+function PageLines({ space, pages, empty }: { space: string; pages: PageSummary[]; empty: string }) {
   const urls = useUrls()
   if (pages.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>
   return (
@@ -91,7 +92,10 @@ function PageLines({ pages, empty }: { pages: PageSummary[]; empty: string }) {
         <li key={p.id} className={`${ROW} ${ROW_ONE}`}>
           <Link to={urls.page(p.id)} className={ROW_LINK}>
             <PageIconSlot page={p} />
-            <span className={`flex-1 ${p.untitled ? ROW_UNTITLED : ROW_TITLE}`}>{p.label || th.cont.untitled}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span className={p.untitled ? ROW_UNTITLED : ROW_TITLE}>{p.label || th.cont.untitled}</span>
+              <UnsentMark space={space} page={p.id} />
+            </span>
             <span className={ROW_DATE}>{relativeTime(p.updated)}</span>
           </Link>
         </li>
@@ -182,7 +186,7 @@ export default function HomePage() {
           ) : recent.isError && (!recent.data || !isLost(recent.error)) ? (
             <ErrorState error={recent.error} message={th.loadFailed} onRetry={() => void recent.refetch()} />
           ) : (
-            <PageLines pages={recent.data.items} empty={th.cont.empty} />
+            <PageLines space={space ?? ''} pages={recent.data.items} empty={th.cont.empty} />
           )}
         </Block>
 
@@ -206,7 +210,7 @@ export default function HomePage() {
             ) : inboxPages.isError && (!inboxPages.data || !isLost(inboxPages.error)) ? (
               <ErrorState error={inboxPages.error} message={th.loadFailed} onRetry={() => void inboxPages.refetch()} />
             ) : (
-              <PageLines pages={inboxPages.data.items} empty={th.inbox.empty} />
+              <PageLines space={space ?? ''} pages={inboxPages.data.items} empty={th.inbox.empty} />
             )}
           </Block>
         )}

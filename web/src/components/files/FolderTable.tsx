@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { FileText, Folder as FolderIcon, Star } from 'lucide-react'
-import { useCanFavorite, useSpacePermissions, useUrls } from '@/api/hooks'
+import { useCanFavorite, useSpaceId, useSpacePermissions, useUrls } from '@/api/hooks'
 import type { PageSummary, PageType } from '@/api/types'
 import { DataTable, useRowActionsNarrow, type Column } from '@/components/ui/data-table'
 import { PageIcon } from '@/components/icons/PageIcon'
@@ -21,6 +21,7 @@ import { ENTRY_ATTR } from './FileContextMenu'
 import { useFileOps } from './FileOps'
 import { PinMark } from './PinMark'
 import { PublicMark } from './PublicMark'
+import { UnsentMark } from './UnsentMark'
 import { useDragSource, type EntryState } from './Entries'
 import { folderItem, pageItem } from './Entries'
 import { t } from '@/i18n'
@@ -99,6 +100,7 @@ function TableOpenBeside({ id, label }: { id: string; label: string }) {
 // The title cell: the icon and the title, with the number of pages of a folder beside its name, muted. Dragging it moves the
 // item; a folder takes what is dropped on it.
 function TitleCell({ row, state }: { row: TableRow; state: EntryState }) {
+  const space = useSpaceId()
   const urls = useUrls()
   const ops = useFileOps()
   const folderStyle = useFolderStyle()
@@ -152,6 +154,7 @@ function TitleCell({ row, state }: { row: TableRow; state: EntryState }) {
           )}
           {row.kind === 'page' && row.page.pinned && <PinMark />}
           {row.kind === 'page' && row.page.public && <PublicMark />}
+          {row.kind === 'page' && <UnsentMark space={space} page={row.page.id} short />}
         </span>
         {sub && (
           <span className="block truncate text-xs/4 text-muted-foreground transition-opacity duration-fast motion-reduce:transition-none starting:opacity-0">

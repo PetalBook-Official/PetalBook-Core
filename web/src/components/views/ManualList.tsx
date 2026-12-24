@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { FileText } from 'lucide-react'
-import { useTagColors } from '@/api/hooks'
+import { useSpaceId, useTagColors } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { SecondLine } from '@/components/files/EntryRows'
+import { UnsentMark } from '@/components/files/UnsentMark'
 import { ExcerptText } from '@/components/files/ExcerptText'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { TagChip } from '@/components/TagChip'
@@ -81,6 +82,7 @@ function Item({
   urls: SpaceUrls
   showFolder: boolean
 }) {
+  const space = useSpaceId()
   const style = usePageStyle()(page)
   const colors = useTagColors()
   const [details] = useListDetails()
@@ -101,7 +103,10 @@ function Item({
         <Link to={urls.page(page.id)} draggable={false} className={ROW_LINK}>
           <span className={ROW_ICON}>{icon}</span>
           <span className="min-w-0 flex-1">
-            <span className={`block ${page.untitled ? ROW_UNTITLED : ROW_TITLE}`}>{name}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className={page.untitled ? ROW_UNTITLED : ROW_TITLE}>{name}</span>
+              <UnsentMark space={space} page={page.id} />
+            </span>
             {two && <SecondLine page={page} details={details} spansFolders={showFolder} colors={colors} />}
           </span>
           {place && (
@@ -129,8 +134,11 @@ function Item({
       >
         <span className="flex h-5 items-center">{icon}</span>
         <div className="min-w-0 flex-1">
-          <div className={`truncate text-sm/5 ${page.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
-            {line || name}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <div className={`truncate text-sm/5 ${page.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
+              {line || name}
+            </div>
+            <UnsentMark space={space} page={page.id} short />
           </div>
           {page.excerpt && (
             <div className="mt-1 line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground">

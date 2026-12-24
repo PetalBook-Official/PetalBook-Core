@@ -13,6 +13,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { ThemeProvider } from '@/providers/theme'
 import { Toaster } from '@/components/ui/sonner'
 import { RescuedTexts } from '@/components/RescuedTexts'
+import { UnsentTexts } from '@/components/UnsentTexts'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import {
@@ -85,6 +86,7 @@ import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { clientOfTenant } from '@/lib/tenantClient'
 import { ConnectionLabel } from '@/components/ConnectionLabel'
 import { anyUnsaved } from '@/editor/saveController'
+import { textWaits } from '@/editor/unsentTexts'
 import { UpdateHost } from '@/components/update/UpdateHost'
 import { watchConnection, watchQueries } from '@/lib/connectionWatch'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
@@ -236,7 +238,7 @@ export const queryClient: QueryClient = new QueryClient({
   },
 })
 watchQueries(queryClient)
-watchConnection(anyUnsaved)
+watchConnection(() => anyUnsaved() || textWaits())
 
 // In accounts mode nothing but the sign-in pages is shown without a session:
 // the first run goes to setup, everyone else to sign in, with the path to come
@@ -576,6 +578,7 @@ export default function App() {
           {viewEnded ? <ViewAsEnded /> : <RouterProvider router={router} />}
           <TitleStrip />
           <RescuedTexts />
+          <UnsentTexts />
           <ConnectionLabel />
           <Toaster />
           <UpdateHost />
