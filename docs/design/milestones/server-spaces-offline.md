@@ -496,7 +496,9 @@ provider or bucket credential ever reaches a device.
 
 **On a phone** pages and attachments are always apart: `changes` (§8) only lists
 attachments, also those in the space's repository, and they come through `files`
-into the cache.
+into the cache. For one in the repository the copy knows which content is at its
+path. After each taking in, a cached file that was changed or deleted on the server
+goes.
 
 New attachments made offline are kept in the copy and sent with the next
 apply (§1.3), which stores them where the space keeps attachments.
@@ -1151,11 +1153,21 @@ so no call hands a page over.
   - **Signing out deletes the folder.** A mark is written in it first, then it gets
     another name, then it goes. A sign-out that is cut off is finished by the next
     start, or by `Forget`. It works without a network; the server is told if it
-    answers within three seconds.
+    answers within three seconds. Until the folder is gone the account cannot be
+    opened again, so nothing of a new one goes with the old.
   - **No token is written.** The engine asks the app for one when it sends a request
     and keeps it in memory.
   - **A token is used once the server has said whose it is.** One of another person
-    stops the account (`other_person`), and nothing is taken in with it.
+    stops the account (`other_person`), and nothing is taken in with it. When a token
+    is refused before that, the copies become read-only at most, whatever the refusal
+    says of them: it may be about another person's. What is to become of this
+    person's the app hears in the refused refresh (§3.6), and passes on.
+  - **Every start registers the copies again**, and so does a sign-in that goes on
+    after it had ended, or that the app says is new. The engine cannot tell a new
+    sign-in from another token of the same one, and a new one is told of a removal
+    (§3.7) only for what was registered with it. It is one request for each copy.
+    That it is still to be done is written down, so it goes on after a failure or a
+    start.
   - **A sign-in that cannot be read yet**, before the first unlock after a start, is
     no end of it: nothing is concluded, and the engine goes on after the unlock.
 - **A copy without Git is taken in small steps**: about 1 MiB of text or 200 files at a
@@ -1163,6 +1175,8 @@ so no call hands a page over.
   answer breaks off or the app is stopped, and the next request goes on after it. The
   copy is said to be complete, and pages are taken away, only when the last part is
   there with its last line.
+  - When the server does not know the commit of a part any more, the part is begun
+    again once. After that it is waited as after any failure.
   - The first copy is a space to open only when it is whole.
   - It needs four times the space's text free, and 1 GiB beside that. Below 64 MB free
     nothing is taken in, and what is here stays readable.
