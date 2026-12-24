@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { syncOf, useActiveSpace, useSession, useSpacePermissions, useUrls } from '@/api/hooks'
 import { useConsolePath } from '@/components/admin/useConsolePath'
+import { UpdateCard } from '@/components/update/UpdateCard'
 import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { MeRow } from '@/components/layout/MeRow'
@@ -109,6 +110,7 @@ function Me() {
         </TopBar>
       )}
       <div className={`${NARROW_COLUMN} flex flex-col gap-6`} data-slot="me-page">
+        <UpdateCard />
         {user && (
           <Group>
             <MeRow

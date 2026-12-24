@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { useEffect, useRef, type ComponentProps } from 'react'
 import { useLocation } from 'react-router'
 import { useSession, useSpaces } from '@/api/hooks'
 import { administers } from '@/lib/access'
+import { chunk } from '@/lib/chunk'
 import {
   readOnboarding,
   requestOnboarding,
@@ -12,8 +13,12 @@ import {
 import { useRepoGuide } from './useRepoGuide'
 
 // The tour and the guide are loaded when they are first wanted, not with the app.
-const Tour = lazy(() => import('./Tour').then((m) => ({ default: m.Tour })))
-const RepoGuideDialog = lazy(() => import('./RepoGuideDialog').then((m) => ({ default: m.RepoGuideDialog })))
+const Tour = chunk<ComponentProps<typeof import('./Tour').Tour>>(() =>
+  import('./Tour').then((m) => ({ default: m.Tour })),
+)
+const RepoGuideDialog = chunk<ComponentProps<typeof import('./RepoGuideDialog').RepoGuideDialog>>(() =>
+  import('./RepoGuideDialog').then((m) => ({ default: m.RepoGuideDialog })),
+)
 
 // Starts the tour on the first sign-in of a person who has not done or skipped it (once the spaces are known, so the
 // repository step is right), and shows it or the repository guide whenever the help menu or a notice asks.
@@ -43,13 +48,11 @@ export function OnboardingHost() {
       writeOnboarding(user.id, finished ? 'done' : 'skipped')
     requestOnboarding(null)
   }
-  return (
-    <Suspense fallback={null}>
-      {request.kind === 'tour' ? (
-        <Tour admin={admin} repo={!!guide.note} onClose={close} />
-      ) : (
-        <RepoGuideDialog onClose={() => requestOnboarding(null)} />
-      )}
-    </Suspense>
+  // (Not read, it has not been seen: a tour that starts by itself does so another time.)
+  const drop = () => requestOnboarding(null)
+  return request.kind === 'tour' ? (
+    <Tour admin={admin} repo={!!guide.note} onClose={close} onUnread={drop} />
+  ) : (
+    <RepoGuideDialog onClose={drop} onUnread={drop} />
   )
 }
