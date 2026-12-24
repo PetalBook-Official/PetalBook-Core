@@ -59,6 +59,7 @@ export class Connection {
   private slowly = false
   private quick = 0
   private proof = -Infinity
+  private lastAnswer = -Infinity
   private quietUntil = -Infinity
   // How often the computer slept, and the time asleep that is known.
   private naps = 0
@@ -107,7 +108,7 @@ export class Connection {
       if (this.running !== null && this.running !== instance) this.restarted = true
       this.running = instance
     }
-    this.proof = this.deps.now()
+    this.proof = this.lastAnswer = this.deps.now()
     const wasSlow = this.slowly
     this.quick = ms < pace.slow ? this.quick + 1 : 0
     if (ping && ms > pace.slow) this.slowly = true
@@ -216,7 +217,7 @@ export class Connection {
   woke() {
     this.naps++
     this.quietUntil = this.deps.now() + pace.wake
-    this.proof = -Infinity
+    this.proof = this.lastAnswer = -Infinity
     this.sleeps.forEach((fn) => fn())
     if (this.current === 'good') {
       this.current = 'doubt'
@@ -241,8 +242,8 @@ export class Connection {
     this.suspect(true)
     return this.decided()
   }
-  // Something of the server's arrived no longer than this ago.
-  heardWithin = (ms: number): boolean => this.current === 'good' && this.deps.now() - this.proof < ms
+  // It answered no longer than this ago. (Not `proof`: that holds what goes out as well.)
+  heardWithin = (ms: number): boolean => this.current === 'good' && this.deps.now() - this.lastAnswer < ms
 
   // The next ping, `ms` from now.
   private ask(ms: number) {
