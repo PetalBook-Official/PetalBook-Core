@@ -394,6 +394,34 @@ async function run(seed: number, withShell: boolean) {
 }
 
 describe('a page and its scroll, whatever happens to them', () => {
+  it('has an answer also where the page that is left was never drawn: the one before did not go', async () => {
+    install()
+    window.history.replaceState(null, '', '/s/a/list')
+    shell = installFakeShell({
+      platform: 'android',
+      calls: ['nav.layers', 'nav.back.state', 'nav.page', 'nav.back.done'],
+      events: ['nav.back'],
+    })
+    read = 0
+    await load()
+    await act(async () => vi.advanceTimersByTime(2000))
+    set(1200)
+    await frame()
+    await stepped(
+      () => {
+        void router!.navigate('/s/a/doc')
+        shell!.emit('nav.back', { began: Date.now() })
+      },
+      () => expect.unreachable(),
+    )
+    expect(window.location.pathname).toBe('/s/a/list')
+    // A finger under the picture.
+    set(1300)
+    for (let i = 0; i < 20; i++) await frame()
+    expect(shell.calls.filter((c) => c.name === 'nav.back.done').map((c) => c.payload)).toEqual([{ result: 'arrived' }])
+    expect(y).toBe(1200)
+  })
+
   it.each([false, true])(`in ${RUNS} random sequences (with a shell: %s)`, { timeout: 300_000 }, async (withShell) => {
     const failed: string[] = []
     for (const seed of [...FOUND, ...Array.from({ length: RUNS }, (_, i) => i + 1)]) {

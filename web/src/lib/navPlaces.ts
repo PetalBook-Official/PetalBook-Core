@@ -335,6 +335,19 @@ export function useNavPlaces({
     setTimeout(say, 200)
   }, [tell])
 
+  // A page is put back at the place it was left at.
+  const putBack = useCallback(
+    (key: string, y: number | undefined) => {
+      stop.current?.()
+      stop.current = restoreScroll(y, arrived, main, () => {
+        // It may have stayed too short for its place: where it stands now is where it is left.
+        memory.scrolls.set(key, window.scrollY)
+        tell()
+      })
+    },
+    [arrived, tell],
+  )
+
   useLayoutEffect(() => {
     const who = `${person}|${tenant}`
     // A press that is under way is kept: a move to another organization is one.
@@ -409,12 +422,25 @@ export function useNavPlaces({
     // Its place, though it may never be scrolled.
     if (!memory.scrolls.has(key)) memory.scrolls.set(key, y ?? window.scrollY)
     tell(y)
-    stop.current = restoreScroll(keep ? y : undefined, arrived, main, () => {
-      // It may have stayed too short for its place: where it stands now is where it is left.
-      memory.scrolls.set(key, window.scrollY)
-      tell()
-    })
-  }, [places, person, tenant, space, whose, addr, key, pathname, from, location.hash, top, active, type, tell, arrived])
+    putBack(key, keep ? y : undefined)
+  }, [
+    places,
+    person,
+    tenant,
+    space,
+    whose,
+    addr,
+    key,
+    pathname,
+    from,
+    location.hash,
+    top,
+    active,
+    type,
+    tell,
+    arrived,
+    putBack,
+  ])
 
   // Once the commit that drew the secret is done (it may have changed the page too), and before it is painted.
   useLayoutEffect(() => onPrivate(() => queueMicrotask(() => tell())), [tell])
@@ -437,6 +463,15 @@ export function useNavPlaces({
       clearTimeout(rest.current)
       rest.current = setTimeout(tell, REST_MS)
     }
+    // Back from a page that was never drawn: the one before did not go, and nothing else says that it is there.
+    const onPop = () => {
+      const { key } = shown.current
+      if (!backAwaited() || (keyNow() ?? 'default') !== key) return
+      if (here.current === null) {
+        stopSettings.current?.()
+        stopSettings.current = restoreScroll(undefined, arrived, settings)
+      } else putBack(key, memory.scrolls.get(key))
+    }
     const onHide = () => void (window.history.scrollRestoration = 'auto')
     const onShow = (e: PageTransitionEvent) => {
       window.history.scrollRestoration = 'manual'
@@ -445,6 +480,7 @@ export function useNavPlaces({
       tell()
     }
     window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('popstate', onPop)
     window.addEventListener('pagehide', onHide)
     window.addEventListener('pageshow', onShow)
     onGone = () => {
@@ -460,10 +496,11 @@ export function useNavPlaces({
       stopSettings.current?.()
       clearTimeout(rest.current)
       window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('popstate', onPop)
       window.removeEventListener('pagehide', onHide)
       window.removeEventListener('pageshow', onShow)
     }
-  }, [navigate, tell])
+  }, [navigate, tell, arrived, putBack])
 
   // A press on a place of the bar, whose root is `root`.
   return useCallback(
