@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { pollMs } from '@/api/manage'
@@ -13,6 +14,7 @@ import { click, installDomShims, mount, openTenantPage, settle, type, type FxMou
 import { addSpace, addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { expectCompactHit } from '@/testing/touch'
+import { expectReadByKeyboard, expectScrollingBody } from '@/testing/dialogs'
 
 // "Merge into…" on an organization's page in the site console: the dry run, the list of what will not carry over, the
 // extra confirmation, and the job that follows.
@@ -292,12 +294,36 @@ describe('Merge into…', () => {
     expect(dlg().querySelector('[data-slot="job-failed"]')!.textContent).toContain(tg.errors.busy)
   })
 
-  it('has touch-sized controls and scrolls inside itself', async () => {
+  it('has touch-sized controls, and scrolls between its title and its buttons, which stay in view', async () => {
     await open()
+    m!.fx.reply('POST', '/api/admin/tenants/:id/merge-into', mergePlan())
     await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
     expect(targetSelect().className).toContain('pointer-coarse:h-9')
     expectCompactHit(proceed())
-    expect(dlg().className).toContain('overflow-y-auto')
+    expectScrollingBody(dlg(), [targetSelect(), plan()!], proceed())
+    expectReadByKeyboard(plan()!)
+  })
+
+  it('starts at its first line when the plan takes the focus by the keyboard, and stays where it is for a click', async () => {
+    await open()
+    m!.fx.reply('POST', '/api/admin/tenants/:id/merge-into', mergePlan())
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    const box = plan()!
+    const asked: unknown[] = []
+    box.scrollIntoView = (how) => void asked.push(how)
+    let keyboard = false
+    box.matches = ((s: string) =>
+      s === ':focus-visible' ? keyboard : Element.prototype.matches.call(box, s)) as typeof box.matches
+    await act(async () => box.focus())
+    expect(asked).toEqual([])
+    await act(async () => targetSelect().focus())
+    keyboard = true
+    await act(async () => box.focus())
+    expect(asked).toEqual([{ block: 'start' }])
   })
 
   it('merges with the mock server: the job runs to done and the source is disabled', async () => {

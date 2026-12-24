@@ -24,6 +24,7 @@ export const tenantMovesEn: TenantMovesMessages = {
     ownerRequired: 'Required: none of the current owners would stay. Choose a member of the target to be an owner.',
     ownerOptional: 'Optional. If you choose someone, that member of the target becomes an owner of the space.',
     ownerMark: 'required',
+    plan: 'What the move does',
     checking: 'Checking what the move would do…',
     checkFailed: 'Could not check this move',
     removedTitle: (n) => (n === 1 ? '1 person will lose access' : `${n} people will lose access`),
@@ -61,6 +62,7 @@ export const tenantMovesEn: TenantMovesMessages = {
     choose: 'Choose an organization…',
     noTargets: 'There is no other organization to merge into.',
     loadTargetsFailed: 'Could not load the organizations',
+    plan: 'What the merge does',
     checking: 'Checking what the merge would do…',
     checkFailed: 'Could not check this merge',
     people: (total, both, raised) =>

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useStartSpaceMove, useSpaceMovePlan, useTenants } from '@/api/admin'
 import { keys, useSession } from '@/api/hooks'
 import { useJob } from '@/api/manage'
+import { useRoleList } from '@/api/roles'
 import type { AdminSpace, SpaceMovePlan, User } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
@@ -10,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -22,10 +24,11 @@ import { Reveal } from '@/components/ui/motion'
 import { administeredTenants } from '@/lib/access'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { formatBytes } from '@/lib/bytes'
+import { isBuiltInRole, spaceRoleName } from '@/lib/roleNames'
 import { tsh } from '@/i18n/sharing'
 import { tmv } from '@/i18n/tenantMoves'
 import { JobView } from './BulkDialog'
-import { moveError, QuotaLine } from './moveParts'
+import { moveError, PlanBox, planBody, planDialog, QuotaLine } from './moveParts'
 import { fitScreen, manageError, UserPicker, useIsSite } from './shared'
 
 const PERSONAL = 'personal'
@@ -86,82 +89,88 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
 
   return (
     <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="move-tenant-dialog">
+      <DialogContent scroll className={`${fitScreen} ${planDialog} sm:max-w-lg`} data-slot="move-tenant-dialog">
         <DialogHeader>
           <DialogTitle>{tmv.space.title(space.name)}</DialogTitle>
-          <DialogDescription>{tmv.space.help}</DialogDescription>
         </DialogHeader>
-        {running ? (
-          job.data ? (
-            <JobView job={job.data} />
+        {/* The room a part that opens has for focus rings, below the last one too. */}
+        <DialogBody className={`${planBody} -mb-1 pb-1`}>
+          {/* With what scrolls: large text on a small screen leaves the title and the buttons little room. */}
+          <DialogDescription>{tmv.space.help}</DialogDescription>
+          {running ? (
+            job.data ? (
+              <JobView job={job.data} />
+            ) : (
+              <Spinner />
+            )
           ) : (
-            <Spinner />
-          )
-        ) : (
-          <div className="grid gap-4">
-            <div className="grid gap-1.5">
-              <Label htmlFor="move-target">{tmv.space.target}</Label>
-              <NativeSelect
-                id="move-target"
-                aria-label={tmv.space.target}
-                value={target}
-                disabled={loading}
-                onChange={(e) => {
-                  setTarget(e.target.value)
-                  setOwner(null)
-                  setError('')
-                }}
-              >
-                <option value="">{tmv.space.choose}</option>
-                {!home && <option value={PERSONAL}>{tmv.space.personal}</option>}
-                {options.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </NativeSelect>
-              <Reveal open={!!(tenants.isError && site)}>
-                {tenants.isError && site && (
-                  <p role="alert" className="text-xs text-destructive">
-                    {tmv.space.loadTargetsFailed}
-                  </p>
-                )}
-              </Reveal>
-              <Reveal open={!!(!loading && !tenants.isError && home && options.length === 0)}>
-                {!loading && !tenants.isError && home && options.length === 0 && (
-                  <p className="text-xs text-muted-foreground">{tmv.space.noTargets}</p>
+            <div className="grid gap-4">
+              <div className="grid gap-1.5">
+                <Label htmlFor="move-target">{tmv.space.target}</Label>
+                <NativeSelect
+                  id="move-target"
+                  aria-label={tmv.space.target}
+                  value={target}
+                  disabled={loading}
+                  onChange={(e) => {
+                    setTarget(e.target.value)
+                    setOwner(null)
+                    setError('')
+                  }}
+                >
+                  <option value="">{tmv.space.choose}</option>
+                  {!home && <option value={PERSONAL}>{tmv.space.personal}</option>}
+                  {options.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+                <Reveal open={!!(tenants.isError && site)}>
+                  {tenants.isError && site && (
+                    <p role="alert" className="text-xs text-destructive">
+                      {tmv.space.loadTargetsFailed}
+                    </p>
+                  )}
+                </Reveal>
+                <Reveal open={!!(!loading && !tenants.isError && home && options.length === 0)}>
+                  {!loading && !tenants.isError && home && options.length === 0 && (
+                    <p className="text-xs text-muted-foreground">{tmv.space.noTargets}</p>
+                  )}
+                </Reveal>
+              </div>
+              <Reveal open={!!target}>
+                {target && (
+                  <div className="grid gap-4">
+                    <div className="grid gap-2" data-slot="move-owner">
+                      {data?.ownerRequired && <Badge className="w-fit">{tmv.space.ownerMark}</Badge>}
+                      <UserPicker
+                        label={tmv.space.owner}
+                        value={owner}
+                        onChange={setOwner}
+                        tenant={target === PERSONAL ? '' : target}
+                      />
+                      {!data?.ownerRequired && (
+                        <p className="text-xs text-muted-foreground">{tmv.space.ownerOptional}</p>
+                      )}
+                    </div>
+                    {plan.isError ? (
+                      <p role="alert" className="text-sm text-destructive" data-slot="move-plan-error">
+                        {tmv.space.checkFailed}: {manageError(plan.error, '')}
+                      </p>
+                    ) : data && !plan.isFetching ? (
+                      <Plan plan={data} owner={owner} from={from} />
+                    ) : (
+                      <p className="flex items-center gap-2 text-sm text-muted-foreground" data-slot="move-checking">
+                        <Spinner /> {tmv.space.checking}
+                      </p>
+                    )}
+                  </div>
                 )}
               </Reveal>
             </div>
-            <Reveal open={!!target}>
-              {target && (
-                <>
-                  <div className="grid gap-2" data-slot="move-owner">
-                    {data?.ownerRequired && <Badge className="w-fit">{tmv.space.ownerMark}</Badge>}
-                    <UserPicker
-                      label={tmv.space.owner}
-                      value={owner}
-                      onChange={setOwner}
-                      tenant={target === PERSONAL ? '' : target}
-                    />
-                    {!data?.ownerRequired && <p className="text-xs text-muted-foreground">{tmv.space.ownerOptional}</p>}
-                  </div>
-                  {plan.isError ? (
-                    <p role="alert" className="text-sm text-destructive" data-slot="move-plan-error">
-                      {tmv.space.checkFailed}: {manageError(plan.error, '')}
-                    </p>
-                  ) : data && !plan.isFetching ? (
-                    <Plan plan={data} owner={owner} from={from} />
-                  ) : (
-                    <p className="flex items-center gap-2 text-sm text-muted-foreground" data-slot="move-checking">
-                      <Spinner /> {tmv.space.checking}
-                    </p>
-                  )}
-                </>
-              )}
-            </Reveal>
-          </div>
-        )}
+          )}
+        </DialogBody>
         <FormNotice>{error}</FormNotice>
         <DialogFooter>
           {running ? (
@@ -189,8 +198,13 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
 function Plan({ plan, owner, from }: { plan: SpaceMovePlan; owner: User | null; from?: string }) {
   const t = tmv.space
   const more = plan.removedCount - plan.removed.length
+  // The plan has the id of a role of the organization; its name is in the organization's list of roles.
+  const custom = [...plan.removed, ...plan.groups].some((x) => !isBuiltInRole(x.role))
+  const list = useRoleList(plan.from.id, custom && !plan.from.personal)
+  const names = new Map(list.data?.roles.map((r) => [r.id, r.name]))
+  const roleName = (role: string) => t.roles[role] ?? spaceRoleName(role, [], names)
   return (
-    <div className="grid gap-3 text-sm" data-slot="move-plan">
+    <PlanBox label={t.plan} slot="move-plan">
       <section className="grid gap-1" data-slot="move-removed">
         <p className="font-medium">{plan.removedCount > 0 ? t.removedTitle(plan.removedCount) : t.removedNone}</p>
         {plan.removed.length > 0 && (
@@ -199,7 +213,7 @@ function Plan({ plan, owner, from }: { plan: SpaceMovePlan; owner: User | null; 
               <li key={p.id} className="min-w-0">
                 <span className="font-medium">{p.name}</span>{' '}
                 <span className="text-muted-foreground">
-                  {p.username} · {t.roles[p.role] ?? p.role}
+                  {p.username} · {roleName(p.role)}
                 </span>
               </li>
             ))}
@@ -214,7 +228,7 @@ function Plan({ plan, owner, from }: { plan: SpaceMovePlan; owner: User | null; 
           <ul className="list-disc pl-5 text-xs">
             {plan.groups.map((g) => (
               <li key={g.id}>
-                {g.name} <span className="text-muted-foreground">{t.roles[g.role] ?? g.role}</span>
+                {g.name} <span className="text-muted-foreground">{roleName(g.role)}</span>
               </li>
             ))}
           </ul>
@@ -249,6 +263,6 @@ function Plan({ plan, owner, from }: { plan: SpaceMovePlan; owner: User | null; 
           {t.publishingOff}
         </p>
       )}
-    </div>
+    </PlanBox>
   )
 }
