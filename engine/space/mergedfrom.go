@@ -91,14 +91,16 @@ func (s *Space) mergedFrom(by Author, id, rel, cur, baseRev string, mtime time.T
 	f := &MergedFrom{Outside: s.Syncs() || s.rem.Load() != nil}
 	seen := map[string]bool{}
 	add := func(name, email string, at time.Time) {
-		if email == s.cm.git.email {
+		key := strings.ToLower(email)
+		own := key == strings.ToLower(self.Email)
+		if !own && email == s.cm.git.email {
 			return // the service's own writing is nobody's change
 		}
 		if f.At.IsZero() {
 			f.At = at
 		}
-		switch key := strings.ToLower(email); {
-		case key == strings.ToLower(self.Email):
+		switch {
+		case own: // also where nobody is named and the service is the author
 			f.Self = true
 		case !seen[key]:
 			seen[key] = true

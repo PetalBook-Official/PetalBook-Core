@@ -1444,8 +1444,7 @@ function suite(target: Target) {
             expect(i).toBeLessThan(150)
             await new Promise((r) => setTimeout(r, 200))
           }
-          const save = (who: Browser, body: string) =>
-            call(who, 'PUT', url, { baseRev: p.rev, meta: p.meta, body })
+          const save = (who: Browser, body: string) => call(who, 'PUT', url, { baseRev: p.rev, meta: p.meta, body })
           expect((await save(b.browser, '一，他\n\n二\n')).status).toBe(200)
           const saved = await save(a.browser, '一\n\n二，我\n')
           expect(saved.json).toMatchObject({

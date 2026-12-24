@@ -135,3 +135,18 @@ func TestAMergeFurtherBackThanIsLookedSaysNothing(t *testing.T) {
 		t.Fatalf("merged with %q", got)
 	}
 }
+
+// With no author set, as the single-user server runs, the person's own commits
+// are in the service's name.
+func TestOnesOwnCommittedChangeSaysSelfWithNoAuthorSet(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	p := mustCreate(t, s, "", meta("title", "N"), five)
+	flushed(t, s)
+	saveAs(t, s, Author{}, p, edited(p.Body, "Two"))
+	flushed(t, s)
+	a := saveAs(t, s, Author{}, p, edited(p.Body, "One"))
+	if got := who(t, a); got != "+self" {
+		t.Fatalf("merged with %q", got)
+	}
+}
