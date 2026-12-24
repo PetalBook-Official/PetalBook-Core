@@ -1080,16 +1080,27 @@ describe('on a phone', () => {
   it('the bar is there with a keyboard of its own, a moment after the writing begins, and goes with it', async () => {
     viewport(800)
     await openEditorPage('正文')
-    await focusEditor()
-    // The keyboard on the screen may still come: a bar shown now would jump up with it.
-    await wait(300)
-    expect(bar()).toBeNull()
-    await settle(() => bar() !== null, 'the bar')
+    // The clock is the test's: on a busy machine a real wait of 300 ms can outlast the bar's own 800.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+    try {
+      await focusEditor()
+      // (The editor takes the focus with the next frame.)
+      await frame()
+      await pass(0)
+      // The keyboard on the screen may still come: a bar shown now would jump up with it.
+      await pass(700)
+      expect(bar()).toBeNull()
+      await pass(100)
+      expect(bar()).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
     expect(shell()).not.toBeNull()
     expect(root.style.getPropertyValue('--vvh')).toBe('800px')
     await act(async () => void editorOf().commands.blur())
-    await tick()
-    expect(bar()).toBeNull()
+    // (The editor gives up the focus with the next frame too.)
+    await settle(() => bar() === null, 'the bar gone')
     expect(shell()).toBeNull()
   })
 

@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
 // @ts-expect-error: a test runs in Node, whose types the app does not load
 import { readFileSync } from 'node:fs'
+import { act, useContext, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { LayerPartsContext, type LayerParts } from '@/lib/backing'
+import { ContextMenu, ContextMenuContent } from './context-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './dropdown-menu'
 import { fitUnderBar, gapFrom } from './floatingGap'
+import { Popover, PopoverContent, PopoverTrigger } from './popover'
 
 // What opens from the top bar stands under it and takes the height that is left there (jsdom does no layout: the boxes
 // are said here).
@@ -68,6 +74,68 @@ describe('what opens from the top bar', () => {
     const css = (readFileSync('src/edges.css', 'utf8') as string).replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).toContain('max-height: min(32rem, var(--bar-room)) !important;')
     expect(css).toContain('[data-bar-sheet]')
+  })
+})
+
+// A popup both takes the room the bar leaves it and says what of it moves as the phone's back closes it.
+describe('a popup from the top bar', () => {
+  // What the popup is part of, read from inside it: its root makes the parts.
+  let parts: LayerParts | null = null
+  function Inside() {
+    const of = useContext(LayerPartsContext)
+    return <span ref={() => void (parts = of)} />
+  }
+
+  async function open(popup: ReactNode) {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    await act(async () => root.render(<header data-fold="0">{popup}</header>))
+    const drawn = (slot: string) => {
+      const element = document.querySelector<HTMLElement>(`[data-slot="${slot}"]`)!
+      expect(parts!.popup).toBe(element)
+      return element
+    }
+    return { drawn, close: () => act(async () => root.unmount()) }
+  }
+
+  it('is a popover', async () => {
+    const { drawn, close } = await open(
+      <Popover open>
+        <PopoverTrigger>x</PopoverTrigger>
+        <PopoverContent>
+          <Inside />
+        </PopoverContent>
+      </Popover>,
+    )
+    expect(drawn('popover-content').parentElement!.hasAttribute('data-bar-room')).toBe(true)
+    await close()
+  })
+
+  it('is a menu', async () => {
+    const { drawn, close } = await open(
+      <DropdownMenu open>
+        <DropdownMenuTrigger>x</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <Inside />
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    )
+    expect(drawn('dropdown-menu-content').parentElement!.hasAttribute('data-bar-room')).toBe(true)
+    await close()
+  })
+
+  // (It opens at the press, not under the bar.)
+  it('is a context menu', async () => {
+    const { drawn, close } = await open(
+      <ContextMenu open>
+        <ContextMenuContent>
+          <Inside />
+        </ContextMenuContent>
+      </ContextMenu>,
+    )
+    drawn('context-menu-content')
+    await close()
   })
 })
 
