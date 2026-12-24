@@ -4,9 +4,10 @@ import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { emptySpace } from '@/api/fixtures/data/model'
-import { MOVE_SECONDS } from '@/api/fixtures/data/moves'
+import { MOVE_SECONDS, sceneOfMove } from '@/api/fixtures/data/moves'
 import { pollMs } from '@/api/manage'
 import { tg } from '@/i18n/manage'
+import { momentText } from '@/lib/time'
 import { tm } from '@/i18n/moves'
 import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
@@ -89,17 +90,43 @@ describe("a tenant's spaces to move", () => {
     await settle(() => slot('tenant-storage-moves') !== null, 'the moves part')
   }
 
-  it('lists the spaces that are not where new ones go, with where each is and where it would move', async () => {
+  it('lists the spaces that are not where new ones go, and says once where they would move', async () => {
     await open()
     await settle(() => rows().length === 2, 'two spaces')
     expect(rows().map((r) => r.getAttribute('data-space'))).toEqual(['01MVSPACE1', '01MVSPACE2'])
     expect(text()).not.toContain('项目文档')
-    expect(row('读书笔记').textContent).toContain(tm.row(tm.to.server, tm.to.tenant))
-    expect(slot('moves-effective')!.textContent).toBe(tm.effective(tm.where.tenant))
+    expect(slot('moves-effective')!.textContent).toBe(tm.list.moveTo(tm.to.tenant))
+    expect(slot('moves-total')!.textContent).toBe(tm.list.left(2))
+    expect(rows().some((r) => r.textContent!.includes(tm.to.tenant))).toBe(false)
     expect(text()).toContain(tc.tabs.storage.moves)
     expect(
       m!.requests.some((r) => r.url.startsWith(`/api/admin/tenants/${tenant}/storage/moves`) && r.method === 'GET'),
     ).toBe(true)
+  })
+
+  it('shows a few of many, those that failed first, and the rest in a dialog with a search', async () => {
+    await open((d) => {
+      for (let i = 0; i < 98; i++) {
+        const id = `01MVMANY${String(i).padStart(3, '0')}`
+        space(d, id, `资料 ${i + 1}`)
+        sceneOfMove(d, id, i < 12 ? 'moved' : i === 60 ? 'failed' : i === 70 ? 'uploading' : 'queued', Date.now())
+      }
+      for (const id of ['01MVSPACE1', '01MVSPACE2']) sceneOfMove(d, id, 'queued', Date.now())
+    })
+    // The failed one is on the second page of the list.
+    await settle(() => rows()[0]?.dataset.space === '01MVMANY060', 'the failure first')
+    expect(rows()).toHaveLength(5)
+    expect(rows()[1].dataset.space).toBe('01MVMANY070')
+    await settle(() => slot('moves-total')!.textContent === tm.list.done(12, 100), 'the total')
+    expect(slot('moves-card')!.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('12')
+    await settle(() => slot('moves-view-all')?.textContent === tm.list.viewAll(88), 'the way to all')
+    await click(slot('moves-view-all'))
+    await settle(() => slot('moves-dialog') !== null, 'the dialog')
+    const listed = () => [...slot('moves-dialog')!.querySelectorAll<HTMLElement>('[data-slot="move-row"]')]
+    expect(listed()).toHaveLength(50)
+    await type(slot('moves-dialog')!.querySelector<HTMLInputElement>('input')!, '资料 98')
+    await settle(() => listed().length === 1, 'the one that was looked for')
+    expect(listed()[0].dataset.space).toBe('01MVMANY097')
   })
 
   it("is the tenant's own page for its administrator", async () => {
@@ -132,7 +159,7 @@ describe("a tenant's spaces to move", () => {
       () => row('读书笔记').querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow') === '2',
       'step 2',
     )
-    expect(row('读书笔记').querySelector('[data-state="running"]')).not.toBeNull()
+    expect(row('读书笔记').dataset.state).toBe('running')
     m!.fx.data.admin.storageMoves['01MVSPACE1'].since = Date.now() - MOVE_SECONDS * 1000 - 1
     await settle(() => rows().length === 1, 'the list without the moved space')
     expect(m!.fx.data.admin.spaceModes['01MVSPACE1']).toEqual({ mode: 'tenant', target: 'tgt-acme' })
@@ -140,27 +167,27 @@ describe("a tenant's spaces to move", () => {
   })
 
   it('moves them all through the bulk confirmation: the plan, the count typed, and the job', async () => {
-    await open((d) => {
-      // One of them is being moved already: it is listed as one that cannot move now, and the rest go.
-      d.admin.jobs.push({
-        id: 'JBBUSY',
-        kind: 'storage.move',
-        subject: '01MVSPACE2',
-        state: 'running',
-        total: 5,
-        done: 1,
-        bytesTotal: 0,
-        bytesDone: 0,
-        failed: [],
-        error: '',
-        created: '',
-        updated: '',
-        expires: null,
-        madeBy: { id: '', username: '' },
-      })
-      d.admin.storageMoves['01MVSPACE2'] = { job: 'JBBUSY', space: '01MVSPACE2', to: 'tenant', since: Date.now() }
-    })
+    await open()
     await settle(() => rows().length === 2, 'two spaces')
+    // One of them starts to move elsewhere meanwhile: it is listed as one that cannot move now, and the rest go.
+    const d = m!.fx.data
+    d.admin.jobs.push({
+      id: 'JBBUSY',
+      kind: 'storage.move',
+      subject: '01MVSPACE2',
+      state: 'running',
+      total: 5,
+      done: 1,
+      bytesTotal: 0,
+      bytesDone: 0,
+      failed: [],
+      error: '',
+      created: '',
+      updated: '',
+      expires: null,
+      madeBy: { id: '', username: '' },
+    })
+    d.admin.storageMoves['01MVSPACE2'] = { job: 'JBBUSY', space: '01MVSPACE2', to: 'tenant', since: Date.now() }
     await click(slot('moves-all'))
     await settle(() => dialog()?.querySelector('[data-slot="plan"]') !== null && dialog() !== null, 'the plan')
     const plan = dialog()!
@@ -177,12 +204,203 @@ describe("a tenant's spaces to move", () => {
     expect(confirm.disabled).toBe(false)
     await click(confirm)
     await settle(() => dialog()?.querySelector('[data-slot="job"][data-state="done"]') !== null, 'the job')
-    // It went for the one that could, and listed the other as one that did not work.
+    // It queued the one that could move, said so and no more, and listed the other by its name.
+    expect(dialog()!.textContent).toContain(tm.bulk.queuedSome(1, 1))
+    expect(dialog()!.textContent).not.toContain(tg.bulk.doneSome(1, 1))
+    expect(dialog()!.querySelector('[data-slot="job-failed"]')!.textContent).toContain('旅行计划')
+    expect(m!.fx.data.admin.spaceModes['01MVSPACE1']).toBeUndefined()
     expect(dialog()!.querySelector('[data-slot="job-failed"]')).not.toBeNull()
+    await click(buttonIn(dialog(), tg.bulk.close))
+    // The list then follows each move by itself.
+    await settle(() => row('读书笔记').querySelector('[data-slot="move-progress"]') !== null, 'its progress')
+    expect(rows()).toHaveLength(2)
+    m!.fx.data.admin.storageMoves['01MVSPACE1'].since = Date.now() - MOVE_SECONDS * 1000 - 1
+    await settle(() => rows().length === 1, 'the list after the move')
     expect(m!.fx.data.admin.spaceModes['01MVSPACE1']).toEqual({ mode: 'tenant', target: 'tgt-acme' })
     expect(m!.fx.data.admin.spaceModes['01MVSPACE2']).toBeUndefined()
-    await click(buttonIn(dialog(), tg.bulk.close))
-    await settle(() => rows().length === 1, 'the list after the bulk move')
+  })
+
+  it('names the spaces that were moved recently before the confirmation, with when each may be moved again', async () => {
+    await open((d) => {
+      sceneOfMove(d, '01MVSPACE1', 'cooldown', Date.now())
+    })
+    await settle(() => rows().length === 2, 'two spaces')
+    const at = m!.fx.call('GET', '/api/spaces/01MVSPACE1/storage/move').body.retryAt as string
+    await click(slot('moves-all'))
+    await settle(() => slot('blockers') !== null, 'what will not move')
+    expect(slot('blockers')!.textContent).toContain(`读书笔记: ${tm.cooldownUntil(momentText(at))}`)
+    expect(slot('blockers')!.textContent).not.toContain('旅行计划')
+  })
+
+  it('shows the moves that run when the page is opened, with when a waiting one goes on, and asks no more after', async () => {
+    let at = ''
+    await open((d) => {
+      at = sceneOfMove(d, '01MVSPACE1', 'waiting', Date.now()).notBefore!
+      sceneOfMove(d, '01MVSPACE2', 'failed', Date.now())
+    })
+    await settle(() => row('读书笔记')?.dataset.state === 'queued', 'the waiting move')
+    expect(row('读书笔记').textContent).toContain(tm.list.until(momentText(at)))
+    expect(buttonIn(row('读书笔记'), tm.move)).toBeUndefined()
+    // The failed one says so in the app's words, and can be moved again.
+    expect(row('旅行计划').querySelector('[data-slot="move-ended"]')!.textContent).toBe(tm.failures.stalled)
+    expect(text()).not.toContain('raw text')
+    expect(buttonIn(row('旅行计划'), tm.card.retry)).toBeDefined()
+    // What needs somebody comes first.
+    expect(rows()[0].dataset.space).toBe('01MVSPACE2')
+    const jobs = () => m!.requests.filter((r) => r.url.startsWith('/api/admin/jobs?')).length
+    m!.fx.data.admin.jobs.find((j) => j.state === 'queued')!.state = 'done'
+    delete m!.fx.data.admin.storageMoves['01MVSPACE1']
+    await act(async () => void (await m!.qc.invalidateQueries({ queryKey: ['admin'] })))
+    await settle(() => row('读书笔记')?.dataset.state === 'done', 'the end')
+    await act(() => new Promise((r) => setTimeout(r, 60)))
+    const n = jobs()
+    await act(() => new Promise((r) => setTimeout(r, 150)))
+    expect(jobs()).toBe(n)
+  })
+
+  const lists = () => m!.requests.filter((r) => r.url.startsWith('/api/admin/jobs?'))
+  it('gives a bar only to the moves that run: one that waits for its turn only says so', async () => {
+    await open((d) => {
+      sceneOfMove(d, '01MVSPACE1', 'queued', Date.now())
+      sceneOfMove(d, '01MVSPACE2', 'uploading', Date.now())
+    })
+    await settle(() => row('读书笔记')?.dataset.state === 'queued', 'both moves')
+    expect(row('读书笔记').querySelector('[data-slot="move-state"]')!.textContent).toBe(tm.job.inQueue)
+    expect(row('读书笔记').querySelector('[role="progressbar"]')).toBeNull()
+    expect(row('旅行计划').querySelector('[role="progressbar"]')).not.toBeNull()
+  })
+
+  it('offers to move all of those that are not on their way, and nothing once all are', async () => {
+    await open((d) => void sceneOfMove(d, '01MVSPACE1', 'queued', Date.now()))
+    await settle(() => row('读书笔记')?.dataset.state === 'queued', 'the queued move')
+    await click(slot('moves-all'))
+    await settle(() => slot('plan') !== null, 'the plan')
+    const asked = m!.requests.filter((r) => r.method === 'POST' && r.body?.includes('move_storage')).at(-1)!
+    expect(JSON.parse(asked.body!).spaces).toEqual(['01MVSPACE2'])
+    await m!.unmount()
+    await open((d) => {
+      sceneOfMove(d, '01MVSPACE1', 'queued', Date.now())
+      sceneOfMove(d, '01MVSPACE2', 'uploading', Date.now())
+    })
+    await settle(() => rows().filter((r) => r.dataset.state).length === 2, 'both moves')
+    await settle(() => slot('moves-all') === null, 'no button')
+  })
+
+  // Moves of other spaces that ended later than those that count.
+  const newer = (d: FixtureData, n: number) => {
+    for (let i = 0; i < n; i++)
+      Object.assign(sceneOfMove(d, '01MVSPACE3', 'running', Date.now()), { id: `JBNEWER${i}`, state: 'done' })
+    delete d.admin.storageMoves['01MVSPACE3']
+  }
+
+  it('follows the moves of a bulk action whose dialog was closed while it queued them', async () => {
+    await open()
+    await settle(() => rows().length === 2, 'two spaces')
+    const bulk = {
+      ...sceneOfMove(m!.fx.data, 'other', 'running', Date.now()),
+      id: 'JBBULK',
+      kind: 'bulk',
+      action: 'move_storage',
+      total: 2,
+      done: 0,
+    }
+    m!.fx.data.admin.jobs.pop()
+    delete m!.fx.data.admin.storageMoves['other']
+    await click(slot('moves-all'))
+    await settle(() => dialog()?.querySelector('#bulk-count') != null, 'the plan')
+    await type(dialog()!.querySelector<HTMLInputElement>('#bulk-count')!, '2')
+    m!.fx.reply('POST', '/api/admin/bulk', { job: bulk }, { status: 202 })
+    m!.fx.reply('GET', '/api/admin/jobs/JBBULK', { job: bulk }, { times: 10_000 })
+    await click(buttonIn(dialog(), tg.bulk.confirm))
+    await settle(() => dialog()?.querySelector('[data-slot="job"][data-state="running"]') != null, 'the bulk job')
+    await click([...dialog()!.querySelectorAll('button')].at(-1))
+    await settle(() => dialog() === null, 'the dialog gone')
+    await act(() => new Promise((r) => setTimeout(r, 60)))
+    for (const id of ['01MVSPACE1', '01MVSPACE2']) sceneOfMove(m!.fx.data, id, 'running', Date.now())
+    await settle(() => document.querySelectorAll('[data-slot="move-progress"]').length === 2, 'both moves')
+    // Once the bulk job and the moves have ended, nothing is asked any more.
+    m!.fx.reply('GET', '/api/admin/jobs/JBBULK', { job: { ...bulk, state: 'done', done: 2 } }, { times: 10_000 })
+    for (const j of m!.fx.data.admin.jobs) if (j.kind === 'storage.move') Object.assign(j, { state: 'failed' })
+    m!.fx.data.admin.storageMoves = {}
+    await settle(() => slot('move-progress') === null, 'the end')
+    await act(() => new Promise((r) => setTimeout(r, 100)))
+    const n = m!.requests.length
+    await act(() => new Promise((r) => setTimeout(r, 150)))
+    expect(m!.requests.length).toBe(n)
+  })
+
+  it('follows the moves of a bulk action whose dialog was closed while it was being started', async () => {
+    await open()
+    await settle(() => rows().length === 2, 'two spaces')
+    const bulk = {
+      ...sceneOfMove(m!.fx.data, 'other', 'running', Date.now()),
+      id: 'JBBULK',
+      kind: 'bulk',
+      action: 'move_storage',
+      total: 2,
+      done: 0,
+    }
+    m!.fx.data.admin.jobs.pop()
+    delete m!.fx.data.admin.storageMoves['other']
+    await click(slot('moves-all'))
+    await settle(() => dialog()?.querySelector('#bulk-count') != null, 'the plan')
+    await type(dialog()!.querySelector<HTMLInputElement>('#bulk-count')!, '2')
+    m!.fx.reply('POST', '/api/admin/bulk', { job: bulk }, { status: 202 })
+    m!.fx.reply('GET', '/api/admin/jobs/JBBULK', { job: bulk }, { times: 10_000 })
+    const real = globalThis.fetch
+    globalThis.fetch = async (...args) => {
+      const r = await real(...args)
+      if (String(args[0]).endsWith('/api/admin/bulk')) await new Promise((ok) => setTimeout(ok, 200))
+      return r
+    }
+    try {
+      await click(buttonIn(dialog(), tg.bulk.confirm))
+      await click(buttonIn(dialog(), tg.cancel))
+      await settle(() => dialog() === null, 'the dialog gone')
+      await act(() => new Promise((r) => setTimeout(r, 300)))
+      for (const id of ['01MVSPACE1', '01MVSPACE2']) sceneOfMove(m!.fx.data, id, 'running', Date.now())
+      await settle(() => document.querySelectorAll('[data-slot="move-progress"]').length === 2, 'both moves')
+    } finally {
+      globalThis.fetch = real
+    }
+  })
+
+  it('shows a waiting and a failed move behind many newer ones', async () => {
+    await open((d) => {
+      sceneOfMove(d, '01MVSPACE1', 'waiting', Date.now())
+      sceneOfMove(d, '01MVSPACE2', 'failed', Date.now())
+      newer(d, 55)
+    })
+    await settle(() => row('读书笔记')?.dataset.state === 'queued', 'the waiting move')
+    expect(buttonIn(row('读书笔记'), tm.move)).toBeUndefined()
+    await settle(() => row('旅行计划').querySelector('[data-slot="move-ended"]') !== null, 'the failed move')
+  })
+
+  it('reads at most five pages of ended moves, and no further than it must', async () => {
+    await open((d) => newer(d, 320))
+    await settle(() => rows().length === 2, 'two spaces')
+    const ended = () => lists().filter((r) => !r.url.includes('state=')).length
+    await settle(() => ended() === 5, 'five pages')
+    await act(() => new Promise((r) => setTimeout(r, 100)))
+    expect(ended()).toBe(5)
+    await m!.unmount()
+    await open((d) => {
+      newer(d, 60)
+      sceneOfMove(d, '01MVSPACE1', 'failed', Date.now())
+      sceneOfMove(d, '01MVSPACE2', 'failed', Date.now())
+    })
+    await settle(() => document.querySelectorAll('[data-slot="move-ended"]').length === 2, 'both failures')
+    expect(ended()).toBe(1)
+  })
+
+  it('follows a move started elsewhere after its own was refused for it', async () => {
+    await open()
+    await settle(() => rows().length === 2, 'two spaces')
+    await act(() => new Promise((r) => setTimeout(r, 60)))
+    sceneOfMove(m!.fx.data, '01MVSPACE1', 'running', Date.now())
+    await click(buttonIn(row('读书笔记'), tm.move))
+    await settle(() => row('读书笔记').querySelector('[data-slot="move-progress"]') !== null, 'the move')
+    expect(row('读书笔记').querySelector('[data-slot="move-error"]')).toBeNull()
   })
 
   it('says the target is not usable yet, lists nothing and offers no move', async () => {
@@ -196,7 +414,7 @@ describe("a tenant's spaces to move", () => {
   it('leaves a move to a remote of their own to the space owners', async () => {
     await open(undefined, { mode: 'own', target: '', usable: true })
     await settle(() => rows().length === 3, 'every space')
-    expect(row('读书笔记').textContent).toContain(tm.ownByOwner)
+    expect(text().split(tm.ownByOwner)).toHaveLength(2)
     expect(buttonIn(row('读书笔记'), tm.move)).toBeUndefined()
     expect(slot('moves-all')).toBeNull()
   })
@@ -240,7 +458,7 @@ describe("a tenant's spaces to move", () => {
       await settle(() => row('读书笔记').querySelector('[data-slot="move-error"]') !== null, 'the refusal')
       expect(row('读书笔记').querySelector('[data-slot="move-error"]')!.textContent).toBe(words)
       // The button is there again for another try.
-      expect(buttonIn(row('读书笔记'), tm.move)).toBeDefined()
+      expect(buttonIn(row('读书笔记'), tm.card.retry)).toBeDefined()
     })
 
   it('moves a space the real way once more after a refusal', async () => {
@@ -249,7 +467,7 @@ describe("a tenant's spaces to move", () => {
     m!.fx.fail('POST', '/api/spaces/:id/storage/move', 409, { code: 'busy', message: 'later' }, { times: 1 })
     await click(buttonIn(row('读书笔记'), tm.move))
     await settle(() => row('读书笔记').querySelector('[data-slot="move-error"]') !== null, 'the refusal')
-    await click(buttonIn(row('读书笔记'), tm.move))
+    await click(buttonIn(row('读书笔记'), tm.card.retry))
     await settle(() => row('读书笔记').querySelector('[data-slot="move-error"]') === null, 'the error gone')
     await act(async () => {})
     expect(m!.fx.data.admin.storageMoves['01MVSPACE1']).toBeDefined()

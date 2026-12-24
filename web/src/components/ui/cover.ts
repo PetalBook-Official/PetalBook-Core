@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
 import { flow, motionOk, MS } from '@/lib/motion'
+import { underPicture } from '@/lib/pageBack'
 
 // A copy of the page that was left lies over the next one while that is put in place, takes no tap, and fades away. The
 // next page is under it from the first frame and can be used at once. Where old and new are alike, nothing is seen to
@@ -29,8 +30,9 @@ const fading = new Map<HTMLElement, { motion: Animation; again: boolean }>()
 let lifted = -Infinity
 const FRAME_MS = 32
 
-// Whether what is put in the page now comes to light as a copy fades off it: nothing else is to bring it in.
-export const covered = () => cover !== null || performance.now() - lifted < FRAME_MS
+// Whether what is put in the page now comes to light as a copy fades off it, or an app's picture of the page before
+// (lib/pageBack): nothing else is to bring it in.
+export const covered = () => cover !== null || underPicture() || performance.now() - lifted < FRAME_MS
 // Whether a copy is on its way out.
 export const uncovering = () => fading.size > 0
 

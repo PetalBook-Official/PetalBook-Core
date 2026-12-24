@@ -5,7 +5,8 @@ import { adminOf } from '@/api/fixtures/data/scenes'
 import { t } from '@/i18n'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
-import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { tm } from '@/i18n/moves'
+import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // The sync settings say how the server learns of changes made on the remote: told of each push, or polling, and why.
@@ -25,8 +26,7 @@ const routes = (
     <Route path="*" element={<div>elsewhere</div>} />
   </Routes>
 )
-const panel = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
-const line = () => panel()?.querySelector<HTMLElement>('[data-slot="remote-updates"]')
+const line = () => document.querySelector<HTMLElement>('[data-slot="remote-updates"]')
 
 async function open(url: string, credential: Record<string, unknown> = { type: 'token', token: 'x' }) {
   m = await mount(routes, {
@@ -40,7 +40,10 @@ async function open(url: string, credential: Record<string, unknown> = { type: '
       return ['/settings/sync']
     },
   })
-  await settle(() => line() !== null && line() !== undefined, 'the updates line')
+  const manage = () => [...document.querySelectorAll('button')].find((b) => b.textContent === tm.card.manage)
+  await settle(() => manage() !== undefined, 'the repository')
+  await click(manage())
+  await settle(() => line() !== null, 'the updates line')
 }
 
 describe('how the remote panel says the space learns of changes', () => {

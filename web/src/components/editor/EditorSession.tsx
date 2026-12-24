@@ -17,7 +17,10 @@ import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'luc
 import { toast } from 'sonner'
 import { isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { rescueText } from '@/lib/rescuedText'
+import { useAsksToLeave } from '@/lib/layers'
+import { isRestoring } from '@/lib/navPlaces'
 import { isAsking, onMayLeave } from '@/lib/leaving'
+import { MS } from '@/lib/motion'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
 import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
@@ -597,7 +600,8 @@ export function EditorSession({
   const hashKey = location.key
   useEffect(() => {
     const anchor = anchorOfHash(hash)
-    if (!editor || peek || !anchor) return
+    // (A page that is come back to stands where it was left.)
+    if (!editor || peek || !anchor || isRestoring()) return
     // The editor may not be on the page yet when it exists: try again on the next frames (for half a second at most).
     let frame = 0
     let tries = 0
@@ -625,7 +629,7 @@ export function EditorSession({
     setBacklinksFor(initial.id)
     if (!beside) setBacklinksOpen(false)
   }
-  const backlinksPresence = usePresence(backlinksOpen && !historyOpen)
+  const backlinksPresence = usePresence(backlinksOpen && !historyOpen, MS.base)
   const toggleBacklinks = () => {
     setBacklinksOpen((open) => {
       try {
@@ -655,6 +659,8 @@ export function EditorSession({
       ),
     [ref, controller],
   )
+  // (Source text that could not be set aside is known only by trying to: then the question comes all the same.)
+  useAsksToLeave(snapshot.state === 'conflict' || (snapshot.state === 'error' && !isUnauthenticated(snapshot.error)))
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     if (!isAsking()) return false
     // Settings opens over this page and closes back to it: the page is not left.

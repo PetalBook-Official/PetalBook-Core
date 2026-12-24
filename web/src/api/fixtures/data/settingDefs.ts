@@ -239,6 +239,13 @@ const DEFS: SiteSetting[] = [
     site: { value: 'allow', lower: { mode: 'allow' } },
   },
   {
+    key: 'storage.moveCooldownHours',
+    kind: 'limit',
+    layers: ['site'],
+    serverWide: "how often spaces move is for the site's administrators, who bear what a move costs the platform",
+    site: { value: 24, lower: { mode: 'allow' } },
+  },
+  {
     key: 'outbound.perMinute',
     kind: 'limit',
     layers: ['site'],

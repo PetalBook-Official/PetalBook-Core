@@ -609,9 +609,14 @@ export const tenantsEn: TenantsMessages = {
       'welcome.space': 'Space whose pages every new person gets a copy of',
       'features.ownGithub': 'The organization’s own GitHub App',
       'storage.target.createsPerHour':
-        'Repositories one organization’s spaces may create at its storage target per hour (burst of 5)',
+        'Repositories that may be created per hour through one installation of the GitHub App (at most 20 at once)',
+      'storage.moveCooldownHours': 'Cooldown between moves of a space (hours)',
     },
     helps: {
+      'storage.moveCooldownHours':
+        'The minimum time before a space may be moved again after a successful move. Notes and attachments are counted separately. Moves that failed or were canceled are not counted. Moves made by an administrator on behalf of others are not restricted. A value of 0 disables the restriction; the maximum is 720.',
+      'storage.target.createsPerHour':
+        'Repositories created at a storage target when spaces are created or moved are counted together for each installation of the GitHub App. When the limit is reached, further moves wait. A value of 0 allows none.',
       'features.tokens':
         'On by default. Off, nobody of the organization can create or use API tokens; the tokens are kept and work again when it is on. An organization may switch it off for itself; the site may force it for one organization.',
       'features.mcp':

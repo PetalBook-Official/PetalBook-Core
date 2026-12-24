@@ -24,7 +24,7 @@ export const preloadAdmin = (): void => AdminRoute.ahead()
 export const adminPreload = { onPointerEnter: preloadAdmin, onPointerDown: preloadAdmin, onFocus: preloadAdmin }
 
 // When the app is idle; the timeout is the most it waits for the browser to be. Returns what calls it off.
-function whenIdle(run: () => void, timeout: number): () => void {
+export function whenIdle(run: () => void, timeout: number): () => void {
   const w = window as {
     requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number
     cancelIdleCallback?: (id: number) => void

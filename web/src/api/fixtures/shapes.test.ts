@@ -84,6 +84,8 @@ AHEAD.push(
 )
 // The contract server sends no mail, so no invitation of it can be sent again.
 AHEAD.push(/\/sharing[\w/{}]* 200: \$\.invited\[\d+\]\.resend: string, recorded null$/)
+// Where a job is, when its last run began, and why it failed (docs/api.md, "Jobs").
+AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|retryable): a new key$/)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'

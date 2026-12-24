@@ -175,6 +175,7 @@ func TestAPersonsChangeBesideAnIndexThatGitLeft(t *testing.T) {
 				if later {
 					name += ", before the next sync"
 				}
+				c := c // each run writes into its own
 				t.Run(name, func(t *testing.T) {
 					t.Parallel()
 					// Its own copy: the subtests run at the same time, and one writes to it.
