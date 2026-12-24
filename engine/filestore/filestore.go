@@ -114,7 +114,7 @@ type Store struct {
 	receiving atomic.Bool
 	placing   *placing // what Place is carrying out, nil when it has to begin
 	// plans is held while a plan is made, and planned is that plan, for the next
-	// Place; outdated counts those that could not be used.
+	// Place; outdated counts the times that Place had none it could use.
 	plans    sync.Mutex
 	planned  *placing
 	outdated int

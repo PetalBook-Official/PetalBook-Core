@@ -383,3 +383,138 @@ func TestAKnownSizeStays(t *testing.T) {
 		t.Fatalf("%+v %v %v", r, ok, err)
 	}
 }
+
+// While a set has come only in part, and a page waits, a TakeIn ends all the same,
+// also with more texts than are looked through in one part. The rest of the set,
+// when it comes in the middle of that, does not wait for another TakeIn.
+func TestTakingInEndsWhileASetIsReceived(t *testing.T) {
+	t.Parallel()
+	want := maps.Clone(seeds)
+	for i := range sweepTexts + 100 {
+		want[fmt.Sprintf("Folder/Page %d.md", i)] = pageText(fmt.Sprintf("0M%08d", i), fmt.Sprint("Page ", i), fmt.Sprintf("text %d\n", i))
+	}
+	d := copiedOf(t, want)
+	a2, e := pageText(idA, "Alder", "alder two\n"), pageText(idE, "Elm", "elm\n")
+	d.receive(commit(2), commit(1), has("Alder.md", a2))
+	d.takeIn(idA)
+	part := Part{Commit: commit(3), Since: commit(2), Read: reading([]File{goneFrom("Birch.md")}, "next")}
+	if err := d.st.Receive(context.Background(), part); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	asked := 0
+	leave := func(id string) bool {
+		if asked++; asked == 20 {
+			stop()
+		}
+		return id == idA
+	}
+	if _, _, err := d.s.TakeIn(ctx, leave); err != nil {
+		t.Fatalf("after it asked %d times: %v", asked, err)
+	}
+	d.is(want)
+	if c := d.coming(); d.waiting() != "Alder.md" || c.Tip != commit(2) || c.Commit != commit(3) || c.Whole {
+		t.Fatalf("waiting: %s, %+v", d.waiting(), c)
+	}
+
+	ctx = context.Background()
+	for calls := 0; ; calls++ {
+		if calls == 100 {
+			t.Fatal("it does not end")
+		}
+		d.st.Plan(ctx)
+		p, err := d.st.Place(ctx, leave, looseTime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if calls == 0 {
+			if p.Done {
+				t.Fatal("the texts are looked through in one part")
+			}
+			rest := Part{Commit: commit(3), Since: commit(2), After: "next", Read: reading([]File{has("New/Elm.md", e)}, "")}
+			if err := d.st.Receive(ctx, rest); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if p.Done {
+			break
+		}
+	}
+	if err := same(with(want, "Birch.md", "", "New/Elm.md", e), d.files()); err != nil {
+		t.Fatal(err)
+	}
+	if c := d.coming(); d.waiting() != "Alder.md" || c != (Coming{Tip: commit(3)}) {
+		t.Fatalf("waiting: %s, %+v", d.waiting(), c)
+	}
+}
+
+// Of two that take in at once, the one whose plan the other has used, or is still
+// making, does not go through the whole space in one hold: it plans again first.
+func TestTwoTakeInsPlanInParts(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	lines := 0
+	d := copied(t, func(o *Options) { o.batch, o.held = 1, func(n int) { lines = n } })
+	d.receive(commit(2), commit(1), has("Alder.md", pageText(idA, "Alder", "alder two\n")))
+	d.takeIn(idA)
+	place := func(done bool) {
+		t.Helper()
+		p, err := d.st.Place(ctx, func(id string) bool { return id == idA }, 0)
+		if err != nil || p.Done != done {
+			t.Fatalf("done %v, not %v: %v", p.Done, done, err)
+		}
+		if !done && lines > 0 {
+			t.Fatalf("%d lines in one hold", lines)
+		}
+	}
+	d.st.Plan(ctx)
+	d.st.Plan(ctx) // the other's, which finds one
+	place(true)
+	place(false)
+	d.st.Plan(ctx)
+	place(true)
+
+	did := false
+	d.st.opt.planned = func() {
+		if !did {
+			did = true
+			place(false)
+		}
+	}
+	d.st.Plan(ctx)
+	d.st.opt.planned = nil
+	place(true) // with the plan that was being made
+
+	// Without a plan each time it ends too.
+	for range planTries - 1 {
+		place(false)
+	}
+	place(true)
+	if got := d.waiting(); got != "Alder.md" {
+		t.Fatal(got)
+	}
+}
+
+// What has become free since a plan was made is not left for the TakeIn after.
+func TestWhatIsFreeAfterThePlanComes(t *testing.T) {
+	t.Parallel()
+	d := copied(t)
+	mustUpdate(t, d, idB, "edited\n")
+	d.receive(commit(2), commit(1), goneFrom("Birch.md"))
+	d.takeIn()
+	if got := d.waiting(); got != "-Birch.md" {
+		t.Fatal(got)
+	}
+	d.st.Plan(context.Background())
+	mustUpdate(t, d, idB, "birch\n") // as it was: nothing is unsent
+	if got := d.unsent(); got != "" {
+		t.Fatal(got)
+	}
+	d.takeIn()
+	d.is(with(seeds, "Birch.md", ""))
+	if got := d.waiting(); got != "" {
+		t.Fatal(got)
+	}
+}

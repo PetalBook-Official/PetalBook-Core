@@ -33,7 +33,7 @@ const (
 	// that lock several times, and may wait for a part each time; and for each line
 	// a slow disk is asked where the text is.
 	planLines = 100
-	planTries = 3 // before it is planned in one hold
+	planTries = 3 // times that Place finds no plan it can use, before it plans in one hold
 )
 
 // errAgain: what was read of the database is not what is there now.
@@ -66,19 +66,10 @@ func (s *Store) Plan(ctx context.Context) {
 	}
 	s.plans.Lock()
 	defer s.plans.Unlock()
-	for range planTries {
-		if s.planOnce(ctx) {
-			return
-		}
-	}
-}
-
-// planOnce is false when the database was changed meanwhile.
-func (s *Store) planOnce(ctx context.Context) bool {
 	s.mu.Lock()
 	if s.closed || s.db == nil || s.Unsound() || s.placing != nil || s.planned != nil && s.planned.ready && s.planned.err == nil && s.planned.tables == s.tables {
 		s.mu.Unlock()
-		return true
+		return
 	}
 	pl := &placing{tables: s.tables, before: map[key]*record{}}
 	s.planned = pl // changes are noted in it from now on
@@ -109,16 +100,11 @@ func (s *Store) planOnce(ctx context.Context) bool {
 	defer s.mu.Unlock()
 	switch {
 	case s.planned != pl:
-		return false
-	case ctx.Err() != nil:
-		s.planned = nil
-		return true
-	case errors.Is(err, errAgain):
-		s.planned = nil
-		return false
+	case ctx.Err() != nil || errors.Is(err, errAgain):
+		s.planned = nil // Place asks for another one
+	default:
+		pl.err, pl.ready = err, true
 	}
-	pl.err, pl.ready = err, true
-	return true
 }
 
 // hold has a test told, at the end, how many lines were gone through. Hold mu.
@@ -130,25 +116,25 @@ func (s *Store) hold() func() {
 	return func() { s.opt.held(int(s.lines.Load())) }
 }
 
-// planFor gives the plan to begin with, nil when it has to be made again first.
-// Hold mu, and the space's lock.
+// planFor gives the plan to begin with, nil when one has to be made first: it was
+// outdated, or another caller used it, or is still making it. Hold mu, and the
+// space's lock.
 func (s *Store) planFor(ctx context.Context) (*placing, error) {
-	pl := s.planned
-	s.planned = nil
-	if pl != nil && pl.ready {
+	if pl := s.planned; pl != nil && pl.ready {
+		s.planned = nil
 		if ok, err := s.fits(ctx, pl); err != nil {
 			return nil, err
 		} else if ok {
 			s.outdated = 0
 			return pl, pl.err
 		}
-		if s.outdated++; s.outdated < planTries {
-			return nil, nil
-		}
 	}
-	// In one hold: nobody asked for a plan, or it was outdated each time.
-	s.outdated = 0
-	pl = &placing{tables: s.tables, before: map[key]*record{}}
+	if s.outdated++; s.outdated < planTries {
+		return nil, nil
+	}
+	// In one hold: there was none each time.
+	s.outdated, s.planned = 0, nil
+	pl := &placing{tables: s.tables, before: map[key]*record{}}
 	s.folds() // finds out
 	return pl, s.planSet(ctx, pl, s.unsent(), func(f func() error) error { return f() })
 }
@@ -161,7 +147,17 @@ func (s *Store) fits(ctx context.Context, pl *placing) (bool, error) {
 	if len(pl.undo) > 0 && (len(pl.before) > 0 || slices.ContainsFunc(pl.undo, func(r row) bool { return s.onItsWay(r.key) })) {
 		return false, nil
 	}
-	for k := range pl.before {
+	for k, old := range pl.before {
+		if old != nil && s.recs[k] == nil {
+			// It is free now, and what waited for that is not in the plan.
+			s.lines.Add(1)
+			waits := false
+			if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM theirs WHERE key = ?)`, k).Scan(&waits); err != nil {
+				return false, scanned(err)
+			} else if waits {
+				return false, nil
+			}
+		}
 		if k.page() != "" {
 			continue
 		}

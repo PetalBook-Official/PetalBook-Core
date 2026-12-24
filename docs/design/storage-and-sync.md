@@ -1247,7 +1247,9 @@ waits for only for short parts, and none of them has more to do in a larger spac
   pages that changed. All is planned again when the database was changed by something
   else (more texts received, or built anew), when a deletion the plan takes back is not
   as it was, and when a file changed that the server knows only by its path: that may be
-  a second file with a page's id. After three times it is planned in one hold.
+  a second file with a page's id. So it is when a page became free that the server's
+  version waited for, and when another `TakeIn` used the plan. The third time in a row
+  that `Place` has no plan it can use, it plans in one hold.
 - **Nothing in the folder changes before it has begun.** Up to then the database says
   the same as before, so a stop leaves the set as it came. That it has begun is one
   small transaction in the first `Place`.
@@ -1257,7 +1259,8 @@ waits for only for short parts, and none of them has more to do in a larger spac
 - **On the disk** the files are put at the end, by path, in parts of the same size. What
   has or had a record since is put there again before the copy is complete, by its key.
 - **The end.** Once the copy is complete, texts nobody needs any more are looked for
-  1,000 at a time. What a stop leaves of them goes after the next set.
+  1,000 at a time. What a stop leaves of them goes after the next set. A set that is
+  here whole goes before the rest of them; one that has come only in part does not.
 - **Without a limit yet**: files that have to change together (a folder renamed only in
   its capitals) are one batch, and a set with many files that are only listed has up to
   5,000 of them in one.

@@ -150,12 +150,14 @@ func (s *Store) Place(ctx context.Context, leave func(page string) bool, took ti
 		}
 	} else if s.placing.over {
 		// Something newer may be there to place, for a caller that begins, or in
-		// another set: what the texts were is seen to after that.
+		// another set: what the texts were is seen to after that. A set of which
+		// only a part is here cannot be placed, and would have this begin again
+		// for as long as the rest does not come.
 		set, err := getComing(ctx, s.db)
 		if err != nil {
 			return p, err
 		}
-		if took == 0 || set.Commit != "" {
+		if took == 0 || set.Whole {
 			s.placing = nil
 			return p, nil
 		}
