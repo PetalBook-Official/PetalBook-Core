@@ -80,7 +80,7 @@ describe('an account without an address', () => {
   })
 
   it('on a server without mail speaks of no links when there are addresses either, and draws no rules', async () => {
-    await open(noMail, () => list() !== null)
+    await open(noMail, () => list() !== null && section()!.textContent!.includes(tm.emails.helpNoMail))
     expect(section()!.textContent).toContain(tm.emails.helpNoMail)
     expect(section()!.textContent).not.toContain(tm.emails.help)
     expect(list()!.className).not.toMatch(/divide-|border/)
