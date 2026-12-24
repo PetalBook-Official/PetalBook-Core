@@ -85,6 +85,8 @@ export interface KnownDocument {
   cover: string
   // Whether it may only be read; undefined where only the page itself says so.
   readOnly?: boolean
+  // It is the page that lets its text be edited, not the space: what stands above the text is as for a reader.
+  byPage?: boolean
   // How its text is saved: undefined where the editor finds out (this device has text that the server may not have).
   // 'kept': the server has all of it; whether as a draft is not known before the page has been read.
   saved?: 'kept' | 'saved' | 'drafted' | 'conflict'
@@ -100,7 +102,9 @@ export function useKnownDocument(space: string, id: string, page: Page | null = 
   if (resolving || (!page && listed?.title === undefined)) return undefined
   // Over a quota a page is read only, but for one with a draft (EditorSession).
   const drafted = page ? !!page.draft : undefined
-  const typing = write || (erase && quota !== null && (drafted || !!local))
+  // (Told by the page alone. Until it has been read it is taken for one that may only be read, as nearly all are.)
+  const byPage = !write && !!page?.pageAccess
+  const typing = write || byPage || (erase && quota !== null && (drafted || !!local))
   const readOnly = typing ? false : erase && quota !== null && !page ? undefined : true
   const unsent = typing && !!local && local.confirmed === undefined
   if (!page)
@@ -125,6 +129,7 @@ export function useKnownDocument(space: string, id: string, page: Page | null = 
     effectiveType: page.effectiveType,
     cover: cover && addressToUrl(space, page.folder, cover),
     readOnly,
+    byPage,
     saved: unsent ? undefined : !page.draft ? 'saved' : page.draft.stale ? 'conflict' : 'drafted',
   }
 }
@@ -148,7 +153,7 @@ export function useKnownHead(
   const style = usePageStyle(typed)(known ?? {})
   if (!known) return undefined
   const press = (slot: string) => () => onPress(`[data-slot="${slot}"]`)
-  const writes = known.readOnly === false
+  const writes = known.readOnly === false && !known.byPage
   const icons = write && !!ops
   return {
     cover: known.cover ? (

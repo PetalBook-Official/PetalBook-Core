@@ -170,6 +170,11 @@ import type {
   SharedPage,
   SharedPageState,
   SharedRedirect,
+  SharedDraftInput,
+  SharedInvited,
+  FoundPerson,
+  PageLevel,
+  PersonToAdd,
   SpaceInfo,
   SpaceMove,
   RoleRef,
@@ -1152,6 +1157,8 @@ export function listParamsToQuery(p: ListParams): string {
 export const enc = encodeURIComponent
 const pageSharingPath = (space: string, page: string) => `/spaces/${enc(space)}/pages/${enc(page)}/sharing`
 
+const sharedPath = (space: string, page: string) => `/shared/${enc(space)}/${enc(page)}`
+
 export function groupsParamsToQuery(p: GroupsParams): string {
   const q = new URLSearchParams()
   q.set('key', p.key)
@@ -1972,15 +1979,33 @@ export const api = {
     request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'PUT' }),
   unblockPageOpener: (space: string, page: string, user: string) =>
     request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'DELETE' }),
+  findPagePeople: (space: string, page: string, q: string, signal?: AbortSignal) =>
+    request<{ people: FoundPerson[] }>(`${pageSharingPath(space, page)}/find?q=${enc(q)}`, { signal }),
+  addPagePeople: (space: string, page: string, people: PersonToAdd[], access: PageLevel) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/people`, { method: 'POST', body: { people, access } }),
+  setPagePerson: (space: string, page: string, user: string, access: PageLevel) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/people/${enc(user)}`, { method: 'PATCH', body: { access } }),
+  removePagePerson: (space: string, page: string, user: string) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/people/${enc(user)}`, { method: 'DELETE' }),
+  setPageInvite: (space: string, page: string, id: string, access: PageLevel) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/invited/${enc(id)}`, { method: 'PATCH', body: { access } }),
+  removePageInvite: (space: string, page: string, id: string) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/invited/${enc(id)}`, { method: 'DELETE' }),
+  resendPageInvite: (space: string, page: string, id: string) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/invited/${enc(id)}/resend`, { method: 'POST' }),
   // The key goes into the body of this one request and nowhere else.
-  // Quiet, these three: a refusal is about this link or this page, which its own page says, and nothing about the
+  // Quiet, these: a refusal is about this link or this page, which its own page says, and nothing about the
   // session or an organization of the app behind it. Nor are they made for an organization.
   openLink: (link: string, key: string) =>
     request<OpenedLink>(`/links/${enc(link)}/open`, { method: 'POST', body: { key }, quiet: true, tenant: null }),
   sharedPage: (space: string, page: string, signal?: AbortSignal) =>
-    request<SharedPage | SharedRedirect>(`/shared/${enc(space)}/${enc(page)}`, { signal, quiet: true, tenant: null }),
+    request<SharedPage | SharedRedirect | SharedInvited>(sharedPath(space, page), {
+      signal,
+      quiet: true,
+      tenant: null,
+    }),
   sharedPageState: (space: string, page: string, signal?: AbortSignal) =>
-    request<SharedPageState | SharedRedirect>(`/shared/${enc(space)}/${enc(page)}/state`, {
+    request<SharedPageState | SharedRedirect>(`${sharedPath(space, page)}/state`, {
       signal,
       quiet: true,
       tenant: null,
@@ -1989,7 +2014,40 @@ export const api = {
   sharedPages: (cursor = '', signal?: AbortSignal) =>
     request<SharedList>(`/shared${cursor ? `?cursor=${enc(cursor)}` : ''}`, { signal }),
   leaveSharedPage: (space: string, page: string) =>
-    request<void>(`/shared/${enc(space)}/${enc(page)}/me`, { method: 'DELETE' }),
+    request<void>(`${sharedPath(space, page)}/me`, { method: 'DELETE' }),
+  // Changing a page that is shared (docs/api.md, "Editing a page that is shared").
+  putSharedDraft: (space: string, page: string, input: SharedDraftInput, opts: { keepalive?: boolean } = {}) =>
+    request<DraftReceipt>(`${sharedPath(space, page)}/draft`, {
+      method: 'PUT',
+      body: input,
+      keepalive: opts.keepalive,
+      quiet: true,
+      tenant: null,
+    }),
+  deleteSharedDraft: (space: string, page: string, version: string, rev: string) =>
+    request<void>(`${sharedPath(space, page)}/draft?version=${enc(version)}&rev=${enc(rev)}`, {
+      method: 'DELETE',
+      quiet: true,
+      tenant: null,
+    }),
+  commitSharedPage: (space: string, page: string, version: string) =>
+    request<SharedPage>(`${sharedPath(space, page)}/commit`, {
+      method: 'POST',
+      body: { version },
+      quiet: true,
+      tenant: null,
+    }),
+  uploadSharedAsset: (space: string, page: string, file: Blob, name: string) =>
+    request<UploadedAsset>(`${sharedPath(space, page)}/assets?name=${enc(name)}`, {
+      method: 'POST',
+      blob: file,
+      quiet: true,
+      tenant: null,
+    }),
+  acceptPageInvite: (space: string, page: string) =>
+    request<void>(`${sharedPath(space, page)}/accept`, { method: 'POST' }),
+  declinePageInvite: (space: string, page: string) =>
+    request<void>(`${sharedPath(space, page)}/accept`, { method: 'DELETE' }),
   renameSpace: (id: string, name: string) =>
     request<SpaceInfo>(`/spaces/${enc(id)}`, { method: 'PATCH', body: { name } }),
   // Either field or both; the server refuses a body with neither.

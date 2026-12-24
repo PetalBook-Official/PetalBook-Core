@@ -8,7 +8,7 @@ import type { FixtureServer } from '@/api/fixtures/server'
 import { TenantProvider } from '@/components/layout/TenantProvider'
 import { tsh } from '@/i18n/sharing'
 import { tps } from '@/i18n/pageSharing'
-import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { PageShareDialog } from './PageShareDialog'
 
 beforeAll(installDomShims)
@@ -63,6 +63,10 @@ const button = (label: string) =>
   [...document.querySelectorAll('button')].find(
     (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label,
   )
+const find = () => document.querySelector<HTMLInputElement>('[role="dialog"] input')
+const item = (kind: string, label: string) =>
+  [...document.querySelectorAll(kind)].find((e) => e.textContent?.startsWith(label)) ?? null
+const option = (label: string) => item('[role="dialog"] li label', label)?.querySelector('input') ?? null
 const changes = () => m!.requests.filter((r) => r.method !== 'GET' && r.url.includes('/sharing'))
 const rec = () => m!.fx.data.spaces[0].pageSharing![PAGE]
 async function choose(who: string) {
@@ -151,5 +155,63 @@ describe('the Share dialog of a page', () => {
     )!
     expect(anyone.getAttribute('aria-disabled')).toBe('true')
     expect(anyone.textContent).toContain(tsh.notAllowedBySite)
+  })
+
+  it('adds a person and an address on a step of its own, and says who is outside', async () => {
+    await open('members', null, (fx) => addPerson(fx.data, 'mei', { name: 'Mei Lin', email: 'mei@example.org' }))
+    await click(document.querySelector('[data-return="add"]'))
+    await settle(() => !!find(), 'the field')
+    await type(find()!, '@mei')
+    await settle(() => !!option('Mei Lin'), 'the person')
+    await click(option('Mei Lin'))
+    await type(find()!, 'new@example.org')
+    await settle(() => !!option('new@example.org'), 'the address')
+    await click(option('new@example.org'))
+    await says(tps.people.mailed)
+    await click(button(tps.people.share))
+    await says(tps.people.waiting)
+    expect(rec().people).toMatchObject([{ access: 'read' }])
+    expect(rec().invited).toMatchObject([{ email: 'new@example.org', access: 'read' }])
+  })
+
+  it('changes at once what a person may do, and asks before their access is removed', async () => {
+    let mei = ''
+    await open('members', null, (fx) => {
+      mei = addPerson(fx.data, 'mei', { name: 'Mei Lin', email: 'mei@example.org' }).id
+      fx.data.spaces[0].pageSharing![PAGE].people = [{ user: mei, access: 'read', at: 0, by: '' }]
+    })
+    const menu = () => document.querySelector(`[data-return="${mei}"]`)
+    await settle(() => !!menu(), 'the person')
+    await click(menu())
+    await settle(() => !!item('[role="menuitemradio"]', tsh.canEdit), 'the levels')
+    await click(item('[role="menuitemradio"]', tsh.canEdit))
+    await settle(() => rec().people![0].access === 'edit', 'the change')
+    await settle(() => menu()?.getAttribute('aria-busy') !== 'true', 'the end of the change')
+    await click(menu())
+    await settle(() => !!item('[role="menuitem"]', tps.people.remove), 'the removal')
+    await click(item('[role="menuitem"]', tps.people.remove))
+    await says(tps.people.removeTitle('Mei Lin'))
+    expect(rec().people).toHaveLength(1)
+    await click(button(tps.people.remove))
+    await settle(() => rec().people!.length === 0, 'the person gone')
+  })
+
+  it('shows a few of a hundred people, and finds one among all', async () => {
+    await open('members', null, (fx) => {
+      fx.data.spaces[0].pageSharing![PAGE].people = Array.from({ length: 100 }, (_, i) => ({
+        user: addPerson(fx.data, `p${i}`, { name: `Person ${i}`, email: `p${i}@example.org` }).id,
+        access: 'read' as const,
+        at: 0,
+        by: '',
+      }))
+    })
+    await says(tps.people.showAll(100))
+    expect(text()).not.toContain('Person 77')
+    await click(button(tps.people.showAll(100)))
+    await says('Person 77')
+    const search = document.querySelector<HTMLInputElement>(`input[aria-label="${tps.people.search}"]`)!
+    await type(search, 'person 77')
+    await settle(() => !text().includes('Person 12'), 'the others left out')
+    expect(text()).toContain('@p77')
   })
 })

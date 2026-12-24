@@ -699,6 +699,136 @@
   "message": "string",
   "request?": "string"
  },
+ "DELETE /api/spaces/{}/pages/{}/sharing/invited/{} 200": {
+  "adding": {
+   "access": [
+    "string"
+   ],
+   "mail": "boolean",
+   "max": "number",
+   "outside": [
+    "string"
+   ],
+   "registration": "boolean"
+  },
+  "can": {
+   "link": "boolean",
+   "people": "boolean"
+  },
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
+  "invited": [],
+  "link": "null",
+  "narrowOnly": "boolean",
+  "organization": {
+   "id": "string",
+   "name": "string"
+  },
+  "people": [
+   {
+    "access": "string",
+    "id": "string",
+    "inEffect": "string",
+    "name": "string",
+    "outside": "boolean",
+    "username": "string"
+   }
+  ],
+  "reason": "null",
+  "site": {
+   "offered": "boolean",
+   "on": "boolean",
+   "slug": "string",
+   "url": "string"
+  },
+  "space": {
+   "general": {
+    "access": "string",
+    "who": "string"
+   },
+   "members": "number"
+  },
+  "takenDown": "boolean"
+ },
+ "DELETE /api/spaces/{}/pages/{}/sharing/people/{} 200": {
+  "adding": {
+   "access": [
+    "string"
+   ],
+   "mail": "boolean",
+   "max": "number",
+   "outside": [
+    "string"
+   ],
+   "registration": "boolean"
+  },
+  "can": {
+   "link": "boolean",
+   "people": "boolean"
+  },
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
+  "invited": [],
+  "link": "null",
+  "narrowOnly": "boolean",
+  "organization": {
+   "id": "string",
+   "name": "string"
+  },
+  "people": [
+   {
+    "access": "string",
+    "id": "string",
+    "inEffect": "string",
+    "name": "string",
+    "outside": "boolean",
+    "username": "string"
+   }
+  ],
+  "reason": "null",
+  "site": {
+   "offered": "boolean",
+   "on": "boolean",
+   "slug": "string",
+   "url": "string"
+  },
+  "space": {
+   "general": {
+    "access": "string",
+    "who": "string"
+   },
+   "members": "number"
+  },
+  "takenDown": "boolean"
+ },
  "DELETE /api/spaces/{}/remote/assets 404": {
   "error": "string",
   "message": "string",
@@ -4481,12 +4611,14 @@
     "id": "string",
     "kind": "string",
     "payload": {
+     "access?": "string",
      "action?": "boolean",
      "actions?": [
       "string"
      ],
      "admin?": "boolean",
      "by?": "string",
+     "byUsername?": "string",
      "bytes?": "number",
      "category?": "string",
      "color?": "string",
@@ -4496,6 +4628,7 @@
      "expires?": "string",
      "export?": "string",
      "format?": "string",
+     "invited?": "boolean",
      "kind?": "string",
      "lang?": "string",
      "level?": "string",
@@ -4503,6 +4636,7 @@
      "name?": "string",
      "note?": "string",
      "overturned?": "boolean",
+     "page?": "string",
      "quota?": "string",
      "reason?": "string",
      "role?": "string",
@@ -4840,10 +4974,12 @@
   ]
  },
  "GET /api/shared 200": {
+  "invited": [],
   "items": [
    {
     "access": "string",
     "at": "string",
+    "by": "string",
     "kind": "string",
     "page": "string",
     "space": "string",
@@ -4855,9 +4991,24 @@
  "GET /api/shared/{}/{} 200": {
   "access?": "string",
   "body?": "string",
+  "committed?": {
+   "rev": "string",
+   "textRev": "string",
+   "version": "string"
+  },
   "cover?": "string",
+  "draft?": {
+   "baseRev": "string",
+   "body": "string",
+   "stale": "boolean",
+   "title": "string",
+   "updated": "string",
+   "version": "string"
+  },
+  "editTitle?": "boolean",
   "guest?": "boolean",
   "id?": "string",
+  "maxUpload?": "number",
   "openLinks?": [],
   "redirect?": "string",
   "rev?": "string",
@@ -4870,6 +5021,7 @@
     }
    ]
   },
+  "storeAfter?": "number",
   "title?": "string",
   "updated?": "string"
  },
@@ -6525,6 +6677,17 @@
   "request?": "string"
  },
  "GET /api/spaces/{}/pages/{}/sharing 200": {
+  "adding": {
+   "access": [
+    "string"
+   ],
+   "mail": "boolean",
+   "max": "number",
+   "outside": [
+    "string"
+   ],
+   "registration": "boolean"
+  },
   "can": {
    "link": "boolean",
    "people": "boolean"
@@ -6545,6 +6708,7 @@
    "access": "string",
    "who": "string"
   },
+  "invited": [],
   "link": {
    "$or": [
     "null",
@@ -6565,6 +6729,7 @@
     }
    ]
   },
+  "people": [],
   "reason": {
    "$or": [
     "null",
@@ -6590,6 +6755,22 @@
    "members": "number"
   },
   "takenDown": "boolean"
+ },
+ "GET /api/spaces/{}/pages/{}/sharing/find 200": {
+  "people": [
+   {
+    "email": "string",
+    "id": "string",
+    "name": "string",
+    "outside": "boolean",
+    "username": "string"
+   }
+  ]
+ },
+ "GET /api/spaces/{}/pages/{}/sharing/find 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "GET /api/spaces/{}/pages/{}/sharing/opened 200": {
   "next": "string",
@@ -7990,7 +8171,18 @@
   "message": "string",
   "request?": "string"
  },
- "PATCH /api/spaces/{}/pages/{}/sharing/link 200": {
+ "PATCH /api/spaces/{}/pages/{}/sharing/invited/{} 200": {
+  "adding": {
+   "access": [
+    "string"
+   ],
+   "mail": "boolean",
+   "max": "number",
+   "outside": [
+    "string"
+   ],
+   "registration": "boolean"
+  },
   "can": {
    "link": "boolean",
    "people": "boolean"
@@ -8011,6 +8203,81 @@
    "access": "string",
    "who": "string"
   },
+  "invited": [
+   {
+    "access": "string",
+    "email": "string",
+    "expires": "string",
+    "id": "string",
+    "resend": "null",
+    "state": "string"
+   }
+  ],
+  "link": "null",
+  "narrowOnly": "boolean",
+  "organization": {
+   "id": "string",
+   "name": "string"
+  },
+  "people": [
+   {
+    "access": "string",
+    "id": "string",
+    "inEffect": "string",
+    "name": "string",
+    "outside": "boolean",
+    "username": "string"
+   }
+  ],
+  "reason": "null",
+  "site": {
+   "offered": "boolean",
+   "on": "boolean",
+   "slug": "string",
+   "url": "string"
+  },
+  "space": {
+   "general": {
+    "access": "string",
+    "who": "string"
+   },
+   "members": "number"
+  },
+  "takenDown": "boolean"
+ },
+ "PATCH /api/spaces/{}/pages/{}/sharing/link 200": {
+  "adding": {
+   "access": [
+    "string"
+   ],
+   "mail": "boolean",
+   "max": "number",
+   "outside": [
+    "string"
+   ],
+   "registration": "boolean"
+  },
+  "can": {
+   "link": "boolean",
+   "people": "boolean"
+  },
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
+  "invited": [],
   "link": {
    "ends": "null|string",
    "opened": "number",
@@ -8026,6 +8293,7 @@
     }
    ]
   },
+  "people": [],
   "reason": "null",
   "site": {
    "offered": "boolean",
@@ -8043,6 +8311,76 @@
   "takenDown": "boolean"
  },
  "PATCH /api/spaces/{}/pages/{}/sharing/link 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PATCH /api/spaces/{}/pages/{}/sharing/people/{} 200": {
+  "adding": {
+   "access": [
+    "string"
+   ],
+   "mail": "boolean",
+   "max": "number",
+   "outside": [
+    "string"
+   ],
+   "registration": "boolean"
+  },
+  "can": {
+   "link": "boolean",
+   "people": "boolean"
+  },
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
+  "invited": [],
+  "link": "null",
+  "narrowOnly": "boolean",
+  "organization": {
+   "id": "string",
+   "name": "string"
+  },
+  "people": [
+   {
+    "access": "string",
+    "id": "string",
+    "inEffect": "string",
+    "name": "string",
+    "outside": "boolean",
+    "username": "string"
+   }
+  ],
+  "reason": "null",
+  "site": {
+   "offered": "boolean",
+   "on": "boolean",
+   "slug": "string",
+   "url": "string"
+  },
+  "space": {
+   "general": {
+    "access": "string",
+    "who": "string"
+   },
+   "members": "number"
+  },
+  "takenDown": "boolean"
+ },
+ "PATCH /api/spaces/{}/pages/{}/sharing/people/{} 404": {
   "error": "string",
   "message": "string",
   "request": "string"
@@ -9728,6 +10066,37 @@
   "message": "string",
   "request?": "string"
  },
+ "POST /api/shared/{}/{}/accept 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "POST /api/shared/{}/{}/assets 201": {
+  "name": "string",
+  "path": "string",
+  "size": "number"
+ },
+ "POST /api/shared/{}/{}/commit 200": {
+  "access": "string",
+  "body": "string",
+  "committed": {
+   "rev": "string",
+   "textRev": "string",
+   "version": "string"
+  },
+  "cover": "string",
+  "editTitle": "boolean",
+  "guest": "boolean",
+  "id": "string",
+  "maxUpload": "number",
+  "openLinks": [],
+  "rev": "string",
+  "space": "null",
+  "storeAfter": "number",
+  "textRev": "string",
+  "title": "string",
+  "updated": "string"
+ },
  "POST /api/spaces 201": {
   "added": "boolean",
   "canExport": "boolean",
@@ -11045,7 +11414,23 @@
   "message": "string",
   "request?": "string"
  },
+ "POST /api/spaces/{}/pages/{}/sharing/invited/{}/resend 409": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "POST /api/spaces/{}/pages/{}/sharing/link/renew 200": {
+  "adding": {
+   "access": [
+    "string"
+   ],
+   "mail": "boolean",
+   "max": "number",
+   "outside": [
+    "string"
+   ],
+   "registration": "boolean"
+  },
   "can": {
    "link": "boolean",
    "people": "boolean"
@@ -11066,6 +11451,7 @@
    "access": "string",
    "who": "string"
   },
+  "invited": [],
   "link": {
    "ends": "null|string",
    "opened": "number",
@@ -11081,6 +11467,7 @@
     }
    ]
   },
+  "people": [],
   "reason": "null",
   "site": {
    "offered": "boolean",
@@ -11096,6 +11483,90 @@
    "members": "number"
   },
   "takenDown": "boolean"
+ },
+ "POST /api/spaces/{}/pages/{}/sharing/people 200": {
+  "adding": {
+   "access": [
+    "string"
+   ],
+   "mail": "boolean",
+   "max": "number",
+   "outside": [
+    "string"
+   ],
+   "registration": "boolean"
+  },
+  "can": {
+   "link": "boolean",
+   "people": "boolean"
+  },
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
+  "invited": [
+   {
+    "access": "string",
+    "email": "string",
+    "expires": "string",
+    "id": "string",
+    "resend": "null",
+    "state": "string"
+   }
+  ],
+  "link": "null",
+  "narrowOnly": "boolean",
+  "organization": {
+   "id": "string",
+   "name": "string"
+  },
+  "people": [
+   {
+    "access": "string",
+    "id": "string",
+    "inEffect": "string",
+    "name": "string",
+    "outside": "boolean",
+    "username": "string"
+   }
+  ],
+  "reason": "null",
+  "site": {
+   "offered": "boolean",
+   "on": "boolean",
+   "slug": "string",
+   "url": "string"
+  },
+  "space": {
+   "general": {
+    "access": "string",
+    "who": "string"
+   },
+   "members": "number"
+  },
+  "takenDown": "boolean"
+ },
+ "POST /api/spaces/{}/pages/{}/sharing/people 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "POST /api/spaces/{}/pages/{}/sharing/people 404": {
+  "error": "string",
+  "index": "number",
+  "message": "string"
  },
  "POST /api/spaces/{}/reindex 200": {
   "ms": "number",
@@ -12122,6 +12593,70 @@
   "message": "string",
   "request?": "string"
  },
+ "PUT /api/shared/{}/{} 200": {
+  "access": "string",
+  "body": "string",
+  "committed?": {
+   "rev": "string",
+   "textRev": "string",
+   "version": "string"
+  },
+  "cover": "string",
+  "editTitle": "boolean",
+  "guest": "boolean",
+  "id": "string",
+  "maxUpload": "number",
+  "openLinks": [],
+  "rev": "string",
+  "space": "null",
+  "storeAfter": "number",
+  "textRev": "string",
+  "title": "string",
+  "updated": "string"
+ },
+ "PUT /api/shared/{}/{} 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PUT /api/shared/{}/{} 409": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PUT /api/shared/{}/{}/draft 200": {
+  "baseRev": "string",
+  "stale": "boolean",
+  "updated": "string",
+  "version": "string"
+ },
+ "PUT /api/shared/{}/{}/draft 409": {
+  "current": {
+   "access": "string",
+   "body": "string",
+   "cover": "string",
+   "editTitle": "boolean",
+   "guest": "boolean",
+   "id": "string",
+   "maxUpload": "number",
+   "openLinks": [],
+   "rev": "string",
+   "space": "null",
+   "storeAfter": "number",
+   "title": "string",
+   "updated": "string"
+  },
+  "draft": {
+   "baseRev": "string",
+   "body": "string",
+   "stale": "boolean",
+   "title": "string",
+   "updated": "string",
+   "version": "string"
+  },
+  "error": "string",
+  "message": "string"
+ },
  "PUT /api/spaces/default/attachments/auto-cleanup 200": {
   "days": "null|number",
   "daysBy": "string",
@@ -13097,6 +13632,15 @@
  },
  "PUT /api/spaces/{}/pages/{}/publish 400": {
   "current?": {
+   "adding?": {
+    "access": [],
+    "mail": "boolean",
+    "max": "number",
+    "outside": [
+     "string"
+    ],
+    "registration": "boolean"
+   },
    "can": {
     "link": "boolean",
     "people": "boolean"
@@ -13117,9 +13661,11 @@
     "access": "string",
     "who": "string"
    },
+   "invited?": [],
    "link": "null",
    "narrowOnly": "boolean",
    "organization": "null",
+   "people?": [],
    "reason": "null",
    "site": {
     "offered": "boolean",
@@ -13142,6 +13688,15 @@
  },
  "PUT /api/spaces/{}/pages/{}/publish 409": {
   "current?": {
+   "adding?": {
+    "access": [],
+    "mail": "boolean",
+    "max": "number",
+    "outside": [
+     "string"
+    ],
+    "registration": "boolean"
+   },
    "can": {
     "link": "boolean",
     "people": "boolean"
@@ -13162,6 +13717,7 @@
     "access": "string",
     "who": "string"
    },
+   "invited?": [],
    "link": {
     "$or": [
      "null",
@@ -13174,6 +13730,7 @@
    },
    "narrowOnly": "boolean",
    "organization": "null",
+   "people?": [],
    "reason": "null",
    "site": {
     "offered": "boolean",
@@ -13195,6 +13752,17 @@
   "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{}/sharing 200": {
+  "adding": {
+   "access": [
+    "string"
+   ],
+   "mail": "boolean",
+   "max": "number",
+   "outside": [
+    "string"
+   ],
+   "registration": "boolean"
+  },
   "can": {
    "link": "boolean",
    "people": "boolean"
@@ -13215,6 +13783,7 @@
    "access": "string",
    "who": "string"
   },
+  "invited": [],
   "link": {
    "$or": [
     "null",
@@ -13235,6 +13804,16 @@
     }
    ]
   },
+  "people": [
+   {
+    "access": "string",
+    "id": "string",
+    "inEffect": "string",
+    "name": "string",
+    "outside": "boolean",
+    "username": "string"
+   }
+  ],
   "reason": {
    "$or": [
     "null",
@@ -13268,6 +13847,15 @@
  },
  "PUT /api/spaces/{}/pages/{}/sharing 409": {
   "current?": {
+   "adding": {
+    "access": [
+     "string"
+    ],
+    "mail": "boolean",
+    "max": "number",
+    "outside": [],
+    "registration": "boolean"
+   },
    "can": {
     "link": "boolean",
     "people": "boolean"
@@ -13288,12 +13876,14 @@
     "access": "string",
     "who": "string"
    },
+   "invited": [],
    "link": "null",
    "narrowOnly": "boolean",
    "organization": {
     "id": "string",
     "name": "string"
    },
+   "people": [],
    "reason": {
     "by": "string",
     "key": "string",

@@ -8,6 +8,7 @@ import { touchDense } from '@/lib/touch'
 import { cn } from 'cn'
 import { normalizeUrl } from '@/lib/url'
 import { t } from '@/i18n'
+import { tps } from '@/i18n/pageSharing'
 import { resolveAddressIn } from './pageFiles'
 import { linkOpening } from '@/lib/fileAddress'
 import { pageLinksOf } from './pageLinks'
@@ -189,7 +190,9 @@ export function LinkPopover({ editor }: { editor: Editor }) {
   // A link to a page of the space opens that page in the app.
   const pageLinks = pageLinksOf(editor)
   const isPage = !!pageLinks && href !== '' && pageLinks.isPage(href)
-  const url = resolveAddressIn(editor, href)
+  const url = resolveAddressIn(editor, href, title)
+  // On a page shown without its space, a link into the space stands for something the page does not name.
+  const hidden = href.startsWith('hidden:')
   return (
     <BubbleMenu
       editor={editor}
@@ -199,8 +202,12 @@ export function LinkPopover({ editor }: { editor: Editor }) {
       shouldShow={({ editor: e, state }) => e.isEditable && state.selection.empty && e.isActive('link')}
     >
       <div className={panel}>
-        <UrlInput key={href} editor={editor} initial={href} />
-        {isPage ? (
+        {hidden ? (
+          <span className="px-2 text-sm text-muted-foreground">{tps.editing.hiddenLink}</span>
+        ) : (
+          <UrlInput key={href} editor={editor} initial={href} />
+        )}
+        {hidden && url === '' ? null : isPage ? (
           <Button
             type="button"
             variant="ghost"

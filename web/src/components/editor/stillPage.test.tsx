@@ -100,7 +100,7 @@ describe('a page that slides in', () => {
     until?: Promise<unknown>
     // What a listing says of the page besides its title.
     listed?: Record<string, unknown>
-    prepare?: (space: ReturnType<typeof sharedSpace>, id: string, rev: string) => void
+    prepare?: (space: ReturnType<typeof sharedSpace>, id: string, rev: string, user: string) => void
   }
   const open = async (body: string, meta: Record<string, unknown> = {}, scene: Scene = {}) => {
     const { typed = false, role = 'editor', until, listed = {}, prepare } = scene
@@ -122,7 +122,7 @@ describe('a page that slides in', () => {
         const made = fx.on(space)('POST', '/pages', { folder: 'Notes', meta: { title: '当前页', ...meta }, body })
         id = (made.body as { id: string }).id
         if (role === 'viewer') Object.assign(shared.info, { role, directRole: role, permissions: ['read'] })
-        prepare?.(shared, id, (made.body as { rev: string }).rev)
+        prepare?.(shared, id, (made.body as { rev: string }).rev, fx.data.auth.signedIn!)
         return [`/s/${space}/list`]
       },
       routes: [
@@ -352,6 +352,26 @@ describe('a page that slides in', () => {
     expect(document.querySelector('[data-slot="save-state"]')).toBeNull()
     expect(button(t.icons.menu)).toEqual([])
     expect(button(t.cover.add)).toEqual([])
+  })
+
+  it('has the save state, and above the text nothing to change, for a page that lets a reader of the space edit it', async () => {
+    phone()
+    await open(
+      'Text',
+      {},
+      {
+        role: 'viewer',
+        prepare: (s, page, _, user) =>
+          void (s.pageSharing = { [page]: { access: 'edit', people: [{ user, access: 'edit' }] } as never }),
+      },
+    )
+    await settle(() => document.querySelector('[data-slot="save-state"]') !== null, 'that it may be edited')
+    expect(document.querySelector('[data-slot="bar-status"]')).toBeNull()
+    expect(button(t.cover.add)).toEqual([])
+    const first = drawn()
+    await move(false)
+    await settle(() => editor() !== null, 'the editor')
+    expect(drawn()).toEqual(first)
   })
 
   it('says neither where only the page itself can tell, and then what is so', async () => {

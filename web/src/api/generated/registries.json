@@ -956,6 +956,36 @@
           "sensitive": false
         },
         {
+          "name": "page_invitation_accepted",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_invitation_removed",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_invited",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_person_added",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_person_changed",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_person_removed",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "page_sharing_changed",
           "site": false,
           "sensitive": false
@@ -1525,6 +1555,9 @@
     "sharing.maxOpen",
     "sharing.maxEdit",
     "sharing.spaceDefault",
+    "sharing.newPeoplePerHour",
+    "sharing.peoplePerPage",
+    "people.showEmails",
     "attachments.autoCleanup",
     "attachments.autoCleanupDays",
     "daily.default",
@@ -1659,6 +1692,7 @@
     "exports.members": "order",
     "files.maxBytes": "lower",
     "limits.credentialPerMinute": "lower",
+    "people.showEmails": "lower",
     "registration.approval": "higher",
     "registration.mode": "order",
     "registration.perHour": "lower",
@@ -1666,6 +1700,8 @@
     "sessions.maxDays": "lower",
     "sharing.maxEdit": "order",
     "sharing.maxOpen": "order",
+    "sharing.newPeoplePerHour": "lower",
+    "sharing.peoplePerPage": "lower",
     "sharing.spaceDefault": "order",
     "signin.emailCode": "lower",
     "signin.lockout.enabled": "higher",

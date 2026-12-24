@@ -3101,15 +3101,15 @@ strictest:
 | Key | Values | Layers | Default | Rule for the layers below |
 |---|---|---|---|---|
 | `sharing.maxOpen` | `anyone`, `signedIn`, `organization`, `members` | site, organization | `anyone` | `tighten` |
-| `sharing.maxEdit` | `organization`, `members` | site, organization | `organization` | `tighten` |
+| `sharing.maxEdit` | `signedIn`, `organization`, `members` | site, organization | `signedIn` | `tighten` |
 | `sharing.spaceDefault` | `organizationEdit`, `organizationRead`, `members` | site, organization, space | `members` | `allow` |
 
-They are three consecutive keys of the registry in this order, right after `publishing.githubPages`. Later versions add
-values for editing; a client shows a value it does not know by its name.
+They are three consecutive keys of the registry in this order, right after `publishing.githubPages`, and followed by
+`sharing.newPeoplePerHour`, `sharing.peoplePerPage` and `people.showEmails` ("Sharing one page, and links"). A client shows a value it does not know by its name.
 
 - **Limits.** The value of `sharing.maxOpen` and `sharing.maxEdit` is the limit itself. `maxOpen` is the widest step of a
   page ("Sharing one page, and links"); a space goes to `organization` at most, so for spaces every value but `members`
-  is the same. `maxOpen: members` closes every space and every page to the organization. `maxEdit: members` makes "edit" count as "read"; it closes nothing. Neither touches the
+  is the same. `maxOpen: members` closes every space and every page to the organization. `maxEdit` is who may be given "edit": anyone with an account, the organization's people only, or nobody but the members of the space. Whoever it leaves out reads where "edit" was chosen; it closes nothing. For a space `signedIn` and `organization` are the same. Neither touches the
   members of a space.
 - **Default.** `sharing.spaceDefault`, as far as the limits allow it, is copied into a shared space of an organization
   when it is made. Changing it never opens or closes a space that exists. The space layer is the space's own choice.
@@ -3138,28 +3138,29 @@ a setting is `setting_changed`, as for every key.
 ## Sharing one page, and links
 
 Accounts mode; single-user mode and the local engine answer `404` to every route of this section. Beside
-the people of its space, one page can be open to more people, **to read**. This is the page's **general
-access**, a pair as a space's:
+the people of its space, one page can be open to more people, to read or to edit: to people it is shared with **by
+name**, and by its **general access**, a pair as a space's:
 
-| `who` | `access` | Who else can read the page |
+| `who` | `access` | Who else has the page |
 |---|---|---|
-| `"members"` | `""` | nobody: the people of the space only |
-| `"organization"` | `"read"` | everyone in the space's organization, by the page's address |
-| `"signedIn"` | `"read"` | and everyone with an account of this server who has the **link** |
+| `"members"` | `""` | nobody by it: the people of the space, and those added by name |
+| `"organization"` | `"read"`, `"edit"` | everyone in the space's organization, by the page's address |
+| `"signedIn"` | `"read"`, `"edit"` | and everyone with an account of this server who has the **link** |
 | `"anyone"` | `"read"` | and everyone who has the link, signed in or not |
 
 They are in this order, from the narrowest to the widest; a wider one includes the narrower. The last two are the
-**link steps**. Later versions add `"edit"` and named people; today `"edit"` is `400 invalid`. A client shows a `who` or
+**link steps**. Editing always needs an account: `"edit"` with `anyone` is `400 invalid`. A client shows a `who` or
 an `access` it does not know by its name and leaves it alone.
 
 Pages of a personal space and of the personal home can be shared too; they have no organization, so the step
 `organization` does not exist for them (`409 no_organization`) and everybody but the people of the space is an outsider.
 
-### Who can read a shared page
+### Who has a shared page
 
 | Person | What opens the page for them |
 |---|---|
-| Can read the space (a member, through a group, or the space is open to them) | the space. The routes under `/api/shared` answer `{"redirect": "/s/{space}/p/{id}"}` |
+| Can read the space (a member, through a group, or the space is open to them) | the space. The routes under `/api/shared` answer `{"redirect": "/s/{space}/p/{id}"}`. When the page lets them edit and the space does not, see "Editing in the space" |
+| Added to the page by name | the page's address, while `sharing.maxOpen` allows it: not `members` for a person of the organization, `signedIn` or `anyone` for everybody else |
 | Stands in the space's organization (an active membership) | any step but `members`, by the page's address or by the link. Without the link the organization's own verification is asked first (`403 tenant_sso_required` and the others, with `tenant`); who opened the page by the link is not asked |
 | Suspended in the space's organization | nothing while signed in |
 | Any other person with an account | a link step, once they opened the page by its link |
@@ -3171,12 +3172,15 @@ Pages of a personal space and of the personal home can be shared too; they have 
 - An administrator who is not a member gets nothing by it that another person would not get.
 - A page in the recycle bin, of a disabled space or of a disabled organization is open to nobody. A restore brings the
   sharing and the link back, still under the settings.
+- **What they may do** is the most that one of these gives: "edit" by name or by the general access, as far as
+  `sharing.maxEdit` allows it for them (not `members` for a person of the organization, `signedIn` for everybody else),
+  else "read". A person whose role in the organization is viewer only reads.
 - **Every change acts at the next request**, for those who came by the link too: a new link, an end, a block, a narrower
-  access, a tightened setting, a takedown, leaving the organization, a deleted page.
+  access, a person removed, a tightened setting, a takedown, leaving the organization, a deleted page.
 - A deleted page loses its sharing and its link before the deletion is answered; a page that comes back is for members.
 - A page that a pull or a change outside the server removed keeps its sharing if it returns within 30 days.
-- A space that moves to another organization loses the links, the general access of its pages and the record of who
-  opened them, in the move's transaction.
+- A space that moves to another organization loses the links, the general access of its pages, the record of who
+  opened them, the invitations, and the people added by name who are not in the target, in the move's transaction.
 - A copy of a page, and a conflict copy, is not shared.
 
 ### The link
@@ -3206,11 +3210,16 @@ Needs `read`; also answered to an administrator who is not a member and has no v
 ```json
 {"organization": {"id": "01JD2M4T8W", "name": "Acme"},
  "general": {"who": "anyone", "access": "read"}, "inEffect": {"who": "anyone", "access": "read"},
- "choices": [{"who": "members", "access": [""]}, {"who": "organization", "access": ["read"]},
-             {"who": "signedIn", "access": ["read"]}, {"who": "anyone", "access": ["read"]}],
+ "choices": [{"who": "members", "access": [""]}, {"who": "organization", "access": ["read", "edit"]},
+             {"who": "signedIn", "access": ["read", "edit"]}, {"who": "anyone", "access": ["read"]}],
  "reason": null, "takenDown": false,
  "link": {"url": "https://notes.example.com/l/01JF6Q2R9T#pX3v…", "ends": null, "opened": 14},
  "site": {"offered": true, "on": false, "url": "", "slug": ""},
+ "people": [{"id": "01JC8N4X2M", "username": "li-wen-k7m2q", "name": "Li Wen", "email": "li@acme.example",
+             "access": "edit", "inEffect": "edit", "outside": false}],
+ "invited": [{"id": "01JF7T3K9P", "email": "sam@example.com", "access": "read", "state": "waiting",
+              "expires": "2027-01-22T09:12:44Z", "resend": "2026-12-23T09:22:44Z"}],
+ "adding": {"access": ["read", "edit"], "outside": ["read", "edit"], "mail": true, "registration": true, "max": 100},
  "space": {"members": 12, "general": {"who": "members", "access": ""}},
  "can": {"people": true, "link": true}, "narrowOnly": false}
 ```
@@ -3219,9 +3228,12 @@ Needs `read`; also answered to an administrator who is not a member and has no v
 |---|---|
 | `organization` | the space's organization, `null` when it has none: then `organization` is not among the `choices` |
 | `general` | the choice stored for the page. A page that is on the public site is at least `anyone` |
-| `inEffect` | what counts now, under the settings and a takedown |
+| `inEffect` | what counts now, under the settings and a takedown. With "edit" it is what the people of the organization have; where `sharing.maxEdit` is `organization`, everybody else reads |
 | `choices` | the steps the settings leave, narrowest first; `members` is always one |
-| `reason` | the setting that leaves out a step, as in a space's sharing (`key` is `sharing.maxOpen`, `mode` `tighten`), or `null` |
+| `reason` | the setting that leaves out a step, as in a space's sharing (`key` is `sharing.maxOpen`, or `sharing.maxEdit` when that leaves out an "edit"; `mode` `tighten`), or `null` |
+| `people` | the people added by name, the last one first. `email` is the address the page's people know the person by ("Which address is shown"), left out when there is none. `inEffect` is `""` while the settings let the name open nothing, or the person cannot sign in. `outside`: not in the space's organization |
+| `invited` | the addresses that wait ("Inviting an address"), the last one first; `[]` for who has not `can.people`. `state` is `waiting` or `ended`. `resend` is when the mail can be sent again, `null` when it cannot any more |
+| `adding` | what a client offers when people are added: the access for a person of the organization, and for everybody else (`[]`: nobody else can be added). `mail`: the server sends mail. `registration`: a person without an account can make one here. `max`: `sharing.peoplePerPage` |
 | `takenDown` | an administrator took the space's publishing down: the link steps count as `organization` (`members` without one) until it is lifted |
 | `link` | `null` when there is none. `url` is `""` for who may not change the link. `ends` as above; the link can be past it. `opened`: how many people with an account opened the page by it, at most 1,000 |
 | `site` | the space's public site ("One choice with the public site"). `offered`: the page can be put on it, or is on it. `url` and `slug` while it is on |
@@ -3234,13 +3246,13 @@ Needs `read`; also answered to an administrator who is not a member and has no v
 `{"who": "anyone", "access": "read", "site": true, "slug": "intro"}`; `site` and `slug` are optional. Needs `members` and
 a session; `200` with what `GET` answers. The checks, in this order:
 
-1. `400 invalid`: not one of the four pairs; `site: true` with another `who` than `anyone`; a `slug` without
+1. `400 invalid`: not one of the six pairs; `site: true` with another `who` than `anyone`; a `slug` without
    `site: true`, or one that cannot be an address. `404 not_found`: no such page in the last commit.
 2. `409 no_organization`: `organization` for a page whose space has none.
 3. What is stored given again, with nothing to change at the site: `200`, nothing written, no audit row.
 4. `403 takeover_required`: an administrator who is not a member would widen it. They may narrow from every step.
 5. `403 no_permission`: choosing or leaving a link step, or changing the site, without `manage`.
-6. `409 setting_restricted`: the step is not among the `choices`.
+6. `409 setting_restricted`: the pair is not among the `choices`.
 7. The refusals of `PUT …/publish` for the site: `publishing_off`, `slug_taken`, `publish_too_large`, and
    `507 quota_exceeded` while the space is read only over a quota.
 
@@ -3250,6 +3262,73 @@ From 4 on, a refusal has `current`: what `GET` answers now.
 is again what it was and a link it made is gone. Narrower: the access first, then the commit that takes the page off the
 site, so access by the link ends even when the commit fails; the answer is then the error, with a `current` that has
 `site.on: true`. The same request again finishes it.
+
+### People added by name
+
+All need `members` and a session; an administrator who is not a member can only take access away
+(`403 takeover_required`). Every change answers `200` with what `GET …/sharing` answers, and acts at the next request.
+
+| Route | Does |
+|---|---|
+| `GET …/pages/{id}/sharing/find?q=` | whom a client offers: `{"people": [{"id", "username", "name", "email", "outside"}]}`, at most 20. See below |
+| `POST …/pages/{id}/sharing/people` | `{"people": [{"id": "01JC8N4X2M"}, {"username": "sam-7xq4m"}, {"email": "sam@example.com"}], "access": "read"}`: adds from 1 to 20 people, all or none, or gives the access to those who are there |
+| `PATCH …/pages/{id}/sharing/people/{user}` `{"access"}` | changes one. `404 user_not_found` for a person who is not on the page |
+| `DELETE …/pages/{id}/sharing/people/{user}` | removes one; also when there was none |
+
+- **`find`** looks for `q`:
+  - `@name`, exactly this username, of any enabled account that may be added;
+  - anything else, in the names, the shown addresses and the usernames of the organization's active members; in a space
+    without an organization nobody is found this way. `q` has from 1 to 100 characters.
+
+  An exact username counts against `sharing.newPeoplePerHour`, found or not (`429 rate_limited`, `Retry-After`).
+- **The checks of `POST`**, in this order: `400 invalid` (an empty or too long list, an entry with other than one of the
+  three, an access that is no `read` or `edit`, an address that is none); `403 takeover_required`; `409
+  setting_restricted` when `adding` does not have the access for one of them, or nobody outside may be added; `404
+  user_not_found`, with `index`, for an account that is not there, is disabled, or is suspended in the organization; `409
+  page_people_limit` with `current: {"max"}` when people and invitations would be more than `sharing.peoplePerPage`; `429
+  rate_limited` past `sharing.newPeoplePerHour` new people and invitations by the caller in an hour.
+- An address is a person's only when it is the one **shown** for an active member of the organization; every other one is
+  invited, and the answer never says whether it has an account.
+- Whoever is added gets the notification `page_shared`, and no mail.
+- What a person added by name has does not depend on the link, the general access or a takedown. It stays when the one who
+  added them leaves.
+
+**Which address is shown.** To the people of an organization, in it: the verified address on one of its verified domains
+(the primary one first, else the oldest); else the verified primary address, unless it is on a verified domain of another
+organization or is a relay address of Apple; else none. The setting `people.showEmails` off: none. Outside an
+organization nobody's address is shown, and nobody from outside sees one.
+
+| Setting | Values | Layers | Default | Below |
+|---|---|---|---|---|
+| `sharing.newPeoplePerHour` | 1 to 1,000 | site, organization | 50 | `tighten` |
+| `sharing.peoplePerPage` | 1 to 1,000 | site, organization | 100 | `tighten` |
+| `people.showEmails` | on, off | site, organization | on | `tighten` (off is stricter) |
+
+### Inviting an address
+
+An address that is not the shown one of a colleague waits as an invitation, for 30 days. It is the same, answer and mail,
+whether the address has an account or not. The mail says who shares what and has the page's address with `?invited=1`; it
+has no secret. If an account holds the address verified, its person also gets the notification `page_shared`, with
+`invited: true`.
+
+- **The right is made when the invitation is accepted**, by an account that holds the address verified, as it holds then.
+  `GET /api/shared/{space}/{id}` answers such a person, when nothing else opens the page for them, with the invitation
+  only: `{"invited": {"by": "Li Wen", "email": "sam@example.com", "access": "read"}}`; no title and no text.
+- `POST /api/shared/{space}/{id}/accept`: they are on the page by name, `204`. The one who shares now sees their name and
+  username and not the address any more. The settings, the page and the number of people are asked again: `404
+  not_found` when it would not open. A person who is on the page already gets the access of the invitation.
+- `DELETE /api/shared/{space}/{id}/accept`: "not wanted". The invitation is not shown to them any more, `204`; for the
+  one who shares it goes on waiting.
+- An ended invitation stays in the list as `ended` for 30 days more; inviting the address again starts anew.
+
+| Route (needs `members`) | Does |
+|---|---|
+| `PATCH …/pages/{id}/sharing/invited/{invitation}` `{"access"}` | changes what it will give |
+| `DELETE …/pages/{id}/sharing/invited/{invitation}` | takes it back; also when it is gone |
+| `POST …/pages/{id}/sharing/invited/{invitation}/resend` | the mail again: at most once in 10 minutes and five times in all, `429 rate_limited`; `409 mail_not_configured` on a server without mail |
+
+All answer as `GET …/sharing`; `404 not_found` for an invitation that is not of the page. An invitation gives no account:
+on a server that takes no registrations only people with an account can accept.
 
 ### One choice with the public site
 
@@ -3309,6 +3388,13 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
  "updated": "2026-12-23T09:12:44Z", "rev": "9f2c…", "access": "read", "guest": true, "openLinks": []}
 ```
 
+- `access` is what the caller may do now. With `edit` there are also `editTitle` (only a person added by name may change
+  the title), `storeAfter` (how many seconds a client waits at least between two stores of the draft), `maxUpload` (the
+  largest file in bytes the caller may write here, see "The size of one file"), and `draft` or
+  `committed`, the caller's own, as in "Drafts" but with `title` in place of `meta`.
+- A page whose text cannot be given whole is only read here, also by a person who may edit: then `access` is `read` and
+  `readOnly` is `"text"`. `readOnly` is `"quota"` while the space takes no changes of theirs because of a quota.
+
 - It is the last commit, with its title, text, cover (`""` for none) and date. Nothing else of the header, not who edited
   it, not its folder, and no draft. `rev` is the page's.
 - `space` is `{"id", "name"}` for a person who stands in its organization, with a session that has passed the
@@ -3323,7 +3409,8 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
   - an absolute address of the app, on its own host or an organization's, is hidden like the relative one, except a link to
     a page (`/l/…`) and a public page (`/p/…`). Where it is only written out, it becomes a link with the host as its text,
     `[https://notes.example.com/…](hidden:{code})`; in the text of another link, in a title and in HTML only that text is left;
-  - an address outside the space stays. Comments are emptied, and code is words: it stays as it is.
+  - an address outside the space stays. The words of a comment, and a list of pictures (`srcset`), are `hidden:{code}`;
+    code is words: it stays as it is.
   A `code` is the same for the same target in every answer of the space, and tells nothing of it.
 - A person who can read the space gets `{"redirect": "/s/{space}/p/{id}"}` and nothing else.
 
@@ -3331,8 +3418,58 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 |---|---|
 | `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter"}`: whether the page changed, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
 | `GET /api/shared/{space}/{id}/files/{path}` | a file that the text or the cover of the last commit uses, with the headers of "Files". Every other path is `404`, also that of a file that exists |
-| `DELETE /api/shared/{space}/{id}/me` | takes the page out of the caller's "Shared with me" and ends what the link gave them; the link opens it again. Needs a session. `204`; for a blocked person `404` |
-| `GET /api/shared?cursor=` | needs a session: the pages the caller opened by a link and can read now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access"}], "next": ""}`. `at` is when they opened it, `title` the last known one. A page of the list can have fewer than 50 items, or none, and still have a `next` |
+| `DELETE /api/shared/{space}/{id}/me` | takes the page out of the caller's "Shared with me": their name comes off the page, and what the link gave them ends; the link opens it again. Needs a session. `204`; `404` when there was nothing, and for a blocked person |
+| `GET /api/shared?cursor=` | needs a session: the pages the caller was added to by name or opened by a link and has now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access", "by"}], "next": "", "invited": [{"space", "page", "by", "email", "access", "at"}]}`. `at` is when they were added or opened it, `title` the last known one, `by` the name of who added them, `""` for a link. `invited`, on the first page only: the invitations that wait for an address the caller holds verified, without a title. A page of the list can have fewer than 50 items, or none, and still have a `next` |
+
+### Editing a page that is shared
+
+For a person whose `access` is `edit`, with a full session of their own: no token, no OAuth grant, no MCP, no view as a
+person, no pass. Everybody else gets `403 no_permission` when they can read the page, `404` when not.
+
+| Route | Does |
+|---|---|
+| `PUT /api/shared/{space}/{id}` | saves: `{"baseRev", "title", "body"}`. `200` with what `GET` answers, and `textRev`, `merged` as a save in the space ("Pages") |
+| `PUT /api/shared/{space}/{id}/draft` | stores the caller's draft: `{"prev", "mark", "chosen", "baseRev", "title", "body"}`. `200` as `PUT …/draft` in the space |
+| `DELETE /api/shared/{space}/{id}/draft?version=&rev=` | discards it, as in the space |
+| `POST /api/shared/{space}/{id}/commit` `{"version"}` | saves the draft. `200` as `PUT` |
+| `POST /api/shared/{space}/{id}/assets?name=` | an upload for the page, as in the space: into `assets/{id}/`. `201 {"path", "name", "size"}` |
+
+- A draft is the person's, and the one of "Drafts": it is written into the page after a while by itself, held when that
+  would need a person, merged as a save is. A conflict answers `409 conflict` as in the space, with `current` and `draft`
+  as this section gives a page.
+- **`title`** may be left out. Another title than the page has needs `editTitle`, `403 no_permission` otherwise. No other
+  field of the header can be changed here.
+- **The targets that were replaced are put back** when the text is saved: a `hidden:{code}` and a `/_/{code}/{name}` stand
+  for what they stood for in the text the person was given, also when the link was moved or copied. What was not touched is
+  saved byte for byte. The server remembers for a while what it gave this person of this page, as it does their uploads (in
+  memory: a restart forgets it), so what they cut can be put back after the page was saved without it. A code they were
+  not given, or a file that is neither of the page as they were given it nor an upload of theirs, is `409
+  share_reference`, and nothing is stored: the client keeps the text. A code in code or in words is words.
+- The right is asked again once the body has arrived: one that ended meanwhile writes nothing.
+- The largest file, for an upload and for the page itself, is `maxUpload` of the page's answer: for a person from outside
+  that of the page's space, not of their own organization ("The size of one file"). `413 file_too_large` past it.
+- An account that is not in the space's organization, was not added by name, and edits by a link has a **budget**:
+
+| For | Changes | Text and files |
+|---|---|---|
+| one account on one page | 12 drafts a minute, 60 changes an hour | 100 MB a day |
+| one account, all pages | 200 changes an hour | 200 MB a day |
+| one space, all such accounts | 600 changes an hour | 500 MB a day |
+
+  A change is a save, a commit, an upload, or a draft that is written into the page by itself; what is stored as a draft
+  counts for the text. All refill continuously. Past one: `429 link_limit` with `Retry-After`; a stored draft waits its
+  turn. Nobody added by name and nobody of the organization has a budget.
+- Everybody from outside the organization stops at 90 % of a quota of the space or its organization: `507
+  quota_exceeded`. So nobody from outside can fill what makes the space read only for its members.
+- When the right ends while a draft waits, the draft is kept and not written, until the right is back.
+
+### Editing in the space
+
+A person who can read the space and not write in it, and whom the page lets edit, works in the space. The page then has
+`"pageAccess": {"access": "edit", "editTitle": true}` in `GET /api/spaces/{space}/pages/{id}`, and for this page only
+`PUT …/pages/{id}`, `PUT` and `DELETE …/draft`, `POST …/commit` and `POST …/assets` are open to them; a header
+that differs in more than the title, or in the title without `editTitle`, is `403 no_permission`. Everything else of the
+space stays as their role has it.
 
 Every answer is `Cache-Control: no-store` (files: `private, no-cache`) with `Referrer-Policy: no-referrer` and
 `X-Robots-Tag: noindex, nofollow, noarchive`. Requests without a full session are limited for each address, IPv6 by its
@@ -3340,8 +3477,8 @@ Every answer is `Cache-Control: no-store` (files: `private, no-cache`) with `Ref
 
 ### Leaving the organization
 
-The transaction that ends a membership (leaving, removal, an identity provider's) also deletes the record of what the
-person opened by a link in that organization's spaces, but not a block. The address of those pages stops working for them
+The transaction that ends a membership (leaving, removal, an identity provider's) also takes the person's name off the
+pages of that organization's spaces, and deletes the record of what they opened by a link there, but not a block. The address of those pages stops working for them
 at once; a link they still have works as for any outsider. The plan of a removal
 (`GET …/members/{id}/removal`) and of leaving (`GET /api/account/tenants/{tenant}/leave`) has `openedByLink`:
 `{"count": 3, "pages": [{"space", "spaceName", "page", "title"}]}`, at most 50 pages, the last opened first, so that the
@@ -3355,8 +3492,8 @@ read by its id. A page load inside a space asks nothing of this section.
 
 ### Audit
 
-Category `admin`, not sensitive, in the space's organization, each with `space`, `page` and `via` (`member`, or `admin`
-for an administrator who is not a member):
+Category `admin`, not sensitive, in the space's organization, each with `space`, `page` and `via` (`member`; `admin`
+for an administrator who is not a member; `self` for a person who accepted an invitation or took themselves off):
 
 | Kind | When | And |
 |---|---|---|
@@ -3365,6 +3502,9 @@ for an administrator who is not a member):
 | `link_renewed` | a new link | `link`, `old` |
 | `link_end_changed` | its end | `link`, `ends` |
 | `link_person_blocked`, `link_person_unblocked` | | `link` (`""` without one), `user` |
+| `page_person_added`, `page_person_changed`, `page_person_removed` | a person was added by name, given another access, or taken off the page (by themselves too) | `user`, `access`; `from` (changed), `outside` |
+| `page_invited`, `page_invitation_removed` | an address was invited, or its invitation given another access, or taken back | `invitation`, `access`; never the address |
+| `page_invitation_accepted` | it was accepted | `invitation`, `user`, `access` |
 
 `link` is the link's id, never its key. `page_published` and `page_unpublished` are written as before.
 
@@ -3373,6 +3513,9 @@ for an administrator who is not a member):
 | Code | Status | When |
 |---|---|---|
 | `sign_in_required` | 401 | the link is right and needs an account |
+| `share_reference` | 409 | a text refers to something that is not in the page it was typed on |
+| `link_limit` | 429 | the budget of a person who edits by a link is used up; `Retry-After` |
+| `page_people_limit` | 409 | a page has as many people and invitations as it may (`current: {"max": 100}`) |
 
 ## Members
 
@@ -3990,6 +4133,9 @@ These rows join those of "Audit log":
 | `page_sharing_changed` | who can read one page beside its space changed, or its place on the public site through the sharing (see "Sharing one page, and links") | `space`, `page`, `from`, `to`, `site`, `via` |
 | `link_created`, `link_ended`, `link_renewed`, `link_end_changed` | the link of a page was made, deleted, replaced, or got another end | `space`, `page`, `link`, `via`; `old` (renewed), `ends` (end changed) |
 | `link_person_blocked`, `link_person_unblocked` | a person was kept from the links of a page, or let in again | `space`, `page`, `link`, `user`, `via` |
+| `page_person_added`, `page_person_changed`, `page_person_removed` | a person was added to a page by name, given another access, or taken off it | `space`, `page`, `user`, `access`, `outside`, `via`; `from` (changed) |
+| `page_invited`, `page_invitation_removed` | an address was invited to a page, or the invitation given another access, or taken back; the address is not in the row | `space`, `page`, `invitation`, `access`, `via` |
+| `page_invitation_accepted` | an invitation to a page was accepted | `space`, `page`, `invitation`, `user`, `access` |
 
 `user` is the person a sync or a membership change is about; `actor` the one who
 acted (`null` for a sync).
@@ -9490,6 +9636,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `report_closed` | a report the person sent was closed; `ref` is their entry | `{"kind", "title", "action": bool}` (whether anything was done, never what) |
 | `moderation_notice` | an administrator took action on something of the person's by closing a report, or withdrew the decision (`overturned: true`); to the owners of the space (`ref` the space), or to the person an action is about (`ref` the person) | `{"actions", "kind", "title", "category", "note", "contact", "overturned": bool, "username"?}` (`contact` is `legal.contact` of who handled it, `""` for none; `username` the new one after `clear_profile`) |
 | `announcement` | derived: an announcement of the site's administrators (see "Announcements"); no row | `{"level", "color", "title", "lang", "test"?: true}` |
+| `page_shared` | a page was shared with the person by name, or with an address they hold verified (see "Sharing one page, and links"); `ref` is `{space}/{page}` | `{"space", "page", "title", "access", "by", "byUsername", "invited": bool}` (`title` is `""` for an invitation) |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -16684,6 +16831,13 @@ of file, images included.
   "`quota` on `PATCH /api/users/{id}`"). It follows the tenant until it is set
   and is held to the rules above it like the person's other limits; it applies
   to whatever the person writes, in any space, by the app, a token or MCP.
+- For a **person from outside** who edits one shared page, the value of the
+  organization the page's space is in counts, since that space takes the file.
+  Neither the value of an organization of their own nor `maxUpload` of
+  `GET /api/meta` plays a part; a value of their own counts only where it is
+  lower. The page's answer says the result as `maxUpload` (see "Editing a page
+  that is shared"). It is also what holds for their draft that the server writes
+  into the page by itself.
 - **Where it is enforced**, before the file is written anywhere:
   - `POST …/assets` (the `Content-Length` first, then a reader that stops at
     the limit for a body without one);
@@ -17742,7 +17896,10 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organization follow-ups") |
 | `audit.retentionDays` | limit 0 to 3,650 (default 0), a tenant may only lengthen | S, T (see "Administrators' views of people") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
-| `sharing.maxOpen`, `sharing.maxEdit` | choice `organization` < `members`, default `organization`; `tighten` | S, T (see "Sharing: a space open to its organization") |
+| `sharing.maxOpen` | choice `anyone` < `signedIn` < `organization` < `members`, default `anyone`; `tighten` | S, T (see "Sharing: a space open to its organization") |
+| `sharing.maxEdit` | choice `signedIn` < `organization` < `members`, default `signedIn`; `tighten` | S, T (as above) |
+| `sharing.newPeoplePerHour`, `sharing.peoplePerPage` | limit 1 to 1,000, default 50 and 100; `tighten` | S, T (see "Sharing one page, and links") |
+| `people.showEmails` | boolean, default on; `tighten` | S, T (see "People added by name") |
 | `sharing.spaceDefault` | choice `organizationEdit` < `organizationRead` < `members`, default `members`; `allow` | S, T, Sp (the space's own choice; see "Sharing: a space open to its organization") |
 | `exports.members` | choice `readers` < `managers` < `off`, default `readers`; `tighten` | S, T (see "Exports and downloads") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |

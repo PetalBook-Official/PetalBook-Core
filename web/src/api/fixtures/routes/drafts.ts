@@ -19,9 +19,9 @@ const conflict = (s: SpaceData, p: StoredPage) => {
   })
 }
 
-const newVersion = (data: FixtureData) => `v${(++data.counter).toString(36)}`
+export const newVersion = (data: FixtureData) => `v${(++data.counter).toString(36)}`
 
-function commitDraft(now: number, s: SpaceData, p: StoredPage, d: DraftRec) {
+export function commitDraft(now: number, s: SpaceData, p: StoredPage, d: DraftRec) {
   writePage(now, s, p, d.meta, d.body)
   delete s.drafts[p.id]
   s.swept[p.id] = { version: d.version, rev: revOf(p) }

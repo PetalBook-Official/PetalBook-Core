@@ -17,6 +17,7 @@ import type {
   SpaceInfo,
   TypeField,
 } from '../../types.ts'
+import { editingOf } from '../data/pageSharing.ts'
 import { emptyPublishing, type DraftRec, type SpaceData, type StoredPage } from '../data/model.ts'
 import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
@@ -36,7 +37,7 @@ const uploaded = new WeakMap<SpaceData, Set<string>>()
 // name with what file systems refuse replaced, cut to 80 characters, then 8 hexadecimal digits of the content (the
 // server's are of its SHA-256; these only have their shape), then the extension in lower case when it is 1 to 10
 // letters and digits.
-function assetName(given: string, bytes: Uint8Array): string {
+export function assetName(given: string, bytes: Uint8Array): string {
   const base = given.slice(Math.max(given.lastIndexOf('/'), given.lastIndexOf('\\')) + 1)
   let stem = base
   let ext = ''
@@ -306,7 +307,7 @@ export const sameParsed = (p: StoredPage, d: DraftRec) =>
 const sortKeys = (m: PageMeta) => Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1)))
 
 // A save never takes a draft away (its text may exist nowhere else), except one that says exactly what was saved.
-const dropSame = (s: SpaceData, p: StoredPage) => {
+export const dropSame = (s: SpaceData, p: StoredPage) => {
   const d = s.drafts[p.id]
   if (d && sameParsed(p, d)) delete s.drafts[p.id]
 }
@@ -768,8 +769,10 @@ export const fileRoutes: Route[] = [
       const p = pageOf(s, c.params.id)
       const draft = draftView(s, p)
       const committed = draft ? null : committedView(s, p)
+      const may = s.info.permissions.includes('write') ? null : editingOf(c.data, s, p.id, 'space')
       return {
         ...pageView(s, p),
+        ...(may?.edit ? { pageAccess: { access: 'edit', editTitle: may.title } } : {}),
         ...(s.pins[p.folder]?.includes(p.id) ? { pinned: true } : {}),
         ...(draft ? { draft } : {}),
         ...(committed ? { committed } : {}),

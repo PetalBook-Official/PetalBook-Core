@@ -110,7 +110,7 @@ import { cn } from '@/lib/utils'
 import { useLowView } from '@/hooks/use-visual-viewport'
 import { useBarPlace } from '@/components/editor/barPlace'
 import { useFilePickers } from '@/components/editor/useFilePickers'
-import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
+import { forwardScroll, useEditBarHeight, useKeyboardShell } from '@/components/editor/keyboardShell'
 import { ownScroller, useFieldShell, useOwnScroll, useScrollsItself } from '@/components/editor/ownScroll'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
@@ -127,6 +127,7 @@ import { headingAnchorsOf } from '@/components/editor/headingAnchors'
 import { findLink, LinkReport, pageLinksOf, type PageLinkTarget } from '@/components/editor/pageLinks'
 import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
+import { useRestored, useSaveEvents, useSaveNotices } from '@/components/editor/pageSaving'
 import { SaveIndicator, SaveNews, useSaidAway } from '@/components/editor/SaveIndicator'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
 import { useMergeNews } from '@/components/editor/mergeNews'
@@ -161,7 +162,6 @@ import { useCanShare } from '@/components/sharing/ShareButton'
 import { PageShareDialog } from '@/components/sharing/PageShareDialog'
 import { t } from '@/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
-import { inPlace } from '@/lib/place'
 
 // The history of a page (and the comparison code with it) loads when it is first
 // opened: someone who only writes never pays for it.
@@ -209,39 +209,6 @@ const subscribeBeside = (cb: () => void) => {
   return () => mq.removeEventListener('change', cb)
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
-
-// Leaving the editor commits what was typed, which can take a moment. A slow
-// one gets a notice that does not block anything (the list refreshes by itself
-// when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
-// text, shows it to the person: the editor that had it is gone.
-function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
-  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too, and so is
-  // another try for text whose save had failed.
-  if (c.state !== 'storing' && c.state !== 'committing' && !c.held && !(c.state === 'error' && c.hasUnsaved())) {
-    if (c.hasUnsaved() && rescue) rescue()
-    else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
-    return
-  }
-  const toastId = `leave-${id}`
-  const slow = setTimeout(() => toast.loading(t.editor.leaving, { id: toastId }), 700)
-  void done.finally(() => {
-    clearTimeout(slow)
-    toast.dismiss(toastId)
-    const err = c.getSnapshot().error
-    if (rescue && c.hasUnsaved()) return rescue()
-    if (c.state === 'error') {
-      // Text that never reached the server is in this browser; a draft that did
-      // is the server's to write to the file.
-      if (c.hasUnsaved())
-        toast.error(
-          isUnauthenticated(err) ? t.editor.leaveSignedOut : inPlace(t.editor.leaveFailed, t.local.leaveFailed),
-          { duration: 8000 },
-        )
-      else if (!isUnauthenticated(err))
-        toast.warning(inPlace(t.editor.leaveDrafted, t.local.leaveDrafted), { duration: 8000 })
-    } else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
-  })
-}
 
 // What scrolls under a bar of the editor: the source text, the rich pane beside it, the panel of a peek, or the page (which
 // does so in the window, or in its own scroller while the bar at the bottom is up).
@@ -306,10 +273,14 @@ export function EditorSession({
     () => erase && !canWrite && quota !== null && (initial.draft != null || draftsToOpen(ref).local !== null),
   )
   const [openedWritable] = useState(canWrite)
-  const write = canWrite || (erase && quota !== null && (typingKept || openedWritable))
+  // Somebody who can only read the space, and whom the page itself lets edit: its text, and its title where that is given
+  // (docs/api.md, "Editing in the space"). The rest of the header is as for a reader.
+  const [byPage] = useState(() => (canWrite ? undefined : initial.pageAccess))
+  const write = canWrite || !!byPage || (erase && quota !== null && (typingKept || openedWritable))
   // Saving a version is refused while the space is read only over a quota; drafts are not.
-  const versions = canWrite
+  const versions = canWrite || !!byPage
   const readOnly = !write
+  const headerFixed = readOnly || !!byPage
   const readOnlyRef = useRef(readOnly)
   const versionsRef = useRef(versions)
   useEffect(() => {
@@ -439,36 +410,7 @@ export function EditorSession({
       }),
   )
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
-  // Said in full once: where the bar is narrow its status is an icon alone.
-  const nowhere = snapshot.state === 'error' && !controller.keptHere && controller.hasUnsaved()
-  const nowhereToast = `nowhere-${initial.id}`
-  useEffect(() => {
-    if (!nowhere) return
-    toast.error(t.editor.save.notKept, { id: nowhereToast, description: t.editor.save.notKeptHint, duration: 12_000 })
-    return () => void toast.dismiss(nowhereToast)
-  }, [nowhere, nowhereToast])
-  // A version that was asked for and is not made is said until it is, or until the person puts it away. (Not beside the
-  // question of a conflict, which comes first.)
-  const versionLost = snapshot.state === 'conflict' ? 0 : controller.versionLost
-  useEffect(() => {
-    if (!versionLost) return
-    const id = `version-${initial.id}-${versionLost}`
-    // (It is told of every end of the message, also of the one below.)
-    let away = false
-    toast.error(t.editor.save.versionLost, {
-      id,
-      duration: Infinity,
-      closeButton: true,
-      action: { label: t.editor.save.retry, onClick: () => void controller.retryVersion() },
-      onDismiss: () => {
-        if (!away) controller.dismissVersion(versionLost)
-      },
-    })
-    return () => {
-      away = true
-      toast.dismiss(id)
-    }
-  }, [controller, versionLost, initial.id])
+  useSaveNotices(controller, snapshot, initial.id)
   // Reads the whole page as a save would write it (the header with the values as edited, then the body as Markdown),
   // while the editor is there; what it returns holds that in memory for the person to copy. Null: nothing to read, or
   // text of the source view that does not read, which that view holds whole.
@@ -479,62 +421,12 @@ export function EditorSession({
 
   // Declared before useEditor on purpose: React runs cleanups in declaration
   // order, so the unsaved content is captured while the editor still exists.
-  useEffect(() => {
-    controller.attach()
-    if (document.visibilityState === 'hidden') controller.noticeHidden()
-    const onHidden = () => {
-      if (document.visibilityState === 'hidden') {
-        controller.noticeHidden()
-        controller.flushKeepalive()
-      } else controller.noticeVisible() // back in view: retry a failed step, or see what changed elsewhere
-    }
-    const onPageHide = () => controller.flushKeepalive()
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      controller.persistNow()
-      if (agreed.current) return
-      // Text the server has not confirmed (typed, failed, in conflict) asks
-      // first. The local draft keeps it either way; a draft the server holds is
-      // committed by the server itself, so closing is fine.
-      if (controller.hasUnsaved() || controller.state === 'error' || controller.state === 'conflict') {
-        e.preventDefault()
-        e.returnValue = ''
-      }
-    }
-    const onOnline = () => controller.noticeOnline()
-    // Save a version, as the browser's own "save page" shortcut would suggest.
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
-        e.preventDefault()
-        if (!readOnlyRef.current && versionsRef.current) void controller.commit()
-      }
-    }
-    document.addEventListener('visibilitychange', onHidden)
-    window.addEventListener('pagehide', onPageHide)
-    window.addEventListener('beforeunload', onBeforeUnload)
-    window.addEventListener('online', onOnline)
-    // PetalBook answers again: what is typed goes out, within 5 seconds when every window comes back at once.
-    let late: ReturnType<typeof setTimeout> | undefined
-    const offBack = connection.onBack((serverWasAway) => {
-      clearTimeout(late)
-      late = setTimeout(onOnline, serverWasAway ? Math.random() * 5_000 : 0)
-    })
-    const offAway = connection.subscribe(() => {
-      if (connection.state() === 'away') controller.noticeAway()
-    })
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('visibilitychange', onHidden)
-      window.removeEventListener('pagehide', onPageHide)
-      window.removeEventListener('beforeunload', onBeforeUnload)
-      window.removeEventListener('online', onOnline)
-      clearTimeout(late)
-      offBack()
-      offAway()
-      window.removeEventListener('keydown', onKeyDown)
-      const done = controller.detach()
-      watchLeave(done, controller, initial.id, controller.keptHere ? null : rescueWhole.current())
-    }
-  }, [controller, initial.id])
+  useSaveEvents(controller, {
+    id: initial.id,
+    agreed,
+    maySave: () => !readOnlyRef.current && versionsRef.current,
+    rescue: () => rescueWhole.current(),
+  })
 
   // Before anything is stored: what this page cannot open stays, and its owner is shown the words of it.
   useEffect(() => {
@@ -544,31 +436,7 @@ export function EditorSession({
   }, [unreadable, drafts])
   useEffect(() => offerOthers(initial, others), [initial, others])
 
-  // Once, on open: show the draft that was found, or raise the conflict it implies.
-  useEffect(() => {
-    switch (restore.kind) {
-      case 'file':
-        if (restore.dropLocal && local) drafts.clearIf(local.token)
-        return
-      case 'server':
-        // Already on the server; the editor just shows it.
-        if (restore.dropLocal && local) drafts.clearIf(local.token)
-        live.bodyChanged()
-        return
-      case 'local':
-        // Only in this browser: it goes to the server next. A body typed as
-        // Markdown stays that text; one edited in the editor is its document.
-        if (restore.content.typed) live.setBodyText(restore.content.markdown ?? '')
-        else live.bodyChanged()
-        controller.markDirty()
-        return
-      case 'conflict':
-        if (restore.content.typed) live.setBodyText(restore.content.markdown ?? '')
-        else live.bodyChanged()
-        if (restore.dropLocal && local) drafts.clearIf(local.token)
-        controller.enterConflict(restore.info, restore.unsaved)
-    }
-  }, [restore, local, drafts, live, controller])
+  useRestored(restore, local, drafts, live, controller)
 
   // Tells the source view (when it is open) that something changed outside it.
   const noteRich = useRef<(what?: { fields?: boolean; force?: boolean }) => void>(() => {})
@@ -864,17 +732,7 @@ export function EditorSession({
   const field = useFieldShell(shellRef, ownScroll)
   const shell = writing || field
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
-  // What floats at the bottom of the window (a message, the label of the connection) keeps above the bar there.
-  useEffect(() => {
-    if (!barSlot) return
-    const root = document.documentElement
-    const seen = new ResizeObserver(() => root.style.setProperty('--edit-bar', `${barSlot.offsetHeight}px`))
-    seen.observe(barSlot)
-    return () => {
-      seen.disconnect()
-      root.style.removeProperty('--edit-bar')
-    }
-  }, [barSlot])
+  useEditBarHeight(barSlot)
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
   const low = useLowView() && shell
@@ -1438,7 +1296,7 @@ export function EditorSession({
                     title={fields.title.trim() || t.editor.titlePlaceholder}
                     updated={page.updated}
                     created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
-                    readOnly={readOnly || !versions}
+                    readOnly={headerFixed || !versions}
                     canErase={erase}
                     canSave={canSave}
                     backlinksOpen={backlinksOpen}
@@ -1508,7 +1366,7 @@ export function EditorSession({
               saveState={snapshot.state}
               onClose={() => setHistoryOpen(false)}
               onRestore={restoreVersion}
-              readOnly={readOnly || !versions}
+              readOnly={headerFixed || !versions}
             />
           )}
 
@@ -1639,7 +1497,7 @@ export function EditorSession({
                       <CoverBanner
                         src={coverSrc}
                         peek={inPeek}
-                        write={!readOnly}
+                        write={!headerFixed}
                         onChange={openCover}
                         onRemove={removeCover}
                       />
@@ -1649,8 +1507,8 @@ export function EditorSession({
                 <div className={`group/title ${editorColumn(width)}`}>
                   <TitleRow
                     id={initial.id}
-                    onIcon={canWrite && ops && !headIcon ? openIcon : undefined}
-                    onCover={!readOnly && !coverAddress ? openCover : undefined}
+                    onIcon={canWrite && !headerFixed && ops && !headIcon ? openIcon : undefined}
+                    onCover={!headerFixed && !coverAddress ? openCover : undefined}
                   />
                   {/* The icon stands on the title's first line, before it. */}
                   <div
@@ -1670,7 +1528,7 @@ export function EditorSession({
                       <AutoTextarea
                         ref={titleRef}
                         value={fields.title}
-                        readOnly={readOnly}
+                        readOnly={readOnly || byPage?.editTitle === false}
                         onChange={(v) => setField('title', v)}
                         onEnter={() => subtitleRef.current?.focus()}
                         placeholder={t.editor.titlePlaceholder}
@@ -1679,12 +1537,12 @@ export function EditorSession({
                       />
                     </div>
                   </div>
-                  {(!readOnly || fields.subtitle !== '') && (
+                  {(!headerFixed || fields.subtitle !== '') && (
                     <div data-stands="same" data-same={subtitleKey(initial.id)} className="mt-1">
                       <AutoTextarea
                         ref={subtitleRef}
                         value={fields.subtitle}
-                        readOnly={readOnly}
+                        readOnly={headerFixed}
                         onChange={(v) => setField('subtitle', v)}
                         onEnter={() => editor?.commands.focus('start')}
                         placeholder={t.editor.subtitlePlaceholder}
@@ -1698,7 +1556,7 @@ export function EditorSession({
                       tags={fields.tags}
                       onChange={setTags}
                       suggestions={tags.data?.tags ?? []}
-                      readOnly={readOnly}
+                      readOnly={headerFixed}
                     />
                     <SourcesEditor
                       sources={fields.source}
@@ -1706,7 +1564,7 @@ export function EditorSession({
                       used={sourceList.data?.sources ?? []}
                       presets={presets}
                       chosen={appearance.data?.sourcePresets != null}
-                      readOnly={readOnly}
+                      readOnly={headerFixed}
                     />
                     <SystemFields
                       id={initial.id}
@@ -1720,7 +1578,7 @@ export function EditorSession({
                           typeName={typeName}
                           values={propValues}
                           onChange={setProps}
-                          readOnly={readOnly}
+                          readOnly={headerFixed}
                           onFieldRenamed={(from, to) => void fieldRenamed(from, to)}
                         />
                       )}
@@ -1812,7 +1670,7 @@ export function EditorSession({
           title={fields.title.trim() || t.editor.untitled}
         />
       )}
-      {!readOnly && (
+      {!headerFixed && (
         <CoverDialog
           open={coverOpen}
           onOpenChange={setCoverOpen}
@@ -1825,7 +1683,7 @@ export function EditorSession({
           choose={chooseCover}
         />
       )}
-      {!readOnly && (
+      {!headerFixed && (
         <MovePageDialog
           open={moveOpen}
           onOpenChange={setMoveOpen}

@@ -581,7 +581,7 @@ func (s localSpaces) Acquire(ctx context.Context, id string) (*space.Space, func
 
 // MayWrite: the person may write in every space there is, as its owner, but for
 // a copy of a server's space that is read-only: a draft of it waits.
-func (s localSpaces) MayWrite(_ context.Context, _, id string) (bool, error) {
+func (s localSpaces) MayWrite(_ context.Context, _, id, _ string) (bool, error) {
 	_, ok := s.l.spaces.Get(id)
 	return ok && (s.l.opt.MayWrite == nil || s.l.opt.MayWrite(id)), nil
 }
@@ -612,6 +612,9 @@ func (h localHost) Exported(*Call, ExportEvent) {}
 
 // DailyOwn: the space's own daily source always counts.
 func (h localHost) DailyOwn(*Call) (bool, error) { return true, nil }
+
+// PageAccess: on this computer nobody is only a reader.
+func (h localHost) PageAccess(*Call, string) (*PageAccess, error) { return nil, nil }
 
 // Daily: the engine has no administrators, so only the space's own source is there.
 func (h localHost) Daily(*Call) (Daily, error) { return Daily{Own: true}, nil }

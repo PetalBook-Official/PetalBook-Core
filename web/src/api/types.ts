@@ -115,6 +115,44 @@ export interface SpaceSharing {
 // --- sharing one page (docs/api.md, "Sharing one page, and links") ----------------------------------------------------
 
 // GET and PUT /api/spaces/{space}/pages/{id}/sharing, and what the routes of its link answer.
+export type PageLevel = 'read' | 'edit'
+export interface PagePerson {
+  id: string
+  username: string
+  name: string
+  // The address the page's people know them by; absent when there is none.
+  email?: string
+  access: PageLevel
+  // '' while the settings let the name open nothing, or the person cannot sign in.
+  inEffect: PageLevel | ''
+  outside: boolean
+}
+export interface PageInvite {
+  id: string
+  email: string
+  access: PageLevel
+  state: 'waiting' | 'ended'
+  expires: string
+  // When the mail can be sent again; null: not any more.
+  resend: string | null
+}
+// What can be given to a person of the organization, and to everybody else ([]: nobody else can be added).
+export interface PageAdding {
+  access: PageLevel[]
+  outside: PageLevel[]
+  mail: boolean
+  registration: boolean
+  max: number
+}
+export interface FoundPerson {
+  id: string
+  username: string
+  name: string
+  // '' when the caller is told none.
+  email: string
+  outside: boolean
+}
+export type PersonToAdd = { id: string } | { username: string } | { email: string }
 export interface PageSharing {
   // null for a page of a personal space and of the personal home: it has no step `organization`.
   organization: { id: string; name: string } | null
@@ -128,6 +166,11 @@ export interface PageSharing {
   link: SharingLink | null
   // The space's public site, a switch of the step `anyone`; `url` and `slug` while the page is on it.
   site: { offered: boolean; on: boolean; url: string; slug: string }
+  // The people added by name, the last one first. `outside`: not in the space's organization.
+  people: PagePerson[]
+  // The addresses that wait, the last one first; none for who may not change the people.
+  invited: PageInvite[]
+  adding: PageAdding
   // Who has the page through its space.
   space: { members: number; general: GeneralAccess }
   // `people`: may choose `members` and `organization`. `link`: may choose and leave the link steps, and use the link's
@@ -165,7 +208,7 @@ export interface OpenedLink {
   kind: 'page'
   space: string
   page: string
-  access: 'read'
+  access: PageLevel
   guest: boolean
 }
 // GET /api/shared/{space}/{id}: a page for a reader who has only that page. `body` names nothing of the space: a link to
@@ -179,13 +222,38 @@ export interface SharedPage {
   cover: string
   updated: string
   rev: string
-  access: 'read'
+  access: PageLevel
   guest: boolean
   openLinks: string[]
+  // Why somebody who may edit only reads: the text cannot be given whole, or a quota takes nothing of theirs.
+  readOnly?: 'text' | 'quota'
+  // With `edit`: whether the title too, how many seconds to wait at least between two stores of the draft, the largest
+  // file in bytes they may write here (not the one of `/api/meta`), and the caller's own draft (or how the last one was
+  // written).
+  editTitle?: boolean
+  storeAfter?: number
+  maxUpload?: number
+  draft?: SharedDraft
+  committed?: CommittedDraft
+  // In the answer to a save, as in `Page`.
+  textRev?: string
+  merged?: true
+}
+// A draft of a shared page: `PageDraft` with the title in place of the header.
+export type SharedDraft = Omit<PageDraft, 'meta'> & { title: string }
+export type SharedDraftInput = Omit<DraftInput, 'meta'> & { title?: string }
+// All that a person is told of a page an address of theirs was invited to.
+export interface PageInvitation {
+  by: string
+  email: string
+  access: PageLevel
+}
+export interface SharedInvited {
+  invited: PageInvitation
 }
 export interface SharedPageState {
   rev: string
-  access: 'read'
+  access: PageLevel
   // Seconds until the next question.
   pollAfter: number
 }
@@ -200,11 +268,15 @@ export interface SharedItem {
   page: string
   title: string
   at: string
-  access: 'read'
+  access: PageLevel
+  // Who added them by name; '' for a page they opened by its link.
+  by: string
 }
 export interface SharedList {
   items: SharedItem[]
   next: string
+  // On the first page only: the invitations that wait for an address the person holds, without a title.
+  invited?: (PageInvitation & { space: string; page: string; at: string })[]
 }
 
 // One space of GET /api/spaces/open; `access` is the caller's own, `listed` says it is in their list already.
@@ -390,6 +462,9 @@ export interface Page {
   // The keys of `meta` that a listing holds only in part (the summary's list, judged by the server from
   // the file); absent when none. A cell must not write such a key back.
   partialProps?: string[]
+  // Only `GET .../pages/{id}` carries it: the page lets a person edit it who only reads the space (docs/api.md, "Editing
+  // in the space").
+  pageAccess?: { access: 'edit'; editTitle: boolean }
   // Only `GET .../pages/{id}` carries it, and only when true: the page is pinned in the folder it is in.
   pinned?: boolean
   // Where anyone can read the page, null when it is not public (see "Public pages").
@@ -1577,6 +1652,9 @@ export type ErrorCode =
   | 'tag_changed'
   | 'views_full'
   | 'pin_limit'
+  | 'page_people_limit'
+  | 'share_reference'
+  | 'link_limit'
   | 'list_limit'
   | 'no_organization'
   | 'too_large'
@@ -4562,6 +4640,7 @@ export const NOTIFY_KINDS = [
   'report_closed',
   'moderation_notice',
   'announcement',
+  'page_shared',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 

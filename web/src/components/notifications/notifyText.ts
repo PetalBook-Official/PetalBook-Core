@@ -303,6 +303,20 @@ export function describeNotification(n: NotificationItem): Described {
     // An administrator gave the person a temporary password.
     case 'password_set':
       return { title: p2.passwordSet.title(str(p.by)), body: p2.passwordSet.body, to: settingsPath('profile') }
+    // Somebody shared a page with the person by name, or invited an address of theirs: then it names no title, and leads
+    // to where the invitation is accepted.
+    case 'page_shared': {
+      const by = str(p.by, str(p.byUsername))
+      const [space = '', page = ''] = n.ref.split('/')
+      const to = space && page ? spaceUrls(space).page(page) : ''
+      return p.invited === true
+        ? { title: p2.pageShared.invited(by), body: p2.pageShared.accept, to }
+        : {
+            title: p2.pageShared.title(by, str(p.title) || p2.pageShared.untitled),
+            body: p2.pageShared.body(p.access === 'edit'),
+            to,
+          }
+    }
     case 'mention':
       return { title: p2.mention.title, body: p2.mention.body, to: n.ref ? spaceUrls(n.ref).home() : '' }
     // A reminder fired: the to-do's own words (or its page's title), where it is and when it was for. It leads to the page,

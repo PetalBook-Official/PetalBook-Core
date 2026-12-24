@@ -325,7 +325,11 @@ export const tenantsZhCN = {
         organization: '组织的所有成员',
         members: '仅空间成员',
       },
-      'sharing.maxEdit': { organization: '组织的所有成员', members: '仅空间成员' },
+      'sharing.maxEdit': {
+        signedIn: '知道链接且已登录的任何人',
+        organization: '组织的所有成员',
+        members: '仅空间成员',
+      },
       'sharing.spaceDefault': {
         organizationEdit: '组织的所有成员可以编辑',
         organizationRead: '组织的所有成员可以阅读',
@@ -388,6 +392,7 @@ export const tenantsZhCN = {
       groups: '组',
       publishing: '发布',
       sharing: '分享',
+      people: '个人信息',
       drop: '中转站',
       feedback: '反馈',
       todos: '待办',
@@ -560,6 +565,9 @@ export const tenantsZhCN = {
       'sharing.maxOpen': '空间和页面最多可对谁开放',
       'sharing.maxEdit': '最多可允许谁编辑',
       'sharing.spaceDefault': '新空间的常规访问权限',
+      'sharing.newPeoplePerHour': '每人每小时最多可新分享的人数',
+      'sharing.peoplePerPage': '每个页面最多可按姓名分享的人数',
+      'people.showEmails': '组织成员可以看到彼此的邮箱地址',
       'exports.members': '可将页面、文件夹和空间下载为文件的对象',
       'exports.days': '导出文件保留的天数',
       'exports.maxBytes': '服务器上所有已存导出合计可占用的空间',
@@ -628,7 +636,12 @@ export const tenantsZhCN = {
       'sharing.maxOpen':
         '页面的常规访问权限最多可开放到的范围；空间最多可对其组织开放。公开页面需要设为知道链接的任何人。收紧后，超出范围的链接、公开页面和已开放的空间立即停止访问；已有的选择会保留，放宽限制后重新生效。空间成员不受影响。组织只能设置得比站点更严格。',
       'sharing.maxEdit':
-        '空间是否可以允许组织的所有成员编辑。设为仅空间成员后，已设为可以编辑的空间按可以阅读处理。空间成员不受影响。组织只能设置得比站点更严格。',
+        '页面和空间最多可允许编辑的范围；空间最多可允许其组织编辑。超出范围的编辑权限按可以阅读处理。空间成员不受影响。组织只能设置得比站点更严格。',
+      'sharing.newPeoplePerHour': '新分享的用户和邮箱地址，以及按用户名进行的查找，均计入此数量。组织只能设置得更低。',
+      'sharing.peoplePerPage':
+        '按姓名添加的用户和等待中的邀请均计入此数量。降低后，已超出的用户会保留。组织只能设置得更低。',
+      'people.showEmails':
+        '开启：在选择或列出用户的位置，组织成员显示邮箱地址。关闭：显示用户名。组织以外的用户始终看不到邮箱地址。组织只能关闭此选项。',
       'sharing.spaceDefault':
         '新建空间时的常规访问权限。更改后不会开放或关闭现有空间。锁定后，组织的所有空间（包括现有空间）都使用此权限。个人空间不受影响。',
       'exports.members':
