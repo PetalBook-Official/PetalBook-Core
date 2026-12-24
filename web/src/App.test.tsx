@@ -8,6 +8,7 @@ import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
+import { tm } from '@/i18n/moves'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { oa } from '@/i18n/oauth'
@@ -376,7 +377,7 @@ describe('an administrator in a space they are not a member of', () => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     await settle(
-      () => where() === '/settings/sync' && dialog() !== null && dialog()!.textContent!.includes(t.remote.title),
+      () => where() === '/settings/sync' && dialog() !== null && dialog()!.textContent!.includes(tm.card.title),
       'the sync section',
     )
     expect(dialog()!.textContent).not.toContain(t.remote.ownerOnly)
