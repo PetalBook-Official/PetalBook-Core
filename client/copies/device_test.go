@@ -43,6 +43,8 @@ type device struct {
 	live bool
 	// phone: there is no Git; the copies are kept by engine/filestore.
 	phone bool
+	// app, when set, is the app's sign-in: a token is in no file.
+	app copies.Credential
 	// final, when set, bounds the last sending of a close.
 	final time.Duration
 	// step, when set, is told of every step.
@@ -129,6 +131,9 @@ func (d *device) open() {
 		opt.Stores = func(id, root, state string, look bool) gitstore.Store {
 			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Look: look})
 		}
+	}
+	if d.app != nil {
+		opt.Credentials = func(string, string) copies.Credential { return d.app }
 	}
 	if svc, err = copies.New(ctx, opt); err != nil {
 		d.t.Fatal(err)

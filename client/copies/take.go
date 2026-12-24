@@ -390,6 +390,7 @@ func giving(files []filestore.File, next string) func(func(filestore.File) error
 }
 
 func (t *taking) shown(files, of int) {
+	defer t.s.changed()
 	t.s.mu.Lock()
 	defer t.s.mu.Unlock()
 	if c := t.s.copies[t.id]; c != nil {

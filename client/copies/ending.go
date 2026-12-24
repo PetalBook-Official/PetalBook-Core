@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"petalbook.app/core/client/spaces"
@@ -235,6 +236,10 @@ func (s *Service) others(ctx context.Context, a *account, rows []row) map[string
 				ask[i] = Ask{Space: r.Space, Unsent: r.Unsent}
 			}
 			heads, err := c.up.Heads(ctx, ask)
+			if stopped(ctx, err) == ErrPaused {
+				unsure(open)
+				return out
+			}
 			s.answered(c, err)
 			var ended *Ended
 			if errors.As(err, &ended) {
@@ -583,6 +588,7 @@ func (s *Service) forget(ctx context.Context, r row) error {
 		a.owed = append(a.owed, r.Space)
 	}
 	s.mu.Unlock()
+	s.changed()
 	s.at("forgotten")
 	s.log.Info("a copy of a server's space was removed from this device", "space", r.ID, "reason", r.Removing)
 	return nil
@@ -701,6 +707,11 @@ func (s *Service) exportLeaving(ctx context.Context, id, dir string) error {
 // space at all, it is refused, unless discard says that they were told and want
 // it all the same.
 func (s *Service) Unkeep(ctx context.Context, id string, discard bool) error {
+	ctx, done, err := s.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
 	r, ok := s.row(id)
 	if !ok {
 		return ErrNoCopy
@@ -737,6 +748,25 @@ func (s *Service) unregister(ctx context.Context, r row) {
 			s.log.Info("the server was not told that a copy is kept no more", "space", r.ID, "error", err)
 		}
 	}
+}
+
+// LetGo tells the server that the copies of an account are kept no more, for an
+// app that is about to delete all there is of the account. It works while the
+// service is paused. When the server is not told, it finds out by their silence.
+func (s *Service) LetGo(ctx context.Context, accountID string) {
+	var wg sync.WaitGroup
+	turns := make(chan struct{}, 4)
+	for _, r := range s.rowsOf(accountID) {
+		wg.Go(func() {
+			select {
+			case turns <- struct{}{}:
+				defer func() { <-turns }()
+				s.unregister(ctx, r)
+			case <-ctx.Done():
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // Leaving is what becomes of unsent changes at a sign-out.

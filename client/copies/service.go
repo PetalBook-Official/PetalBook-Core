@@ -106,6 +106,12 @@ type Options struct {
 	// Beside are the folders that such a store has elsewhere: they go with the
 	// copy.
 	Beside func(id string) []string
+	// Credentials, when set, gives what the accounts of ConnectWith are reached
+	// with: the secret stays where the app keeps it, and none is written here.
+	Credentials func(origin, person string) Credential
+	// Changed, when set, is told that something of List or Accounts may be
+	// another now. It is called often, with locks held: it only takes note.
+	Changed func()
 	// IndexLimits bound the memory of a rebuild of an index, on a phone.
 	IndexLimits index.Limits
 	disk        disk // a test's
@@ -210,6 +216,13 @@ type Service struct {
 	leftDue   time.Time
 	leftFails int
 	clearing  bool
+	// paused, and the work there is (pause.go): run ends with a pause, and quiet
+	// is closed when doing is 0.
+	paused bool
+	doing  int
+	quiet  chan struct{}
+	run    context.Context
+	halt   context.CancelCauseFunc
 
 	wake chan struct{}
 	stop context.Context
@@ -298,6 +311,7 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 	s := &Service{opt: opt, now: opt.Now, log: opt.Logger, accounts: map[string]*account{}, copies: map[string]*copyState{}, left: map[string]bool{}, wake: make(chan struct{}, 1), partFiles: maxPartFiles,
 		system: runtime.GOOS, disk: opt.disk}
 	s.stop, s.end = context.WithCancel(context.Background())
+	s.run, s.halt = context.WithCancelCause(s.stop)
 	accounts, creds, err := loadAccounts(ctx, opt.DB.Q())
 	if err != nil {
 		return nil, err
@@ -391,6 +405,9 @@ func (s *Service) newAccount(ctx context.Context, a Account) (*account, error) {
 
 func (s *Service) credential(a *account, r credRow) *credential {
 	c := &credential{credRow: r, src: &tokenFile{id: r.ID, path: s.tokenPath(a.ID, r.ID)}}
+	if s.opt.Credentials != nil {
+		c.src = s.opt.Credentials(a.Origin, a.Person)
+	}
 	c.up = s.dial(a.Origin, c.src)
 	return c
 }
@@ -525,6 +542,7 @@ func (s *Service) update(ctx context.Context, id string, f func(*row), with func
 	s.mu.Lock()
 	c.row = r
 	s.mu.Unlock()
+	s.changed()
 	return nil
 }
 
@@ -628,10 +646,13 @@ func (s *Service) hold(ctx context.Context, c *copyState) (held context.Context,
 	}, nil
 }
 
-// stopped is err, or errStopped when that is why there is one.
+// stopped is err, or errStopped or ErrPaused when that is why there is one.
 func stopped(held context.Context, err error) error {
-	if err != nil && context.Cause(held) == errStopped {
-		return errStopped
+	if err == nil {
+		return nil
+	}
+	if why := context.Cause(held); why == errStopped || why == ErrPaused {
+		return why
 	}
 	return err
 }
@@ -778,6 +799,85 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 	s.poke()
 	s.Start()
 	return out, nil
+}
+
+// ConnectWith is Connect for the app's own sign-in: the account is noted, and
+// reached with what Options.Credentials gives for it. No server is asked. When
+// the account is there it goes on; if its sign-in had ended, this is a new one.
+func (s *Service) ConnectWith(ctx context.Context, origin, person, name string) (Account, error) {
+	origin, err := ParseOrigin(origin, s.opt.Unsafe)
+	if err != nil {
+		return Account{}, err
+	}
+	if person == "" || s.opt.Credentials == nil {
+		return Account{}, errors.New("that is not a sign-in of the app")
+	}
+	id := accountID(origin, person)
+	cr := credRow{Account: id, ID: CredentialApp, Kind: CredentialApp}
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	now := s.now().UnixMilli()
+	if err := s.opt.DB.Tx(context.WithoutCancel(ctx), "", func(q userstate.Q) error {
+		if _, err := q.Exec(ctx, `INSERT INTO accounts(id, origin, person, name, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name`,
+			id, origin, person, name, now); err != nil {
+			return err
+		}
+		_, err := q.Exec(ctx, `INSERT INTO account_credentials(account, id, kind, created) VALUES (?, ?, ?, ?) ON CONFLICT (account, id) DO UPDATE SET state = 'ok', ended_copies = ''`, id, cr.ID, cr.Kind, now)
+		return err
+	}); err != nil {
+		return Account{}, err
+	}
+	s.mu.Lock()
+	a := s.accounts[id]
+	s.mu.Unlock()
+	if a == nil {
+		if a, err = s.newAccount(ctx, Account{ID: id, Origin: origin, Person: person}); err != nil {
+			return Account{}, err
+		}
+	}
+	s.mu.Lock()
+	s.accounts[id] = a
+	a.Name = name
+	cred := s.credLocked(a, cr.ID)
+	if cred == nil {
+		cred = s.credential(a, cr)
+		a.creds = append(a.creds, cred)
+	}
+	// Its copies are registered again: what the server knew of them may have gone
+	// with the sign-in that ended.
+	cred.pending = cred.pending || cred.Ended
+	cred.Ended, cred.EndedCopies, cred.due = false, "", time.Time{}
+	out := a.Account
+	s.mu.Unlock()
+	s.poke()
+	return out, nil
+}
+
+// Whose asks a server whose token this is. Nothing is kept of it.
+func (s *Service) Whose(ctx context.Context, origin, token string) (Session, error) {
+	return s.dial(origin, givenToken(token)).Session(ctx)
+}
+
+// Offers are the spaces of the server that an account may keep.
+func (s *Service) Offers(ctx context.Context, accountID string) ([]Info, error) {
+	ctx, done, err := s.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	s.mu.Lock()
+	var cred *credential
+	if a := s.accounts[accountID]; a != nil {
+		if i := slices.IndexFunc(a.creds, func(c *credential) bool { return !c.Ended }); i >= 0 {
+			cred = a.creds[i]
+		}
+	}
+	s.mu.Unlock()
+	if cred == nil {
+		return nil, noSignIn()
+	}
+	list, err := cred.up.List(ctx)
+	return list, stopped(ctx, err)
 }
 
 // givenToken is a token that is not kept yet.
@@ -1082,10 +1182,11 @@ func (s *Service) poll() time.Time {
 	var heads []todo
 	var making, removing, repairing []string
 	s.mu.Lock()
-	if s.closed {
+	if s.closed || s.paused {
 		s.mu.Unlock()
 		return next
 	}
+	run := s.run
 	for id, c := range s.copies {
 		if a := s.accounts[c.Account]; a != nil && a.leaving {
 			continue
@@ -1144,21 +1245,25 @@ func (s *Service) poll() time.Time {
 			heads = append(heads, todo{a, c})
 		}
 	}
+	s.doing += len(removing) + len(making) + len(repairing) + len(heads)
+	if clear {
+		s.doing++
+	}
 	s.mu.Unlock()
 	if clear {
 		s.background(s.clearLeft)
 	}
 	for _, id := range removing {
-		s.background(func() { s.finish(id, s.resumeRemoval(s.stop, id)) })
+		s.background(func() { s.finish(id, stopped(run, s.resumeRemoval(run, id))) })
 	}
 	for _, id := range making {
-		s.background(func() { s.finish(id, s.make(s.stop, id)) })
+		s.background(func() { s.finish(id, stopped(run, s.make(run, id))) })
 	}
 	for _, id := range repairing {
-		s.background(func() { s.finish(id, s.repair(s.stop, id)) })
+		s.background(func() { s.finish(id, stopped(run, s.repair(run, id))) })
 	}
 	for _, h := range heads {
-		s.background(func() { s.round(s.stop, h.a, h.c) })
+		s.background(func() { s.round(run, h.a, h.c) })
 	}
 	return next
 }
@@ -1176,11 +1281,15 @@ func (s *Service) wantedLocked(a *account, c *credential) bool {
 	return false
 }
 
+// background does a piece of work that is counted in doing already.
 func (s *Service) background(f func()) {
-	s.spawn(func() {
+	if !s.spawn(func() {
 		f()
+		s.did()
 		s.poke()
-	})
+	}) {
+		s.did()
+	}
 }
 
 // spawn runs f beside, unless the service is closing; Close waits for it.
@@ -1218,6 +1327,7 @@ func (s *Service) spawnFor(a *account, f func()) bool {
 // finish notes how a piece of work on a copy ended, and when it may be tried
 // again.
 func (s *Service) finish(id string, err error) {
+	defer s.changed()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.copies[id]
@@ -1240,7 +1350,7 @@ func (s *Service) finish(id string, err error) {
 		}
 		return
 	}
-	if s.stop.Err() != nil || errors.Is(err, errStopped) {
+	if s.stop.Err() != nil || errors.Is(err, errStopped) || errors.Is(err, ErrPaused) {
 		return
 	}
 	if errors.Is(err, errNotUnderstood) { // shown for as long as it is said
@@ -1320,8 +1430,13 @@ func (s *Service) round(ctx context.Context, a *account, cred *credential) {
 		s.takeUpPending(ctx, a, cred)
 	}
 	jobs, err := s.heads(ctx, a, cred, "", false)
+	defer s.changed()
 	s.mu.Lock()
 	cred.running = false
+	if stopped(ctx, err) == ErrPaused {
+		s.mu.Unlock()
+		return
+	}
 	cred.failed, cred.reason = whyNoHeads(cred, err)
 	cred.due = s.nextAsk(a, cred, err)
 	s.mu.Unlock()
@@ -1329,8 +1444,8 @@ func (s *Service) round(ctx context.Context, a *account, cred *credential) {
 	if err != nil {
 		return
 	}
-	for _, j := range s.order(jobs) {
-		s.background(func() { s.finish(j.id, s.actIn(ctx, a, j)) })
+	for _, j := range s.order(ctx, jobs) {
+		s.background(func() { s.finish(j.id, stopped(ctx, s.actIn(ctx, a, j))) })
 	}
 }
 
@@ -1382,14 +1497,18 @@ type job struct {
 
 // order marks the copies as being worked on and puts them in the order they are
 // done in: one a person has open, then one with something to send, then the one
-// that waited longest.
-func (s *Service) order(jobs []job) []job {
+// that waited longest. It counts them in doing; there are none when ctx has ended
+// with a pause.
+func (s *Service) order(ctx context.Context, jobs []job) []job {
 	open := map[string]bool{}
 	for _, id := range s.opt.Manager.OpenIDs() {
 		open[id] = true
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if ctx.Err() != nil || s.paused {
+		return nil
+	}
 	now := s.now()
 	var out []job
 	for _, j := range jobs {
@@ -1403,6 +1522,7 @@ func (s *Service) order(jobs []job) []job {
 			out = append(out, j)
 		}
 	}
+	s.doing += len(out)
 	rank := func(j job) int {
 		c := s.copies[j.id]
 		switch {
@@ -1540,6 +1660,11 @@ func (s *Service) situation(r row, byHand bool) situation {
 // SyncNow brings a copy in step now, by a person's hand: nothing but what the
 // server asked to wait for is waited for.
 func (s *Service) SyncNow(ctx context.Context, id string) error {
+	ctx, done, err := s.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
 	c, a := s.get(id)
 	if c == nil {
 		return ErrNoCopy
@@ -1560,7 +1685,7 @@ func (s *Service) SyncNow(ctx context.Context, id string) error {
 		}
 		return &Unavailable{RetryAfter: wait, Err: errors.New("the server asked to wait")}
 	}
-	err := s.syncNow(ctx, a, r)
+	err = stopped(ctx, s.syncNow(ctx, a, r))
 	if !busy {
 		s.finish(id, err)
 	}
@@ -1639,7 +1764,7 @@ func (s *Service) Close(ctx context.Context) {
 	var last []string
 	for id, c := range s.copies {
 		if a := s.accounts[c.Account]; c.State == stateOK && (c.dirty || c.sending || c.syncing) && c.Removing == "" && !a.offline && !c.due.After(s.now()) {
-			if cr := s.credLocked(a, c.Credential); cr != nil && !cr.Ended {
+			if cr := s.credLocked(a, c.Credential); cr != nil && !cr.Ended && !s.paused {
 				last = append(last, id)
 			}
 		}
@@ -1702,6 +1827,9 @@ type Status struct {
 	// is over and the copy is still there: for what is unsent in it, or until the
 	// server has said it once more.
 	KeptUntil time.Time
+	// Next is when it is tried again, of one that waits after a failure or
+	// because the server asked for it, and zero else.
+	Next time.Time
 }
 
 // Progress is how many files are here of how many, 0 of 0 when that is not known.
@@ -1740,6 +1868,15 @@ func (s *Service) statusLocked(c *copyState) Status {
 		st.KeptUntil = c.Gone.until(s.now())
 	}
 	a := s.accounts[c.Account]
+	next := c.due
+	if a != nil && c.State != stateMaking {
+		if cr := s.credLocked(a, c.Credential); cr != nil && (cr.fails > 0 || a.offline || cr.notBefore.After(s.now())) && cr.due.After(next) {
+			next = cr.due
+		}
+	}
+	if next.After(s.now()) {
+		st.Next = next
+	}
 	if c.unknown && c.Removing == "" {
 		st.Error = errNotUnderstood.Error()
 	}

@@ -159,3 +159,10 @@ func (s *Service) Cached(account string) (bytes int64, files int) {
 	})
 	return c.total, files
 }
+
+// Keeping says whether the service is not paused.
+func (s *Service) Keeping() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.paused
+}

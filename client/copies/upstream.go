@@ -246,6 +246,9 @@ type Credential interface {
 // CredentialToken is the kind of a person's API token.
 const CredentialToken = "token"
 
+// CredentialApp is the kind of the app's own sign-in (Options.Credentials).
+const CredentialApp = "app"
+
 func isOffline(err error) bool {
 	var u *Unavailable
 	return errors.As(err, &u) && u.Offline

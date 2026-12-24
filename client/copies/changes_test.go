@@ -138,7 +138,7 @@ func TestChangesStandStillOrGoElsewhere(t *testing.T) {
 	sp := srv.AddSpace("SPACE00001", "Work", "bo", false)
 	create(t, sp.Sp(), "One", strings.Repeat("one\n", 1000))
 	tok := srv.Token("bo")
-	up := copies.NewUpstreamWithin(srv.URL, &secret{[]string{tok}}, 300*time.Millisecond)
+	up := copies.NewUpstreamWithin(srv.URL, &secret{[]string{tok}}, 3*time.Second)
 	srv.Next(copiestest.Changes, copiestest.Fault{CutAt: 2000, Stall: true})
 	_, got, _, err := changesOf(t.Context(), up, sp.ID, space.ChangesRequest{})
 	var none *copies.Unavailable

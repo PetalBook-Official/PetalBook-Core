@@ -408,11 +408,17 @@ func (b *backend) fetch(ctx context.Context, rel string) error {
 	lead := !b.running
 	b.running = true
 	b.mu.Unlock()
-	if lead && !b.s.spawnFor(b.a, b.lead) {
-		b.mu.Lock()
-		b.running, b.waiting = false, nil
-		b.mu.Unlock()
-		return ErrClosed
+	if lead {
+		if err := b.start(); err != nil {
+			b.mu.Lock()
+			for _, ws := range b.waiting {
+				for _, w := range ws {
+					w <- err
+				}
+			}
+			b.running, b.waiting = false, nil
+			b.mu.Unlock()
+		}
 	}
 	select {
 	case err := <-done:
@@ -422,7 +428,20 @@ func (b *backend) fetch(ctx context.Context, rel string) error {
 	}
 }
 
-func (b *backend) lead() {
+// start has lead run beside, as work that a pause ends.
+func (b *backend) start() error {
+	ctx, done, err := b.s.begin(b.a.work)
+	if err != nil {
+		return err
+	}
+	if !b.s.spawnFor(b.a, func() { defer done(); b.lead(ctx) }) {
+		done()
+		return ErrClosed
+	}
+	return nil
+}
+
+func (b *backend) lead(ctx context.Context) {
 	for {
 		b.mu.Lock()
 		batch := map[string][]chan error{}
@@ -439,13 +458,12 @@ func (b *backend) lead() {
 			return
 		}
 		b.mu.Unlock()
-		b.get(batch)
+		b.get(ctx, batch)
 	}
 }
 
 // get fetches one batch and tells who waits for each file as it comes.
-func (b *backend) get(batch map[string][]chan error) {
-	ctx := b.a.work
+func (b *backend) get(ctx context.Context, batch map[string][]chan error) {
 	tell := func(rel string, err error) {
 		for _, w := range batch[rel] {
 			w <- err

@@ -40,6 +40,11 @@ func (e *NamesError) Error() string {
 // It answers once the copy is noted; it is made in the background (List says
 // how far it is). A copy that is there already is answered as it is.
 func (s *Service) Keep(ctx context.Context, accountID, spaceID string) (string, error) {
+	ctx, done, err := s.begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer done()
 	s.mu.Lock()
 	a := s.accounts[accountID]
 	var creds []*credential
@@ -72,7 +77,7 @@ func (s *Service) Keep(ctx context.Context, accountID, spaceID string) (string, 
 		}
 	}
 	if best == nil {
-		return "", last
+		return "", stopped(ctx, last)
 	}
 	return s.keep(ctx, a, best, in)
 }
@@ -128,6 +133,7 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 	s.mu.Lock()
 	s.copies[state.ID] = newCopy(state)
 	s.mu.Unlock()
+	s.changed()
 	s.poke()
 	return state.ID, nil
 }
