@@ -60,7 +60,7 @@ export function Bar({ title, children, compact }: { title: ReactNode; children: 
       <h2 className="min-w-0 flex-1 basis-40 truncate text-base font-medium" aria-live="polite">
         {title}
       </h2>
-      <div className="flex items-center gap-1.5">{children}</div>
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
     </div>
   )
 }

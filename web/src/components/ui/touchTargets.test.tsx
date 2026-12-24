@@ -68,9 +68,9 @@ describe('touch targets of the shared controls', () => {
     // The default and the large size are one step taller to touch, the others are as for a mouse.
     // Every inline control that sits beside a field is 36 px on a touch screen: default, sm and the icon buttons.
     for (const s of ['default', 'sm', 'icon', 'icon-sm'])
-      expect(m.container.querySelector(`[data-size="${s}"]`)!.className, s).toMatch(/pointer-coarse:(h|size)-9/)
+      expect(m.container.querySelector(`[data-size="${s}"]`)!.className, s).toMatch(/pointer-coarse:(min-h|size)-9/)
     for (const s of ['xs', 'lg', 'icon-xs', 'icon-lg'])
-      expect(m.container.querySelector(`[data-size="${s}"]`)!.className, s).not.toContain('pointer-coarse:h-')
+      expect(m.container.querySelector(`[data-size="${s}"]`)!.className, s).not.toMatch(/pointer-coarse:(min-)?h-/)
   })
 
   it('fields and the native select are 36 px on a touch screen (their text: fields.test.ts)', async () => {

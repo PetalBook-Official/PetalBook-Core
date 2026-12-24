@@ -220,7 +220,7 @@ describe('an organization where single sign-on is optional', () => {
     await settle(() => ssoLink(name) !== undefined, 'the SSO step')
     const button = ssoLink(name)!
     expect(button.className).toMatch(/\bmin-h-11\b/)
-    expect(button.className).toMatch(/\bh-auto\b/)
+    expect(button.className).toMatch(/\bh-fit\b/)
     expect(button.className).not.toMatch(/\bwhitespace-nowrap\b/)
     expect(button.querySelector('.truncate')).toBeNull()
   })
