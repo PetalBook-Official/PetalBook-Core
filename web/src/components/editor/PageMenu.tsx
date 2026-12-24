@@ -152,7 +152,7 @@ export function PageMenu({
   // A phone has no bar at the bottom of a document (BottomBar): Search and New are here. A shell's bar at the side stays.
   const phone = useIsMobile()
   const barPlace = useShellBarPlace()
-  const barAway = phone && barPlace !== 'side' && !peek
+  const barAway = phone && barPlace !== 'side'
   const space = useSpaceId()
   const urls = useUrls()
   const ops = useFileOps()
@@ -190,14 +190,13 @@ export function PageMenu({
         onSelect: () => void window.open(urls.page(page), '_blank', 'noopener'),
       },
     // A narrow window has no path in its bar: the one step up from it that Back does not promise.
-    folder: phone &&
-      !peek && {
-        id: 'folder',
-        label: t.pageMenu.goToFolder,
-        keywords: `${bothLabels((m) => m.pageMenu.goToFolder)} ${bothWords('goToFolder')}`,
-        icon: <Folder />,
-        onSelect: () => void navigate(urls.folder(folder)),
-      },
+    folder: phone && {
+      id: 'folder',
+      label: t.pageMenu.goToFolder,
+      keywords: `${bothLabels((m) => m.pageMenu.goToFolder)} ${bothWords('goToFolder')}`,
+      icon: <Folder />,
+      onSelect: () => void navigate(urls.folder(folder)),
+    },
     search: barAway && {
       id: 'search',
       label: navLabel('search'),

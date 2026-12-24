@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useState } from 'react'
+import { act, useState } from 'react'
 import { Route, Routes } from 'react-router'
 import { seedTodos } from '@/api/fixtures/data/todos'
 import type { FixtureData } from '@/api/fixtures/data/model'
@@ -531,6 +531,68 @@ describe('the reminder on a page', () => {
       await openPicker()
       expect(document.querySelector('[data-slot="sheet-content"][data-side="bottom"]')).not.toBeNull()
       expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
+  it('keeps what was entered when the width makes the popover a sheet and back, and starts fresh when opened again', async () => {
+    const real = window.matchMedia
+    let phone = false
+    const watching = new Map<(e: { matches: boolean }) => void, string>()
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return phone && query.includes('max-width: 767px')
+      },
+      media: query,
+      addEventListener: (_: string, f: () => void) => void watching.set(f, query),
+      removeEventListener: (_: string, f: () => void) => void watching.delete(f),
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as unknown as typeof window.matchMedia
+    const turn = async (to: boolean) => {
+      phone = to
+      await act(async () => watching.forEach((query, f) => f(window.matchMedia(query))))
+      await settle(
+        () =>
+          document.querySelector(`[data-slot="${to ? 'sheet' : 'popover'}-content"] [data-slot="reminder-picker"]`) !==
+          null,
+        'the other frame',
+      )
+    }
+    const box = () => document.querySelector<HTMLInputElement>('[data-slot="reminder-picker"] input[type="checkbox"]')!
+    const fields = () => [...document.querySelectorAll<HTMLInputElement>('[data-slot="reminder-custom"] input')]
+    const state = () => ({
+      email: box().checked,
+      open: pick('custom')!.getAttribute('aria-expanded'),
+      values: fields().map((f) => f.value),
+      alert: document.querySelector('[data-slot="reminder-picker"] [role="alert"]')?.textContent ?? '',
+    })
+    try {
+      await boot()
+      await openPicker()
+      const fresh = { email: box().checked, open: 'false' }
+      await click(box())
+      await click(pick('custom'))
+      await type(fields()[0], '2026-12-21')
+      await type(fields()[1], '10:05')
+      await click(document.querySelector('[data-slot="reminder-set"]'))
+      const entered = { email: false, open: 'true', values: ['2026-12-21', '10:05'], alert: ttd.picker.pastTime }
+      expect(state()).toEqual(entered)
+      await turn(true)
+      expect(state()).toEqual(entered)
+      await turn(false)
+      expect(state()).toEqual(entered)
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      await settle(() => document.querySelector('[data-slot="reminder-picker"]') === null, 'the picker closing')
+      await openPicker()
+      expect(state()).toMatchObject(fresh)
+      await click(pick('custom'))
+      expect(fields()[0].value).not.toBe('2026-12-21')
     } finally {
       window.matchMedia = real
     }
