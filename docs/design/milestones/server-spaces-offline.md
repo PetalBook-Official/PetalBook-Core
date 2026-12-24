@@ -132,9 +132,10 @@ text:
    directory of its own (`DATA/staging` holds staged spaces). The
    call is idempotent, so a repeat answers `200` without a body, and `HEAD`
    says whether a blob is already staged. Staging is capped per person
-   (1 GiB at a time, 4 GiB a day) and for the whole site (a share of the free
-   disk), and does not count toward quotas until applied. A sweep, also run at
-   start, removes what is older than 24 hours.
+   (1 GiB at a time, 4 GiB a day), closed for everyone while the server is short of
+   storage, and does not count toward quotas until applied. What an applied change
+   has used counts no more towards the cap and makes room for new bytes, the oldest
+   first. A sweep, also run at start, removes what is older than 24 hours.
 2. **`POST /api/app/spaces/{space}/apply`**:
 
 ```json
@@ -149,26 +150,23 @@ text:
 The exact form, the answer and the refusals are in docs/api.md, "Offline copies: the
 routes of a device". Here is why.
 
-- `change` is an id the device makes per apply. The server records
-  `(space, person, change) → answer` for 7 days (table `app_applies`). The
-  order is: **reserve** the row, **write** the commit, **complete** the row
-  with the answer. A repeated `change` gets the recorded answer and writes
-  nothing, so a lost response never applies twice. Two identical requests at
-  once give one write. The same id with other contents is `409 conflict`.
-  For this the record holds what the change was, and the commit a digest of it
-  (`Offline-digest`): pages, paths, contents, deletions and bases, in no order. A
-  record of its own is needed for the attachments kept apart, which no commit has.
-  **A recorded answer holds only while its commit is in the space's history.** After
-  a restore from an older backup the record may be there and the text not; the
-  change is then made again.
-- **When the record is missing.** The commit carries the change id
-  (`Offline-change`, below). A reservation that a crash left incomplete is
-  resolved by looking for that commit. So is a `change` that has no row at
-  all: the engine looks for the commit before any merge, because the row may have been
-  swept while the device was away for more than 7 days. Finding the commit answers
-  as the first time and writes nothing, also when the page was edited, reverted or
-  deleted since. For this every change is a commit, an empty one when there was
-  nothing to write.
+- `change` is an id the device makes per apply, and **its commit is the record of
+  it**. The commit carries the id (`Offline-change`) and a digest of what the change
+  was (`Offline-digest`): pages, paths, contents, deletions and bases, in no order,
+  without the attachments, whose place can change between a change and its repeat.
+  The engine looks for that commit before any merge, and again under the lock of
+  the space. Finding it answers as the first time and writes nothing, so a lost
+  response never applies twice, also when the page was edited, reverted or deleted
+  since. Two identical requests at once give one write. The same id with other
+  contents is `409 conflict`. For this every change is a commit, an empty one when
+  there was nothing to write.
+- **No table of answers.** One was planned (7 days, reserve and complete). It could
+  say something the history does not: after a restore from an older backup the row
+  would be there and the text not. It would also keep the text of pages in the
+  state database, and a crash between the two writes would need the look for the
+  commit anyway. What it would add is a comparison for the attachments kept apart,
+  which no commit has: an attachment is never put over another, so a second use of
+  an id for other attachments stores those and harms nothing.
 - **Every file says where it comes from** (`base`): the commit, the path there and
   the blob. The files of one change may be from different commits: a phone takes a
   space in page by page, and an answer moves single pages ahead. The commit must be
@@ -992,9 +990,7 @@ PostgreSQL:
   for 400 when its value is `remove` or a removal is pending, and in any case while
   a deleted account can still be restored. App sign-ins do not use it: their ended
   rows are kept as long (native-sign-in.md §6.3).
-- **`app_applies(space, user, change, state, answer, at)`**, keyed by
-  `(space, user, change)`, for idempotency (§1.3). Rows older than 7 days are
-  removed by the existing sweeper.
+- **Nothing for applies**: the commit is the record (§1.3).
 
 ### 5.4 Rate limits (`internal/ratelimit`, string keys)
 
@@ -1003,7 +999,7 @@ PostgreSQL:
 | heads | 6 a minute | credential |
 | fetch | 30 a minute per space; 2 at once per person; site cap (§1.6) | credential + space; person |
 | apply | 10 a minute per space | person + space |
-| staging | 1 GiB at once, 4 GiB a day; site cap (§1.3) | person; site |
+| staging | 1 GiB at once, 4 GiB a day (§1.3) | person |
 
 Beyond a limit: `429 rate_limited` with `Retry-After`. The device's backoff
 takes the larger of the two.
@@ -1181,7 +1177,7 @@ slices of the sign-in and of the window (A1, A4, A6b, N1, DS4) are in
 | **E2b** | Core | The local engine's `/api/copies` routes; read-only and `copy_setting` refusals; what the switch of the first view needs (§3.1). Merges with S1's paired change | C1, E2a |
 | **E2c** | Core | The engine's account view under `/device/api`, and `settle` (§4.3) | C1, E2a |
 | **S1** | Server | Reading, access and removal: the device routes except staging and apply, `offline_copies`, the reason and value on `api_tokens`, `credential_ends`, the organization's list and removal, `features.offline`. Accepts tokens and the app's sign-in | C1, A4 |
-| **S2** | Server | Staging, apply and `app_applies` | S1 |
+| **S2** | Server | Staging and apply | S1 |
 | **W1** | Core (web) | The conflict interface of §2.3 and the Offline page of the local place | C1; final check after E2b |
 | **W2** | Core (web) | Copies per token, and the organization's Offline copies page | S1, W1, A6b |
 | **P2** | Core | The contract for phones: `changes`, a base for every file of `apply` and an answer that names every file, the reason in heads, the number of the form | E1b, E2a |

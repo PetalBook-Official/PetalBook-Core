@@ -4590,6 +4590,7 @@
    "features.githubConnect": "boolean",
    "features.idpAdmins": "boolean",
    "features.mcp": "boolean",
+   "features.offline": "boolean",
    "features.orgCreation": "boolean",
    "features.ownCaptcha": "boolean",
    "features.ownConnections": "boolean",
