@@ -278,7 +278,7 @@ export function ActionMenu({
           onKeyDown={onKeyDown}
           className="gap-0 rounded-t-xl p-0"
         >
-          <div className="flex items-center justify-between pr-0.5 pl-(--press-side)">
+          <div data-slot="action-menu-head" className="flex items-center justify-between pr-0.5 pl-(--press-side)">
             <SheetTitle>{label}</SheetTitle>
             <button
               type="button"

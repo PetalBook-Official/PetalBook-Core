@@ -2,7 +2,7 @@
 // @ts-expect-error: a test runs in Node, whose types the app does not load
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { capsuleOf, edgeRoom, gapFrom } from './floatingGap'
+import { capsuleOf, edgeRoom, fitOverKeyboard, gapFrom } from './floatingGap'
 
 // The room around what floats and around what opens from it (jsdom does no layout: the boxes are said here).
 
@@ -114,5 +114,30 @@ describe('the tokens', () => {
     const popover = readFileSync('src/components/ui/popover.tsx', 'utf8')
     expect(popover).toContain('p-(--popover-pad)')
     expect(popover).toContain('gap-2.5')
+  })
+})
+
+describe('a popover over the keyboard', () => {
+  const root = document.documentElement
+  afterEach(() => {
+    root.removeAttribute('data-keyboard')
+    root.removeAttribute('style')
+  })
+  const open = (top: number, bottom: number) => {
+    vi.stubGlobal('innerHeight', 568)
+    const at = document.body.appendChild(document.createElement('div'))
+    box(at, top, bottom)
+    root.setAttribute('data-keyboard', '')
+    root.style.setProperty('--keyboard', '253px')
+    const stop = fitOverKeyboard(at)
+    const moved = at.style.translate
+    stop()
+    return moved
+  }
+  it('is moved up from behind it, into the top where it is too high, and stays where it is in view', () => {
+    expect(open(98, 376)).toBe('0px -69px')
+    expect(open(200, 510)).toBe('0px -192px')
+    expect(open(-40, 200)).toBe('0px 48px')
+    expect(open(20, 300)).toBe('')
   })
 })

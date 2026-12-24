@@ -420,7 +420,8 @@ export default function SharedEditor({
             {editor && !readOnly && !touchPhone && (
               <BarStrip
                 under={underPage}
-                className={`${editorStrip} sticky top-(--topbar-h) z-10 bg-background/90 backdrop-blur group-data-[keyboard-shell]/shell:top-0 ${keyboardBar ? 'invisible' : ''}`}
+                className={`${editorStrip} sticky top-(--topbar-h) z-10 bg-background/90 backdrop-blur group-data-[keyboard-shell]/shell:top-0`}
+                data-away={keyboardBar || undefined}
               >
                 <div className={editorToolbarColumn('standard')}>
                   <EditorToolbar editor={editor} pickers={pickers} held={shell} away={keyboardBar} />

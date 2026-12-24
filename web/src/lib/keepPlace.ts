@@ -76,9 +76,12 @@ export function viewOf(scroller: HTMLElement | null): { top: number; bottom: num
     // (A panel that stands beside the page is no bar.)
     if (r.height === 0 || r.height > height / 3 || r.top > height / 3 || r.bottom <= top) continue
     if (scroller && !scroller.contains(bar)) continue
+    // (On its way out for a list: lib/listRoom.)
+    if (root().hasAttribute('data-list-low') && bar.matches('.bar-strip') && !bar.closest('[data-editor-shell]'))
+      continue
     const style = getComputedStyle(bar)
     // It stands where it sticks. (A column of a table sticks to a side, and has no `top`.)
-    if (style.position !== 'sticky' || style.visibility === 'hidden') continue
+    if (style.position !== 'sticky' || style.visibility === 'hidden' || bar.hasAttribute('data-away')) continue
     if (Math.abs(r.top - start - parseFloat(style.top)) <= 1) top = r.bottom
   }
   return { top, bottom }

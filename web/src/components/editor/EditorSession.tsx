@@ -736,6 +736,8 @@ export function EditorSession({
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
   const low = useLowView() && shell
+  // The format bar at the top: its tools are above the keyboard, or a field is written in there, for which it has none.
+  const barAway = keyboardBar || (low && !writing)
   useKeyboardShell(shellRef, pageScroller, shell, low, peek?.frameRef, barStays)
   // In an app, and in a peek, whose panel scrolls, it is not the window that does: what is placed against the text (the
   // bubble over a selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself
@@ -1147,7 +1149,7 @@ export function EditorSession({
   const formatBar = !readOnly && !touchPhone ? editor : null
   const sourceStrip = manage && !readOnly
   const underBar =
-    historyOpen || (mode === 'source' ? sourceStrip : mode === 'split' || (formatBar && !keyboardBar))
+    historyOpen || (mode === 'source' ? sourceStrip : mode === 'split' || (formatBar && !barAway))
       ? underNothing
       : mode === 'source'
         ? underSource
@@ -1483,10 +1485,11 @@ export function EditorSession({
                   <BarStrip
                     ref={setToolbar}
                     under={mode === 'split' ? underPane : inBox ? underPanel : underPage}
-                    className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || inBox ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
+                    className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || inBox ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'}`}
+                    data-away={barAway || undefined}
                   >
                     <div className={editorToolbarColumn(width)}>
-                      <EditorToolbar editor={editor} pickers={pickers} held={writing} away={keyboardBar} />
+                      <EditorToolbar editor={editor} pickers={pickers} held={writing} away={barAway} />
                     </div>
                   </BarStrip>
                 )}

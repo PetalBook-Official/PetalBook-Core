@@ -77,6 +77,39 @@ export function fitUnderBar(positioner: HTMLElement, trigger: Element | null) {
   }
 }
 
+// Over a keyboard a popup that has no room beside its button lies partly behind the keyboard, or out of the top: it is moved
+// into what is in view, over its button if need be. (Its height is the stylesheet's then, edges.css.) It goes there with the
+// keyboard (index.css).
+export function fitOverKeyboard(positioner: HTMLElement) {
+  const root = document.documentElement
+  const fit = () => {
+    let by = 0
+    if (root.hasAttribute('data-keyboard') && !positioner.hasAttribute('data-bar-sheet')) {
+      const view = window.visualViewport
+      const keyboard = parseFloat(root.style.getPropertyValue('--keyboard')) || 0
+      const page = Math.max(root.clientHeight, window.innerHeight)
+      const moved = parseFloat(getComputedStyle(positioner).translate?.split(' ')[1] ?? '') || 0
+      const at = positioner.getBoundingClientRect()
+      const top = Math.max(8, safeAreas().top) + (view?.offsetTop ?? 0)
+      const bottom = page - keyboard + (view?.offsetTop ?? 0) - 8
+      by = Math.min(0, bottom - (at.bottom - moved))
+      by = Math.round(Math.max(by, top - (at.top - moved)))
+    }
+    const translate = by ? `0px ${by}px` : ''
+    if (positioner.style.translate !== translate) positioner.style.translate = translate
+  }
+  fit()
+  const marks = new MutationObserver(fit)
+  marks.observe(root, { attributes: true, attributeFilter: ['data-keyboard', 'style'] })
+  marks.observe(positioner, { attributes: true, attributeFilter: ['style', 'data-bar-sheet'] })
+  const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
+  sized?.observe(positioner)
+  return () => {
+    marks.disconnect()
+    sized?.disconnect()
+  }
+}
+
 // The capsule of the title, where a button stands in it on a touch screen: what opens from the button stands by the
 // capsule, so that its place does not move with what else the capsule holds.
 export const capsuleOf = (button: Element | null): Element | null =>
@@ -126,7 +159,9 @@ export function useUnderBar(from: () => Element | null) {
   const latest = useRef(from)
   useLayoutEffect(() => void (latest.current = from))
   return useCallback((positioner: HTMLDivElement | null) => {
-    if (positioner) return fitUnderBar(positioner, latest.current())
+    if (!positioner) return
+    const undo = [fitUnderBar(positioner, latest.current()), fitOverKeyboard(positioner)]
+    return () => undo.forEach((stop) => stop?.())
   }, [])
 }
 

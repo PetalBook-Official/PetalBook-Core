@@ -1,6 +1,11 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { Input } from '@/components/ui/input'
+import { ListRoom } from '@/components/ui/list-room'
+import { LIST_GAP, listPlace, useListRoom } from '@/lib/listRoom'
+
+// As high as the list gets.
+const MOST = 256
 
 export interface ComboOption {
   id: string
@@ -66,6 +71,8 @@ export function SearchCombobox({
   // Whether the person has moved the active option or typed: until then it follows the picked one as the list arrives.
   const moved = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  useListRoom(inputRef, listRef, open, MOST)
   const setOpen = (o: boolean) => {
     setOpenState(o)
     onOpenChange?.(o)
@@ -136,6 +143,7 @@ export function SearchCombobox({
       <Input
         ref={inputRef}
         id={id}
+        data-list-room={LIST_GAP + MOST}
         role="combobox"
         aria-label={label}
         aria-autocomplete="list"
@@ -169,11 +177,12 @@ export function SearchCombobox({
       </div>
       {open && (
         <div
-          className="absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-md"
+          ref={listRef}
+          className={`${listPlace} right-0 flex flex-col overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-md`}
           // Pressing in the list must not take the focus from the field (the field would close it).
           onMouseDown={(e) => e.preventDefault()}
         >
-          <ul id={listId} role="listbox" aria-label={label} className="max-h-64 overflow-y-auto py-1 empty:hidden">
+          <ul id={listId} role="listbox" aria-label={label} className="min-h-0 overflow-y-auto py-1 empty:hidden">
             {options.map((o, i) => (
               <li
                 key={o.id || 'none'}
@@ -212,6 +221,7 @@ export function SearchCombobox({
           )}
         </div>
       )}
+      {open && <ListRoom px={LIST_GAP + MOST} />}
     </div>
   )
 }

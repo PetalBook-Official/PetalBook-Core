@@ -216,6 +216,20 @@ describe('the keyboard', () => {
     expect(root.hasAttribute('data-keyboard')).toBe(false)
   })
 
+  it('says how it moves, for what the stylesheet moves with it', () => {
+    shell = installFakeShell({ platform: 'ios', events: ['keyboard'] })
+    stop = installWindowEdges()
+    shell.emit('keyboard', { height: 336, duration: 383, curve: 'system' })
+    const said = (name: string) => document.documentElement.style.getPropertyValue(name)
+    expect(said('--keyboard-ms')).toBe('383ms')
+    expect(said('--keyboard-ease')).toBe('cubic-bezier(0.38, 0.7, 0.125, 1)')
+    // It comes up a little after the message.
+    expect(parseFloat(said('--keyboard-delay'))).toBeGreaterThan(0)
+    stop()
+    stop = undefined
+    expect(said('--keyboard-ms')).toBe('')
+  })
+
   it('is known from the start where it is up before the page listens', () => {
     shell = installFakeShell({ ...APP, events: ['keyboard'] })
     shell.emit('keyboard', { height: 336, duration: 383, curve: 'system' })
