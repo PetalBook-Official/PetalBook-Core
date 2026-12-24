@@ -62,8 +62,9 @@ type Link struct {
 }
 
 // md reads a page as its headings and the published page are read. Bare web
-// addresses are not made links: they are never links to pages.
-var md = mdparse.New()
+// addresses are not made links: they are never links to pages. A footnote that no
+// mark leads to is not shown, but its links are found: they are in the file.
+var md = mdparse.NewInPlace()
 
 // hasScheme reports whether dest starts with a URL scheme ("https:", "mailto:").
 func hasScheme(dest string) bool {

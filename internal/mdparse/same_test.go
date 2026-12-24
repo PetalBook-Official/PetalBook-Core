@@ -1,6 +1,7 @@
 package mdparse
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"math/rand/v2"
@@ -50,7 +51,8 @@ func tree(root ast.Node, src []byte) string {
 		case *ast.Image:
 			fmt.Fprintf(&b, " %q %q %t", v.Destination, v.Title, v.Reference != nil)
 		case *ast.LinkReferenceDefinition:
-			fmt.Fprintf(&b, " %q %q %q", v.Label, v.Destination, v.Title)
+			// goldmark has the indent of a line in it twice.
+			fmt.Fprintf(&b, " %q %q %q", bytes.Fields(v.Label), v.Destination, bytes.Fields(v.Title))
 		case *ast.AutoLink:
 			fmt.Fprintf(&b, " %q", v.Label(src))
 		case *ast.Heading:
@@ -68,11 +70,11 @@ func same(t *testing.T, name, in string) {
 	t.Helper()
 	src := []byte(in)
 	want := tree(limitless.Parser().Parse(text.NewReader(src)), src)
-	root, whole := Parse(withLimits, src)
+	root, read := Parse(withLimits, src)
 	if got := tree(root, src); got != want {
 		t.Errorf("%s: %.300q\nwith limits:\n%.1500s\nwithout:\n%.1500s", name, in, got, want)
 	}
-	if !whole {
+	if !read.Whole {
 		t.Errorf("%s: a limit cut it", name)
 	}
 }
@@ -125,5 +127,55 @@ func TestLimitsChangeNoShortText(t *testing.T) {
 		if t.Failed() {
 			return
 		}
+	}
+}
+
+// Definitions are read as goldmark reads them, whatever their lines hold.
+func TestDefinitionsAreThoseOfGoldmark(t *testing.T) {
+	pieces := []string{"[a]: b", "[c\nd]: e", "[f]:\n", "[g]: <h i>", "[g]: <h", "[]: j", "[k]:l", "[m] : n", "\n", "\n", "\n", "\n  ", "\n     ", "\n\n", "\n> ", "> ", "- ", "\n\t",
+		" \"t\"", " 't\nu'", " (v)", "\"", "'", "(", ")", " ", "\\", "\\\"", "w", "w(x)y", "[", "]", ":", "[^n]: ", "暮雪", "|", "\n|-|\n", "\n===\n", "\r\n"}
+	r := rand.New(rand.NewPCG(3, 4))
+	for i := range 20_000 {
+		var b strings.Builder
+		for range 1 + r.IntN(24) {
+			b.WriteString(pieces[r.IntN(len(pieces))])
+		}
+		same(t, fmt.Sprint("text ", i), b.String())
+		if t.Failed() {
+			return
+		}
+	}
+}
+
+// A footnote is where it is written, with a mark or without, and so is one in another.
+func TestNotesInPlace(t *testing.T) {
+	src := []byte("[^a]: [b]: c\n\nx[^a] ![^a] [^n]\n\n[^d]: e\n\n    [^f]: *g*\n\n[^a]: again\n")
+	root, _ := Parse(NewInPlace(), src)
+	got := regexp.MustCompile(`(?m) -?\d.*$`).ReplaceAllString(tree(root, src), "")
+	want := `Document
+ Footnote
+  LinkReferenceDefinition
+ Paragraph
+  Text
+  FootnoteLink
+  Text
+  Text
+  FootnoteLink
+  Text
+  Text
+  Text
+ Footnote
+  Paragraph
+   Text
+  Footnote
+   Paragraph
+    Emphasis
+     Text
+ Footnote
+  Paragraph
+   Text
+`
+	if got != want {
+		t.Errorf("%s", got)
 	}
 }

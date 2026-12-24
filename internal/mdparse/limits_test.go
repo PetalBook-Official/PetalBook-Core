@@ -45,6 +45,13 @@ func long(size int) map[string]string {
 		"many footnotes":                 refs.String() + "\n\n" + notes.String(),
 		"definitions":                    fill("[a]: b.md\n", 1),
 		"definitions with open titles":   fill("[a]: b.md \"\n", 1),
+		"definitions and many lines":     strings.Repeat("[a]: b.md\n", min(size/20, 4999)) + fill("a\n", 2),
+		"one title over many lines":      "[a]: b.md\n\"" + fill("a\n", 1) + "\"",
+		"one label over many lines":      "[" + fill("a\n", 1) + "]: b.md",
+		"titles that do not end":         fill("[a]: b.md\n(a\n", 1),
+		"titles with words after them":   fill("[a]: b.md\n'a' ", 1),
+		"notes with no mark":             fill("[^a]: b\n", 1),
+		"addresses that open twice":      fill("[a](<b<", 1) + ">",
 		"a table of short rows":          fill("|a", 40) + "\n" + fill("|-", 40) + "\n" + fill("|\n", 2),
 		"many tables of short rows":      strings.Repeat(strings.Repeat("|a", 300)+"\n"+strings.Repeat("|-", 300)+"\n"+strings.Repeat("|\n", 300)+"\n", max(size/1800, 1)),
 		"code with bars in cells":        "|a|\n|-|\n" + fill("|`a\\|b`|\n", 1),
@@ -164,12 +171,22 @@ func TestTablesAreReadToALimit(t *testing.T) {
 	}
 }
 
-func TestDefinitionsAreReadToALimit(t *testing.T) {
-	for n, want := range map[int]int{mdparse.MaxDefinitionsForTest: 1, mdparse.MaxDefinitionsForTest + 1: 0} {
-		r := body(strings.Repeat("[a]: #b\n", n) + "\n[a]")
-		if got := strings.Count(r.HTML, "<a "); got != want {
-			t.Errorf("%d definitions: %d links, want %d", n, got, want)
+// However many definitions follow each other, each is one.
+func TestManyDefinitionsAreRead(t *testing.T) {
+	many := func(at string) string {
+		var in strings.Builder
+		in.WriteString("[p1] [p5999]\n\n")
+		for i := range 6000 {
+			fmt.Fprintf(&in, "[p%d]: "+at+"\n", i, i)
 		}
+		return in.String() + "and words"
+	}
+	if r := body(many("#p%d")); strings.Count(r.HTML, "<a ") != 2 || !strings.Contains(r.HTML, "<p>and words</p>") {
+		t.Errorf("%d links: %.300s", strings.Count(r.HTML, "<a "), r.HTML)
+	}
+	l := links.Extract("a.md", []byte(many("p%d.md")))
+	if len(l) != 2 || l[0].Path != "p1.md" || l[1].Path != "p5999.md" || l[1].DestStart < 0 {
+		t.Errorf("%+v", l)
 	}
 }
 

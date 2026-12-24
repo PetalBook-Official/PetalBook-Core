@@ -177,7 +177,7 @@ func FuzzHiderLeavesNoTarget(f *testing.F) {
 		"[a]: <SECRET/x.md>\n'01JAAAAAAA'", "[a]:\n  SECRET/x.md\n\n[a]", "- [a]:\n  SECRET/x.md", "| a |\n|---|\n| [a](SECRET/x.md) |", "[a`](SECRET/x.md)`", "[^1]: [a](SECRET/x.md)\n\nx[^1]",
 		"[a](&#83;ECRET/x.md)", "\\[a](SECRET/x.md) [b\\](SECRET/x.md)](SECRET/z.md)", "~~~\n[a](SECRET/x.md)", "\t[a](SECRET/x.md)\n- \t[a](SECRET/x.md)", "[SECRET:a](SECRET:/x.md)",
 		"<https://app.test/SECRET>", "https://app.test/SECRET/x", "[https://app.test/SECRET](https://app.test/SECRET 'https://app.test/SECRET')", "- ```\n  a\n  ```\n[a](SECRET/x.md)", "`a\nb` [a](SECRET/x.md)",
-		"<!-- a\n[a](SECRET/x.md) --> [b](SECRET/x.md)", "|a|\n|-|\n|https://app.test/SECRET|", "&#104;ttps://app.test/SECRET",
+		"<!-- a\n[a](SECRET/x.md) --> [b](SECRET/x.md)", "|a|\n|-|\n|https://app.test/SECRET|", "[^a]: [b]: SECRET/x.md", "[a](<SECRET/x<y> 't')", "|a|\n|-|\n|b|<!-- c -->|", "&#104;ttps://app.test/SECRET",
 	} {
 		f.Add(s)
 	}
@@ -206,12 +206,44 @@ func TestHiderGivesNothingItCannotRead(t *testing.T) {
 	for name, in := range map[string]string{
 		"a definition": deep + "[a]: SECRET/x.md",
 		"a comment":    deep + "<!-- SECRET -->",
+		"a deep note":  deep + "[^b]: [a]: SECRET/x.md",
 		"definitions":  strings.Repeat("[a]: SECRET/x.md\n", 6000),
 		"footnotes":    strings.Repeat("[^a]: x\n\n", 2500) + "[^b]:\n    [a]: SECRET/x.md",
 		"a table":      strings.Repeat("|a", 2000) + "\n" + strings.Repeat("|-", 2000) + "\n" + strings.Repeat("|[a](SECRET/x.md)\n", 2000),
 	} {
 		if out, files := h.Targets("words\n\n"+in, "F"); strings.Contains(out, "SECRET") || len(files) != 0 {
 			t.Errorf("%s: %d bytes with the target", name, len(out))
+		}
+	}
+}
+
+// What the page does not show is in the file all the same.
+func TestHiderReadsWhatIsNotShown(t *testing.T) {
+	h := testHider(nil)
+	page, odd := "hidden:"+h.Code("page\x00F/SECRET/x.md"), "hidden:"+h.Code("page\x00F/SECRET/x<y.md")
+	table := "|a|\n|-|\n|x|"
+	for _, c := range []struct{ in, want string }{
+		// Footnotes that no mark leads to.
+		{"[^b]: [a]: SECRET/x.md", "[^b]: [a]: " + page},
+		{"[^b]:\n    [a]: SECRET/x.md", "[^b]:\n    [a]: " + page},
+		{"[^b]: [a]\n\n    [a]: SECRET/x.md \"01JAAAAAAA\"", "[^b]: [a]\n\n    [a]: " + page},
+		{"[^b]: <!-- SECRET -->", "[^b]: <!-- -->"},
+		{"x[^b]\n\n[^b]: a\n\n[^b]: <!-- SECRET -->", "x[^b]\n\n[^b]: a\n\n[^b]: <!-- -->"},
+		{"x[^b]\n\n[^b]: [^c]: <!-- SECRET -->", "x[^b]\n\n[^b]: [^c]: <!-- -->"},
+		// Addresses that are none for the "<" in them.
+		{"[a](<SECRET/x<y.md>)", "[a](" + odd + ")"},
+		{"![a](<SECRET/x<y.md>) b", "![a](" + odd + ") b"},
+		{"> [a](\n> <SECRET/x<y.md>\n> \"01JAAAAAAA\") b", "> [a](\n> " + odd + ") b"},
+		{"[a](<SECRET/x<y.md>)\n\n[a]: SECRET/x.md", "[a](" + odd + ")\n\n[a]: " + page},
+		{"[a](<SECRET/`x<y`.md>)", "[a](hidden:" + h.Code("page\x00F/SECRET/`x<y`.md") + ")"},
+		{"[a](<https://example.com/x<y>) and a < b", "[a](<https://example.com/x<y>) and a < b"},
+		// Cells after the last column.
+		{table + "<!-- SECRET -->|\n|y|", "|a|\n|-|\n|x\n|y|"},
+		{table + "<object data=SECRET/x>|\n|y|", "|a|\n|-|\n|x\n|y|"},
+		{table + "words|\n|y|", table + "words|\n|y|"},
+	} {
+		if got, files := h.Targets(c.in, "F"); got != c.want || len(files) != 0 {
+			t.Errorf("%q\n got %q\nwant %q", c.in, got, c.want)
 		}
 	}
 }
@@ -234,6 +266,14 @@ func TestHiderBounds(t *testing.T) {
 		h.Targets(body, "F")
 		if d := time.Since(start); d > slower*5*time.Second {
 			t.Errorf("%q took %v", unit, d)
+		}
+	}
+	for _, in := range []string{strings.Repeat("[a]: b\n", 4999) + strings.Repeat("a\n", 200_000), "[a]: b\n'" + strings.Repeat("a\n", 200_000) + "'",
+		"|a|\n|-|\n" + strings.Repeat("|a|<b>|\n", 50_000)} {
+		start := time.Now()
+		h.Targets(in, "F")
+		if d := time.Since(start); d > slower*3*time.Second {
+			t.Errorf("%.30q took %v", in, d)
 		}
 	}
 	out, _ := h.Targets("keep\n\n"+strings.Repeat("[a](&#x2e;./SECRET/x.md \"01JAAAAAAA\")\n\n", 30)+"and this", "F")

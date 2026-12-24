@@ -7,13 +7,13 @@
 package mdparse
 
 import (
-	"bytes"
 	"sort"
 
 	cjkfriendly "github.com/tats-u/goldmark-cjk-friendly/v2"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
@@ -23,31 +23,55 @@ import (
 // What keeps the time that goldmark takes for a page in proportion to its
 // length, whatever the page holds. Where it compares each line, mark or bracket
 // with all that are open or came before, there is a limit on how many there are
-// (maxNesting, maxMarks, maxBrackets, maxNotes, maxFilled,
-// maxDefinitions), far above what a person writes;
-// what is beyond it is shown as text. And neither the end of a code span nor that
-// of a link's address is looked for again and again.
+// (maxNesting, maxMarks, maxBrackets, maxNotes, maxFilled), far above what a
+// person writes; what is beyond it is shown as text. And neither the end of a
+// code span nor that of a link's address is looked for again and again, and the
+// definitions of links are read in one go (definitions.go).
 
 // maxNesting is how many blocks may stand in each other: a quote counts as one,
 // a list and its item as two. What is nested deeper is shown as text.
 const maxNesting = 100
 
-// New is goldmark with the limits and these options.
+// New is goldmark with the limits and these options. Its tree is that of the page
+// as it is shown: the footnotes are at the end, without those that no mark in the
+// text leads to.
 func New(opts ...goldmark.Option) goldmark.Markdown {
+	return withNotes(footnotes{}, opts)
+}
+
+// NewInPlace is New for those who change the text: each footnote is in the tree
+// where it is written, whether a mark leads to it or not.
+func NewInPlace(opts ...goldmark.Option) goldmark.Markdown {
+	return withNotes(notesInPlace{}, opts)
+}
+
+func withNotes(notes goldmark.Extender, opts []goldmark.Option) goldmark.Markdown {
 	return goldmark.New(append([]goldmark.Option{
 		goldmark.WithParser(limitedParser()),
-		goldmark.WithExtensions(tables{}, extension.TaskList, footnotes{}, emphasis{}),
+		goldmark.WithExtensions(tables{}, extension.TaskList, notes, emphasis{}),
 	}, opts...)...)
 }
 
-// Parse reads src with md, which New made. whole is false when a limit made text
-// of something that could hold the address of a link, or of the address itself:
-// what is hidden from a reader by its place in the tree must not rely on such a
-// tree.
-func Parse(md goldmark.Markdown, src []byte) (root ast.Node, whole bool) {
+// Reading is what else there is to know of a text that was read.
+type Reading struct {
+	// Whole is false when a limit made text of something that could hold the
+	// address of a link, or of the address itself: what is hidden from a reader
+	// by its place in the tree must not rely on such a tree.
+	Whole bool
+	// Refused are the addresses in angle brackets, with these, that are not read
+	// as ones for a "<" inside. They are text, but may name a place all the same.
+	Refused []text.Segment
+}
+
+// Parse reads src with md, which New or NewInPlace made.
+func Parse(md goldmark.Markdown, src []byte) (ast.Node, Reading) {
 	pc := newReferences(src)
-	root = md.Parser().Parse(text.NewReader(src), parser.WithContext(pc))
-	return root, pc.Get(cutKey) == nil
+	root := md.Parser().Parse(text.NewReader(src), parser.WithContext(pc))
+	r := Reading{Whole: pc.Get(cutKey) == nil}
+	if l, ok := pc.Get(refusedKey).(*refused); ok {
+		r.Refused = l.found
+	}
+	return root, r
 }
 
 // cutKey is set in the context of a text that a limit cut (see Parse).
@@ -94,7 +118,7 @@ func limitedParser() parser.Parser {
 	paragraphs := parser.DefaultParagraphTransformers()
 	for i, p := range paragraphs {
 		if p.Value == parser.LinkReferenceParagraphTransformer {
-			paragraphs[i].Value = definitions{p.Value.(parser.ParagraphTransformer)}
+			paragraphs[i].Value = definitions{}
 		}
 	}
 	return parser.NewParser(
@@ -102,29 +126,6 @@ func limitedParser() parser.Parser {
 		parser.WithInlineParsers(inlines...),
 		parser.WithParagraphTransformers(paragraphs...),
 	)
-}
-
-// maxDefinitions is how many definitions ("[a]: address") may follow each other
-// with no empty line between, for goldmark goes through all their lines for each.
-// Where there are more, all of them are shown as text.
-const maxDefinitions = 5000
-
-type definitions struct{ parser.ParagraphTransformer }
-
-func (d definitions) Transform(node *ast.Paragraph, reader text.Reader, pc parser.Context) {
-	src, lines := reader.Source(), node.Lines()
-	n := 0
-	for i := range lines.Len() {
-		l := lines.At(i)
-		if bytes.HasPrefix(util.TrimLeftSpace(src[l.Start:l.Stop]), []byte{'['}) {
-			n++
-		}
-	}
-	if n > maxDefinitions {
-		pc.Set(cutKey, true)
-		return
-	}
-	d.ParagraphTransformer.Transform(node, reader, pc)
 }
 
 // references is the context of a page. The addresses that its links take from
@@ -195,6 +196,61 @@ type footnoteLinks struct{ parser.InlineParser }
 func (f footnoteLinks) Parse(parent ast.Node, block text.Reader, pc parser.Context) ast.Node {
 	return f.InlineParser.Parse(parent, lineFinder{block, parent.Lines()}, pc)
 }
+
+// notesInPlace are the footnotes for NewInPlace. They need no limit but that on
+// nesting, for no mark is compared with them all.
+type notesInPlace struct{}
+
+func (notesInPlace) Extend(m goldmark.Markdown) {
+	m.Parser().AddOptions(
+		parser.WithBlockParsers(util.Prioritized(noteInPlace{limited{extension.NewFootnoteBlockParser()}}, 999)),
+		parser.WithInlineParsers(util.Prioritized(noteMarks{}, 101)),
+	)
+}
+
+// noteInPlace is the parser of a footnote's text that leaves it where it is.
+type noteInPlace struct{ limited }
+
+var labelsKey = parser.NewContextKey()
+
+func (noteInPlace) Close(node ast.Node, _ text.Reader, pc parser.Context) {
+	labels, _ := pc.Get(labelsKey).(map[string]bool)
+	if labels == nil {
+		labels = map[string]bool{}
+		pc.Set(labelsKey, labels)
+	}
+	labels[string(node.(*extast.Footnote).Ref)] = true
+}
+
+// noteMarks reads the marks in the text that lead to a footnote, as goldmark does.
+type noteMarks struct{}
+
+func (noteMarks) Trigger() []byte { return []byte{'!', '['} }
+
+func (noteMarks) Parse(parent ast.Node, block text.Reader, pc parser.Context) ast.Node {
+	labels, _ := pc.Get(labelsKey).(map[string]bool)
+	line, seg := block.PeekLine()
+	open := 1
+	if line[0] == '!' {
+		open = 2
+	}
+	if labels == nil || len(line) <= open+1 || line[open-1] != '[' || line[open] != '^' {
+		return nil
+	}
+	open++
+	n := util.FindClosure(line[open:min(len(line), open+maxLabel)], '[', ']', false, false) //nolint:staticcheck
+	if n < 0 || !labels[string(line[open:open+n])] {
+		return nil
+	}
+	block.Advance(open + n + 1)
+	if line[0] == '!' {
+		parent.AppendChild(parent, ast.NewTextSegment(seg.WithStop(seg.Start+1)))
+	}
+	return extast.NewFootnoteLink(0)
+}
+
+// maxLabel is how long the label of a footnote may be, as in goldmark.
+const maxLabel = 999
 
 // maxMarks is how many marks of bold, italics and strikethrough one paragraph,
 // heading or table cell may have. The ones after them are shown as text.
@@ -383,6 +439,7 @@ func hasAddress(block text.Reader, pc parser.Context) bool {
 				return true
 			}
 			if c == '<' && i > 0 {
+				refuse(line, i, block, pc)
 				return false
 			}
 		case c == '(':
@@ -399,6 +456,45 @@ func hasAddress(block text.Reader, pc parser.Context) bool {
 		}
 	}
 	return !enclosed
+}
+
+var refusedKey = parser.NewContextKey()
+
+// refused are the addresses of Reading.Refused, and what is known of the ">" that
+// ends one: the first after any place in [from, to) is at to, or there is none
+// before to if it is not found.
+type refused struct {
+	found    []text.Segment
+	from, to int
+	closed   bool
+}
+
+// refuse notes the address at the start of line, which has another "<" at i. One
+// in an address that is noted already is not noted again.
+func refuse(line []byte, i int, block text.Reader, pc parser.Context) {
+	l, _ := pc.Get(refusedKey).(*refused)
+	if l == nil {
+		l = &refused{}
+		pc.Set(refusedKey, l)
+	}
+	_, at := block.Position()
+	if n := len(l.found); n > 0 && at.Start >= l.found[n-1].Start && at.Start < l.found[n-1].Stop {
+		return
+	}
+	if at.Start < l.from || at.Start >= l.to {
+		l.from, l.to, l.closed = at.Start, at.Start+len(line), false
+		for ; i < len(line); i++ {
+			if line[i] == '\\' && i+1 < len(line) && util.IsPunct(line[i+1]) {
+				i++
+			} else if line[i] == '>' {
+				l.to, l.closed = at.Start+i, true
+				break
+			}
+		}
+	}
+	if l.closed {
+		l.found = append(l.found, text.NewSegment(at.Start, l.to+1))
+	}
 }
 
 // Run is how many times c stands at the start of s.
