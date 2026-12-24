@@ -1,4 +1,4 @@
-// What can be done with the repository a space follows, in a dialog: synchronising now, how it is connected, changing that,
+// What can be done with the repository a space follows, in a dialog: synchronizing now, how it is connected, changing that,
 // and disconnecting.
 
 import { useState } from 'react'
