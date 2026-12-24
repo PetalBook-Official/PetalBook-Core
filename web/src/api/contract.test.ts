@@ -8186,7 +8186,7 @@ function suite(target: Target) {
         'en-US': { title: `Maintenance ${run}`, body: 'Tonight, **briefly**. [Status](https://status.example.com)' },
         'zh-CN': { title: `维护 ${run}`, body: '今晚短暂维护。' },
       }
-      const draft = { kind: 'important', audience: 'all', lang: 'en-US', texts, barDays: 7, bar: true, mail: false }
+      const draft = { kind: 'warning', audience: 'all', lang: 'en-US', texts, barDays: 7, bar: true, mail: false }
       try {
         const created = await call(admin, 'POST', '/api/admin/announcements', draft)
         expect(created.status, JSON.stringify(created.json)).toBe(201)
@@ -8237,7 +8237,7 @@ function suite(target: Target) {
         expect(list.json.items[0]).toMatchObject({ id: `announcement:${id}`, ref: id, derived: true, read: false })
         const read = await call(admin, 'GET', `/api/announcements/${id}`)
         expect(read.status, JSON.stringify(read.json)).toBe(200)
-        expect(read.json.level).toBe('important')
+        expect(read.json.level).toBe('warning')
         expect(read.json.html).toContain('<')
         expect((await call(admin, 'POST', `/api/announcements/${id}/close`)).status).toBe(204)
         const after = await call(admin, 'GET', '/api/notifications/unread')

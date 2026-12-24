@@ -9336,7 +9336,7 @@ comes with a later step of the to-do reminders (see "To-dos").
 
 What the site's administrators tell everyone. One announcement is written once,
 in one or more languages, and is shown to each person in the notification
-center and, for the more serious kinds, in a bar at the top of the app. Accounts
+center and, as its level says, in a bar at the top of the app. Accounts
 mode only: in single-user mode the routes of this section answer `404`, and the
 lists of notifications hold no announcement.
 
@@ -9345,13 +9345,21 @@ lists of notifications hold no announcement.
 `tenants`, `people`), scheduling (`"at"`) and templates are refused until they
 are built (`400 invalid`, with a sentence that says which).
 
-### Kinds
+### Levels
 
-| `kind` | 中文 | Bar | Bar runs for |
-|---|---|---|---|
-| `general` | 一般 | never | – |
-| `important` | 重要 | on by default; can be closed | 7 days |
-| `critical` | 安全或重大变更 | always; stays until "Got it" | 30 days |
+An administrator gives each announcement one of three levels: its `kind`, which
+is also the `level` a person is given. It can be changed while the announcement
+is a draft.
+
+| `kind` | 中文 | English | Color and icon | Bar | Bar runs for |
+|---|---|---|---|---|---|
+| `general` | 一般 | General | blue, Info | off by default; can be closed | 7 days |
+| `warning` | 警告 | Warning | amber, TriangleAlert | on by default; can be closed | 7 days |
+| `urgent` | 紧急 | Urgent | red, OctagonAlert | always; stays until "Got it" | 30 days |
+
+The level alone decides the color and the icon; there is no other choice of
+either. A client names the level to screen readers as well and never tells it by
+color alone. Icon names are Lucide's.
 
 Every announcement is in the notification center; that is not a choice.
 
@@ -9400,7 +9408,7 @@ other notifications by the time they were sent. It is the one exception to
 
 ```json
 {"id": "announcement:an_01JF3DXK9Q", "kind": "announcement", "ref": "an_01JF3DXK9Q", "derived": true,
- "payload": {"level": "critical", "title": "Update your devices", "lang": "en-US"},
+ "payload": {"level": "urgent", "title": "Update your devices", "lang": "en-US"},
  "at": "2026-12-23T08:00:00Z", "read": false}
 ```
 
@@ -9412,11 +9420,11 @@ not close its bar.
 makes no further request:
 
 ```json
-{"count": 3, "bars": [{"id": "an_01JF3DXK9Q", "level": "critical", "title": "Update your devices",
+{"count": 3, "bars": [{"id": "an_01JF3DXK9Q", "level": "urgent", "title": "Update your devices",
                        "lang": "en-US", "until": "2027-01-22T08:00:00Z"}]}
 ```
 
-`bars` are those that apply, run now and are not closed: `critical` first, then
+`bars` are those that apply, run now and are not closed: `urgent` first, then
 the newest, at most 3. It is left out when there is none.
 
 **`GET /api/announcements/{id}`** → `{"id", "level", "title", "html", "lang",
@@ -9449,7 +9457,7 @@ administrator holds (no custom role may), in the site's console.
 An announcement:
 
 ```json
-{"id": "an_01JF3DXK9Q", "state": "live", "kind": "important", "audience": "all",
+{"id": "an_01JF3DXK9Q", "state": "live", "kind": "warning", "audience": "all",
  "tenants": [], "people": [], "bar": true, "barDays": 7, "barUntil": "2026-12-30T08:00:00Z",
  "mail": false, "lang": "zh-CN",
  "texts": {"zh-CN": {"title": "…", "body": "…"}, "en-US": {"title": "…", "body": "…"}},
@@ -9465,8 +9473,12 @@ list has the same keys without `texts`, `tenants`, `people` and `reads`, and
 with `title` (of the default language).
 
 A new draft is `general` unless `kind` says otherwise, in the creator's
-language, with the bar its kind has. In `PUT`, `bar` and `barDays` (1 to 90)
-left out are the kind's own. A **sent announcement's text does not change**
+language, with the bar and the days of its level. In `PUT`, `kind` may differ
+from the draft's: `bar` and `barDays` (1 to 90) left out are then, as always,
+the new level's own, and `rev` goes up as for any change. An editor that changes
+the level keeps a bar or a number of days the administrator set and takes the
+new level's defaults for the rest. An `urgent` one with `"bar": false` is
+refused. A **sent announcement's text does not change**
 (people would have read different things under one name): withdraw it, make a
 copy (`from`) and send that.
 
