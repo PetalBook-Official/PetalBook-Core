@@ -418,8 +418,33 @@
           "sensitive": false
         },
         {
+          "name": "app_token_reuse",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "connection_provider_changed",
           "site": true,
+          "sensitive": false
+        },
+        {
+          "name": "device_added",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "device_expired",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "device_reauthorized",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "device_signed_out",
+          "site": false,
           "sensitive": false
         },
         {
@@ -952,6 +977,26 @@
         },
         {
           "name": "members_batch",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "offline_copy_added",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "offline_copy_allowed",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "offline_copy_removal_requested",
+          "site": false,
+          "sensitive": true
+        },
+        {
+          "name": "offline_copy_removed",
           "site": false,
           "sensitive": false
         },
@@ -1617,6 +1662,10 @@
     "signin.windowMinutes",
     "sessions.idleDays",
     "sessions.maxDays",
+    "apps.access",
+    "apps.platforms",
+    "apps.idleDays",
+    "apps.maxDays",
     "captcha.provider",
     "captcha.contexts",
     "storage.remotes.require",
@@ -1687,6 +1736,10 @@
   "settingStrictness": {
     "admin.viewAs.approval": "higher",
     "admin.viewAs.notify": "order",
+    "apps.access": "order",
+    "apps.idleDays": "lower",
+    "apps.maxDays": "lower",
+    "apps.platforms": "subset",
     "audit.retentionDays": "higher",
     "captcha.contexts": "document",
     "exports.members": "order",

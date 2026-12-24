@@ -34,5 +34,6 @@
   "report_closed",
   "moderation_notice",
   "announcement",
-  "page_shared"
+  "page_shared",
+  "offline_copy_removal"
 ]

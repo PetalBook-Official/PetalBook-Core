@@ -329,6 +329,8 @@ export const tenantsEn: TenantsMessages = {
         local_only: 'Password only',
       },
       'signin.passkeyRoles': { admin: 'Administrators', member: 'Members', viewer: 'Viewers' },
+      'apps.access': { allow: 'Allowed', refuse: 'Not allowed' },
+      'apps.platforms': { '*': 'All platforms', desktop: 'Desktop', ios: 'iOS and iPadOS', android: 'Android' },
       'admin.viewAs.notify': {
         none: 'Do not tell them',
         after: 'Tell them once it starts',
@@ -388,6 +390,7 @@ export const tenantsEn: TenantsMessages = {
       rate: 'Request rates',
       signin: 'Sign-in',
       sessions: 'Sessions',
+      apps: 'Apps',
       captcha: 'Captcha',
       storage: 'Storage',
       cache: 'Cache',
@@ -571,6 +574,10 @@ export const tenantsEn: TenantsMessages = {
       'signin.windowMinutes': 'Minutes failures are counted over',
       'sessions.idleDays': 'Days a session may sit idle',
       'sessions.maxDays': 'Days a session may last',
+      'apps.access': 'Use of the PetalBook apps',
+      'apps.platforms': 'Platforms the apps may be used on',
+      'apps.idleDays': 'Days an app sign-in may sit idle',
+      'apps.maxDays': 'Days an app sign-in may last',
       'captcha.provider': 'Captcha provider',
       'captcha.contexts': 'Where the captcha is asked',
       'storage.remotes.require': 'Remote repository required for spaces',
@@ -717,6 +724,14 @@ export const tenantsEn: TenantsMessages = {
         "Days without use after which a session of this organization's people ends. Shorter than the site's unless the site allows more; it applies to sessions that exist already.",
       'sessions.maxDays':
         "Days a session of this organization's people may last in all, however often it is used. Shorter than the site's unless the site allows more; it applies to sessions that exist already.",
+      'apps.access':
+        'For the whole site: whether people may sign in with the PetalBook apps. For an organization: whether its spaces can be opened in them. When not allowed, the web version can still be used, and offline copies stay on the device as read-only.',
+      'apps.platforms':
+        'Which apps may be used while the apps are allowed. The platforms that are not selected are treated as not allowed.',
+      'apps.idleDays':
+        'Days without use after which the sign-in of an app ends, from 1 to 90. An organization’s value determines when its members must sign in again to open its spaces in the app; it applies to sign-ins that exist already.',
+      'apps.maxDays':
+        'Days the sign-in of an app may last in all, however often it is used. Empty is no limit. It applies to sign-ins that exist already.',
       'captcha.contexts':
         "Where a captcha is asked of this organization's people: signing in, password reset and registration, when the form is opened for this organization (?tenant=). A form opened without one has the site's settings, and a form the site asks stays asked.",
       'audit.signins':

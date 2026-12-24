@@ -161,6 +161,11 @@ const (
 	// address they hold verified (payload {"space", "page", "title", "access",
 	// "by", "byUsername", "invited"}; ref is "{space}/{page}").
 	NotifyPageShared = "page_shared"
+	// NotifyOfflineCopyRemoval: an administrator of the organization asked for the
+	// removal of an offline copy on one of the person's devices (payload {"space",
+	// "name": the space's, "device": the device's name, "unsent": how many changes it
+	// last said were not sent}; ref is the space).
+	NotifyOfflineCopyRemoval = "offline_copy_removal"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -171,7 +176,7 @@ var NotifyKindNames = []string{
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPagesLeftOnGitHub,
 	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply, NotifyExportReady, NotifyExportFailed,
-	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice, NotifyAnnouncement, NotifyPageShared,
+	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice, NotifyAnnouncement, NotifyPageShared, NotifyOfflineCopyRemoval,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

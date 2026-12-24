@@ -83,8 +83,12 @@ export { settingError }
 
 const nameOf = (key: string) => ts.names[key] ?? key
 
-// A list that holds some of a few fixed entries is a row of boxes, not a text area.
-const LIST_ENTRIES: Record<string, string[]> = { 'signin.passkeyRoles': ['admin', 'member', 'viewer'] }
+// A list that holds some of a few fixed entries is a row of boxes, not a text area. Where '*' has a word among the
+// choices, the list may hold it for every entry: all the boxes are checked then.
+const LIST_ENTRIES: Record<string, string[]> = {
+  'signin.passkeyRoles': ['admin', 'member', 'viewer'],
+  'apps.platforms': ['desktop', 'ios', 'android'],
+}
 // A document with an editor of its own on this page (the others are edited where they belong).
 const DOC_EDITORS = new Set(['captcha.contexts'])
 
@@ -149,8 +153,13 @@ function AboveRule({
 // The longest terms version the server takes.
 const VERSION_MAX = 40
 const TERMS_VERSION = 'legal.version'
-// The numbers a limit takes where the contract states a range (docs/api.md, "Administrators' views of people").
-const RANGES: Record<string, [number, number]> = { 'audit.retentionDays': [0, 3650] }
+// The numbers a limit takes where the contract states a range (docs/api.md, "Administrators' views of people", "The
+// layered keys").
+const RANGES: Record<string, [number, number]> = {
+  'audit.retentionDays': [0, 3650],
+  'apps.idleDays': [1, 90],
+  'apps.maxDays': [1, 3650],
+}
 
 // Beside the terms version: who has agreed to the version in force at this layer, and, when the value is being changed
 // to a new one, whether to tell everyone by email (sent as `notify` with the change). `ask` says which layer's.
@@ -297,7 +306,15 @@ function ValueControl({
       )
     case 'list':
       if (entries) {
-        const held = Array.isArray(value) ? (value as string[]) : []
+        const listed = Array.isArray(value) ? (value as string[]) : []
+        const held = listed.includes('*') ? entries : listed
+        const write = (next: string[]) =>
+          onChange(words?.['*'] !== undefined && next.length === entries.length ? ['*'] : next)
+        // Under a minimum, what it holds cannot be dropped, or what it leaves out cannot be added.
+        const blocked = (e: string) =>
+          strictness === 'subset'
+            ? !held.includes(e) && looser?.([e]) === true
+            : held.includes(e) && looser?.(held.filter((x) => x !== e)) === true
         return (
           <div className="flex flex-wrap gap-x-4 gap-y-1" role="group" aria-label={label}>
             {entries.map((e) => (
@@ -306,10 +323,9 @@ function ValueControl({
                 className="flex min-h-10 max-w-full items-center gap-2 text-sm [overflow-wrap:anywhere] lg:min-h-0"
               >
                 <Checkbox
-                  // An entry the minimum holds cannot be dropped.
-                  disabled={disabled || (held.includes(e) && looser?.(held.filter((x) => x !== e)) === true)}
+                  disabled={disabled || blocked(e)}
                   checked={held.includes(e)}
-                  onChange={(ev) => onChange(entries.filter((x) => (x === e ? ev.target.checked : held.includes(x))))}
+                  onChange={(ev) => write(entries.filter((x) => (x === e ? ev.target.checked : held.includes(x))))}
                 />
                 {words?.[e] ?? e}
               </label>
@@ -889,7 +905,7 @@ export function SiteRow({
 function floorText(s: { key: string; kind: SettingKind }, v: unknown): string {
   if (v === null || v === undefined) return ts.none
   if (typeof v === 'boolean') return v ? ts.on : ts.off
-  if (Array.isArray(v)) return v.join(', ')
+  if (Array.isArray(v)) return v.map((x) => ts.choices[s.key]?.[x] ?? x).join(', ')
   if (typeof v === 'number' && isSizeKey(s.key)) return formatBytes(v)
   return ts.choices[s.key]?.[String(v)] ?? String(v)
 }
@@ -1153,7 +1169,9 @@ function TenantRow({
                 />
               )}
               {tightened &&
+                // No limit above asks nothing of the value here.
                 floor !== undefined &&
+                floor !== null &&
                 s.kind !== 'doc' &&
                 !(Array.isArray(floor) && floor.length === 0) && (
                   <p className="text-xs text-muted-foreground" data-slot="rule-floor">

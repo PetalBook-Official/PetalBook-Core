@@ -57,6 +57,7 @@ export const notifyZhCN = {
     announcement: '公告',
     join_approved: '已加入',
     page_shared: '页面分享',
+    offline_copy_removal: '移除离线副本',
   },
   unreadMark: '未读',
   moreProblems: (n: number) => `还有 ${n} 个空间有问题。`,
@@ -111,6 +112,11 @@ export const notifyZhCN = {
       body: (edit: boolean) => (edit ? '你可以阅读和编辑此页面。' : '你可以阅读此页面。'),
       accept: '打开以接受邀请。',
       untitled: '未命名页面',
+    },
+    offlineCopyRemoval: {
+      title: (space: string) => (space ? `「${space}」的离线副本将被移除` : '一个离线副本将被移除'),
+      body: (device: string, unsent: boolean) =>
+        `组织管理员已要求移除。${device ? `「${device}」` : '该设备'}下次连接时，其上的副本将被删除${unsent ? '，尚未发送的改动将丢失' : ''}。`,
     },
     todo: {
       title: (title: string) => `提醒：${title}`,

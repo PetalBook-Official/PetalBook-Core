@@ -44,6 +44,14 @@ export const apiErrorsEn: ApiErrorTexts = {
           : 'This can’t be done right now. Please try again later.'
     }${p.notified ? ' The site administrators have been notified.' : ''}`,
 
+  // The apps and the offline copies of a device.
+  app_refused: 'The PetalBook app may not be used here on this device. Use PetalBook on the web instead.',
+  copy_removed: 'An administrator of the organization has requested the removal of this offline copy.',
+  device_limit:
+    'The limit of devices or offline copies has been reached. Sign out on a device or remove offline copies that are no longer needed, then try again.',
+  signin_expired: 'This sign-in has expired. Start again.',
+  signin_unfinished: 'The sign-in is not complete. Complete the remaining steps first.',
+
   // Files and sizes.
   at_unknown: 'The space went back to an older state meanwhile. Start again.',
   base_unknown: 'The space no longer has the version these changes were made from.',
