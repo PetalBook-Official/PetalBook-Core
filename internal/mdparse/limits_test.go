@@ -56,7 +56,7 @@ func long(size int) map[string]string {
 
 // Each of these is read in a second, by all who read pages.
 func TestLongTextsAreRead(t *testing.T) {
-	for name, in := range long(256 << 10) {
+	for name, in := range long(longSize) {
 		for who, read := range map[string]func(){
 			"the page":     func() { body(in) },
 			"its links":    func() { links.Extract("a.md", []byte(in+"\n\nb.md")) },
