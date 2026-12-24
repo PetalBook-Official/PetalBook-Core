@@ -1,6 +1,6 @@
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { cn } from 'cn'
-import { useEdgePadding } from '@/lib/windowEdges'
+import { useEdgeRoom } from './floatingGap'
 import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot } from '@/lib/layers'
 
@@ -14,7 +14,7 @@ function ContextMenuTrigger({ ...props }: ContextMenuPrimitive.Trigger.Props) {
 
 function ContextMenuContent({ className, ref, ...props }: ContextMenuPrimitive.Popup.Props) {
   const popup = useLayerPart('popup', ref)
-  const edges = useEdgePadding()
+  const edges = useEdgeRoom()
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner collisionPadding={edges} className="isolate z-50 outline-none">

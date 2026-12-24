@@ -121,10 +121,10 @@ html[data-edges] :is([data-slot="sidebar-inset"], [data-slot="sidebar-wrapper"] 
     --clear-l: max(0px, calc(max(var(--safe-left), var(--corner)) - var(--bar-l, 0px) - var(--main-l)));
     --clear-r: max(0px, calc(max(var(--safe-right), var(--corner)) - var(--main-r)));
 }
-/* A strip of tools with 12 px of its own at its sides. */
+/* A strip of tools with --bar-side of its own at its sides. */
 @utility bar-clear {
-    padding-left: max(0px, calc(var(--clear-l) - 0.75rem));
-    padding-right: max(0px, calc(var(--clear-r) - 0.75rem));
+    padding-left: max(0px, calc(var(--clear-l) - var(--bar-side)));
+    padding-right: max(0px, calc(var(--clear-r) - var(--bar-side)));
 }
 /* The print view's bar shares the row as the top bar does. */
 html[data-edges] [data-slot="print-bar"] {
@@ -272,6 +272,59 @@ html[data-keyboard] [data-layer="dialog"] [data-slot="dialog-body"] {
 html[data-keyboard] [data-slot="popover-content"] {
     max-height: min(32rem, calc(var(--view-h) - var(--safe-top) - 1rem));
     overflow-y: auto;
+}
+
+/* What opens from the top bar takes the height that is left under it and scrolls inside (ui/floatingGap). Where that is
+   too little, it comes from the bottom of what is in view. */
+[data-bar-room] > :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"]) {
+    max-height: min(32rem, var(--bar-room)) !important;
+    overflow-y: auto;
+}
+[data-bar-sheet] {
+    position: fixed !important;
+    top: auto !important;
+    right: 0 !important;
+    bottom: var(--keyboard, 0px) !important;
+    left: 0 !important;
+    transform: none !important;
+    translate: none !important;
+}
+[data-bar-sheet] > :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"]) {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    /* What is in it keeps out of what is at the sides; its ground goes on under that. */
+    border: 0 solid transparent;
+    border-width: 0 var(--safe-right) 0 var(--safe-left);
+}
+/* Rows, in a sheet: the icon 16 px in, the highlight 8. */
+[data-bar-sheet] > [data-slot="dropdown-menu-content"] {
+    padding-inline: 0.5rem;
+}
+[data-bar-sheet] > [data-slot="dropdown-menu-content"] [role^="menuitem"]:not([data-inset]) {
+    padding-left: 0.5rem;
+}
+[data-bar-sheet] [data-slot="action-menu"] [role="listbox"] {
+    padding-inline: 0.5rem;
+}
+[data-bar-sheet] [data-slot="action-menu-footer"] {
+    padding-inline: 1rem;
+}
+/* Short of room, a list of actions scrolls as one, under its search field: the facts at its foot would leave the list
+   none. */
+:is([data-bar-room="tight"], [data-bar-sheet]) [data-slot="action-menu"] {
+    overflow-y: auto;
+}
+:is([data-bar-room="tight"], [data-bar-sheet]) [data-slot="action-menu"] > :first-child {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--popover);
+}
+:is([data-bar-room="tight"], [data-bar-sheet]) [data-slot="action-menu"] > * {
+    flex: none;
+    overflow: visible;
 }
 
 [data-layer="sheet"] {

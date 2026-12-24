@@ -11,6 +11,39 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The focus ring is the keyboard's (lib/focusRing): after a touch or a mouse press <html> has `data-pointed`, and
+   `focus-visible:` (with its group-, peer- and has- forms) draws nothing, whoever moved the focus. A selector that names
+   `:focus-visible` itself says the same with `keys:`, or in CSS with `:not(:where(html[data-pointed] *))`. */
+@custom-variant focus-visible (&:focus-visible:not(:where(html[data-pointed] *)));
+@custom-variant keys (&:where(:not(html[data-pointed] *)));
+
+/* A field that is typed into shows where the typing goes: after a press it keeps the brand-colored border (no ring),
+   whatever classes it has of its own. Outside the layers, so that no utility outweighs it. Not a date field, which is a
+   picker; not a field that says it is wrong. */
+html[data-pointed]
+    :where(
+        textarea,
+        input:not(
+            [type="button"],
+            [type="checkbox"],
+            [type="color"],
+            [type="date"],
+            [type="datetime-local"],
+            [type="file"],
+            [type="hidden"],
+            [type="image"],
+            [type="month"],
+            [type="radio"],
+            [type="range"],
+            [type="reset"],
+            [type="submit"],
+            [type="time"],
+            [type="week"]
+        )
+    ):where(:not([aria-invalid="true"], .border-destructive)):focus {
+    border-color: var(--ring);
+}
+
 /* The top bar folds its controls in steps while it is too narrow for them (components/layout/TopBar): `fold-2:` is
    "from the second step on". The bar says which step it is on in `data-fold`. */
 @custom-variant fold-1 (&:where(:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"]) *));
@@ -115,12 +148,16 @@
     --viewas-h: 0px;
     --app-top: var(--safe-top);
     /* The top bar: 56 px, under what is above the app. */
-    --topbar-h: calc(3.5rem + var(--app-top));
+    --topbar-h: calc(3.5rem + var(--app-top) + var(--bar-raise));
     /* The bars above the two panes of the split view (the source side's header toggle, the editor side's formatting
        toolbar) are this high, border not counted, so their bottom borders are on one line. It is the toolbar's own
        content: its buttons (28 px and 4 px above and below; 36 px on a touch screen, where the strip of the capsule has the
        room above and below: editorStrip). */
     --editor-bar-h: 2.25rem;
+    /* A popover with words or a button in it (ui/popover): the room inside it, and a corner that suits the button. A
+       menu of rows keeps a tight padding of its own. */
+    --popover-pad: 0.75rem;
+    --popover-radius: var(--radius-xl);
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -213,7 +250,18 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+@media (pointer: coarse) {
+    :root {
+        --popover-pad: 0.875rem;
+        --popover-radius: var(--radius-2xl);
+    }
+}
+
 @layer base {
+    /* The browser's own outline of the focus, on what draws none of its own: for the keyboard only. */
+    :where(html[data-pointed]) :focus-visible {
+        outline-style: none;
+    }
     * {
         @apply border-border outline-ring/50;
     }
@@ -377,7 +425,7 @@
         opacity: 1;
         scale: 1;
     }
-    &:focus-visible {
+    &:focus-visible:not(:where(html[data-pointed] *)) {
         box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
     }
     &[aria-invalid="true"] {
@@ -1224,15 +1272,62 @@
         opacity: 0.6;
     }
 }
-/* A picture that could not be loaded keeps its description visible. */
-.pb-prose img[data-broken] {
+/* The frame of a picture (markdown/imageView, the reading view): as large as the picture and where it was. No line box
+   of its own, so that the picture sits on the line as before. */
+.pb-prose .pb-picture {
     display: inline-block;
-    min-width: 4em;
-    min-height: 1.6em;
-    padding: 0.15em 0.5em;
-    border: 1px dashed var(--border);
+    max-width: 100%;
+    line-height: 0;
+    border-radius: var(--radius-md);
+}
+.pb-prose .pb-picture > img {
+    display: block;
+}
+.pb-prose .pb-picture[data-returned] > img {
+    animation: pb-fade var(--transition-duration-base) var(--ease-enter);
+}
+.pb-prose .pb-picture[data-broken] > img {
+    display: none;
+}
+/* What stands for a picture that cannot be shown (lib/brokenPicture): a calm box of its size, or else a small one of a
+   fixed height, so that nothing moves when the words arrive. */
+.pb-picture-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    box-sizing: border-box;
+    width: 22rem;
+    min-width: min(12rem, 100%);
+    max-width: 100%;
+    min-height: 7.5rem;
+    padding: 0.75rem;
+    /* Two that follow each other stay two. */
+    margin-block: 0.25rem;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--muted);
     color: var(--muted-foreground);
-    font-size: 0.875em;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: center;
+    user-select: none;
+    animation: pb-fade var(--transition-duration-base) var(--ease-enter);
+}
+/* One line, whatever the file is called. */
+.pb-picture-line {
+    min-height: 1.25rem;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+    .pb-picture-box,
+    .pb-prose .pb-picture[data-returned] > img {
+        animation: none;
+    }
 }
 
 /* ---- code blocks ----
@@ -2074,7 +2169,7 @@ html[data-keyboard-shell] {
     resize: vertical;
     tab-size: 2;
 }
-.pb-prose .pb-math-input:focus-visible {
+.pb-prose .pb-math-input:focus-visible:not(:where(html[data-pointed] *)) {
     outline: 2px solid color-mix(in oklab, var(--ring) 60%, transparent);
     outline-offset: 1px;
 }
@@ -2331,6 +2426,9 @@ html[data-floating-bar] .pb-connection {
     .pb-prose tr {
         break-inside: avoid;
     }
+    .pb-picture-box button {
+        display: none;
+    }
     .pb-prose img,
     .pb-prose .pb-diagram img {
         max-width: 100%;
@@ -2407,8 +2505,8 @@ html[data-floating-bar] .pb-connection {
 :root {
     --bar-h: 56px;
     --bottom-inset: var(--safe-bottom);
-    /* What floats there keeps above the keyboard too. */
-    --float-under: max(var(--bottom-inset), var(--keyboard));
+    /* What floats there keeps above the keyboard too, and above a page's bar of tools (EditorSession sets its height). */
+    --float-under: calc(max(var(--bottom-inset), var(--keyboard)) + var(--edit-bar, 0px));
 }
 /* What the focus moves to, or a script brings into view, stops above it too. */
 html {

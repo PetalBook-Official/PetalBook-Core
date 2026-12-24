@@ -6,6 +6,7 @@
 // schema's own `renderHTML`) and the Markdown conversion all keep the original.
 
 import Image, { type ImageOptions } from '@tiptap/extension-image'
+import { watchPicture } from '@/lib/brokenPicture'
 
 export type ResolveSrc = (src: string) => string
 
@@ -14,25 +15,35 @@ export const MappedImage = Image.extend<ImageOptions & { resolveSrc?: ResolveSrc
     const resolve = this.options.resolveSrc
     if (!resolve || typeof document === 'undefined') return null
     return ({ node }) => {
-      const img = document.createElement('img')
+      // The frame holds the picture, and what stands for it when it cannot be shown.
+      const frame = document.createElement('span')
+      frame.className = 'pb-picture'
+      const img = frame.appendChild(document.createElement('img'))
       const set = (name: string, value: unknown) => {
         if (value === null || value === undefined || value === '') img.removeAttribute(name)
         else img.setAttribute(name, String(value))
       }
+      const watched = watchPicture(frame, img)
       const paint = (attrs: Record<string, unknown>) => {
-        img.removeAttribute('data-broken')
-        set('src', typeof attrs.src === 'string' ? resolve(attrs.src) : null)
+        const src = typeof attrs.src === 'string' ? resolve(attrs.src) : null
+        // Another change (the description) leaves what is shown as it is: a file is not asked for again.
+        if (src !== img.getAttribute('src')) {
+          watched.reset()
+          set('src', src)
+        }
         set('alt', attrs.alt)
         set('title', attrs.title)
         set('width', attrs.width)
         set('height', attrs.height)
       }
-      // A file that is gone or not an image would show a broken-image icon with
-      // nothing to say what was meant.
-      img.addEventListener('error', () => img.setAttribute('data-broken', ''))
       paint(node.attrs)
       return {
-        dom: img,
+        dom: frame,
+        // A press on the button is the button's, not the editor's.
+        stopEvent: (e) => e.target instanceof Element && !!e.target.closest('button'),
+        // What the box draws is no change of the page.
+        ignoreMutation: () => true,
+        destroy: () => watched.stop(),
         update: (updated) => {
           if (updated.type !== node.type) return false
           paint(updated.attrs)
