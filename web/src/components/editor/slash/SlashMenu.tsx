@@ -255,7 +255,7 @@ function Open({
         ref={list}
         role="listbox"
         aria-label={t.slash.label}
-        className={cn('overflow-y-auto overscroll-contain p-1', dock ? 'min-h-0 px-2 pt-0 pb-2' : 'max-h-72 min-h-0')}
+        className={cn('overflow-y-auto overscroll-contain p-1', dock ? 'min-h-0 px-2 pt-0 pb-3' : 'max-h-72 min-h-0')}
       >
         {body}
       </div>

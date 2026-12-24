@@ -80,7 +80,6 @@ export function PickBody({
           id="add-people-search"
           autoFocus
           type="search"
-          data-ghost-text=""
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
