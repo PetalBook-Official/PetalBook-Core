@@ -475,7 +475,7 @@ function seedExports(d: FixtureData) {
   const day = 86_400_000
   const at = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
   const space = { id: d.spaces[0]!.info.id, name: d.spaces[0]!.info.name, open: true }
-  const base = { owner: me, kind: 'space' as const, space, folder: '', error: '', warnings: [] as string[] }
+  const base = { owner: me, kind: 'space' as const, space, folder: '', error: '', warnings: [] as string[], missing: 0 }
   d.myExports.push(
     {
       ...base,
@@ -494,7 +494,11 @@ function seedExports(d: FixtureData) {
       format: 'site',
       folder: '工作/随笔',
       bytes: 5_600_000,
-      warnings: ['assets/missing.png'],
+      warnings: [
+        '工作/随笔/旅行.md: assets/01JD3K8Q7Z/film-3f9a1c2b.mp4',
+        '工作/随笔/旅行.md: assets/01JD3K8Q7Z/street-7be01d44.jpg',
+      ],
+      missing: 2,
       created: at(now - 6 * day),
       finished: at(now - 6 * day + 60_000),
       expires: at(now + day / 2),

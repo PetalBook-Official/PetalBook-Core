@@ -1856,6 +1856,7 @@ export const adminRoutes: Route[] = [
         history: !!c.body.history,
         state: 'ready' as const,
         warnings: [],
+        missing: 0,
         bytes: 0,
         created: now(c),
         expires: rfc3339(c.now() + 7 * 86_400_000),

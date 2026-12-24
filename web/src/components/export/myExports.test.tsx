@@ -45,6 +45,7 @@ const made = (state: MyExport['state'], over: Partial<MyExport> = {}): MyExport 
   expires: iso(Date.now() + 3 * DAY - 3_600_000),
   error: '',
   warnings: [],
+  missing: 0,
   ...over,
 })
 
@@ -143,7 +144,7 @@ describe('what the page shows', () => {
       made('failed', { error: 'the room is <b>full</b>' }),
       made('running', { bytes: 2048 }),
       made('expired'),
-      made('ready', { id: 'E-warn', warnings: ['assets/a.png'] }),
+      made('ready', { id: 'E-warn', warnings: ['assets/a.png'], missing: 1 }),
     ])
     expect(row('E-failed').querySelector('[data-slot="reason"]')!.textContent).toBe(
       tmx.reason('the room is <b>full</b>'),

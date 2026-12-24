@@ -16,6 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { ExportLacks } from '@/components/export/ExportLacks'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
@@ -107,18 +108,7 @@ export function MyExportRow({
             {tmx.reason(item.error)}
           </p>
         </Reveal>
-        {item.warnings.length > 0 && (
-          <details className="pb-fade mt-1 text-xs text-muted-foreground" data-slot="warnings">
-            <summary className="cursor-pointer touch-hit-y">{tmx.warnings(item.warnings.length)}</summary>
-            <ul className="mt-1 list-disc space-y-0.5 pl-5">
-              {item.warnings.map((w, i) => (
-                <li key={i} className="[overflow-wrap:anywhere]">
-                  {w}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
+        <ExportLacks missing={item.missing} warnings={item.warnings} slot="warnings" />
       </div>
       <StatusDot key={item.state} tone={TONE[item.state]} className="pb-fade shrink-0 text-xs">
         {tmx.state[item.state] ?? item.state}

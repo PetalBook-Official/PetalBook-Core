@@ -1829,6 +1829,7 @@
      "id": "string",
      "username": "string"
     },
+    "missing": "number",
     "spaces": [
      {
       "name": "string",
@@ -4102,6 +4103,7 @@
     "format": "string",
     "id": "string",
     "kind": "string",
+    "missing": "number",
     "space": {
      "id": "string",
      "name": "string",
@@ -4136,6 +4138,7 @@
   "format": "string",
   "id": "string",
   "kind": "string",
+  "missing": "number",
   "space": {
    "id": "string",
    "name": "string",
@@ -7967,6 +7970,7 @@
    "format": "string",
    "id": "string",
    "kind": "string",
+   "missing": "number",
    "space": {
     "id": "string",
     "name": "string",
@@ -10028,6 +10032,7 @@
    "format": "string",
    "id": "string",
    "kind": "string",
+   "missing": "number",
    "space": {
     "id": "string",
     "name": "string",

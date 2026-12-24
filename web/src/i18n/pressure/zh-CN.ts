@@ -75,7 +75,7 @@ export const pressureZhCN: PressureMessages = {
       all: (size) => `所有文件都保留在缓存中；超过缓存容量（${size}）的文件直接从仓库读取。`,
       none: '附件不保留在服务器上，每次都从仓库读取。',
     },
-    maxFile: '文件大小上限',
+    maxFile: '可缓存的最大文件',
     maxFileHelp: '不超过此大小的文件会被缓存。',
     unitOf: (name) => `${name}：单位`,
     days: '未使用文件的保留天数',
@@ -126,7 +126,7 @@ export const pressureZhCN: PressureMessages = {
     checked: (when) => `${when}检查`,
   },
   advanced: {
-    title: '高级 / Advanced',
+    title: '高级',
     show: '显示高级设置',
     hide: '收起高级设置',
     help: '预设决定各档位和天数。手动设置的值优先于预设；重置后恢复为跟随预设。',

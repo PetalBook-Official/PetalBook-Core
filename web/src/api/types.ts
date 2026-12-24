@@ -4266,7 +4266,9 @@ export interface ExportRec {
   history: boolean
   state: ExportState
   error?: string
+  // What it could not include, a line each (of many, the first), and how many attachments are missing.
   warnings: string[]
+  missing: number
   bytes: number
   created: string
   expires: string
@@ -5015,7 +5017,9 @@ export interface MyExport {
   finished?: string
   expires: string
   error: string
+  // As ExportRec's.
   warnings: string[]
+  missing: number
 }
 // What a person may have, and what they use now.
 export interface MyExportLimits {

@@ -78,7 +78,7 @@ export const pressureEn = {
         `All files are kept in the cache; those over its capacity (${size}) are read directly from the repository.`,
       none: 'Attachments are not kept on the server; they are read from the repository each time.',
     },
-    maxFile: 'Largest file',
+    maxFile: 'Largest cached file',
     maxFileHelp: 'Files up to this size are cached.',
     unitOf: (name: string) => `${name}: unit`,
     days: 'Days an unused file is kept',

@@ -5710,7 +5710,10 @@ limit; when there is no room for one the answer is `503 not_cached` with
 
 At once, at most 4 files of a space are passed through, and 2 more are read for
 several readers together; 32 on the whole server, 8 for readers who are not
-signed in, 8 for one person and 3 for one address without an account. A read over that waits for a moment and is then answered `503
+signed in, 8 for one person and 3 for one address without an account. Whoever
+follows a read that somebody else began is not counted, and a file that is being
+read for one who is not signed in can always be shared by others, within the 2 of
+its space. A read over that waits for a moment and is then answered `503
 not_cached` with `Retry-After`. Memory is a small fixed buffer for each reader,
 whatever the size of the file.
 
@@ -7085,17 +7088,26 @@ fetching the body into memory, so that the browser streams it to disk; it calls 
   control character, no trailing dot or space, no reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
   `LPT1`–`LPT9`, with or without an extension), at most 120 bytes for one name. Two names that become the same, or
   differ only by case, get ` (2)`, ` (3)`.
-- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and every
-  attachment must be a file of the space itself (one only in the attachment repository would have to be fetched, which a
-  download does not do, neither for the plan nor in the middle of a stream). Over them the plan says `job` and the
-  export answers `413 export_too_large`. The stream itself is capped as well: it is cut when it carries more than the
+- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and at most
+  200 attachments that are kept outside the space's files (in an attachment repository or a bucket), which may have to
+  be fetched as the export is sent, whatever the attachment cache keeps. The plan asks for the sizes of those it does
+  not know (at most 20, within 5 seconds). Over the limits the plan says `job` and the export answers `413
+  export_too_large`, whose message says which it is; a page is not made in the background by itself, its folder is. An
+  attachment whose size was not known and that would take the export over 64 MiB is left out and listed (below). The stream itself is capped as well: it is cut when it carries more than the
   limit plus a margin (an eighth and 1 MiB), whatever the plan said, since a file may change between the two calls.
 - **At most one export being sent for a person, and two on the server**: another answers `429 rate_limited` with
   `Retry-After` (seconds). The place is taken before the pages are read. A person who is making an export is never put
   behind other requests: exports are the server's lowest priority.
 - **A slow reader does not keep a place**: the connection's write deadline is renewed on each write (30 seconds), and
   after the first 30 seconds the average rate must stay at 64 KiB a second or more. A download that stalls or crawls is
-  cut and its place is given back; a slow one that moves is not.
+  cut and its place is given back; a slow one that moves is not. Only the time the reader takes counts, not the time
+  the server needs to fetch an attachment.
+- **Nothing is left out in silence.** An attachment that cannot be read is asked for again a few times (a direct download
+  waits up to about two minutes in all and then asks once, for a second, for each of the others; an export made in the
+  background waits as long as each file needs, and loses up to about 30 minutes in all on files that do not come). If it
+  still cannot be read, the export goes on without it, and the zip has the list, `NOT-INCLUDED.txt` in its top folder, in
+  English and Chinese, a line for each: `<path of the page>: <path of the attachment>`. So is a file whose name cannot be
+  used in a site. A link to a file that does not exist is not one of them.
 - **Errors**: `400 invalid` (format missing, or not one this export has: a page is `md` or `html`, a folder or space `md`
   or `site`; both or neither of `page` and `folder`), `403 export_forbidden` (the policy below), `403 forbidden` in a view
   as a person, `404` (no such page or folder, or a folder without pages; and a space the caller is not in), `409
@@ -7131,7 +7143,7 @@ or saving what they can see in a browser; it controls what the server hands out 
 - A page downloaded: `page_downloaded`, category `downloads` (`audit.downloads`, off by default), with the page id, the
   format, the `outcome` and the bytes `sent`.
 - A folder or space: `export_created`, category `data` (always written), with `{scope, folder, format, files, bytes,
-  sent, outcome, streamed: true}`.
+  sent, outcome, streamed: true}`, and `missing`, how many attachments could not be included, when it is not 0.
 
 A row is written for every download that began, that is, that was given its place and its plan and started to stream,
 whatever its end: `outcome` is `complete`, `cut` (the reader went away or was too slow) or `failed` (the server could
@@ -7179,7 +7191,7 @@ may now), the single one `<export>`:
 
 ```json
 {"id": "01JE…", "state": "ready", "kind": "space", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",
- "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "warnings": []}
+ "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "warnings": [], "missing": 0}
 ```
 
 - `kind` is `space` (an export of a space) or `account` (the person's account data: see "Download my account data"). For
@@ -7189,7 +7201,9 @@ may now), the single one `<export>`:
   it cannot be downloaded). `bytes` is the size of the file once ready (`0` before: a person is told the state of an export being made, never how far it is).
   `finished` is absent until the job ended, and `expires` is `""` until then: the days of keeping count from the end of
   the job, not from the request, so a job that waits long is not swept. `open` says whether the person can still read that space. `warnings` lists
-  what the export could not include (an attachment that could not be fetched).
+  what the export could not include, a line for each attachment (at most 100, and then a line that says how many more there
+  are; `NOT-INCLUDED.txt` in the zip has them all), and `missing` is how many attachments that is, `0` for an export that
+  has everything.
 
 #### `GET /api/exports/{id}/download`
 
@@ -7356,7 +7370,7 @@ without the words about verifying again), and **Sign out**.
   that was running is queued again, a person's and the administration's alike (at most three tries; progress and the
   partial file are removed). It is the same export: no second `export_created` is written, and the second factor is not
   asked again.
-- **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`) when it
+- **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`, with `missing` when it is not 0) when it
   is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
   many and `admin` is `true`; for a person's account data `format` is `account` and `space` and `name` are empty), with
@@ -7380,7 +7394,8 @@ or in one they can neither write nor export, has the page with My exports only, 
 A dialog asks nothing of the server until a format is picked; it then calls the plan and shows its errors in place (not
 allowed, or busy: try again in a moment), or how much the file holds and **Download**. A plan that says `job` offers
 **Generate in the background** instead (`POST …/exports`), after saying where the file will be and for how long it is kept;
-that button is the only confirmation.
+that button is the only confirmation. An export that lacks attachments says how many on My exports, with the list to
+open, and in the notice that it is ready.
 
 **Download my account data** is on Settings, **Profile**, directly above **Delete account**: it says what is included, its
 button asks to verify again as the other actions that ask do, and it shows the last one with its state, **Download** and
@@ -9465,7 +9480,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
 | `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
-| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
+| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` and, when attachments could not be included, `"missing"`, how many (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
 | `export_failed` | an export made in the background could not be made; to the person who asked; `ref` is the export; written with the `export_failed` audit row | `{"export", "space", "name", "error"}` |
 | `report_received` | a report opened for the organization or the site (see "Reports and content rules"); to its enabled built-in administrators who may read it, at most one an hour for each with the count of what opened meanwhile, `child_safety` at once; `ref` is the organization's id or `site` | `{"to": "organisation" \| "site", "count"}` |
 | `report_closed` | a report the person sent was closed; `ref` is their entry | `{"kind", "title", "action": bool}` (whether anything was done, never what) |
@@ -15944,14 +15959,20 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   for the queued and stored exports apply (`507 insufficient_storage`, `429 rate_limited`; the per-person limits
   `exports.activePerPerson`, `exports.keptPerPerson` and `exports.bytesPerPerson` do not, but the organisation's cap of
   console archives does, with the same two settings); the rest wait. The one
-  who asked is told when it is ready or failed (`export_ready`, `export_failed`). Several spaces
+  who asked is told when it failed, or is ready without some attachments (`export_failed`, `export_ready`). Several spaces
   make one export, one folder each, and it needs a fresh session
   (`403 reverify_required`).
 
 **As built.** An export's `state` is `queued` (waiting for its turn), `running`,
 `ready` or `failed` (with `error`); a ready export lists in `warnings` what it
-could not include (an attachment that could not be fetched), and the zip has the
-same list as `NOT-INCLUDED.txt` in the space's folder. The folder of a space is
+could not include (at most 100 lines, and then one that says how many more there
+are), `missing` is how many attachments that is, and the zip has the whole list as
+`NOT-INCLUDED.txt` in the space's folder. An attachment that is not on the server is
+waited for as long as it needs and asked for a few times before it is left out.
+An export that is ready is told to whoever asked for it (`export_ready`) only when
+attachments are missing. Attachments kept in a repository or a bucket are not in the
+export of a space in the recycle bin, and are listed as missing (those of a
+repository as one line: they are in the repository `REMOTE.txt` names). The folder of a space is
 `<name>-<id>/`. A space in the recycle bin whose directory was never there (it was
 evicted when it was deleted) exports its drafts and addresses but no files. The
 notice to a space's owners is not sent (there is no account notice to put it in);
@@ -15972,7 +15993,7 @@ then. One query answers it for a whole page.
 `GET /api/admin/exports/{id}/download` (`Content-Disposition: attachment`,
 `Range` supported). `GET /api/admin/exports/{id}` is gone: `GET /api/admin/jobs/{id}`
 answers for one export. A row of the list is the export as before (`id`, `tenant`,
-`madeBy`, `spaces`, `history`, `state`, `error`, `warnings`, `bytes`, `created`,
+`madeBy`, `spaces`, `history`, `state`, `error`, `warnings`, `missing`, `bytes`, `created`,
 `expires`) with its job's progress: `total` (the spaces), `done` and `bytesDone`.
 An export made by a tenant administrator is visible to that tenant's
 administrators and the site's.
@@ -16282,7 +16303,7 @@ of file, images included.
 | `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk`, `self` (`user_deleted`: `true` for the person's own deletion, absent otherwise) |
 | `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | a person's deletion of their own account: asked for, canceled by a sign-in, stopped by a blocker when due | `mode`, `due`; `by`; `reason` |
 | `export_created`, `export_downloaded`, `export_deleted` | an export | `export`, `spaces` (ids), `names` (as they were called); for an export of one space made in the background, `space`, `folder`, `format`, `streamed: false` |
-| `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error` |
+| `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error`; `missing` (how many attachments could not be included) when it is not 0 |
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |
 | `page_viewed` | an administrator opened a page or file in a view (once an hour per page) | `space`, `page` or `path`; `viewAs` in a view as a person |
 | `view_as_started` | an administrator started a view as a person (about the person) | `viewAs`, `reason`, `until` |
