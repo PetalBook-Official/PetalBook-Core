@@ -13320,6 +13320,11 @@ app's own, with credentials the page does not see.
   (the session, the terms, a new password, a passkey, signing out) and `finish`, and no
   other session can be finished. `GET /api/session` says `"client": "signin"` in it. On any route it is `409 signin_expired` when the secret
   is unknown, too old or used.
+- **In the page of an app where somebody is signed in** a sign-in is the app's to begin too. The routes
+  that make a session (signing in, an invitation, a registration, the setup, the start of a
+  provider's sign-in) answer `409 signin_expired` there without a good secret, and nothing has
+  happened: the page has the app begin a sign-in and sends the request again. On every other route
+  a secret that is no longer good is ignored there.
 - **`finish`** refuses with `409 signin_unfinished` and `needs`: `password` (a new one has
   to be set), `passkey` (one has to be registered) or `terms` (to be agreed to; with `layer`,
   `termsUrl`, `privacyUrl` and `version`, as `403 terms_required` has them). It is

@@ -134,6 +134,30 @@ describe('what makes a session', () => {
     await accountApi.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
     expect(named('account.signIn').map((c) => c.payload)).toEqual([{}, { again: true }])
   })
+
+  // An invitation, or a link that confirms an account, may be opened where somebody is signed in: without a sign-in of
+  // the app the new person would have a browser's session in it.
+  it.each([
+    ['an invitation', () => accountApi.acceptInvite({ token: 'invite', password: 'a long password' })],
+    ['a confirmed registration', () => accountApi.registerConfirm('token')],
+  ])('waits for the app too while somebody is signed in: %s', async (_, make) => {
+    let asked: number | undefined
+    shell.remove()
+    shell = installFakeShell({
+      platform: 'ios',
+      calls: ['account.renew', 'account.signIn', 'account.signOut'],
+      answers: {
+        'account.signIn': () => {
+          asked = net.asked.length
+          return { result: 'ok' }
+        },
+      },
+    })
+    await make().catch(() => undefined)
+    expect(named('account.signIn').map((c) => c.payload)).toEqual([{}])
+    expect(asked).toBe(0)
+    expect(net.asked.filter((r) => r.method === 'POST')).toHaveLength(1)
+  })
 })
 
 it('signing out is the app’s to do', async () => {

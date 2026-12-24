@@ -904,7 +904,8 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   // The page's session was made again for this request.
   let anew = false
   let begun = false
-  const begins = MAKES_SESSION.test(barePath) && beginsSignIn() && (signedOut || currentPersonId() === null)
+  // Also where somebody is signed in: an invitation may be accepted there as another person.
+  const begins = MAKES_SESSION.test(barePath) && beginsSignIn()
   const once = (over: Partial<Sending> = {}) =>
     send<T>({
       path,

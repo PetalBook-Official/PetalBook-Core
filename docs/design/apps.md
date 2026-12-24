@@ -1005,8 +1005,9 @@ an app". A shell that lists `signin.finish` does all of this:
 - **The page never sees a credential**, and the shell refuses every request of the page to
   `/api/app/` and `/oauth/`. An answer of a call has only the members named here.
 - `account.signIn` comes before each request that makes a session (a password, a code, a
-  passkey, an invitation, a registration) while nobody is signed in. The shell begins an attempt
-  (`POST /api/app/signin`), or keeps the open one, and from then on adds `PetalBook-Signin` to
+  passkey, an invitation, a registration), also while somebody is signed in: an invitation can be
+  accepted there as another person. The shell begins an attempt (`POST /api/app/signin`, without
+  the access token), or keeps the open one, and from then on adds `PetalBook-Signin` to
   the page's requests to `/api`. After `409 signin_expired` the page calls it once more with
   `again: true`, which begins a new attempt, and repeats the request.
 - `signin.external` is for a provider. The shell begins an attempt if none is open, opens the
@@ -1026,11 +1027,14 @@ an app". A shell that lists `signin.finish` does all of this:
   nobody is signed in yet, and the page goes to the sign-in. `offline`, and anything else: nothing is signed out, and the
   page goes on as without a connection. The shell also renews on its own before the 24 hours are over,
   because pictures and event streams do not go through this.
+- When somebody else was signed in, their device stays signed in until `finish` succeeds. The
+  shell then ends it as `account.signOut` does. Until then `account.renew` answers `ended`, and
+  the shell does not replace the cookie by itself, once a session of the new sign-in is in the page.
 - `account.reauthenticate` with `tenant` proves the organization's single sign-on, without it
   the same person signs in again, up to and with `finish` and a new session. The page repeats what it was
   asked to verify for.
-- `account.signOut` ends the device (`POST /oauth/revoke`) or the sign-in that is not finished, and removes
-  the cookies.
+- `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. While the page is in
+  a sign-in that is not finished it ends that alone, and a device that was signed in before stays so.
 
 Mobile only (a desktop shell does not list them; the web does not depend on
 them on desktop):

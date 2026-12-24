@@ -641,7 +641,7 @@ the in-process caches. Every trigger uses it.
 | "Sign out" in Devices, by the person or a site administrator | Ended at once | `revoked`, by `self` or `admin` | `device_signed_out` |
 | "Sign out and remove data" | As above | `revoked`, `wipe = requested` | `device_wipe`, with a `wipe_receipt` |
 | "Remove data" on a device that has already ended | Already ended | `wipe = requested` | `device_wipe`, with a `wipe_receipt` |
-| A site administrator ends all of the person's sessions, or sets a temporary password | Ended. Otherwise the app would make itself a new session | `revoked`, by `admin` | `device_signed_out` |
+| A site administrator ends all of the person's sessions or sets a temporary password, or the operator sets a password on the command line (`petalbook user passwd`) | Ended. Otherwise the app would make itself a new session | `revoked`, by `admin` | `device_signed_out` |
 | The person sets a new password through a mailed link | Ended: whoever asks for the link may have lost the account | `revoked`, by `self` | `device_signed_out` |
 | The person changes their password | The grant stays; window sessions end with the other sessions | `active` | None: the app renews its session, nothing visible |
 | Account disabled | The grant is kept and refused while the account is disabled; window sessions end, `reason: disabled` | `active` | `account_disabled` |
@@ -657,8 +657,9 @@ the in-process caches. Every trigger uses it.
 | Membership of an organization suspended | Both stay; that organization's spaces are closed until the suspension is lifted | `active` | None |
 
 - **A SAML sign-in is recorded on the grant** (provider, `NameID`,
-  `SessionIndex`), as it is on a session. The provider's logout ends only
-  sessions today, and the app would sign itself in again a minute later.
+  `SessionIndex`), as it is on a session, and so is an organization's proof made
+  later through SAML, so that a logout finds either. Without it the
+  app would sign itself in again a minute later.
 - **A scheduled deletion of the account** is canceled by a real sign-in only.
   A refresh or a new session is never counted as one.
 - **A password change does not end app grants**, for the same reason it does not
