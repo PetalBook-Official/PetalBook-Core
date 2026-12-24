@@ -3131,8 +3131,8 @@ function suite(target: Target) {
           // Found on the first page unless the server has more than 200 people with more bytes than this one.
           if (mine) {
             expect(mine.spaces).toBe(1)
-            expect(Object.keys(mine.limits).sort()).toEqual(['bytes', 'pages', 'spaces'])
-            expect(mine.own).toEqual({ spaces: null, bytes: null, pages: null })
+            expect(Object.keys(mine.limits).sort()).toEqual(['bytes', 'fileBytes', 'pages', 'spaces'])
+            expect(mine.own).toEqual({ spaces: null, bytes: null, pages: null, fileBytes: null })
             expect(mine.over).toEqual([])
           }
           expect(typeof list.json.next).toBe('string')
@@ -3160,7 +3160,7 @@ function suite(target: Target) {
           }
           const set = await call(admin, 'PATCH', path, { quota: { spaces: 1 } })
           expect(set.status).toBe(200)
-          expect((set.json.user as User).quota).toEqual({ spaces: 1, bytes: null, pages: null })
+          expect((set.json.user as User).quota).toEqual({ spaces: 1, bytes: null, pages: null, fileBytes: null })
           try {
             // The personal space is the one they may have.
             const refused = await call(m.browser, 'POST', '/api/spaces', { name: 'One too many' })
@@ -3173,7 +3173,7 @@ function suite(target: Target) {
             ]).toEqual([403, 'quota_exceeded', 'spaces', 1, 1])
             expect((await call(m.browser, 'GET', '/api/account/usage')).json.spaces).toEqual({ used: 1, limit: 1 })
             const raised = await call(admin, 'PATCH', path, { quota: { spaces: 3, pages: 100000 } })
-            expect((raised.json.user as User).quota).toEqual({ spaces: 3, bytes: null, pages: 100000 })
+            expect((raised.json.user as User).quota).toEqual({ spaces: 3, bytes: null, pages: 100000, fileBytes: null })
             expect((await call(m.browser, 'POST', '/api/spaces', { name: 'Allowed now' })).status).toBe(201)
             // 0 is no limit; null follows the tenant and the site again.
             expect((await call(admin, 'PATCH', path, { quota: { spaces: 0 } })).status).toBe(200)
@@ -3183,12 +3183,17 @@ function suite(target: Target) {
             })
           } finally {
             const cleared = await call(admin, 'PATCH', path, { quota: { spaces: null, bytes: null, pages: null } })
-            expect((cleared.json.user as User).quota).toEqual({ spaces: null, bytes: null, pages: null })
+            expect((cleared.json.user as User).quota).toEqual({
+              spaces: null,
+              bytes: null,
+              pages: null,
+              fileBytes: null,
+            })
           }
           const listed = ((await call(admin, 'GET', `/api/users?q=${m.user.username}`)).json.users as User[]).find(
             (x) => x.id === m.user.id,
           )
-          expect(listed?.quota).toEqual({ spaces: null, bytes: null, pages: null })
+          expect(listed?.quota).toEqual({ spaces: null, bytes: null, pages: null, fileBytes: null })
         })
 
         it('the quotas are layered settings with a person layer, checked like the others; a tenant says what it uses', async () => {
