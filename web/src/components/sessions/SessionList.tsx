@@ -49,7 +49,6 @@ export function SessionList<T extends { id: string; current?: boolean }>({
           />
           <Input
             type="search"
-            data-ghost-text=""
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={words.search}
