@@ -248,7 +248,7 @@ function copyOfScreen(root: HTMLElement): { el: HTMLElement; settle: () => void 
   const height = window.innerHeight
   const made = new Map<Element, Element>()
   // What stands in for what is above the window, before the first element that is in it.
-  const stands: { spacer: HTMLElement; first: Element }[] = []
+  const stands: { spacer: HTMLElement; first: Element; top: number }[] = []
   const seen = (r: DOMRect) => r.bottom > -ROUND && r.top < height + ROUND
 
   const copy = (el: Element): Element => {
@@ -259,20 +259,26 @@ function copyOfScreen(root: HTMLElement): { el: HTMLElement; settle: () => void 
     if (made.size > COPY_LIMIT) return c
     const box = el.getBoundingClientRect()
     if (box.width === 0 && box.height === 0 && getComputedStyle(el).display === 'none') return c
-    let skipped = new Set<Node>()
+    const skipped = new Set<Node>()
     if (el.children.length > FEW && stacked(el)) {
-      const off = [...el.children].filter((k) => {
+      let first: { el: Element; top: number } | null = null
+      let above = false
+      for (const k of el.children) {
         const r = k.getBoundingClientRect()
-        return r.height > 0 && !seen(r) && inFlow(k)
-      })
-      skipped = new Set(off)
-      const first = [...el.children].find((k) => !skipped.has(k) && k.getBoundingClientRect().height > 0 && inFlow(k))
-      if (first && off.length > 0 && off[0]!.getBoundingClientRect().top < first.getBoundingClientRect().top) {
+        // (What has no height, or a place of its own, stands in nobody's way.)
+        if (r.height === 0 || !inFlow(k)) continue
+        if (seen(r)) first ??= { el: k, top: r.top }
+        else {
+          skipped.add(k)
+          above ||= first === null
+        }
+      }
+      if (first && above) {
         const spacer = document.createElement(el.tagName === 'TBODY' ? 'tr' : 'div')
-        spacer.style.height = `${first.getBoundingClientRect().top - box.top}px`
+        spacer.style.height = `${first.top - box.top}px`
         spacer.style.flexShrink = '0'
         c.append(spacer)
-        stands.push({ spacer, first })
+        stands.push({ spacer, first: first.el, top: first.top })
       }
     }
     for (const k of el.childNodes) {
@@ -295,7 +301,6 @@ function copyOfScreen(root: HTMLElement): { el: HTMLElement; settle: () => void 
     if (el instanceof HTMLCanvasElement && el.width > 0 && el.height > 0)
       (c as HTMLCanvasElement).getContext('2d')?.drawImage(el, 0, 0)
   }
-  const firsts = stands.map(({ spacer, first }) => ({ spacer, first, top: first.getBoundingClientRect().top }))
   nameDrawings(made)
   makeGhost(root, { made, seen: true })
   for (const c of made.keys()) for (const hook of HOOKS) c.removeAttribute(hook)
@@ -341,7 +346,7 @@ function copyOfScreen(root: HTMLElement): { el: HTMLElement; settle: () => void 
     el,
     // In the page now: what was measured is put right.
     settle: () => {
-      for (const { spacer, first, top } of firsts) {
+      for (const { spacer, first, top } of stands) {
         const off = top - copies.get(first)!.getBoundingClientRect().top
         if (Math.abs(off) > 0.1 && spacer.tagName === 'DIV') spacer.style.marginBottom = `${off}px`
       }
