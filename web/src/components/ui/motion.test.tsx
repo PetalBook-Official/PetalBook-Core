@@ -438,9 +438,10 @@ describe('the tokens', () => {
     expect(calm).toMatch(/\.pb-spinner[^}]*animation-delay: var\(--pb-wait\) !important/)
     expect(calm).toMatch(/\.pb-late[^}]*animation-delay: var\(--pb-late, 150ms\) !important/)
   })
-  it('lie between 150 and 250 ms, but for the release of a press', () => {
+  it('lie between 150 and 250 ms, but for the release of a press and a whole page', () => {
+    expect(tokens.page).toBe(300)
     for (const [name, ms] of Object.entries(tokens)) {
-      if (name === 'press') continue
+      if (name === 'press' || name === 'page') continue
       expect(ms, name).toBeGreaterThanOrEqual(150)
       expect(ms, name).toBeLessThanOrEqual(250)
     }

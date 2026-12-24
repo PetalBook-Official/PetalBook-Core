@@ -142,6 +142,8 @@ import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
+import { coverKey, headKey } from '@/components/editor/PageHead'
+import { usePageStyle } from '@/lib/icons/useStyles'
 import { SystemFields } from '@/components/editor/SystemFields'
 import { SourcesEditor } from '@/components/editor/SourceEditor'
 import { DEFAULT_SOURCES } from '@/lib/sources'
@@ -1271,6 +1273,11 @@ export function EditorSession({
   // As the header being edited has it (the source view's header too), else as the file has it.
   const coverAddress = coverOf(fields.others ?? page.meta)
   const coverSrc = coverAddress ? addressToUrl(space, page.folder, coverAddress) : ''
+  const ownIcon = typeof page.meta.icon === 'string' ? page.meta.icon : undefined
+  const headIcon = usePageStyle(!!page.effectiveType && !ownIcon)({
+    icon: ownIcon,
+    effectiveType: page.effectiveType,
+  }).icon
   const coverFile = coverAddress ? resolveAddress(coverAddress, page.folder) : null
   const [coverOpen, setCoverOpen] = useState(false)
   const [coverImages, setCoverImages] = useState<PageImage[]>([])
@@ -1667,13 +1674,15 @@ export function EditorSession({
 
                 <Reveal edge open={!!coverSrc} className="shrink-0">
                   {coverSrc && (
-                    <CoverBanner
-                      src={coverSrc}
-                      peek={inPeek}
-                      write={!readOnly}
-                      onChange={openCover}
-                      onRemove={removeCover}
-                    />
+                    <div data-stands="same" data-same={coverKey(coverSrc)}>
+                      <CoverBanner
+                        src={coverSrc}
+                        peek={inPeek}
+                        write={!readOnly}
+                        onChange={openCover}
+                        onRemove={removeCover}
+                      />
+                    </div>
                   )}
                 </Reveal>
                 <div className={`group/title ${editorColumn(width)}`}>
@@ -1700,7 +1709,11 @@ export function EditorSession({
                     )}
                   </div>
                   {/* The icon stands on the title's first line, before it. */}
-                  <div className="flex items-start gap-2">
+                  <div
+                    className="flex items-start gap-2"
+                    data-stands="same"
+                    data-same={headKey(fields.title, headIcon)}
+                  >
                     <PageHeaderIcon
                       part="glyph"
                       id={initial.id}

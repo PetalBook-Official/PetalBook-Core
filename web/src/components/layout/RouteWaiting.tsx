@@ -1,7 +1,9 @@
 import { useRef, type ReactNode } from 'react'
+import { useParams } from 'react-router'
 import type { LucideIcon } from 'lucide-react'
 import { useSession, useSpacePermissions } from '@/api/hooks'
 import { NOTIFY_KINDS } from '@/api/types'
+import { useKnownHead } from '@/components/editor/PageHead'
 import { RouteSkeleton, WordsSkeleton, type RouteKind } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
 import { tdr } from '@/i18n/drop'
@@ -62,6 +64,12 @@ export function RouteWaiting({
       above={above}
     />
   )
+}
+
+// A document, waited for: with its title, where a list or a search has said it.
+export function DocumentWaiting() {
+  const { space = '', id = '' } = useParams()
+  return <RouteSkeleton kind="editor" bar={<TopBar />} head={useKnownHead(space, id)} />
 }
 
 // Home, waited for. On a phone its bar has no name at first: the space's stands over the greeting, and the skeleton has a

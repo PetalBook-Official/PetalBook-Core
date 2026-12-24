@@ -13,7 +13,7 @@ import { cn } from 'cn'
 import {
   arrive,
   follow,
-  leavePage,
+  leaveSame,
   settleFades,
   spotOf,
   usePlaceholder,
@@ -60,18 +60,14 @@ function Placeholder({ children, className }: { children: ReactNode; className?:
 
 // A page, a tab or a view that takes the place of another in the element this is the ref of: what is in it fades in
 // when `on` changes, whether it was there already (from the cache) or not. Not when it is first drawn. An element that
-// has a ref already gives it. `come` says how a whole page comes in: where it travels from, and whether it moves at all.
-export function useOpening<T extends HTMLElement>(
-  on: string,
-  given?: RefObject<T | null>,
-  come?: () => { from?: string; still: boolean },
-) {
+// has a ref already gives it. `still` says whether a whole page comes in at all: it may be on its way already (ui/slide).
+export function useOpening<T extends HTMLElement>(on: string, given?: RefObject<T | null>, still?: () => boolean) {
   const own = useRef<T>(null)
   const root = given ?? own
   const shown = useRef(on)
-  const latest = useRef(come)
+  const latest = useRef(still)
   useLayoutEffect(() => {
-    latest.current = come
+    latest.current = still
   })
   useLayoutEffect(() => {
     if (shown.current === on) return
@@ -79,12 +75,22 @@ export function useOpening<T extends HTMLElement>(
     // What a person writes changes nothing with a motion (how the text is saved, in the bar over it).
     if (!root.current) return
     const parts = [...root.current.children]
-    const { from, still } = latest.current?.() ?? { still: false }
-    if (latest.current) leavePage()
-    arrive(parts, undefined, !still && !typing(), from)
-    if (still && motionOk()) settleFades(parts)
+    const there = latest.current?.() ?? false
+    arrive(parts, undefined, !there && !typing())
+    if (there && motionOk()) settleFades(parts)
   }, [on, root])
   return root
+}
+
+// What stands both in a placeholder and in what comes in its place (the title of a page): spread on both, with the same
+// `key`, it stays while the rest fades in.
+export function useStays(key: string) {
+  const el = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const was = el.current
+    return () => void (was && leaveSame(was))
+  }, [key])
+  return { ref: el, 'data-stands': 'same', 'data-same': key } as const
 }
 
 // Words that become others where they stand (a title, the name in a trail): the element this is the ref of fades in when
