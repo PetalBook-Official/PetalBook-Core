@@ -1603,6 +1603,8 @@ export type ErrorCode =
   | 'viewer_cannot_own'
   | 'owns_spaces'
   | 'confirm_stale'
+  | 'announcement_state'
+  | 'announcement_problems'
   | 'exports_full'
   | 'export_forbidden'
   | 'export_limit'
@@ -3878,6 +3880,7 @@ export type FeatureKey =
   | 'features.customRoles'
   | 'features.scim'
   | 'features.feedback'
+  | 'features.offline'
   | 'mail.ownSender'
   | 'accounts.multipleEmails'
   | 'features.orgCreation'
@@ -4558,6 +4561,7 @@ export const NOTIFY_KINDS = [
   'report_received',
   'report_closed',
   'moderation_notice',
+  'announcement',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 

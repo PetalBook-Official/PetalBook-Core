@@ -189,7 +189,8 @@ every request:
 
 A header that is missing, given twice, too long or malformed reads as unknown:
 it is never an error and never written down as it was sent. **It is used for
-diagnosis and counts only, never for a permission, a lifetime or a limit**:
+diagnosis, for counts, and for which of the site's announcements a device is
+shown (see "Announcements"), never for a permission, a lifetime or a limit**:
 anybody can write it. For the platform `web` the server works out the browser
 (`chrome`, `edge`, `firefox`, `safari`, `opera`, `other`) from the
 `User-Agent`; its version is not read.
@@ -1848,8 +1849,8 @@ decided by `auditlog.IsSensitive`, never when it is read). Always sensitive:
 `emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
 `provider_created`, `provider_changed`, `provider_deleted`,
 `tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted`,
-`provider_saml_key`, `tenant_provider_saml_key`
-and `password_set_by_admin`. By the row's detail: `member_changed` when the role
+`provider_saml_key`, `tenant_provider_saml_key`,
+`announcement_sent` and `password_set_by_admin`. By the row's detail: `member_changed` when the role
 goes to or from `admin`, `user_changed` when the change names `siteAdmin`,
 `user_created` as an administrator, `domain_changed` when the sign-in provider
 the domain routes to changes, and `setting_changed` for a key of `signin.`.
@@ -9449,8 +9450,9 @@ facts, and the web app writes the sentence in the person's language.
  "at": "2026-11-24T08:00:00Z", "read": false}
 ```
 
-`ref` is the space the notice is about. `at` is null for a derived one. A
-derived one also has `"derived": true` and the id `problems:<space id>`. The
+`ref` is the space the notice is about. `at` is null for the derived problems. A
+derived one also has `"derived": true`: `problems:<space id>`, and an
+announcement, `announcement:<id>` (see "Announcements"), which has a time. The
 kinds (a registry in the server's code, `store.NotifyKinds`):
 
 | kind | made by | payload |
@@ -9487,6 +9489,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `report_received` | a report opened for the organization or the site (see "Reports and content rules"); to its enabled built-in administrators who may read it, at most one an hour for each with the count of what opened meanwhile, `child_safety` at once; `ref` is the organization's id or `site` | `{"to": "organisation" \| "site", "count"}` |
 | `report_closed` | a report the person sent was closed; `ref` is their entry | `{"kind", "title", "action": bool}` (whether anything was done, never what) |
 | `moderation_notice` | an administrator took action on something of the person's by closing a report, or withdrew the decision (`overturned: true`); to the owners of the space (`ref` the space), or to the person an action is about (`ref` the person) | `{"actions", "kind", "title", "category", "note", "contact", "overturned": bool, "username"?}` (`contact` is `legal.contact` of who handled it, `""` for none; `username` the new one after `clear_profile`) |
+| `announcement` | derived: an announcement of the site's administrators (see "Announcements"); no row | `{"level", "color", "title", "lang", "test"?: true}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -9559,6 +9562,346 @@ no push server yet. **Reserved:** Web Push with a VAPID key would reach a
 browser with no tab open: a `GET /api/notifications/push` that gives the public
 key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; phone push
 comes with a later step of the to-do reminders (see "To-dos").
+
+## Announcements
+
+What the site's administrators tell everyone. One announcement is written once,
+in one or more languages, and is shown to each person in the notification
+center and, as its level says, in a bar at the top of the app. Accounts
+mode only: in single-user mode the routes of this section answer `404`, and the
+lists of notifications hold no announcement.
+
+**Built so far:** announcements in the app, to every account or to those that
+meet conditions (below). E-mail
+(`"mail": true`), choosing recipients (`"audience"` other than `all`,
+`tenants`, `people`), scheduling (`"at"`) and templates are refused until they
+are built (`400 invalid`, with a sentence that says which).
+
+### Levels
+
+An administrator gives each announcement one of three levels: its `kind`, which
+is also the `level` a person is given. It can be changed while the announcement
+is a draft.
+
+| `kind` | 中文 | English | Color and icon | Bar | Bar runs for |
+|---|---|---|---|---|---|
+| `general` | 一般 | General | blue or white, Info | off by default; can be closed | 7 days |
+| `warning` | 警告 | Warning | amber, TriangleAlert | on by default; can be closed | 7 days |
+| `urgent` | 紧急 | Urgent | red, OctagonAlert | always; stays until the person closes it | 30 days |
+
+The level alone decides the icon, and the color too but for `general`, which
+has two. `color` is that color, beside `kind` or `level` wherever an
+announcement is described:
+
+| `kind` | `color` |
+|---|---|
+| `general` | `blue` (default) or `white` |
+| `warning` | `amber` |
+| `urgent` | `red` |
+
+A request may leave `color` out, which means the level's own (`blue` for
+`general`); another color than the level's is `400 invalid`. Changing the level
+in an editor resets the color to the new level's. White is a light bar: the
+page's own ground (in a dark theme, the dark neutral one), its text color, a
+hair line and a soft shadow. Text is at least 4.5:1 on its ground and the icon
+at least 3:1, in every theme. A client names the level to screen readers as well
+and never tells a level or a color by color alone. Icon names are Lucide's.
+
+Every announcement is in the notification center; that is not a choice.
+
+### Who sees one
+
+An announcement applies to a person when it is live (sent, not withdrawn), was
+sent less than 180 days ago, the person is in its audience now, and either was
+when it was sent or its bar is still running, and its conditions hold for the
+person and for the device that asks. So a maintenance notice reaches
+someone who joins an hour after it was sent, and last month's news does not. It
+is the site's word to the person, so it shows wherever they are. A session for
+one organization only (a single sign-on by the domain rule, or an
+organization's own host) sees those to everyone and to that organization. A
+view as a person, an API token and an MCP client get none. So does a request
+that acts in an organization the session holds by an emergency entry; the same
+person in their personal home is given theirs as usual.
+
+Nothing is written for a person when an announcement is sent; a row is written
+when they read or close one. A poll of the badge makes no query for
+announcements.
+
+### Conditions
+
+An audience may be narrowed by conditions. They are one object, the same in
+every request and answer:
+
+```json
+{"platforms": [{"platform": "android", "from": "", "below": "1.4.0"},
+               {"platform": "ios", "from": "", "below": "1.4.0"}],
+ "role": "org_admin", "langs": ["zh-CN"]}
+```
+
+| Key | Holds for |
+|---|---|
+| `platforms` | a device on one of these: `ios`, `android`, `windows`, `macos`, `linux` or `web`, each at most once; with `from`, a version not older than it, with `below`, one older than it, with both, one in between. `web` has no versions, so neither may be set for it |
+| `role` | `org_admin`: a person whose role in an organization is administrator, by an active membership; the personal home is no organization, and a site administrator is not one by that alone |
+| `langs` | a person who reads one of these languages (of those offered): their language or its `contentOf` is in the list |
+
+**The entries of `platforms` join with OR, as do those of `langs`; the three
+kinds join with AND.** An empty list, `""`, or a key a request leaves out is no
+condition of that kind; with none at all the announcement is for its whole
+audience. Another key, platform, role or language, a platform named twice, or
+something that is no version number is `400 invalid`.
+
+- **Decided for each device at each request**, by the `PetalBook-Client` the
+  request carries (`windows`, `macos` and `linux` are the `os` of the platform
+  `desktop`): in the list, the badge, the bars, reading and closing. Once a
+  device is updated its bar is gone, and it stays on the same person's older
+  device. A device that comes to an old version after the sending is meant too:
+  "was in the audience when it was sent" does not ask about conditions, which
+  are always taken as they are now. Closing a bar still closes it on every
+  device of the person.
+- **Versions** are compared by the server alone, in the order under "Versions of
+  a platform". One that is not known, or cannot be compared, meets no condition
+  on a version, and does meet a platform without one. A request that does not
+  say its client meets no condition on a platform.
+- A person's language is the account's, else the request's, as for the text. In
+  a session for one organization only, `org_admin` asks about that one.
+- **They never widen.** Conditions the server has kept and cannot read (written
+  by a later version, or damaged) are met by nobody and answered as `null`;
+  such a draft has the problem `conditions` and cannot be sent until new ones
+  are saved, and `null` in a request is `400 invalid`. A `PUT` without the key
+  `conditions` leaves the draft's as they are.
+- Conditions say whom an announcement is meant for; they keep nothing secret,
+  as anybody can write the header.
+
+### The text
+
+A title (at most 80 characters) and a body (at most 5,000) for each language.
+A person is given the text of their language, else of the language whose
+content theirs reads (`contentOf`), else of the announcement's default
+language `lang`, which must have one. In the app the language is the account's,
+else the request's.
+
+The body is a small part of Markdown: paragraphs, line breaks, headings of two
+levels (`#` and `##`), bold, italic, lists, inline code and links. A link is
+`https:` (a host in ASCII), `mailto:` (an address and no parameters), or a path
+of the app beginning with one `/`, without `.` or `..` segments. Lists and
+quotations nested too deeply are a problem too. Anything else is named as a problem and left out: raw HTML, pictures,
+tables, footnotes, formulas, quotations, code blocks, task lists. The server
+renders it (`publish.Notice`); the HTML holds only `p`, `br`, `h2`, `h3`,
+`strong`, `em`, `ul`, `ol` (with `start`), `li`, `code` and `a` (with `href`
+only), and after a link that leaves the app its host in brackets. A client
+builds these elements from it and no others, and opens a link outside the app
+with `rel="noopener noreferrer"`.
+
+### For everybody
+
+**`GET /api/notifications`** also lists the announcements that apply, among the
+other notifications by the time they were sent. It is the one exception to
+"nothing is written as prose": the title is the administrators' own text.
+
+```json
+{"id": "announcement:an_01JF3DXK9Q", "kind": "announcement", "ref": "an_01JF3DXK9Q", "derived": true,
+ "payload": {"level": "urgent", "color": "red", "title": "Update your devices", "lang": "en-US"},
+ "at": "2026-12-23T08:00:00Z", "read": false}
+```
+
+`kind=announcement` lists only them. `POST /api/notifications/read` and
+`…/read-all` take them, and the badge counts them. Reading one in the list does
+not close its bar.
+
+**`GET /api/notifications/unread`** also answers the bars to show, so the app
+makes no further request:
+
+```json
+{"count": 3, "bars": [{"id": "an_01JF3DXK9Q", "level": "urgent", "color": "red", "title": "Update your devices",
+                       "lang": "en-US", "until": "2027-01-22T08:00:00Z"}]}
+```
+
+`bars` are those that apply, run now and are not closed: `urgent` first, then
+the newest, at most 3. It is left out when there is none.
+
+**`GET /api/announcements/{id}`** → `{"id", "level", "color", "title", "html",
+"lang", "at"}`. It marks it read, except with `?peek=1`: that is for a client
+reading the text ahead of the person opening it, which changes nothing (not the
+badge, not `reads`). `404 not_found` for one that does not apply to the
+caller, was withdrawn, or does not exist: the three look the same.
+
+**`POST /api/announcements/{id}/close`** → `204`. Closes the bar for the person
+on all their devices and marks it read. Again is `204`.
+
+A session for one organization may use both.
+
+**`test`.** An administrator who shows a draft to themselves (below) is given it
+in the list, the badge, the bars and `GET /api/announcements/{id}` like any
+other, with `"test": true` in the item's `payload`, in the bar and in the
+answer; for all others the key is left out. A client says beside it that nobody
+else sees it.
+
+### For the site's administrators
+
+All need `site.announcements.manage`, which only the built-in site
+administrator holds (no custom role may), in the site's console.
+
+| Route | Does |
+|---|---|
+| `GET /api/admin/announcements?state=&q=&cursor=&limit=` | `{"items", "next", "counts"}` (below), without bodies; `state` is `showing`, `draft`, `ended`, `live` or `withdrawn`; `q` searches the titles; `limit` 1 to 100 (default 50) |
+| `GET /api/admin/announcements/devices` | the platforms and versions in use, to choose conditions from (below) |
+| `POST /api/admin/announcements/audience` `{"conditions"}` | how many people and devices meet them now (below); nothing is stored |
+| `POST /api/admin/announcements` `{"from"?, "kind"?, …}` | a new draft, empty or copied from the announcement `from`; `201` with the announcement |
+| `GET /api/admin/announcements/{id}` | the announcement, with `reads` (how many people, no names) |
+| `PUT /api/admin/announcements/{id}` | replaces the draft; the body carries the `rev` it was made from; `409 conflict` for an old one |
+| `DELETE /api/admin/announcements/{id}` | deletes a draft; `204` |
+| `POST /api/admin/announcements/preview` | the body of `PUT`, nothing is stored: `{"color", "languages": {"en-US": {"title", "html"}}, "problems": [], "hosts": []}` |
+| `POST /api/admin/announcements/{id}/show-me` `{"rev", "lang"?}` | shows the draft to the caller only: `{"id", "until"}` (below) |
+| `POST /api/admin/confirm` `{"action": "send_announcement", "announcement": id, "rev"}` | the numbers and the token (below); `rev` is the draft's as the administrator was shown it |
+| `POST /api/admin/announcements/{id}/send` `{"confirm"}` | sends it now; asks for a **fresh** sign-in |
+| `PATCH /api/admin/announcements/{id}/bar` `{"until"}` | changes the end of the bar of a live one, at most 90 days ahead; a time that has passed ends it; audited |
+| `POST /api/admin/announcements/{id}/withdraw` | takes a live one out of the center and the bar; does not ask for a fresh sign-in |
+
+An announcement:
+
+```json
+{"id": "an_01JF3DXK9Q", "state": "live", "kind": "warning", "color": "amber", "audience": "all",
+ "tenants": [], "people": [], "bar": true, "barDays": 7, "barUntil": "2026-12-30T08:00:00Z",
+ "mail": false, "lang": "zh-CN",
+ "conditions": {"platforms": [{"platform": "android", "from": "", "below": "1.4.0"}], "role": "", "langs": []},
+ "texts": {"zh-CN": {"title": "…", "body": "…"}, "en-US": {"title": "…", "body": "…"}},
+ "starts": null, "ends": null, "zone": "", "rev": 4,
+ "published": "2026-12-23T08:00:00Z", "withdrawn": null,
+ "sentBy": {"id": "…", "name": "Wu"}, "reads": 142, "reach": {"people": 210, "devices": 225},
+ "showsUntil": "2026-12-30T08:00:00Z",
+ "created": "2026-12-22T10:00:00Z", "updated": "2026-12-23T08:00:00Z"}
+```
+
+`barUntil`, `published` and `withdrawn` are null until they happen; `sentBy` is
+null for a draft. `rev` goes up with every change of a draft. An item of the
+list has the same keys without `texts`, `tenants` and `people`, and with `title`
+(of the default language).
+
+- `conditions` always has its three keys, and each platform `from` and `below`
+  (`""`: not set); it is `null` only when it cannot be read.
+- `reach` is how many people and devices met them when it was sent, as the
+  confirmation counts; null for a draft. It is not counted again, so `reads` can
+  pass it: people come to meet the conditions later. A client then shows the
+  reads alone.
+- `showsUntil` is when it stops being shown: the earlier of `barUntil`, where it
+  has a bar, and 180 days after it was sent, when it leaves the notification
+  center; null for a draft and a withdrawn one.
+
+**The list.** `state=showing` is the live ones whose `showsUntil` is still to
+come, the last sent first; `ended` the withdrawn ones and those past it, and
+`draft` the drafts, both the last changed first. An ended one that was not
+withdrawn can still be in the notification center, and be withdrawn. Without
+`state` come those shown now, then the drafts, then the ended. `counts` is
+`{"showing", "draft", "ended"}`: how many of each there are with this `q`,
+whatever `state` and page are asked for.
+
+`POST` takes the keys of `PUT`, all optional, so an editor may begin with a
+level, texts and conditions of its own in one call. A new draft is `general`
+unless `kind` says otherwise, in the creator's language, with the bar and the
+days of its level, and without conditions; one made with `from` has those of
+its source. In `PUT`, `kind` may differ
+from the draft's: `bar` and `barDays` (1 to 90) left out are then, as always,
+the new level's own, and `rev` goes up as for any change. An editor that changes
+the level keeps a bar or a number of days the administrator set and takes the
+new level's defaults for the rest. An `urgent` one with `"bar": false` is
+refused. A **sent announcement's text does not change**
+(people would have read different things under one name): withdraw it, make a
+copy (`from`) and send that. Its conditions do not change either.
+
+**The devices in use.** `GET /api/admin/announcements/devices` answers
+
+```json
+{"days": 30,
+ "platforms": [{"platform": "android", "devices": 231, "unknown": 3,
+                "versions": [{"version": "1.4.0", "devices": 60, "older": 168},
+                             {"version": "1.3.2", "devices": 111, "older": 57}]}]}
+```
+
+A device is a sign-in used within the last 30 days (`days`), of an account that
+is neither deleted nor disabled, as under "Usage by platform and version"; it
+does not depend on the setting `usage.overview`. All six platforms are always
+there, in the order of the table of conditions. `versions` are the newest first,
+equal ones (`1.2`, `1.2.0`) as one; at most 100 for a platform, those with the
+most devices, and none for `web`. `older` is how many devices `below` with this
+version would meet, over all versions, listed or not; `from` meets `devices` of
+the platform less `unknown` and `older`. `unknown` are the devices whose version
+is not known or cannot be compared: no condition on a version meets them, and an
+editor says so.
+
+**The live count.** `POST /api/admin/announcements/audience` answers
+
+```json
+{"people": 210, "devices": 225, "everyone": 1240, "estimate": true}
+```
+
+`people` are the accounts, neither deleted nor disabled, that meet the
+conditions; with one on a platform, those with at least one device that meets
+it. `devices` are the devices of these people that meet it, all of theirs when
+no platform is named. `everyone` is `people` without any condition. It is an
+**estimate** with any condition, which `estimate` says: it goes by what the
+devices said last, and an account whose language is not known is not counted
+under a condition on it. The answer, and that of `devices`, may be up to a
+minute old. A `from` that is not older than its `below` meets nobody.
+
+**Showing it to oneself.** `POST …/{id}/show-me` shows the caller the draft as
+it is saved (`rev` as for the confirmation), on all their devices, for an hour:
+in the notification center and, when the draft has a bar, in the bar, before all
+others. Its conditions are not asked, so it is seen on whatever device the
+administrator writes on. `lang` is the language to show it in, one the draft has
+a text in; left out, the caller's as for any announcement. The `id` it answers
+is made for this showing and is not the draft's. Closing it ends it, as do
+deleting or sending the draft and a restart of the server; another showing by
+the same person replaces it, and a later change of the draft does not reach it.
+It is not audited, counts in no `reads`, and asks for no fresh sign-in. It is
+refused as the confirmation is: `409 announcement_state`, `409 conflict`, `400
+announcement_problems`.
+
+The confirmation, in the form of the others (see "Confirmations and bulk
+actions"):
+
+```json
+{"confirm": "c_6c1…", "expires": "…", "count": 1240,
+ "plan": [{"people": 1240, "devices": 1822, "estimate": false, "typeCount": true, "mails": 0, "noAddress": 0, "newsOff": 0, "disabled": 12,
+           "languages": [{"lang": "zh-CN", "people": 1000, "gets": "zh-CN"},
+                         {"lang": "en-US", "people": 240, "gets": "zh-CN"},
+                         {"lang": "", "people": 0, "gets": "zh-CN"}],
+           "hosts": ["status.example.com"], "minutes": 0}],
+ "bytes": 0, "needsHeir": [], "blockers": []}
+```
+
+`people`, `devices` and `estimate` are those of the live count, and `count` is
+people. The administrator types it only when `typeCount` is true: for an
+`urgent` announcement without conditions, which reaches everyone. `count` can be
+0: a device that comes to meet the conditions later is shown it. `disabled` are
+the disabled accounts, which `people` leaves out, that meet the conditions on
+the person. `languages` counts the people by their language (`""`: not known) and says which text each gets.
+`hosts` are the hosts outside the app that links lead to. The token is for the
+caller, this announcement and its `rev`; it lasts ten minutes and works once.
+`rev` is required: without it `400 invalid`, and `409 conflict` when the draft
+has another by now, so that nobody sends words they have not seen.
+The numbers may have moved a little when it is sent; only a changed draft makes
+it stale (`409 confirm_stale`).
+
+At most 200 announcements are live at once.
+
+### Errors
+
+`not_found`, `invalid`, `conflict`, `forbidden`, `reverify_required`,
+`confirm_stale`, and:
+
+- `409 announcement_state`: not possible in this state, which `state` names;
+  also when 200 are live already.
+- `400 announcement_problems`, with `problems`: `[{"lang", "code", "text"}]`,
+  `code` one of `text_missing`, `title_long`, `body_long`, `markup`, `link`, or
+  `conditions` (they cannot be read, or a `from` is not older than its `below`),
+  whose `lang` is `""`. A draft may be saved with problems, and not sent.
+
+A send is audited (`announcement_sent`), a change of the bar's end
+(`announcement_bar_changed`, with `until`) and a withdrawal
+(`announcement_withdrawn`), for the site only: the id, kind, audience, conditions, title in
+the default language and numbers, no addresses. An announcement is kept for a
+year after it was sent, the marks of reading for 180 days; drafts until they
+are deleted.
 
 ## Drop area (中转站)
 
@@ -12358,11 +12701,16 @@ Core's test server (`client/copies/copiestest`) answers them as written here, an
 the contract tests (`client/copies/contract_test.go`) hold for both.
 
 **Who.** All of them need `read` on the space, `apply` also `write`, checked with
-every request.
+every request, and for `apply` again once its body has arrived. They take the credential in `Authorization: Bearer` and nothing
+else: a browser's session is not one, not even on a single-user server, so neither
+a session of one organization, a view as another person nor an emergency sign-in
+reaches them. A credential that only reads may ask for `changes`.
 
 | Refusal | When |
 |---|---|
-| `404 not_found` | The space is not there, or the person may not know of it |
+| `401 unauthenticated` | There is no credential in the request; another code when there is one that does not hold (see "API tokens") |
+| `403 token_scope` | The credential only reads, and the request writes |
+| `404 not_found` | The space is not there, or the person may not know of it, or the credential does not name it: the three are answered alike |
 | `403 no_permission` | `apply` without `write` |
 | `403 feature_off` | `features.offline` is off. `apply` is still taken |
 | `403 space_disabled` | The space, its organization or the membership is suspended |
@@ -12370,6 +12718,18 @@ every request.
 | `503 restoring` | The space is being brought back; with `Retry-After` |
 | `503 unavailable` | It cannot be read or written now (the provider does not answer, for example). Nothing was written |
 | `426 client_too_old` | The app is below the lowest version that is supported. Nothing on the device is touched, and what is unsent goes after the update |
+
+**How much.** Beyond these, `429 rate_limited` with `Retry-After`, and nothing was
+done. They come on top of the limits every credential has.
+
+| | |
+|---|---|
+| `changes` | 30 a minute for a credential and a space, 2 at once for a person. A reader that takes nothing for 60 seconds, or less than 16 KiB a second after the first 30 seconds, is cut off |
+| `apply` | 10 a minute for a person and a space, 2 at once for a person. The body is at most 128 MiB (`413 change_too_large`) and has 10 minutes to arrive |
+| Staged attachments | 1 GiB and 10,000 files at once that no change has used yet, and 4 GiB in 24 hours, for a person; 4 uploads at once, each with 10 minutes to arrive |
+
+A body that stands still for 30 seconds, or is not there after its 10 minutes, is
+`408 timeout`, and nothing was done: the same is sent again.
 
 ### `POST /api/app/copies/heads`
 
@@ -12443,6 +12803,9 @@ line feed, with the bytes of a text right after the line that announces it.
 - **Deletions wait for the last part.** A page that moved is gone in one part and
   there again in a later one. A device takes nothing away before it has all the
   parts; a page that is at another path in them was moved.
+- **A path that another page has now is one line**, with the new page and nothing about
+  the one that was there. A device that has the old page at that path takes it for gone,
+  unless the parts have it at another path.
 - **A deletion is of exactly that spelling.** Where `foo.md` became `Foo.md`, the new
   name is listed first and the old one is `deleted` after it. On a disk that does not
   tell capitals apart, deleting the second would remove the first.
@@ -12457,6 +12820,27 @@ line feed, with the bytes of a text right after the line that announces it.
 
 Refusals: `400 invalid` (a parameter that cannot be one), `409 at_unknown` (`at`
 is not in the history any more: begin again without it).
+
+Nothing is changed by asking: a save that the server has not committed yet may not be
+listed, and comes with a later answer. Drafts never are, whoever wrote them.
+
+### `PUT /api/app/blobs/{sha256}`
+
+The bytes of an attachment, before the `apply` that names them. `{sha256}` is their
+SHA-256, 64 lower-case hexadecimal digits. `200` when they are there, sent now or
+before. They belong to the person who sent them, whatever the space, and nobody else
+can name them; they are kept for 24 hours after they were last sent, asked for or
+used, and `200` says that they are on the disk. `HEAD` answers `200` when they are
+there and `404` when not, without a body.
+
+What a change that was applied has used counts no more towards the 1 GiB. It stays for
+a repeat of that change, and goes earlier than after 24 hours when new bytes need the
+room.
+
+Refusals: `400 invalid` (not a SHA-256, or the bytes have another one),
+`413 file_too_large`, `429 rate_limited`, `507 staging_full` (the person has 1 GiB or
+10,000 files there that no change has used yet: apply what uses them first), `503 temporarily_unavailable` (the server is short
+of storage).
 
 ### `POST /api/app/spaces/{space}/apply`
 
@@ -12490,7 +12874,8 @@ What a device wrote, as one change: one commit, or nothing.
   a base is new. A page the server has already, sent without a base, is merged with
   what is there, never put over it.
 - **`path` is a wish.** When something else has the name, also in other capitals,
-  the page gets the next free one ("Beta 2.md"). No page is ever replaced or
+  the page gets the next free one ("Beta 2.md"; a name that would be longer than 255
+  bytes with the number loses its end). No page is ever replaced or
   removed because of its name.
 - At most 10,000 files and 64 MiB of text. The texts of bases count, and so does the
   text of a page that is sent without one because only its place changed. From how
@@ -12532,28 +12917,50 @@ The answer:
   not carry it out: the answer has `deleted: false` with the `path` and the `blob`
   that stay, as for a file others changed. That is no conflict and no refusal, and
   the rest of the change is made.
-- `conflicts` are the versions kept beside the pages, `written` how many files the
-  commit changed.
+- `conflicts` are what could not be combined, `written` how many files the commit
+  changed. A conflict is `{"kind", "page", "path", "copyPage", "copyPath"}`: `body`
+  or `header` (the device's version of the page at `path` is a page of its own,
+  `copyPage` at `copyPath`), `path` (both moved it; the server's place is kept),
+  `name` (the name was taken) or `file` (a file that is no page; the device's is at
+  `copyPath`). What does not apply is left out, and a client passes over a kind it
+  does not know.
 - A `change` stands for one set of files. **The same one with other files is `409 conflict`**, and
   nothing is written; the order of the files, and a content that is the base's sent or
   left out, make no difference. The commit is looked for from the first base on: a
   change that comes from later commits than the one that had its id is written as a
-  change of its own.
+  change of its own. Attachments, which is every file under `assets/`, are no part of the
+  comparison: where a space keeps them can change between a change and its repeat.
 - **The same change sent again gets the same answer and writes nothing**, also when
   others changed, moved or deleted the pages since, and also when it wrote nothing
   the first time, and when several files have the id of a page. (`conflicts` then names only copies that commit made.) A server
   that keeps its answers uses one only while its commit is in the history: put back
   to an older state, it has to make the change again.
+- **The commit is the only record of a change**, and it can be gone without the server
+  being put back: the history of a repository that the space follows was rewritten
+  (squashed, for example) and accepted. A change with a base is then `409 base_unknown`.
+  One that has only new files has nothing that tells: sent again, it is made again. A page
+  that others deleted since is there again, and one that they changed is merged with what
+  is there, or gets a copy. No text is lost by it.
 
 Refusals, all with nothing written:
 
 | | |
 |---|---|
 | `409 base_unknown` | `files` names every file, as `{"page", "path"}`, whose base the server cannot use: the commit is not in the history any more, or did not have that blob at that path; the change is not there. The device compares ids and says what these come from now. The other files are not judged |
-| `400 invalid` | `path` says which file: a name no system can store, a path under `.petalbook/`, a page whose text has another id, two files that are one, a base that is not said in full, a folder where a file is |
+| `400 invalid` | `path` says which file: a name no system can store, a path under `.petalbook/`, a page whose text has another id, two files that are one or that come from one, a base that is not said in full, a folder where a file is |
 | `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
 | `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
 | `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |
+| `507 quota_exceeded`, `507 space_full` | As for every save: the space is read only over a quota, or has no room for the attachments. A change that only deletes is taken |
+| `409 remote_required` | As for every save: the space has to follow a repository first |
+| `503 temporarily_unavailable` | The server is short of storage and the change has attachments |
+
+A change that was made already is answered as it was also where the space takes no new
+one for want of room.
+
+**What else a change does** is what any save does: the index, the public pages, the
+people who look at the space, its remote and its counts learn of it. A page that is
+deleted takes the drafts of it along; no other draft is touched.
 
 **What a server does itself for attachments kept apart.** `Space.Apply` refuses them
 (`ErrApplyAssets`), so the server takes them out of the request:
@@ -12562,6 +12969,10 @@ Refusals, all with nothing written:
    `space.ValidAssetPath` (under `assets/`, no `..`, no empty segment, none that
    begins with a dot, no backslash or control character), or `400 invalid` with
    `path`; and that no other bytes are at that path, or `409 conflict` with `path`.
+   One that only moved has to be at the path of its `base` with that `blob`, or it is
+   among the `files` of `409 base_unknown`; its bytes are then stored at the new path
+   too. Two files that moved from one path are `400 invalid`, with the `path` of the
+   second. There has to be room for all of them before the first is copied.
 2. It stores them, and then has the pages applied. A page never shows an attachment
    that is not there. When the pages are refused, the attachments stay: sent again they
    are found, and otherwise the cleanup takes them.
@@ -14120,6 +14531,10 @@ true when the access is forced (`effective` is then the only choice). In the per
 both are members only, `locked` is `false`, and the dialog shows nothing. `sharing.maxOpen` and
 `sharing.maxEdit` have no space layer and are not in the list.
 
+`storage.remotes.scope` (`"new"` or `"all"`) and `storage.moveCooldownHours`
+(hours, `0` for none) are in the list too, as `{"key": …, "effective": …}`: the
+site's values, which no layer below can change.
+
 ### Mail
 
 Site administrators. Outgoing mail is what verification, password reset and
@@ -14148,9 +14563,11 @@ they asked for) or an administrator's test.
   `replyTo` are optional. One sender for the whole server in 3.3.
 - `enabled: true` needs `host`, `from` and `--public-url` (the links point to
   it). `PUT` takes any of the fields; all are checked before anything is stored.
-- Mail waits in a queue **in memory** (at most 1,000 messages), sent one
-  connection at a time, each tried up to 3 times over 10 minutes and then
-  dropped and logged. A restart loses a message with a link or a code (the
+- Mail waits in a queue **in memory** (at most 1,000 messages) and is delivered
+  in lanes, so that codes, requested links and account notices never wait behind
+  other notices. Each message is tried up to 3 times over 10 minutes and then
+  dropped and logged. A message handed over to the mail server whose answer was
+  not heard is not sent again, also after a restart. A restart loses a message with a link or a code (the
   person asks for it again), so no token sits in the database in readable
   form. A notice with none (an address was changed, added or removed, an
   account notice, an answer to a request to join, the storage alerts, the
@@ -17285,7 +17702,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 
 | Keys | Kind | Layers |
 |---|---|---|
-| `features.tokens`, `features.mcp`, `features.scim`, `features.feedback` | boolean | S, T |
+| `features.tokens`, `features.mcp`, `features.scim`, `features.feedback`, `features.offline` | boolean | S, T |
 | `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.ownGithub`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
 | `features.passkeys`, `features.tenancy` | boolean | S! |
 | `feedback.publicUrl` | text: an `https` address, or empty (default) | S! |
@@ -17318,6 +17735,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
 | `todos.email` | boolean, default on: whether reminders about an organization's pages may leave by email | S, T (see "To-dos") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
+| `features.offline` | boolean (default on): whether devices may take in changes of the organization's spaces; what they wrote before is still accepted | S, T (see "Offline copies: the routes of a device") |
 | `legal.contact` | text: an email address or an `https` page, or empty (default) | S, T (see "Reports and content rules") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |
@@ -19564,8 +19982,9 @@ administrator" any more. A key is a name, a scope (`site`, `tenant`, `group` or
 `space`), the tenant capability it needs (if any) and a description. The
 registry is in code (`internal/authz`): a key is registered once, and the
 names below, `GET /api/admin/permissions` and the web app's `PermissionKey`
-are the same list (a test compares them). `site.spaces.personal.content` is
-held by the built-in site administrator only: no custom role may hold it.
+are the same list (a test compares them). `site.spaces.personal.content` and
+`site.announcements.manage` are held by the built-in site administrator only:
+no custom role may hold them.
 
 | Key | Scope | Feature | What it allows |
 |---|---|---|---|
@@ -19625,6 +20044,7 @@ held by the built-in site administrator only: no custom role may hold it.
 | `space.write` | space | — | Create, change, move and delete pages and folders |
 | `space.members.manage` | space | — | Add, change and remove the members of the space |
 | `space.manage` | space | — | Rename the space; its inbox, remote, sync, types and templates |
+| `site.announcements.manage` | site | — | Write, send and withdraw the site's announcements to everyone; held by the built-in site administrator only |
 
 - **Built-in roles**, in code: a **site administrator** holds every site and
   tenant key, in every tenant; a **tenant administrator** every tenant key in

@@ -44,6 +44,7 @@ const BULK_ASKS = ['delete_users', 'disable_users', 'enable_users', 'change_capa
 const makesAdmin = (b: any) => b?.role === 'admin' || b?.siteAdmin === true
 
 const HIGH_RISK: [string, RegExp, Ask][] = [
+  ['POST', /^\/api\/admin\/announcements\/[^/]+\/send$/, always],
   // A person's own account.
   ['POST', /^\/api\/account\/password$/, always],
   ['POST', /^\/api\/account\/passkeys\/(begin|finish)$/, always],

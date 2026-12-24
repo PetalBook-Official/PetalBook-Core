@@ -5,6 +5,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { downloadsShell } from './downloadsShell.ts'
+import { announcement, seedCrowd, sentAnnouncement } from '../src/api/fixtures/data/announcements.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { CONNECT_SCENES, sceneOfConnect } from '../src/api/fixtures/data/connect.ts'
@@ -566,10 +567,108 @@ function seedExports(d: FixtureData) {
   exportLimits.files = 1
 }
 
+// MOCK_ANNOUNCEMENTS=1: a bar of each kind that has one, a general notice, a draft and a withdrawn one; =warning,
+// =urgent, =general or =white: only that bar; =many: a hundred sent ones with long titles as well. The counts know 1,240
+// more people with their devices. One is for the administrators of organizations on older phones: a request that says
+// it is such a device (the header PetalBook-Client) gets it, this one does not.
+function seedAnnouncements(d: FixtureData, which: string) {
+  seedCrowd(d.announcing)
+  const now = Date.now()
+  const hour = 3_600_000
+  const urgent = sentAnnouncement(
+    'an_DEMOURGENT',
+    'urgent',
+    [
+      '请尽快更新你的设备',
+      '我们发现旧版应用中存在一个漏洞。\n\n## 需要做什么\n\n- 在所有设备上更新应用\n- 检查**登录记录**\n\n说明见 [安全公告](https://status.example.com/security)，或打开 [安全设置](/settings/security)。',
+    ],
+    [
+      'Update your devices soon',
+      'We found a vulnerability in older versions of the app.\n\n## What to do\n\n- Update the app on every device\n- Check your **sign-in history**\n\nSee the [security notice](https://status.example.com/security).',
+    ],
+    now - 2 * hour,
+  )
+  const warning = sentAnnouncement(
+    'an_DEMOWARNING',
+    'warning',
+    ['周六 22:00 起维护两小时', '维护期间无法保存与同步，已输入的内容会保留在此设备上。'],
+    ['Maintenance on Saturday from 22:00', 'Saving and syncing pause for two hours.'],
+    now - hour,
+  )
+  if (which === 'warning') return void d.announcements.push(warning)
+  if (which === 'urgent') return void d.announcements.push(urgent)
+  const general = sentAnnouncement(
+    'an_DEMOGENERAL',
+    'general',
+    ['看板视图可以按成员分组了', '在看板的视图设置中选择分组方式。'],
+    ['Boards can be grouped by member', 'Choose it in the view settings of a board.'],
+    now - 3 * 24 * hour,
+  )
+  if (which === 'general' || which === 'white') {
+    const color = which === 'white' ? 'white' : 'blue'
+    return void d.announcements.push({ ...general, color, bar: true, barUntil: now + 7 * 24 * hour })
+  }
+  for (const [a, reads] of [
+    [urgent, 1012],
+    [warning, 871],
+    [general, 640],
+  ] as const) {
+    a.reach = { people: 1240, devices: 1822 }
+    a.read = Array.from({ length: reads }, (_, i) => `crowd-${i}`)
+  }
+  d.announcements.push(urgent, warning, general)
+  d.announcements.push({
+    ...sentAnnouncement(
+      'an_DEMOUPDATE',
+      'warning',
+      ['请更新到新版本', '旧版本在弱网下可能存不上最新的更改。**请更新后继续使用。**'],
+      ['Update to the new version', 'Older versions can fail to save on a weak connection. **Please update.**'],
+      now - 48 * hour,
+    ),
+    conditions: {
+      platforms: [
+        { platform: 'android', from: '', below: '1.4.0' },
+        { platform: 'ios', from: '', below: '1.4.0' },
+      ],
+      role: 'org_admin',
+      langs: [],
+    },
+    reach: { people: 61, devices: 63 },
+    read: Array.from({ length: 42 }, (_, i) => `crowd-${i}`),
+  })
+  d.announcements.push(
+    announcement({
+      id: 'an_DEMODRAFT',
+      kind: 'warning',
+      lang: 'zh-CN',
+      updated: now - 30 * 60_000,
+      texts: {
+        'zh-CN': {
+          title: '附件容量上限调整',
+          body: '自下月起，单个附件的上限调整为 **50 MB**。\n\n- 已上传的附件不受影响\n- 详情见 [帮助](https://help.example.com/limits)',
+        },
+      },
+    }),
+    { ...general, id: 'an_DEMOWITHDRAWN', state: 'withdrawn', withdrawn: now - 24 * hour, updated: now - 24 * hour },
+  )
+  if (which === 'many')
+    for (let i = 0; i < 100; i++)
+      d.announcements.push(
+        sentAnnouncement(
+          `an_DEMO${String(i).padStart(3, '0')}`,
+          'general',
+          [`第 ${i + 1} 号公告：${'关于存储、同步与分享功能调整的详细说明'.repeat(3)}`, '正文'],
+          [`Notice ${i + 1}: ${'about changes to storage, sync and sharing '.repeat(3)}`, 'Body'],
+          now - (10 + i) * 24 * hour,
+        ),
+      )
+}
+
 // Accounts mode starts with something to look at in the settings: another person who shares a space with the
 // administrator (and the notification of it), a group, GitHub set up on the server, and a space with a problem.
 function seedAccounts(d: FixtureData) {
   seedAdminDemo(d)
+  if (process.env.MOCK_ANNOUNCEMENTS) seedAnnouncements(d, process.env.MOCK_ANNOUNCEMENTS)
   // The drop area has a few items (MOCK_DROP=empty: none).
   if (process.env.MOCK_DROP !== 'empty') seedDrop(d.drop, d.auth.users[0]!.id, Date.now())
   if (process.env.MOCK_EXPORTS === 'jobs') seedExports(d)

@@ -86,6 +86,7 @@ describe('who can reach the administration', () => {
       tc.sections.daily,
       tc.sections.audit,
       tc.sections.reports,
+      tc.sections.announcements,
       tc.sections.feedback,
       tc.sections.status,
     ])
