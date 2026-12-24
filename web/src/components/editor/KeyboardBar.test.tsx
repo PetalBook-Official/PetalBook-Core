@@ -3,6 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { docToMarkdown, type DocJSON } from '@/markdown'
 import { typeText } from '@/markdown/testTyping'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { click, settle } from '@/testing/harness'
 import { closeEditorPage, editorOf, installPageShims, openEditorPage } from './editorPageKit'
 import { blockHandleOf } from './block/BlockHandle'
@@ -133,6 +134,8 @@ async function up(md: string) {
   await settle(() => bar() !== null, 'the bar')
   // The look for the cursor the bar takes as it comes up is over before a test stands in for what is measured.
   await frame()
+  // The bar has come up, and the page is laid out for good.
+  await settle(() => !q('[data-moving]'), 'the movement over')
   return v
 }
 const selectIn = (n: number, offset = 2) =>
@@ -263,6 +266,59 @@ describe('when the bar is up', () => {
     await closeEditorPage()
     expect(root.hasAttribute(SHELL_ATTR)).toBe(false)
     expect(root.style.getPropertyValue('--vvh')).toBe('')
+  })
+
+  describe('with motion', () => {
+    const had = Element.prototype.animate
+    beforeEach(() => {
+      exitGhostSwitch.off = false
+      Element.prototype.animate = function () {
+        return { cancel() {}, effect: { target: this } } as unknown as Animation
+      }
+      Element.prototype.scrollTo = () => {}
+    })
+    afterEach(() => {
+      exitGhostSwitch.off = true
+      Element.prototype.animate = had
+      Reflect.deleteProperty(Element.prototype, 'scrollTo')
+    })
+    const ghosts = () => document.querySelectorAll('body > [inert]').length
+
+    it('goes down behind the keyboard as another field takes the focus, and with the keyboard as nothing does', async () => {
+      const { resize } = await up('正文')
+      const row = bar()!
+      row.getBoundingClientRect = () => new DOMRect(0, 352, 375, 48)
+      const before = ghosts()
+      await act(async () => q<HTMLTextAreaElement>('.pb-title')!.focus())
+      await settle(() => bar() === null, 'the bar gone')
+      expect(ghosts()).toBe(before + 1)
+      await focusEditor()
+      await settle(() => bar() !== null, 'the bar again')
+      // The page itself: the bar stays until the keyboard is down, and leaves no picture then.
+      const now = ghosts()
+      const main = q('main[tabindex="-1"]') ?? document.body.appendChild(document.createElement('main'))
+      main.tabIndex = -1
+      await act(async () => main.focus())
+      await tick()
+      expect(bar()).not.toBeNull()
+      await resize({ height: 590 })
+      expect(bar()).not.toBeNull()
+      await settle(() => bar() === null, 'the bar gone with the keyboard')
+      expect(ghosts()).toBe(now)
+    })
+  })
+
+  it('stays where the app goes to the background: the editor hears that it lost the focus, and still has it', async () => {
+    await up('正文')
+    const at = document.activeElement!
+    const { height } = window.visualViewport!
+    at.dispatchEvent(new FocusEvent('blur'))
+    at.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    await act(() => new Promise<void>((r) => setTimeout(r, 600)))
+    expect(document.activeElement).toBe(at)
+    expect(bar()).not.toBeNull()
+    expect(shell()).not.toBeNull()
+    expect(root.style.getPropertyValue('--vvh')).toBe(`${height}px`)
   })
 
   // At any width: a tablet or a phone on its side has too little height left for two rows of tools.

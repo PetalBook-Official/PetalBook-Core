@@ -999,6 +999,7 @@ them on desktop):
 | Name | Kind | Payload | Why |
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
+| `keyboard` | event | `{height, duration, curve, began?}` (§7.8), as the system announces that the keyboard comes, goes or changes its height, before it moves | The page moves with the keyboard, and is told before `visualViewport` says anything. A shell that lists it needs no `keyboard.frame` |
 | `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
@@ -1317,9 +1318,9 @@ In an app the shell draws it natively; in a browser the web draws it
       first page. A step deeper is one more; an entry that takes another's place has its
       index. An open layer changes nothing. It is the same number as `history.state.idx`,
       which a shell may read from a web that does not send it.
-    - `scroll` is how far the window is scrolled, in whole CSS pixels. For a page that is
-      come back to it is the place it is being put back to; if the page has become too
-      short for that, the real place follows.
+    - `scroll` is how far the page is scrolled, in the window or in its own box (§7.8), in
+      whole CSS pixels. For a page that is come back to it is the place it is being put
+      back to; if the page has become too short for that, the real place follows.
     - `scope` is an opaque text. It changes with the person, the organization, the space,
       the rights in it, light and dark, the palette and the language, and when the app is
       left for the sign-in; every document has its own. It says nothing about any of
@@ -1493,16 +1494,87 @@ On a touch screen the bar has no line, here or anywhere: the page fades out unde
 ([editor-and-frontend.md §8.8](editor-and-frontend.md#88-the-bars-on-a-touch-screen)).
 For a mouse the line is hidden where the row is shared until the page is scrolled, and
 fades in 200 ms, at once with less motion: there it would run under the clock with
-nothing above it to part from the page. Everywhere else it stays, as it does on a page
-that scrolls inside itself, which never scrolls the window.
+nothing above it to part from the page. Everywhere else it stays, as it does beside
+panes that scroll by themselves.
 
 **The keyboard.** A dialog is centred in what the keyboard leaves in view and
 scrolls inside itself where it is taller; a sheet ends above the keyboard; the field
 with the focus is scrolled into view inside its layer, also when the keyboard
 changes its height or the window is turned. The page behind does not move, also after
 a turn with the keyboard up, once the keyboard has gone. The web
-takes the keyboard from `keyboard.frame` where the shell lists that, else from
-`visualViewport`, in the apps as in a browser.
+takes the keyboard from `keyboard.frame` or `keyboard` where the shell lists one,
+else from `visualViewport`, in the apps as in a browser.
+
+**The movement of the keyboard.** A shell on iOS or Android that lists the event
+`keyboard` sends `{height, duration, curve, began?}` each time the system announces a
+movement of the keyboard (iOS: `keyboardWillChangeFrame`; Android: the start of the
+animation of the window's insets for the keyboard), before anything has moved:
+
+- `height`: how much of the web view the keyboard will cover from its bottom when the
+  movement is over, in CSS pixels; 0 when it goes. What does not cover the bottom (a
+  floating keyboard, one split in two, one in another window) is 0. The row of keys
+  above a hardware keyboard may be told as high as it is or as 0: the web makes no room
+  for less than 120. Where the shell makes the web view
+  itself smaller for the keyboard, nothing of it is covered, and that is 0 too.
+- `duration`: how long it takes, in milliseconds; 0 where it does not move (less
+  motion, a turn).
+- `curve`: the four numbers of a cubic Bézier, `[x1, y1, x2, y2]`, with `x1` and `x2`
+  from 0 to 1, or `"system"` where the shell does not know them. The keyboard of iOS
+  moves as a critically damped spring, for 383 ms: `1 - (1 + 9.03 s) e^(-9.03 s)`, `s`
+  from 0 to 1. For it the shell sends `[0.3, 0.54, 0.09, 0.99]`, the nearest four, at
+  most 2.6 % away (about 9 px). The web knows these four numbers, and draws the spring
+  itself where the browser has `linear()`.
+- `began`: when the system announced it, in milliseconds since 1970, by the clock the page
+  has too (as in `nav.back`). It may be left out. The message takes some milliseconds to
+  the page (3 to 38 on a simulator), and the keyboard does not wait: with `began` the web
+  begins a movement down that much earlier, so that the bar is where the keyboard is.
+  A time that lies ahead, or more than 300 ms back, is not used.
+
+The keyboard lies over the page, so what is behind its edge is not seen, and what is ahead
+of it leaves a hole. A movement up begins 50 ms after the message for that: the system
+announces the keyboard some 20 to 60 ms before it comes up.
+
+A page that begins to listen while the keyboard is up is told of it at once, with a
+`duration` of 0. While a phone turns, the system may say for some milliseconds that the
+keyboard is gone: the shell holds a 0 without a duration back for 100 ms, and does not
+send it if the keyboard is there again by then.
+
+It is sent again for each change on the way, a turn back included: the last one
+counts. While the movement lasts and 200 ms longer the web goes by the message; then
+by `visualViewport` again, and by the message where that has said nothing since. So
+the shell does not hold back what the web view says of itself. Where the focus goes from
+a field to nothing, or to what is not typed in (a button, the page itself), the web
+begins the way down before the message, as the keyboard moved last: the shell sends its message all the same, and the web follows it where it says
+something else. An event with a
+`height` that is no number of 0 or more is not used; without a `duration` or `curve`
+of this form 0 and `"system"` are taken.
+
+**When the shell may hold its native scroll view at 0.** The system pans the page to
+show what is written in, and on some pages nothing else does. So the shell may keep the
+native scroll view at 0 only while `<html>` has the attribute `data-page-still`, and
+must leave it alone at every other time, however short the document is: the sign-in, a
+list with a search field and a field in a popover are shown by the system's pan. The
+web sets the attribute while the page on the screen scrolls in its own box (below) and
+the focus is in that page, in a dialog or sheet over it, or nowhere. It then makes room
+for the keyboard and scrolls what is written in into view itself: the text, the title,
+the subtitle, the tags, the sources, the properties and the Markdown source. The
+attribute is there before the keyboard moves (it is set as the field takes the focus)
+and may go while the page is open, when a popover takes the focus: the shell looks at it
+each time the keyboard is about to come, or watches it. To hold the view is not
+required: without it the web takes the pan back, which is seen for a moment.
+
+**While the app is in the background** or the phone is locked the shell sends what the
+system says as ever. The web takes no notice of it until the return: where something is
+being written in, the page stays laid out for the keyboard as it was, and stands so in
+the first frame. What the keyboard does in the second after the return, the page takes
+over without a movement. If it has not come by then, it is gone. The signs of the return
+are `visibilitychange`, `pageshow` and the window's `focus`, in any order.
+
+**A page that is written in scrolls in its own box** in an app on iOS or Android, from
+the moment it is opened ([editor-and-frontend.md §8.6](editor-and-frontend.md#86-phone)):
+the document is as tall as the web view and never scrolls, with the keyboard or
+without. So the native scroll view stays at 0 there, and a tap on the system's status
+finds nothing to scroll. Every other page scrolls with the document.
 
 ## 8. Sign-in for native clients
 

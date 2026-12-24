@@ -5,11 +5,12 @@ import { useEditorState } from '@tiptap/react'
 import { Copy, MoreHorizontal, Trash2, X } from 'lucide-react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
-import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
+import { keyboardSeen, useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import { exits, hideSecrets, makeGhost } from '@/components/ui/exitGhost'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { midway, movesOf } from '@/lib/rise'
+import { typedIn } from '@/lib/typedIn'
 import { useLayer } from '@/lib/layers'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
@@ -146,7 +147,9 @@ function KeyboardDown() {
 }
 
 // With a keyboard on the screen the bar comes and goes with that. Without one it comes up from the bottom by itself, and a
-// picture of it goes back down.
+// picture of it goes back down. So it does over the keyboard where that stays for another field of the page, the title:
+// down behind it. (Where the keyboard has gone, the bar went with it.)
+const otherField = () => typedIn() && !!document.activeElement?.matches('input, textarea') && keyboardSeen()
 function useBarMotion(row: React.RefObject<HTMLElement | null>) {
   const keyboard = useKeyboardOpen()
   const latest = useRef(keyboard)
@@ -160,7 +163,7 @@ function useBarMotion(row: React.RefObject<HTMLElement | null>) {
     if (moves()) flow(el, { translate: '0 100%' }, { ms: MS.rise, ease: EASE.move })
     return () => {
       const { top, left, width, height } = el.getBoundingClientRect()
-      if (!moves() || height === 0) return
+      if (!(moves() || (otherField() && motionOk())) || height === 0) return
       const ghost = makeGhost(el)
       Object.assign(ghost.style, {
         position: 'fixed',

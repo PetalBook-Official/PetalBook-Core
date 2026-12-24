@@ -1,7 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
-import { useKeyboardOpen, useWindowTall } from '@/hooks/use-visual-viewport'
+import { keyboardSeen, useKeyboardOpen, useWindowTall } from '@/hooks/use-visual-viewport'
+import { KEYBOARD_REST_MS, keyboardMove, onKeyboardMove } from '@/lib/keyboardMove'
+import { motionOk } from '@/lib/motion'
+import { typedIn } from '@/lib/typedIn'
 
 // Where the editing bar is, which the size of the window says, not the kind of device. A window 768 px wide and
 // TOP_MIN_HEIGHT tall or more has it at the top of the page, keyboard or not: it stays where it is while the keyboard
@@ -39,17 +42,61 @@ export function barPlace({
   return 'top'
 }
 
-// Whether the editor is being written in: it has the focus (or something of the bar, a box for a link, does).
+// How long the keyboard may take to begin to go once nothing has the focus any more.
+const KEYBOARD_GOES_MS = 400
+
+// (An app that goes to the background, or a window another one is used beside, takes the focus from the page as a whole, and
+// the editor hears that it lost it. It is still where the text will go on, and where the focus comes back to.)
+const hasFocus = (editor: Editor) => {
+  if (editor.isDestroyed) return false
+  const at = document.activeElement
+  return editor.isFocused || (!!at && (editor.view.dom.contains(at) || !!at.closest('[data-editor-bar]')))
+}
+
+// Whether the editor is being written in: it has the focus (or something of the bar, a box for a link, does). Where the
+// focus went to nothing that is typed in with the keyboard up, the keyboard goes now, and the writing is over when it is down: the page
+// and the bar go with it (keyboardShell.ts). Without motion there is nothing to wait for.
 function useEditing(editor: Editor | null): boolean {
   const [editing, setEditing] = useState(false)
   useEffect(() => {
     if (!editor) return
     let timer: ReturnType<typeof setTimeout> | undefined
+    let stopWaiting: (() => void) | null = null
+    let written = false
+    const settle = (now: boolean) => {
+      stopWaiting?.()
+      stopWaiting = null
+      setEditing((written = now))
+    }
+    const waitForKeyboard = () => {
+      let over = setTimeout(() => settle(false), KEYBOARD_GOES_MS)
+      const news = () => {
+        clearTimeout(over)
+        const { at, ms } = keyboardMove()
+        const left = keyboardSeen() ? KEYBOARD_GOES_MS : Math.max(0, at + ms + KEYBOARD_REST_MS - performance.now())
+        over = setTimeout(() => settle(false), left)
+      }
+      if (!keyboardSeen()) news()
+      const unhear = onKeyboardMove(news)
+      window.visualViewport?.addEventListener('resize', news)
+      stopWaiting = () => {
+        clearTimeout(over)
+        unhear()
+        window.visualViewport?.removeEventListener('resize', news)
+      }
+    }
     const check = () => {
       clearTimeout(timer)
       // Focus is between two elements for a moment when it moves; what it settled on is what counts.
       timer = setTimeout(() => {
-        setEditing(!editor.isDestroyed && (editor.isFocused || !!document.activeElement?.closest('[data-editor-bar]')))
+        const now = hasFocus(editor)
+        const nowhere = !typedIn()
+        // (It may be on its way down already, when it was the keyboard that took the focus away.)
+        const { at, ms } = keyboardMove()
+        const goes = keyboardSeen() || at + ms > performance.now()
+        if (stopWaiting && !now && nowhere) return
+        if (!now && written && nowhere && goes && !editor.isDestroyed && motionOk()) waitForKeyboard()
+        else settle(now)
       }, 0)
     }
     editor.on('focus', check)
@@ -58,6 +105,7 @@ function useEditing(editor: Editor | null): boolean {
     document.addEventListener('focusout', check)
     return () => {
       clearTimeout(timer)
+      stopWaiting?.()
       editor.off('focus', check)
       editor.off('blur', check)
       document.removeEventListener('focusin', check)
@@ -75,7 +123,11 @@ const KEYBOARD_COMES_MS = 800
 // it is while the page is written in under a keyboard, wherever the bar is, and while the bar is at the bottom. The bar
 // comes with the keyboard, stays while the device is turned, and goes when the writing ends (at once) or the keyboard is
 // really gone (use-visual-viewport.ts).
-export function useBarPlace(editor: Editor | null, writable: boolean): { place: Place; shell: boolean } {
+// `stays` says whether the bar is still there once the keyboard on the screen is down.
+export function useBarPlace(
+  editor: Editor | null,
+  writable: boolean,
+): { place: Place; shell: boolean; stays: () => boolean } {
   const narrow = useIsMobile()
   const touch = useTouchPhone()
   const tall = useWindowTall(TOP_MIN_HEIGHT)
@@ -123,5 +175,6 @@ export function useBarPlace(editor: Editor | null, writable: boolean): { place: 
     if (!at || at === document.body || at.closest(bars)) editor.view.focus()
   }, [place, writing, writable, editor])
 
-  return { place, shell: writing && (keyboard || place === 'keyboard') }
+  const stays = useCallback(() => narrow && touch && !!editor && hasFocus(editor), [narrow, touch, editor])
+  return { place, shell: writing && (keyboard || place === 'keyboard'), stays }
 }

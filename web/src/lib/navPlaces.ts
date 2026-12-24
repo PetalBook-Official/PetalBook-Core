@@ -14,6 +14,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
+import { ownPlace, pageScroll } from '@/components/editor/ownScroll'
 import { onLanded } from '@/components/ui/arrive'
 import { onItsWay, placeOf } from './layers'
 import { backArrived, backAwaited, onBackLost, underPicture } from './pageBack'
@@ -319,7 +320,7 @@ export function useNavPlaces({
   // (`visit`: come to again it is another visit of the same entry.)
   const shown = useRef({ key, whose, index: 0, visit: 0 })
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const tell = useCallback((y = window.scrollY) => {
+  const tell = useCallback((y = pageScroll()) => {
     clearTimeout(rest.current)
     tellPage(shown.current.key, shown.current.index, y, shown.current.whose)
   }, [])
@@ -431,7 +432,8 @@ export function useNavPlaces({
     if (y !== undefined && !keep) window.scrollTo({ top: y, behavior: 'instant' })
     // Its place, though it may never be scrolled.
     if (!memory.scrolls.has(key)) memory.scrolls.set(key, y ?? window.scrollY)
-    tell(y)
+    // (One that scrolls in its own box is put back there by itself, ownScroll.ts.)
+    tell((type === 'POP' ? ownPlace(key) : undefined) ?? y)
     putBack(key, keep ? y : undefined)
   }, [
     places,
