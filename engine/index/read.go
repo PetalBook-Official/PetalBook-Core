@@ -120,8 +120,8 @@ func (q connQuerier) QueryRow(query string, args ...any) *sql.Row {
 
 // one runs f, a read that is one query, on a connection of db under the gate,
 // in the lock order above: the connection first. It costs no transaction and
-// no pin, which a read of one statement does not need; f must close its rows
-// before it returns.
+// no pin, which a read of one statement does not need, unless it uses the
+// full-text table (see search); f must close its rows before it returns.
 func (x *Index) one(f func(q querier) error) error {
 	c, err := x.db.Conn(context.Background())
 	if err != nil {
@@ -131,6 +131,21 @@ func (x *Index) one(f func(q querier) error) error {
 	x.gate.RLock()
 	defer x.gate.RUnlock()
 	return f(connQuerier{c})
+}
+
+// search runs f, a read of one query that uses the full-text table, in a
+// snapshot pinned before it. A connection that opens that table reads its
+// settings with a statement of their own; outside a transaction that one may see
+// a newer schema than the query does, and SQLite then fails the query ("vtable
+// constructor failed: fts") when it happens twice in a row, as it can while a
+// full sync makes a new table and puts it in place (see newText in sync.go).
+func (x *Index) search(f func(q querier) error) error {
+	r, err := x.begin()
+	if err != nil {
+		return err
+	}
+	defer r.end()
+	return f(r.db)
 }
 
 // parallel is up to n reads that hold the snapshot of r, r itself first, for
