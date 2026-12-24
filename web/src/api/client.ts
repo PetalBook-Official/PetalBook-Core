@@ -1238,13 +1238,13 @@ export function spaceApi(space: string, tenant?: string) {
     batchPages: (input: BatchPagesInput) => request<BatchAnswer>(base('/pages/batch'), { method: 'POST', body: input }),
 
     // Drafts: what autosave writes. The file changes only on commit.
-    putDraft: (id: string, input: DraftInput, opts: { keepalive?: boolean } = {}) =>
-      request<DraftReceipt>(pageBase(id, '/draft'), { method: 'PUT', body: input, keepalive: opts.keepalive }),
+    putDraft: (id: string, input: DraftInput, opts: { keepalive?: boolean; quiet?: boolean } = {}) =>
+      request<DraftReceipt>(pageBase(id, '/draft'), { method: 'PUT', body: input, ...opts }),
     // With a version, only that draft is deleted (409 when it is another).
-    deleteDraft: (id: string, version?: string, rev?: string) =>
+    deleteDraft: (id: string, version?: string, rev?: string, quiet?: boolean) =>
       request<void>(
         pageBase(id, `/draft${version ? `?version=${enc(version)}${rev ? `&rev=${enc(rev)}` : ''}` : ''}`),
-        { method: 'DELETE' },
+        { method: 'DELETE', quiet },
       ),
     // Only the draft of that version is committed (409 with the page and the draft otherwise).
     commitPage: (id: string, version: string) =>
@@ -1948,7 +1948,8 @@ export const api = {
   pinSpace: (id: string) => request<void>(`/spaces/${enc(id)}/pin`, { method: 'PUT' }),
   unpinSpace: (id: string) => request<void>(`/spaces/${enc(id)}/pin`, { method: 'DELETE' }),
   // A space open to its organization (docs/api.md, "Sharing: a space open to its organization").
-  openedSpace: (id: string, signal?: AbortSignal) => request<{ space: SpaceInfo }>(`/spaces/${enc(id)}`, { signal }),
+  openedSpace: (id: string, signal?: AbortSignal, quiet?: boolean) =>
+    request<{ space: SpaceInfo }>(`/spaces/${enc(id)}`, { signal, quiet }),
   openSpaces: (params: { q?: string; cursor?: string }, signal?: AbortSignal) => {
     const p = new URLSearchParams()
     if (params.q) p.set('q', params.q)

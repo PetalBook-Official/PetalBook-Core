@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
-import type { DraftReceipt, Page, PageDraft, SavePageInput } from '@/api/types'
+import type { DraftInput, DraftReceipt, Page, PageDraft, SavePageInput } from '@/api/types'
 import type { DocJSON } from '@/markdown'
 import { oursOf } from './reconcile'
 import { planRestore, type RestorePlan } from './draftRestore'
@@ -275,6 +275,29 @@ describe('local draft writing', () => {
     s.type({ title: '原标题', body: '服务器草稿，又写了' })
     s.controller.persistNow()
     expect(loadDraft(ID, storage)).toMatchObject({ baseRev: 'rev1', sent: sentOf(serverDraft({ version: 'v7' })) })
+  })
+
+  it('says which draft the server has, and which store was never answered, for who sends the text later', async () => {
+    const storage = new FakeStorage()
+    const s = session({ storage })
+    s.type({ title: '原标题', body: 'A' })
+    expect(s.controller.persistNow()).toBe(true)
+    expect(loadDraft(ID, storage)).not.toHaveProperty('held')
+    await vi.advanceTimersByTimeAsync(1500)
+    s.type({ title: '原标题', body: 'AB' })
+    s.answerPut({ version: 'vA' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(loadDraft(ID, storage)).toMatchObject({ held: 'vA' })
+    expect(loadDraft(ID, storage)).not.toHaveProperty('lost')
+    await vi.advanceTimersByTimeAsync(1500)
+    s.pending.putFail[1](new ApiError(0, 'network', ''))
+    await vi.advanceTimersByTimeAsync(0)
+    s.type({ title: '原标题', body: 'ABC' })
+    s.controller.persistNow()
+    const kept = loadDraft(ID, storage)!
+    expect(kept).toMatchObject({ held: 'vA', lost: (s.puts[1] as DraftInput).mark })
+    expect(kept.lost).toBeTruthy()
+    expect(kept.lost).not.toBe(kept.mark)
   })
 
   it('opening and leaving writes nothing', async () => {
@@ -1020,7 +1043,7 @@ describe('a draft of a format this interface does not know', () => {
     expect(saveDraft(ID, mine, storage)).toBe(false)
     clearDraft(ID, storage)
     clearDraftIf(ID, 'newer', storage)
-    draftStoreFor(ID, storage).rebase('newer', 'r2', [], {})
+    draftStoreFor(ID, storage).rebase('newer', 'r2', [], {}, {})
     expect([...storage.data]).toEqual([[main, newer]])
   })
 

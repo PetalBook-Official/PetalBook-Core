@@ -51,6 +51,7 @@ The limits are in `api/limits.ts`. A request ends when its first byte, its next 
 - Before that, a read that met a 5xx is asked for once more: after the time in `Retry-After` when that is 5 seconds or less, whoever names it; otherwise after a second when PetalBook answered, and when a proxy did, as soon as a ping shows whether the server is there. Only when that fails too is there an error, and its words are those of what is known by then.
 - When the server was away, every window comes back at the same moment. So a screen with nothing on it asks at once, one that shows something within 15 seconds, unsent text goes within 5, and event streams open after 1 to 5 seconds. After a failure of one's own network, or a press, nothing waits. A draft or a preference that is stored by itself is no press.
 - A draft that got no answer, or a fault of the server's, while the server can be reached is tried again after growing waits ([storage-and-sync.md](storage-and-sync.md), 4.4).
+- Text that no editor is open for is sent by itself, one page at a time, after the open editors ([storage-and-sync.md](storage-and-sync.md), 4.4, "Sent by itself").
 
 ## The code of a page
 
