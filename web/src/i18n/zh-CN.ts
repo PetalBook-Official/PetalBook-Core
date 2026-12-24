@@ -17,7 +17,14 @@ export const zhCN = {
     // A title with its subtitle as a line: the book-title marks are how a Chinese title is written.
     titled: (title: string, subtitle?: string) => (subtitle ? `《${title}》｜${subtitle}` : `《${title}》`),
   },
-  common: { loading: '正在加载…', close: '关闭', required: '必填', optionalMark: '（可选）' },
+  common: {
+    loading: '正在加载…',
+    close: '关闭',
+    required: '必填',
+    optionalMark: '（可选）',
+    notices: '通知',
+    closeNotice: '关闭通知',
+  },
   // The buttons of the question before something is lost (ui/question).
   question: { discard: '放弃更改', keep: '继续编辑' },
   nav: {

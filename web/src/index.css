@@ -8,6 +8,7 @@
 @import "./sheets.css";
 @import "./bars.css";
 @import "./titlebar.css";
+@import "./toast.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -2260,23 +2261,6 @@ html[data-keyboard-shell] {
     display: block;
     max-width: 100%;
     box-sizing: border-box;
-}
-
-/* A toast keeps clear of a floating bar (ui/floating-bar): the actions on a list's ticked rows, a page's save bar. */
-html[data-floating-bar] [data-sonner-toaster] {
-    --offset-bottom: 6rem !important;
-    --mobile-offset-bottom: 6rem !important;
-}
-/* On a phone it stands above what is at the bottom of the screen (--bottom-inset: the bar, the home indicator). */
-@media (width < 48rem) {
-    [data-sonner-toaster] {
-        --offset-bottom: calc(var(--float-under) + 1rem) !important;
-        --mobile-offset-bottom: calc(var(--float-under) + 1rem) !important;
-    }
-    html[data-floating-bar] [data-sonner-toaster] {
-        --offset-bottom: calc(var(--float-under) + 6rem) !important;
-        --mobile-offset-bottom: calc(var(--float-under) + 6rem) !important;
-    }
 }
 
 /* What is said about the connection (components/ConnectionLabel): above what else stands at the bottom. */
