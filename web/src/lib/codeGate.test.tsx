@@ -7,6 +7,8 @@ import { toast, Toaster } from 'sonner'
 import { connection } from '@/api/exchange'
 import { t } from '@/i18n'
 import { tcn } from '@/i18n/connection'
+import * as saves from '@/editor/saveController'
+import type { SaveController } from '@/editor/saveController'
 import { chunk } from './chunk'
 import { createOrgRouter } from './orgAddress'
 import { env, installStaleChunkHandler, resetStaleChunkForTests } from './staleChunk'
@@ -100,6 +102,29 @@ afterEach(async () => {
 })
 
 describe('a page whose code cannot be read', () => {
+  it.each([
+    ['nothing was written', null, false],
+    ['what was written is on this device', true, true],
+    ['what was written could not be kept on this device', false, false],
+  ])('says that the text is on this device only when it is: %s', async (_, kept, said) => {
+    const editor = {
+      hasUnsaved: () => kept !== null,
+      persistNow: vi.fn(),
+      get keptHere() {
+        return kept !== null && editor.persistNow.mock.calls.length > 0 && kept
+      },
+    }
+    vi.spyOn(saves, 'unsavedEditors').mockReturnValue(kept === null ? [] : [editor as unknown as SaveController])
+    await boot('/edit')
+    online(false)
+    answer = dead
+    read = () => Promise.reject(gone())
+    await act(async () => void router.navigate('/home'))
+    await until(() => expect(text()).toContain(tcn.unread.title))
+    if (said) expect(text()).toContain(tcn.unread.kept)
+    else expect(text()).not.toContain(tcn.unread.kept)
+  })
+
   it('is not gone to while the system is offline: what was typed, the address and the history stay', async () => {
     await boot()
     await act(async () => void (await router.navigate('/edit')))
@@ -109,7 +134,7 @@ describe('a page whose code cannot be read', () => {
     answer = dead
     read = () => Promise.reject(gone())
     await act(async () => void router.navigate('/home'))
-    await until(() => expect(text()).toContain(tcn.unread.body))
+    await until(() => expect(text()).toContain(tcn.unread.title))
     expect(field().value).toBe('typed')
     expect(window.location.pathname).toBe('/edit')
     expect(window.history.length).toBe(length)
@@ -124,7 +149,7 @@ describe('a page whose code cannot be read', () => {
     await wait(1100)
     answer = dead
     await act(async () => void router.navigate('/home'))
-    await until(() => expect(text()).toContain(tcn.unread.body))
+    await until(() => expect(text()).toContain(tcn.unread.title))
     expect(field().value).toBe('typed')
     expect(window.location.pathname).toBe('/edit')
     // Nothing was asked for that could hang for as long as the page lives.
@@ -144,7 +169,7 @@ describe('a page whose code cannot be read', () => {
     await until(() => expect(field()).not.toBeNull())
     field().value = 'typed'
     await act(async () => window.history.back())
-    await until(() => expect(text()).toContain(tcn.unread.body))
+    await until(() => expect(text()).toContain(tcn.unread.title))
     await until(() => expect(window.location.pathname).toBe('/edit'))
     expect(field().value).toBe('typed')
     expect(router.state.location.pathname).toBe('/edit')
@@ -171,7 +196,7 @@ describe('a page whose code cannot be read', () => {
     answer = dead
     read = () => Promise.reject(gone())
     await act(async () => void router.navigate('/home'))
-    await until(() => expect(text()).toContain(tcn.unread.body))
+    await until(() => expect(text()).toContain(tcn.unread.title))
     await until(() => expect(connection.state()).toBe('away'))
     online(true)
     answer = pong
@@ -217,7 +242,7 @@ describe('a page whose code cannot be read', () => {
     await act(async () => void router.navigate('/home'))
     await until(() => expect(reload).toHaveBeenCalledTimes(1))
     expect(window.location.pathname).toBe('/home')
-    expect(text()).not.toContain(tcn.unread.body)
+    expect(text()).not.toContain(tcn.unread.title)
   })
 
   it('in an app the code is in the package: nothing is asked and nothing is held', async () => {

@@ -32,7 +32,8 @@ export const connectionEn: ConnectionMessages = {
   whole: (title, body) => `${title}. ${body}`,
   part: 'This part could not be loaded.',
   unread: {
-    body: 'The page you want to open has not been loaded yet. This page and what is on it stay as they are.',
+    title: 'Not connected. This page cannot be opened right now',
+    kept: 'What you wrote is kept on this device.',
     asking: 'Waiting for the server to answer…',
     back: 'Connected again',
     open: 'Open the page',

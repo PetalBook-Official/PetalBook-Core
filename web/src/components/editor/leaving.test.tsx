@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { forgetPlaces } from '@/lib/navPlaces'
+import type { FixtureServer } from '@/api/fixtures/server'
+import { badWire } from '@/testing/badWire'
+import { click, installDomShims, settle, type } from '@/testing/harness'
+import { openApp, type PhoneApp } from '@/testing/phoneApp'
+import { t } from '@/i18n'
+
+// Leaving a page while the server cannot be reached (docs/design/editor-and-frontend.md, 4.4): text that is on this
+// device holds nobody back.
+
+beforeAll(installDomShims)
+
+let app: PhoneApp | undefined
+let net: ReturnType<typeof badWire>
+// As a shell whose web view shows no such question answers: no, at once, and nothing is seen.
+const ask = vi.fn(() => false)
+beforeEach(() => {
+  localStorage.clear()
+  forgetPlaces()
+  ask.mockClear()
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+  vi.stubGlobal('confirm', ask)
+})
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await act(async () => void (await new Promise((r) => setTimeout(r, 250))))
+  await app?.close()
+  app = undefined
+  window.history.replaceState(null, '', '/')
+})
+
+const base = (fx: FixtureServer) => `/s/${fx.data.spaces[0].info.id}`
+const at = () => window.location.pathname
+const title = () => document.querySelector<HTMLTextAreaElement>('.pb-title')!
+const drafts = () => Object.keys(localStorage).filter((k) => k.startsWith('pb.draft.'))
+const said = () =>
+  [...document.querySelectorAll('[data-sonner-toast][data-removed="false"]')].map((e) => e.textContent).join('\n')
+const icon = () => document.querySelector('[data-slot="save-state"]')?.getAttribute('aria-label') ?? ''
+
+// A page opened from the list of recent ones; `typed` while the server is away, and the save has failed.
+async function away(typed: boolean) {
+  app = await openApp((fx) => `${base(fx)}/recent`)
+  vi.stubGlobal('confirm', ask)
+  await settle(() => document.querySelector('main a[href*="/p/"]') !== null, 'the list')
+  await click(document.querySelector('main a[href*="/p/"]'))
+  await settle(() => title() !== null, 'the page')
+  net = badWire(globalThis.fetch)
+  globalThis.fetch = net.wire
+  net.fault(/./, { kind: 'reset' })
+  if (!typed) return
+  const before = icon()
+  await type(title(), '断网时写的')
+  await settle(() => icon() !== before && net.writes().length > 0, 'the failed save', 8000)
+  await act(async () => void (await new Promise((r) => setTimeout(r, 300))))
+}
+const back = () => click(document.querySelector('[data-slot="bar-back"]'))
+const swipe = () => act(async () => window.history.back())
+const arrived = () => settle(() => at().endsWith('/recent') && title() === null, 'the list')
+
+describe('leaving a page while the server cannot be reached', () => {
+  it.each([
+    ['the button', back],
+    ['the swipe', swipe],
+  ])('%s goes, and does not ask, when what was typed is on this device', async (_, go) => {
+    await away(true)
+    await go()
+    await arrived()
+    expect(ask).not.toHaveBeenCalled()
+    expect(drafts()).toHaveLength(1)
+    expect(localStorage.getItem(drafts()[0]!)).toContain('断网时写的')
+    await settle(() => said().includes(t.editor.leaveFailed), 'where the text is', 8000)
+  })
+
+  it('the text is there, and goes to the server, when the page is opened again with a connection', async () => {
+    await away(true)
+    await back()
+    await arrived()
+    net.clear()
+    await click(document.querySelector('main a[href*="/p/"]'))
+    await settle(() => title()?.value === '断网时写的', 'the page with its text', 15_000)
+    const stored = () => net.asked.some((a) => a.method === 'PUT' && a.body?.includes('断网时写的'))
+    await settle(stored, 'the save', 8000)
+    expect(ask).not.toHaveBeenCalled()
+  }, 30_000)
+
+  it('goes when nothing was typed', async () => {
+    await away(false)
+    await back()
+    await arrived()
+    expect(ask).not.toHaveBeenCalled()
+    expect(drafts()).toHaveLength(0)
+  })
+
+  it.each([
+    ['the button', back],
+    ['the swipe', swipe],
+  ])('%s asks when this device could not keep it, and a no says why', async (_, go) => {
+    const set = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k.startsWith('pb.draft.')) throw new Error('full')
+      set.call(this, k, v)
+    })
+    await away(true)
+    const page = at()
+    const { toast } = await import('sonner')
+    await act(async () => void toast.dismiss())
+    await settle(() => !said().includes(t.editor.save.notKept), 'the first message gone')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 400))))
+    await go()
+    await settle(() => said().includes(t.editor.save.notKept), 'the reason')
+    expect(ask.mock.calls).toEqual([[t.editor.leaveNotKept]])
+    expect(at()).toBe(page)
+    expect(title().value).toBe('断网时写的')
+  })
+})

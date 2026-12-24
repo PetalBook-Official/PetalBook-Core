@@ -17,6 +17,7 @@
 import { resolvePath, type Location, type To } from 'react-router'
 import { toast } from 'sonner'
 import { connection } from '@/api/exchange'
+import { textIsHere } from '@/editor/leaveRule'
 import { tcn } from '@/i18n/connection'
 import type { ReadCode } from './chunk'
 import { isAsking, withoutAsking } from './leaving'
@@ -93,9 +94,10 @@ export function codeGate(codeAt: CodeAt, go: (by: number) => void) {
   // `again` makes the move once more.
   function say(again: () => void) {
     const mine = turn
-    const title = tcn.reach[navigator.onLine === false ? 'offline' : (connection.cause() ?? 'none')].title
     shown = true
-    toast.error(title, { id: TOAST, description: tcn.unread.body, duration: 10_000, action: undefined })
+    // That the text is safe is said only when there is some, and it is written on this device.
+    const description = textIsHere() ? tcn.unread.kept : undefined
+    toast.error(tcn.unread.title, { id: TOAST, description, duration: 10_000, action: undefined })
     const offer = () => {
       off()
       if (mine !== turn) return

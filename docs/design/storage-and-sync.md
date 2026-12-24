@@ -180,6 +180,15 @@ other tab still has its own text, and the server gets it as a draft, or refuses
 it with the question which of the two to keep. It is lost only when that tab is
 closed before it has reached the server.
 
+**Leaving a page.** Text that is on this device holds nobody back: a page left
+inside the app asks nothing, whether its save failed, waits for the server or met
+a conflict, and a message says where the text is. It asks only when the browser
+could not keep the text and a save has failed or the server cannot be reached;
+after a no the reason is said. One function decides it for buttons, the system's
+swipe and links (`editor/leaveRule.ts`, `losesText`), after writing the text once
+more. Signing out still asks about everything the server does not have. A text
+that was left like this is sent when its page is opened again, and not before.
+
 A page that is still there offers an unsent text when it is opened. When the page
 or its space is gone, the person may only read it now, or this version cannot
 read the text's format, nothing would offer it.

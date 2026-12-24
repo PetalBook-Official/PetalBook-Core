@@ -51,6 +51,7 @@ import {
   type StoredDraft,
 } from '@/editor/draftStore'
 import { offer } from '@/editor/keptDrafts'
+import { keepHere, losesText } from '@/editor/leaveRule'
 import { LateBound } from '@/editor/lateBound'
 import { LiveDraft } from '@/editor/liveDraft'
 import {
@@ -222,7 +223,7 @@ const subscribeBeside = (cb: () => void) => {
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
 
-// A conflict is open, or text never reached the server: leaving asks first. (Signed out: the sign-in page takes over, and
+// A conflict is open, or text never reached the server: signing out asks first. (Signed out: the sign-in page takes over, and
 // the browser keeps the text.)
 function unsent(c: SaveController): boolean {
   const s = c.getSnapshot()
@@ -282,9 +283,11 @@ function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; o
 // when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
 // text, shows it to the person: the editor that had it is gone.
 function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
-  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too.
-  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) {
-    if (c.hasUnsaved()) rescue?.()
+  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too, and so is
+  // another try for text whose save had failed.
+  if (c.state !== 'storing' && c.state !== 'committing' && !c.held && !(c.state === 'error' && c.hasUnsaved())) {
+    if (c.hasUnsaved() && rescue) rescue()
+    else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
     return
   }
   const toastId = `leave-${id}`
@@ -781,13 +784,16 @@ export function EditorSession({
     // leaving ask first: it would be gone.
     const text = brokenNow.current()
     lostOnLeave.current = text !== null && !setAsideSource(ref, text).stored
-    return lostOnLeave.current || unsent(controller)
+    keepHere(controller)
+    return lostOnLeave.current || losesText(controller)
   })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (window.confirm(leaveMessage(controller, lostOnLeave.current))) blocker.proceed()
-    else blocker.reset()
-  }, [blocker, controller])
+    if (window.confirm(leaveMessage(controller, lostOnLeave.current))) return blocker.proceed()
+    blocker.reset()
+    // A press is never without an answer: the web view of an app may show no question and say no by itself.
+    toast.error(t.editor.save.notKept, { id: nowhereToast, description: t.editor.save.notKeptHint, duration: 12_000 })
+  }, [blocker, controller, nowhereToast])
 
   const page = controller.page
   // The sidebar follows the page being read: where it is now and what it is called as typed (not for a peek, which is
