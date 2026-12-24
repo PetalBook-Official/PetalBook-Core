@@ -5,6 +5,7 @@ import { api } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { Logo } from '@/components/brand/Logo'
 import { MeRow } from '@/components/layout/MeRow'
+import { UpdateAbout } from '@/components/update/UpdateAbout'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import { Rows } from '@/components/ui/motion'
@@ -99,6 +100,8 @@ export default function AboutPanel() {
           </p>
         </div>
       </div>
+
+      <UpdateAbout />
 
       <Rows className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`}>
         {rows.map((v) => (
