@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { SectionSkeleton } from '@/components/skeletons'
+import { PageGate } from '@/components/ui/page-gate'
+import { t } from '@/i18n'
 import { tk } from '@/i18n/tokens'
-import { byText, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { byText, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // A page of the settings appears as a whole: one placeholder until its code and the first answers of all its parts are
@@ -97,6 +100,26 @@ describe('a page of the settings', () => {
     await act(async () => void m!.qc.invalidateQueries())
     await wait(100)
     expect(state()).toBe('open')
+  })
+
+  it('shows the usual error, with a way to try again, when the code of a page cannot be had', async () => {
+    let broken = true
+    const Part = () => {
+      if (broken) throw new Error('no code')
+      return <p>the page</p>
+    }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m = await mount(
+      <PageGate waiting={<SectionSkeleton />}>
+        <Part />
+      </PageGate>,
+      { fixtures: true },
+    )
+    await settle(shownPage, 'the error')
+    broken = false
+    await click(byText('button', t.list.retry))
+    expect(gate()!.textContent).toContain('the page')
+    log.mockRestore()
   })
 
   it('reads a section as its entry is pointed at, and then opens it at once', async () => {
