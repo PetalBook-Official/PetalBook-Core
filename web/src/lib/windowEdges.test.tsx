@@ -3,6 +3,8 @@ import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
+import { installTitleBar, titleBarState } from './titleBar'
 import { edgePadding, installWindowEdges, useLayerEdges } from './windowEdges'
 
 // The insets a shell sends and the keyboard, as the variables of <html> the stylesheet lays the page out by (edges.css).
@@ -124,6 +126,76 @@ describe('the insets', () => {
   it('keeps menus and popovers clear of them too', () => {
     start({ ...APP, insets: CLOSED })
     expect(edgePadding()).toEqual({ top: 29, right: 89, bottom: 39, left: 5 })
+  })
+})
+
+describe("the system's window buttons", () => {
+  const WINDOW = { top: 53, right: 0, bottom: 20, left: 0, controls: { top: 10, height: 43, left: 66, right: 0 } }
+  const FULL = { top: 32, right: 0, bottom: 20, left: 0, corner: 9 }
+  const vars = ['--tb-l', '--tb-r', '--controls-top', '--controls-h', '--shell-top']
+
+  it('make the first row their own, with the top as it was, and leave nothing behind', () => {
+    start({ ...APP, insets: WINDOW })
+    expect(vars.map(v)).toEqual(['74px', '', '10px', '43px', '53px'])
+    expect([root.hasAttribute('data-window-controls'), root.hasAttribute('data-status-row')]).toEqual([true, true])
+    expect(titleBarState()).toMatchObject({ on: false, start: true, end: false })
+    // Menus keep below the buttons.
+    expect(edgePadding()!.top).toBe(58)
+    shell!.emit('insets', { ...WINDOW, top: 75, controls: { top: 32, height: 43, left: 0, right: 66 } })
+    expect(vars.map(v)).toEqual(['', '74px', '32px', '43px', '75px'])
+    expect(titleBarState()).toMatchObject({ start: false, end: true })
+    shell!.emit('insets', FULL)
+    expect(vars.map(v)).toEqual(['', '', '', '', '32px'])
+    expect([root.hasAttribute('data-window-controls'), root.hasAttribute('data-status-row')]).toEqual([false, false])
+    expect(titleBarState()).toMatchObject({ start: false, end: false })
+  })
+
+  it('are not asked for in a window without a title bar, whose free area says it', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    shell = installFakeShell({ ...APP, calls: ['statusbar.share', 'titlebar.set'], controls: 'right', insets: WINDOW })
+    const stopBar = installTitleBar()
+    start()
+    expect(vars.slice(0, 4).map(v)).toEqual(['', '', '', ''])
+    expect(root.hasAttribute('data-window-controls')).toBe(false)
+    expect(titleBarState()).toMatchObject({ on: true, start: false, end: true })
+    stopBar()
+    vi.restoreAllMocks()
+  })
+
+  it('have the row run to its new place when they come or go, and only then', async () => {
+    const runs: { el: Element; from: string }[] = []
+    let x = 16
+    const frame = () => new Promise((done) => requestAnimationFrame(done))
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    vi.spyOn(exitGhostSwitch, 'off', 'get').mockReturnValue(false)
+    Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
+      runs.push({ el: this, from: String(frames[0]!.transform) })
+      return {} as Animation
+    } as typeof Element.prototype.animate
+    document.body.innerHTML =
+      '<main data-slot="sidebar-inset"><header class="bar-strip"><button></button></header></main>'
+    const button = document.querySelector('button')!
+    button.getBoundingClientRect = () => new DOMRect(x, 10, 44, 44)
+    start({ ...APP, insets: FULL })
+    await frame()
+    expect(runs).toEqual([])
+    shell!.emit('insets', WINDOW)
+    x = 74
+    await frame()
+    expect(runs).toEqual([{ el: button, from: 'translate(-58px, 0px)' }])
+    // The window is resized by hand, or comes under the status.
+    shell!.emit('insets', { ...WINDOW, top: 75, controls: { ...WINDOW.controls, top: 32 } })
+    x = 80
+    await frame()
+    expect(runs).toHaveLength(1)
+    // With less motion it is simply there.
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    shell!.emit('insets', FULL)
+    x = 16
+    await frame()
+    expect(runs).toHaveLength(1)
+    Reflect.deleteProperty(Element.prototype, 'animate')
+    vi.restoreAllMocks()
   })
 })
 

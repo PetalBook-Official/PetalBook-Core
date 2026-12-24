@@ -1007,7 +1007,7 @@ them on desktop):
 | `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
-| `insets` | event | `{top, right, bottom, left, row?, corner?, bar?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
+| `insets` | event | `{top, right, bottom, left, row?, controls?, corner?, bar?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}`, `controls` is `{top, height, left, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `nav.layers` | call | `{open}`: a boolean; at load and on every change (§7.6) | While `open` is true the shell goes back itself, with its own gesture in place of the web view's |
 | `nav.back` | event | `{n, began?}`: a number of its own, and when the finger came down, in milliseconds since 1970; once for each completed gesture (§7.6) | The web closes the topmost layer. For a shell that lists `nav.back.state` it goes back a page when no layer is open |
 | `nav.backing` | event | `{phase: 'begin' \| 'move' \| 'cancel', progress, edge: 'left' \| 'right'}`; `progress` from 0 to 1 (§7.6) | The gesture itself: the topmost layer goes with the finger |
@@ -1462,11 +1462,13 @@ its own.
 |---|---|
 | `top`, `right`, `bottom`, `left` | How far in from that edge the shell or the system covers the page. A column of the shell beside the page is in `right`, or in `left` where the window is mirrored |
 | `row` | Only where the status lies flat at the end of the top row and leaves room beside it: `top` and `height` of that row, and `right`, how much of its end the status takes. Absent or null elsewhere |
+| `controls` | Only where the system's window buttons stand in the page's top row (a window on an iPad): `top` and `height` of the part of the window's top they stand in, in the middle of its height, and `left` and `right`, how much of its two ends is theirs (0: none at that side). Absent or null: no such buttons. `top` of the whole is not made smaller for it |
 | `corner` | How far in the round corners reach at the height of the first row. Also without `row`, on a screen with round corners and no status in the row |
 | `bar` | Where the shell draws its bar: `side` or `bottom` (§7.6). Absent: `bottom` |
 
 The shell sends the whole set together, once the window has come to rest, and
-again whenever one of them changes.
+again whenever one of them changes. (`controls` is sent at every step of a window that is being resized, as the
+numbers come: below.)
 
 **Who does what.**
 
@@ -1493,6 +1495,39 @@ sidebar's first row and foot, and the panels. The sidebar's foot stands above
 status's own line; the bar ends 12 px before the status and starts no nearer to the
 edge than `corner`; the page begins at `top`. Under a banner over the app (view as,
 an organization's scope) the banner is that row.
+
+**The system's window buttons.** With `controls`, the page's first row is the row they
+stand in, as in a window without a title bar (§7.5): the same variables say what the
+buttons take (`--tb-l`, `--tb-r`) and the same state says that they are there
+(`lib/titleBar.ts`). Only the rest of a title bar is not there: nothing drags, no colors
+are sent, and there is no group with Back and Forward. A window with `titlebar.set`
+takes its controls from the free area alone, and `controls` is not used there.
+
+- The row is 56 px high about the middle of `top` and `height`, so a 44 px button
+  stands on the line of the system's. It begins 8 px after `left` and ends 8 px before
+  `right`.
+- That row is a banner or a row above the app where there is one, and what is below then
+  has the whole width; else the top bar, the head of the sidebar (its button follows the
+  system's, and the space switcher is on the next line), or the head of the administration.
+- What lies over the page and reaches the window's top (the settings and the search in a
+  narrow window, a dialog that is the whole window, a panel from the side) has its first
+  line in that row too. What scrolls goes under a ground and not under the buttons.
+  Everything else over the page (centered dialogs, menus) goes on keeping clear of `top`.
+- The row runs to its new place in 200 ms when the buttons come or go, and is there at
+  once with less motion. The layout itself changes at once, so a window that is being
+  resized is followed without a delay.
+
+`top` stays what it is without `controls`, for two reasons: a web that does not know the
+field goes on beginning its page below the buttons, and a new layer that forgets the
+buttons stands below them, not under them. So neither side has to declare anything: a
+shell sends `controls` to every page, and a web that gets none does what it always did.
+
+On an iPad (iPadOS 26 and later) the numbers are those of the safe area adapted to the
+window's corners, horizontally and vertically: `top` of the whole is the vertical one's
+(53, or 75 under the status), `controls.top` the horizontal one's (10, or 32),
+`controls.height` the difference (43), and `controls.left` the horizontal one's left (66).
+Where the two tops are the same there are no buttons, and `controls` is null, whatever the
+left is: in full screen it is 9, for the round corner.
 
 On a touch screen the bar has no line, here or anywhere: the page fades out under it
 ([editor-and-frontend.md §8.8](editor-and-frontend.md#88-the-bars-on-a-touch-screen)).

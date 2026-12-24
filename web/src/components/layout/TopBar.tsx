@@ -103,7 +103,8 @@ export function TopBar({
     return () => void (el && leaveName(el))
   }, [])
   const titleBar = useTitleBar()
-  const controlsAtEnd = titleBar.end && !panel
+  // (By a shell's word alone the bar ends before them, as it does before the system's status: --row-end.)
+  const controlsAtEnd = titleBar.on && titleBar.end && !panel
   const { pathname } = useLocation()
   const phone = useIsMobile()
   const coarse = useCoarsePointer()

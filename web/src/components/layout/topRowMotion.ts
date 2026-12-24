@@ -4,7 +4,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { scrollerOf, viewOf } from '@/lib/keepPlace'
 import { EASE, MS, motionOk } from '@/lib/motion'
-import { addTitleBanner, titleBarState } from '@/lib/titleBar'
+import { addTitleBanner } from '@/lib/titleBar'
 import { typedIn } from '@/lib/typedIn'
 
 export type RowAttr = 'data-announcing' | 'data-offline'
@@ -148,7 +148,7 @@ export function useTopRow(attr: RowAttr, el: RefObject<HTMLElement | null>, want
       root().toggleAttribute(attr, on)
       // In a window with no title bar of its own the row is that: in the same step, or the page would move after it was held.
       offTitle.current?.()
-      offTitle.current = on && bar && titleBarState().on ? addTitleBanner(bar, attr === 'data-offline') : undefined
+      offTitle.current = on && bar ? addTitleBanner(bar, attr === 'data-offline') : undefined
     }
     const stop = () => {
       moving.current.forEach((a) => a.cancel())

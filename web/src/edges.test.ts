@@ -73,7 +73,7 @@ describe('the bars', () => {
     expect(panel).toMatch(/--clear-r: max\(0px, calc\(var\(--corner\) - var\(--safe-right\)\)\)/)
   })
   it('have a panel laid out over a keyboard begin under the top of the window, and be that much less high', () => {
-    expect(said(put('<div data-slot="peek"></div>'))).toContain('--kb-top: max(var(--safe-top), var(--viewas-h))')
+    expect(said(put('<div data-slot="peek"></div>'))).toContain('--kb-top: max(var(--layer-top), var(--viewas-h))')
     const shell = sources['/src/components/editor/EditorSession.tsx']!
     expect(shell).toContain('data-[keyboard-shell]:top-(--kb-top)')
     expect(shell).toContain('data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top)+var(--kb-more,0px))]')
@@ -112,9 +112,9 @@ describe('what lies over the page', () => {
   it('has the ground of a sheet reach the edge under a border as wide as what it clears, the keyboard too', () => {
     for (const [side, edges] of [
       ['bottom', ['--window-under', '--safe-left', '--safe-right']],
-      ['left', ['--safe-top', '--window-under', '--safe-left']],
-      ['right', ['--safe-top', '--window-under', '--safe-right']],
-      ['top', ['--safe-top', '--safe-left', '--safe-right']],
+      ['left', ['--layer-top', '--window-under', '--safe-left']],
+      ['right', ['--layer-top', '--window-under', '--safe-right']],
+      ['top', ['--layer-top', '--safe-left', '--safe-right']],
     ] as const) {
       const rules = said(put(`<div data-layer="sheet" data-side="${side}"></div>`))
       const widths = /border-width: ([^;]*(?:var|calc)[^;]*);/.exec(rules)?.[1] ?? ''
@@ -131,7 +131,7 @@ describe('what lies over the page', () => {
       // (The search and the settings leave the bottom to their lists, but not a keyboard.)
       root.toggleAttribute('data-keyboard', media !== PHONE)
       const rules = said(el, media)
-      for (const edge of ['--safe-top', '--safe-right', '--window-under', '--safe-left'])
+      for (const edge of ['--layer-top', '--safe-right', '--window-under', '--safe-left'])
         expect(rules, html).toContain(edge)
     }
   })
@@ -197,6 +197,35 @@ describe('what lies over the page', () => {
     expect(said(popover)).toBe('')
     root.setAttribute('data-keyboard', '')
     expect(said(popover)).toMatch(/max-height: [^;]*var\(--view-h\) - var\(--safe-top\)/)
+  })
+})
+
+describe("the system's window buttons in the first row", () => {
+  const html = /\nhtml\[data-window-controls\] \{([^}]*)\}/.exec(css)![1]!
+
+  it('have what lies over the page begin in their row, and no sooner than the safe area without them', () => {
+    expect(css).toMatch(/:root \{[^]*?--layer-top: var\(--safe-top\);/)
+    expect(html).toContain('--layer-top: var(--status-top)')
+  })
+  it('are cleared by the one variable of both kinds of title row, by the bar, and by a banner in its place', () => {
+    const row = /\nhtml\[data-status-row\] \{([^}]*)\}/.exec(css)![1]!
+    expect(row).toMatch(/--row-l: max\([^;]*var\(--tb-l, 0px\)\)/)
+    expect(row).toMatch(/--row-end: max\([^;]*var\(--tb-r, 0px\)\)/)
+    const banner = (attrs: string) => said(put(`<div class="window-banner" ${attrs}></div>`))
+    root.setAttribute('data-status-row', '')
+    for (const attrs of ['', 'data-top-row=""'])
+      expect(banner(attrs), attrs).toMatch(/--tb-l[^]*--tb-r|--tb-r[^]*--tb-l/)
+    // The rows under a banner have the whole width again.
+    expect(css).toMatch(/html\[data-status-row\]:is\([^)]*\[data-announcing\][^{]*\{[^}]*--row-l: 0px;/)
+  })
+  it('are cleared by the first line of every layer that reaches them', () => {
+    expect(css).toMatch(/> \[data-slot="sheet-header"\] \{[^}]*padding-left: max\([^;]*var\(--tb-l/)
+    expect(css).toMatch(/\[data-slot="reader"\] > header \{[^}]*padding-left: max\([^;]*var\(--row-l\)/)
+    expect(css).toMatch(/\[data-layer="window"\] \{\s*--panel-l: calc\(var\(--tb-l/)
+    expect(css).toMatch(/\[data-full\] \{\s*--panel-l: [^;]*var\(--tb-l/)
+    expect(sources['/src/components/layout/topBarStyles.ts']).toMatch(
+      /topBarPanelFrame =[^;]*pl-\[max\(var\(--bar-side\),var\(--panel-l,0px\)\)\]/,
+    )
   })
 })
 

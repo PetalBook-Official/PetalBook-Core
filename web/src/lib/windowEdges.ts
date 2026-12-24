@@ -4,7 +4,9 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
 import { listRoomOf } from './listRoom'
+import { moveRows } from './rowMove'
 import { onInsets, onKeyboardFrame, shareStatusBar, sharesStatusBar, type Insets } from './shell'
+import { setShellControls, titleBarState } from './titleBar'
 
 const root = () => document.documentElement
 function set(name: string, px: number | null) {
@@ -46,15 +48,27 @@ function place(next: Insets['bar']) {
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const
 
+// Whether the shell has said its insets already: what it says first is where the page begins, and moves nothing.
+let said = false
+
 function take(insets: Insets | null, whole: boolean) {
+  // The system's window buttons in the first row. (A window without a title bar knows them by its free area.)
+  const controls = whole && !titleBarState().on ? (insets?.controls ?? null) : null
+  const moved =
+    said && insets && (controls !== null) !== root().hasAttribute('data-window-controls') ? moveRows() : undefined
+  said = insets !== null
   // A page that has not the whole window is inside the safe area already: only what is at its bottom is news.
   for (const side of SIDES) set(`--shell-${side}`, insets && (whole || side === 'bottom') ? insets[side] : null)
   root().toggleAttribute('data-edges', whole && insets !== null)
   const row = whole ? (insets?.row ?? null) : null
-  set('--status-top', row && row.top)
-  set('--status-h', row && row.height)
+  // (Beside the buttons the stylesheet says where the row is.)
+  set('--status-top', row && !controls ? row.top : null)
+  set('--status-h', row && !controls ? row.height : null)
   set('--status-right', row && row.right)
-  root().toggleAttribute('data-status-row', row !== null)
+  root().toggleAttribute('data-status-row', row !== null || controls !== null)
+  set('--controls-top', controls && controls.top)
+  set('--controls-h', controls && controls.height)
+  setShellControls(controls)
   const corner = whole ? (insets?.corner ?? 0) : 0
   set('--corner', corner || null)
   root().toggleAttribute('data-corner', corner > 0)
@@ -65,6 +79,7 @@ function take(insets: Insets | null, whole: boolean) {
       ? { top: insets.top + GAP, right: insets.right + GAP, bottom: insets.bottom + GAP, left: insets.left + GAP }
       : undefined,
   )
+  moved?.()
 }
 
 // The top bar has its line only over a page that is scrolled, where it shares its row with the status.
