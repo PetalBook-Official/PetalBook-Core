@@ -1794,6 +1794,20 @@ holds one interface for each line of app versions that is still supported:
 - **The app chooses, not the server.** The list is one file for everybody and can be
   cached; a mistake or a break-in at the server cannot give an app an interface that is
   not signed for its version.
+- **The server's half.** The operator names a folder with what the tool made and the two
+  public keys (`--interface-dir`, `--interface-key`, `--interface-reserve-key`); without
+  them nothing is offered, and the server says so (docs/api.md, "Interface updates for the
+  apps"). At start and then every 15 seconds the server checks each list by the apps'
+  rules: the signature, the platform, every field, the `serial`, and the size and hash of
+  every archive. The key, `serial` and hash of the last list offered are kept in the state
+  database, so an older list, the same `serial` on another list, or the first key after the
+  reserve is refused after a restart too. One wrong offer refuses the whole list. A file
+  that is no good list leaves the one before on offer while the server runs, as it may be an
+  upload under way; a good newer list whose archives are not there whole ends the offer, as
+  the one before may hold just what was withdrawn. Only archives of the list on offer can
+  be fetched. An app checks everything again: these checks keep mistakes from reaching
+  it, and are not what protects it.
+- An address in the list is always `/app/ui/<platform>/<version>.zip`.
 - An interface is offered only to versions it was tested with. `before` is left out for
   the newest line only.
 - **A new feature with a native part comes with the app's release**, which carries its
