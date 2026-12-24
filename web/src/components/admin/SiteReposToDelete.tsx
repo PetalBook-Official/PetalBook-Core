@@ -114,11 +114,12 @@ function Repo({ r }: { r: SiteStorageToDelete }) {
         <p>{w.byHand}</p>
         {(state !== 'emptied' || r.reason !== '') && <p>{w.reasons[r.reason] ?? w.reasons.other}</p>}
       </div>
-      <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+      {/* A value goes under its name where there is no room beside it: a narrow screen with large text. */}
+      <dl className="grid min-w-0 gap-y-0.5 text-xs text-muted-foreground">
         {facts.map(([name, value]) => (
-          <div key={name} className="contents">
-            <dt>{name}</dt>
-            <dd className="break-all tabular-nums">{value}</dd>
+          <div key={name} className="flex min-w-0 flex-wrap gap-x-3">
+            <dt className="min-w-32">{name}</dt>
+            <dd className="min-w-0 break-all tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
