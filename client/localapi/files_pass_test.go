@@ -376,6 +376,29 @@ func TestTheHostsWriterSendsFiles(t *testing.T) {
 	}
 }
 
+// takesFrom is a writer whose ReadFrom takes a new buffer for every call.
+type takesFrom struct {
+	http.ResponseWriter
+	n *int
+}
+
+func (w takesFrom) ReadFrom(r io.Reader) (int64, error) {
+	*w.n++
+	return io.Copy(struct{ io.Writer }{w.ResponseWriter}, r)
+}
+
+// A file that passes through takes one buffer, whatever its size.
+func TestAPassedFileTakesOneBuffer(t *testing.T) {
+	t.Parallel()
+	f := newPassFake()
+	l := passWorld(t, f)
+	n := 0
+	l.h.opt.LongWrite = func(w http.ResponseWriter) http.ResponseWriter { return takesFrom{w, &n} }
+	if rec := ask(t, l, "GET", passURL, nil); rec.Body.String() != passBody || n != 0 {
+		t.Fatalf("%q, ReadFrom called %d times", rec.Body, n)
+	}
+}
+
 // servers runs h behind HTTP/1.1 and behind HTTP/2.
 func servers(t *testing.T, h http.Handler, test func(t *testing.T, client *http.Client, url string)) {
 	for _, h2 := range []bool{false, true} {

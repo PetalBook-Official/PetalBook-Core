@@ -1,7 +1,6 @@
 package localapi
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -161,20 +160,20 @@ func ServePassed(w http.ResponseWriter, r *http.Request, p Passing) error {
 	}
 
 	var body *exactReader
-	var first []byte
+	var buf []byte // the only one, whatever the size of the file
+	got := 0
 	if !head {
 		// The first piece is read before the status is written, so that a
 		// failure up to here is answered like any other.
 		body = &exactReader{r: part.Body, left: length}
-		buf := make([]byte, 32<<10)
-		n, err := 0, error(nil)
-		for n == 0 && err == nil {
-			n, err = body.Read(buf)
+		buf = make([]byte, 32<<10)
+		var err error
+		for got == 0 && err == nil {
+			got, err = body.Read(buf)
 		}
-		if err != nil && (err != io.EOF || int64(n) != length) {
+		if err != nil && (err != io.EOF || int64(got) != length) {
 			return fail(err)
 		}
-		first = buf[:n]
 	}
 
 	hdr := w.Header()
@@ -190,7 +189,14 @@ func ServePassed(w http.ResponseWriter, r *http.Request, p Passing) error {
 	if head {
 		return nil
 	}
-	n, err := io.Copy(w, io.MultiReader(bytes.NewReader(first), body))
+	n := int64(got)
+	_, err := w.Write(buf[:got])
+	if err == nil {
+		var more int64
+		// Not by w's ReadFrom: it would take new buffers as it goes.
+		more, err = io.CopyBuffer(struct{ io.Writer }{w}, struct{ io.Reader }{body}, buf)
+		n += more
+	}
 	if err != nil || n != length {
 		// Only what From failed at is reported, not a reader that went away.
 		if body.err != nil && r.Context().Err() == nil && p.Report != nil {
