@@ -1989,6 +1989,12 @@ function suite(target: Target) {
               const again = await draft('A second draft.\n')
               const done = await call(admin, 'POST', `${shared}/commit`, { version: again.json.version })
               expect(done.json).toMatchObject({ body: 'A second draft.\n', textRev: expect.any(String) })
+              // What was cut and saved is put back: an undo, or a paste further down.
+              const back = await call(admin, 'PUT', shared, { baseRev: done.json.rev, body: `Back.\n\n${page.body}` })
+              expect(back.status, JSON.stringify(back.json)).toBe(200)
+              const whole = (await call(owner, 'GET', `/api/spaces/${sp}/pages/${id}`)).json.body
+              expect(whole).toContain(other)
+              expect(whole).not.toContain('hidden:')
               const up = await call(admin, 'POST', `${shared}/assets?name=a.txt`, 'words', {
                 ...JSON_HEADERS,
                 'Content-Type': 'application/octet-stream',

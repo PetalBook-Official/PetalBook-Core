@@ -227,3 +227,36 @@ func TestBackNeedsTheWholeText(t *testing.T) {
 		}
 	}
 }
+
+// What was shown to the person before counts when no text of the page has it any more.
+func TestBackKnowsWhatWasGivenBefore(t *testing.T) {
+	h := backHider()
+	shown := h.Show(backPage, backFolder)
+	if out, files := h.Targets(backPage, backFolder); shown.Body != out || len(shown.Files) != len(files) {
+		t.Fatal("Show and Targets differ")
+	}
+	var none Given
+	given := none.With(shown.Given())
+	if again := given.With(shown.Given()); again.Size() != given.Size() || given.Size() == 0 {
+		t.Error("the same given twice counts twice", again.Size(), given.Size())
+	}
+	typed := Typed{Body: shown.Body + "\nMore.\n", Folder: backFolder, Base: "cut\n"}
+	if _, err := h.Back(typed); !errors.Is(err, ErrReference) {
+		t.Error("known without having been given", err)
+	}
+	typed.Given = given
+	got, err := h.Back(typed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got, "hidden:") || strings.Contains(got, "/_/") {
+		t.Errorf("a code is left:\n%s", got)
+	}
+	if again, _ := h.Targets(got, backFolder); again != shown.Body+"\nMore.\n" {
+		t.Errorf("shown again as\n%s\nwant\n%s", again, shown.Body)
+	}
+	typed.Body += "[x](hidden:cdeadbeef)\n"
+	if _, err := h.Back(typed); !errors.Is(err, ErrReference) {
+		t.Error("an invented code", err)
+	}
+}

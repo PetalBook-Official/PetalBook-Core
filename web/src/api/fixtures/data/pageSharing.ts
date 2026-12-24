@@ -225,9 +225,13 @@ export function openByLink(d: FixtureData, link: string, key: string, now: numbe
 const codeOf = (s: SpaceData, dest: string) => `hidden:${hash(`${s.info.id} ${dest}`).slice(0, 22)}`
 const DEST = /\]\(([^)\s]+)(?: "[^"]*")?\)/g
 
-// A text typed on the shared page, with what each code stood for in the page put back; null: a code it does not have.
-export function putBack(s: SpaceData, p: StoredPage, typed: string): string | null {
-  const known = new Map([...p.body.matchAll(DEST)].map((m) => [codeOf(s, m[1]), m[0].slice(1)]))
+const codesOf = (s: SpaceData, body: string) =>
+  [...body.matchAll(DEST)].map((m): [string, string] => [codeOf(s, m[1]), m[0].slice(1)])
+
+// A text typed on the shared page, with what each code stood for in the page, or in what `who` was shown of it before,
+// put back; null: a code that is in neither.
+export function putBack(s: SpaceData, p: StoredPage, who: string | null, typed: string): string | null {
+  const known = new Map([...(s.given?.[`${who}/${p.id}`] ?? []), ...codesOf(s, p.body)])
   let lost = false
   const body = typed.replace(DEST, (all: string, dest: string) => {
     if (!dest.startsWith('hidden:')) return all
@@ -258,6 +262,10 @@ export function sharedPageOf(d: FixtureData, s: SpaceData, p: StoredPage, readin
   const rev = hash(JSON.stringify([p.meta, p.body]))
   const draft = s.drafts[p.id]
   const swept = s.swept[p.id]
+  if (edit) {
+    const key = `${d.auth.signedIn}/${p.id}`
+    s.given = { ...s.given, [key]: new Map([...(s.given?.[key] ?? []), ...codesOf(s, p.body)]) }
+  }
   return {
     id: p.id,
     space: named ? { id: s.info.id, name: s.info.name } : null,

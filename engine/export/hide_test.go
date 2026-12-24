@@ -32,7 +32,7 @@ func TestHiderReplacesEveryTargetInTheSpace(t *testing.T) {
 		"its own words":       {`[x](../Layoffs.md "words")`, `[x](` + secret + ` "words")`},
 		"angle brackets":      {`[x](<../Layoffs.md>)`, `[x](` + secret + `)`},
 		"encoded":             {`[x](..%2FLayoffs.md)`, `[x](` + secret + `)`},
-		"one that opens":      {`[x](<../../Open/Read me.md#a b> "01JD3K8Q7Z")`, `[x](hidden:` + code("page\x00Open/Read me.md\x00a b") + `#a%20b "01JD3K8Q7Z")`},
+		"one that opens":      {`[x](<../../Open/Read me.md#a b> "01JD3K8Q7Z")`, `[x](hidden:` + code("page\x00Open/Read me.md\x00a%20b") + `#a%20b "01JD3K8Q7Z")`},
 		"opens, had no id":    {`[x](../../Open/Read%20me.md)`, `[x](hidden:` + code("page\x00Open/Read me.md") + ` "01JD3K8Q7Z")`},
 		"a definition":        {"[x][r]\n\n[r]: ../Layoffs.md \"01JAAAAAAA\"\n", "[x][r]\n\n[r]: " + secret + "\n"},
 		"an unused one":       {"text\n\n[r]: ../Layoffs.md\n", "text\n\n[r]: " + secret + "\n"},

@@ -271,7 +271,7 @@ function typed(c: Ctx, { s, p, may }: Editable): { meta: PageMeta; body: string 
   const { title, body } = c.body as { title?: string; body: string }
   if (title !== undefined && title !== (p.meta.title ?? '') && !may.title)
     throw new Refusal(403, 'no_permission', 'Only people added by name can change the title.')
-  const whole = putBack(s, p, body)
+  const whole = putBack(s, p, c.data.auth.signedIn, body)
   if (whole === null) throw new Refusal(409, 'share_reference', 'The text refers to something that is not in the page.')
   return { meta: { ...structuredClone(p.meta), ...(title !== undefined ? { title } : {}) }, body: whole }
 }
@@ -480,8 +480,9 @@ export const pageSharingRoutes: Route[] = [
     (c) => {
       const { who, rec, x } = invitationOf(c)
       rec.invited = rec.invited!.filter((y) => y !== x)
-      if (!rec.people?.some((y) => y.user === who))
-        rec.people = [{ user: who, access: x.access, at: c.now(), by: x.by }, ...(rec.people ?? [])]
+      const on = rec.people?.find((y) => y.user === who)
+      if (on) on.access = x.access
+      else rec.people = [{ user: who, access: x.access, at: c.now(), by: x.by }, ...(rec.people ?? [])]
       return reply(204)
     },
   ],

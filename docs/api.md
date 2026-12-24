@@ -3393,8 +3393,11 @@ person, no pass. Everybody else gets `403 no_permission` when they can read the 
   field of the header can be changed here.
 - **The targets that were replaced are put back** when the text is saved: a `hidden:{code}` and a `/_/{code}/{name}` stand
   for what they stood for in the text the person was given, also when the link was moved or copied. What was not touched is
-  saved byte for byte. A code the page does not have, or a file that neither the page nor an upload of it has, is `409
+  saved byte for byte. The server remembers for a while what it gave this person of this page, as it does their uploads (in
+  memory: a restart forgets it), so what they cut can be put back after the page was saved without it. A code they were
+  not given, or a file that is neither of the page as they were given it nor an upload of theirs, is `409
   share_reference`, and nothing is stored: the client keeps the text. A code in code or in words is words.
+- The right is asked again once the body has arrived: one that ended meanwhile writes nothing.
 - An account that is not in the space's organization, was not added by name, and edits by a link has a **budget**:
 
 | For | Changes | Text and files |
@@ -3450,7 +3453,7 @@ for an administrator who is not a member; `self` for a person who accepted an in
 | `link_end_changed` | its end | `link`, `ends` |
 | `link_person_blocked`, `link_person_unblocked` | | `link` (`""` without one), `user` |
 | `page_person_added`, `page_person_changed`, `page_person_removed` | a person was added by name, given another access, or taken off the page (by themselves too) | `user`, `access`; `from` (changed), `outside` |
-| `page_invited`, `page_invitation_removed` | an address was invited, or its invitation taken back | `invitation`, `access`; never the address |
+| `page_invited`, `page_invitation_removed` | an address was invited, or its invitation given another access, or taken back | `invitation`, `access`; never the address |
 | `page_invitation_accepted` | it was accepted | `invitation`, `user`, `access` |
 
 `link` is the link's id, never its key. `page_published` and `page_unpublished` are written as before.
@@ -4081,7 +4084,7 @@ These rows join those of "Audit log":
 | `link_created`, `link_ended`, `link_renewed`, `link_end_changed` | the link of a page was made, deleted, replaced, or got another end | `space`, `page`, `link`, `via`; `old` (renewed), `ends` (end changed) |
 | `link_person_blocked`, `link_person_unblocked` | a person was kept from the links of a page, or let in again | `space`, `page`, `link`, `user`, `via` |
 | `page_person_added`, `page_person_changed`, `page_person_removed` | a person was added to a page by name, given another access, or taken off it | `space`, `page`, `user`, `access`, `outside`, `via`; `from` (changed) |
-| `page_invited`, `page_invitation_removed` | an address was invited to a page, or the invitation taken back; the address is not in the row | `space`, `page`, `invitation`, `access`, `via` |
+| `page_invited`, `page_invitation_removed` | an address was invited to a page, or the invitation given another access, or taken back; the address is not in the row | `space`, `page`, `invitation`, `access`, `via` |
 | `page_invitation_accepted` | an invitation to a page was accepted | `space`, `page`, `invitation`, `user`, `access` |
 
 `user` is the person a sync or a membership change is about; `actor` the one who

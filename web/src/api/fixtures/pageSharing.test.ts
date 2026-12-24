@@ -129,6 +129,26 @@ describe('a page edited with an account', () => {
     expect([wrong.status, wrong.body.error]).toEqual([409, 'share_reference'])
   })
 
+  it('takes a link back that was cut and saved, for the person it was given to', () => {
+    const p = theirs.pages.find((x) => x.id === PLAN)!
+    p.body = `See [the other](/p/${OTHER} "x")`
+    const seen = fx.call('GET', P()).body as SharedPage
+    const cut = fx.call('PUT', P(), { baseRev: seen.rev, body: 'cut' })
+    const back = fx.call('PUT', P(), { baseRev: cut.body.rev, body: `Back. ${seen.body}` })
+    expect([back.status, p.body]).toEqual([200, `Back. See [the other](/p/${OTHER} "x")`])
+  })
+
+  it('an accepted invitation gives its access to a person who is on the page already', () => {
+    const email = fx.data.auth.users.find((x) => x.id === me())!.email
+    const rec = theirs.pageSharing![PLAN]
+    rec.people = named('read')
+    rec.invited = [{ id: 'I', email, access: 'edit', at: 0, sent: 1, expires: Date.now() + 100_000, by: 'someone' }]
+    expect((fx.call('GET', P()).body as SharedPage).access).toBe('read')
+    expect(fx.call('POST', `${P()}/accept`).status).toBe(204)
+    expect((fx.call('GET', P()).body as SharedPage).access).toBe('edit')
+    expect([rec.people.length, rec.invited]).toEqual([1, []])
+  })
+
   it('is stopped by the setting and by a change of the access at the next request', () => {
     const rev = (fx.call('GET', P()).body as SharedPage).rev
     site('sharing.maxEdit').value = 'organization'

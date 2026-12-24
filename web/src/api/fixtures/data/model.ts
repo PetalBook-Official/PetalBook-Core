@@ -83,6 +83,8 @@ export interface SpaceData {
   access?: SharingAccess
   // The pages opened to more people than the space's, by page id (data/pageSharing.ts).
   pageSharing?: Record<string, PageSharingRec>
+  // What the codes in the texts of a page stand for that a person was shown to edit, by person and page.
+  given?: Record<string, Map<string, string>>
   // Set while the space is disabled by the site's administrators, which an organization's cannot undo.
   disabledBySite?: boolean
   pages: StoredPage[]

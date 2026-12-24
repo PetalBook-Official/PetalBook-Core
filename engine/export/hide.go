@@ -78,6 +78,21 @@ func (h Hider) Targets(body, folder string) (out string, files map[string]string
 	return m.out, m.files
 }
 
+// Shown is a body with its targets hidden, as Targets gives it.
+type Shown struct {
+	Body  string
+	Files map[string]string
+	m     *hidden
+	from  string
+}
+
+// Show is Targets for somebody who may change the page: Given of it is what Back
+// needs when the page has lost a target they were shown.
+func (h Hider) Show(body, folder string) Shown {
+	m := h.hide(body, folder)
+	return Shown{m.out, m.files, m, body}
+}
+
 // Whole says whether Targets gives all the words of a body: when it had to leave
 // a part out, nobody can change the page from what they are shown.
 func (h Hider) Whole(body, folder string) bool { return !h.hide(body, folder).cut }
@@ -90,10 +105,15 @@ type hidden struct {
 	// was is what stood where something stands for it now, see edit.key; rooted
 	// is the same written from the root of the space.
 	was, rooted map[string]string
+	// absent are the files it names that are not there, hidden as no files are.
+	absent []string
 }
 
 func (m *hidden) apply(s string, edits []edit) string {
 	for _, e := range edits {
+		if e.absent != "" {
+			m.absent = append(m.absent, e.absent)
+		}
 		if e.key == "" {
 			continue
 		}
@@ -160,6 +180,7 @@ type edit struct {
 	// Back; "" for what is not put back. rooted is what stood there written from the
 	// root of the space, where that is another text.
 	key, rooted string
+	absent      string // the file it names, when there is none
 }
 
 // The kinds of places something stands for a target in.
@@ -203,7 +224,7 @@ func (h Hider) links(body, folder string, sh links.Shape, files map[string]strin
 		}
 		to := h.dest(dest, id, folder, files)
 		if to.change {
-			e := edit{start: start, end: end, text: to.out, key: inMarkdown + to.out}
+			e := edit{start: start, end: end, text: to.out, key: inMarkdown + to.out, absent: to.absent}
 			if to.key != "" {
 				e.key = inMarkdown + to.key
 				if to.open != "" || id != "" {
@@ -585,6 +606,7 @@ type place struct {
 	key    string // out, for one that is hidden, without the anchor
 	at     string // the file it is, from the root of the space
 	rooted string // the destination written from the root of the space
+	absent string // the file it would be, when there is none
 }
 
 func (h Hider) dest(dest, id, folder string, files map[string]string) place {
@@ -597,9 +619,10 @@ func (h Hider) dest(dest, id, folder string, files map[string]string) place {
 		t := place{change: true, at: p, rooted: "/" + escapePath(p)}
 		target := "page\x00" + p
 		if anchor != "" {
-			target += "\x00" + anchor
+			// The code is of the anchor as rooted has it: both ways to write it are one target.
 			anchor = "#" + strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E", `"`, "%22", "\n", "").Replace(anchor)
 			t.rooted += anchor
+			target += "\x00" + anchor[1:]
 		}
 		if h.Page != nil {
 			t.open = h.Page(p, id)
@@ -611,7 +634,8 @@ func (h Hider) dest(dest, id, folder string, files map[string]string) place {
 		}
 		return t
 	}
-	if rel, ok := publish.ResolveFile(folder, d); ok && (strings.HasPrefix(rel, assetsDir) || h.File != nil && h.File(rel)) {
+	rel, ok := publish.ResolveFile(folder, d)
+	if ok && (strings.HasPrefix(rel, assetsDir) || h.File != nil && h.File(rel)) {
 		suffix := ""
 		if i := strings.IndexAny(d, "#?"); i >= 0 && plainSuffix.MatchString(d[i:]) {
 			suffix = d[i:]
@@ -621,7 +645,7 @@ func (h Hider) dest(dest, id, folder string, files map[string]string) place {
 		return place{out: "/" + escapePath(at) + suffix, change: true, at: rel, rooted: "/" + escapePath(rel) + suffix}
 	}
 	code := "hidden:" + h.Code("other\x00"+d)
-	return place{out: code, change: true, key: code}
+	return place{out: code, change: true, key: code, absent: rel}
 }
 
 var plainSuffix = regexp.MustCompile(`^[A-Za-z0-9#?=&._~-]*$`)

@@ -239,7 +239,8 @@ func ReadJSON(w http.ResponseWriter, r *http.Request, v any, optional bool, max 
 		WriteError(w, http.StatusBadRequest, "invalid", "The request body is not valid JSON for this endpoint: "+err.Error()+".")
 		return false
 	}
-	if dec.More() {
+	// (dec.More would let a closing bracket too many pass.)
+	if len(bytes.TrimSpace(raw[dec.InputOffset():])) > 0 {
 		WriteError(w, http.StatusBadRequest, "invalid", "The request body has data after the JSON value.")
 		return false
 	}
