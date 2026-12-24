@@ -39,6 +39,7 @@ func (f *fixture) stored(p *space.Page, prev, rev, body string) *Stored {
 // draft is shown with both, and its commit has both. What was typed on the text
 // that was sent goes the same way.
 func TestADraftIsMergedWithWhatOthersSaved(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("N", threeParagraphs)
@@ -80,6 +81,7 @@ func TestADraftIsMergedWithWhatOthersSaved(t *testing.T) {
 // the draft was applied meanwhile, and the page saved once more, what they do to
 // their own paragraph still counts, and what others took out stays out.
 func TestTypingOnADraftShownMerged(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("N", threeParagraphs)
@@ -104,6 +106,7 @@ func TestTypingOnADraftShownMerged(t *testing.T) {
 
 // The same paragraph is for the person to see, as it always was.
 func TestADraftOfTheSameParagraphIsStale(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("N", threeParagraphs)
@@ -123,6 +126,7 @@ func TestADraftOfTheSameParagraphIsStale(t *testing.T) {
 // The server's own commit of a draft merges as well, and says so to the editor
 // that finds its draft gone.
 func TestTheSweepMergesADraft(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("N", threeParagraphs)
