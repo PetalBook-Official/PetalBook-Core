@@ -5,6 +5,11 @@
 // The last news counts. For as long as a movement that a shell told of lasts, and a little longer, the visual viewport is
 // not asked: what it says then may still be about the movement before. After that it is right where it has said anything
 // since the message, and where it has not (a message without a resize) the message is.
+//
+// While the app is in the background, or the phone is locked, nothing moves, and nothing of what the keyboard is said to do
+// is believed: the system takes it away and brings it back as it likes, and the page would be seen to do the same on the
+// return. Where something is being written in, the keyboard counts as it was, until it is there again, or has had its
+// time to come. What it does in that time the page takes over in one step.
 import { onKeyboard, type KeyboardCurve } from './shell'
 
 export interface KeyboardMove {
@@ -16,13 +21,30 @@ export interface KeyboardMove {
 
 // The system's curve on iOS, which has no name in CSS.
 const SYSTEM = 'cubic-bezier(0.38, 0.7, 0.125, 1)'
-const easeOf = (curve: KeyboardCurve) => (curve === 'system' ? SYSTEM : `cubic-bezier(${curve.join(', ')})`)
+// The keyboard of iOS moves as a critically damped spring does, and the app sends the four numbers that come nearest to it
+// (2.6 % off at most, some 9 px). Where they come, the spring itself is drawn, by points close enough together.
+const NEAR_SPRING = '0.3, 0.54, 0.09, 0.99'
+const POINTS = 60
+const springAt = (s: number) => 1 - (1 + 9.03 * s) * Math.exp(-9.03 * s)
+const SPRING = `linear(${Array.from({ length: POINTS }, (_, i) => +springAt(i / POINTS).toFixed(4)).join(', ')}, 1)`
+let linear: boolean | undefined
+const knowsLinear = () =>
+  (linear ??= typeof CSS !== 'undefined' && !!CSS.supports?.('transition-timing-function', 'linear(0, 0.5, 1)'))
+export function easeOf(curve: KeyboardCurve): string {
+  if (curve === 'system') return SYSTEM
+  const four = curve.join(', ')
+  return four === NEAR_SPRING && knowsLinear() ? SPRING : `cubic-bezier(${four})`
+}
 // How long the bar takes where only the visual viewport tells.
 export const KEYBOARD_MS = 250
 // How much longer than the movement the layout waits before it takes its final form: nobody sees it wait.
 export const KEYBOARD_REST_MS = 80
 // How much longer than the movement the visual viewport may still tell of what was before.
 const LATE_MS = 200
+// Less than this covered is no keyboard.
+const KEYBOARD_MIN = 120
+// How long after a return the keyboard may take to be there again, and moves nothing.
+export const BACK_MS = 1000
 
 const listeners = new Set<() => void>()
 let stops: (() => void)[] = []
@@ -34,8 +56,116 @@ let move: KeyboardMove = { at: -Infinity, ms: 0, ease: SYSTEM }
 const now = () => performance.now()
 const tell = () => [...listeners].forEach((f) => f())
 
-// What a shell says is covered, in px from the bottom of the page; null: ask the visual viewport.
-export const keyboardTold = () => told?.height ?? null
+// Away: in the background. `backUntil`: the return is not over yet. `held`: what the keyboard covered before.
+let away = false
+let backUntil = -Infinity
+let held: { height: number; width: number } | null = null
+let grace: ReturnType<typeof setTimeout> | undefined
+// What was covered by the last news, and before it changed.
+let seen = 0
+let before = { height: 0, at: -Infinity }
+
+const covered = () => {
+  if (told) return told.height
+  const vv = window.visualViewport
+  return vv ? document.documentElement.clientHeight - vv.height * vv.scale : 0
+}
+const note = () => {
+  const height = covered()
+  if (Math.abs(height - seen) > 1) before = { height: seen, at: now() }
+  seen = height
+}
+const writing = () =>
+  !!document.activeElement?.matches('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+const still = () => away || now() < backUntil
+const begin = (ms: number, ease = SYSTEM) => (move = { at: now(), ms: still() ? 0 : ms, ease })
+
+function hold(height: number) {
+  held = { height, width: document.documentElement.clientWidth }
+}
+function release() {
+  clearTimeout(grace)
+  held = null
+  begin(0)
+  tell()
+}
+const wait = () => {
+  clearTimeout(grace)
+  grace = setTimeout(release, BACK_MS)
+}
+// After each news. Returns whether what was held goes on counting, so that nobody has to be told.
+function goesOnHeld(): boolean {
+  const was = seen
+  note()
+  if (!still()) return false
+  const up = seen > KEYBOARD_MIN
+  if (held) {
+    if (away) return true
+    // (Turned meanwhile, it is another page.)
+    if (!up && writing() && held.width === document.documentElement.clientWidth) return true
+    clearTimeout(grace)
+    held = null
+  } else if (!up && was > KEYBOARD_MIN && writing()) {
+    // Taken away and brought back once more.
+    hold(was)
+    if (!away) wait()
+    return true
+  }
+  return false
+}
+
+function leave() {
+  if (away) return
+  note()
+  away = true
+  clearTimeout(grace)
+  // (The keyboard may have been sent away a moment before the page hears that it is not seen any more.)
+  const height = seen <= KEYBOARD_MIN && now() - before.at < BACK_MS ? before.height : seen
+  if (!held && height > KEYBOARD_MIN && writing()) hold(height)
+  // What was moving is there.
+  begin(0)
+  tell()
+}
+// The page is seen again; each of the signs of it, in whatever order they come.
+function comeBack() {
+  if (document.visibilityState === 'hidden' || (!away && now() >= backUntil)) return
+  away = false
+  backUntil = now() + BACK_MS
+  if (!held) return
+  note()
+  if (seen > KEYBOARD_MIN || !writing() || held.width !== document.documentElement.clientWidth) release()
+  else wait()
+}
+const onVisible = () => (document.visibilityState === 'hidden' ? leave() : comeBack())
+// Somebody touches the page: from here on the keyboard is asked for by them.
+const onPress = () => {
+  if (!held) backUntil = -Infinity
+}
+
+const SIGNS: [EventTarget, string, () => void][] = []
+function watchReturn() {
+  SIGNS.push(
+    [document, 'visibilitychange', onVisible],
+    [window, 'pagehide', leave],
+    [window, 'pageshow', comeBack],
+    [window, 'focus', comeBack],
+    [window, 'pointerdown', onPress],
+  )
+  // (Not as they go down to an element: the focus of a field is no sign.)
+  SIGNS.forEach(([on, name, f]) => on.addEventListener(name, f, { passive: true }))
+  seen = covered()
+}
+function stopWatching() {
+  SIGNS.splice(0).forEach(([on, name, f]) => on.removeEventListener(name, f))
+  clearTimeout(grace)
+  away = false
+  backUntil = -Infinity
+  held = null
+  before = { height: 0, at: -Infinity }
+}
+
+// What is covered, in px from the bottom of the page, where a shell says it or it is held; null: ask the visual viewport.
+export const keyboardTold = () => held?.height ?? told?.height ?? null
 // The movement that is under way, or was the last.
 export const keyboardMove = () => move
 
@@ -43,31 +173,35 @@ function onResize() {
   sized = true
   if (told && now() < told.until) return
   told = null
-  move = { at: now(), ms: KEYBOARD_MS, ease: SYSTEM }
+  if (!goesOnHeld()) begin(KEYBOARD_MS)
 }
 
 function rest() {
   if (!told || !sized) return
   told = null
-  move = { at: now(), ms: KEYBOARD_MS, ease: SYSTEM }
+  if (goesOnHeld()) return
+  begin(KEYBOARD_MS)
   tell()
 }
 
 // Told of every message, and once more when the visual viewport is asked again. Whoever follows the resizes of the visual
-// viewport as well asks here first, so that this is up to date by then.
+// viewport as well asks here first, so that this is up to date by then. (A shell answers who begins to listen with what
+// there is already: that is known when this returns, and nobody is told of it.)
 export function onKeyboardMove(listener: () => void): () => void {
   if (listeners.size === 0) {
     const vv = window.visualViewport
     vv?.addEventListener('resize', onResize)
+    watchReturn()
     const off = onKeyboard(({ height, duration, curve }) => {
       clearTimeout(timer)
       told = { height, until: now() + duration + LATE_MS }
       sized = false
-      move = { at: now(), ms: duration, ease: easeOf(curve) }
       timer = setTimeout(rest, duration + LATE_MS)
+      if (goesOnHeld()) return
+      begin(duration, easeOf(curve))
       tell()
     })
-    stops = [() => vv?.removeEventListener('resize', onResize), () => off?.()]
+    stops = [() => vv?.removeEventListener('resize', onResize), () => off?.(), stopWatching]
   }
   listeners.add(listener)
   return () => {

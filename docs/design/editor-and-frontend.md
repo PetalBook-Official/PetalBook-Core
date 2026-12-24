@@ -321,9 +321,19 @@ focus goes to nothing, which is before the keyboard does, the room behind it is 
 out already. With less motion the bar is at its place at once, and the text is still
 cut only at the end.
 
+The source view is laid out in the same way, but its text is scrolled to the cursor by
+the browser: the source measures where its cursor is while it moves, and a transform
+would put it wrong.
+
+While the app is in the background nothing moves, and the keyboard counts as it was
+before (`lib/keyboardMove.ts`): the system takes it away and brings it back, and the
+page would jump on the return as if it opened. What comes in the second after the return
+is taken over in one step ([apps.md §7.8](apps.md#78-the-edges-of-the-window)).
+
 In an app on a phone or a tablet a page that can be written in scrolls in a box of
 its own from the moment it is opened (`ownScroll.ts`), and not only over the
-keyboard. The change from the document to the box is seen: WebKit's scroll view
+keyboard. There the page is laid out inside what the keyboard leaves for each of its
+fields, the title and the tags as well as the text, for nothing else would show them. The change from the document to the box is seen: WebKit's scroll view
 follows a scroll by script a frame or two late, and for so long the bars at the top
 are painted as far away as the page was scrolled. What it costs: a tap on the
 system's status does not go to the top of such a page. Pages that can only be read
@@ -333,8 +343,8 @@ as the document scrolls: there the bars can still be off for a frame or two as t
 keyboard comes and goes on a page that is scrolled, and by the pan of iOS for as long
 as Safari takes to give it back.
 
-`web/scripts/keyboard-frames.js` logs where the bars, the text and a blank strip are
-in each frame, in any browser and on a device; it is in no build.
+`web/scripts/keyboard-frames.js` logs where the bars, the text, the line with the cursor
+and a blank strip are in each frame, in any browser and on a device; it is in no build.
 
 Where the editing bar is goes by the size of the window, not the kind of device
 (`barPlace.ts`):

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { KEYBOARD_MS, keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
+import { BACK_MS, KEYBOARD_MS, keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
 import { onKeyboard } from './shell'
 
 let shell: FakeShell | null = null
@@ -109,5 +109,183 @@ describe('where the keyboard is going', () => {
     resize()
     expect(keyboardTold()).toBeNull()
     expect(keyboardMove()).toMatchObject({ ms: KEYBOARD_MS, at: performance.now() })
+  })
+})
+
+describe('the curve', () => {
+  const IOS: [number, number, number, number] = [0.3, 0.54, 0.09, 0.99]
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it('is the spring itself where the four numbers that are nearest to it come', async () => {
+    vi.stubGlobal('CSS', { supports: (_: string, value: string) => value.startsWith('linear(') })
+    vi.resetModules()
+    const { easeOf } = await import('./keyboardMove')
+    const points = /^linear\((.*)\)$/.exec(easeOf(IOS))![1]!.split(', ').map(Number)
+    expect([points[0], points.at(-1)]).toEqual([0, 1])
+    points.slice(0, -1).forEach((y, i) => {
+      const s = i / (points.length - 1)
+      expect(y).toBeCloseTo(1 - (1 + 9.03 * s) * Math.exp(-9.03 * s), 3)
+    })
+    // Between two points it is off by less than a pixel of a keyboard.
+    for (let s = 0; s < 1; s += 0.001) {
+      const at = s * (points.length - 1)
+      const [a, b] = [points[Math.floor(at)]!, points[Math.ceil(at)]!]
+      const spring = 1 - (1 + 9.03 * s) * Math.exp(-9.03 * s)
+      expect(Math.abs(a + (b - a) * (at % 1) - spring) * 346).toBeLessThan(1)
+    }
+    expect(easeOf([0.4, 0, 0.2, 1])).toBe('cubic-bezier(0.4, 0, 0.2, 1)')
+  })
+
+  it('is those numbers in a browser without linear()', async () => {
+    vi.stubGlobal('CSS', { supports: () => false })
+    vi.resetModules()
+    const { easeOf } = await import('./keyboardMove')
+    expect(easeOf(IOS)).toBe('cubic-bezier(0.3, 0.54, 0.09, 0.99)')
+  })
+})
+
+// Locked, or another app in front, with the keyboard up: the system takes it away and brings it back.
+describe('a return to the page', () => {
+  let height = 812
+  let field: HTMLInputElement
+  const root = document.documentElement
+  const see = (state: 'visible' | 'hidden') => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  const signs = {
+    visibilitychange: () => see('visible'),
+    pageshow: () => window.dispatchEvent(new Event('pageshow')),
+    focus: () => window.dispatchEvent(new Event('focus')),
+  }
+  const goes = (covered: number) => {
+    height = 812 - covered
+    resize()
+  }
+  // What the page goes by: the shell's word or what is held, else the visual viewport.
+  const covered = () => keyboardTold() ?? 812 - height
+
+  beforeEach(() => {
+    height = 812
+    Object.defineProperty(view, 'height', { configurable: true, get: () => height })
+    Object.assign(view, { scale: 1 })
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 812 })
+    field = document.body.appendChild(document.createElement('input'))
+    field.focus()
+  })
+  afterEach(() => {
+    field.remove()
+    Reflect.deleteProperty(root, 'clientHeight')
+    Reflect.deleteProperty(document, 'visibilityState')
+  })
+
+  describe.each([true, false])('with the message: %s', (told) => {
+    // As the system does it: the message, and the resize a moment later.
+    const keyboard = (to: number, ms = 383) => {
+      if (told) shell!.emit('keyboard', { height: to, duration: ms, curve: 'system' })
+      vi.advanceTimersByTime(40)
+      goes(to)
+    }
+    beforeEach(() => {
+      listen(told ? ['keyboard'] : [])
+      keyboard(336)
+      vi.advanceTimersByTime(2000)
+      heard.mockClear()
+    })
+    // Every news from here on finds the keyboard where it was, and nothing that moves.
+    const steady = () => heard.mockImplementation(() => expect([covered(), keyboardMove().ms]).toEqual([336, 0]))
+
+    it.each([
+      ['visibilitychange', 'pageshow', 'focus'],
+      ['focus', 'visibilitychange'],
+      ['pageshow', 'visibilitychange'],
+    ] as (keyof typeof signs)[][])('changes nothing where the keyboard is still up (%s first)', (...order) => {
+      steady()
+      see('hidden')
+      vi.advanceTimersByTime(5000)
+      order.forEach((sign) => signs[sign]())
+      vi.advanceTimersByTime(5000)
+      expect(covered()).toBe(336)
+    })
+
+    it.each([30, 700])('changes nothing where it is taken away and comes up anew, %i ms after the return', (late) => {
+      steady()
+      see('hidden')
+      keyboard(0, 0)
+      vi.advanceTimersByTime(5000)
+      expect(covered()).toBe(336)
+      signs.visibilitychange()
+      signs.focus()
+      vi.advanceTimersByTime(late)
+      keyboard(336)
+      expect(covered()).toBe(336)
+      heard.mockImplementation(() => expect(covered()).toBe(336))
+      vi.advanceTimersByTime(5000)
+      expect(covered()).toBe(336)
+    })
+
+    it('nor where it is on its way down before the page hears that it is not seen, nor where that comes after', () => {
+      keyboard(0)
+      vi.advanceTimersByTime(50)
+      steady()
+      see('hidden')
+      expect(covered()).toBe(336)
+      signs.visibilitychange()
+      vi.advanceTimersByTime(30)
+      keyboard(336)
+      // The system does it once more.
+      keyboard(0)
+      keyboard(336)
+      vi.advanceTimersByTime(5000)
+      expect(covered()).toBe(336)
+    })
+
+    it('takes another height at once, without a movement', () => {
+      see('hidden')
+      keyboard(0, 0)
+      signs.visibilitychange()
+      keyboard(291)
+      expect([covered(), keyboardMove().ms]).toEqual([291, 0])
+    })
+
+    it('is without the keyboard from the first moment where nothing is written in any more', () => {
+      see('hidden')
+      field.blur()
+      keyboard(0, 0)
+      signs.visibilitychange()
+      expect([covered(), keyboardMove().ms]).toEqual([0, 0])
+      expect(heard).toHaveBeenCalled()
+    })
+
+    it('takes the keyboard for gone when it has had its time to come, in one step', () => {
+      see('hidden')
+      keyboard(0, 0)
+      signs.visibilitychange()
+      vi.advanceTimersByTime(BACK_MS - 1)
+      expect(covered()).toBe(336)
+      heard.mockClear()
+      vi.advanceTimersByTime(1)
+      expect([covered(), keyboardMove().ms]).toEqual([0, 0])
+      expect(heard).toHaveBeenCalledTimes(1)
+    })
+
+    it('moves with the keyboard again after that, and as soon as the person touches the page', () => {
+      see('hidden')
+      signs.visibilitychange()
+      window.dispatchEvent(new Event('pointerdown'))
+      keyboard(0)
+      expect([covered(), keyboardMove().ms]).toEqual([0, told ? 383 : KEYBOARD_MS])
+    })
+  })
+
+  it('is none where only the focus of the window or of a field changes', () => {
+    listen()
+    signs.focus()
+    field.dispatchEvent(new Event('focus'))
+    say(336)
+    expect(keyboardMove().ms).toBe(383)
   })
 })

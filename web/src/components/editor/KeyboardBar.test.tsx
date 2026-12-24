@@ -267,6 +267,19 @@ describe('when the bar is up', () => {
     expect(root.style.getPropertyValue('--vvh')).toBe('')
   })
 
+  it('stays where the app goes to the background: the editor hears that it lost the focus, and still has it', async () => {
+    await up('正文')
+    const at = document.activeElement!
+    const { height } = window.visualViewport!
+    at.dispatchEvent(new FocusEvent('blur'))
+    at.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    await act(() => new Promise<void>((r) => setTimeout(r, 600)))
+    expect(document.activeElement).toBe(at)
+    expect(bar()).not.toBeNull()
+    expect(shell()).not.toBeNull()
+    expect(root.style.getPropertyValue('--vvh')).toBe(`${height}px`)
+  })
+
   // At any width: a tablet or a phone on its side has too little height left for two rows of tools.
   // Out of sight, and not out of the flow: the text under it would jump as the keyboard comes and goes.
   it('takes the toolbar at the top of the page out of sight while it is there, but not its room', async () => {

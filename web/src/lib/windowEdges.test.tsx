@@ -216,6 +216,13 @@ describe('the keyboard', () => {
     expect(root.hasAttribute('data-keyboard')).toBe(false)
   })
 
+  it('is known from the start where it is up before the page listens', () => {
+    shell = installFakeShell({ ...APP, events: ['keyboard'] })
+    shell.emit('keyboard', { height: 336, duration: 383, curve: 'system' })
+    start()
+    expect([v('--keyboard'), v('--view-h')]).toEqual(['336px', '538px'])
+  })
+
   it('follows a view pushed up only while something lies over the page', async () => {
     start()
     see({ height: 538 })

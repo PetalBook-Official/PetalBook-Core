@@ -653,4 +653,104 @@ describe('the page while the keyboard moves', () => {
     expect(scrollTo.mock.calls.every(([x, y]) => (x as unknown as number) === 0 && y === 0)).toBe(true)
     scrollTo.mockRestore()
   })
+
+  // A box whose text has an end, and a browser that lays the page out when a script asks for a size: what the box can be
+  // scrolled to is that of this moment.
+  describe('near the end of the text', () => {
+    const TEXT = 6000
+    let at = 0
+    const layOut = () => {
+      const el = box()
+      const vvh = root.style.getPropertyValue('--vvh')
+      const inShell = shell().hasAttribute(SHELL_ATTR)
+      // Without a height it is as high as its text.
+      const high = !inShell ? 812 : vvh ? parseFloat(vvh) + (parseFloat(px('--kb-more')) || 0) - 48 : TEXT
+      const most = TEXT + (parseFloat(el.style.paddingBottom) || 0) - high
+      at = Math.max(0, Math.min(at, most))
+      return high
+    }
+    const line = { top: 0, bottom: 0 }
+    async function atEnd(events: string[] | null) {
+      await open(events, true)
+      const el = box()
+      Object.defineProperty(el, 'scrollTop', { get: () => (layOut(), at), set: (y: number) => ((at = y), layOut()) })
+      Object.defineProperty(slot(), 'offsetHeight', { configurable: true, get: () => (layOut(), 48) })
+      el.getBoundingClientRect = () => new DOMRect(0, 0, 375, layOut())
+      // The last field of the page, 20 px above its end.
+      const input = document.querySelector('input')!
+      input.getBoundingClientRect = () => {
+        layOut()
+        Object.assign(line, { top: TEXT - 40 - at, bottom: TEXT - 20 - at })
+        return new DOMRect(0, line.top, 100, 20)
+      }
+      input.focus()
+      el.scrollTop = 1e6
+      return input
+    }
+
+    it.each([[['keyboard']], [null]])('the line that is written in stands above the bar (%s)', async (events) => {
+      const input = await atEnd(events)
+      expect(input.getBoundingClientRect().bottom).toBe(812 - 20)
+      if (events) await say(336)
+      else await resize(476)
+      // From the beginning, so that nothing is left to do when the movement ends.
+      expect(input.getBoundingClientRect().bottom).toBe(476 - 48 - 8)
+      const there = at
+      await wait(1000)
+      final()
+      expect(at).toBe(there)
+      expect(input.getBoundingClientRect().bottom).toBe(476 - 48 - 8)
+    })
+
+    it('and so it does where the keyboard is there without a movement', async () => {
+      const input = await atEnd(['keyboard'])
+      await act(async () => shellApp!.emit('keyboard', { height: 336, duration: 0, curve: 'system' }))
+      final()
+      expect(input.getBoundingClientRect().bottom).toBe(476 - 48 - 8)
+    })
+
+    it('a place the person has scrolled to is kept as the keyboard goes', async () => {
+      await atEnd(['keyboard'])
+      await say(336)
+      await wait(1000)
+      box().scrollTop = 1000
+      await say(0)
+      await wait(1000)
+      expect(at).toBe(1000)
+    })
+  })
+
+  it('stands still while the app is away and as it comes back, whatever the system does with the keyboard', async () => {
+    await open(['keyboard'], true)
+    document.querySelector('input')!.focus()
+    await say(336)
+    await wait(1000)
+    const see = (state: string) =>
+      act(async () => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+    const same = () => {
+      expect(shell().hasAttribute(SHELL_ATTR)).toBe(true)
+      expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+      final()
+    }
+    // The page as a whole loses the focus, and the field keeps its own.
+    await act(async () => document.querySelector('input')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+    same()
+    await see('hidden')
+    await say(0)
+    await resize(812)
+    await wait(3000)
+    same()
+    await see('visible')
+    same()
+    await wait(60)
+    await say(336)
+    same()
+    await resize(476)
+    await wait(3000)
+    same()
+    Reflect.deleteProperty(document, 'visibilityState')
+  })
 })

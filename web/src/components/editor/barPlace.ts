@@ -44,8 +44,13 @@ export function barPlace({
 // How long the keyboard may take to begin to go once nothing has the focus any more.
 const KEYBOARD_GOES_MS = 400
 
-const hasFocus = (editor: Editor) =>
-  !editor.isDestroyed && (editor.isFocused || !!document.activeElement?.closest('[data-editor-bar]'))
+// (An app that goes to the background, or a window another one is used beside, takes the focus from the page as a whole, and
+// the editor hears that it lost it. It is still where the text will go on, and where the focus comes back to.)
+const hasFocus = (editor: Editor) => {
+  if (editor.isDestroyed) return false
+  const at = document.activeElement
+  return editor.isFocused || (!!at && (editor.view.dom.contains(at) || !!at.closest('[data-editor-bar]')))
+}
 
 // Whether the editor is being written in: it has the focus (or something of the bar, a box for a link, does). Where the
 // focus went to nothing with the keyboard up, the keyboard goes now, and the writing is over when it is down: the page

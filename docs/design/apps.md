@@ -1304,9 +1304,9 @@ In an app the shell draws it natively; in a browser the web draws it
     - `key` names the entry. The same page opened twice has two, and so has a page that was
       gone on in by the address of a heading. Back from there is a step like any other:
       `nav.back.state` says so, and it has its answer.
-    - `scroll` is how far the window is scrolled, in whole CSS pixels. For a page that is
-      come back to it is the place it is being put back to; if the page has become too
-      short for that, the real place follows.
+    - `scroll` is how far the page is scrolled, in the window or in its own box (§7.8), in
+      whole CSS pixels. For a page that is come back to it is the place it is being put
+      back to; if the page has become too short for that, the real place follows.
     - `scope` is an opaque text. It changes with the person, the organization, the space,
       the rights in it, light and dark, the palette and the language, and when the app is
       left for the sign-in; every document has its own. It says nothing about any of
@@ -1466,13 +1466,23 @@ animation of the window's insets for the keyboard), before anything has moved:
 
 - `height`: how much of the web view the keyboard will cover from its bottom when the
   movement is over, in CSS pixels; 0 when it goes. What does not cover the bottom (a
-  floating keyboard, one split in two, one in another window) is 0; the row of keys
-  above a hardware keyboard is as high as it is. Where the shell makes the web view
+  floating keyboard, one split in two, one in another window) is 0. The row of keys
+  above a hardware keyboard may be told as high as it is or as 0: the web makes no room
+  for less than 120. Where the shell makes the web view
   itself smaller for the keyboard, nothing of it is covered, and that is 0 too.
 - `duration`: how long it takes, in milliseconds; 0 where it does not move (less
   motion, a turn).
-- `curve`: `"system"` for the system's own curve, or the four numbers of a cubic
-  Bézier, `[x1, y1, x2, y2]`, with `x1` and `x2` from 0 to 1.
+- `curve`: the four numbers of a cubic Bézier, `[x1, y1, x2, y2]`, with `x1` and `x2`
+  from 0 to 1, or `"system"` where the shell does not know them. The keyboard of iOS
+  moves as a critically damped spring, for 383 ms: `1 - (1 + 9.03 s) e^(-9.03 s)`, `s`
+  from 0 to 1. For it the shell sends `[0.3, 0.54, 0.09, 0.99]`, the nearest four, at
+  most 2.6 % away (about 9 px). The web knows these four numbers, and draws the spring
+  itself where the browser has `linear()`.
+
+A page that begins to listen while the keyboard is up is told of it at once, with a
+`duration` of 0. While a phone turns, the system may say for some milliseconds that the
+keyboard is gone: the shell holds a 0 without a duration back for 100 ms, and does not
+send it if the keyboard is there again by then.
 
 It is sent again for each change on the way, a turn back included: the last one
 counts. While the movement lasts and 200 ms longer the web goes by the message; then
@@ -1481,10 +1491,26 @@ the shell does not hold back what the web view says of itself. An event with a
 `height` that is no number of 0 or more is not used; without a `duration` or `curve`
 of this form 0 and `"system"` are taken.
 
-A shell that lists `keyboard` also holds the web view's native scroll view at 0 where
-the document is no taller than the web view, so that the system does not pan the page
-to the cursor: the web brings the line with the cursor into view itself. A document
-that is taller keeps the place it is scrolled to.
+**When the shell may hold its native scroll view at 0.** The system pans the page to
+show what is written in, and on some pages nothing else does. So the shell may keep the
+native scroll view at 0 only while `<html>` has the attribute `data-page-still`, and
+must leave it alone at every other time, however short the document is: the sign-in, a
+list with a search field and a field in a popover are shown by the system's pan. The
+web sets the attribute while the page on the screen scrolls in its own box (below) and
+the focus is in that page, in a dialog or sheet over it, or nowhere. It then makes room
+for the keyboard and scrolls what is written in into view itself: the text, the title,
+the subtitle, the tags, the sources, the properties and the Markdown source. The
+attribute is there before the keyboard moves (it is set as the field takes the focus)
+and may go while the page is open, when a popover takes the focus: the shell looks at it
+each time the keyboard is about to come, or watches it. To hold the view is not
+required: without it the web takes the pan back, which is seen for a moment.
+
+**While the app is in the background** or the phone is locked the shell sends what the
+system says as ever. The web takes no notice of it until the return: where something is
+being written in, the page stays laid out for the keyboard as it was, and stands so in
+the first frame. What the keyboard does in the second after the return, the page takes
+over without a movement. If it has not come by then, it is gone. The signs of the return
+are `visibilitychange`, `pageshow` and the window's `focus`, in any order.
 
 **A page that is written in scrolls in its own box** in an app on iOS or Android, from
 the moment it is opened ([editor-and-frontend.md §8.6](editor-and-frontend.md#86-phone)):

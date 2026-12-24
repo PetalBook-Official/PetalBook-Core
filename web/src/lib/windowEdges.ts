@@ -214,6 +214,8 @@ export function installWindowEdges(): () => void {
     onKeyboardMove(look),
   ]
   if (whole) shareStatusBar()
+  // The keyboard may be up already.
+  look()
   vv?.addEventListener('resize', look)
   vv?.addEventListener('scroll', pushed)
   window.addEventListener('resize', resized)

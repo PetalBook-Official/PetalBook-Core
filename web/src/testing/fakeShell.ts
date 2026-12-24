@@ -55,8 +55,11 @@ export function installFakeShell(
   area(options.controls ?? 'right')
   // The last insets told: who comes later hears them at once.
   let told: unknown
+  // The last of the keyboard, for who comes later: it is there, and does not move.
+  let keyboard: object | undefined
   const emit = (name: string, payload?: unknown) => {
     if (name === 'insets') told = payload
+    if (name === 'keyboard' && payload) keyboard = { ...payload, duration: 0 }
     listeners.get(name)?.forEach((h) => h(payload))
   }
   if (options.insets) told = { top: 0, right: 0, bottom: options.insets.bottom, left: 0 }
@@ -79,6 +82,7 @@ export function installFakeShell(
       const set = listeners.get(name) ?? new Set()
       listeners.set(name, set.add(handler))
       if (name === 'insets' && told) handler(told)
+      if (name === 'keyboard' && keyboard) handler(keyboard)
       return () => set.delete(handler)
     },
   }

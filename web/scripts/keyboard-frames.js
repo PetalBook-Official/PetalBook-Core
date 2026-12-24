@@ -14,6 +14,10 @@
 //   bare        how much of the window's lower end has neither text nor bar. The keyboard has to cover it already: what it
 //               does not is a blank strip. (`keyboardFrames.keyboard = () => y` tells where its upper edge is, where
 //               somebody knows: `blank` is then that strip.)
+//   line        the lower edge of the line with the cursor, or of the field that is written in
+//   hid         how much of it is below the upper edge of the bar, or of the keyboard where there is no bar. At rest: none,
+//               or the person cannot see what they write.
+//   moving      whether the page takes itself to be moving
 //   vv, pan, scroll   what the browser says: the height in view, its pan, the scroll of the document
 //   told        a message `keyboard` of the app's came since the frame before
 ;(() => {
@@ -24,6 +28,19 @@
   let began = 0
   let told = null
   let stopTold = null
+
+  // Where one writes.
+  function written() {
+    const el = document.activeElement
+    if (!el || el === document.body) return null
+    if (el.matches('input, textarea')) return el.getBoundingClientRect()
+    const source = el.closest('.cm-editor')
+    if (source) return source.querySelector('.cm-cursor-primary')?.getBoundingClientRect() ?? null
+    const at = document.getSelection()
+    if (!at.rangeCount || !el.contains(at.focusNode)) return null
+    const block = at.focusNode instanceof Element ? at.focusNode : at.focusNode.parentElement
+    return at.getRangeAt(0).getClientRects()[0] ?? block.getBoundingClientRect()
+  }
 
   function read() {
     const shell = document.querySelector('[data-editor-shell]')
@@ -47,6 +64,8 @@
     }
     const barEnd = bar && bar.top - pan < height ? bar.bottom - pan : null
     const covered = Math.min(height, Math.max(text === null ? 0 : text - pan, barEnd ?? 0))
+    const line = written()
+    const under = bar && bar.height > 0 && bar.top - pan < vv.height ? bar.top - pan : vv.height
     const edge = window.keyboardFrames.keyboard?.()
     const row = {
       t: round(performance.now() - began),
@@ -55,6 +74,9 @@
       barEnd: round(bar && bar.bottom - pan),
       text: round(text === null ? null : text - pan),
       bare: round(height - covered),
+      line: round(line && line.bottom - pan),
+      hid: round(line && Math.max(0, line.bottom - pan - under)),
+      moving: shell?.hasAttribute('data-moving') ?? false,
       vv: round(vv.height),
       pan: round(pan),
       scroll: round(window.scrollY),
@@ -67,7 +89,21 @@
     frame = requestAnimationFrame(read)
   }
 
-  const KEYS = ['top', 'bar', 'barEnd', 'text', 'bare', 'vv', 'pan', 'scroll', 'inner', 'edge', 'blank']
+  const KEYS = [
+    'top',
+    'bar',
+    'barEnd',
+    'text',
+    'bare',
+    'line',
+    'moving',
+    'vv',
+    'pan',
+    'scroll',
+    'inner',
+    'edge',
+    'blank',
+  ]
   const moved = () =>
     frames.filter(
       (f, i) => i === 0 || f.told || [frames[i - 1], frames[i + 1]].some((o) => o && KEYS.some((k) => o[k] !== f[k])),
@@ -92,10 +128,25 @@
       const steps = frames
         .slice(1)
         .map((f, i) => (f.bar !== null && frames[i].bar !== null ? Math.abs(f.bar - frames[i].bar) : 0))
+      // Of the text, from one frame to the next: while it moves, and as the movement ends and the page takes its last layout.
+      const lines = frames
+        .slice(1)
+        .map((f, i) => [
+          f,
+          f.line !== null && frames[i].line !== null ? Math.abs(f.line - frames[i].line) : 0,
+          frames[i],
+        ])
       const sum = {
         frames: frames.length,
         'the top bar moved by at most': round(Math.max(...tops) - Math.min(...tops)),
         'the greatest step of the format bar': round(Math.max(0, ...steps)),
+        'the greatest step of the line on the way': round(
+          Math.max(0, ...lines.filter(([f, , was]) => was.moving && f.moving).map(([, by]) => by)),
+        ),
+        'its step as the movement ends': round(
+          Math.max(0, ...lines.filter(([f, , was]) => was.moving && !f.moving).map(([, by]) => by)),
+        ),
+        'of the line hidden at the end': frames.at(-1)?.hid ?? 'nothing is written in',
         'the greatest bare end': round(Math.max(...frames.map((f) => f.bare))),
         'the greatest blank strip':
           frames[0]?.blank === undefined ? 'not known here' : Math.max(...frames.map((f) => f.blank)),

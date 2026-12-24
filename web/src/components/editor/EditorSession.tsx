@@ -124,7 +124,7 @@ import { useLowView } from '@/hooks/use-visual-viewport'
 import { useBarPlace } from '@/components/editor/barPlace'
 import { useFilePickers } from '@/components/editor/useFilePickers'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
-import { ownScroller, useOwnScroll, useScrollsItself } from '@/components/editor/ownScroll'
+import { ownScroller, useFieldShell, useOwnScroll, useScrollsItself } from '@/components/editor/ownScroll'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
 import { CoverBanner } from '@/components/editor/CoverBanner'
@@ -666,7 +666,7 @@ export function EditorSession({
   // and whether the page is laid out inside what the keyboard leaves. A narrow touch window has no format bar at the top
   // at all. (Not for a page that has just become read-only, before the editor is told so.)
   const touchPhone = useTouchPhone()
-  const { place, shell, stays: barStays } = useBarPlace(editor, !readOnly)
+  const { place, shell: writing, stays: barStays } = useBarPlace(editor, !readOnly)
   // One pair of file inputs for both bars, kept while either comes and goes.
   const pickers = useFilePickers(editor)
   const keyboardBar = place === 'keyboard'
@@ -913,16 +913,19 @@ export function EditorSession({
   const shellRef = useRef<HTMLDivElement>(null)
   const pageScroller = useRef<HTMLDivElement>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
+  // In a phone app the page scrolls in its own box all along, not only over the keyboard, and is laid out so for its other
+  // fields too (ownScroll.ts).
+  const ownScroll = useScrollsItself(!inPeek && !readOnly) && !historyOpen
+  useOwnScroll(pageScroller, ownScroll)
+  const field = useFieldShell(shellRef, ownScroll)
+  const shell = writing || field
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
   const low = useLowView() && shell
   useKeyboardShell(shellRef, pageScroller, shell, low, peek?.frameRef, barStays)
-  // In a phone app the page scrolls in its own box all along, not only over the keyboard (ownScroll.ts).
-  const ownScroll = useScrollsItself(!inPeek && !readOnly) && !historyOpen
-  useOwnScroll(pageScroller, ownScroll)
-  // There, and in a peek, whose panel scrolls, it is not the window that does: what is placed against the text (the bubble
-  // over a selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself while
-  // on).
+  // In an app, and in a peek, whose panel scrolls, it is not the window that does: what is placed against the text (the
+  // bubble over a selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself
+  // while on).
   const inBox = inPeek || ownScroll
   useEffect(() => {
     const el = pageScroller.current
@@ -1635,7 +1638,7 @@ export function EditorSession({
                     onScroll={onSourceScroll}
                     problemLine={sv.problem?.line ?? null}
                     label={t.modes.sourceLabel}
-                    className="pointer-coarse:isolate h-full"
+                    className="pointer-coarse:isolate min-h-0 flex-1"
                     readOnly={readOnly}
                   />
                 </div>
@@ -1667,7 +1670,7 @@ export function EditorSession({
                     className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || inBox ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
-                      <EditorToolbar editor={editor} pickers={pickers} held={shell} away={keyboardBar} />
+                      <EditorToolbar editor={editor} pickers={pickers} held={writing} away={keyboardBar} />
                     </div>
                   </BarStrip>
                 )}
@@ -1797,7 +1800,7 @@ export function EditorSession({
                       <EditorContent editor={editor} className="relative" />
                       {!readOnly && (
                         <>
-                          <SelectionBubble editor={editor} bar={shell} />
+                          <SelectionBubble editor={editor} bar={writing} />
                           <PageLinkPicker
                             editor={editor}
                             space={space}
@@ -1810,7 +1813,7 @@ export function EditorSession({
                           <EditorTools
                             editor={editor}
                             bar={keyboardBar ? barSlot : null}
-                            shell={shell}
+                            shell={writing}
                             pickers={pickers}
                           />
                         </>
