@@ -395,7 +395,7 @@ export function Footer({
   }
   const Icon = copied ? Check : Copy
   return (
-    <div className="sticky -bottom-4 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-4 pt-3 pb-4">
+    <div className="sticky -bottom-4 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under)">
       <FormNotice className="mb-3">{failed ? tsh.copyFailed : ''}</FormNotice>
       <div className="dialog-foot">
         {url !== null && (
