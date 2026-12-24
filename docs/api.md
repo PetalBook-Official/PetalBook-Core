@@ -715,9 +715,9 @@ send it and does not need to know it.
 ```
 
 `maxUpload` is the largest file, in bytes, the server accepts as an upload
-(`--max-upload`, 10 MiB by default, at most 256 MiB). From 3.5 it is the
-effective `files.maxBytes` of the caller's tenant (see "The size of one file"),
-at most `--max-upload`. `maxImport` is the same for an import
+(`--max-upload`, 10 MiB by default, at most 256 MiB). On a server with accounts it
+is what `files.maxBytes` allows the caller (see "The size of one file"), and
+`--max-upload` is only that setting's default. `maxImport` is the same for an import
 (`--max-import`, 100 MiB by default, at most 512 MiB).
 
 `publicUrl` is the address people reach the server at: scheme, host and port, with no trailing slash. It is
@@ -14138,9 +14138,9 @@ theirs or does not exist). People by usage, largest bytes first, then by id:
 ```json
 {"items": [{"user": {"id": "…", "username": "tang", "name": "Tang"}, "tenant": "0000000000",
   "spaces": 3, "bytes": 52428800, "pages": 2100,
-  "limits": {"spaces": 20, "bytes": null, "pages": 2000},
-  "own": {"spaces": null, "bytes": null, "pages": 2000},
-  "ownInEffect": {"spaces": true, "bytes": true, "pages": true},
+  "limits": {"spaces": 20, "bytes": null, "pages": 2000, "fileBytes": 10485760},
+  "own": {"spaces": null, "bytes": null, "pages": 2000, "fileBytes": null},
+  "ownInEffect": {"spaces": true, "bytes": true, "pages": true, "fileBytes": true},
   "over": ["pages"], "near": ["bytes"], "measuredAt": "2026-11-23T02:10:00Z"}],
  "next": "52428800:01JD3K7A2M"}
 ```
@@ -14175,9 +14175,10 @@ only.
 
 #### `quota` on `PATCH /api/users/{id}`
 
-`quota: {"spaces": 50, "bytes": null, "pages": 100000}`: each key given is a
-number (`spaces` 0 to 10,000, `0` meaning none; `bytes` and `pages` at least 1)
-or `null` to follow the tenant and the site; the keys left out stay. `200` with
+`quota: {"spaces": 50, "bytes": null, "pages": 100000, "fileBytes": 5242880}`: each key given is a
+number (`spaces` 0 to 10,000, `0` meaning none; `bytes` and `pages` at least 1;
+`fileBytes`, the largest file the person may write, 1 to 256 MiB, see "The size
+of one file") or `null` to follow the tenant and the site; the keys left out stay. `200` with
 the user, whose `quota` is the person's own limits as they are now.
 
 - `400 invalid` for an unknown key, a value that is no whole number in range, or
@@ -14193,7 +14194,8 @@ the user, whose `quota` is the person's own limits as they are now.
   administrator's value answers to the site's rule, a tenant administrator's to
   the stricter of the site's and the tenant's). Under a lock the own value is
   not in effect: the tenant's value applies. Under a restriction it counts up
-  to the restriction's `max` (no limit is above any `max`). The value is kept,
+  to the restriction's `max` (no limit is above any `max`), and under `tighten`
+  up to the value of the layer that holds it. The value is kept,
   shown with `inEffect: false` (`ownInEffect` in `GET /api/admin/usage`), and
   counts again when the rule is lifted.
 - A person of another tenant is `404 not_found`, a member `403 forbidden`.
@@ -15584,12 +15586,16 @@ space already does.
 of kind `limit`, the largest file a write may create or replace, for every kind
 of file, images included.
 
-- The **ceiling** is the site's: `--max-upload` (10 MiB by default, at most
-  256 MiB) is the site value and its `lower` is `restrict` with `max` equal to
-  it, so a tenant can set any value up to it and never above. From 3.6 a
-  tenant's ceiling is a rule restricting `files.maxBytes` for it (itself at most
-  `--max-upload`). Lowering a ceiling below a tenant's value makes that value
-  `inEffect: false` and the ceiling applies.
+- The **site's** value is a setting, from 1 byte to 256 MiB. Until an
+  administrator sets it, it is `--max-upload` (10 MiB by default). Its `lower`
+  is `tighten` by default: a tenant follows the site, or sets a value that is
+  not above it (`409 setting_restricted`). Lowering the site's value below a
+  tenant's makes that value `inEffect: false` and the site's applies. A site
+  administrator may give one tenant a rule of its own, as for any setting.
+- A **person** may have a value of their own, `fileBytes` in their `quota` (see
+  "`quota` on `PATCH /api/users/{id}`"). It follows the tenant until it is set
+  and is held to the rules above it like the person's other limits; it applies
+  to whatever the person writes, in any space, by the app, a token or MCP.
 - **Where it is enforced**, before the file is written anywhere:
   - `POST …/assets` (the `Content-Length` first, then a reader that stops at
     the limit for a body without one);
@@ -15606,14 +15612,11 @@ of file, images included.
   unreadable.
 - **Refusal**: `413 file_too_large` with `{"limit": 10485760, "size": 23068672, "name": "street.jpg"}`
   (`size` is absent when the body was cut off at the limit). MCP answers a tool error with `code: "file_too_large"`.
-- `GET /api/meta`'s `maxUpload` is the effective value for the caller's tenant
-  (the site's for a caller not signed in).
-- The effective value is read from the settings cache (one map lookup), never
-  per layer on a request.
-- **As built.** The site's value is `--max-upload` and cannot be written
-  (`PUT /api/admin/settings/files.maxBytes` with a `value` answers `409
-  conflict`, as for any setting a flag sets); its `lower` can be changed, but the
-  value in effect is never above `--max-upload` whatever the layers say. A page
+- `GET /api/meta`'s `maxUpload` is the effective value for the caller: their
+  own, else their tenant's (the site's for a caller not signed in).
+- The effective value is read from the settings cache (one map lookup) and the
+  cached account, never per layer on a request.
+- **As built.** No value in effect is above 256 MiB, whatever the layers say. A page
   that is over the limit already (the limit was lowered) can still be saved
   again at its size or smaller: only a write that makes an over-limit file
   larger, or a new one, is refused. Templates and types are judged as pages are.
@@ -15925,7 +15928,7 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 
 | Key | Kind | Layers | Site default | Site's `lower` by default |
 |---|---|---|---|---|
-| `files.maxBytes` | limit in bytes | site, tenant | `--max-upload` (10 MiB) | `restrict`, `max` = the site value |
+| `files.maxBytes` | limit in bytes, 1 to 256 MiB | site, tenant; a person's in their `quota` | `--max-upload` (10 MiB) | `tighten` |
 | `recycle.days` | limit, 1 to 365 | site (server-wide) | 30 | — |
 | `exports.days` | limit, 1 to 365 | site (a site administrator may set it for one tenant: an export keeps the days of the tenant that made it) | 7 | — |
 | `exports.maxBytes` | limit | site (server-wide: the room of every export) | 20 GiB | — |
@@ -16638,7 +16641,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.target.createsPerHour` | limit, 0 or more, default 20 (a burst of 5): the repositories a tenant's spaces make at its storage target in an hour | S + rule |
 | `storage.remotes.require`, `.scope`, `.graceDays`, `storage.localSpaces.maxBytes` | text, choice, limits | S, T (the site's lock: a tenant may only tighten) |
 | `storage.hosts`, `cache.*` | list, limits | S! |
-| `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
+| `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T (`files.maxBytes` also P, in the person's `quota`) |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
 | `todos.email` | boolean, default on: whether reminders about an organization's pages may leave by email | S, T (see "To-dos") |
@@ -16859,8 +16862,8 @@ The inventory's (a) items, and the reasons that matter for security:
   and eviction settings; tenants tune only the fields marked tenant), `storage.modes.available`, the
   recycle bin's retention and the exports' limits of 3.5,
   the outbound cap below, the list of public mail
-  domains, the manual domain-check cap, `--max-upload` and `--max-import` as
-  ceilings.
+  domains, the manual domain-check cap, the site's `files.maxBytes` and
+  `--max-import` as ceilings.
 - **Unique usernames and email addresses**: sign-in names no tenant, so both
   are unique on the server (see "Signing in by email address").
 

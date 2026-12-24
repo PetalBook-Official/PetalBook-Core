@@ -134,7 +134,7 @@ function userView(c: Ctx, u: UserRec, shown: 'list' | 'one' | 'change' = 'list')
   return {
     ...rest,
     lang: u.lang ?? '',
-    quota: rec.quota ?? { spaces: null, bytes: null, pages: null },
+    quota: rec.quota ?? { spaces: null, bytes: null, pages: null, fileBytes: null },
     ...(shown !== 'change' ? { passkeys: passkeys ?? rec.passkeys.length, sso: rec.links.length } : {}),
     ...(shown === 'list' ? { lastActive: rec.lastActive ?? u.created } : {}),
   }
@@ -1054,7 +1054,15 @@ export const adminRoutes: Route[] = [
       }
       if (rest.username !== undefined) rest.username = chooseUsername(c, u, rest.username, true)
       Object.assign(u, rest)
-      if (quota) person(c, u.id).quota = { spaces: null, bytes: null, pages: null, ...person(c, u.id).quota, ...quota }
+      if (quota)
+        person(c, u.id).quota = {
+          spaces: null,
+          bytes: null,
+          pages: null,
+          fileBytes: null,
+          ...person(c, u.id).quota,
+          ...quota,
+        }
       return { user: userView(c, u, 'change') }
     },
   ],
@@ -1697,7 +1705,7 @@ export const adminRoutes: Route[] = [
       const rows = c.data.auth.users
         .map((u): PersonUsage => {
           const rec = person(c, u.id)
-          const own = rec.quota ?? { spaces: null, bytes: null, pages: null }
+          const own = rec.quota ?? { spaces: null, bytes: null, pages: null, fileBytes: null }
           return {
             user: who(u),
             tenant: u.tenant?.id ?? DEFAULT_TENANT,
@@ -1708,9 +1716,10 @@ export const adminRoutes: Route[] = [
               spaces: own.spaces ?? num('quota.spacesPerPerson'),
               bytes: own.bytes ?? num('quota.bytesPerPerson'),
               pages: own.pages ?? num('quota.pagesPerPerson'),
+              fileBytes: own.fileBytes ?? num('files.maxBytes'),
             },
             own,
-            ownInEffect: { spaces: true, bytes: true, pages: true },
+            ownInEffect: { spaces: true, bytes: true, pages: true, fileBytes: true },
             over: [],
             near: [],
             measuredAt: null,

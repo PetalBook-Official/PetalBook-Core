@@ -178,9 +178,6 @@ func (h *Handlers) fail(w http.ResponseWriter, err error) {
 // caller's spaces (none for a visitor who is not signed in).
 func (h *Handlers) Meta(c *Call) {
 	list := []Space{}
-	// maxUpload is the largest file for the caller (the host's own limit for a
-	// caller who is not signed in).
-	maxUpload := h.opt.MaxUpload
 	if c.UserID != "" {
 		l, err := h.host.Spaces(c)
 		if err != nil {
@@ -190,14 +187,14 @@ func (h *Handlers) Meta(c *Call) {
 		if l != nil {
 			list = l
 		}
-		maxUpload = h.host.FileLimit(c)
 	}
 	WriteJSON(c.W, http.StatusOK, struct {
-		Version   string  `json:"version"`
+		Version string `json:"version"`
+		// MaxUpload is the largest file for the caller, signed in or not.
 		MaxUpload int64   `json:"maxUpload"`
 		MaxImport int64   `json:"maxImport"`
 		Spaces    []Space `json:"spaces"`
-	}{h.opt.Version, maxUpload, h.opt.MaxImport, list})
+	}{h.opt.Version, h.host.FileLimit(c), h.opt.MaxImport, list})
 }
 
 // Session is GET /api/session: who is asking, as the host knows them.

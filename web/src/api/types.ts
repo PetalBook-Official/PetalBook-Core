@@ -3609,8 +3609,10 @@ export interface ClearedRule {
 // --- quotas and usage (3.3) ---
 
 export type PersonQuotaKey = 'spaces' | 'bytes' | 'pages'
+// What a person may have limits of their own for: the quotas, and the largest file they may write.
+export type PersonLimitKey = PersonQuotaKey | 'fileBytes'
 // A person's own limits: a number, or null to follow the tenant and the site.
-export type OwnQuota = Record<PersonQuotaKey, number | null>
+export type OwnQuota = Record<PersonLimitKey, number | null>
 // A quota that is over: the person's own (scope person) or the tenant's total (scope tenant).
 export interface UsageNotice {
   quota: TenantQuotaKey
@@ -3633,11 +3635,11 @@ export interface PersonUsage {
   spaces: number
   bytes: number
   pages: number
-  limits: Record<PersonQuotaKey, number | null>
+  limits: Record<PersonLimitKey, number | null>
   // The person's own limits (null follows the tenant), what the edit form starts with.
   own: OwnQuota
   // false for an own limit a lock or restriction put on the setting later forbids (kept, in force again when lifted).
-  ownInEffect: Record<PersonQuotaKey, boolean>
+  ownInEffect: Record<PersonLimitKey, boolean>
   over: PersonQuotaKey[]
   // The quotas the person is at 80 % of or more and not over.
   near: PersonQuotaKey[]

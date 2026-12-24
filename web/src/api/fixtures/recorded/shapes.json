@@ -3782,6 +3782,7 @@
     "bytes": "number",
     "limits": {
      "bytes": "null",
+     "fileBytes": "number",
      "pages": "null",
      "spaces": "number"
     },
@@ -3790,11 +3791,13 @@
     "over": [],
     "own": {
      "bytes": "null",
+     "fileBytes": "null",
      "pages": "null",
      "spaces": "null"
     },
     "ownInEffect": {
      "bytes": "boolean",
+     "fileBytes": "boolean",
      "pages": "boolean",
      "spaces": "boolean"
     },
@@ -6757,6 +6760,7 @@
     "passkeys": "number",
     "quota": {
      "bytes": "null",
+     "fileBytes": "null",
      "pages": "null",
      "spaces": "null"
     },
@@ -6812,6 +6816,7 @@
    "passkeys": "number",
    "quota": {
     "bytes": "null",
+    "fileBytes": "null",
     "pages": "null",
     "spaces": "null"
    },
@@ -7659,6 +7664,7 @@
    "passkeyRequired": "boolean",
    "quota": {
     "bytes": "null",
+    "fileBytes": "null",
     "pages": "null|number",
     "spaces": "null|number"
    },

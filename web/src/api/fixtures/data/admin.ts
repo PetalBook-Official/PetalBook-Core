@@ -46,7 +46,7 @@ import type { UsageStore } from './usage.ts'
 import { DAILY_LANGUAGES, DAILY_PROVIDERS } from './dailyRegistry.ts'
 import { SETTING_DEFS } from './settingDefs.ts'
 import { emptyHome, type HomeData } from './home.ts'
-import type { PressureBand, StorageMode } from '../../types.ts'
+import type { OwnQuota, PressureBand, StorageMode } from '../../types.ts'
 import type { MoveRun } from './moves.ts'
 import type { TenantRun } from './tenantMoves.ts'
 import { emptySafeguards, type SafeguardData } from './safeguards.ts'
@@ -86,7 +86,7 @@ export interface PersonRec {
   lastActive?: string
   // What the person holds, as measured, and the totals they are over.
   usage?: Partial<Pick<PersonUsage, 'spaces' | 'bytes' | 'pages' | 'measuredAt' | 'over' | 'near'>>
-  quota?: { spaces: number | null; bytes: number | null; pages: number | null }
+  quota?: OwnQuota
   // What the server holds for the person (the storage lists' `heldBytes`); none is 0.
   held?: number
 }

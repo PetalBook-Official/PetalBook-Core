@@ -4319,6 +4319,64 @@ function suite(target: Target) {
           }
         })
 
+        it('keeps the attachment cache to what the site says, a field at a time', async () => {
+          const before = await siteValue(admin, 'storage.advanced')
+          const cap = 16 * 1024 ** 2
+          const put = await putSite(admin, 'storage.advanced', {
+            attachmentCacheMode: 'all',
+            attachmentCacheBytes: cap,
+          })
+          expect([put.status, put.json?.error]).toEqual([200, undefined])
+          await putSite(admin, 'storage.advanced', { attachmentCacheDays: 30, attachmentCacheMaxFileBytes: 1024 ** 2 })
+          expect(await siteValue(admin, 'storage.advanced')).toMatchObject({
+            attachmentCacheMode: 'all',
+            attachmentCacheBytes: cap,
+            attachmentCacheDays: 30,
+            attachmentCacheMaxFileBytes: 1024 ** 2,
+          })
+          for (const bad of [
+            { attachmentCacheMode: 'some' },
+            { attachmentCacheBytes: cap - 1 },
+            { attachmentCacheDays: 0 },
+            { attachmentCacheMaxFileBytes: -1 },
+          ]) {
+            const r = await putSite(admin, 'storage.advanced', bad)
+            expect([r.status, r.json.error], JSON.stringify(bad)).toEqual([400, 'invalid'])
+          }
+          const fields = Object.keys(before ?? {}).length > 0 ? before : {}
+          await putSite(admin, 'storage.advanced', {
+            attachmentCacheMode: null,
+            attachmentCacheBytes: null,
+            attachmentCacheDays: null,
+            attachmentCacheMaxFileBytes: null,
+            ...fields,
+          })
+        })
+
+        it("lets the largest file be set for the site and for one person, who answers to the site's", async () => {
+          const was = await siteValue(admin, 'files.maxBytes')
+          const m = await newMember(uniq('file'))
+          const limit = async () => (await call(m.browser, 'GET', '/api/meta')).json.maxUpload
+          const own = (fileBytes: number | null) =>
+            call(admin, 'PATCH', `/api/users/${m.user.id}`, { quota: { fileBytes } })
+          try {
+            expect((await putSite(admin, 'files.maxBytes', 20 * 1024 ** 2)).status).toBe(200)
+            expect(await limit()).toBe(20 * 1024 ** 2)
+            const set = await own(3000)
+            expect(set.status).toBe(200)
+            expect(set.json.user.quota.fileBytes).toBe(3000)
+            expect(await limit()).toBe(3000)
+            const over = await own(21 * 1024 ** 2)
+            expect([over.status, over.json.error]).toEqual([409, 'setting_restricted'])
+            expect((await own(0)).status).toBe(400)
+            await own(null)
+            expect(await limit()).toBe(20 * 1024 ** 2)
+            expect((await putSite(admin, 'files.maxBytes', 256 * 1024 ** 2 + 1)).status).toBe(400)
+          } finally {
+            await putSite(admin, 'files.maxBytes', was)
+          }
+        })
+
         it('has dropped the settings the storage budget replaced', async () => {
           // docs/api.md, "Settings: storage.siteBudget, storage.advanced": a PUT of the old keys answers 400 invalid.
           for (const key of [
