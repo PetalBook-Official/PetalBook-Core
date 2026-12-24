@@ -46,7 +46,10 @@ The web app talks to the server only through this API.
   Requests with an API token or an OAuth access token have codes of their
   own: `token_invalid`, `token_expired`, `token_revoked`,
   `token_owner_disabled` (401), `token_scope`, `feature_off` and
-  `tenant_sso_required` (403); see "API tokens".
+  `tenant_sso_required` (403); see "API tokens". Apps on devices add
+  `app_refused`, `copy_removed` (403), `device_limit`, `signin_expired` and
+  `signin_unfinished` (409); see "Offline copies: the routes of a device" and
+  "The sign-in of an app, and the copies an organization sees".
 - **Cross-site requests.** These rules keep other web sites from using a
   browser to change pages, and in loopback-only mode from reading them. They
   apply to every request. With `--insecure-no-auth` a site that controls a DNS
@@ -185,7 +188,9 @@ every request:
 - The whole header is at most 200 bytes. The parts in the parentheses come in
   any order, each at most once; a part the server does not know is ignored.
 - The engine of an app says `engine <version>` in place of `web <build>`, with
-  every request it makes itself.
+  every request it makes itself. What it asks about offline copies also names the
+  installation, in `PetalBook-Install` (see "Offline copies: the routes of a
+  device").
 
 A header that is missing, given twice, too long or malformed reads as unknown:
 it is never an error and never written down as it was sent. **It is used for
@@ -1870,7 +1875,7 @@ decided by `auditlog.IsSensitive`, never when it is read). Always sensitive:
 `space_taken_over`, `space_transferred`, `space_viewed`, `view_as_started`,
 `view_as_requested`, `publishing_taken_down`, `report_closed`, `profile_cleared`, `approval_decided`,
 `role_created`, `role_changed`, `role_deleted`, `role_granted`, `role_revoked`,
-`scim_token_created`, `scim_token_revoked`,
+`scim_token_created`, `scim_token_revoked`, `offline_copy_removal_requested`,
 `emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
 `provider_created`, `provider_changed`, `provider_deleted`,
 `tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted`,
@@ -1930,6 +1935,11 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `token_created` | an API token was made (`POST /api/account/tokens`) | `token` (id), `name`, `access`, `spaces` (ids); never the secret |
 | `token_revoked` | an API token was revoked through the server (once: revoking one already revoked writes nothing) | `token`, `name`, `by` (`user`, `admin`) |
 | `grant_revoked` | an OAuth grant was revoked through the server | `grant`, `client` (its name), `by` (`user`, `admin`) |
+| `device_added`, `device_reauthorized` | a person signed in in an app on a new device; again on one the server knew (see "The sign-in of an app, and the copies an organization sees") | `device` (id), `name`, `client` (`desktop`, `ios`, `android`), `by` (`device`) |
+| `device_signed_out` | the sign-in of an app was ended | as above, `by` (`device` for the app itself, `self`, `admin`) |
+| `device_expired`, `app_token_reuse` | the sign-in of an app ended for its age or for not being used; because a refresh token that had been replaced was used again | as above, `by` (`system`) |
+| `offline_copy_added`, `offline_copy_removed` | a device keeps an offline copy of a space from now on; it keeps it no more (in the log of the space's organization) | `space` (id), `device` (its name), `via` (`person`; `admin` when an administrator had asked for the removal) |
+| `offline_copy_removal_requested`, `offline_copy_allowed` | an administrator asked for the removal of an offline copy; allowed it again | `space`, `device` (its name) |
 | `dropped` | rows were lost because the queue was full | `count` |
 | `domain_added`, `domain_code_made`, `domain_changed`, `domain_removed` | a tenant's claim of an email domain was made, given a new code, changed (`restrictOrgs`, `provider`, `join`) or removed | `domain`; `restrictOrgs`, `provider`, `join`; `verified` (removed) |
 | `domain_checked`, `domain_verified` | a check by hand ("Check now") asked DNS; it verified the claim | `domain`, `result`, `via`, `seen`, `claimed` (another tenant holds it); `domain`, `via` |
@@ -9700,6 +9710,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `moderation_notice` | an administrator took action on something of the person's by closing a report, or withdrew the decision (`overturned: true`); to the owners of the space (`ref` the space), or to the person an action is about (`ref` the person) | `{"actions", "kind", "title", "category", "note", "contact", "overturned": bool, "username"?}` (`contact` is `legal.contact` of who handled it, `""` for none; `username` the new one after `clear_profile`) |
 | `announcement` | derived: an announcement of the site's administrators (see "Announcements"); no row | `{"level", "color", "title", "lang", "test"?: true}` |
 | `page_shared` | a page was shared with the person by name, or with an address they hold verified (see "Sharing one page, and links"); `ref` is `{space}/{page}` | `{"space", "page", "title", "access", "by", "byUsername", "invited": bool}` (`title` is `""` for an invitation) |
+| `offline_copy_removal` | an administrator of the organization asked for the removal of an offline copy on one of the person's devices (see "The sign-in of an app, and the copies an organization sees"); `ref` is the space | `{"space", "name", "device", "unsent"}` (`space` the id, `name` as it is called, `device` the device's name, `unsent` how many changes it last said were not sent) |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -12904,8 +12915,8 @@ not in the request that saved it. The publish store holds HTML only.
 ## Offline copies: the routes of a device
 
 What an app that keeps a copy of a space asks a server for. The credential is an
-API token or an app's sign-in; what a refused credential means for the copies is in
-[server-spaces-offline.md §5.2](design/milestones/server-spaces-offline.md#52-routes).
+API token or an app's sign-in (see the next section); what a refused credential means for the copies is
+in [server-spaces-offline.md §3.6](design/milestones/server-spaces-offline.md#36-when-a-credential-ends).
 Core's test server (`client/copies/copiestest`) answers them as written here, and
 the contract tests (`client/copies/contract_test.go`) hold for both.
 
@@ -12913,15 +12924,39 @@ the contract tests (`client/copies/contract_test.go`) hold for both.
 every request, and for `apply` again once its body has arrived. They take the credential in `Authorization: Bearer` and nothing
 else: a browser's session is not one, not even on a single-user server, so neither
 a session of one organization, a view as another person nor an emergency sign-in
-reaches them. A credential that only reads may ask for `changes`.
+reaches them. A credential that only reads may ask for `changes`, the list and one
+space; to keep a copy, for heads and for files it has to be one that writes.
+
+**Which installation.** Every request says it in the header
+
+`PetalBook-Install: <id>`
+
+the id with which the device registers its copies: 8 to 64 of `A-Z a-z 0-9 _ -`, random,
+made once for an account on a device, and no secret. Several installations can use one
+credential, and only this tells them apart. With it a server speaks of the copies of that
+installation alone, whichever credential they were registered with: a removal asked for
+one of them is `remove` in its next heads, refuses it `changes`, `files`, `apply` and the
+space itself (`403 copy_removed`), and is not said to the others. Without it, or with one
+that cannot be read, a server goes by the credential, and says so only of a space whose
+copy is to be removed on every installation that was registered with it. The header gives
+no right and takes none away. It is missing where an app only asks whose a credential is,
+and Git does not send it.
+
+**A credential that is refused for good** is answered on all of these routes with `copies`
+and `remove` beside the error: what becomes of the copies made with it, and the spaces
+whose copy the installation has to remove, whatever `copies` says. `PUT` names the
+installation in its body, and there the body counts. An error without `copies` deletes
+nothing. A device whose credential had ended sends one `PUT` for a copy it keeps when it
+starts, to hear of a removal.
 
 | Refusal | When |
 |---|---|
 | `401 unauthenticated` | There is no credential in the request; another code when there is one that does not hold (see "API tokens") |
-| `403 token_scope` | The credential only reads, and the request writes |
+| `403 token_scope` | The credential only reads, and the request is not a `GET` |
 | `404 not_found` | The space is not there, or the person may not know of it, or the credential does not name it: the three are answered alike |
 | `403 no_permission` | `apply` without `write` |
-| `403 feature_off` | `features.offline` is off. `apply` is still taken |
+| `403 feature_off` | `features.offline` is off: for `PUT` and `GET` of one space, `changes` and `files`. The list and heads say it as a state (`off`), and `apply`, `DELETE` and `removed` are still taken |
+| `403 terms_required`, `403 app_refused`, `403 tenant_sso_required`, `403 passkey_required` | The space's organization is closed to the person or to the app for now, with what each says elsewhere. In heads its spaces are `disabled`, and the list leaves them out |
 | `403 space_disabled` | The space, its organization or the membership is suspended |
 | `403 copy_removed` | An administrator asked for the removal of the copy |
 | `503 restoring` | The space is being brought back; with `Retry-After` |
@@ -12935,6 +12970,11 @@ done. They come on top of the limits every credential has.
 |---|---|
 | `changes` | 30 a minute for a credential and a space, 2 at once for a person. A reader that takes nothing for 60 seconds, or less than 16 KiB a second after the first 30 seconds, is cut off |
 | `apply` | 10 a minute for a person and a space, 2 at once for a person. The body is at most 128 MiB (`413 change_too_large`) and has 10 minutes to arrive |
+| `heads` | 40 a minute for a credential, which is all the copies a person may have, twice |
+| The list, one space | 6 and 60 a minute for a credential |
+| `PUT` and `DELETE` of a copy | 300 a minute together, for a credential |
+| `removed`, and what a refused credential asks | 30 a minute for a credential |
+| `files` | 30 a minute for a credential and a space, at most 100 paths in each |
 | Staged attachments | 1 GiB and 10,000 files at once that no change has used yet, and 4 GiB in 24 hours, for a person; 4 uploads at once, each with 10 minutes to arrive |
 
 A body that stands still for 30 seconds, or is not there after its 10 minutes, is
@@ -12943,7 +12983,7 @@ A body that stands still for 30 seconds, or is not there after its 10 minutes, i
 ### `GET /api/app/copies`
 
 `{"copies": […]}`: the spaces this credential may copy, each as the next route
-answers it.
+answers it. Those of an organization that is closed to it are left out.
 
 ### `GET /api/app/copies/{space}`
 
@@ -12963,23 +13003,26 @@ What a device has to know before it keeps a space:
 
 `{"install", "deviceName"}`: this installation keeps a copy from now on. Sent again it
 changes nothing. `403 copy_removed` while an administrator's removal holds. From here on
-a lost access is `unshared` for this person and no longer `gone`.
+a lost access is `unshared` for this person and no longer `gone`. `400 invalid` for an
+`install` of another form; `409 device_limit` when the person has 2,000 copies on all
+devices.
 
 ### `DELETE /api/app/copies/{space}`
 
-It keeps the copy no more. The answer is the same when there was none.
+`{"install"}`: this installation keeps the copy no more. The answer is the same when there
+was none, and it is taken also while `features.offline` is off.
 
 ### `POST /api/app/copies/removed`
 
 `{"install", "spaces": […]}` or `{"install", "all": true}`: the copies whose removal was
-asked for are deleted on the device. It is the one route that a credential which has
+asked for are deleted on the device; at most 100 spaces. It is the one route that a credential which has
 ended still reaches, and sent again it answers the same.
 
 ### `POST /api/app/spaces/{space}/files`
 
 `{"paths": […]}`, at most 100, below `assets/` and without it, answers those attachments
-as `application/x-tar`, each under the path it was asked for. One that is not there is
-left out, and so is what does not fit into 32 MiB beside the others: the device asks for
+as `application/x-tar`, each under the path it was asked for. One that is not there, or
+whose path cannot be one, is left out, and so is what does not fit into 32 MiB beside the others: the device asks for
 it again. The first is always sent, whatever its size.
 
 ### `POST /api/app/copies/heads`
@@ -12988,7 +13031,12 @@ it again. The first is always sent, whatever its size.
 `{"spaces": [{"id", "tip", "role", "state", "reason"}]}`. `tip` is the commit
 `changes` would answer with, or `null` when it is not known, which is no change.
 The states are in the design; a client that does not know one deletes nothing and
-says that the app has to be updated.
+says that the app has to be updated. A space whose files the server does not hold at hand
+is `ok` as any other; one that is archived or being brought back is `restoring`, without a
+tip.
+
+A device with more spaces asks in parts. When a later part is refused, what was answered
+before it holds, and the device asks for the rest when `Retry-After` says.
 
 `reason` comes with `unshared` only, and says how the access was lost:
 
@@ -13243,6 +13291,86 @@ Not built, and kept free so that the first released app can meet them:
 interface can write, sent with every request that writes text; `petalbook_format`
 and `petalbook_kind` in the header of a page. `apply` never refuses because of
 them.
+
+## The sign-in of an app, and the copies an organization sees
+
+Accounts mode with `--public-url` only. The design is in
+[native-sign-in.md](design/milestones/native-sign-in.md); what of it is not built yet is
+at its beginning. An app signs a person in with the web's own routes and turns that into
+the sign-in of a device, which it renews with a refresh token of its own.
+
+| Route | |
+|---|---|
+| `POST /api/app/signin` | No credential. `{"client", "os", "deviceName", "device"}`: `client` is `desktop` (`os` `windows`, `macos` or `linux`), `ios` (`ios`) or `android` (`android`); `deviceName` at most 80 characters, without one the name of the platform; `device` the id the app had before, if any. Answers `{"secret", "attempt", "expires"}`. The secret begins with `pbs_`, holds for 30 minutes and is not shown to the page |
+| `POST /api/app/signin/finish` | With the secret and the session of the sign-in. Answers `{"device": {"id", "name"}, "access_token", "token_type", "expires_in", "refresh_token"}`, and that session has ended. Sent again within a minute with the same session it answers the same |
+
+- **`PetalBook-Signin`** is the header that carries the secret, on every request of the
+  page that signs in. The session made this way reaches only what a sign-in still needs
+  (the session, the terms, a new password, a passkey, signing out) and `finish`, and no
+  other session can be finished. On any route it is `409 signin_expired` when the secret
+  is unknown, too old or used.
+- **`finish`** refuses with `409 signin_unfinished` and `needs`: `password` (a new one has
+  to be set), `passkey` (one has to be registered) or `terms` (to be agreed to). It is
+  asked again after that, at most 10 times. `409 device_limit`: the person is signed in on
+  20 devices, or added 10 in 24 hours. `401 unauthenticated`: nobody signed in yet.
+- **`403 app_refused`**: `apps.access` or `apps.platforms` of the site keeps this app out.
+- `POST /api/app/signin` takes 30 requests a minute from an address (`429 rate_limited`).
+  100 sign-ins of an address and 10,000 in all can be open at once; beyond that, one in
+  which nobody signed in makes room.
+- `404 not_found`: the server has no public address, so apps cannot sign in to it.
+
+**The access token** holds for 10 minutes. It is taken on the routes of a device (above)
+and on `GET /api/session`, which answers as for an API token, with `token` `null`; any
+other route, `/mcp` included, refuses it. It is judged as an API token is
+(`token_expired`, `token_revoked`, `token_owner_disabled`), and `403 app_refused` when the
+site keeps the app out. An organization's rules count for its spaces alone.
+
+**The refresh** is `POST /oauth/token` with `grant_type=refresh_token`, `refresh_token`
+and `client_id`, which is `<origin>/oauth/clients/` and the platform. It does not depend
+on MCP being switched on. Each answer has a new refresh token; the one before stays good
+until the new one is presented, as an answer can be lost. One that is older ends the
+sign-in. A device may refresh 10 times a minute (`429 temporarily_unavailable`).
+
+When the server knows the token, a refusal is `400 invalid_grant` with more than OAuth's
+members:
+
+| Member | Meaning |
+|---|---|
+| `petalbook_reason` | See below |
+| `copies` | What becomes of the copies on the device: `keep`, `release` or `remove` ([server-spaces-offline.md §3.6](design/milestones/server-spaces-offline.md#36-when-a-credential-ends)) |
+| `remove` | The spaces whose copy is to be removed whatever `copies` says; left out when there are none |
+| `petalbook_idle_days` | With `expired`: after how many days without use a sign-in ends |
+
+| `petalbook_reason` | |
+|---|---|
+| `device_signed_out` | The person signed out in the app or everywhere, or an administrator ended it |
+| `expired` | Not used for `apps.idleDays`, or older than `apps.maxDays` |
+| `reuse_detected` | A token that had been replaced was used again |
+| `replaced` | The app has signed in again since, on the same device |
+| `account_disabled` | It works again when the account does |
+| `account_deleted` | With `copies: "remove"` |
+| `app_refused` | The site keeps the app out; it works again when that ends |
+
+A token the server does not know gets none of these, and an app deletes nothing for it.
+
+`POST /oauth/revoke` (RFC 7009) ends a sign-in: a form with `token`, the refresh token, and
+`client_id`. The answer is `200`, whatever the token was; an access token ends nothing. MCP
+clients may end their grant with it too. 30 requests a minute from an address.
+
+**The copies of an organization's spaces**, for its administrators, by session. Only the
+organization's own spaces are in it, never a personal one.
+
+| Route | |
+|---|---|
+| `GET /api/admin/offline-copies` | `tenant.users.read`. `?user=`, `?space=`, `?limit=` (1 to 200, 50 as without it), `?cursor=`. Answers `{"items": […], "next"}`; `next` is `""` at the end |
+| `POST /api/admin/offline-copies/remove` | `tenant.users.manage`, verified again. `{"user", "install", "spaces": […]}`, 1 to 100 spaces: the copies on this installation are to be removed. Answers `{"spaces": […]}`, those it was asked for now. The person gets the notification `offline_copy_removal` |
+| `POST /api/admin/offline-copies/allow` | `tenant.users.manage`. The same body: the copies may be kept again |
+
+An item is `{"user": {"id", "username", "name"}, "space": {"id", "name"}, "install",
+"deviceName", "created", "seen", "lastFetch", "unsent", "unsentAt", "state",
+"removalAsked", "removed"}`. `state` is `kept`, `removal_asked` (the device has not said
+yet that the copy is gone) or `removed`. `seen` is exact to the day. `lastFetch`,
+`unsentAt`, `removalAsked` and `removed` are left out while there is nothing to say.
 
 ## Usage by platform and version
 
@@ -17975,6 +18103,9 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `signin.mode` | choice `dual`, `sso_first`, `sso_redirect`, `local_only`; no order, default rule `allow` | S, T |
 | `signin.passkeyRoles` | list of `admin`, `member`; `superset`; default rule `tighten` | S, T |
 | `sessions.idleDays`, `sessions.maxDays` | limits; `lower`; default rule `tighten` | S, T |
+| `apps.access` | choice `allow`, `refuse`: whether the PetalBook apps may sign in to the site, or enter the organization; `order`; default rule `allow` | S, T |
+| `apps.platforms` | list of `desktop`, `ios`, `android`, or `["*"]` for all (the default); `subset`; default rule `allow` | S, T |
+| `apps.idleDays`, `apps.maxDays` | limits: after how many days without use (1 to 90, default 90), and at the latest (1 to 3,650, default none), the sign-in of an app ends, and an organization asks for its own again; `lower`; default rule `tighten` | S, T |
 | `captcha.contexts` | document; `document`; default rule `tighten` | S, T |
 | `audit.signins`, `.reads`, `.downloads`, `.api` | boolean | S, T |
 | `audit.keepDays`, `.keepRows`, `.optionalKeepDays`, `audit.keepMode` | limits (`keepDays` 0 for no age limit), choice `or`, `and` | S! |

@@ -345,7 +345,7 @@ func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return "", err
 	}
-	u := s.dial(a.Origin, nil).Fetch(r.Space)
+	u := s.dial(a.Origin, nil, a.install).Fetch(r.Space)
 	st := gitstore.Open(gitstore.Options{Dir: root, Cred: s.gitToken(r.ID, u), NetTimeout: s.opt.NetTimeout, StallTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Stop: s.stop, Flush: true})
 	repo, ok := gitstore.Partial(st)
 	if !ok {

@@ -5,7 +5,11 @@ English | [简体中文](server-spaces-offline.zh-CN.md)
 Status: build design, revised on 2026-12-21, after it was checked against the
 code and against [native-sign-in.md](native-sign-in.md), for the owner's decision
 that the app's interface is on the device and its window never changes place. The
-engine's part (slices E1a and E1b) is built; nothing else is. This document turns
+engine's part (slices E1a and E1b), the device's (`client/copies`) and most of the
+server's are built. Not built yet: the Git routes of §1.2 (a device with Git waits for
+them), `copies=remove` and `copies` in the routes for tokens (§5.2), `426
+client_too_old`, `device_wiped`, the metrics of §5.6, and the page for administrators
+over `/api/admin/offline-copies`. This document turns
 [apps.md §9.3](../apps.md#93-then-server-spaces-offline-on-desktop)
 into a buildable plan. The device side is built now; the server side follows the
 apps' sign-in (apps.md §4, §9 here). It
@@ -725,7 +729,12 @@ organization's spaces, and can have those copies removed (owner, 2026-12-21).
   touched.
 - **At once on the server**: that install cannot fetch, read files of, or apply
   to those spaces, through any credential, and cannot register them again
-  (`403 copy_removed`), until an administrator chooses "Allow again".
+  (`403 copy_removed`), until an administrator chooses "Allow again". The server
+  knows the install by the header `PetalBook-Install` on every request of the
+  device (§5.2). A request without it goes by its credential: it is refused only
+  when the removal was asked of every install that registered the space with that
+  credential, as the wrong one must not delete what it keeps. Git sends no header,
+  so a fetch by Git goes by the credential too; the device asks heads before it.
 - **At the device's next contact** it deletes those copies, **unsent changes on
   them included**, and confirms. Until then the console says "Waiting for the
   device to connect", and only after the confirmation "Removed on 21 Dec 2026".
@@ -737,7 +746,8 @@ organization's spaces, and can have those copies removed (owner, 2026-12-21).
   while the credential works, and beside `copies` when it is refused. A device
   that connected again with a new token or a new sign-in still has the same
   install id, so it is told when it registers the copy. The device registers each copy
-  then, also one whose space is answered `404`.
+  then, also one whose space is answered `404`. One whose credential had ended before it
+  started registers one copy once, and the refusal says what is to be removed.
 - It is not a way to end access. A person who is still a member can set up
   another install. Ending access means removing the member, or turning
   `features.offline` off.
@@ -923,11 +933,11 @@ All under `/api/app/`, all needing a credential (§5.1):
 
 | State in heads | Meaning | The copy |
 |---|---|---|
-| `ok` | May be read and written | Syncs |
+| `ok` | May be read and written, evicted or not | Syncs |
 | `readonly` | May be read, not written | Read-only; still fetches |
 | `off` | `features.offline` is off | Sent, then removed (§3.4) |
-| `disabled` | The space or its organization is disabled, or the person's membership is suspended | Read-only until that is lifted |
-| `restoring` | Evicted or archived | Stays; fetches when it is back |
+| `disabled` | The space or its organization is disabled, the person's membership is suspended, or the organization is closed to the credential (its sign-in rules, its terms) | Read-only until that is lifted |
+| `restoring` | Archived, or being brought back | Stays; fetches when it is back |
 | `unshared` | Access lost; the space is there. Only to a person with a row in `offline_copies` | By the reason: released, or held for 30 days (§3.4) |
 | `gone` | The server does not know the space: deleted, or missing after a restore | Held for 30 days, then removed (§3.4) |
 | `remove` | An administrator asked for its removal | Deleted and confirmed (§3.7) |
@@ -946,6 +956,14 @@ For the person and for administrators, by session:
 | `GET /api/admin/offline-copies` | The organization's list (§3.7), paged, filtered by member and space |
 | `POST /api/admin/offline-copies/remove` | `{"user", "install", "spaces"}` |
 | `POST /api/admin/offline-copies/allow` | The same body: "Allow again" |
+
+**Every request names its install** in the header `PetalBook-Install`, as `PUT` does in
+its body. Several installs may use one token, and nothing else tells them apart. It
+opens nothing: what may be read is decided by the credential.
+
+**Heads in parts.** A device with more than 100 copies asks in parts. When the server
+refuses a later part, the device does what the answered ones say, and asks for the rest
+when `Retry-After` says, not for all of it again.
 
 The exact forms of heads, `changes` and `apply` are in docs/api.md, "Offline copies:
 the routes of a device".
@@ -981,15 +999,16 @@ PostgreSQL:
   `end_copies` on rows that have already ended. A token that only expired has
   neither, and is answered `keep`. Pending removals are not copied here while the
   row exists: they are read from `offline_copies`.
-- **`credential_ends`**: `(secret hash, token id, person id, reason, copies, remove,
-  ended)`. Rows of tokens disappear: the 90-day sweep and the purge of an account
+- **`credential_ends`**: `(secret hash, token id, person id, organization, reason, copies,
+  ended, until)`. Rows of tokens disappear: the 90-day sweep and the purge of an account
   delete them, and the end of an organization does so by cascade (for a merged one,
   when it leaves the recycle bin). The reason and the value would go with them. So
   a row is copied here, in the same transaction, **before any token row
   disappears**. It has no foreign keys, and nothing about the person but the id,
   which names nobody once the account is gone. The person id lets a later purge
   raise the value; the token id finds the copies that a confirmation is about. It
-  keeps the strongest value and any pending removals. It is kept for 90 days, or
+  keeps the strongest value. Pending removals are not in it: they are read from
+  `offline_copies`, whose rows outlive the token's. It is kept for 90 days, or
   for 400 when its value is `remove` or a removal is pending, and in any case while
   a deleted account can still be restored. App sign-ins do not use it: their ended
   rows are kept as long (native-sign-in.md §6.3).
@@ -999,7 +1018,11 @@ PostgreSQL:
 
 | What | Limit | Key |
 |---|---|---|
-| heads | 6 a minute | credential |
+| heads | 40 a minute: all the copies a person may have (2,000), twice | credential |
+| list; info | 6; 60 a minute | credential |
+| register and give up a copy | 300 a minute together | credential |
+| confirm a removal; asking with a credential that is refused | 30 a minute | credential |
+| files | 30 a minute | credential + space |
 | fetch | 30 a minute per space; 2 at once per person; site cap (§1.6) | credential + space; person |
 | apply | 10 a minute per space | person + space |
 | staging | 1 GiB at once, 4 GiB a day (§1.3) | person |

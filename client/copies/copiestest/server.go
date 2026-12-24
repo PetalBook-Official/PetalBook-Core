@@ -95,6 +95,8 @@ type Credential struct {
 	// Spaces, when not nil, are the only ones the token reaches.
 	Spaces []string
 	tok    string
+	// install is what this request names (copies.InstallHeader), or "".
+	install string
 }
 
 // Space is a space of the server.
@@ -122,6 +124,7 @@ type Server struct {
 	creds    map[string]*Credential
 	access   map[[2]string]Access // person, space
 	removals map[string]bool      // space
+	removeOn map[[2]string]bool   // install, space
 	deleted  map[string]bool      // space
 	applies  map[string]answered
 	staged   map[string][]byte
@@ -138,6 +141,7 @@ type Server struct {
 	FilesLimit int64
 	confirms   []string
 	clients    []string // PetalBook-Client of each request
+	installs   []string // PetalBook-Install of each request
 	seen       []string
 	made       int
 }
@@ -145,7 +149,7 @@ type Server struct {
 // New starts a server. Tokens are made with Token.
 func New(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{t: t, mark: localapi.NewIdentity(), deleted: map[string]bool{}, spaces: map[string]*Space{}, creds: map[string]*Credential{}, access: map[[2]string]Access{}, removals: map[string]bool{},
+	s := &Server{t: t, mark: localapi.NewIdentity(), deleted: map[string]bool{}, spaces: map[string]*Space{}, creds: map[string]*Credential{}, access: map[[2]string]Access{}, removals: map[string]bool{}, removeOn: map[[2]string]bool{},
 		applies: map[string]answered{}, staged: map[string][]byte{}, faults: map[string][]Fault{}, always: map[string]Fault{}, count: map[string]int{}, unsent: map[string]int{}, copies: map[string]string{},
 		reached: map[[2]string]bool{}, keptBy: map[[2]string]bool{}, FilesLimit: 32 << 20}
 	mux := http.NewServeMux()
@@ -237,11 +241,21 @@ func (s *Server) Unshare(person, spaceID, reason string) {
 // Remove asks for the removal of the copies of a space. As the design has it, a
 // sign-in is told so in heads when a copy was registered with it, and in the
 // refusal of whatever it does with the space then; registering is refused to
-// everybody. GET, which names no install, knows nothing of it.
+// everybody. GET knows nothing of it. A removal by RemoveOn reaches more.
 func (s *Server) Remove(spaceID string, on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.removals[spaceID] = on
+}
+
+// RemoveOn asks for the removal of the copy of one installation (Registered).
+// Whatever names it (copies.InstallHeader) is told, by any sign-in, and nothing
+// else is, whatever sign-in it shares with that one. The refusal of a credential
+// that has ended says it as well.
+func (s *Server) RemoveOn(spaceID, install string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.removeOn[[2]string{install, spaceID}] = true
 }
 
 // Next gives the next requests of a route these faults, one each.
@@ -503,6 +517,7 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 		s.count[name]++
 		s.seen = append(s.seen, r.Method+" "+r.URL.String())
 		s.clients = append(s.clients, r.Header.Get(copies.ClientHeader))
+		s.installs = append(s.installs, r.Header.Get(copies.InstallHeader))
 		f := s.always[name]
 		if q := s.faults[name]; len(q) > 0 {
 			f, s.faults[name] = q[0], q[1:]
@@ -602,13 +617,20 @@ func (s *Server) credential(w http.ResponseWriter, r *http.Request, name string)
 		if c.Copies != nil {
 			m["copies"] = *c.Copies
 		}
-		if c.Remove != nil {
-			m["remove"] = c.Remove
+		remove := slices.Clone(c.Remove)
+		for k := range s.removeOn {
+			if k[0] == r.Header.Get(copies.InstallHeader) {
+				remove = append(remove, k[1])
+			}
+		}
+		if remove != nil {
+			m["remove"] = remove
 		}
 		writeJSON(w, st, m)
 		return nil, false
 	}
 	cp := *c
+	cp.install = r.Header.Get(copies.InstallHeader)
 	return &cp, true
 }
 
@@ -639,7 +661,7 @@ func (s *Server) reach(id string, c *Credential) (*Space, Access) {
 	sp, a := s.granted(id, c)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.removals[id] && s.reached[[2]string{c.tok, id}] {
+	if s.removals[id] && s.reached[[2]string{c.tok, id}] || s.removeOn[[2]string{c.install, id}] {
 		a.State = "remove"
 	}
 	return sp, a
@@ -734,7 +756,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request, c *Credential)
 	json.NewDecoder(r.Body).Decode(&in)
 	sp, a := s.granted(r.PathValue("space"), c)
 	s.mu.Lock()
-	if s.removals[r.PathValue("space")] {
+	if id := r.PathValue("space"); s.removals[id] || s.removeOn[[2]string{in.Install, id}] {
 		a.State = "remove"
 	}
 	s.mu.Unlock()
@@ -1243,6 +1265,13 @@ func (s *Server) Clients() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.clients)
+}
+
+// Installs are the installations that the requests named, in their order.
+func (s *Server) Installs() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.installs)
 }
 
 // Seen are the requests so far, "METHOD address".

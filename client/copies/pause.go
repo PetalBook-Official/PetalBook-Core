@@ -66,6 +66,7 @@ func (s *Service) Resume() {
 	now := s.now()
 	for _, a := range s.accounts {
 		for _, c := range a.creds {
+			c.after = "" // what was answered before the pause may not be done
 			if !c.Ended {
 				c.due = now
 				if c.notBefore.After(now) {

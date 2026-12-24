@@ -2,7 +2,16 @@
 
 [English](native-sign-in.md) | 简体中文
 
-状态：构建设计，2026-12-22 对照代码和 [server-spaces-offline.zh-CN.md](server-spaces-offline.zh-CN.md) 核对后，按所有者“应用在自己的窗口内登录”的决定修订。以下内容均未实现。本文把 [apps.md §8](../apps.md#8-sign-in-for-native-clients) 细化为可以直接构建的方案，本文更具体之处以本文为准。§6（桌面外壳）、§7（桥接）和 §11（安全要点）继续有效。先做桌面端；手机端使用同一个页面和同一套服务器约定，只是从浏览器返回的方式不同（§4.3）。工作顺序见 §15。
+状态：构建设计，2026-12-22 对照代码和 [server-spaces-offline.zh-CN.md](server-spaces-offline.zh-CN.md) 核对后，按所有者“应用在自己的窗口内登录”的决定修订。服务器上用 Web 自身方式登录的部分已经实现：`signin` 与 `finish`（§4.2）、刷新与 `/oauth/revoke`、§7.1 的设置项，以及 §6.3 中既不涉及删除数据也不涉及提供方的各种结束。尚未实现：
+
+- 在应用中通过提供方或单点登录来登录，以及之后补充某组织的登录凭证（§4.3、§5.5）；在此之前，要求单点登录的组织不对应用开放，heads 对其空间回答 `disabled`；
+- `POST /api/app/session` 与窗口的会话（§9.5），以及桌面外壳一侧的全部内容（§12）；
+- 本人的设备列表（§6.2、§9.7），包括达到 20 台上限时的列表；在此之前，用户在应用中退出登录，或在所有位置退出登录；
+- 删除设备上的数据及其回执（§6.4），以及 §9.6 的接口；
+- §6.5 的通知与邮件，以及其中的 `app_access_refused` 审计记录；
+- `426 client_too_old`。
+
+已实现的接口与响应见 docs/api.md 的 “The sign-in of an app, and the copies an organization sees”。本文把 [apps.md §8](../apps.md#8-sign-in-for-native-clients) 细化为可以直接构建的方案，本文更具体之处以本文为准。§6（桌面外壳）、§7（桥接）和 §11（安全要点）继续有效。先做桌面端；手机端使用同一个页面和同一套服务器约定，只是从浏览器返回的方式不同（§4.3）。工作顺序见 §15。
 
 配合阅读：[apps.md](../apps.md) §6–§8 和 §11；`docs/api.md` 的以下章节：“Session”“Signing in”“Re-verification for high-risk actions”“API tokens”“OAuth for MCP clients”“An organization's own address”“Security rules per organization”“Deleting your own account”“The sign-in page: the address first”；以及离线副本设计 [server-spaces-offline.zh-CN.md](server-spaces-offline.zh-CN.md)（两份设计的约定见 §6.4）。
 
@@ -374,6 +383,7 @@
 | “退出登录并删除数据” | 同上 | `revoked`，`wipe = requested` | `device_wipe`，带 `wipe_receipt` |
 | 对已结束的设备“删除数据” | 早已结束 | `wipe = requested` | `device_wipe`，带 `wipe_receipt` |
 | 全站管理员结束本人的所有会话，或设置临时密码 | 结束；否则应用会给自己创建新会话 | `revoked`，由 `admin` | `device_signed_out` |
+| 本人通过邮件中的链接设置新密码 | 结束：请求该链接的人可能已经失去对账户的控制 | `revoked`，由 `self` | `device_signed_out` |
 | 本人修改密码 | 授权保留；窗口会话随其他会话一起结束 | `active` | 无：应用续期会话，用户无感知 |
 | 账户被停用 | 授权保留，停用期间拒绝；窗口会话结束，`reason: disabled` | `active` | `account_disabled` |
 | 本人申请删除账户（7 天） | 结束 | `revoked`，由 `self` | `device_signed_out` |
@@ -724,6 +734,10 @@
 
 ## 10. 数据表与索引
 
+**实际实现中，设备与它的登录是 `app_devices` 中的同一行**，而不是一台设备加上 `oauth_grants` 中的一行：两者总是一一对应，否则每条处理 MCP 客户端授权的语句都要排除应用。该行保存 §5.4 的凭证（`proofs`）、有效的刷新令牌（`refresh_hash`、`refresh_gen`）、被它替换的令牌（`refresh_prev`）、该设备最近一次登录开始时的代次（`refresh_floor`），以及结束的方式（`ended`、`ended_by`、`end_reason`、`end_copies`）。没有 `state`：`ended` 为 0 时设备有效。`oauth_grants` 保持原样，下文关于它的说明适用于 `app_devices`。删除数据、未同步数量、较新记录所用的列以及 `sessions.grant_id`，随使用它们的切片加入。进行中的登录保存在内存中：服务器重启之后，应用重新开始登录。
+
+以下是最初的方案。
+
 以下修改的是 `internal/store/schema.sql`，它是 SQLite 与 PostgreSQL 共用的一个文件，在 v0 阶段原地修改。用旧基线创建的数据库会被拒绝并提示“重新创建”，拉取请求合并后重建演示环境。不写任何迁移代码。所有新表和新列遵循该文件的规则：只用 `TEXT COLLATE "C"` 和 `BIGINT`，时间为 Unix 毫秒，布尔值为 0 或 1。
 
 ```sql
@@ -775,7 +789,7 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 
 `sessions` 新增 `grant_id TEXT COLLATE "C" NOT NULL DEFAULT ''` 和 `device_id TEXT COLLATE "C" NOT NULL DEFAULT ''`，并建索引 `CREATE INDEX sessions_grant ON sessions(grant_id) WHERE grant_id <> ''`。结束授权时，在同一事务中通过此索引结束其会话。现有的 `client` 列，窗口的会话为 `app`，未完成的会话为 `signin`。
 
-有两点由 A2 决定：进行中的登录保存在哪里（像现在等待中的授权那样放在内存中，或放在表中；无论哪种，机密都只存哈希），以及 `oauth_grants` 的哪一列保存只限一个组织的授权所属的组织（§5.4）。
+还有一点待定：`oauth_grants` 的哪一列保存只限一个组织的授权所属的组织（§5.4）。
 
 新增 `oauth_grant_saml`：列与 `saml_sessions` 相同，以授权和提供方为键，并在 `(provider_id, name_id)` 上建索引。提供方的登出通过它找到由其登录的设备（§6.3）。
 
@@ -803,6 +817,7 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 | `POST /oauth/revoke`、`POST /oauth/device/wiped` | 每个地址每分钟 30 次 | `429` |
 | `GET /oauth/authorize`（应用） | 现有的待决上限（每台服务器 1000 个） | 错误页 |
 | `POST /api/app/signin` | 每个地址每分钟 30 次 | `429 rate_limited` |
+| 进行中的登录 | 每个地址同时 100 个，整台服务器 10,000 个。超出时，由一个还没有人登录的让出位置：先从同一地址中选；达到总数上限时，从数量最多的地址中选，最早的先让出 | `429 rate_limited`，仅当其中每一个都已有人登录时 |
 | `POST /api/app/signin/finish` | 每个机密 10 次 | `429 rate_limited` |
 | `POST /api/app/session` | 每个授权每分钟 30 次 | `429 rate_limited` |
 | `GET /api/ping` | 每个地址每分钟 120 次 | `429` |
