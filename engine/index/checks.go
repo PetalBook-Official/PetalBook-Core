@@ -783,7 +783,17 @@ func (w *writer) finishTitles() error {
 	if len(w.dirty) == 0 && !w.allTitles {
 		return nil
 	}
-	if w.allTitles || len(w.dirty) > 200 {
+	all := w.allTitles
+	if !all && len(w.dirty) > 200 {
+		// One query over all pages is cheaper only when the groups are a good
+		// part of them.
+		var pages int
+		if err := w.queryRow(`SELECT count(*) FROM pages`).Scan(&pages); err != nil {
+			return err
+		}
+		all = len(w.dirty) > pages/20
+	}
+	if all {
 		w.dirty, w.allTitles = nil, false
 		if _, err := w.exec(`DELETE FROM checks WHERE kind = 'duplicate_title'`); err != nil {
 			return err
