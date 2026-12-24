@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import type { Editor } from '@tiptap/core'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { revealCaret, SHELL_ATTR, useCaretInView, useKeyboardShell } from './keyboardShell'
 
 // Where the keyboard shell is placed: across the room the page has in the flow (its parent), or, for an editor in a
@@ -461,5 +462,195 @@ describe('the line with the cursor', () => {
 
   it('is not moved while the page is not laid out for the keyboard', async () => {
     expect(await caret(390, false)).toBe(500)
+  })
+})
+
+// The page is laid out twice for each movement of the keyboard, at its beginning and its end, and what is seen of it is not
+// cut before the end. (Nothing is animated here: that is measured in a browser, scripts/keyboard-frames.js.)
+describe('the page while the keyboard moves', () => {
+  const root = document.documentElement
+  let shellApp: FakeShell | null = null
+  const vv = () => window.visualViewport as unknown as { height: number }
+  const px = (name: string) => shell().style.getPropertyValue(name)
+  const shell = () => document.querySelector<HTMLElement>('[data-testid="shell"]')!
+  const box = () => document.querySelector<HTMLElement>('[data-testid="box"]')!
+  const slot = () => document.querySelector<HTMLElement>('[data-bar-slot]')!
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const resize = (height: number) =>
+    act(async () => {
+      vv().height = height
+      listeners.forEach((f) => f())
+    })
+  const say = (height: number) =>
+    act(async () => shellApp!.emit('keyboard', { height, duration: 383, curve: 'system' }))
+
+  function Moving({ own, on }: { own: boolean; on: boolean }) {
+    const ref = useRef<HTMLDivElement>(null)
+    const scroller = useRef<HTMLDivElement>(null)
+    const keyboard = useKeyboardOpen()
+    useKeyboardShell(ref, scroller, on && keyboard, false)
+    return (
+      <div ref={ref} data-testid="shell">
+        <div ref={scroller} data-testid="box" style={own ? { overflowY: 'auto' } : undefined}>
+          <input />
+        </div>
+        <div
+          data-bar-slot
+          ref={(el) => {
+            if (el) Object.defineProperty(el, 'offsetHeight', { configurable: true, value: 48 })
+          }}
+        />
+      </div>
+    )
+  }
+  async function open(events: string[] | null, own = false, on = true) {
+    if (events) shellApp = installFakeShell({ platform: 'ios', events })
+    const el = document.body.appendChild(document.createElement('div'))
+    const reactRoot = createRoot(el)
+    await act(async () => reactRoot.render(<Moving own={own} on={on} />))
+    unmount = () => act(() => reactRoot.unmount())
+    return () => act(async () => reactRoot.render(<Moving own={own} on />))
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 812 })
+    vi.stubGlobal('innerHeight', 812)
+    vv().height = 812
+  })
+  afterEach(() => {
+    unmount?.()
+    unmount = undefined
+    shellApp?.remove()
+    shellApp = null
+    vv().height = 400
+    Reflect.deleteProperty(root, 'clientHeight')
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+  // As tall as the window with the bar's row under that; the text can be scrolled no further than it will be.
+  const uncut = () => {
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+    expect(px('--kb-more')).toBe(`${336 + 48}px`)
+    expect(box().style.paddingBottom).toBe(`${336 + 48}px`)
+    expect(shell().hasAttribute('data-moving')).toBe(true)
+  }
+  const final = () => {
+    expect([px('--kb-more'), box().style.paddingBottom, slot().style.translate]).toEqual(['', '', ''])
+    expect(shell().hasAttribute('data-moving')).toBe(false)
+  }
+
+  it('goes on under the keyboard as it rises, and is cut when it is up: by the visual viewport', async () => {
+    await open(null)
+    await resize(476)
+    uncut()
+    await wait(249)
+    uncut()
+    await wait(100)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+  })
+
+  it('does so from the message on, and the resize that follows changes nothing', async () => {
+    await open(['keyboard'])
+    await say(336)
+    uncut()
+    await wait(80)
+    await resize(476)
+    uncut()
+    await wait(302)
+    uncut()
+    await wait(100)
+    final()
+    await wait(1000)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+  })
+
+  it('does so too where the page hears that it is written in only when the keyboard is on its way', async () => {
+    const write = await open(['keyboard'], false, false)
+    await say(336)
+    await wait(100)
+    await write()
+    uncut()
+    await wait(282)
+    uncut()
+    await wait(100)
+    final()
+  })
+
+  it('ends right where a message never gets its resize, and where a resize comes with no message', async () => {
+    await open(['keyboard'])
+    await say(336)
+    await wait(3000)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+    // The system's own way down, not told.
+    await resize(812)
+    await wait(3000)
+    expect(shell().hasAttribute(SHELL_ATTR)).toBe(false)
+    expect(root.style.getPropertyValue('--vvh')).toBe('')
+    await resize(476)
+    await wait(3000)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+  })
+
+  it('ends right where the keyboard turns back on its way up', async () => {
+    await open(['keyboard'])
+    await say(336)
+    await wait(100)
+    await say(0)
+    await resize(476)
+    await resize(812)
+    await wait(3000)
+    expect(shell().hasAttribute(SHELL_ATTR)).toBe(false)
+    expect(box().style.paddingBottom).toBe('')
+    expect(root.style.getPropertyValue('--vvh')).toBe('')
+  })
+
+  it('follows a keyboard that gets higher and lower', async () => {
+    await open(['keyboard'])
+    await say(336)
+    await wait(1000)
+    await say(380)
+    // Down to where it was cut until the higher keyboard is there.
+    expect(px('--kb-more')).toBe(`${44 + 48}px`)
+    await wait(1000)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('432px')
+    await say(336)
+    await wait(1000)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+  })
+
+  it('lays out the room behind the keyboard as the focus goes, and takes it back if the keyboard stays', async () => {
+    await open(null)
+    await resize(476)
+    await wait(1000)
+    final()
+    document.querySelector('input')!.focus()
+    await act(async () => document.querySelector('input')!.blur())
+    uncut()
+    // The bar stands where it stood.
+    expect(slot().style.translate).toMatch(/^0(px)? -384px$/)
+    await wait(1000)
+    final()
+  })
+
+  it('keeps the place of a page that scrolls in this box all along, and scrolls no document', async () => {
+    await open(['keyboard'], true)
+    box().scrollTop = 740
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+    await say(336)
+    expect(box().scrollTop).toBe(740)
+    await wait(1000)
+    await say(0)
+    await wait(1000)
+    expect(shell().hasAttribute(SHELL_ATTR)).toBe(false)
+    expect(box().scrollTop).toBe(740)
+    expect(scrollTo.mock.calls.every(([x, y]) => (x as unknown as number) === 0 && y === 0)).toBe(true)
+    scrollTo.mockRestore()
   })
 })

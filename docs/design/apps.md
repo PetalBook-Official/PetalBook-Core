@@ -996,6 +996,7 @@ them on desktop):
 | Name | Kind | Payload | Why |
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
+| `keyboard` | event | `{height, duration, curve}` (§7.8), as the system announces that the keyboard comes, goes or changes its height, before it moves | The page moves with the keyboard, and is told before `visualViewport` says anything. A shell that lists it needs no `keyboard.frame` |
 | `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
@@ -1340,16 +1341,49 @@ On a touch screen the bar has no line, here or anywhere: the page fades out unde
 ([editor-and-frontend.md §8.8](editor-and-frontend.md#88-the-bars-on-a-touch-screen)).
 For a mouse the line is hidden where the row is shared until the page is scrolled, and
 fades in 200 ms, at once with less motion: there it would run under the clock with
-nothing above it to part from the page. Everywhere else it stays, as it does on a page
-that scrolls inside itself, which never scrolls the window.
+nothing above it to part from the page. Everywhere else it stays, as it does beside
+panes that scroll by themselves.
 
 **The keyboard.** A dialog is centred in what the keyboard leaves in view and
 scrolls inside itself where it is taller; a sheet ends above the keyboard; the field
 with the focus is scrolled into view inside its layer, also when the keyboard
 changes its height or the window is turned. The page behind does not move, also after
 a turn with the keyboard up, once the keyboard has gone. The web
-takes the keyboard from `keyboard.frame` where the shell lists that, else from
-`visualViewport`, in the apps as in a browser.
+takes the keyboard from `keyboard.frame` or `keyboard` where the shell lists one,
+else from `visualViewport`, in the apps as in a browser.
+
+**The movement of the keyboard.** A shell on iOS or Android that lists the event
+`keyboard` sends `{height, duration, curve}` each time the system announces a
+movement of the keyboard (iOS: `keyboardWillChangeFrame`; Android: the start of the
+animation of the window's insets for the keyboard), before anything has moved:
+
+- `height`: how much of the web view the keyboard will cover from its bottom when the
+  movement is over, in CSS pixels; 0 when it goes. What does not cover the bottom (a
+  floating keyboard, one split in two, one in another window) is 0; the row of keys
+  above a hardware keyboard is as high as it is. Where the shell makes the web view
+  itself smaller for the keyboard, nothing of it is covered, and that is 0 too.
+- `duration`: how long it takes, in milliseconds; 0 where it does not move (less
+  motion, a turn).
+- `curve`: `"system"` for the system's own curve, or the four numbers of a cubic
+  Bézier, `[x1, y1, x2, y2]`, with `x1` and `x2` from 0 to 1.
+
+It is sent again for each change on the way, a turn back included: the last one
+counts. While the movement lasts and 200 ms longer the web goes by the message; then
+by `visualViewport` again, and by the message where that has said nothing since. So
+the shell does not hold back what the web view says of itself. An event with a
+`height` that is no number of 0 or more is not used; without a `duration` or `curve`
+of this form 0 and `"system"` are taken.
+
+A shell that lists `keyboard` also holds the web view's native scroll view at 0 where
+the document is no taller than the web view, so that the system does not pan the page
+to the cursor: the web brings the line with the cursor into view itself. A document
+that is taller keeps the place it is scrolled to.
+
+**A page that is written in scrolls in its own box** in an app on iOS or Android, from
+the moment it is opened ([editor-and-frontend.md §8.6](editor-and-frontend.md#86-phone)):
+the document is as tall as the web view and never scrolls, with the keyboard or
+without. So the native scroll view stays at 0 there, and a tap on the system's status
+finds nothing to scroll. Every other page scrolls with the document.
 
 ## 8. Sign-in for native clients
 

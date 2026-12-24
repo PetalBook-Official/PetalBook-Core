@@ -1931,9 +1931,15 @@ html[data-scoped] {
 }
 /* While the bar above a phone's keyboard is up, the editor's page is laid out inside what the keyboard leaves and
    scrolls in a scroller of its own (components/editor/keyboardShell.ts): the document itself does not scroll. */
-html[data-keyboard-shell] {
+html[data-keyboard-shell],
+html:has([data-own-scroll]) {
     overflow: hidden;
     overscroll-behavior: none;
+}
+/* In a phone app such a page is as tall as the screen all along, and scrolls in that box (components/editor/ownScroll.ts,
+   which keeps the bottom free itself). */
+[data-slot="sidebar-inset"]:has([data-own-scroll]) {
+    padding-bottom: 0;
 }
 
 /* ---- default avatars ----

@@ -189,6 +189,35 @@ export function onKeyboardFrame(handler: (bottom: number) => void): (() => void)
   })
 }
 
+// A phone's keyboard as it begins to come, go or change its height (apps.md §7.8, lib/keyboardMove): how much of the page
+// it will cover from the bottom, in CSS px (0: it goes), and how it moves there.
+export type KeyboardCurve = 'system' | [number, number, number, number]
+export interface KeyboardMessage {
+  height: number
+  // In ms.
+  duration: number
+  curve: KeyboardCurve
+}
+function curveOf(v: unknown): KeyboardCurve {
+  // (As CSS writes it is understood too.)
+  const text = typeof v === 'string' ? /^cubic-bezier\(([^)]*)\)$/.exec(v.trim()) : null
+  const four: unknown = text ? text[1]!.split(',').map(Number) : v
+  if (!Array.isArray(four) || four.length !== 4 || !four.every((n) => typeof n === 'number' && Number.isFinite(n)))
+    return 'system'
+  const [x1, y1, x2, y2] = four as [number, number, number, number]
+  return x1 < 0 || x1 > 1 || x2 < 0 || x2 > 1 ? 'system' : [x1, y1, x2, y2]
+}
+// No keyboard takes longer: a number in another unit would leave the page waiting.
+const KEYBOARD_LONGEST = 2000
+export function onKeyboard(handler: (message: KeyboardMessage) => void): (() => void) | null {
+  if (!hasEvent('keyboard')) return null
+  return current()!.on('keyboard', (payload) => {
+    const { height, duration, curve } = (payload ?? {}) as Record<string, unknown>
+    if (!length(height)) return
+    handler({ height, duration: length(duration) ? Math.min(duration, KEYBOARD_LONGEST) : 0, curve: curveOf(curve) })
+  })
+}
+
 // A shell that lists both goes back itself while a layer is open (apps.md §7.6, lib/layers): it is told whether one
 // is, and sends `nav.back` for its own gesture, with when the finger came down (ms since 1970; not there for a gesture
 // without a finger).

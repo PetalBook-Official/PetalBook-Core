@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import { scrollerOf, viewOf } from '@/lib/keepPlace'
+import { KEYBOARD_MS, KEYBOARD_REST_MS, keyboardMove, keyboardTold, onKeyboardMove } from '@/lib/keyboardMove'
+import { flow, motionOk } from '@/lib/motion'
 import { toolbarOf } from './toolbarOf'
 
 // While the page is written in with the keyboard on the screen, wherever the editing bar is (barPlace.ts), the
@@ -15,6 +17,15 @@ import { toolbarOf } from './toolbarOf'
 // scroll then (`html[data-keyboard-shell]` hides its overflow, and the shell is out of the flow); iOS still pans
 // the visual viewport to show the cursor when the keyboard opens, and so does Chrome on Android, so a pan is put back
 // at once (rare and cheap once the document cannot scroll).
+//
+// While the keyboard moves (lib/keyboardMove) the shell is laid out to the end of what was in view, or will be: the text
+// goes on behind the bar and the keyboard, with as much room below its end as they will take, so it scrolls no further
+// than it will afterwards. The bar's own row is below that end, and only a transform brings the bar from where it stood
+// to where it will be: out from behind the keyboard's upper edge, up with it, and down behind it again. The line with the
+// cursor is scrolled to its place at once where the keyboard would cover it, and a transform of the text undoes that and
+// runs out with the same time and curve. When the keyboard rests the shell takes its final height and the transforms go,
+// in one step in which nothing on the screen changes place. So there are two layouts for each movement and none within
+// it. News that come meanwhile start from where things stand at that moment.
 //
 // A phone's bar is there without the keyboard too, when a keyboard of its own is used: the shell is then as tall as the
 // window, and follows the height as an on-screen keyboard comes and goes.
@@ -48,6 +59,41 @@ export function forwardScroll(scroller: HTMLElement): () => void {
   }
 }
 
+// Less than this covered is no keyboard (a row of keys that belongs to one on the desk).
+const KEYBOARD_MIN = 120
+
+// How long the keyboard may take to go once nothing has the focus.
+const AHEAD_MS = 400
+
+// The editors on the page, and the pages that are moving with the keyboard now: `aim` brings the line with the cursor to
+// where the keyboard will not cover it, as a part of the movement.
+const editors = new Set<Editor>()
+const aims = new WeakMap<Element, () => void>()
+
+// Where the cursor is. The browser's own word comes first: after a tap the editor hears of it a moment later, and the
+// keyboard may be faster.
+function caretOf(editor: Editor): { top: number; bottom: number } | null {
+  const { view, state } = editor
+  const { focusNode, focusOffset } = document.getSelection() ?? {}
+  try {
+    const at = focusNode && view.dom.contains(focusNode) ? view.posAtDOM(focusNode, focusOffset ?? 0) : null
+    return view.coordsAtPos(at ?? state.selection.head)
+  } catch {
+    return null
+  }
+}
+
+// What of a scroller goes with its text: all but a bar that sticks to its top.
+function textOf(box: Element): HTMLElement[] {
+  const bar = box.querySelector('.bar-strip.sticky')
+  return [...box.children].flatMap((el) => {
+    if (!(el instanceof HTMLElement) || el === bar) return []
+    return bar && el.contains(bar) ? textOf(el) : [el]
+  })
+}
+const shiftOf = (el: HTMLElement | undefined) =>
+  el ? parseFloat(getComputedStyle(el).translate.split(' ')[1] ?? '') || 0 : 0
+
 // In frames: how long a pan must stay the same before it counts as left there, and how long it is watched.
 const SAME = 5
 const WATCHED = 10
@@ -61,6 +107,8 @@ export function useKeyboardShell(
   // The top bar is out of the way: the page has the shell's whole height.
   low: boolean,
   hostRef?: RefObject<HTMLElement | null>,
+  // Whether the bar stays at the bottom of the window when the keyboard goes. Else it goes down with it, out of sight.
+  barStays?: () => boolean,
 ) {
   // Only asked as the shell comes: it stays as it is while the keyboard comes and goes under the bar of a phone.
   const keyboard = useKeyboardOpen()
@@ -69,6 +117,10 @@ export function useKeyboardShell(
   useLayoutEffect(() => {
     now.current = keyboard
   }, [keyboard])
+  const stays = useRef(barStays)
+  useLayoutEffect(() => {
+    stays.current = barStays
+  }, [barStays])
   const moved = useRef(0)
   // The bar going or coming back while the shell is on moves the scroller by its height, and not the text in it. (Before
   // the effect below, which as it turns the shell on finds the bar as it is by then.)
@@ -106,14 +158,178 @@ export function useKeyboardShell(
       if (w !== width) shell.style.setProperty('--kb-width', `${(width = w)}px`)
     }
     // (In the page's own pixels: a browser may zoom the page out for a moment while the phone turns.)
-    const inView = () => (vv.scale === 1 ? vv.height : vv.height * vv.scale)
+    const inView = () => {
+      const told = keyboardTold()
+      if (told !== null) return root.clientHeight - told
+      return vv.scale === 1 ? vv.height : vv.height * vv.scale
+    }
+    const windowSize = () => `${root.clientWidth}x${root.clientHeight}`
+    let size = windowSize()
     let height = inView()
-    const writeHeight = () => root.style.setProperty('--vvh', `${height}px`)
+    // The window without the keyboard.
+    const full = () => Math.max(root.clientHeight, window.innerHeight)
+    // Down to where the shell is laid out: more than `height` while the keyboard moves.
+    // (The keyboard may be on its way already when the page hears that it is written in.)
+    const opens = now.current && (!wasOpen.current || keyboardMove().at + keyboardMove().ms > performance.now())
+    let end = opens ? Math.max(height, full()) : height
+
+    const slot = shell.querySelector<HTMLElement>(':scope > [data-bar-slot]')
+    let running: Animation[] = []
+    let resting: ReturnType<typeof setTimeout> | undefined
+    let began = NaN
+    const moving = () => resting !== undefined
+    // The box the text scrolls in: the page's, or beside a source view the pane's.
+    const textBox = () => {
+      if (!scroller.querySelector('[data-full-height]')) return scroller
+      const pane = document.activeElement && scrollerOf(document.activeElement)
+      return pane && scroller.contains(pane) ? pane : scroller
+    }
+    let padded: { box: HTMLElement; own: number } | null = null
+    const pad = (box: HTMLElement | null, px: number) => {
+      if (padded && (padded.box !== box || px <= 0)) {
+        padded.box.style.paddingBottom = ''
+        padded = null
+      }
+      if (!box || px <= 0) return
+      // (Asked once: taken away to be asked again, the scroller would lose its place at the end of the text.)
+      padded ??= { box, own: parseFloat(getComputedStyle(box).paddingBottom) || 0 }
+      box.style.paddingBottom = `${padded.own + px}px`
+    }
+    // The shell's height: to `end`, and the bar's row under that where it is not in its place.
+    const layOut = (more: number) => {
+      root.style.setProperty('--vvh', `${height}px`)
+      if (more) shell.style.setProperty('--kb-more', `${more}px`)
+      else shell.style.removeProperty('--kb-more')
+    }
+    const stopRunning = () => {
+      running.forEach((a) => a.cancel())
+      running = []
+      if (slot) slot.style.translate = ''
+    }
+    const isUp = () => full() - height > KEYBOARD_MIN
+    const inPlace = () => isUp() || !!stays.current?.()
+    // The upper edge of the bar as it was painted last. (At rest it is noted: the bar is another height without the
+    // keyboard, where it reaches the window's end, and may have been given that already.)
+    let stood = end
+    const barTop = () => (moving() && slot?.offsetHeight ? slot.getBoundingClientRect().top : stood)
+    // Everything in its final place, with no transform.
+    const rest = () => {
+      clearTimeout(resting)
+      resting = undefined
+      aims.delete(scroller)
+      stopRunning()
+      pad(null, 0)
+      end = height
+      // (A bar that went down behind the keyboard stays there until it is taken away with the shell.)
+      const bar = slot?.offsetHeight ?? 0
+      const there = inPlace()
+      layOut(there ? 0 : bar)
+      stood = there ? height - bar : height
+      shell.removeAttribute('data-moving')
+    }
+    // Runs an element from `from` px below its place to `to`, as far along as the keyboard is by now.
+    const run = (el: HTMLElement, from: number, to: number) => {
+      const { at, ms, ease } = motion
+      const a = flow(el, [{ translate: `0 ${from}px` }, { translate: `0 ${to}px` }], { ms, ease, keep: true })
+      a.currentTime = Math.max(0, performance.now() - at)
+      running.push(a)
+    }
+    let motion = keyboardMove()
+    // From where everything is on the screen to the layout for the new height. `first`: the shell has just come.
+    const go = (next: number, first?: () => void) => {
+      const box = textBox()
+      const from = first ? end : barTop()
+      const shift = first ? 0 : shiftOf(textOf(box)[0])
+      const scrolled = box.scrollTop
+      const news = keyboardMove()
+      // The keyboard was up already, and only the bar is new: it comes up in its own time.
+      motion = first && !opens ? { ...news, at: performance.now(), ms: KEYBOARD_MS } : news
+      began = news.at
+      height = next
+      end = Math.max(end, next)
+      const left = motion.at + motion.ms - performance.now()
+      if (left <= 0 || (first && !isUp())) {
+        rest()
+        first?.()
+        return
+      }
+      clearTimeout(resting)
+      stopRunning()
+      shell.setAttribute('data-moving', '')
+      const bar = slot?.offsetHeight ?? 0
+      const target = inPlace() ? height - bar : height
+      pad(box, end - target)
+      layOut(end - height + bar)
+      first?.()
+      const before = first ? box.scrollTop : scrolled
+      resting = setTimeout(rest, left + KEYBOARD_REST_MS)
+
+      const moves = motionOk()
+      if (slot && bar) {
+        const to = (inPlace() ? target : end) - end
+        if (moves) run(slot, from - end, to)
+        else slot.style.translate = `0 ${to}px`
+      }
+      // The text: what the new layout, or the line with the cursor, takes the scroller by.
+      let carried = shift
+      const carry = (by: number) => {
+        carried += by
+        if (!moves || Math.abs(carried) < 0.5) return
+        textOf(box).forEach((el) => run(el, carried, 0))
+      }
+      const aim = () => {
+        const editor = [...editors].find((e) => !e.isDestroyed && box.contains(e.view.dom))
+        const caret = editor && caretOf(editor)
+        const was = box.scrollTop
+        if (caret) {
+          // A sheet that is up stands on the same end as the bar, and covers more.
+          const sheet = slot?.querySelector('[data-keyboard-list]:not(.hidden)')?.getBoundingClientRect().height ?? 0
+          const below = caret.bottom - shiftOf(textOf(box)[0]) - (target + bar - Math.max(bar, sheet) - 8)
+          if (below > 0) box.scrollTop += below
+        }
+        return box.scrollTop - was
+      }
+      carry(box.scrollTop - before + aim())
+      // The cursor may be put somewhere else on the way.
+      aims.set(scroller, () => {
+        const text = textOf(box)
+        const at = shiftOf(text[0])
+        const by = aim()
+        if (!by) return
+        const texts = new Set<Element>(text)
+        running = running.filter((a) => {
+          const el = (a.effect as KeyframeEffect).target
+          if (!el || !texts.has(el)) return true
+          a.cancel()
+          return false
+        })
+        carried = at
+        carry(by)
+      })
+    }
+
+    // Where nothing has the focus any more the keyboard is about to go, and the visual viewport says so only when it is on
+    // its way. So the room behind it is laid out before, with the bar where it stands: nobody sees that. It is taken back
+    // if the keyboard stays.
+    const ahead = (e: FocusEvent) => {
+      if (e.relatedTarget || moving() || !isUp()) return
+      const box = textBox()
+      const bar = slot?.offsetHeight ?? 0
+      end = Math.max(end, full())
+      shell.setAttribute('data-moving', '')
+      pad(box, end - height + bar)
+      layOut(end - height + bar)
+      if (slot) slot.style.translate = `0 ${height - bar - end}px`
+      resting = setTimeout(rest, AHEAD_MS)
+    }
 
     // What is on the screen stays where it is: the top of the page, seen at `seen`, is put at the same place in the
     // scroller. iOS may pan as the keyboard opens, to show the cursor: that is left out, KeyboardBar shows the cursor's
     // line. With the keyboard up before (in the title, say) the pan is where the person is looking, and is kept.
     // (`scrollY` and the client coordinates have the pan in them on iOS, and not in every browser: only their sum is used.)
+    // A page that scrolls in this box without the keyboard too (a panel's, and one in a phone app, ownScroll.ts) has its
+    // place already.
+    const own = /auto|scroll/.test(getComputedStyle(scroller).overflowY)
     const from = now.current && !wasOpen.current ? vv.pageTop - vv.offsetTop : vv.pageTop
     const seen = scroller.getBoundingClientRect().top + window.scrollY - from
     // Back to the top of the shell. `scrollTo` also takes back the pan on iOS, where `offsetTop` still says the old value
@@ -148,24 +364,28 @@ export function useKeyboardShell(
       looking = requestAnimationFrame(look)
     }
     place()
-    writeHeight()
     shell.setAttribute(SHELL_ATTR, '')
     root.setAttribute(SHELL_ATTR, '')
-    toTop()
-    scroller.scrollTop = Math.max(0, scroller.getBoundingClientRect().top - seen)
+    go(height, () => {
+      toTop()
+      if (!own) scroller.scrollTop = Math.max(0, scroller.getBoundingClientRect().top - seen)
+    })
 
     const onResize = () => {
-      const now = inView()
-      if (now !== height) {
-        height = now
-        writeHeight()
-      }
+      const next = inView()
+      const turned = size !== (size = windowSize())
+      if (turned || (Math.abs(next - height) < 2 && next !== height && !moving())) {
+        // Another window, or nothing one can see: no movement.
+        height = next
+        rest()
+      } else if (next !== height || (moving() && keyboardTold() !== null && keyboardMove().at !== began)) go(next)
       place()
+      onScroll()
     }
     // The only thing done while scrolling, and only when the document was moved after all. (Zoomed in with two
     // fingers, the person moves about in it.)
-    const onScroll = () => {
-      if (vv.scale > 1.01) return
+    function onScroll() {
+      if (!vv || vv.scale > 1.01) return
       if (vv.offsetTop !== 0 || window.scrollY !== 0) toTop()
     }
     // The page's place can change with no resize of the window (a sidebar opening beside it).
@@ -174,24 +394,35 @@ export function useKeyboardShell(
     // The window no longer scrolls: what is placed against the text is told when the page does (forwardScroll).
     // Nothing of the shell or the bar is moved by this.
     const stopForwarding = forwardScroll(scroller)
+    const unhear = onKeyboardMove(onResize)
     vv.addEventListener('resize', onResize)
     vv.addEventListener('scroll', onScroll)
     window.addEventListener('resize', onResize)
+    shell.addEventListener('focusout', ahead)
     return () => {
       sized?.disconnect()
       stopForwarding()
       cancelAnimationFrame(looking)
+      unhear()
+      clearTimeout(resting)
+      resting = undefined
+      aims.delete(scroller)
       vv.removeEventListener('resize', onResize)
       vv.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onResize)
+      shell.removeEventListener('focusout', ahead)
       const shown = scroller.getBoundingClientRect().top - scroller.scrollTop
+      stopRunning()
+      pad(null, 0)
+      shell.removeAttribute('data-moving')
+      shell.style.removeProperty('--kb-more')
       shell.removeAttribute(SHELL_ATTR)
       root.removeAttribute(SHELL_ATTR)
       root.style.removeProperty('--vvh')
       shell.style.removeProperty('--kb-left')
       shell.style.removeProperty('--kb-width')
       // (A page that is being left has nothing to show.)
-      if (scroller.isConnected) {
+      if (scroller.isConnected && !own) {
         const top = scroller.getBoundingClientRect().top + window.scrollY
         window.scrollTo(0, Math.max(0, top - shown))
       }
@@ -270,6 +501,11 @@ function useCaretBelowBars(editor: Editor, on: boolean) {
 // comes up over the end of the page, the line is scrolled back into what is left. Never on a scroll.
 export function useCaretInView(editor: Editor, on: boolean) {
   useCaretBelowBars(editor, !on)
+  // (Before the shell comes, whose effect is a parent's and runs later.)
+  useLayoutEffect(() => {
+    editors.add(editor)
+    return () => void editors.delete(editor)
+  }, [editor])
   useEffect(() => {
     if (!on) return
     let frame = 0
@@ -316,8 +552,15 @@ export function useCaretInView(editor: Editor, on: boolean) {
         return null
       }
     }
+    // While the page moves with the keyboard the line is a part of that, and is looked at again when it rests.
+    const goes = () => {
+      const aim = scroller && aims.get(scroller)
+      aim?.()
+      return !!aim
+    }
     const show = () => {
       pad()
+      if (goes()) return
       const caret = caretNow()
       if (!caret || !scroller) return
       const box = scroller.getBoundingClientRect()
@@ -333,6 +576,7 @@ export function useCaretInView(editor: Editor, on: boolean) {
     // from, and is left to the scrolling of whoever moved the cursor.
     const clear = () => {
       pad()
+      if (goes()) return
       const caret = caretNow()
       const under = room()
       if (!caret || !scroller || !under) return

@@ -307,6 +307,35 @@ keyboard is recognized by the visual viewport being smaller than the window,
 which that would hide, every page would be laid out again on each keyboard, and
 the shell does not need it.
 
+While the keyboard moves, nothing of the text is cut early (`lib/keyboardMove.ts`,
+`keyboardShell.ts`). The shell is laid out down to the window's end for so long, with
+the text going on under the bar and the keyboard, and takes its final height when the
+keyboard rests, in one step in which nothing on the screen changes place. The bar's
+row lies below the shell's end meanwhile, and one transform takes it up with the
+keyboard, from behind its upper edge, and down again. The line with the cursor is a
+part of that movement, and moves only where the keyboard would cover it. So there are
+two layouts for a movement and none within it. In an app the movement is known from the shell's event
+`keyboard` as it begins ([apps.md §7.8](apps.md#78-the-edges-of-the-window)). A browser says one thing at
+some moment of it, the final height: the bar then takes 250 ms from there. As the
+focus goes to nothing, which is before the keyboard does, the room behind it is laid
+out already. With less motion the bar is at its place at once, and the text is still
+cut only at the end.
+
+In an app on a phone or a tablet a page that can be written in scrolls in a box of
+its own from the moment it is opened (`ownScroll.ts`), and not only over the
+keyboard. The change from the document to the box is seen: WebKit's scroll view
+follows a scroll by script a frame or two late, and for so long the bars at the top
+are painted as far away as the page was scrolled. What it costs: a tap on the
+system's status does not go to the top of such a page. Pages that can only be read
+and the history scroll with the document. The place is kept for Back and Forward; a
+reload begins at the top. A browser keeps the change, for its own bars fold away only
+as the document scrolls: there the bars can still be off for a frame or two as the
+keyboard comes and goes on a page that is scrolled, and by the pan of iOS for as long
+as Safari takes to give it back.
+
+`web/scripts/keyboard-frames.js` logs where the bars, the text and a blank strip are
+in each frame, in any browser and on a device; it is in no build.
+
 Where the editing bar is goes by the size of the window, not the kind of device
 (`barPlace.ts`):
 
