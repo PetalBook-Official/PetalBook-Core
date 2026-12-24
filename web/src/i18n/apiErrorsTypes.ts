@@ -32,6 +32,8 @@ export interface ErrorParams {
   eta?: string
   // The day something may be done again (409 username_change_limit).
   date?: string
+  // The time something may be done again (409 move_cooldown).
+  when?: string
 }
 
 export type ErrorText = string | ((p: ErrorParams) => string)

@@ -31,7 +31,7 @@ import { t } from '@/i18n'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { SettingsNote, SettingsSection } from './SettingsParts'
-import { Notice, PublicKey, StateBadge } from './SyncPanel'
+import { Notice, PublicKey, StateBadge } from './RemoteParts'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 import { Radio } from '@/components/ui/radio'
 import { useRefusal } from '@/components/layout/useSpaceState'
@@ -619,7 +619,6 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       guide={
         <Guide
           title={g.title}
-          intro={g.intro}
           steps={steps}
           finish={{ label: g.connect.action, onClick: () => void submit(), pending: connect.isPending }}
         />

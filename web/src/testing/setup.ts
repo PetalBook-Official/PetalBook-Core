@@ -8,6 +8,7 @@ import { pace } from '@/lib/connection'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { destroyEditors } from './editors'
 import { installFakeXhr } from './fakeXhr'
+import { settleToasts } from './toasts'
 
 // A dialog closed by unmounting leaves a copy for its exit animation; tests would find it with their queries.
 exitGhostSwitch.off = true
@@ -26,3 +27,4 @@ beforeEach(() => {
   connection.heard(null, 0)
 })
 afterAll(destroyEditors)
+afterAll(settleToasts)
