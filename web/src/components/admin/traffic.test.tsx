@@ -33,6 +33,8 @@ import { gridOf } from '@/components/stats/grid'
 // that shows it: figures, a chart, the list and one site's drawer.
 
 beforeAll(installDomShims)
+// The page's own chunk is loaded before the first test, which would otherwise wait for it within its own time.
+beforeAll(async () => void (await import('./TrafficPanel')), 30_000)
 beforeEach(() => {
   localStorage.clear()
   resetChartChoice()

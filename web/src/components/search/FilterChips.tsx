@@ -72,7 +72,7 @@ function Chip({
           </button>
         )}
       </span>
-      <PopoverContent align="start" className="w-64 gap-2 p-2">
+      <PopoverContent align="start" className="w-64 gap-2 rounded-lg p-2">
         {children(() => setOpen(false))}
       </PopoverContent>
     </Popover>

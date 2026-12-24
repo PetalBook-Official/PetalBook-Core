@@ -1,7 +1,7 @@
-import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { markdownToDoc, type DocJSON } from '@/markdown'
 import { addressToUrl, linkOpening } from '@/lib/fileAddress'
-import { ts } from '@/i18n/storage'
+import { watchPicture } from '@/lib/brokenPicture'
 import { currentHighlighter, loadHighlighter, type HNode, type Root } from '@/components/editor/code/highlighter'
 import { isDiagramLanguage } from '@/components/editor/code/diagrams'
 import { highlightWord, languageLabel } from '@/components/editor/code/languages'
@@ -10,8 +10,6 @@ import { useDarkTheme, useDiagram } from '@/components/editor/code/useDiagram'
 import { tb } from '@/i18n/boards'
 import { MathRender } from '@/components/editor/math/MathRender'
 import { Checkbox } from '@/components/ui/checkbox'
-import { inPlace } from '@/lib/place'
-import { t } from '@/i18n'
 
 // A page's text drawn as a read-only layout, for continuous reading. The Markdown is parsed to the document the
 // editor would hold (the same parser, so the same reading of every construct) and drawn straight from that, with
@@ -62,21 +60,20 @@ function text(node: Node, ctx: Ctx, key: number): ReactNode {
 }
 
 function Image({ node, ctx }: { node: Node; ctx: Ctx }) {
-  const [broken, setBroken] = useState(false)
-  const src = String(node.attrs?.src ?? '')
+  const frame = useRef<HTMLSpanElement>(null)
+  const url = addressToUrl(ctx.space, ctx.folder, String(node.attrs?.src ?? ''))
+  // Before the browser can say that the file failed.
+  useLayoutEffect(() => watchPicture(frame.current!, frame.current!.querySelector('img')!).stop, [url])
   return (
-    <img
-      src={addressToUrl(ctx.space, ctx.folder, src)}
-      alt={(node.attrs?.alt as string | null) ?? ''}
-      title={
-        broken
-          ? inPlace(ts.assets.placeholder, t.local.attachmentAway)
-          : ((node.attrs?.title as string | null) ?? undefined)
-      }
-      loading="lazy"
-      data-broken={broken ? '' : undefined}
-      onError={() => setBroken(true)}
-    />
+    <span ref={frame} className="pb-picture">
+      <img
+        key={url}
+        src={url}
+        alt={(node.attrs?.alt as string | null) ?? ''}
+        title={(node.attrs?.title as string | null) ?? undefined}
+        loading="lazy"
+      />
+    </span>
   )
 }
 

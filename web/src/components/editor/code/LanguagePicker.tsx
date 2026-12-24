@@ -74,7 +74,7 @@ export function LanguagePicker({
         {label}
         <ChevronDown className="size-3" aria-hidden />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-52 gap-1.5 p-1.5">
+      <PopoverContent align="end" className="w-52 gap-1.5 rounded-lg p-1.5">
         <input
           autoFocus
           value={query}

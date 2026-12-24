@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { cn } from 'cn'
 import type { Asks } from '@/lib/layers'
 import {
@@ -22,6 +22,7 @@ export function ResponsiveDialog({
   children,
   footer,
   asks,
+  finalFocus,
   busy,
 }: {
   // Closing it may ask first (ui/dialog).
@@ -34,10 +35,12 @@ export function ResponsiveDialog({
   description?: string
   children: ReactNode
   footer?: ReactNode
+  // Where focus goes when it closes; without it, to what had it.
+  finalFocus?: ComponentProps<typeof DialogContent>['finalFocus']
 }) {
   return (
     <Dialog open={open} asks={asks} busy={busy} onOpenChange={onOpenChange}>
-      <DialogContent scroll className="sm:max-w-xl">
+      <DialogContent scroll className="sm:max-w-xl" finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}

@@ -9,7 +9,7 @@ export type Fault =
   // The connection breaks: before the request arrives, or (`deliver`) after it.
   | { kind: 'reset'; deliver?: boolean }
   // Something else answers.
-  | { kind: 'answer'; status: number; body?: string }
+  | { kind: 'answer'; status: number; body?: string; headers?: Record<string, string> }
   // The server's headers, then its body: the first `bytes`, and then nothing (`stall`) or the end (`cut`).
   | { kind: 'stall' | 'cut'; bytes: number }
   // The server's headers, then a body of `size` bytes, `bytes` each `everyMs`.
@@ -53,7 +53,10 @@ export function badWire(through: typeof fetch) {
         if (fault.deliver) await through(input, init)
         throw new TypeError('Failed to fetch')
       case 'answer':
-        return new Response(fault.status === 204 ? null : (fault.body ?? ''), { status: fault.status })
+        return new Response(fault.status === 204 ? null : (fault.body ?? ''), {
+          status: fault.status,
+          headers: fault.headers,
+        })
       case 'late':
         await Promise.race([new Promise((r) => setTimeout(r, fault.ms)), gone])
         return through(input, init)

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
+import { gapFrom } from '@/components/ui/floatingGap'
 import { UrlInput } from './BubbleToolbar'
 import { showLinkBox, useLinkKey } from './formatCommands'
 
@@ -61,12 +62,13 @@ export function LinkBox({ editor }: { editor: Editor }) {
         contain={false}
         side={open?.above ? 'top' : 'bottom'}
         align="start"
+        sideOffset={({ side }) => gapFrom(buttonFor(editor) ?? null, side)}
         anchor={{
           getBoundingClientRect: () => (buttonFor(editor) ?? editor.view.dom).getBoundingClientRect(),
         }}
         finalFocus={() => editor.view.dom}
         data-editor-bar
-        className="w-auto max-w-[calc(100vw-1rem)] flex-row items-center gap-0.5 p-1"
+        className="w-auto flex-row items-center gap-0.5 rounded-lg p-1"
       >
         <UrlInput key={href} editor={editor} initial={href} autoFocus onDone={() => setOpen(null)} />
       </PopoverContent>

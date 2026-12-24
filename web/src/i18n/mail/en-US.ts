@@ -136,6 +136,12 @@ export const mailEn: MailMessages = {
   emails: {
     title: 'Email addresses',
     help: 'The primary address identifies your account and gets its notices. Any verified address signs in and resets your password. A new address takes effect once you follow the link sent to it.',
+    helpNoMail:
+      'The primary address identifies your account. This server sends no mail, so no other address can be added here; change the primary address under Edit profile.',
+    none: 'No email address yet',
+    noneNoMail: 'This server sends no mail, so an address cannot be added here. Type it under Edit profile.',
+    markedHelpNoMail:
+      'An administrator marked it verified. It can be the primary address once you confirm it yourself, which needs a server that sends mail.',
     primary: 'Primary',
     verified: 'Verified',
     unverified: 'Not verified',

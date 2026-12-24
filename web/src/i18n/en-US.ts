@@ -330,6 +330,10 @@ export const en: Messages = {
       versioning: 'Saving version…',
       noNetwork: 'Offline. The latest changes are only on this device and will be saved when the connection is back.',
       noNetworkDrafted: 'Offline. The draft is on the server; the version is not saved yet.',
+      offlineUpToDate: (when) => `Offline. The page was saved to the server, ${when}.`,
+      offlineUpToDateName: 'Offline; the page is saved to the server',
+      offlineDrafted: (when) => `Offline. The draft was saved to the server, ${when}.`,
+      offlineDraftedName: 'Offline; the draft is saved to the server',
       signInAgain: 'Sign in again. The latest changes are not saved.',
       failed: 'Could not save. The latest changes are not saved.',
       failedDrafted: 'Could not save the version. The draft is on the server.',
@@ -343,6 +347,16 @@ export const en: Messages = {
         'The storage on this device is full (it may hold other people’s unsaved texts) or not available. Keep this page open, and copy what matters first.',
       retry: 'Try again',
       retrying: 'Trying again…',
+      waiting:
+        'Cannot save to the server right now. The latest changes are kept on this device and are sent again automatically.',
+      waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on the server.',
+      trying: 'Trying again. The latest changes are still kept on this device.',
+      tryingDrafted: 'Trying to save the version again. The draft is on the server.',
+      retryNow: 'Try now',
+      versionLost: 'Version not saved',
+      merged: 'Other changes to this page were merged in',
+      mergedText: 'This page was also changed while you were editing. Those changes are merged in here.',
+      mergedBy: (name, when) => `${name}, ${when}`,
     },
     saveVersion: 'Save version',
     saveVersionHint: 'Write the draft to the page and update the list (⌘S / Ctrl+S)',
@@ -371,7 +385,6 @@ export const en: Messages = {
     moveFailed: 'Could not move the page',
     deleted: 'Page deleted',
     deleteFailed: 'Could not delete the page',
-    merged: 'Changes made by others were added to this page',
     leaveConflict:
       'This page has an unresolved conflict. Your text is not lost: it is kept as a draft, and you choose which copy to keep the next time you open the page. Leave now?',
     leaveNotKept:
@@ -632,6 +645,14 @@ export const en: Messages = {
     tooLarge: (name, size, limit) => `“${name}” is ${size}, over the upload limit of ${limit}. It was not uploaded.`,
     failed: (name, why) => `Could not upload “${name}”${why ? `: ${why}` : ''}`,
     noPage: 'Files cannot be uploaded to this page yet.',
+    broken: {
+      missing: 'Image not found',
+      forbidden: 'No permission to view the image',
+      offline: 'Not connected, so the image did not load',
+      unshowable: 'The image cannot be shown',
+      named: (what, name) => `${what}: ${name}`,
+      retry: 'Try again',
+    },
     altPlaceholder: 'Image description',
     altLabel: 'Image description (alt text)',
     descriptionLabel: 'Description',
@@ -825,7 +846,7 @@ export const en: Messages = {
     address: 'Address',
     credentialLabel: 'Connected with',
     sshKeyOf: 'Deploy key',
-    tokenOf: (name) => `HTTPS token (username ${name}, token saved)`,
+    tokenOf: (name) => (name ? `HTTPS token (username ${name}, token saved)` : 'HTTPS token (token saved)'),
     lastSync: 'Last sync',
     never: 'Not synced yet',
     hostKey: 'Host key fingerprint',
@@ -1697,8 +1718,6 @@ export const en: Messages = {
     spaceSettings: 'Space settings',
     title: 'Remote repository',
     pageTitle: (space) => `${space} · Space settings`,
-    intro:
-      'By default the Git repository of this space lives only on the server. It can also follow a remote repository (on GitHub, for example): the remote branch is the truth, the server fetches from it every minute, and each change you make is pushed to it first.',
     singleUser:
       'There are no remote repository settings in single-user mode (--space). Start in accounts mode with --data to get them.',
     ownerOnly: 'Only the owner of this space can change the remote repository settings.',
@@ -1764,7 +1783,7 @@ export const en: Messages = {
     address: 'Address',
     credentialLabel: 'Connected with',
     sshKeyOf: 'Deploy key',
-    tokenOf: (name) => `HTTPS token (username ${name}, token saved)`,
+    tokenOf: (name) => (name ? `HTTPS token (username ${name}, token saved)` : 'HTTPS token (token saved)'),
     lastSync: 'Last sync',
     never: 'Not synced yet',
     hostKey: 'Host key fingerprint',
@@ -1812,11 +1831,10 @@ export const en: Messages = {
       'Common causes: the token expired or lacks permission, the deploy key was deleted, or the host key changed. After fixing it, choose “Sync now”.',
     rewrittenTitle: 'The remote’s history was rewritten, and this space is paused',
     rewrittenBody:
-      'The remote branch no longer contains the commit the server last synced to (for example someone force-pushed, or the branch was recreated). So that nothing gets overwritten, this space is read-only for now and cannot save changes; drafts are still kept as usual.',
+      'The remote branch no longer contains the commit the server last synced to. The space is read-only for now so that nothing is overwritten; drafts are still saved.',
     rewrittenLastGood: 'Commit the server last synced to',
     rewrittenRemote: 'Commit the remote is at now',
-    rewrittenChoices:
-      'You can: put the history back on the remote and choose “Sync now”; or accept the remote’s new history, which moves the space to the commit the remote is at now.',
+    rewrittenChoices: 'Restore the old history on the remote and sync again, or accept the new history.',
     accept: 'Accept the remote’s history',
     acceptTitle: 'Accept the remote’s history?',
     acceptDescription:
@@ -1940,6 +1958,10 @@ export const en: Messages = {
       failedDrafted: 'Could not save the version. The draft is on this computer.',
       faultKept:
         'Could not save. The latest changes are still on this computer and are saved again when you type on, or with “Try again”.',
+      waiting: 'Cannot save right now. The latest changes are kept on this computer and are saved again automatically.',
+      waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on this computer.',
+      trying: 'Trying again. The latest changes are still kept on this computer.',
+      tryingDrafted: 'Trying to save the version again. The draft is on this computer.',
     },
     commitDraftHint:
       'Your content is kept as a draft on this computer and is not lost. When the remote is back, it is written to the page. Until then “Save version” will not succeed.',

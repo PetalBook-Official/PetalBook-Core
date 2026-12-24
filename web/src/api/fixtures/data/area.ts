@@ -1,6 +1,7 @@
 // What a fixture server holds for the person's own account and what is around it: passkeys, linked sign-ins, addresses,
 // tokens and connected apps. Plain records; the routes (routes/account.ts) read and write them.
 
+import type { ConnectRun } from './connect.ts'
 import type {
   AccountEmail,
   ApiToken,
@@ -90,6 +91,8 @@ export interface AreaData {
   connections: ConnectionsData
   // The remote repository a space follows and its attachment repository, by space id.
   remotes: Record<string, { remote: Remote | null; assets: AssetsRemote | null }>
+  // The connections that run or failed, by space id (data/connect.ts).
+  connects: Record<string, ConnectRun>
   account: AccountData
   daily: DailyData
   // The notifications of the signed-in person, and the preferences they keep.
@@ -110,6 +113,7 @@ export function createArea(): AreaData {
       site: { available: [], languages: ['zh-CN', 'en-US'], default: null, unavailable: {} },
     },
     remotes: {},
+    connects: {},
     connections: {
       providers: [],
       owners: {},
