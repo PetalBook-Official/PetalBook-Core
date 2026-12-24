@@ -13,6 +13,8 @@ let shell: FakeShell | null = null
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   window.scrollTo = (() => {}) as typeof window.scrollTo
+  // (What keeps the place asks what is where: nothing is laid out here.)
+  document.elementFromPoint = () => null
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null)
 })
 afterEach(async () => {
