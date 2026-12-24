@@ -1066,7 +1066,7 @@ func (pl *applyPlan) placeIn(p string) (string, error) {
 		if n > maxNameTries {
 			return "", noFreeName(stem)
 		}
-		file = page.NumberedStem(stem, n) + ext
+		file = page.NumberedName(stem, ext, n)
 		key = page.NameKey(file)
 	}
 	taken[key] = true

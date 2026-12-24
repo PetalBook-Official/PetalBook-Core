@@ -39,6 +39,12 @@ export const apiErrorsZhCN: ApiErrorTexts = {
     }${p.notified ? '已通知站点管理员。' : ''}`,
 
   // Files and sizes.
+  at_unknown: '空间在此期间回到了较早的状态，请重新开始。',
+  base_unknown: '空间中已经没有这些改动所依据的版本。',
+  blob_unknown: '服务器上已经没有某个附件的内容，请重新发送。',
+  change_too_large: '改动过大，无法一次发送，请分批发送。',
+  form_unknown: '服务器的版本比应用旧，无法识别这种改动。',
+  staging_full: '等待使用的附件过多，请先发送它们所属的改动。',
   file_too_large: (p) =>
     p.name && p.size
       ? `「${p.name}」（${p.size}）超过了单个文件的上限${p.limit ? ` ${p.limit}` : ''}。`

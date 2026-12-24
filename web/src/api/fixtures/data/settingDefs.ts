@@ -323,6 +323,12 @@ const DEFS: SiteSetting[] = [
     layers: ['site', 'tenant'],
     site: { value: true, lower: { mode: 'allow' } },
   },
+  {
+    key: 'features.offline',
+    kind: 'boolean',
+    layers: ['site', 'tenant'],
+    site: { value: true, lower: { mode: 'allow' } },
+  },
   // Whether reminders about pages may be sent by email (docs/api.md, "To-dos").
   {
     key: 'todos.email',
@@ -743,4 +749,5 @@ export const TENANT_KEYS: string[] = [
   'features.mcp',
   'features.scim',
   'features.feedback',
+  'features.offline',
 ]
