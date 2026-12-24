@@ -31,7 +31,8 @@ function shareOf(job: Job): number | null {
 }
 
 // A connection to a repository or a storage move that is queued or running: what it is doing in words, how far it is
-// where that is known, since when it goes on, and when a job that waits continues. `brief` is for a row of a list.
+// where that is known, since when it goes on, and when a job that waits continues. `brief` is for a row of a list,
+// which may hold a hundred that wait: there only what runs has a bar.
 export function JobSteps({ job, brief = false }: { job: Job; brief?: boolean }) {
   const connect = job.kind === 'remote.connect'
   const steps: Record<string, string> = connect ? tm.job.connectSteps : tm.job.moveSteps
@@ -41,13 +42,16 @@ export function JobSteps({ job, brief = false }: { job: Job; brief?: boolean }) 
     ? ((job.step && steps[job.step]) ?? (connect ? tm.connect.connecting : tm.offer.moving))
     : !job.notBefore
       ? // One that ran already (between two repositories it makes, say) goes on where it was.
-        job.started
-        ? tm.job.queuedAgain
-        : tm.job.queued
+        brief
+        ? tm.job.inQueue
+        : job.started
+          ? tm.job.queuedAgain
+          : tm.job.queued
       : soon
         ? tm.job.waitingSoon
         : tm.job.waiting(momentText(job.notBefore))
-  const share = shareOf(job)
+  const measured = !waits || (!brief && !!job.started)
+  const share = measured ? shareOf(job) : null
   const facts = [
     connect ? job.total > 0 && tm.job.parts(job.done, job.total) : tm.offer.step(job.done, job.total),
     job.bytesTotal > 0 && tm.job.bytes(formatBytes(job.bytesDone), formatBytes(job.bytesTotal)),
@@ -78,7 +82,9 @@ export function JobSteps({ job, brief = false }: { job: Job; brief?: boolean }) 
           className={brief ? 'h-1.5' : undefined}
         />
       )}
-      {facts.length > 0 && <p className="text-xs text-muted-foreground tabular-nums">{facts.join(' · ')}</p>}
+      {measured && facts.length > 0 && (
+        <p className="text-xs text-muted-foreground tabular-nums">{facts.join(' · ')}</p>
+      )}
       {!brief && (
         <>
           {waits && job.notBefore && <p className="text-sm text-muted-foreground">{tm.job.waitingWhy}</p>}

@@ -123,6 +123,7 @@ export const movesEn: MovesMessages = {
     waiting: (when: string) => `Waiting. It continues automatically at ${when}.`,
     waitingSoon: 'Waiting. It continues automatically in a moment.',
     waitingWhy: 'The platform limits how often it may be used, or the repository could not be reached.',
+    inQueue: 'Queued',
     queued: 'Waiting for its turn. It starts automatically.',
     queuedAgain: 'Waiting for its turn. It continues automatically.',
     parts: (done: number, total: number) => `Part ${done} of ${total} uploaded`,

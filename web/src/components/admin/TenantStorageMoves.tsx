@@ -52,7 +52,8 @@ export function TenantStorageMoves() {
   const pages = moves.data.pages
   const eff = pages[0].effective
   const items = pages.flatMap((p) => p.items)
-  const movable = items.filter((i) => !i.disabled && i.to !== 'own')
+  // Without those that are on their way already.
+  const movable = items.filter((i) => !i.disabled && i.to !== 'own' && !jobActive(jobs.of(i.space.id)))
   const more = moves.hasNextPage
   return (
     <div className="grid min-w-0 gap-6" data-slot="tenant-storage-moves">

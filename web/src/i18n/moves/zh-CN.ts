@@ -117,6 +117,7 @@ export const movesZhCN = {
     waiting: (when: string) => `等待中，将于 ${when} 自动继续。`,
     waitingSoon: '等待中，稍后自动继续。',
     waitingWhy: '平台限制了访问频率，或暂时无法访问仓库。',
+    inQueue: '排队中',
     queued: '正在排队，轮到后自动开始。',
     queuedAgain: '正在排队，轮到后自动继续。',
     parts: (done: number, total: number) => `已上传 ${done} / ${total} 部分`,

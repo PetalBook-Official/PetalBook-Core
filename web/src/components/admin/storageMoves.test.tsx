@@ -141,27 +141,27 @@ describe("a tenant's spaces to move", () => {
   })
 
   it('moves them all through the bulk confirmation: the plan, the count typed, and the job', async () => {
-    await open((d) => {
-      // One of them is being moved already: it is listed as one that cannot move now, and the rest go.
-      d.admin.jobs.push({
-        id: 'JBBUSY',
-        kind: 'storage.move',
-        subject: '01MVSPACE2',
-        state: 'running',
-        total: 5,
-        done: 1,
-        bytesTotal: 0,
-        bytesDone: 0,
-        failed: [],
-        error: '',
-        created: '',
-        updated: '',
-        expires: null,
-        madeBy: { id: '', username: '' },
-      })
-      d.admin.storageMoves['01MVSPACE2'] = { job: 'JBBUSY', space: '01MVSPACE2', to: 'tenant', since: Date.now() }
-    })
+    await open()
     await settle(() => rows().length === 2, 'two spaces')
+    // One of them starts to move elsewhere meanwhile: it is listed as one that cannot move now, and the rest go.
+    const d = m!.fx.data
+    d.admin.jobs.push({
+      id: 'JBBUSY',
+      kind: 'storage.move',
+      subject: '01MVSPACE2',
+      state: 'running',
+      total: 5,
+      done: 1,
+      bytesTotal: 0,
+      bytesDone: 0,
+      failed: [],
+      error: '',
+      created: '',
+      updated: '',
+      expires: null,
+      madeBy: { id: '', username: '' },
+    })
+    d.admin.storageMoves['01MVSPACE2'] = { job: 'JBBUSY', space: '01MVSPACE2', to: 'tenant', since: Date.now() }
     await click(slot('moves-all'))
     await settle(() => dialog()?.querySelector('[data-slot="plan"]') !== null && dialog() !== null, 'the plan')
     const plan = dialog()!
@@ -233,6 +233,33 @@ describe("a tenant's spaces to move", () => {
   })
 
   const lists = () => m!.requests.filter((r) => r.url.startsWith('/api/admin/jobs?'))
+  it('gives a bar only to the moves that run: one that waits for its turn only says so', async () => {
+    await open((d) => {
+      sceneOfMove(d, '01MVSPACE1', 'queued', Date.now())
+      sceneOfMove(d, '01MVSPACE2', 'uploading', Date.now())
+    })
+    await settle(() => document.querySelectorAll('[data-slot="move-progress"]').length === 2, 'both moves')
+    expect(row('读书笔记').querySelector('[data-slot="move-progress"]')!.textContent).toBe(tm.job.inQueue)
+    expect(row('读书笔记').querySelector('[role="progressbar"]')).toBeNull()
+    expect(row('旅行计划').querySelector('[role="progressbar"]')).not.toBeNull()
+  })
+
+  it('offers to move all of those that are not on their way, and nothing once all are', async () => {
+    await open((d) => void sceneOfMove(d, '01MVSPACE1', 'queued', Date.now()))
+    await settle(() => row('读书笔记')?.querySelector('[data-slot="move-progress"]') != null, 'the queued move')
+    await click(slot('moves-all'))
+    await settle(() => slot('plan') !== null, 'the plan')
+    const asked = m!.requests.filter((r) => r.method === 'POST' && r.body?.includes('move_storage')).at(-1)!
+    expect(JSON.parse(asked.body!).spaces).toEqual(['01MVSPACE2'])
+    await m!.unmount()
+    await open((d) => {
+      sceneOfMove(d, '01MVSPACE1', 'queued', Date.now())
+      sceneOfMove(d, '01MVSPACE2', 'uploading', Date.now())
+    })
+    await settle(() => document.querySelectorAll('[data-slot="move-progress"]').length === 2, 'both moves')
+    await settle(() => slot('moves-all') === null, 'no button')
+  })
+
   // Moves of other spaces that ended later than those that count.
   const newer = (d: FixtureData, n: number) => {
     for (let i = 0; i < n; i++)
