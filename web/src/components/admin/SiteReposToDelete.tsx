@@ -130,7 +130,7 @@ function Repo({ r }: { r: SiteStorageToDelete }) {
       <dl className="grid min-w-0 gap-y-0.5 text-xs text-muted-foreground">
         {facts.map(([name, value]) => (
           <div key={name} className="flex min-w-0 flex-wrap gap-x-3">
-            <dt className="min-w-32">{name}</dt>
+            <dt className="min-w-[min(8rem,100%)]">{name}</dt>
             <dd className="min-w-0 break-all tabular-nums">{value}</dd>
           </div>
         ))}
