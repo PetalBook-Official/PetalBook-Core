@@ -10,7 +10,16 @@ import {
   type RefObject,
 } from 'react'
 import { cn } from 'cn'
-import { arrive, follow, settleFades, spotOf, usePlaceholder, Waiting, type Spot } from '@/components/ui/arrive'
+import {
+  arrive,
+  follow,
+  leavePage,
+  settleFades,
+  spotOf,
+  usePlaceholder,
+  Waiting,
+  type Spot,
+} from '@/components/ui/arrive'
 import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
@@ -51,16 +60,29 @@ function Placeholder({ children, className }: { children: ReactNode; className?:
 
 // A page, a tab or a view that takes the place of another in the element this is the ref of: what is in it fades in
 // when `on` changes, whether it was there already (from the cache) or not. Not when it is first drawn. An element that
-// has a ref already gives it.
-export function useOpening<T extends HTMLElement>(on: string, given?: RefObject<T | null>) {
+// has a ref already gives it. `come` says how a whole page comes in: where it travels from, and whether it moves at all.
+export function useOpening<T extends HTMLElement>(
+  on: string,
+  given?: RefObject<T | null>,
+  come?: () => { from?: string; still: boolean },
+) {
   const own = useRef<T>(null)
   const root = given ?? own
   const shown = useRef(on)
+  const latest = useRef(come)
+  useLayoutEffect(() => {
+    latest.current = come
+  })
   useLayoutEffect(() => {
     if (shown.current === on) return
     shown.current = on
     // What a person writes changes nothing with a motion (how the text is saved, in the bar over it).
-    if (root.current) arrive([...root.current.children], undefined, !typing())
+    if (!root.current) return
+    const parts = [...root.current.children]
+    const { from, still } = latest.current?.() ?? { still: false }
+    if (latest.current) leavePage()
+    arrive(parts, undefined, !still && !typing(), from)
+    if (still && motionOk()) settleFades(parts)
   }, [on, root])
   return root
 }

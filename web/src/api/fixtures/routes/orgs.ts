@@ -37,9 +37,22 @@ function planOf(c: Ctx, tenant: string, user: string): MembershipRemovalPlan {
     bytes: 0,
     recycleDays: 30,
     // The fixture's stand-in: a person leaving who has neither a password nor a passkey.
+    openedByLink: { count: 0, pages: [] },
     onlyWayIn: user === c.data.auth.signedIn && !target.password && !target.passkeys,
   }
   for (const s of mine) {
+    for (const [page, x] of Object.entries(s.pageSharing ?? {}))
+      if (x.link && x.openers.some((o) => o.user === user && o.link === x.link!.id)) {
+        const title = s.pages.find((p) => p.id === page)?.meta.title
+        plan.openedByLink.count++
+        if (plan.openedByLink.pages.length < 50)
+          plan.openedByLink.pages.push({
+            space: s.info.id,
+            spaceName: s.info.name,
+            page,
+            title: typeof title === 'string' && s.info.permissions.includes('read') ? title : '',
+          })
+      }
     const space = { id: s.info.id, name: s.info.name }
     if (s.info.role !== 'owner') plan.leave.push({ space, role: s.info.role })
     else if (rows.length <= 1) plan.recycle.push({ space, bytes: 0 })

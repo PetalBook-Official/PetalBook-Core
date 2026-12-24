@@ -50,9 +50,6 @@ export const sharingZhCN = {
   // `now` is what counts in place of the choice kept: one of these sentences.
   limitedBySite: (now: string) => `当前生效：${now}。受站点管理员限制。`,
   limitedByOrganization: (now: string) => `当前生效：${now}。受组织管理员限制。`,
-  // In the dialog of a page: the access is that of the whole space.
-  spaceAccess: (space: string) => `空间「${space}」的常规访问权限`,
-  allPages: '适用于此空间的全部页面。',
   // A choice that cannot be picked, as the settings are.
   notAllowedBySite: '站点管理员不允许此选项。',
   notAllowedByOrganization: '组织管理员不允许此选项。',
@@ -108,7 +105,7 @@ export const sharingZhCN = {
   openTo: (org: string) => withName('对', org, '开放'),
 
   // The console: the card of the three settings, and the questions before one of them opens something.
-  cardNote: '空间可对组织开放的范围，以及新空间的默认设置。',
+  cardNote: '页面和空间可分享的范围，以及新空间的默认设置。',
   forceTitle: (org: string) => withName('开放', org, '的所有空间？'),
   forceTitleSite: '开放所有组织的所有空间？',
   forceEditTitle: (org: string) => withName('允许', org, '的所有成员编辑所有空间？'),

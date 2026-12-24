@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { cn } from 'cn'
 import { useEdgePadding } from '@/lib/windowEdges'
+import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot } from '@/lib/layers'
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
@@ -20,6 +21,7 @@ function PopoverContent({
   sideOffset = 4,
   contain = true,
   anchor,
+  ref,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<PopoverPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor'> & {
@@ -28,6 +30,7 @@ function PopoverContent({
     // content (`w-auto`) cannot be one (a container does not take its width from what is in it): it says false.
     contain?: boolean
   }) {
+  const popup = useLayerPart('popup', ref)
   const edges = useEdgePadding()
   return (
     <PopoverPrimitive.Portal>
@@ -42,6 +45,7 @@ function PopoverContent({
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"
+          ref={popup}
           className={cn(
             // Never taller than the room beside its trigger: a long list scrolls inside. Not the one-line bars
             // (`contain={false}`), whose buttons' tap areas reach past their edge.

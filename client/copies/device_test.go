@@ -90,7 +90,7 @@ func (d *device) open() {
 		svc.Attach(ctx, e, sp)
 		return sp, nil
 	}})
-	opt := copies.Options{DB: d.state, Registry: d.reg, Manager: d.mgr, Layout: lay, Inbox: "Inbox", Device: "laptop", Jitter: -1, Unsafe: true, Final: d.final,
+	opt := copies.Options{DB: d.state, Registry: d.reg, Manager: d.mgr, Layout: lay, Inbox: "Inbox", Device: "laptop", Client: copies.Client{Platform: "desktop", Version: "0.4.0", OS: "linux", Bridge: 1, Engine: "0.3.0"}, Jitter: -1, Unsafe: true, Final: d.final,
 		FreeDisk:    func(string) (int64, error) { d.mu.Lock(); defer d.mu.Unlock(); return d.free, nil },
 		CommitDelay: 100 * time.Millisecond,
 		Now: func() time.Time {

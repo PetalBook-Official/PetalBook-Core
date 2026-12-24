@@ -143,6 +143,9 @@ func TestServeNeverShowsACommitThatIsTakenBack(t *testing.T) {
 	// The space lock is taken, as by a change that talks to the remote.
 	f.s.mu.Lock()
 	during := shown(t, f.s)
+	if c := changesOf(t, f.s, ChangesRequest{Since: before, NoText: true}); c.start.Tip != before || len(c.files) != 0 {
+		t.Errorf("changes give %+v during the push", c.start)
+	}
 	f.s.mu.Unlock()
 	close(hold)
 	if err := <-saved; err == nil {
@@ -214,6 +217,9 @@ func TestServeWhileConnecting(t *testing.T) {
 				t.Error("the branch has not moved; this test shows nothing")
 			}
 			during := shown(t, s)
+			if c := changesOf(t, s, ChangesRequest{Ask: []string{git(t, s.Root(), "rev-parse", "HEAD")}, NoText: true}); c.start.Tip != before || len(c.start.Asked) != 0 {
+				t.Errorf("changes give %+v while it is being connected", c.start)
+			}
 			close(hold)
 			if err := <-connected; (err != nil) != fails {
 				t.Fatalf("connect: %v", err)

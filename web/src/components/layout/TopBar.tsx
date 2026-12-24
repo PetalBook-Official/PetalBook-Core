@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigationType } from 'react-router'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { DownloadsButton } from '@/components/downloads/DownloadsButton'
 import { topBarFrame, topBarPanelFrame } from './topBarStyles'
@@ -12,6 +12,7 @@ import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { FOLD_MAX, pickFold } from './topBarFold'
 import { arrive, leaveName } from '@/components/ui/arrive'
+import { drawnStep } from '@/lib/swiped'
 import { useScrolledUnder, type Under } from '@/lib/scrolledUnder'
 import { BarGroup } from './BarStrip'
 
@@ -185,7 +186,7 @@ export function TopBar({
     }
   }, [controlsAtEnd, grab, panel])
 
-  const keep = useBarMove(bar, `${back}`, phone || coarse)
+  const keep = useBarMove(bar, `${back}`, phone || coarse, useNavigationType() === 'POP' && drawnStep() === true)
   useLayoutEffect(() => {
     kept.current = keep
   }, [keep])

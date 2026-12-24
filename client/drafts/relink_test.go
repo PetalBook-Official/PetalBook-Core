@@ -14,6 +14,7 @@ import (
 // renamed) is not made stale by it: the person is never asked to choose, and
 // what is written has the new path, with the draft's text.
 func TestDraftsSurviveALinkRewrite(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		tg := f.page("目标", "x\n")
