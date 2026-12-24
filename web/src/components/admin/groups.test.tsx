@@ -544,8 +544,8 @@ describe('the dialog of one group keeps its actions in the footer', () => {
 // On a phone back is a step of the history: what may ask before it closes needs a second one (ui/dialog, `asks`).
 describe('what may ask before closing', () => {
   it('says so to the layer it is', () => {
-    expect(groupsSource).toContain('<Dialog open asks onOpenChange={(o) => !o && close()}>')
-    expect(apiSource).toContain('<Sheet open asks onOpenChange={(o) => !o && close()}>')
-    expect(linesSource).toContain('<Sheet open asks onOpenChange={(o) => !o && close()}>')
+    expect(groupsSource).toContain('<Dialog open asks onOpenChange={(o) => !o && void close()}>')
+    expect(apiSource).toContain('<Sheet open asks onOpenChange={(o) => !o && void close()}>')
+    expect(linesSource).toContain('<Sheet open asks onOpenChange={(o) => !o && void close()}>')
   })
 })
