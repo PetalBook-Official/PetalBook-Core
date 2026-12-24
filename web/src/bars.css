@@ -23,6 +23,22 @@
     --bar-tool: 2.75rem;
     --bar-inset: 3px;
     --bar-inset-touching: 4px;
+    /* (In px: a larger text size does not move a bar further in.)
+       How far what floats in a bar stands from the sides of the screen, and how much higher than 56 px the row of the
+       top bar is, so that its 44 px stand 8 px from the top (the row has a line of 1 px under it, drawn or not). */
+    --bar-side: 12px;
+    --bar-raise: 0px;
+}
+/* Where there is a safe area above, the 6 px under it are enough, and the row stays as it is. */
+@media (pointer: coarse) {
+    :root {
+        --bar-raise: clamp(0px, calc((1px - var(--app-top)) * 9999), 5px);
+    }
+}
+@media (pointer: coarse) and (width >= 360px) {
+    :root {
+        --bar-side: 16px;
+    }
 }
 .dark {
     /* On a dark page a shadow alone lifts nothing: the ground is lighter (oklch 0.26 on the plain theme's 0.145). */

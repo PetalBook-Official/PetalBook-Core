@@ -1,16 +1,21 @@
 import * as React from 'react'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { cn } from 'cn'
-import { useEdgePadding } from '@/lib/windowEdges'
 import { useLayerPart } from '@/lib/backing'
+import { gapFrom, TriggerContext, useEdgeRoom, useTriggerPlace, useTriggerRef, useUnderBar } from './floatingGap'
 import { useLayerRoot } from '@/lib/layers'
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-  return <PopoverPrimitive.Root data-slot="popover" {...useLayerRoot(props)} />
+  const place = useTriggerPlace()
+  return (
+    <TriggerContext value={place}>
+      <PopoverPrimitive.Root data-slot="popover" {...useLayerRoot(props)} />
+    </TriggerContext>
+  )
 }
 
-function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
+function PopoverTrigger({ ref, ...props }: PopoverPrimitive.Trigger.Props) {
+  return <PopoverPrimitive.Trigger data-slot="popover-trigger" ref={useTriggerRef(ref)} {...props} />
 }
 
 function PopoverContent({
@@ -18,29 +23,43 @@ function PopoverContent({
   align = 'center',
   alignOffset = 0,
   side = 'bottom',
-  sideOffset = 4,
+  sideOffset,
   contain = true,
   anchor,
   ref,
+  collisionAvoidance,
   ...props
 }: PopoverPrimitive.Popup.Props &
-  Pick<PopoverPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor'> & {
+  Pick<
+    PopoverPrimitive.Positioner.Props,
+    'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor' | 'collisionAvoidance'
+  > & {
     // The popover is a container (`@container/popover`): what is in it lays out by its width, as it does by the width
     // of the page or a dialog elsewhere, since a portal is outside every other container. A popover as wide as its
     // content (`w-auto`) cannot be one (a container does not take its width from what is in it): it says false.
     contain?: boolean
   }) {
   const popup = useLayerPart('popup', ref)
-  const edges = useEdgePadding()
+  const edges = useEdgeRoom()
+  const place = React.useContext(TriggerContext)
+  // Where it opens from: the element it is anchored to, or else its trigger.
+  const from = () => {
+    const at = typeof anchor === 'function' ? anchor() : anchor
+    const element = at && 'current' in at ? at.current : at
+    return element instanceof Element ? element : (place?.get() ?? null)
+  }
+  const underBar = useUnderBar(() => place?.get() ?? from())
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
+        ref={underBar}
         align={align}
         alignOffset={alignOffset}
         side={side}
-        sideOffset={sideOffset}
+        sideOffset={sideOffset ?? (({ side }) => gapFrom(from(), side))}
         collisionPadding={edges}
         anchor={anchor}
+        collisionAvoidance={collisionAvoidance}
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup
@@ -51,7 +70,7 @@ function PopoverContent({
             // (`contain={false}`), whose buttons' tap areas reach past their edge.
             contain &&
               '@container/popover max-h-(--available-height) overflow-x-hidden overflow-y-auto overscroll-contain',
-            'z-50 flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-fast ease-enter data-closed:ease-out data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+            'z-50 flex w-72 max-w-(--available-width) origin-(--transform-origin) flex-col gap-2.5 rounded-(--popover-radius) bg-popover p-(--popover-pad) text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-fast ease-enter data-closed:ease-out data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
             className,
           )}
           {...props}
