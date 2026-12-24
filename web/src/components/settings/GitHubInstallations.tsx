@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, useContext } from 'react'
 import { useSearchParams } from 'react-router'
 import { CircleAlert, ExternalLink, Lock, Plus, RefreshCw, Unlink } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
@@ -46,6 +46,7 @@ import { SettingsNote, SettingsSection } from './SettingsParts'
 import { ownTenantOf } from '@/lib/access'
 import { CARD_EDGE } from '@/lib/density'
 import { Arrive, Reveal, Rows } from '@/components/ui/motion'
+import { PageShown } from '@/components/ui/page-shown'
 
 // The installations of the site's GitHub App that belong to one owner (docs/api.md, "The GitHub provider",
 // "Installations"): the person's own, in their settings, and the organization's, in its console. Both offer "Install
@@ -247,10 +248,14 @@ function Returned() {
         },
         { replace: true },
       )
-    ref.current?.focus()
     // Once, on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // Unseen until the page is there (ui/page-gate), where nothing takes the focus.
+  const shown = useContext(PageShown)
+  useEffect(() => {
+    if (shown && code) ref.current?.focus()
+  }, [shown, code])
   if (!code) return null
   const r = tg.installs.returned as Record<string, string>
   return (

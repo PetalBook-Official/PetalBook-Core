@@ -3,7 +3,6 @@ import { createContext, useContext, useId, type ReactNode } from 'react'
 import {
   ArrowDownUp,
   Gauge,
-  GitBranch,
   Globe,
   House,
   Info,
@@ -22,6 +21,7 @@ import type { SectionId } from './sections'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { HelpPopover } from '@/components/ui/list-toolbar'
 import { ChangedMark } from '@/components/admin/settings/Changed'
+import { RepositoryIcon } from '@/lib/placeIcons'
 import { CARD_EDGE, SECTION_BODY, SETTING_ROW, SETTING_ROW_INLINE, SETTING_ROW_STACKED } from '@/lib/density'
 
 // The building blocks every settings section is made of, so spacing and rows
@@ -44,7 +44,7 @@ export function SettingsSection({
   title: string
   children: ReactNode
   id?: string
-  description?: string
+  description?: ReactNode
   icon?: ReactNode
   // What is too long for the line under the heading: in a "?" beside it.
   help?: ReactNode
@@ -174,7 +174,7 @@ const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   types: Shapes,
   templates: LayoutTemplate,
   home: House,
-  sync: GitBranch,
+  sync: RepositoryIcon,
   publishing: Globe,
   import: ArrowDownUp,
   members: Users,

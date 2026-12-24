@@ -42,6 +42,8 @@ export function Guide({
   steps,
   finish,
   onAdvanced,
+  bare = false,
+  place,
 }: {
   title: string
   intro?: string
@@ -49,38 +51,54 @@ export function Guide({
   // What the last step ends with (a save), where the guide is not only advice.
   finish?: { label: string; onClick: () => void; pending?: boolean; disabled?: boolean }
   onAdvanced?: () => void
+  // In a dialog that has its name already: no box and no heading of its own.
+  bare?: boolean
+  // The step it is at, for a guide whose place outlives it (lib/kept).
+  place?: [number, (at: number) => void]
 }) {
-  const [at, setAt] = useState(0)
+  const own = useState(0)
+  const [at, setAt] = place ?? own
   const headingId = useId()
   const way = useContext(Way)
   const advanced = onAdvanced ?? way
   const last = steps.length - 1
   const i = Math.min(at, last)
+  const count = (
+    <p className="text-xs text-muted-foreground" aria-live="polite">
+      {tgd.stepOf(i + 1, steps.length)}
+    </p>
+  )
+  const direct = advanced && (
+    <Button type="button" variant="ghost" size="sm" onClick={advanced}>
+      <Wrench aria-hidden="true" />
+      {tgd.advanced}
+    </Button>
+  )
   return (
-    <section aria-labelledby={headingId} className="grid gap-4 rounded-lg border p-4 @container">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h4 id={headingId} className="text-sm font-semibold">
-            {title}
-          </h4>
-          {intro && <p className="mt-0.5 text-xs text-muted-foreground">{intro}</p>}
+    <section
+      aria-label={bare ? title : undefined}
+      aria-labelledby={bare ? undefined : headingId}
+      className={`grid gap-4 @container ${bare ? '' : 'rounded-lg border p-4'}`}
+    >
+      {bare ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {count}
+          {direct}
         </div>
-        {advanced && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-
-            onClick={advanced}
-          >
-            <Wrench aria-hidden="true" />
-            {tgd.advanced}
-          </Button>
-        )}
-      </div>
-      <p className="text-xs text-muted-foreground" aria-live="polite">
-        {tgd.stepOf(i + 1, steps.length)}
-      </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h4 id={headingId} className="text-sm font-semibold">
+                {title}
+              </h4>
+              {intro && <p className="mt-0.5 text-xs text-muted-foreground">{intro}</p>}
+            </div>
+            {direct}
+          </div>
+          {count}
+        </>
+      )}
       <ol aria-label={tgd.steps} className="grid gap-3">
         {steps.map((s, n) => (
           <li
@@ -309,13 +327,17 @@ export function GuideSwitch({
   guide,
   form,
   inline = false,
+  way,
 }: {
   initial: 'guide' | 'form'
   guide: ReactNode
   form: ReactNode
   inline?: boolean
+  // Which of the two it is, for a choice that outlives it (lib/kept).
+  way?: ['guide' | 'form', (way: 'guide' | 'form') => void]
 }) {
-  const [mode, setMode] = useState(initial)
+  const own = useState(initial)
+  const [mode, setMode] = way ?? own
   const root = useOpening<HTMLDivElement>(mode)
   return (
     <div ref={root}>
