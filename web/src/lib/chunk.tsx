@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { connection } from '@/api/exchange'
 import { ErrorState } from '@/components/common'
@@ -67,11 +67,17 @@ export const chunkPace = {
 export function chunk<P extends object>(read: () => Promise<{ default: ComponentType<P> }>) {
   let ready: ComponentType<P> | null = null
   let ahead: Promise<void> | null = null
+  const told = new Set<() => void>()
   const load = () =>
     read().then((m) => {
       ready = (m as typeof m | undefined)?.default ?? null
+      told.forEach((f) => f())
       return ready
     })
+  const subscribe = (f: () => void) => {
+    told.add(f)
+    return () => void told.delete(f)
+  }
   function Chunk({ waiting = null, unread, onUnread, ...props }: P & Reading) {
     const [Part, setPart] = useState(() => ready)
     // Why it is not there: no answer, or one that is still waited for though others came since.
@@ -147,6 +153,13 @@ export function chunk<P extends object>(read: () => Promise<{ default: Component
   Chunk.quietly = () => (ready ? Promise.resolve() : (ahead ??= readAhead(load).then(() => void (ahead = null))))
   Chunk.ahead = () => {
     if (!ready && mayReadAhead()) void Chunk.quietly()
+  }
+  // Whether it can be drawn at once; it is read ahead where it is `wanted` and cannot.
+  Chunk.useReady = (wanted: boolean) => {
+    useEffect(() => {
+      if (wanted) Chunk.ahead()
+    }, [wanted])
+    return useSyncExternalStore(subscribe, () => ready !== null)
   }
   return Chunk
 }

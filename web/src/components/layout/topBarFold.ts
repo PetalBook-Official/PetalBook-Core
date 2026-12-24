@@ -14,10 +14,12 @@
 export const FOLD_MAX = 4
 
 /** The step a bar takes: the smallest one at which `fits` says yes, else the last. `fits(step)` lays the bar out at
- *  that step and says whether nothing runs over. */
-export function pickFold(fits: (step: number) => boolean, max: number = FOLD_MAX): number {
-  for (let step = 0; step < max; step++) if (fits(step)) return step
-  return max
+ *  that step and says whether nothing runs over; a bar that fits at one step fits at every later one. `from`: the step
+ *  it is likely to be, looked at first, for each look is a layout. */
+export function pickFold(fits: (step: number) => boolean, max: number = FOLD_MAX, from = 0): number {
+  const below = from > 0 && fits(from - 1)
+  for (let step = below ? 0 : from; step < (below ? from - 1 : max); step++) if (fits(step)) return step
+  return below ? from - 1 : max
 }
 
 /** The names of the steps, for the places that decide in code what the menu holds. */

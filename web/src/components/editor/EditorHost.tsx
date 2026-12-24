@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
 import { usePlaceGone } from '@/lib/navPlaces'
 import type { Page } from '@/api/types'
 import {
   invalidateListings,
-  keys,
   pageReadAfter,
   pageReadMark,
   useActiveSpace,
@@ -22,13 +21,18 @@ import { recoverDraft } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/components/common'
 import { EditorSkeleton } from '@/components/skeletons'
+import { useSliding } from '@/components/ui/slide'
 import { EditorSession } from '@/components/editor/EditorSession'
+import { knownPage, useKnownDocument, useKnownHead, type KnownDocument } from '@/components/editor/PageHead'
+import { StillBar } from '@/components/editor/StillBar'
+import { useStillPage } from '@/components/editor/stillPage'
+import { StillTap } from '@/components/editor/stillTap'
 import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
 import { failureText } from '@/lib/failure'
 import { useDefaultWidth, widthOfPage } from '@/lib/pageWidth'
-import { loadMode } from '@/source/useSourceView'
+import { loadMode } from '@/source/editMode'
 import { t } from '@/i18n'
 import { inPlace } from '@/lib/place'
 
@@ -63,8 +67,27 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   // (else the person's default), and the way the person edits (a peek is rich text alone).
   const width = widthOfPage(usePage(space, id).data?.meta, useDefaultWidth())
 
-  if (page) {
-    return <EditorSession key={sessionKey} space={space} userId={userId} initial={page} frame={frame} />
+  // On a phone the page slides in, and its editor is made once it stands. One that has been made stays.
+  const slides = useSliding() && frame.kind === 'page'
+  const [made, setMade] = useState('')
+  const wait = !!page && slides && made !== sessionKey
+  if (page && !wait && made !== sessionKey) setMade(sessionKey)
+  const [tap] = useState(() => new StillTap())
+  useEffect(() => () => tap.drop(), [tap, sessionKey])
+  const press = (button: string) => tap.keep(button)
+  const known = useKnownDocument(space, id, page)
+  const head = useKnownHead(id, known, press)
+  const still = useStillPage({
+    page: wait && loadMode() !== 'source' ? page : null,
+    head,
+    space,
+    userId,
+    write,
+    onPress: (text, at) => tap.press(text, at),
+  })
+
+  if (page && !wait) {
+    return <EditorSession key={sessionKey} space={space} userId={userId} initial={page} frame={frame} tap={tap} />
   }
   if (error) {
     const missing = error instanceof ApiError && error.code === 'not_found'
@@ -86,8 +109,13 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   }
   return (
     <>
-      <FrameBar frame={frame} space={space} id={id} />
-      <EditorSkeleton toolbar={write} width={width} mode={frame.kind === 'peek' ? 'rich' : loadMode()} />
+      <FrameBar frame={frame} space={space} id={id} known={known} onPress={press} />
+      <EditorSkeleton
+        toolbar={write}
+        width={width}
+        mode={frame.kind === 'peek' ? 'rich' : loadMode()}
+        head={frame.kind === 'peek' ? undefined : still}
+      />
     </>
   )
 }
@@ -121,31 +149,29 @@ function useFreshPage(space: string, id: string, sessionKey: string) {
   return { page: current.page, error: current.page || query.isFetching ? null : query.error, refetch }
 }
 
-// The folder of a page as far as what has been read tells it (a list, a copy of the page): nothing is asked for it.
-function knownFolder(qc: QueryClient, space: string, id: string): string | undefined {
-  const find = (v: unknown): string | undefined => {
-    if (!v || typeof v !== 'object') return undefined
-    const o = v as { id?: unknown; folder?: unknown }
-    if (o.id === id && typeof o.folder === 'string') return o.folder
-    for (const child of Object.values(v)) {
-      const found = find(child)
-      if (found !== undefined) return found
-    }
-    return undefined
-  }
-  return find(qc.getQueriesData({ queryKey: keys.space(space) }).map(([, data]) => data))
-}
-
 // The bar above a page that is loading or cannot be shown: the page's own, or the peek's with its way out.
-function FrameBar({ frame, space, id }: { frame: EditorFrame; space: string; id: string }) {
+function FrameBar({
+  frame,
+  space,
+  id,
+  known,
+  onPress,
+}: {
+  frame: EditorFrame
+  space: string
+  id: string
+  // Of a page that is loading.
+  known?: KnownDocument
+  onPress?: (button: string) => void
+}) {
   const urls = useUrls()
   const qc = useQueryClient()
   // Back leads to the page's folder where that is known by the time of the press, else to the home of the space.
   const up = () => {
-    const folder = knownFolder(qc, space, id)
+    const folder = knownPage(qc, space, id)?.folder
     return folder ? urls.folder(folder) : urls.home()
   }
-  if (frame.kind === 'page') return <TopBar up={up} />
+  if (frame.kind === 'page') return <StillBar space={space} id={id} known={known} up={up} onPress={onPress} />
   return (
     <TopBar variant="panel">
       <PeekControls frame={frame} id={id} />

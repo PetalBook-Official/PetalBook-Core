@@ -747,27 +747,63 @@ function ToolbarBars({ width }: { width: PageWidth }) {
   )
 }
 
+// What is known of a page that is being read (editor/PageHead): it stands in the place of its bars.
+export interface KnownHead {
+  cover?: ReactNode
+  // The row above the title.
+  row: ReactNode
+  // Whether the person may write in it: then there is a line under the title.
+  writes: boolean
+  title: ReactNode
+  // (null: the page has none, and no room for one.)
+  subtitle?: ReactNode
+  // Its fields and its first lines, where the page itself has been read (editor/stillPage).
+  fields?: ReactNode
+  text?: ReactNode
+}
+
 // The title, the line under it, the properties and the first lines of text, in the editor's column.
-function RichBars({ width }: { width: PageWidth }) {
-  return (
-    <Busy slot="editor" className={editorColumn(width)}>
+function RichBars({ width, head }: { width: PageWidth; head?: KnownHead }) {
+  const bars = (
+    <Busy slot="editor" className={`group/title ${editorColumn(width)}`}>
       {/* The row of the page's icon, above the title. */}
-      <div className="h-9" />
-      <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />
-      <Line line="mt-1 h-[1.76rem]" bar="h-5" w="w-1/2" />
-      <div className="mt-4 mb-6 flex flex-col gap-2">
-        <Skeleton className="h-6 w-1/3" />
-        <Skeleton className="h-6 w-1/4" />
-      </div>
-      <div className="grid gap-3">
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
-        <Skeleton className="mt-3 h-4 w-full" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
+      {head ? head.row : <div className="h-9" />}
+      {head?.title ?? <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />}
+      {typeof head?.subtitle === 'string' && head.subtitle !== '' ? (
+        <div className="pb-subtitle mt-1 break-words whitespace-pre-wrap pointer-coarse:min-h-9">{head.subtitle}</div>
+      ) : head?.fields ? (
+        head.subtitle
+      ) : (
+        (!head || head.writes) && <Line line="mt-1 h-[1.76rem] pointer-coarse:h-9" bar="h-5" w="w-1/2" />
+      )}
+      {head?.fields ?? (
+        <div className="mt-4 mb-6 flex flex-col gap-2">
+          <Skeleton className="h-6 w-1/3" />
+          <Skeleton className="h-6 w-1/4" />
+        </div>
+      )}
+      {head?.text ?? (
+        <div className="grid gap-3">
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="mt-3 h-4 w-full" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      )}
     </Busy>
   )
+  if (!head?.cover) return bars
+  return (
+    <>
+      <Cover>{head.cover}</Cover>
+      {bars}
+    </>
+  )
+}
+
+function Cover({ children }: { children: ReactNode }) {
+  return <div {...usePlaceholder()}>{children}</div>
 }
 
 // What the source view shows while it loads: the lines of a text, not a table. A heading and two paragraphs, as most
@@ -795,8 +831,10 @@ export function EditorSkeleton({
   toolbar,
   width = 'standard',
   mode = 'rich',
+  head,
 }: {
   toolbar?: boolean
+  head?: KnownHead
   width?: PageWidth
   mode?: 'rich' | 'source' | 'split'
 }) {
@@ -807,14 +845,14 @@ export function EditorSkeleton({
         <SourceSkeleton width={width} className="max-md:hidden" />
         <div className="min-w-0">
           {toolbar && <ToolbarBars width={width} />}
-          <RichBars width={width} />
+          <RichBars width={width} head={head} />
         </div>
       </Busy>
     )
   return (
     <>
       {toolbar && <ToolbarBars width={width} />}
-      <RichBars width={width} />
+      <RichBars width={width} head={head} />
     </>
   )
 }
@@ -928,8 +966,11 @@ export function RouteSkeleton({
   bar = <TopBarSkeleton />,
   heading,
   above,
+  head,
 }: {
   kind: RouteKind
+  // Of a document.
+  head?: KnownHead
   bar?: ReactNode
   // The name a phone has over the page.
   heading?: ReactNode
@@ -941,7 +982,7 @@ export function RouteSkeleton({
         <>
           {bar}
           {/* Most people who open a page can write in it, and their page has the strip of tools. */}
-          <EditorSkeleton toolbar />
+          <EditorSkeleton toolbar head={head} />
         </>
       )
     case 'home':

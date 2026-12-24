@@ -17,26 +17,8 @@ import { rescueText } from '@/lib/rescuedText'
 import { buildSave, othersOf, sameData, type Fields, type SaveController } from '@/editor/saveController'
 import { composeFile, headerText, parseHeader, splitFile, type HeaderProblem } from './fileText'
 import type { SourceHandle } from './SourceEditor'
+import type { EditMode } from './editMode'
 import { blockLines, blockToLine, lineToBlock } from './scrollMap'
-
-export type EditMode = 'rich' | 'source' | 'split'
-const MODE_KEY = 'pb.editor.mode'
-
-export function loadMode(): EditMode {
-  try {
-    const m = window.localStorage.getItem(MODE_KEY)
-    return m === 'source' || m === 'split' ? m : 'rich'
-  } catch {
-    return 'rich'
-  }
-}
-export function saveMode(mode: EditMode) {
-  try {
-    window.localStorage.setItem(MODE_KEY, mode)
-  } catch {
-    // Not remembered, then.
-  }
-}
 
 // Converting a long body takes a moment (about half a second for 50,000
 // characters), so the other side follows after a pause that grows with it.

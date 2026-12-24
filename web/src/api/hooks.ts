@@ -1114,6 +1114,12 @@ export const invalidateDraftLabels = (qc: QueryClient, space: string) =>
 export const invalidateFavorites = (qc: QueryClient, space: string) =>
   qc.invalidateQueries({ queryKey: keys.favorites(space) })
 
+// The page this window made last: it is opened before any listing says what it is called (editor/PageHead).
+let made: { space: string; page: Page } | null = null
+export const noteMade = (space: string, page: Page) => void (made = { space, page })
+export const lastMade = (space: string, id: string): Page | null =>
+  made?.space === space && made.page.id === id ? made.page : null
+
 export function useCreatePage() {
   const qc = useQueryClient()
   const space = useSpaceId()
@@ -1122,6 +1128,7 @@ export function useCreatePage() {
     mutationKey: ['space', space],
     mutationFn: (input: CreatePageInput) => spaceApi(space).createPage(input),
     onSuccess: (page) => {
+      noteMade(space, page)
       // The greeting's "just wrote" goes by what this browser saved, not by the space's recent pages.
       noteWrote(wroteKey(user, space), page.id)
       return invalidateListings(qc, space)

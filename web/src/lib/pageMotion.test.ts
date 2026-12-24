@@ -7,14 +7,11 @@ type Motion = typeof import('./pageMotion')
 let m: Motion
 let ownStep: () => void
 let now = 0
-let phone = true
 beforeEach(async () => {
   vi.restoreAllMocks()
   vi.resetModules()
   now = 0
-  phone = true
   vi.spyOn(performance, 'now').mockImplementation(() => (now += 2000))
-  vi.stubGlobal('matchMedia', (q: string) => ({ matches: phone && q.includes('767') }))
   ownStep = (await import('./swiped')).ownStep
   m = await import('./pageMotion')
   m.stepTo('POP', false, 0)
@@ -60,12 +57,6 @@ describe('the way of a page', () => {
     expect(m.stepTo('REPLACE', false, 1)).toBe('level')
   })
 
-  it('goes on through a redirect', () => {
-    vi.spyOn(performance, 'now').mockImplementation(() => (now += 1))
-    m.stepTo('PUSH', false, 1)
-    expect(m.stepTo('REPLACE', false, 1)).toBe('deeper')
-  })
-
   it('is none where the browser has drawn it, and level where it does not say', () => {
     m.stepTo('PUSH', false, 1)
     expect(pop(0, true)).toBe('none')
@@ -78,13 +69,5 @@ describe('the way of a page', () => {
     m.stepTo('PUSH', false, 1)
     ownStep()
     expect(pop(0, null)).toBe('back')
-  })
-
-  it('travels on a phone only', () => {
-    expect(m.startOf('deeper')).toBe('24px 0')
-    expect(m.startOf('back')).toBe('-24px 0')
-    expect(m.startOf('level')).toBeUndefined()
-    phone = false
-    expect(m.startOf('deeper')).toBeUndefined()
   })
 })

@@ -164,18 +164,18 @@ describe('the way back from layers', () => {
     expect(fake.calls).toEqual([])
   })
 
-  it('hands on nav.back with the moment the finger came down, when it is a number', () => {
+  it('hands on nav.back with the moment the finger came down and its own number, when they are numbers', () => {
     expect(onNavBack(() => {})).toBeNull()
     fake = installFakeShell({ events: ['nav.back'] })
     const seen = vi.fn()
     const off = onNavBack(seen)!
-    fake.emit('nav.back', { began: 1700000000000 })
-    fake.emit('nav.back', {})
-    fake.emit('nav.back', { began: '5' })
+    fake.emit('nav.back', { began: 1700000000000, n: 7 })
+    fake.emit('nav.back', { n: 8 })
+    fake.emit('nav.back', { began: '5', n: '9' })
     fake.emit('nav.back', { began: Infinity })
     fake.emit('nav.back', null)
     off()
     fake.emit('nav.back', {})
-    expect(seen.mock.calls).toEqual([[1700000000000], [undefined], [undefined], [undefined], [undefined]])
+    expect(seen.mock.calls).toEqual([[1700000000000, 7], [undefined, 8], ...Array(3).fill([undefined, undefined])])
   })
 })
