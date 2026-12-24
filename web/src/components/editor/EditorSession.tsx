@@ -223,7 +223,7 @@ const subscribeBeside = (cb: () => void) => {
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
 
-// A conflict is open, or text never reached the server: signing out asks first. (Signed out: the sign-in page takes over, and
+// A conflict is open, or text never reached the server: leaving asks first. (Signed out: the sign-in page takes over, and
 // the browser keeps the text.)
 function unsent(c: SaveController): boolean {
   const s = c.getSnapshot()
