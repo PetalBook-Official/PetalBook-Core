@@ -266,7 +266,10 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
           </SettingsRow>
         </SettingsRows>
       </Group>
-      <div className={`grid gap-6 ${anyOn ? '' : 'opacity-60'}`} data-off={anyOn ? undefined : ''}>
+      <div
+        className={`grid grid-cols-[minmax(0,1fr)] gap-6 ${anyOn ? '' : 'opacity-60'}`}
+        data-off={anyOn ? undefined : ''}
+      >
         <Group id="publishing-group-address" title={a.groups.address} help={a.groups.addressHelp}>
           <SettingsRows>
             <SettingsRow title={a.slug} help={a.slugHelp(base)} controlId="publishing-slug">

@@ -261,7 +261,10 @@ describe('the words of a button in large text', () => {
     const settings = (name: string) => sources[`/src/components/settings/${name}.tsx`]
     expect(settings('SettingsParts')).toContain('`max-w-full shrink-0 ')
     expect(settings('StorageCard')).toContain('flex max-w-full shrink-0 flex-wrap gap-2')
-    expect(settings('StorageCard')).not.toContain('min-w-48')
+    expect(settings('StorageCard')).toContain(
+      "buttons > 1 ? 'min-w-[min(12rem,100%)] flex-1' : 'min-w-[min(6rem,100%)] flex-1'",
+    )
+    expect(settings('PublishingPanel')).not.toMatch(/"grid gap-6/)
     expect(settings('PublishingPanel')).toContain('flex max-w-full shrink-0 flex-wrap items-center gap-1')
   })
 })
