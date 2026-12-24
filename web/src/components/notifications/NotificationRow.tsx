@@ -6,9 +6,13 @@ import type { NotificationItem } from '@/api/types'
 import { useMarkNotificationsRead } from '@/api/hooks'
 import { ApiError } from '@/api/client'
 import { useAnswerViewRequest, useViewRequests } from '@/api/safeguards'
+import type { AnnouncementColor, AnnouncementKind } from '@/api/announcements'
+import { LevelBadge, LevelIcon } from '@/components/announcements/levels'
+import { openAnnouncement } from '@/components/announcements/open'
 import { Button } from '@/components/ui/button'
 import { ROW_FACE } from '@/lib/listRow'
 import { absoluteTime, relativeTime } from '@/lib/time'
+import { tan } from '@/i18n/announcements'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { describeNotification } from './notifyText'
@@ -28,8 +32,13 @@ export function NotificationRow({
 }) {
   const mark = useMarkNotificationsRead()
   const d = describeNotification(item)
+  // An announcement opens its text where the person is; reading the text marks it read (docs/api.md, "Announcements").
+  const announced = item.kind === 'announcement'
+  const level = item.payload.level as AnnouncementKind
+  const color = item.payload.color as AnnouncementColor
   const click = () => {
-    if (!item.read) mark.mutate([item.id])
+    if (announced) openAnnouncement({ id: item.ref, title: d.title, level, color, at: item.at ?? undefined })
+    else if (!item.read) mark.mutate([item.id])
     onOpen?.()
   }
   const inner = (
@@ -44,9 +53,20 @@ export function NotificationRow({
         <span
           className={`text-sm/5 break-words pointer-coarse:text-[0.9375rem]/5 ${item.read ? 'text-muted-foreground' : 'font-medium'}`}
         >
+          {announced && (
+            <>
+              <LevelIcon kind={level} color={color} className="mr-1.5 inline size-3.5 -translate-y-px" />
+              {level !== 'urgent' && <span className="sr-only">{tan.kinds[level]} </span>}
+            </>
+          )}
           {d.title}
           {!item.read && <span className="sr-only"> ({tn.unreadMark})</span>}
         </span>
+        {announced && level === 'urgent' && (
+          <span data-slot="notification-level" className="self-start">
+            <LevelBadge kind={level} color={color} />
+          </span>
+        )}
         {d.body && <span className="line-clamp-2 text-xs/4 break-words text-muted-foreground">{d.body}</span>}
         <span className="text-xs/4 text-muted-foreground tabular-nums">
           {item.at ? relativeTime(item.at, now) : tn.ongoing}

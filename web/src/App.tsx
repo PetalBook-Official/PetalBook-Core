@@ -85,6 +85,7 @@ import { navLabel } from '@/lib/navEntries'
 import { useAdoptAccountLanguage } from '@/lib/useAccountLanguage'
 import { ViewAsBanner, ViewAsEnded } from '@/components/viewas/Banner'
 import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
+import { Announcements } from '@/components/announcements/Announcements'
 import { ScopedBanner } from '@/components/organizations/ScopedBanner'
 import { viewAsId } from '@/lib/viewAs'
 import { ToViewAs } from '@/components/viewas/ToViewAs'
@@ -276,6 +277,7 @@ function AuthGate() {
         {/* An administrator's view that asks the person first: the dialog with its two answers. */}
         {s.mode === 'accounts' && s.user && <ViewRequestPrompt />}
         <Outlet />
+        <Announcements />
       </TenantProvider>
     </PrefsGate>
   )
