@@ -29,6 +29,7 @@ import {
   sharedSpace,
   type FixtureData,
   type FixtureOptions,
+  type PageSharingRec,
   type SpaceData,
 } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
@@ -69,6 +70,93 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
       reject(e)
     })
   })
+}
+
+// MOCK_PAGE_SHARING (see above). The keys are written here, so that the log can print each address.
+const PAGE_LINKS = {
+  anyone: { id: '01FLDEMOANYONE', key: 'demoAnyoneKey000000000' },
+  account: { id: '01FLDEMOSIGNIN', key: 'demoSignInKey000000000' },
+  dead: { id: '01FLDEMOENDED0', key: 'demoEndedKey0000000000' },
+}
+function seedPageSharing(d: FixtureData) {
+  const now = Date.now()
+  const hour = 3_600_000
+  const me = d.auth.users[0]!.id
+  const id = (n: number) => `01FPSHARE${String(n).padStart(4, '0')}`
+  const page = (s: SpaceData, n: number, title: string, body: string, ago: number, cover = '') => {
+    s.pages.push({
+      id: id(n),
+      folder: '',
+      file: `${title}.md`,
+      meta: { id: id(n), title, created: '2026-11-20', ...(cover ? { cover } : {}) },
+      body,
+      updated: now - ago * hour,
+    })
+    return id(n)
+  }
+  const share = (s: SpaceData, p: string, who: 'signedIn' | 'anyone', link: { id: string; key: string }, ends = 0) => {
+    s.pageSharing ??= {}
+    const rec: PageSharingRec = { who, link: { ...link, ends: ends ? now + ends * hour : null }, openers: [] }
+    s.pageSharing[p] = rec
+    return rec
+  }
+  const names = ['王小明', 'Sam Ortiz', '陈嘉', 'Margaret Alexandra O’Connor-Whitfield', '李雯', 'Priya Natarajan']
+  const people = Array.from({ length: 100 }, (_, i) =>
+    addPerson(d, `reader${i}`, { name: names[i] ?? `${names[i % names.length]} ${i + 1}` }),
+  )
+
+  // The administrator's own pages: one anyone opens with its link, a hundred people behind it, one of them blocked.
+  const own = d.spaces[0]!
+  const plan = page(own, 1, '发布计划', '## 目标\n\n在一月前发布。\n\n- 写好说明\n- 通知大家\n', 5)
+  share(own, plan, 'anyone', { id: '01FLDEMOOWN000', key: 'demoOwnKey000000000000' }, 24 * 30).openers.push(
+    ...people.map((u, i) => ({ user: u.id, at: now - i * 2 * hour, link: '01FLDEMOOWN000', blocked: i === 3 })),
+  )
+  const ended = page(own, 2, '周末徒步', '带上水和雨衣。\n', 30)
+  share(own, ended, 'signedIn', { id: '01FLDEMOOWN001', key: 'demoOwnKey100000000000' }, -48)
+
+  // Somebody else's space, none of which the administrator is a member of.
+  const other = emptySpace({ id: '01FDEMOOTHER', name: '别人的空间', role: '', directRole: '', permissions: [] })
+  d.spaces.push(other)
+  const agenda = page(other, 3, '报名须知', '每个人带一份午餐。\n\n集合地点在北门。\n', 2)
+  share(other, agenda, 'anyone', { id: '01FLDEMOAGENDA', key: 'demoAgendaKey000000000' })
+  const trip = page(
+    other,
+    4,
+    '秋季出游安排',
+    [
+      '十月的最后一个周六出发，全程一天。下面是路线和要带的东西。',
+      '## 路线',
+      '早上八点在北门集合，先去水库，下午沿山路返回。',
+      `报名前请看 [报名须知](${id(3)}.md)，费用见 [预算表](../财务/01FPSHARE9999.md)。`,
+      '## 要带的东西',
+      '- 雨衣\n- 水\n- 轻便的鞋',
+      '路线图见 [这里](https://example.com/map)。[跳到路线](#路线)',
+      '![集合地点](assets/north-gate.png)',
+    ].join('\n\n'),
+    3,
+    '/assets/hill.jpg',
+  )
+  share(other, trip, 'anyone', PAGE_LINKS.anyone)
+  const notes = page(other, 5, '团队须知', '有账号的人凭链接可以查看。\n', 8)
+  share(other, notes, 'signedIn', PAGE_LINKS.account)
+  const old = page(other, 6, '旧的通知', '已经过期。\n', 90)
+  share(other, old, 'anyone', PAGE_LINKS.dead, -24)
+
+  // "Shared with me": the pages the administrator opened, a hundred of them, some with long titles.
+  const opened = (p: string, link: string, ago: number) =>
+    other.pageSharing![p]!.openers.push({ user: me, at: now - ago * hour, link, blocked: false })
+  opened(trip, PAGE_LINKS.anyone.id, 1)
+  opened(agenda, '01FLDEMOAGENDA', 2)
+  for (let i = 0; i < 100; i++) {
+    const title =
+      i % 9 === 4
+        ? `二〇二七年度跨部门协作流程与各阶段负责人名单（第 ${i + 1} 版，含附件说明与历史记录）`
+        : `会议纪要 ${i + 1}`
+    const p = page(other, 100 + i, title, '纪要正文。\n', 100 + i)
+    const link = `01FLDEMOM${String(i).padStart(5, '0')}`
+    share(other, p, 'anyone', { id: link, key: `k${link}` })
+    opened(p, link, 3 + i * 7)
+  }
 }
 
 // MOCK_SHARING (see above).
@@ -197,6 +285,9 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    "Acme 手册" open for reading; "Acme 草稿" is not open. `limited`: Acme lets nobody edit by it, so
 //                    the one chosen for editing is not in effect; `forced`: Acme opens every space for reading;
 //                    `many`: a hundred members, a hundred people to add and a hundred open spaces
+//   MOCK_PAGE_SHARING=1  pages shared on their own (docs/api.md, "Sharing one page, and links"): the first space's "发布计划" is
+//                    open by a link a hundred people opened, its "周末徒步" had a link that ended; a hundred and two pages of
+//                    somebody else's space are in "Shared with me". The log prints the links to open as a stranger
 //   MOCK_MANY_ORGS=1 with MOCK_ORGS: the administrator is in eight more organizations (ten, with the personal home eleven
 //                    places: the switcher has a search box past eight), one of them with a long name. The log prints
 //                    links to a space of Acme, Northwind (which asks for a verification) and the home: opened while the
@@ -459,6 +550,7 @@ function seedAccounts(d: FixtureData) {
   // The drop area has a few items (MOCK_DROP=empty: none).
   if (process.env.MOCK_DROP !== 'empty') seedDrop(d.drop, d.auth.users[0]!.id, Date.now())
   if (process.env.MOCK_EXPORTS === 'jobs') seedExports(d)
+  if (process.env.MOCK_PAGE_SHARING === '1') seedPageSharing(d)
   // Public sites and what they sent; with MOCK_ORGS one of them is Acme's (but not with MOCK_MOVES, which counts
   // Acme's spaces).
   const acme = process.env.MOCK_ORGS === '1' && !process.env.MOCK_MOVES ? '01TNACMEXX' : undefined
@@ -1092,6 +1184,9 @@ export function mockApi(): Plugin {
           console.log(
             `[mock] sign in as ${MOCK_ADMIN.username} / ${MOCK_ADMIN.password}; invite link: ${origin}/invite#${INVITE_TOKEN}`,
           )
+          if (process.env.MOCK_PAGE_SHARING === '1')
+            for (const [who, link] of Object.entries(PAGE_LINKS))
+              console.log(`[mock] a page's link (${who}): ${origin}/l/${link.id}#${link.key}`)
           if (process.env.MOCK_OAUTH === '1') console.log(`[mock] consent page: ${origin}/oauth/consent?req=dev`)
           if (process.env.MOCK_ORGS === '1')
             console.log(

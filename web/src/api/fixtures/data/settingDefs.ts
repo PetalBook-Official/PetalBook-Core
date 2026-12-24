@@ -109,8 +109,8 @@ const DEFS: SiteSetting[] = [
     key: 'sharing.maxOpen',
     kind: 'choice',
     layers: ['site', 'tenant'],
-    choices: ['organization', 'members'],
-    site: { value: 'organization', lower: { mode: 'tighten' } },
+    choices: ['anyone', 'signedIn', 'organization', 'members'],
+    site: { value: 'anyone', lower: { mode: 'tighten' } },
   },
   {
     key: 'sharing.maxEdit',

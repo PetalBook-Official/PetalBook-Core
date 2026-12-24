@@ -51,6 +51,7 @@ import { localSpaceRoutes } from './routes/localSpaces.ts'
 import { homeRoutes } from './routes/home.ts'
 import { termsRefusal, termsRoutes } from './routes/terms.ts'
 import { sharingRoutes } from './routes/sharing.ts'
+import { pageSharingRoutes } from './routes/pageSharing.ts'
 import { safeguardRoutes } from './routes/safeguards.ts'
 import { sessionRoutes } from './routes/sessions.ts'
 import { usageRoutes } from './routes/usage.ts'
@@ -134,6 +135,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...sessionRoutes,
     ...usageRoutes,
     ...sharingRoutes,
+    ...pageSharingRoutes,
   ]
 
   function answer(

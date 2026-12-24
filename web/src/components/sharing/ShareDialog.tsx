@@ -1,8 +1,8 @@
-// The Share dialog of a space or a page, in three parts: the people with access, general access (who else may open it,
+// The Share dialog of a space, in three parts: the people with access, general access (who else may open it,
 // and what they may do), and the address to copy. Adding people, and each question before something becomes wider or is
-// taken away, is a second step of the same dialog. A page has no access of its own: its dialog shows that of its space.
+// taken away, is a second step of the same dialog. The dialog of a page (PageShareDialog) has the same frame.
 
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
@@ -30,19 +30,16 @@ import { tp } from '@/i18n/people'
 import { tsh } from '@/i18n/sharing'
 import type { Question } from './general'
 import { GeneralAccessField, useGeneralControl, type GeneralControl } from './GeneralAccess'
-import { PeopleList, SpaceMembersRow, useListView, useSpaceMembers, type Holder, type ListView } from './People'
+import { PeopleList, useListView, useSpaceMembers, type Holder, type ListView } from './People'
 
 export function ShareDialog({
   open,
   onOpenChange,
   space,
-  page,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   space: SpaceInfo
-  // The page shared, by its title; without one it is the space.
-  page?: string
 }) {
   // The first thing to do here is copying the link: the focus is on that button. In a field it would open the keyboard
   // of a phone over the sheet.
@@ -50,7 +47,7 @@ export function ShareDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent sheet className="sm:max-w-lg" initialFocus={copy}>
-        <Body space={space} page={page} copy={copy} onClose={() => onOpenChange(false)} />
+        <Body space={space} copy={copy} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )
@@ -59,12 +56,10 @@ export function ShareDialog({
 // Mounted only while open (and while it closes): it starts on its first step each time.
 function Body({
   space,
-  page,
   copy,
   onClose,
 }: {
   space: SpaceInfo
-  page?: string
   copy: RefObject<HTMLButtonElement | null>
   onClose: () => void
 }) {
@@ -113,7 +108,6 @@ function Body({
               control.choose(g)
             },
           }}
-          page={page}
           copy={copy}
           back={back}
           people={people}
@@ -181,13 +175,16 @@ function removalQuestion(h: Holder, org?: string): Question {
 const ACTIONS = 'dialog-foot'
 
 // A question of its own step. The focus is on the way back.
-function Ask({
+export function Ask({
   question,
   busy = false,
   destructive = false,
+  extra,
   onBack,
   onConfirm,
 }: {
+  // Another way on than the two, at the start of their row.
+  extra?: ReactNode
   question: Question
   busy?: boolean
   destructive?: boolean
@@ -203,6 +200,7 @@ function Ask({
         <DialogDescription className="break-words">{question.text}</DialogDescription>
       </DialogHeader>
       <div className={ACTIONS}>
+        {extra}
         <Button ref={back} type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}
         </Button>
@@ -283,7 +281,6 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
 
 function Main({
   control,
-  page,
   copy,
   back,
   people,
@@ -294,7 +291,6 @@ function Main({
   onClose,
 }: {
   control: GeneralControl
-  page?: string
   copy: RefObject<HTMLButtonElement | null>
   back: RefObject<string>
   people: Notice
@@ -305,7 +301,6 @@ function Main({
   onClose: () => void
 }) {
   const { space } = control
-  const ofSpace = page === undefined
   const manage = can(space, 'members') && !space.personal
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -313,14 +308,13 @@ function Main({
     const from = root.current?.querySelector<HTMLElement>(`[data-return="${CSS.escape(back.current)}"]`)
     ;(from ?? copy.current)?.focus()
   }, [back, copy])
-  const heading = ofSpace ? tsh.general : tsh.spaceAccess(space.name)
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-4">
       <DialogHeader>
-        <DialogTitle className="pr-8 leading-snug break-words">{tsh.shareTitle(page ?? space.name)}</DialogTitle>
+        <DialogTitle className="pr-8 leading-snug break-words">{tsh.shareTitle(space.name)}</DialogTitle>
       </DialogHeader>
       {/* It looks like the field it opens, which is on a step of its own with what it finds. */}
-      {ofSpace && manage && (
+      {manage && (
         <button
           type="button"
           data-return="add"
@@ -351,32 +345,38 @@ function Main({
                 </Link>
               )}
             </div>
-            {ofSpace ? (
-              <PeopleList space={space} notice={people} leaving={leaving} view={view} onRemove={onRemove} />
-            ) : (
-              <SpaceMembersRow space={space} />
-            )}
+            <PeopleList space={space} notice={people} leaving={leaving} view={view} onRemove={onRemove} />
           </section>
           <section className="grid min-w-0 gap-2" aria-labelledby="share-general-title">
             <h3 id="share-general-title" className="text-sm font-medium break-words">
-              {heading}
+              {tsh.general}
             </h3>
-            {!ofSpace && <p className="-mt-1 text-xs text-muted-foreground">{tsh.allPages}</p>}
-            <GeneralAccessField control={control} label={heading} />
+            <GeneralAccessField control={control} label={tsh.general} />
           </section>
         </>
       )}
-      <Footer button={copy} onClose={onClose} />
+      <SpaceFooter button={copy} onClose={onClose} />
     </div>
   )
 }
 
-// Always in view at the bottom edge. The address copied is the one of what is shared: the page or the home of the space, at
-// the address other people reach (lib/publicAddress). Where there is none to give, there is no link.
-function Footer({ button, onClose }: { button: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+// The address of the space's home, at the address other people reach (lib/publicAddress).
+function SpaceFooter({ button, onClose }: { button: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const origin = usePublicOrigin()
   const [path] = useState(() => window.location.pathname)
-  const url = origin === null ? null : origin + path
+  return <Footer url={origin === null ? null : origin + path} button={button} onClose={onClose} />
+}
+
+// Always in view at the bottom edge. Where there is no address to give, there is no link.
+export function Footer({
+  url,
+  button,
+  onClose,
+}: {
+  url: string | null
+  button: RefObject<HTMLButtonElement | null>
+  onClose: () => void
+}) {
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {

@@ -1151,6 +1151,9 @@ type txn struct {
 	// commit is that commit's id once it is made (a space that follows a remote).
 	message func([]gitstore.Change) string
 	commit  string
+	// always has a commit made also when the change comes to nothing: it is
+	// what says that the change was made.
+	always bool
 	// undoFailed is set by a step that could not do its part: what is wrong,
 	// for the administrator.
 	undoFailed string
@@ -1459,7 +1462,7 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 			return zero, err
 		}
 		tx.paths = uniq(tx.paths)
-		if len(tx.paths) == 0 {
+		if len(tx.paths) == 0 && !tx.always {
 			s.cm.clearJournal()
 			return res, nil
 		}
@@ -1468,7 +1471,14 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 		if message == nil {
 			message = messageVia(by.Via, nil)
 		}
-		made, err := r.repo.CommitPaths(ctx, tx.paths, message, author, committer)
+		made := false
+		if len(tx.paths) > 0 {
+			made, err = r.repo.CommitPaths(ctx, tx.paths, message, author, committer)
+		}
+		if err == nil && !made && tx.always {
+			_, err = r.repo.CommitEmpty(ctx, message(nil), author, committer)
+			made = err == nil
+		}
 		if err == nil {
 			err = s.stepped("remote committed")
 		}
