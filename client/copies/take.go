@@ -1,6 +1,7 @@
 package copies
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -100,10 +101,19 @@ func (s *Service) takeInto(ctx context.Context, r row, up Upstream, sp *space.Sp
 		if err != nil {
 			return err
 		}
-		if tip, err = s.take(ctx, r, up, st, func(ctx context.Context) error {
+		tip, err = s.take(ctx, r, up, st, func(ctx context.Context) error {
 			_, _, err := sp.TakeIn(ctx, func(page string) bool { return drafts[page] })
 			return err
-		}); err != nil {
+		})
+		// Also after an error, as one set may be in and the next one not. It is before
+		// the row says that the copy is at tip: cut off here, it is done with the next
+		// try. An attachment that is on its way is looked at when it is here.
+		s.mu.Lock()
+		if c := s.copies[r.ID]; c != nil {
+			c.taken++
+		}
+		s.mu.Unlock()
+		if err := cmp.Or(err, s.dropOld(ctx, r, st)); err != nil {
 			return err
 		}
 	}
@@ -175,11 +185,48 @@ type taking struct {
 	st        receiver
 }
 
+// dropOld lets go of the attachments in the cache that the space has no more, or
+// has another content for: st knows what is at each path. That is so of a space
+// that has them in its repository; of another st knows nothing.
+func (s *Service) dropOld(ctx context.Context, r row, st gitstore.Store) error {
+	a := s.accountOf(r)
+	if a == nil || r.Assets != AssetsInSpace {
+		return nil
+	}
+	had := a.cache.paths(r.Space)
+	if len(had) == 0 {
+		return nil
+	}
+	full := make([]string, len(had))
+	for i, rel := range had {
+		full[i] = space.AssetsDir + "/" + rel
+	}
+	ids, err := st.IndexBlobs(ctx, full)
+	if err != nil {
+		return err
+	}
+	now := make(map[string]string, len(had))
+	for i, rel := range had {
+		now[rel] = ids[full[i]]
+	}
+	return a.cache.keepOnly(ctx, r.Space, now)
+}
+
 func (t *taking) run(ctx context.Context, place func(context.Context) error) (string, error) {
 	missing := -1  // how many texts were, the last time some were
 	begun := false // the set is one of this run: when it is placed, that is all
 	anew := false  // the set before is given up
-	byID := false  // the server is not where it was
+	// The server does not have the commit of a set any more: it is begun anew, once.
+	// When that happens again the server is not at rest, and it is waited.
+	renewed := false
+	renew := func(err error) error {
+		if renewed {
+			return err
+		}
+		renewed, anew = true, true
+		return nil
+	}
+	byID := false // the server is not where it was
 	for {
 		c, err := t.st.Coming(ctx)
 		if err != nil {
@@ -193,9 +240,11 @@ func (t *taking) run(ctx context.Context, place func(context.Context) error) (st
 					return "", offline(errors.New("the server does not send the texts it is asked for"))
 				}
 				missing = n
-				if err := t.texts(ctx, c.Commit, need); saysAtUnknown(err) {
-					anew = true
-				} else if err != nil {
+				err := t.texts(ctx, c.Commit, need)
+				if saysAtUnknown(err) {
+					err = renew(err)
+				}
+				if err != nil {
 					return "", err
 				}
 				continue
@@ -226,8 +275,8 @@ func (t *taking) run(ctx context.Context, place func(context.Context) error) (st
 			return c.Tip, nil
 		case err == errWentBack && !byID:
 			byID = true
-		case saysAtUnknown(err) && q.At != "" && !anew:
-			anew = true
+		case saysAtUnknown(err) && q.At != "" && !renewed:
+			renewed, anew = true, true
 		default:
 			return "", err
 		}

@@ -160,9 +160,13 @@ func (s *Service) Cached(account string) (bytes int64, files int) {
 	return c.total, files
 }
 
-// Keeping says whether the service is not paused.
-func (s *Service) Keeping() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return !s.paused
+// Woken says whether the loop was told to look again since the last call. Only for
+// a service that a test drives.
+func (s *Service) Woken() bool {
+	select {
+	case <-s.wake:
+		return true
+	default:
+		return false
+	}
 }

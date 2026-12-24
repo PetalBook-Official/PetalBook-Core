@@ -337,7 +337,7 @@ func (s *Service) goOver(ctx context.Context, a *account, c *credential, r row, 
 // ended deals with the refusal of a credential, and answers it (or what went
 // wrong meanwhile).
 func (s *Service) ended(ctx context.Context, a *account, cred *credential, e *Ended) error {
-	if err := s.setEnded(ctx, cred, true, e.Copies); err != nil {
+	if err := s.setEnded(ctx, cred, e.Copies); err != nil {
 		return err
 	}
 	// What this sign-in last said of a space is not its word any more.
@@ -392,24 +392,52 @@ func (s *Service) ended(ctx context.Context, a *account, cred *credential, e *En
 	return e
 }
 
-func (s *Service) setEnded(ctx context.Context, cred *credential, on bool, copies string) error {
+// setEnded notes that a credential ended, and what was said of the copies.
+func (s *Service) setEnded(ctx context.Context, cred *credential, copies string) error {
 	s.mu.Lock()
-	same := cred.Ended == on && cred.EndedCopies == copies
+	same := cred.Ended && cred.EndedCopies == copies
 	s.mu.Unlock()
 	if same {
 		return nil
 	}
-	state := "ok"
-	if on {
-		state = "ended"
-	}
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
-	if _, err := s.opt.DB.Q().Exec(context.WithoutCancel(ctx), `UPDATE account_credentials SET state = ?, ended_copies = ? WHERE account = ? AND id = ?`, state, copies, cred.Account, cred.ID); err != nil {
+	if _, err := s.opt.DB.Q().Exec(context.WithoutCancel(ctx), `UPDATE account_credentials SET state = 'ended', ended_copies = ? WHERE account = ? AND id = ?`, copies, cred.Account, cred.ID); err != nil {
 		return err
 	}
 	s.mu.Lock()
-	cred.Ended, cred.EndedCopies = on, copies
+	cred.Ended, cred.EndedCopies = true, copies
+	s.mu.Unlock()
+	return nil
+}
+
+// SignedInAgain says that the app's own sign-in of an account is another one from
+// now on (ConnectWith), and has the server asked with it.
+func (s *Service) SignedInAgain(ctx context.Context, accountID string) error {
+	s.mu.Lock()
+	var cred *credential
+	if a := s.accounts[accountID]; a != nil {
+		cred = s.credLocked(a, CredentialApp)
+	}
+	s.mu.Unlock()
+	if cred == nil {
+		return ErrNoAccount
+	}
+	err := s.signedInAgain(ctx, cred)
+	s.poke()
+	return err
+}
+
+// signedInAgain notes that a credential is good, and may be another sign-in than
+// it was: its copies are taken up with it.
+func (s *Service) signedInAgain(ctx context.Context, cred *credential) error {
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	if err := putSignIn(context.WithoutCancel(ctx), s.opt.DB.Q(), cred.credRow, s.now().UnixMilli()); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	cred.signedInLocked()
 	s.mu.Unlock()
 	return nil
 }

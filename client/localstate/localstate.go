@@ -147,13 +147,15 @@ CREATE TABLE accounts (
 
 -- account_credentials are what an account is reached with; the secret itself
 -- is in a file. state is ok or ended; ended_copies is what the server said is
--- to become of the copies when it ended ('' when it did not say).
+-- to become of the copies when it ended ('' when it did not say). pending: it may
+-- be a new sign-in, with which the copies are not all registered yet.
 CREATE TABLE account_credentials (
   account      TEXT NOT NULL,
   id           TEXT NOT NULL,
   kind         TEXT NOT NULL,
   state        TEXT NOT NULL DEFAULT 'ok',
   ended_copies TEXT NOT NULL DEFAULT '',
+  pending      INTEGER NOT NULL DEFAULT 0,
   created      INTEGER NOT NULL,
   PRIMARY KEY (account, id)
 );

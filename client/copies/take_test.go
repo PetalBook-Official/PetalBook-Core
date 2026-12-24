@@ -417,3 +417,114 @@ func TestACopyOfAPhoneGoes(t *testing.T) {
 		t.Error("the server was not told")
 	}
 }
+
+// The server loses the commit of a set each time its texts are asked for: one new
+// start is made in a run, and then it is waited as after any failure.
+func TestTheCommitOfASetIsGoneEveryTime(t *testing.T) {
+	t.Parallel()
+	k := newKept(t, 5, 100)
+	early := k.sp.Tip()
+	edit(t, k.sp.Sp(), k.pages[0], add("later\n"))
+	k.keep(t)
+	k.sp.Rewind(early)
+	create(t, k.sp.Sp(), "After it", "after\n")
+	gone := copiestest.Fault{Status: 409, Code: copies.SaysAtUnknown}
+	// What changed, every file by its id, the texts; and the last two again.
+	k.srv.Next(copiestest.Changes, copiestest.Fault{}, copiestest.Fault{}, gone, copiestest.Fault{}, gone)
+	k.srv.Reset()
+	if err := k.d.svc.SyncNow(t.Context(), k.id); err == nil {
+		t.Error("it began again a second time")
+	}
+	if n := k.srv.Count(copiestest.Changes); n != 5 {
+		t.Errorf("%d requests", n)
+	}
+	if s := k.d.status(k.id); s.Next.Sub(k.d.now()) < 30*time.Second {
+		t.Errorf("no wait after it: %+v", s)
+	}
+	k.d.sync(k.id)
+	k.whole(t, k.d)
+}
+
+// An attachment of the space's repository that was changed or deleted on the
+// server is not given from the cache any more, once that was taken in: also when
+// the process ended in between, or the old one was still on its way.
+func TestAnAttachmentThatWasReplaced(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"taken in", "killed", "on its way"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			k := newKept(t, 1, 100)
+			put := func(name, content string) {
+				k.outside(t, func(root string) {
+					p := filepath.Join(root, "assets", name)
+					if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if content == "" {
+						remove(t, p)
+						return
+					}
+					write(t, p, content)
+				})
+			}
+			put("a.png", "the first")
+			put("b.png", "the same")
+			k.keep(t)
+			d := k.d
+			look := func(name string) (text string, err error) {
+				d.in(k.id, func(sp *space.Space) { text, err = read(t, sp, "assets/"+name) })
+				return text, err
+			}
+			for name, want := range map[string]string{"a.png": "the first", "b.png": "the same"} {
+				if how == "on its way" && name == "a.png" {
+					continue
+				}
+				if text, err := look(name); err != nil || text != want {
+					t.Fatalf("%q %v", text, err)
+				}
+			}
+			switch how {
+			case "taken in":
+				put("a.png", "the second")
+				d.sync(k.id)
+			case "killed":
+				put("a.png", "the second")
+				if d = d.killAt("take:done", 1, func() { k.d.svc.SyncNow(context.Background(), k.id) }); d == nil {
+					t.Fatal("not reached")
+				}
+				d.sync(k.id)
+			case "on its way":
+				d.onStep(func(step string) {
+					if step == "attachment coming" {
+						d.onStep(nil)
+						put("a.png", "the second")
+						d.sync(k.id)
+					}
+				})
+				look("a.png")
+			}
+			k.srv.Reset()
+			if text, err := look("a.png"); err != nil || text != "the second" {
+				t.Errorf("after it was replaced: %q %v", text, err)
+			}
+			if text, err := look("b.png"); err != nil || text != "the same" {
+				t.Errorf("the other: %q %v", text, err)
+			}
+			want := 1
+			if how == "on its way" {
+				want = 0 // it was asked for again at once
+			}
+			if n := k.srv.Count(copiestest.Files); n != want {
+				t.Errorf("%d requests for one new file", n)
+			}
+			put("a.png", "")
+			d.sync(k.id)
+			if text, err := look("a.png"); !errors.Is(err, space.ErrNotFound) {
+				t.Errorf("after it was deleted: %q %v", text, err)
+			}
+			if _, n := d.svc.Cached(d.svc.Accounts()[0].ID); n != 1 {
+				t.Errorf("%d files are in the cache", n)
+			}
+		})
+	}
+}

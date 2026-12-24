@@ -35,6 +35,8 @@ type credRow struct {
 	Account, ID, Kind string
 	Ended             bool
 	EndedCopies       string
+	// Pending: the copies of the account are still to be taken up with it.
+	Pending bool
 }
 
 // The states of a copy in the file.
@@ -120,7 +122,7 @@ func loadAccounts(ctx context.Context, q userstate.Q) (accounts []Account, creds
 		return nil, nil, err
 	}
 	rows.Close()
-	cr, err := q.Query(ctx, `SELECT account, id, kind, state, ended_copies FROM account_credentials ORDER BY created, id`)
+	cr, err := q.Query(ctx, `SELECT account, id, kind, state, ended_copies, pending FROM account_credentials ORDER BY created, id`)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -128,13 +130,21 @@ func loadAccounts(ctx context.Context, q userstate.Q) (accounts []Account, creds
 	for cr.Next() {
 		var c credRow
 		var state string
-		if err := cr.Scan(&c.Account, &c.ID, &c.Kind, &state, &c.EndedCopies); err != nil {
+		if err := cr.Scan(&c.Account, &c.ID, &c.Kind, &state, &c.EndedCopies, &c.Pending); err != nil {
 			return nil, nil, err
 		}
 		c.Ended = state != "ok"
 		creds = append(creds, c)
 	}
 	return accounts, creds, cr.Err()
+}
+
+// putSignIn notes a credential that is good and may be a new sign-in: new, or in
+// the place of the one there was.
+func putSignIn(ctx context.Context, q userstate.Q, c credRow, now int64) error {
+	_, err := q.Exec(ctx, `INSERT INTO account_credentials(account, id, kind, pending, created) VALUES (?, ?, ?, 1, ?)
+ON CONFLICT (account, id) DO UPDATE SET state = 'ok', ended_copies = '', pending = 1`, c.Account, c.ID, c.Kind, now)
+	return err
 }
 
 const copyCols = `id, account, space, credential, name, personal, role, branch, assets, max_file, state, reason, shared, looked, unsent, held, move, removing, confirm, synced, created, gone_seen, gone_for, gone_lost`

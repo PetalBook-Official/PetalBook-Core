@@ -131,8 +131,8 @@ func (h *httpUpstream) send(ctx context.Context, moved func(), method, path, cty
 			last = tok
 			if next, terr := h.cred.Token(ctx, true); terr == nil && next != last {
 				continue
-			} else if ended := new(Ended); errors.As(terr, &ended) {
-				return nil, ended
+			} else if ended := new(Ended); errors.As(terr, &ended) && (ended.Copies != "" || len(ended.Remove) > 0 || !errors.As(err, new(*Ended))) {
+				return nil, ended // one that says nothing of the copies leaves the server's word
 			}
 		}
 		return nil, err

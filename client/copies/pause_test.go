@@ -30,7 +30,7 @@ func TestPausedAnywhere(t *testing.T) {
 				}
 				k.d.onStep(nil)
 				go func() { paused <- k.d.svc.Pause(context.Background()) }()
-				for k.d.svc.Keeping() { // until it is paused
+				for !k.d.svc.Paused() { // until it is paused
 					time.Sleep(time.Millisecond)
 				}
 			})
@@ -252,5 +252,62 @@ func TestAHintWhileItAsks(t *testing.T) {
 				t.Errorf("%+v", s)
 			}
 		})
+	}
+}
+
+// With a sign-in that may be new every copy is registered again, each once: what
+// is left goes on after a failure, and after a start.
+func TestTakenUpWithANewSignIn(t *testing.T) {
+	t.Parallel()
+	k := newKept(t, 1, 100)
+	k.d.close()
+	k.d.app, k.d.gone = &secret{[]string{k.tok}}, false
+	k.d.open()
+	connect := func() string {
+		a, err := k.d.svc.ConnectWith(t.Context(), k.srv.URL, "bo", "Bo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	a := connect()
+	for _, sp := range []string{k.sp.ID, k.srv.AddSpace("SPACE00002", "Two", "bo", false).ID, k.srv.AddSpace("SPACE00003", "Three", "bo", false).ID} {
+		id, err := k.d.svc.Keep(t.Context(), a, sp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k.d.sync(id)
+	}
+	k.d.svc.Poll()
+	round := func(want int) {
+		t.Helper()
+		k.srv.Reset()
+		k.d.pass(time.Hour)
+		k.d.svc.Poll()
+		if n := k.srv.Count(copiestest.Register); n != want {
+			t.Errorf("%d registered, not %d", n, want)
+		}
+	}
+	round(0)
+	connect()
+	k.srv.Next(copiestest.Register, copiestest.Fault{}, copiestest.Fault{Status: 429, Code: "rate_limited"})
+	round(2)
+	k.srv.Next(copiestest.Register, copiestest.Fault{Drop: "before"})
+	round(1) // the next would meet the same
+	k.d.restart()
+	round(3) // how far it was is not written down
+	round(0)
+	k.d.restart()
+	round(0)
+	// The sign-in ends, and the token is good again: of another one, it may be.
+	k.srv.Credential(k.tok, func(c *copiestest.Credential) { c.Ended = true })
+	round(0)
+	k.srv.Credential(k.tok, func(c *copiestest.Credential) { c.Ended = false })
+	k.srv.Reset()
+	k.d.pass(time.Hour)
+	k.d.svc.Poll()
+	k.d.svc.Poll()
+	if n := k.srv.Count(copiestest.Register); n != 3 {
+		t.Errorf("%d registered after it had ended", n)
 	}
 }

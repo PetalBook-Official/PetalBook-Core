@@ -46,6 +46,13 @@ func (s *Service) Pause(ctx context.Context) error {
 	}
 }
 
+// Paused says whether the service is paused.
+func (s *Service) Paused() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.paused
+}
+
 // Resume goes on, and asks at once; only what a server asked to wait for is
 // still waited for.
 func (s *Service) Resume() {

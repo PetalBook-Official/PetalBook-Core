@@ -308,6 +308,20 @@ func (c *cache) paths(space string) []string {
 	return out
 }
 
+// keepOnly lets files of a space go that have another content than now says for
+// their path, "" for none. Paths that now does not name are left.
+func (c *cache) keepOnly(ctx context.Context, space string, now map[string]string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for rel, blob := range now {
+		if e := c.entries[assetKey(space, rel)]; e != nil && e.blob != blob {
+			out = append(out, assetKey(space, rel))
+		}
+	}
+	return c.dropLocked(ctx, out)
+}
+
 // forget lets everything of a space go. The files go first: as long as one
 // cannot be deleted, the entries say that there is something left.
 func (c *cache) forget(ctx context.Context, space string) error {
@@ -483,6 +497,7 @@ func (b *backend) get(ctx context.Context, batch map[string][]chan error) {
 			return ErrDiskFull
 		}
 		shared, came = r.Shared, 0
+		taken := b.taken()
 		return cred.up.Files(ctx, b.space, paths, func(rel string, size int64, r io.Reader) error {
 			came++
 			if b.going() {
@@ -492,6 +507,9 @@ func (b *backend) get(ctx context.Context, batch map[string][]chan error) {
 			err := b.a.cache.put(ctx, b.space, rel, size, r, b.going)
 			if errors.Is(err, ErrNoCopy) {
 				return err
+			}
+			if err == nil && b.taken() != taken && !b.still(ctx, rel) {
+				return nil // asked for again
 			}
 			tell(rel, err)
 			return nil
@@ -517,6 +535,29 @@ func (b *backend) get(ctx context.Context, batch map[string][]chan error) {
 		}
 		tell(rel, err)
 	}
+}
+
+// taken is how often something of the server's was taken into the copy.
+func (b *backend) taken() int {
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	if c := b.s.copies[b.id]; c != nil {
+		return c.taken
+	}
+	return 0
+}
+
+// still says whether a file that came is in the cache after a look at what the
+// space has there now: it was asked for before something else was taken in.
+func (b *backend) still(ctx context.Context, rel string) bool {
+	r, _ := b.s.row(b.id)
+	st, done := b.s.store(b.id)
+	defer done()
+	if err := b.s.dropOld(ctx, r, st); err != nil {
+		b.s.log.Warn("the attachments that are kept could not be compared with the space", "space", b.id, "error", err)
+	}
+	_, ok := b.a.cache.lookup(b.space, rel)
+	return ok
 }
 
 // going says whether the copy is gone, or on its way out.

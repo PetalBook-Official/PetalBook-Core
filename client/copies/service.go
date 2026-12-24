@@ -131,8 +131,10 @@ type credential struct {
 	// failed is why the server does not say where the copies are, when it is
 	// there and does not, and reason one of the Reasons for it, if any.
 	failed, reason string
-	// pending: the copies of the account are still to be taken up with it.
-	pending bool
+	// signedIn counts the sign-ins it has stood for, as far as is known, and tookUp
+	// are the copies that were taken up since the last of them (credRow.Pending).
+	signedIn int
+	tookUp   map[string]bool
 	// othersAt is when it may be asked again about copies of other sign-ins,
 	// after othersFails failures.
 	othersAt    time.Time
@@ -176,6 +178,7 @@ type copyState struct {
 	quotaAt        string // the commit at which the server had no room for more
 	conflicts      int
 	progress       Progress  // of what is being taken in, without Git
+	taken          int       // how often something was, without Git
 	kept           bool      // to be released, but for what is unsent in it
 	why            string    // one of the Reasons for failed, or ""
 	askedOthers    time.Time // when the other sign-ins were last asked about it
@@ -752,8 +755,7 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 			id, origin, who.Person, who.Name, now); err != nil {
 			return err
 		}
-		_, err := q.Exec(ctx, `INSERT INTO account_credentials(account, id, kind, created) VALUES (?, ?, ?, ?) ON CONFLICT (account, id) DO UPDATE SET state = 'ok', ended_copies = ''`, id, cr.ID, cr.Kind, now)
-		return err
+		return putSignIn(ctx, q, cr, now)
 	})
 	if err != nil && again == nil {
 		err = errors.Join(err, os.Remove(p))
@@ -786,7 +788,7 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 		cred = s.credential(a, cr)
 		a.creds = append(a.creds, cred)
 	}
-	cred.Ended, cred.EndedCopies, cred.due = false, "", time.Time{}
+	cred.signedInLocked()
 	out := a.Account
 	s.mu.Unlock()
 	s.takeUpPending(ctx, a, cred)
@@ -806,7 +808,9 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 
 // ConnectWith is Connect for the app's own sign-in: the account is noted, and
 // reached with what Options.Credentials gives for it. No server is asked. When
-// the account is there it goes on; if its sign-in had ended, this is a new one.
+// the account is there it goes on. Its sign-in is taken for a new one each time:
+// nothing tells here whether it is, and what a new one has to do costs one small
+// request for each copy.
 func (s *Service) ConnectWith(ctx context.Context, origin, person, name string) (Account, error) {
 	origin, err := ParseOrigin(origin, s.opt.Unsafe)
 	if err != nil {
@@ -825,8 +829,7 @@ func (s *Service) ConnectWith(ctx context.Context, origin, person, name string) 
 			id, origin, person, name, now); err != nil {
 			return err
 		}
-		_, err := q.Exec(ctx, `INSERT INTO account_credentials(account, id, kind, created) VALUES (?, ?, ?, ?) ON CONFLICT (account, id) DO UPDATE SET state = 'ok', ended_copies = ''`, id, cr.ID, cr.Kind, now)
-		return err
+		return putSignIn(ctx, q, cr, now)
 	}); err != nil {
 		return Account{}, err
 	}
@@ -846,10 +849,7 @@ func (s *Service) ConnectWith(ctx context.Context, origin, person, name string) 
 		cred = s.credential(a, cr)
 		a.creds = append(a.creds, cred)
 	}
-	// Its copies are registered again: what the server knew of them may have gone
-	// with the sign-in that ended.
-	cred.pending = cred.pending || cred.Ended
-	cred.Ended, cred.EndedCopies, cred.due = false, "", time.Time{}
+	cred.signedInLocked()
 	out := a.Account
 	s.mu.Unlock()
 	s.poke()
@@ -890,31 +890,99 @@ func (givenToken) ID() string                                    { return "" }
 func (givenToken) Kind() string                                  { return CredentialToken }
 func (t givenToken) Token(context.Context, bool) (string, error) { return string(t), nil }
 
-// takeUpPending is takeUp, made again with the next round when it fails.
+// signedInLocked: the credential stands for another sign-in from now on, or may.
+func (c *credential) signedInLocked() {
+	c.Ended, c.EndedCopies, c.Pending, c.due = false, "", true, time.Time{}
+	c.signedIn++
+	c.tookUp = nil
+}
+
+// takeUpPending does what a sign-in that may be new has still to do, if anything.
+// What fails is made again with the next round, or after the next start.
 func (s *Service) takeUpPending(ctx context.Context, a *account, cred *credential) {
-	err := s.takeUp(ctx, a, cred)
 	s.mu.Lock()
-	cred.pending = err != nil
+	pending, of := cred.Pending, cred.signedIn
 	s.mu.Unlock()
+	if !pending {
+		return
+	}
+	err := s.takeUp(ctx, a, cred, of)
+	if err == nil {
+		err = s.tookAllUp(ctx, cred, of)
+	}
+	if stopped(ctx, err) == ErrPaused {
+		return
+	}
 	if err != nil {
 		s.log.Warn("the copies of an account could not all be taken up with its new sign-in", "account", a.ID, "error", err)
 	}
 }
 
-// takeUp registers the copies of an account again through a new credential, as
-// the server keys what it knows of them by the install, and reaches those with
-// it that are not reached, or only for reading, now.
-func (s *Service) takeUp(ctx context.Context, a *account, cred *credential) error {
+// tookAllUp notes that the copies are taken up with the sign-in numbered of,
+// unless there is a newer one by now.
+func (s *Service) tookAllUp(ctx context.Context, cred *credential, of int) error {
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	s.mu.Lock()
+	newer := cred.signedIn != of
+	s.mu.Unlock()
+	if newer {
+		return nil
+	}
+	if _, err := s.opt.DB.Q().Exec(context.WithoutCancel(ctx), `UPDATE account_credentials SET pending = 0 WHERE account = ? AND id = ?`, cred.Account, cred.ID); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	cred.Pending, cred.tookUp = false, nil
+	s.mu.Unlock()
+	return nil
+}
+
+// takeUp registers the copies of an account again through a new sign-in, the one
+// numbered of, as a server tells a sign-in of a removal only for what was
+// registered with it. It reaches those with it that are not reached, or only for
+// reading, now.
+func (s *Service) takeUp(ctx context.Context, a *account, cred *credential, of int) error {
 	var first error
 	for _, r := range s.rowsOf(a.ID) {
-		if r.Credential == cred.ID && r.State == stateOK || r.Removing != "" {
+		s.mu.Lock()
+		done := cred.signedIn == of && cred.tookUp[r.ID]
+		s.mu.Unlock()
+		if done || r.Removing != "" || r.Credential == cred.ID && r.State == stateMaking { // which registers by itself
 			continue
 		}
-		in, err := cred.up.Info(ctx, r.Space)
+		err := s.takeUpOne(ctx, a, cred, r)
+		if err == nil {
+			s.mu.Lock()
+			if cred.signedIn == of {
+				if cred.tookUp == nil {
+					cred.tookUp = map[string]bool{}
+				}
+				cred.tookUp[r.ID] = true
+			}
+			s.mu.Unlock()
+			continue
+		}
+		first = cmp.Or(first, err)
+		if errors.As(err, new(*Unavailable)) || errors.As(err, new(*Ended)) || ctx.Err() != nil {
+			break // the next one would meet the same
+		}
+	}
+	return first
+}
+
+func (s *Service) takeUpOne(ctx context.Context, a *account, cred *credential, r row) error {
+	var in Info
+	var err error
+	if r.Credential == cred.ID && r.State == stateOK {
+		in.Role, in.MaxFile = r.Role, r.MaxFile
+		err = cred.up.Register(ctx, r.Space, a.install, s.opt.Device)
+	} else {
+		in, err = cred.up.Info(ctx, r.Space)
 		if err == nil {
 			had := s.credOf(r)
 			if had != nil && !had.Ended && had != cred && (r.State == stateOK || !in.Write) {
-				continue
+				return nil
 			}
 			// Only this names the install: a removal that was asked for while the
 			// copy had no way to be told is said now.
@@ -926,23 +994,18 @@ func (s *Service) takeUp(ctx context.Context, a *account, cred *credential) erro
 				err = rerr
 			}
 		}
-		var re *Refusal
-		if errors.As(err, &re) && re.Code == SaysCopyRemoved {
-			first = cmp.Or(first, s.act(ctx, r.ID, removalAsked, false))
-			continue
-		} else if errors.As(err, &re) {
-			continue // not reached this way
-		} else if err != nil {
-			first = cmp.Or(first, err)
-			continue
-		}
-		if err := s.update(ctx, r.ID, func(r *row) {
-			r.Credential, r.Role, r.MaxFile = cred.ID, in.Role, in.MaxFile
-		}, nil); err != nil {
-			first = cmp.Or(first, err)
-		}
 	}
-	return first
+	var re *Refusal
+	if errors.As(err, &re) && re.Code == SaysCopyRemoved {
+		return s.act(ctx, r.ID, removalAsked, false)
+	} else if errors.As(err, &re) {
+		return nil // not reached this way
+	} else if err != nil {
+		return err
+	}
+	return s.update(ctx, r.ID, func(r *row) {
+		r.Credential, r.Role, r.MaxFile = cred.ID, in.Role, in.MaxFile
+	}, nil)
 }
 
 func (s *Service) rowsOf(account string) []row {
@@ -1295,7 +1358,7 @@ func (s *Service) poll() time.Time {
 
 // wantedLocked says whether a credential has anything to ask for.
 func (s *Service) wantedLocked(a *account, c *credential) bool {
-	if len(a.owed) > 0 || c.pending {
+	if len(a.owed) > 0 || c.Pending {
 		return true
 	}
 	for _, r := range s.copies {
@@ -1458,11 +1521,9 @@ func (s *Service) jittered() time.Duration {
 // round asks once where the copies of a credential are and does what follows.
 func (s *Service) round(ctx context.Context, a *account, cred *credential) {
 	s.mu.Lock()
-	pending := cred.pending
+	of := cred.signedIn
 	s.mu.Unlock()
-	if pending {
-		s.takeUpPending(ctx, a, cred)
-	}
+	s.takeUpPending(ctx, a, cred)
 	jobs, err := s.heads(ctx, a, cred, "", false)
 	defer s.changed()
 	s.mu.Lock()
@@ -1473,7 +1534,7 @@ func (s *Service) round(ctx context.Context, a *account, cred *credential) {
 	}
 	cred.failed, cred.reason = whyNoHeads(cred, err)
 	cred.due = s.nextAsk(a, cred, err)
-	if cred.again && isOffline(err) {
+	if cred.again && isOffline(err) || cred.signedIn != of {
 		cred.askNow(s.now())
 	}
 	cred.again = false
@@ -1680,7 +1741,8 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 		}
 	}
 	if cred.Ended {
-		if err := s.setEnded(ctx, cred, false, ""); err != nil {
+		// The person signed in again, it may be, and nothing else says so.
+		if err := s.signedInAgain(ctx, cred); err != nil {
 			return nil, err
 		}
 	}
@@ -1709,23 +1771,18 @@ func (s *Service) SyncNow(ctx context.Context, id string) error {
 	}
 	r, _ := s.row(id)
 	s.mu.Lock()
-	wait := c.notBefore.Sub(s.now())
-	busy := c.syncing
-	if !busy {
-		c.syncing = true
-	}
-	s.mu.Unlock()
-	if wait > 0 {
-		if !busy {
-			s.mu.Lock()
-			c.syncing = false
-			s.mu.Unlock()
-		}
+	if wait := c.notBefore.Sub(s.now()); wait > 0 {
+		s.mu.Unlock()
 		return &Unavailable{RetryAfter: wait, Err: errors.New("the server asked to wait")}
 	}
+	busy := c.syncing
+	c.syncing = true
+	s.mu.Unlock()
 	err = stopped(ctx, s.syncNow(ctx, a, r))
 	if !busy {
 		s.finish(id, err)
+		// The loop passes over what is being worked on, and may sleep for long.
+		s.poke()
 	}
 	return err
 }
@@ -1742,6 +1799,7 @@ func (s *Service) syncNow(ctx context.Context, a *account, r row) error {
 		if cred == nil {
 			return noSignIn()
 		}
+		s.takeUpPending(ctx, a, cred)
 		jobs, err := s.heads(ctx, a, cred, r.ID, true)
 		if err == nil {
 			s.mu.Lock()
