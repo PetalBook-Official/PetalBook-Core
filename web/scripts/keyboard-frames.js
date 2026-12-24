@@ -49,7 +49,7 @@
     const height = Math.max(document.documentElement.clientHeight, window.innerHeight)
     const at = (el) => el?.getBoundingClientRect()
     const head = at(shell?.querySelector('header'))
-    const bar = at(shell?.querySelector('[data-editor-bar]'))
+    const bar = at(shell?.querySelector(':not([data-ahead]) > [data-editor-bar]'))
     const scroller = shell?.querySelector('[data-keyboard-scroller]')
     const laidOut = shell?.hasAttribute('data-keyboard-shell')
     const end = laidOut ? at(scroller).bottom : height + pan

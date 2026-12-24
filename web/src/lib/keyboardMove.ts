@@ -74,7 +74,19 @@ let guessed: number | null = null
 let unsaid = false
 
 const now = () => performance.now()
-const tell = () => [...listeners].forEach((f) => f())
+// The size of the page without the keyboard, for whoever hears of it: asked once, before the first of them writes anything.
+// Asked after a write, the browser works out every style of the page there and then, once for each who asks. It counts
+// until what is drawn for the news is drawn (React does that in the same turn).
+let page: { height: number; inView: number } | null = null
+export const pageHeight = () => page?.height ?? document.documentElement.clientHeight
+export const widthInView = () => page?.inView ?? window.visualViewport?.width ?? 0
+export const hearsOfKeyboard = () => page !== null
+const forget = () => void (page = null)
+const tell = () => {
+  page = { height: document.documentElement.clientHeight, inView: window.visualViewport?.width ?? 0 }
+  ;[...listeners].forEach((f) => f())
+  queueMicrotask(forget)
+}
 
 // Away: in the background. `backUntil`: the return is not over yet. `held`: what the keyboard covered before.
 let away = false
@@ -234,6 +246,7 @@ export const keyboardTold = () => held?.height ?? told?.height ?? null
 export const keyboardMove = () => move
 
 function onResize() {
+  forget()
   sized = true
   if (told && now() < told.until) return
   told = null

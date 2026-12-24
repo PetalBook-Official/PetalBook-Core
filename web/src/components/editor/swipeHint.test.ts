@@ -11,7 +11,7 @@ describe('the row moving by itself', () => {
   let row: HTMLDivElement
   function Row() {
     const ref = useRef<HTMLDivElement>(null)
-    useSwipeHint(ref)
+    useSwipeHint(ref, true)
     return createElement('div', { ref, 'data-row': '' }, createElement('button'), createElement('button'))
   }
   async function up(scrollWidth = 500) {
@@ -40,7 +40,7 @@ describe('the row moving by itself', () => {
     const eight = Array.from({ length: 8 }, (_, key) => createElement('button', { key }))
     function Full() {
       const ref = useRef<HTMLDivElement>(null)
-      useSwipeHint(ref)
+      useSwipeHint(ref, true)
       return createElement('div', { ref, 'data-row': '' }, eight)
     }
     host = document.createElement('div')

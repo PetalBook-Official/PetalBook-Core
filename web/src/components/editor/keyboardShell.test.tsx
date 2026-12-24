@@ -745,6 +745,100 @@ describe('the page while the keyboard moves', () => {
     }
   })
 
+  // Asked for a size after a write, the browser works out the styles of the whole text at once: once is what it takes.
+  it('asks the page for its sizes before it writes and after, and never in between', async () => {
+    await open(['keyboard'])
+    document.querySelector('input')!.focus()
+    const log: string[] = []
+    const note = (what: string) => what !== log.at(-1) && log.push(what)
+    const undo: (() => void)[] = []
+    const watch = (on: object, name: string, what: string) => {
+      let at = on
+      while (!Object.getOwnPropertyDescriptor(at, name)) at = Object.getPrototypeOf(at) as object
+      const had = Object.getOwnPropertyDescriptor(at, name)!
+      const told = (f: unknown) =>
+        f &&
+        function (this: unknown, ...a: unknown[]) {
+          note(what)
+          return (f as (...a: unknown[]) => unknown).apply(this, a)
+        }
+      const next = had.get ? { ...had, get: told(had.get) } : { ...had, value: told(had.value) }
+      Object.defineProperty(at, name, next as PropertyDescriptor)
+      undo.push(() => Object.defineProperty(at, name, had))
+    }
+    watch(window, 'getComputedStyle', 'read')
+    watch(Element.prototype, 'getBoundingClientRect', 'read')
+    watch(Element.prototype, 'scrollTop', 'read')
+    Object.defineProperty(slot(), 'offsetHeight', { configurable: true, get: () => (note('read'), 48) })
+    Object.defineProperty(root, 'clientHeight', { configurable: true, get: () => (note('read'), 812) })
+    watch(CSSStyleDeclaration.prototype, 'setProperty', 'write')
+    watch(Element.prototype, 'setAttribute', 'write')
+    try {
+      await say(336)
+    } finally {
+      undo.forEach((f) => f())
+    }
+    uncut()
+    expect(log).toEqual(['read', 'write', 'read'])
+  })
+
+  // The page may be busy as the keyboard comes. The text then goes on from where it was seen, and takes no step.
+  it('makes up on the rest of the way for what a late first frame has missed', async () => {
+    const had = Element.prototype.animate
+    const media = window.matchMedia
+    window.matchMedia ??= (() => ({ matches: false })) as unknown as typeof window.matchMedia
+    exitGhostSwitch.off = false
+    const ways: { el: Element; from: string; how?: string; ms: number }[] = []
+    Element.prototype.animate = function (this: Element, frames: Keyframe[], how: KeyframeAnimationOptions) {
+      const { translate, composite } = frames[0]!
+      ways.push({ el: this, from: translate as string, how: composite, ms: how.duration as number })
+      return { cancel() {}, currentTime: 0, effect: { target: this } } as unknown as Animation
+    } as typeof had
+    const frames: (() => void)[] = []
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => frames.push(f))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const time = { currentTime: 0 }
+    Object.defineProperty(document, 'timeline', { configurable: true, value: time })
+    const drawn = (at: number) => {
+      time.currentTime = at
+      frames.splice(0).forEach((f) => f())
+    }
+    try {
+      for (const late of [false, true]) {
+        await open(['keyboard'])
+        const input = document.querySelector('input')!
+        input.getBoundingClientRect = () => new DOMRect(0, 700 - box().scrollTop, 300, 24)
+        input.focus()
+        ways.length = 0
+        const begins = performance.now() + 50
+        await say(336)
+        const text = () => ways.filter((w) => w.el === input)
+        expect(text()).toHaveLength(1)
+        const by = parseFloat(text()[0]!.from.split(' ')[1]!)
+        expect(by).toBeGreaterThan(100)
+        // Not begun, and what is on the screen by then: a quarter of the way is gone.
+        input.style.translate = `0px ${by}px`
+        drawn(begins - 10)
+        input.style.translate = `0px ${by * 0.75}px`
+        drawn(begins + (late ? 80 : 16))
+        const more = text().slice(1)
+        if (late) {
+          expect(more).toMatchObject([{ how: 'add', ms: 303 }])
+          expect(parseFloat(more[0]!.from.split(' ')[1]!)).toBeCloseTo(by * 0.25)
+        } else expect(more).toEqual([])
+        unmount?.()
+        shellApp?.remove()
+        document.body.innerHTML = ''
+      }
+      unmount = undefined
+    } finally {
+      Element.prototype.animate = had
+      window.matchMedia = media
+      Reflect.deleteProperty(document, 'timeline')
+      exitGhostSwitch.off = true
+    }
+  })
+
   it('lays out the room behind the keyboard as the focus goes, and takes it back if the keyboard stays', async () => {
     await open(null)
     await resize(476)
