@@ -237,7 +237,7 @@ export const consoleEn: ConsoleMessages = {
     'tenants/tenants': 'The organizations, and whether more than one is allowed.',
     'audit/audit': 'What administrators have done, newest first.',
     'reports/reports': 'What people reported to the site administrators, the earliest due first.',
-    'announcements/announcements': 'Announcements to everyone: write, preview, send and withdraw.',
+    'announcements/announcements': 'Announcements to everyone: write, send and withdraw.',
     'feedback/feedback': 'What people sent to the administrators of this server, newest first.',
     'status/status': 'How the server is running right now.',
     'tenants/plans': 'Capacity and feature rules for organizations, and the organizations that use each plan.',

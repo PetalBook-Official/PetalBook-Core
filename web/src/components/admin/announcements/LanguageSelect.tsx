@@ -9,10 +9,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { languages } from '@/i18n'
 import { tan } from '@/i18n/announcements'
-
-export const languageName = (code: string) => languages.find((l) => l.code === code)?.name ?? code
+import { languageName } from './conditions'
 
 // Which language's text is shown: a menu, however many the server offers. Each says whether it has a text and which is
 // the default; `onDefault` offers to make the one shown the default.
@@ -36,7 +34,8 @@ export function LanguageSelect({
       <DropdownMenuTrigger
         render={
           <Button
-            variant="outline"
+            variant="ghost"
+            className="-mr-2.5"
             data-slot="announcement-language"
             aria-label={`${tan.editor.language}: ${languageName(value)}`}
           />
@@ -46,7 +45,7 @@ export function LanguageSelect({
         {missing(value) && <span className="text-xs text-muted-foreground">{tan.editor.missing}</span>}
         <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-52">
+      <DropdownMenuContent align="end" sideOffset={10} className="min-w-52">
         <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(String(v))}>
           {codes.map((c) => (
             <DropdownMenuRadioItem key={c} value={c} className="min-h-10" closeOnClick>

@@ -5,6 +5,7 @@ import { useAdminAnnouncement } from '@/api/announcements'
 import { ApiError } from '@/api/client'
 import { ErrorState } from '@/components/common'
 import { AdminContentSkeleton } from '@/components/skeletons'
+import { Button } from '@/components/ui/button'
 import { tan } from '@/i18n/announcements'
 import { useAdminPaths } from '../TenantScope'
 import { DraftEditor } from './DraftEditor'
@@ -13,30 +14,38 @@ import { SentAnnouncement } from './SentAnnouncement'
 export function AnnouncementPage({ id }: { id: string }) {
   const { path } = useAdminPaths()
   const q = useAdminAnnouncement(id)
-  const back = (
-    <Link
-      to={path('announcements')}
-      className="inline-flex min-h-10 items-center gap-1.5 self-start text-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:underline"
+  const back = (to: string) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      render={<Link to={to} />}
+      aria-label={tan.editor.back}
+      title={tan.editor.back}
+      className="-ml-2 shrink-0"
     >
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      {tan.editor.back}
-    </Link>
+      <ArrowLeft aria-hidden="true" />
+    </Button>
   )
+  const list = path('announcements')
+  if (q.data)
+    return (
+      <div className="min-w-0" data-slot="announcement-page">
+        {q.data.state === 'draft' ? (
+          <DraftEditor key={q.data.id} loaded={q.data} back={back(`${list}?state=draft`)} />
+        ) : (
+          <SentAnnouncement a={q.data} back={back(list)} />
+        )}
+      </div>
+    )
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-slot="announcement-page">
-      {back}
+    <div className="flex min-w-0 flex-col gap-5" data-slot="announcement-page">
+      <div className="flex min-h-9 items-center">{back(list)}</div>
       {q.isPending ? (
         <AdminContentSkeleton content="form" />
-      ) : !q.data ? (
-        q.error instanceof ApiError && q.error.status === 404 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">{tan.editor.notFound}</p>
-        ) : (
-          <ErrorState error={q.error} message={tan.editor.loadFailed} onRetry={() => void q.refetch()} />
-        )
-      ) : q.data.state === 'draft' ? (
-        <DraftEditor key={q.data.id} loaded={q.data} />
+      ) : q.error instanceof ApiError && q.error.status === 404 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">{tan.editor.notFound}</p>
       ) : (
-        <SentAnnouncement a={q.data} />
+        <ErrorState error={q.error} message={tan.editor.loadFailed} onRetry={() => void q.refetch()} />
       )}
     </div>
   )

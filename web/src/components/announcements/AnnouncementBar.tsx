@@ -225,6 +225,12 @@ function BarRow({
                 {tan.bar.position(1, count)}
               </span>
             )}
+            {/* A draft shown to its writer alone. */}
+            {bar.test && (
+              <span data-slot="announcement-only-you" className="shrink-0 opacity-80">
+                {tan.bar.onlyYou}
+              </span>
+            )}
             <span
               ref={title}
               lang={bar.lang}

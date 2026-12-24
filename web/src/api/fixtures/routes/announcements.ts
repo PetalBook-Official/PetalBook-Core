@@ -249,16 +249,24 @@ const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g
 const okLink = (href: string) =>
   /^(https:\/\/|mailto:[^?]*$|\/(?!\/))/.test(href) && !(href.startsWith('/') && /\/\.\.?(\/|$|[?#])/.test(href))
 
+// A sign after a backslash is a sign: it waits as a character of its own while the rest is read.
+const HELD = 0xe000
+const hold = (s: string) =>
+  s.replace(/\\([!-/:-@[-`{-~])/g, (_, sign: string) => String.fromCharCode(HELD + sign.charCodeAt(0)))
+const release = (s: string) => s.replace(/[\ue000-\ue07f]/g, (x) => escape(String.fromCharCode(x.charCodeAt(0) - HELD)))
+
 function inline(s: string): string {
-  return escape(s)
-    .replace(LINK, (_, label: string, href: string) => {
-      if (!okLink(href)) return label
-      const host = href.startsWith('https://') ? ` (${new URL(href).host})` : ''
-      return `<a href="${href}">${label}</a>${host}`
-    })
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
+  return release(
+    escape(hold(s))
+      .replace(LINK, (_, label: string, href: string) => {
+        if (!okLink(href)) return label
+        const host = href.startsWith('https://') ? ` (${new URL(href).host})` : ''
+        return `<a href="${href}">${label}</a>${host}`
+      })
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>'),
+  )
 }
 
 export function renderNotice(body: string): string {
@@ -288,7 +296,7 @@ function problemsOf(input: Draft): AnnouncementProblem[] {
   for (const [lang, t] of Object.entries(input.texts)) {
     if (chars(t.title) > 80) add(lang, 'title_long')
     if (chars(t.body) > 5000) add(lang, 'body_long')
-    if (/<\/?[a-z]|!\[|^\||^> |^```/im.test(t.body)) add(lang, 'markup')
+    if (/<\/?[a-z]|!\[|^\||^> |^```/im.test(hold(t.body))) add(lang, 'markup')
     if ([...t.body.matchAll(LINK)].some((m) => !okLink(m[2]!))) add(lang, 'link')
   }
   const w = input.conditions

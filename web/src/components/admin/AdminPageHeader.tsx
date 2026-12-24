@@ -20,6 +20,7 @@ export function AdminPageHeader({
   title,
   description,
   actions,
+  back,
   leading,
   meta,
   tabbed = false,
@@ -28,6 +29,8 @@ export function AdminPageHeader({
   title: string
   description?: string
   actions?: ReactNode
+  // Before the title, on its line. Such a page has the line under the title only where it has words for it.
+  back?: ReactNode
   // Before the title (a person's avatar).
   leading?: ReactNode
   // After the title (a badge).
@@ -71,6 +74,7 @@ export function AdminPageHeader({
               className={`flex min-w-0 items-center gap-x-3 ${detail ? 'min-h-10 flex-wrap gap-y-2' : ADMIN_HEADER_ROW}`}
             >
               <div className="flex min-w-0 flex-1 items-center gap-x-2 max-sm:basis-40">
+                {back}
                 <h1
                   title={title}
                   className={`min-w-0 text-xl font-semibold tracking-tight phone:text-lg phone:leading-6 ${detail ? '[overflow-wrap:anywhere]' : 'truncate'}`}
@@ -85,7 +89,7 @@ export function AdminPageHeader({
               ref={line}
               data-slot="page-description"
               title={description?.trim() || undefined}
-              className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate phone:text-xs phone:leading-4 ${tabbed ? '' : 'phone:h-auto phone:empty:hidden'}`}
+              className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate phone:text-xs phone:leading-4 ${tabbed ? '' : 'phone:h-auto phone:empty:hidden'} ${back ? 'empty:hidden' : ''}`}
             >
               {description}
             </p>

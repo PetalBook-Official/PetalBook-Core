@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { announcement, sentAnnouncement, type AnnouncementRec } from '@/api/fixtures/data/announcements'
 import { reverifyData } from '@/api/fixtures/routes/reverify'
 import type { FixtureData } from '@/api/fixtures/data/model'
+import type { AnnouncementConditions } from '@/api/announcements'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tan } from '@/i18n/announcements'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
@@ -57,232 +58,167 @@ const calls = (method: string, part: string) => m!.requests.filter((r) => r.meth
 const sendDialog = () => $<HTMLElement>('[data-slot="announcement-send"]')
 const dialogOf = () => sendDialog()?.closest<HTMLElement>('[role="dialog"]')
 const submit = () => dialogOf()!.querySelector<HTMLButtonElement>('button[type="submit"]')!
-const count = () => dialogOf()!.querySelector<HTMLInputElement>('input')!
+const count = () => dialogOf()!.querySelector<HTMLInputElement>('input')
 const opened = () => settle(() => $('[data-slot="announcement-send-open"]') !== null, 'the editor')
+const title = () => $<HTMLTextAreaElement>('[data-slot="announcement-page"] textarea')!
+const state = () => $('[data-slot="announcement-save-state"]')!.dataset.state
+const saved = () => settle(() => state() === 'saved', 'saved')
+const the = () => m!.fx.data.announcements[0]!
+const puts = () => calls('PUT', '/api/admin/announcements/an_D')
+const button = (words: string, within: ParentNode = document) =>
+  [...within.querySelectorAll('button')].find((b) => b.textContent === words)
+const segment = (value: string) => $<HTMLButtonElement>(`[role="radio"][data-value="${value}"]`)!
 async function openSend() {
   await click($('[data-slot="announcement-send-open"]'))
-  await settle(() => dialogOf()?.querySelector('input') != null, 'the confirmation')
+  await settle(() => dialogOf()?.querySelector('[data-slot="announcement-reach"]') != null, 'the summary')
 }
+const platform = (p: 'ios' | 'android', below = '1.4.0'): AnnouncementConditions => ({
+  platforms: [{ platform: p, from: '', below }],
+  role: '',
+  langs: [],
+})
 
-describe('the administration of announcements', () => {
-  it('lists a page of 50 of them and goes on to the next', async () => {
-    const many = Array.from({ length: 100 }, (_, i) =>
-      sentAnnouncement(
-        `an_${String(i).padStart(3, '0')}`,
-        'general',
-        [`公告 ${i} ${'很长的标题'.repeat(12)}`, '正文'],
-        ['x', 'y'],
-        Date.parse('2026-11-01T00:00:00Z') + i * 60_000,
-      ),
-    )
-    await open('/admin/announcements', many)
+// Room for the settings beside the text (jsdom has no layout: every query of a width is answered here).
+const wide = () => {
+  const was = window.matchMedia
+  vi.spyOn(window, 'matchMedia').mockImplementation((q) =>
+    q === '(min-width: 1100px)'
+      ? { ...was.call(window, q), matches: true, addEventListener() {}, removeEventListener() {} }
+      : was.call(window, q),
+  )
+}
+afterEach(() => void vi.restoreAllMocks())
+
+describe('the list of announcements', () => {
+  it('has those shown now first, 50 at a time, with who, reads and the days left', async () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({
+      ...sentAnnouncement(`an_${i}`, 'warning', [`公告 ${i} ${'很长的标题'.repeat(12)}`, '正文'], ['x', 'y']),
+      reach: { people: 40, devices: 60 },
+      read: ['a', 'b'],
+      conditions: platform('android'),
+    }))
+    await open('/admin/announcements', [...many, draft()])
     await settle(() => rows().length > 0, 'the list')
     expect(rows()).toHaveLength(50)
-    const next = document.querySelector<HTMLElement>(`[aria-label="${tan.list.next}"]`) ?? null
-    const button =
-      next ??
-      [...document.querySelectorAll('button')].find((b) =>
-        /下一页|Next/.test(b.textContent + (b.getAttribute('aria-label') ?? '')),
-      )
-    await click(button)
-    await settle(() => calls('GET', 'cursor=50').length > 0 && rows()[0]?.dataset.announcement === 'an_049', 'page two')
+    expect(segment('showing').textContent).toBe(`${tan.list.showing} 100`)
+    const text = rows()[0]!.textContent
+    expect(text).toContain(tan.list.reads(2, 40))
+    expect(text).toContain(tan.list.daysLeft(7))
+    expect(text).toContain(tan.who.below('1.4.0'))
+    await click($('[data-slot="announcements-more"]'))
+    await settle(() => rows().length === 100, 'the rest')
+    await click(segment('draft'))
+    await settle(() => rows().length === 1 && rows()[0]!.dataset.state === 'draft', 'the drafts')
   })
 
-  it('makes a draft of the chosen kind and opens its editor', async () => {
-    await open('/admin/announcements', [])
+  it('says the reads alone when more have read it than it reached when it was sent', async () => {
+    const sent = sentAnnouncement('an_S', 'warning', ['a', 'b'], ['a', 'b'])
+    await open('/admin/announcements', [{ ...sent, reach: { people: 1, devices: 1 }, read: ['a', 'b', 'c'] }])
+    await settle(() => rows().length > 0, 'the list')
+    expect(rows()[0]!.textContent).toContain(tan.list.readsAlone(3))
+  })
+
+  it('makes a draft from the menu and opens it: phones below the newest version for an update', async () => {
+    await open('/admin/announcements', [], (d) => {
+      d.announcing.crowd.push(
+        { lang: 'zh-CN', orgAdmin: false, devices: [{ platform: 'android', version: '1.3.0' }] },
+        { lang: 'zh-CN', orgAdmin: false, devices: [{ platform: 'android', version: '1.4.0' }] },
+        { lang: 'zh-CN', orgAdmin: false, devices: [{ platform: 'ios', version: '1.4.0' }] },
+      )
+    })
     await settle(() => $('[data-slot="announcement-new"]') !== null, 'the button')
     await click($('[data-slot="announcement-new"]'))
-    await settle(() => $('[data-slot="announcement-create"]') !== null, 'the dialog')
-    await click($('input[value="urgent"]'))
-    await click(
-      $('[data-slot="announcement-create"]')!.closest('[role="dialog"]')!.querySelector('button[type="submit"]'),
-    )
+    await settle(() => $('[data-template="update"]') !== null, 'the menu')
+    await click($('[data-template="update"]'))
     await opened()
-    expect(m!.fx.data.announcements[0]!.kind).toBe('urgent')
-    expect($('[data-slot="announcement-channels"]')!.textContent).toContain(tan.editor.barUrgent)
-    // What is not built yet is not there at all.
-    expect(document.body.textContent).not.toMatch(/邮件|模板|E-mail/)
+    expect(the()).toMatchObject({ kind: 'warning', conditions: platform('android') })
+    expect(title().value).toBe(tan.templates.update.title)
   })
 
-  it('asks for the number of people, confirms the revision shown, and sends', async () => {
+  it('copies an earlier one', async () => {
+    await open('/admin/announcements', [sentAnnouncement('an_S', 'warning', ['周六维护', '正文'], ['x', 'y'])])
+    await settle(() => $('[data-slot="announcement-new"]') !== null, 'the button')
+    await click($('[data-slot="announcement-new"]'))
+    await settle(() => $('[data-template="copy"]') !== null, 'the menu')
+    await click($('[data-template="copy"]'))
+    await settle(() => $('[data-copy="an_S"]') !== null, 'the earlier ones')
+    await click($('[data-copy="an_S"]'))
+    await opened()
+    expect(m!.fx.data.announcements).toHaveLength(2)
+    expect(title().value).toMatch(/周六维护|x/)
+  })
+})
+
+describe('writing an announcement', () => {
+  it('saves by itself, and what was typed just before leaving too', async () => {
     await open('/admin/announcements/an_D', [draft()])
     await opened()
-    await openSend()
-    expect(JSON.parse(calls('POST', '/api/admin/confirm')[0]!.body!)).toEqual({
-      action: 'send_announcement',
-      announcement: 'an_D',
-      rev: 1,
-    })
-    expect(dialogOf()!.textContent).toContain(tan.send.title(2))
-    // An address is words, not a box: only the number of people is a field.
-    const hosts = dialogOf()!.querySelector('[data-slot="announcement-hosts"]')!
-    expect(hosts.textContent).toContain('status.example.com')
-    expect([hosts, ...hosts.querySelectorAll('*')].some((el) => /(^|\s)border(\s|$)/.test(el.className))).toBe(false)
-    expect(submit().disabled).toBe(true)
-    await type(count(), '1')
-    expect(submit().disabled).toBe(true)
-    await type(count(), '2')
-    await click(submit())
-    await settle(() => m!.fx.data.announcements[0]!.state === 'live', 'sent')
-    await settle(() => $('[data-fact="reads"]') !== null, 'the sent page')
+    await type(title(), '周日维护')
+    expect(state()).toBe('saving')
+    await saved()
+    expect(the().texts['zh-CN']!.title).toBe('周日维护')
+    expect(puts()).toHaveLength(1)
+    await type(title(), '周一维护')
+    await click($(`[aria-label="${tan.editor.back}"]`))
+    await settle(() => the().texts['zh-CN']!.title === '周一维护', 'saved on the way out')
   })
 
-  it('asks for a fresh sign-in first, and then goes on with the same confirmation', async () => {
-    await open('/admin/announcements/an_D', [draft()], (d) => void (d.auth.reverify = reverifyData()))
-    await opened()
-    await openSend()
-    await type(count(), '2')
-    await click(submit())
-    const proof = () => $('[data-testid="reverify-dialog"]')
-    await settle(() => proof() !== null, 'the proof')
-    expect(m!.fx.data.announcements[0]!.state).toBe('draft')
-    await type(proof()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'right')
-    await click([...proof()!.querySelectorAll('button')].find((b) => b.type === 'submit'))
-    await settle(() => m!.fx.data.announcements[0]!.state === 'live', 'sent')
-    expect(calls('POST', '/api/admin/confirm')).toHaveLength(1)
-    expect(calls('POST', '/send')).toHaveLength(2)
-  })
-
-  it('saves what was changed before confirming, and confirms again only after a further press', async () => {
+  it('keeps what was typed when someone else saved it, until the person chooses', async () => {
     await open('/admin/announcements/an_D', [draft()])
     await opened()
-    await type($<HTMLInputElement>('input[lang="zh-CN"]')!, '周日维护')
-    await openSend()
-    expect(calls('PUT', '/api/admin/announcements/an_D')).toHaveLength(1)
-    expect(JSON.parse(calls('POST', '/api/admin/confirm')[0]!.body!).rev).toBe(2)
-    await click([...dialogOf()!.querySelectorAll('button')].find((b) => b.textContent === tan.send.cancel))
-    await settle(() => sendDialog() === null, 'closed')
-    await type($<HTMLInputElement>('input[lang="zh-CN"]')!, '周一维护')
-    await openSend()
-    expect(calls('POST', '/api/admin/confirm')).toHaveLength(2)
-    expect(JSON.parse(calls('POST', '/api/admin/confirm')[1]!.body!).rev).toBe(3)
+    const conflict = () => $('[data-slot="announcement-conflict"]')
+    Object.assign(the(), { rev: 2 }).texts['zh-CN']!.title = '别人的标题'
+    await type(title(), '我的标题')
+    await settle(() => state() === 'conflict', 'the message')
+    expect(title().value).toBe('我的标题')
+    expect(the().texts['zh-CN']!.title).toBe('别人的标题')
+    await click(button(tan.editor.keepMine, conflict()!))
+    await saved()
+    expect(the().texts['zh-CN']!.title).toBe('我的标题')
+    the().rev += 1
+    the().texts['zh-CN']!.title = '又是别人的'
+    await type(title(), '再改')
+    await settle(() => state() === 'conflict', 'the message again')
+    await click(button(tan.editor.takeTheirs, conflict()!))
+    await settle(() => title().value === '又是别人的', 'theirs')
+    expect(state()).toBe('saved')
   })
 
-  it('says that someone else changed it, shows their version, and confirms nothing by itself', async () => {
+  it('says so when it could not be saved, and saves at the next press', async () => {
     await open('/admin/announcements/an_D', [draft()])
     await opened()
-    const theirs = m!.fx.data.announcements[0]!
-    theirs.rev = 2
-    theirs.texts['zh-CN']!.title = '别人改过的标题'
-    await click($('[data-slot="announcement-send-open"]'))
-    await settle(() => $('[data-slot="announcement-conflict"]') !== null, 'the message')
-    await settle(() => $<HTMLInputElement>('input[lang="zh-CN"]')!.value === '别人改过的标题', 'their version')
-    expect($('[data-slot="announcement-conflict"]')!.textContent).toContain(tan.editor.changedElsewhere)
-    await settle(() => sendDialog() === null, 'no confirmation')
-    expect(calls('POST', '/api/admin/confirm')).toHaveLength(1)
-    expect(calls('POST', '/send')).toHaveLength(0)
-  })
-
-  it('keeps what was typed when a save finds it changed, until the person loads the new one', async () => {
-    await open('/admin/announcements/an_D', [draft()])
-    await opened()
-    await type($<HTMLInputElement>('input[lang="zh-CN"]')!, '我的标题')
-    m!.fx.data.announcements[0]!.rev = 2
-    await click($('[data-slot="save-bar-save"]'))
-    await settle(() => $('[data-slot="announcement-conflict"]') !== null, 'the message')
-    expect($<HTMLInputElement>('input[lang="zh-CN"]')!.value).toBe('我的标题')
-    await click($('[data-slot="announcement-conflict"] button'))
-    await settle(() => $<HTMLInputElement>('input[lang="zh-CN"]')!.value === '周六维护', 'theirs')
-  })
-
-  it('a sent one is read only; its bar can be ended and it can be withdrawn', async () => {
-    await open('/admin/announcements/an_S', [
-      sentAnnouncement('an_S', 'warning', ['维护', '正文'], ['Maintenance', 'Body'], Date.now() - 1000),
-    ])
-    await settle(() => $('[data-fact="reads"]') !== null, 'the page')
-    expect($('[data-slot="announcement-send-open"]')).toBeNull()
-    expect($('textarea')).toBeNull()
-    const menu = async (item: string) => {
-      await click($(`[aria-label="${tan.editor.more}"]`))
-      await settle(() => $('[role="menu"]') !== null, 'the menu')
-      await click([...document.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent === item))
-      await settle(() => $('[role="alertdialog"]') !== null, 'the question')
+    const real = window.fetch
+    let down = true
+    window.fetch = (input, init) =>
+      down && init?.method === 'PUT' ? Promise.reject(new TypeError('offline')) : real(input, init)
+    try {
+      await type(title(), '周日维护')
+      await settle(() => state() === 'failed', 'the message')
+      down = false
+      await click(button(tan.editor.retry))
+      await saved()
+    } finally {
+      window.fetch = real
     }
-    await menu(tan.sent.endBar)
-    await click(
-      [...document.querySelectorAll('[role="alertdialog"] button')].find(
-        (b) => b.textContent === tan.sent.endBarConfirm,
-      ),
-    )
-    await settle(() => (m!.fx.data.announcements[0]!.barUntil ?? Infinity) <= Date.now(), 'ended')
-    await settle(() => $('[role="alertdialog"]') === null, 'closed')
-    await menu(tan.sent.withdraw)
-    await click(
-      [...document.querySelectorAll('[role="alertdialog"] button')].find(
-        (b) => b.textContent === tan.sent.withdrawConfirm,
-      ),
-    )
-    await settle(() => m!.fx.data.announcements[0]!.state === 'withdrawn', 'withdrawn')
+    expect(the().texts['zh-CN']!.title).toBe('周日维护')
   })
 
-  it('a deleted draft goes to the list and is not asked for again', async () => {
-    await open('/admin/announcements/an_D', [draft()])
-    await opened()
-    await click($(`[aria-label="${tan.editor.more}"]`))
-    await settle(() => $('[role="menuitem"]') !== null, 'the menu')
-    await click($('[role="menuitem"]'))
-    await settle(() => $('[role="alertdialog"]') !== null, 'the question')
-    const asked = calls('GET', '/api/admin/announcements/an_D').length
-    await click(
-      [...document.querySelectorAll('[role="alertdialog"] button')].find(
-        (b) => b.textContent === tan.editor.removeConfirm,
-      ),
-    )
-    await settle(() => $('[data-slot="announcements-panel"]') !== null, 'the list')
-    expect(calls('GET', '/api/admin/announcements/an_D')).toHaveLength(asked)
-  })
-
-  it('names a sender whose account was deleted as the app does, not by the placeholder', async () => {
-    const sent = sentAnnouncement('an_S', 'general', ['标题', '正文'], ['Title', 'Body'])
-    await open('/admin/announcements/an_S', [{ ...sent, sentBy: { id: '01FXGONE', name: 'deleted-01FXGONE' } }])
-    await settle(() => $('[data-fact="reads"]') !== null, 'the page')
-    const page = $('[data-slot="admin-page-header"]')!.textContent
-    expect(page).toContain(tan.sent.deletedAccount)
-    expect(page).not.toContain('deleted-01FXGONE')
-  })
-
-  const segment = (value: string) => $<HTMLButtonElement>(`[data-slot="segmented"] [data-value="${value}"]`)!
-  const barPreview = () => $('[data-slot="announcement-preview-bar"]')
-  const days = () => $<HTMLInputElement>('[data-slot="announcement-days"]')
-  const barSwitch = () => $<HTMLElement>('[data-slot="announcement-channels"] [role="switch"]')
-  const save = async () => {
-    const rev = m!.fx.data.announcements[0]!.rev
-    await click($('[data-slot="save-bar-save"]'))
-    await settle(() => m!.fx.data.announcements[0]!.rev > rev, 'saved')
-  }
-
-  it('changes the level of a draft, with the bar and the days of the new level, and the preview at once', async () => {
+  it('changes the level with its bar and days, except those the person set', async () => {
+    wide()
     await open('/admin/announcements/an_D', [draft({ kind: 'general', bar: false })])
     await opened()
-    expect(segment('general').getAttribute('aria-checked')).toBe('true')
-    expect(days()).toBeNull()
+    const days = () => $('[data-slot="announcement-days"]')
     await click(segment('urgent'))
-    expect(segment('urgent').getAttribute('aria-checked')).toBe('true')
-    expect(days()!.value).toBe('30')
-    expect(barSwitch()).toBeNull()
-    expect(segment('blue')).toBeNull()
+    expect(days()!.textContent).toBe(tan.editor.days(30))
+    expect($('[data-slot="announcement-bar-switch"]')).toBeNull()
     await click(segment('warning'))
-    expect(days()!.value).toBe('7')
-    expect(barSwitch()!.getAttribute('aria-checked')).toBe('true')
-    await save()
-    expect(m!.fx.data.announcements[0]).toMatchObject({ kind: 'warning', color: 'amber', bar: true, barDays: 7 })
-  })
-
-  it('keeps the bar and the days the person set when the level changes', async () => {
-    await open('/admin/announcements/an_D', [draft({ kind: 'general', bar: false })])
-    await opened()
-    await click(barSwitch())
-    await type(days()!, '12')
-    await click(segment('warning'))
-    expect(days()!.value).toBe('12')
-    await click(barSwitch())
-    await click(segment('general'))
-    await click(segment('warning'))
-    expect(barSwitch()!.getAttribute('aria-checked')).toBe('false')
+    expect(days()!.textContent).toBe(tan.editor.days(7))
+    await click(days())
+    await settle(() => $('[data-pick="14"]') !== null, 'the days')
+    await click($('[data-pick="14"]'))
     await click(segment('urgent'))
-    expect(days()!.value).toBe('12')
-    await save()
-    expect(m!.fx.data.announcements[0]).toMatchObject({ kind: 'urgent', bar: true, barDays: 12 })
+    await saved()
+    expect(the()).toMatchObject({ kind: 'urgent', color: 'red', bar: true, barDays: 14 })
   })
 
   it('chooses the level by the arrow keys, each named with its icon', async () => {
@@ -297,20 +233,161 @@ describe('the administration of announcements', () => {
     expect(document.activeElement).toBe(segment('warning'))
   })
 
-  it('offers blue or white for a general one alone, and goes back to the level color', async () => {
-    await open('/admin/announcements/an_D', [draft({ kind: 'general', bar: true })])
+  it('chooses who sees it: a platform with a version in use, or one that is typed once it is one', async () => {
+    wide()
+    await open('/admin/announcements/an_D', [draft()], (d) => {
+      for (const version of ['1.3.0', '1.3.0', '1.4.0'])
+        d.announcing.crowd.push({ lang: 'zh-CN', orgAdmin: true, devices: [{ platform: 'android', version }] })
+    })
     await opened()
-    expect(segment('blue').textContent).toBe(tan.editor.colors.blue)
-    await click(segment('white'))
-    await click($('[data-slot="announcement-preview-open"]'))
-    await settle(() => barPreview() !== null, 'the preview')
-    expect(barPreview()!.dataset.color).toBe('white')
-    await save()
-    expect(m!.fx.data.announcements[0]!.color).toBe('white')
-    await click(segment('warning'))
-    expect(segment('white')).toBeNull()
-    expect(barPreview()!.dataset.color).toBe('amber')
-    await click(segment('general'))
-    expect(segment('blue').getAttribute('aria-checked')).toBe('true')
+    const add = async (what: string) => {
+      await click($('[data-slot="announcement-add-condition"]'))
+      await settle(() => $(`[data-add="${what}"]`) !== null, 'the menu')
+      await click($(`[data-add="${what}"]`))
+    }
+    await add('android')
+    await settle(() => $('[data-pick="1.4.0"]') !== null, 'the versions, opened by themselves')
+    expect($('[data-pick="1.4.0"]')!.textContent).toContain(tan.version.devices(2))
+    await click($('[data-pick="1.4.0"]'))
+    await saved()
+    expect(the().conditions).toEqual(platform('android'))
+    await settle(() => $('[data-slot="announcement-count"]')?.textContent === tan.who.people(2, true), 'the count')
+    await click($('[data-slot="announcement-version"]'))
+    await settle(() => $('[data-pick-type]') !== null, 'the versions')
+    await click($('[data-pick-type]'))
+    const field = () => $<HTMLInputElement>('[data-slot="pick-type"] input')!
+    await type(field(), '1.5 beta')
+    await click(button(tan.version.done))
+    expect($('[data-slot="pick-type"] [role="alert"]')!.textContent).toBe(tan.version.invalid)
+    await type(field(), '1.5.0')
+    await click(button(tan.version.done))
+    await add('org_admin')
+    await saved()
+    expect(the().conditions).toEqual({ ...platform('android', '1.5.0'), role: 'org_admin' })
+    await click($(`[aria-label="${tan.who.remove(`${tan.who.role} ${tan.who.orgAdmin}`)}"]`))
+    await saved()
+    expect(the().conditions!.role).toBe('')
+  })
+
+  it('shows it to its writer alone, saved first', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    await type(title(), '周日维护')
+    await click($('[data-slot="announcement-show-me"]'))
+    await settle(() => m!.fx.data.announcing.shown.length === 1, 'shown')
+    expect(m!.fx.data.announcing.shown[0]!.text.title).toBe('周日维护')
+    expect(the().state).toBe('draft')
+  })
+})
+
+describe('sending an announcement', () => {
+  it('asks once, without a number to type, and names who and where its links lead', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    await openSend()
+    expect(JSON.parse(calls('POST', '/api/admin/confirm')[0]!.body!)).toEqual({
+      action: 'send_announcement',
+      announcement: 'an_D',
+      rev: 1,
+    })
+    expect(count()).toBeNull()
+    expect(dialogOf()!.textContent).toContain(tan.who.everyone)
+    expect($('[data-slot="announcement-hosts"]')!.textContent).toContain('status.example.com')
+    await click(submit())
+    await settle(() => the().state === 'live' && $('[data-fact="reads"]') !== null, 'the sent page')
+  })
+
+  it('has the number of people typed for an urgent one to everyone', async () => {
+    await open('/admin/announcements/an_D', [draft({ kind: 'urgent' })])
+    await opened()
+    await openSend()
+    expect(submit().disabled).toBe(true)
+    await type(count()!, '1')
+    expect(submit().disabled).toBe(true)
+    await type(count()!, '2')
+    await click(submit())
+    await settle(() => the().state === 'live', 'sent')
+  })
+
+  it('asks for a fresh sign-in first, and then goes on with the same confirmation', async () => {
+    await open('/admin/announcements/an_D', [draft()], (d) => void (d.auth.reverify = reverifyData()))
+    await opened()
+    await openSend()
+    await click(submit())
+    const proof = () => $('[data-testid="reverify-dialog"]')
+    await settle(() => proof() !== null, 'the proof')
+    expect(the().state).toBe('draft')
+    await type(proof()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'right')
+    await click([...proof()!.querySelectorAll('button')].find((b) => b.type === 'submit'))
+    await settle(() => the().state === 'live', 'sent')
+    expect(calls('POST', '/api/admin/confirm')).toHaveLength(1)
+    expect(calls('POST', '/send')).toHaveLength(2)
+  })
+
+  it('shows the version of someone else in place of sending it, and confirms nothing by itself', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    Object.assign(the(), { rev: 2 }).texts['zh-CN']!.title = '别人改过的标题'
+    await click($('[data-slot="announcement-send-open"]'))
+    await settle(() => title().value === '别人改过的标题', 'their version')
+    expect($('[data-slot="announcement-conflict"]')!.textContent).toContain(tan.editor.changedElsewhere)
+    await settle(() => sendDialog() === null, 'no confirmation')
+    expect(calls('POST', '/api/admin/confirm')).toHaveLength(1)
+    expect(calls('POST', '/send')).toHaveLength(0)
+  })
+
+  it('does not send a template with a blank left in it', async () => {
+    const blank = tan.templates.blanks[0]!
+    await open('/admin/announcements/an_D', [
+      draft({ texts: { 'zh-CN': { title: '维护', body: `于${blank}开始。` } } }),
+    ])
+    await opened()
+    await click($('[data-slot="announcement-send-open"]'))
+    await settle(() => $('[data-slot="announcement-problems"]') !== null, 'what is missing')
+    expect($('[data-slot="announcement-problems"]')!.textContent).toContain(blank)
+    expect(submit().disabled).toBe(true)
+    expect(calls('POST', '/api/admin/confirm')).toHaveLength(0)
+  })
+})
+
+describe('a sent announcement', () => {
+  const ask = async (item: string, confirm: string) => {
+    await click($(`[aria-label="${tan.editor.more}"]`))
+    await settle(() => $('[role="menu"]') !== null, 'the menu')
+    await click([...document.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent === item))
+    await settle(() => $('[role="alertdialog"]') !== null, 'the question')
+    await click(button(confirm, $('[role="alertdialog"]')!))
+  }
+
+  it('is read only; its bar can be ended and it can be withdrawn', async () => {
+    await open('/admin/announcements/an_S', [
+      sentAnnouncement('an_S', 'warning', ['维护', '正文'], ['Maintenance', 'Body'], Date.now() - 1000),
+    ])
+    await settle(() => $('[data-fact="reads"]') !== null, 'the page')
+    expect($('[data-slot="announcement-send-open"]')).toBeNull()
+    expect($('[data-slot="announcement-body"]')).toBeNull()
+    await ask(tan.sent.endBar, tan.sent.endBarConfirm)
+    await settle(() => (the().barUntil ?? Infinity) <= Date.now(), 'ended')
+    await settle(() => $('[role="alertdialog"]') === null, 'closed')
+    await ask(tan.sent.withdraw, tan.sent.withdrawConfirm)
+    await settle(() => the().state === 'withdrawn', 'withdrawn')
+  })
+
+  it('a deleted draft goes to the list and is not asked for again', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    const asked = calls('GET', '/api/admin/announcements/an_D').length
+    await ask(tan.editor.remove, tan.editor.removeConfirm)
+    await settle(() => $('[data-slot="announcements-panel"]') !== null, 'the list')
+    expect(calls('GET', '/api/admin/announcements/an_D')).toHaveLength(asked)
+  })
+
+  it('names a sender whose account was deleted as the app does, not by the placeholder', async () => {
+    const sent = sentAnnouncement('an_S', 'general', ['标题', '正文'], ['Title', 'Body'])
+    await open('/admin/announcements/an_S', [{ ...sent, sentBy: { id: '01FXGONE', name: 'deleted-01FXGONE' } }])
+    await settle(() => $('[data-fact="reads"]') !== null, 'the page')
+    const page = $('[data-slot="admin-page-header"]')!.textContent
+    expect(page).toContain(tan.sent.deletedAccount)
+    expect(page).not.toContain('deleted-01FXGONE')
   })
 })

@@ -90,8 +90,13 @@ export function AnnouncementDialog() {
       <Grows on={`${state} ${title} ${at ?? ''}`}>
         <div className="grid gap-3 py-1">
           {last && (
-            <span className="justify-self-start">
+            <span className="flex items-center gap-2 justify-self-start">
               <LevelBadge kind={a?.level ?? last.level} color={a?.color ?? last.color} />
+              {a?.test && (
+                <span data-slot="announcement-only-you" className="pb-fade text-xs text-muted-foreground">
+                  {tan.bar.onlyYou}
+                </span>
+              )}
             </span>
           )}
           <div data-slot="announcement-text">

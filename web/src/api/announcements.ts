@@ -63,6 +63,7 @@ export const announcementsApi = {
 
 export const announcementKeys = {
   all: ['admin', 'announcements'] as const,
+  lists: ['admin', 'announcements', 'list'] as const,
   list: (p: AnnouncementListParams) => ['admin', 'announcements', 'list', p] as const,
   devices: ['admin', 'announcements', 'devices'] as const,
   audience: (c: AnnouncementConditions) => ['admin', 'announcements', 'audience', c] as const,
@@ -117,15 +118,6 @@ export function useCloseBar() {
       qc.setQueryData<AnnouncementBar[]>(keys.bars, (bars) => bars?.filter((b) => b.id !== id))
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
-  })
-}
-
-export function useAnnouncementList(params: AnnouncementListParams) {
-  return useQuery({
-    queryKey: announcementKeys.list(params),
-    queryFn: ({ signal }) => announcementsApi.list(params, signal),
-    placeholderData: (previous) => previous,
-    staleTime: 10_000,
   })
 }
 
