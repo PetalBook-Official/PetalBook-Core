@@ -1,4 +1,13 @@
-import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react'
 import {
   CloudAlert,
   CloudCheck,
@@ -7,13 +16,19 @@ import {
   LaptopMinimal,
   LaptopMinimalCheck,
   TriangleAlert,
+  UserRoundPen,
 } from 'lucide-react'
 import { ApiError } from '@/api/client'
+import { connection } from '@/api/exchange'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
+import { awayNotice } from '@/lib/awayNotice'
+import { connectionLabel } from '@/lib/connectionWatch'
 import { inPlace } from '@/lib/place'
+import { relativeTime } from '@/lib/time'
+import type { MergedBy, MergeNews } from './mergeNews'
 import { saveLook, textLost, type SaveIcon, type SaveLook } from './saveLook'
 
 const ICONS: Record<SaveIcon, typeof CloudCheck> = {
@@ -44,9 +59,33 @@ interface State {
   headerBroken?: boolean
   // An attempt the person asked for is out (useAskedRetry).
   retrying?: boolean
+  // One that is made by itself is out.
+  trying?: boolean
+  // Others' changes are in the text since a moment ago.
+  merge?: MergeNews
+}
+// What the icon and its sentence say besides: that the server cannot be reached.
+interface Shown extends State {
+  away?: boolean
 }
 
-const look = (state: State) => saveLook({ ...state, local: inPlace(false, true) })
+const look = (state: Shown) =>
+  saveLook({ ...state, trying: state.trying || state.retrying, local: inPlace(false, true) })
+// What needs the person comes before the news.
+const mergeSaid = (state: Shown) =>
+  state.merge &&
+  !state.away &&
+  !state.headerBroken &&
+  state.snapshot.state !== 'error' &&
+  state.snapshot.state !== 'conflict'
+    ? state.merge
+    : undefined
+
+// Said at the pace of the label at the bottom of the window (lib/connectionLabel), in whose place it is said here.
+const labelAway = () => connectionLabel.get() === 'away'
+export const useSaidAway = () =>
+  useSyncExternalStore(connectionLabel.subscribe, labelAway, labelAway) && inPlace(true, false)
+const isAway = () => connection.state() === 'away'
 
 // A press by finger or mouse leaves the focus where it is: in the text, so that a phone's keyboard stays up. Focus that
 // comes by the keyboard or from assistive technology is taken as usual.
@@ -73,26 +112,60 @@ function useKeptFocus() {
 export function SaveIndicator({
   onRetry,
   onOpenConflict,
+  onReading,
   className = '',
-  ...state
+  ...given
 }: State & {
   onRetry: () => void
   onOpenConflict: () => void
+  // The news of the merges up to `nth` is shown (true), or gone again.
+  onReading?: (now: boolean, nth: number) => void
   className?: string
 }) {
   const [open, setOpen] = useState(false)
   const keep = useKeptFocus()
-  const { icon, tone, text, name = text } = look(state)
-  const Icon = ICONS[icon]
+  const state: Shown = { ...given, away: useSaidAway() }
+  const { icon, tone, text, name: saveName = text } = look(state)
+  // The label need not say it as well while this does. It is told as soon as the connection is away, or it would show
+  // for a moment.
+  const button = useRef<HTMLButtonElement>(null)
+  const gone = useSyncExternalStore(connection.subscribe, isAway, isAway)
+  const says = (gone || !!state.away) && look({ ...state, away: true }).icon === 'cloud-off'
+  useEffect(() => (says && button.current ? awayNotice.watch(button.current) : undefined), [says])
+  const merge = mergeSaid(state)
+  const Icon = merge ? UserRoundPen : ICONS[icon]
+  const name = merge ? t.editor.save.merged : saveName
+  // What was really shown has been read: not a merge that a failure hides. (Taken away while it is open, as another
+  // layout does, it has been read too.)
+  const shown = useRef<number | undefined>(undefined)
+  const nth = merge?.nth
+  useEffect(() => {
+    if (!open || nth === undefined) return
+    shown.current = nth
+    onReading?.(true, nth)
+  }, [open, nth, onReading])
+  const read = useCallback(() => {
+    if (shown.current !== undefined) onReading?.(false, shown.current)
+    shown.current = undefined
+  }, [onReading])
+  useEffect(() => read, [read])
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      // Not before it has faded, or its words would change on the way out.
+      onOpenChangeComplete={(now) => {
+        if (!now) read()
+      }}
+    >
       <PopoverTrigger
+        ref={button}
         data-slot="save-state"
-        data-icon={icon}
+        data-icon={merge ? 'merged' : icon}
         aria-label={t.fmt.labeled(t.editor.save.label, name)}
         title={name}
         {...keep}
-        className={`flex size-9 shrink-0 touch-hit items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${TONES[tone]} ${className}`}
+        className={`flex size-9 shrink-0 touch-hit items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${merge ? 'text-brand' : TONES[tone]} ${className}`}
       >
         <Icon aria-hidden="true" className="size-4 pointer-coarse:size-[min(1.25rem,6.5vw)]" />
       </PopoverTrigger>
@@ -103,8 +176,9 @@ export function SaveIndicator({
         initialFocus={(by) => by === 'keyboard'}
         finalFocus={(by) => by === 'keyboard'}
         {...keep}
-        className="w-auto max-w-72 gap-2"
+        className="max-h-(--available-height) w-auto max-w-[min(18rem,var(--available-width))] gap-2 overflow-y-auto"
       >
+        {merge && <Merged key={merge.nth} who={merge.who} />}
         <Sentence
           {...state}
           onAction={(action) => {
@@ -118,10 +192,38 @@ export function SaveIndicator({
   )
 }
 
+// Whose changes came into the text, and when; without a name where none is known.
+function Merged({ who }: Pick<MergeNews, 'who'>) {
+  const [by, setBy] = useState<MergedBy[]>([])
+  useEffect(() => {
+    let over = false
+    who().then(
+      (list) => !over && setBy(list),
+      () => !over && setBy([]),
+    )
+    return () => void (over = true)
+  }, [who])
+  return (
+    <div data-slot="merged" className="border-b pb-2">
+      <p className="break-words">{t.editor.save.mergedText}</p>
+      {by.length > 0 && (
+        <ul className="mt-1 text-muted-foreground">
+          {by.map(({ name, at }) => (
+            <li key={name} className="break-words">
+              {t.editor.save.mergedBy(name, relativeTime(at))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 // What the popover says, with the time as it is when it opens.
-function Sentence({ onAction, ...state }: State & { onAction: (action: 'retry' | 'resolve') => void }) {
+function Sentence({ onAction, ...state }: Shown & { onAction: (action: 'retry' | 'resolve') => void }) {
   const keep = useKeptFocus()
   const { text, action } = look(state)
+  const busy = state.retrying || (state.trying && state.snapshot.again !== undefined)
   // The button goes when its work is done; the focus it had goes to the sentence, which says so.
   const sentence = useRef<HTMLParagraphElement>(null)
   const focused = useRef(false)
@@ -147,12 +249,18 @@ function Sentence({ onAction, ...state }: State & { onAction: (action: 'retry' |
           }}
           onBlur={() => (focused.current = false)}
           // Not `disabled`, which would take the focus away.
-          aria-disabled={state.retrying || undefined}
+          aria-disabled={busy || undefined}
           onClick={() => {
-            if (!state.retrying) onAction(action)
+            if (!busy) onAction(action)
           }}
         >
-          {action === 'resolve' ? t.editor.save.resolve : state.retrying ? t.editor.save.retrying : t.editor.save.retry}
+          {action === 'resolve'
+            ? t.editor.save.resolve
+            : busy
+              ? t.editor.save.retrying
+              : state.snapshot.again
+                ? t.editor.save.retryNow
+                : t.editor.save.retry}
         </Button>
       )}
     </>
@@ -161,16 +269,22 @@ function Sentence({ onAction, ...state }: State & { onAction: (action: 'retry' |
 
 // What a screen reader hears of saving, unasked: a failure or a conflict as it comes, once for each kind, and that the
 // page is saved after one of those or after "Save version". Autosaves say nothing. An attempt the person asked for says
-// that it runs, and how it ended, also with the failure of before. `snapshot` is the calm one too.
+// that it runs, and how it ended, also with the failure of before. The attempts made by themselves say nothing. That
+// others' changes came into the text is said once. `snapshot` is the calm one too.
 export function SaveNews(state: State) {
   const { snapshot } = state
   const kind =
     snapshot.state === 'conflict'
       ? 'conflict'
       : snapshot.state === 'error'
-        ? snapshot.error instanceof ApiError
-          ? snapshot.error.code
-          : 'other'
+        ? snapshot.again
+          ? // Whatever the server answers meanwhile: one failure.
+            snapshot.again === 'offline'
+            ? 'network'
+            : 'waiting'
+          : snapshot.error instanceof ApiError
+            ? snapshot.error.code
+            : 'other'
         : ''
   const [news, setNews] = useState({ seen: '', kind: '', alert: '', status: '', waiting: false })
   const seen = snapshot.state + kind + (state.retrying ? ' again' : '')
@@ -180,7 +294,7 @@ export function SaveNews(state: State) {
       Object.assign(next, { kind: '', alert: '', status: t.editor.save.retrying, waiting: true })
     } else if (kind !== '') {
       // Text that nothing keeps has a notice of its own (EditorSession), which is announced.
-      const alert = textLost(snapshot, state.draftSafe, state.kept) ? '' : look(state).text
+      const alert = textLost(snapshot, state.draftSafe, state.kept) ? '' : look({ ...state, trying: false }).text
       if (kind !== news.kind) Object.assign(next, { kind, alert, status: '', waiting: true })
     } else if (snapshot.state === 'saved' || snapshot.state === 'drafted') {
       if (news.waiting) Object.assign(next, { kind: '', alert: '', status: look(state).text, waiting: false })
@@ -194,6 +308,11 @@ export function SaveNews(state: State) {
     <div className="sr-only">
       <span role="alert">{news.alert}</span>
       <span role="status">{news.status}</span>
+      <span role="status" data-slot="merge-news">
+        {/* (Also under a failure: said again after it, it would be heard twice.) */}
+        {/* The key: a second one is heard too. */}
+        {state.merge && <span key={state.merge.nth}>{t.editor.save.merged}</span>}
+      </span>
     </div>
   )
 }
