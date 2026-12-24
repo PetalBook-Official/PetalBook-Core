@@ -9,7 +9,7 @@
 // the keyboard away and leaves the focus: there is no keyboard then, and a tap is an ordinary one.
 //
 // In the text of a page (and its source) scrolling keeps the keyboard: there one scrolls to read what one writes about.
-import { keyboardOverField, typing } from '@/hooks/use-keyboard-open'
+import { typing } from '@/hooks/use-keyboard-open'
 
 // Further than this a finger drags; longer than this it holds (to select, or to move something).
 const DRAG = 10
@@ -18,7 +18,9 @@ const HOLD_MS = 500
 const root = () => document.documentElement
 
 export const TYPING_ATTR = 'data-typing'
-const keyboardUp = () => typing() && (root().hasAttribute('data-keyboard') || keyboardOverField())
+// The keyboard is what covers a part of the page (windowEdges). That the page is lower than it was tells nothing: so is
+// a window made lower with a mouse, or on a tablet with a keyboard of its own.
+const keyboardUp = () => typing() && root().hasAttribute('data-keyboard')
 
 // What is pressed: by what it is, or by the pointer it shows.
 const PRESSED = [
@@ -142,7 +144,6 @@ const markLater = () => void setTimeout(mark)
 
 // Before the first render, after installWindowEdges. Returns how to take it down again.
 export function installKeyboardAway(): () => void {
-  const vv = window.visualViewport
   const passive = { capture: true, passive: true }
   const active = { capture: true, passive: false }
   window.addEventListener('touchstart', onStart, passive)
@@ -152,12 +153,9 @@ export function installKeyboardAway(): () => void {
   window.addEventListener('scroll', onScroll, passive)
   document.addEventListener('focusin', markLater)
   document.addEventListener('focusout', markLater)
-  vv?.addEventListener('resize', mark)
   const edges = new MutationObserver(mark)
   edges.observe(root(), { attributes: true, attributeFilter: ['data-keyboard'] })
   mark()
-  // (Seen once without the keyboard, the height tells of it later.)
-  keyboardOverField()
   return () => {
     window.removeEventListener('touchstart', onStart, true)
     window.removeEventListener('touchmove', onMove, true)
@@ -166,7 +164,6 @@ export function installKeyboardAway(): () => void {
     window.removeEventListener('scroll', onScroll, true)
     document.removeEventListener('focusin', markLater)
     document.removeEventListener('focusout', markLater)
-    vv?.removeEventListener('resize', mark)
     edges.disconnect()
     root().removeAttribute(TYPING_ATTR)
     press = parked = null

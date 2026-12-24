@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { t } from '@/i18n'
 import { installKeyboardAway } from './keyboardAway'
+import { installWindowEdges } from './windowEdges'
 
 const root = document.documentElement
 const $ = <T extends HTMLElement = HTMLElement>(css: string) => document.querySelector<T>(css)!
@@ -229,4 +230,63 @@ it('a field of several lines has a button for it, there while the keyboard is up
   expect(root.hasAttribute('data-typing')).toBe(false)
   expect(field.value).toBe('typed')
   expect(sent).not.toHaveBeenCalled()
+})
+
+describe('the height of the window', () => {
+  const view = Object.assign(new EventTarget(), { width: 1280, height: 900, offsetTop: 0, scale: 1 })
+  let removeEdges = () => {}
+  // What a browser says of a window this high, of which a keyboard on the screen covers a part.
+  function size(height: number, covered = 0) {
+    vi.stubGlobal('innerHeight', height)
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: height })
+    view.height = height - covered
+    window.dispatchEvent(new Event('resize'))
+    view.dispatchEvent(new Event('resize'))
+  }
+  beforeEach(async () => {
+    remove()
+    keyboard(false)
+    vi.stubGlobal('visualViewport', view)
+    removeEdges = installWindowEdges()
+    remove = installKeyboardAway()
+    size(900)
+    await show(
+      <>
+        <p>Text</p>
+        <Textarea defaultValue="typed" />
+      </>,
+    )
+    await act(async () => $('textarea').focus())
+    await new Promise((r) => setTimeout(r))
+  })
+  afterEach(() => {
+    removeEdges()
+    Reflect.deleteProperty(root, 'clientHeight')
+    vi.unstubAllGlobals()
+  })
+
+  it('is not a keyboard when the window is made lower: no button, and a tap is an ordinary one', async () => {
+    size(760)
+    // Clicked in once more.
+    act(() => $('textarea').blur())
+    act(() => $('textarea').focus())
+    await new Promise((r) => setTimeout(r))
+    expect(root.hasAttribute('data-typing')).toBe(false)
+    const pressed = vi.fn()
+    $('p').addEventListener('click', pressed)
+    tap($('p'))
+    expect(pressed).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe($('textarea'))
+  })
+  it('tells of a keyboard that covers a part of it, in a window made lower too', async () => {
+    size(760)
+    size(760, 320)
+    await new Promise((r) => setTimeout(r))
+    expect(root.hasAttribute('data-typing')).toBe(true)
+    tap($('p'))
+    expect(document.activeElement).toBe(document.body)
+    size(760)
+    await new Promise((r) => setTimeout(r))
+    expect(root.hasAttribute('data-typing')).toBe(false)
+  })
 })

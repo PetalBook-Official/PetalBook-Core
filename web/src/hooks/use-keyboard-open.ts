@@ -18,11 +18,7 @@ const tallest = new Map<number, number>()
 // Whether a phone's keyboard is on the screen: the editor says so (keyboardShell), or a field has the focus and the part
 // in view is much shorter than it has been at this width. A pinch zoom makes it shorter too, and is not a keyboard.
 export function keyboardOpen(): boolean {
-  return document.documentElement.hasAttribute(SHELL_ATTR) || keyboardOverField()
-}
-
-// The second of the two alone. (The editor's word stands with a keyboard of the phone's own too.)
-export function keyboardOverField(): boolean {
+  if (document.documentElement.hasAttribute(SHELL_ATTR)) return true
   const vv = window.visualViewport
   if (!vv || vv.scale > 1.01) return false
   const most = Math.max(tallest.get(window.innerWidth) ?? 0, vv.height)

@@ -369,7 +369,9 @@ the server's phase 4 milestone document).
 
 **Putting the keyboard away** (`lib/keyboardAway.ts`) is the same for every field,
 and holds only for touches while a field has the focus and the on-screen keyboard is
-up; with a mouse or a hardware keyboard nothing changes.
+up; with a mouse or a hardware keyboard nothing changes. The keyboard is known by what it
+covers of the page (`data-keyboard`, `windowEdges.ts`), not by the page being lower than
+it was, which a window made lower is too.
 
 - A tap on an empty place puts it away and does nothing else: a dialog, a sheet or a
   popover stays open, and the next tap closes it. What can be pressed acts with the
