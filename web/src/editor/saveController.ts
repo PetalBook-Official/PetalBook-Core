@@ -499,6 +499,12 @@ const live = new Set<SaveController>()
 // against a short timeout of its own): a store sent at once would cross that save, come back stale and end in a
 // conflict the person never caused. The local draft holds the text meanwhile, whatever happens to the tab.
 export const anyUnsaved = (): boolean => [...live].some((c) => c.hasUnsaved())
+// An open text that does not go by itself once the server can be reached: it needs the person, or is on the page alone.
+export const anyStuck = (): boolean =>
+  [...live].some((c) => {
+    const { state, again } = c.getSnapshot()
+    return state === 'conflict' || (state === 'error' && !again) || (c.hasUnsaved() && !c.keptHere)
+  })
 export const unsavedEditors = (): SaveController[] => [...live].filter((c) => c.hasUnsaved())
 export function flushAllSaves(): Promise<void> {
   return Promise.all([...live].map((c) => (c.hasUnsaved() ? c.flush() : undefined))).then(() => undefined)

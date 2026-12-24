@@ -84,13 +84,14 @@ const banners: HTMLElement[] = []
 const grounds: HTMLElement[] = []
 let send = () => {}
 
-function add(list: HTMLElement[], el: HTMLElement): () => void {
+function add(list: HTMLElement[], el: HTMLElement, first = false): () => void {
   const told = () => {
     mark('data-titlebar-covered', banners.length > 0)
     change({ banner: banners.length > 0 })
     send()
   }
-  list.push(el)
+  if (first) list.unshift(el)
+  else list.push(el)
   told()
   return () => {
     list.splice(list.indexOf(el), 1)
@@ -98,7 +99,8 @@ function add(list: HTMLElement[], el: HTMLElement): () => void {
   }
 }
 
-export const addTitleBanner = (el: HTMLElement) => add(banners, el)
+// The last one has the window's top. `lowest`: one that stands under any other.
+export const addTitleBanner = (el: HTMLElement, lowest = false) => add(banners, el, lowest)
 export const addTitleGround = (el: HTMLElement) => add(grounds, el)
 
 // A banner above the app is the window's top row: its ref, and the marks it carries. Nothing in a browser.

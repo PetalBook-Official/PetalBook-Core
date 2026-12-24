@@ -16,7 +16,7 @@ html body [data-sonner-toaster] {
     html[data-floating-bar] {
         --toast-over-bar: 4.5rem;
     }
-    html:has(.pb-connection [data-connection]) {
+    html:has(.pb-connection:not([data-quiet]) [data-connection]) {
         --toast-over-connection: 3.5rem;
     }
     html body [data-sonner-toaster][data-y-position="bottom"] {

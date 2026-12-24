@@ -23,6 +23,7 @@ import { tc } from '@/i18n/console'
 import { SideHost } from './sideHost'
 import { AdminAbsent } from './adminAbsent'
 import { usePagePath } from './usePagePath'
+import { useOfflineBarPlace } from '@/lib/offlineBar'
 import { rememberSidebar, sidebarOpenAt } from '@/lib/sidebarMemory'
 
 // On a phone the sidebar is a drawer; it should close once a destination is picked.
@@ -37,6 +38,7 @@ export function AppShell() {
   // The administration has the app's frame, with contents of its own in the sidebar (but on a phone, where each has a
   // drawer of its own). An address of it that is none of the person's is an ordinary page (AdminAbsent).
   const page = usePagePath()
+  useOfflineBarPlace()
   const [absent, setAbsent] = useState(false)
   const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null)
   const isMobile = useIsMobile()

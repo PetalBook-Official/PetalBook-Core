@@ -20,7 +20,7 @@ import { torg } from '@/i18n/orgs'
 // sign-on signed the person in by their address's domain, so the rest of the account (its settings, its personal
 // home, its other organizations) answers session_scoped. The bar says so and leads to the sign-in page that does not
 // send them back through the organization (?local=1), where their own password or passkey opens the whole account.
-// It sits where the view-as bar does (--viewas-h, index.css), above everything and in the safe area.
+// It sits where the view-as bar does (--banner-h, index.css), above everything and in the safe area.
 export function ScopedBanner({ org }: { org: string }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
@@ -65,7 +65,7 @@ export function ScopedBanner({ org }: { org: string }) {
       role="region"
       aria-label={torg.scoped.region}
       data-slot="scoped-banner"
-      className="window-banner fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-sky-700 text-sm text-white shadow-sm dark:bg-sky-900"
+      className="window-banner fixed inset-x-0 top-0 z-50 flex h-(--banner-h) items-center gap-2 bg-sky-700 text-sm text-white shadow-sm dark:bg-sky-900"
     >
       {'ref' in titleRow && <RowMenuButton className={onBanner} />}
       <Building2 className="size-4 shrink-0" aria-hidden="true" />

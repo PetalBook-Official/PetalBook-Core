@@ -35,12 +35,13 @@ html[data-titlebar-end] {
 
 /* A banner above the app is the row, and as tall; the rows under it clear nothing and do not drag. It counts while it is
    drawn: a view that has ended has none. */
-html[data-titlebar]:is([data-view-as], [data-scoped], [data-announcing]):not([data-titlebar-covered]) {
-    --viewas-h: 0px;
+html[data-titlebar]:is([data-view-as], [data-scoped], [data-announcing], [data-offline]):not([data-titlebar-covered]) {
+    --banner-h: 0px;
+    --offline-h: 0px;
     --app-top: 0px;
 }
 html[data-titlebar][data-titlebar-covered] {
-    --viewas-h: 3.5rem;
+    --banner-h: 3.5rem;
     --app-top: var(--viewas-h);
     --row-l: 0px;
     --row-r: 0px;
@@ -227,7 +228,8 @@ html[data-titlebar][data-titlebar-bare]
     top: 0;
     z-index: 25;
     flex: none;
-    height: var(--titlebar-h);
+    /* (A second row above the app stands under the window's.) */
+    height: calc(var(--titlebar-h) + var(--offline-h));
     background: var(--background);
 }
 html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]),

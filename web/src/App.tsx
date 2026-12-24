@@ -84,6 +84,7 @@ import { SettingsSpacePlace } from '@/components/spaces/SettingsSpacePlace'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { clientOfTenant } from '@/lib/tenantClient'
+import { OfflineBar } from '@/components/OfflineBar'
 import { ConnectionLabel } from '@/components/ConnectionLabel'
 import { anyUnsaved } from '@/editor/saveController'
 import { textWaits } from '@/editor/unsentTexts'
@@ -579,6 +580,7 @@ export default function App() {
           <TitleStrip />
           <RescuedTexts />
           <UnsentTexts />
+          <OfflineBar />
           <ConnectionLabel />
           <Toaster />
           <UpdateHost />

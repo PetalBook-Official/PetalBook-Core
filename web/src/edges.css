@@ -79,9 +79,9 @@ html[data-corner]:not([data-status-row], [data-titlebar]) {
     --row-l: max(var(--corner), var(--safe-left));
 }
 /* A banner above the app is that row, and the rows under it share nothing. */
-html[data-status-row]:is([data-view-as], [data-scoped], [data-announcing]) {
+html[data-status-row]:is([data-view-as], [data-scoped], [data-announcing], [data-offline]) {
     --banner-row: max(2.75rem, var(--status-h));
-    --viewas-h: max(var(--safe-top), calc(var(--status-top) + var(--banner-row)));
+    --banner-h: max(var(--safe-top), calc(var(--status-top) + var(--banner-row)));
     --app-top: var(--viewas-h);
     --topbar-row: 3.5rem;
     --topbar-h: calc(3.5rem + var(--app-top));
@@ -95,45 +95,76 @@ html[data-status-row]:is([data-view-as], [data-scoped], [data-announcing]) {
 }
 html[data-status-row] .window-banner {
     padding: var(--status-top) calc(var(--status-right) + 0.75rem)
-        calc(var(--viewas-h) - var(--status-top) - var(--banner-row)) max(0.75rem, var(--corner), var(--safe-left));
+        calc(var(--banner-h) - var(--status-top) - var(--banner-row)) max(0.75rem, var(--corner), var(--safe-left));
 }
-/* An announcement's row: 52 px on a phone, 48 elsewhere, and as high as a text of two lines needs (--announce-h, said
+/* A row that says something above the app (components/layout/TopRow): an announcement, or that there is no connection. It
+   is 52 px high on a phone, 48 elsewhere, and as high as a text of two lines needs (--announce-h and --offline-text, said
    by the row). Where buttons float under it (a touch screen), 4 px more stay between it and the page: 10 to a capsule. */
-html:root[data-announcing] {
-    --announce-base: 3rem;
+html:root:is([data-announcing], [data-offline]) {
+    --row-base: 3rem;
+    --row-text: var(--offline-text, 0px);
     --under-banner: 0px;
 }
+html:root[data-announcing] {
+    --row-text: var(--announce-h, 0px);
+}
 @media (width < 768px) {
-    html:root[data-announcing] {
-        --announce-base: 3.25rem;
+    html:root:is([data-announcing], [data-offline]) {
+        --row-base: 3.25rem;
     }
 }
 @media (pointer: coarse) {
-    html:root[data-announcing] {
+    html:root:is([data-announcing], [data-offline]) {
         --under-banner: 4px;
     }
 }
-html:root[data-announcing]:not([data-status-row], [data-titlebar]) {
-    --viewas-h: calc(max(var(--announce-base), var(--announce-h, 0px)) + var(--safe-top));
+html:root:is([data-announcing], [data-offline]):not([data-status-row], [data-titlebar], [data-view-as], [data-scoped]) {
+    --banner-h: calc(max(var(--row-base), var(--row-text)) + var(--safe-top));
 }
-html:root[data-status-row][data-announcing] {
-    --banner-row: max(var(--announce-base), var(--announce-h, 0px), var(--status-h));
+html:root[data-status-row]:is([data-announcing], [data-offline]):not([data-view-as], [data-scoped]) {
+    --banner-row: max(var(--row-base), var(--row-text), var(--status-h));
 }
-html:root[data-announcing]:not([data-titlebar]) {
+html:root:is([data-announcing], [data-offline]):not([data-titlebar]) {
     --app-top: calc(var(--viewas-h) + var(--under-banner));
 }
+/* That there is no connection stands under any other row, which has the window's top: one line, and lower. */
+html[data-offline]:is([data-view-as], [data-scoped], [data-announcing]) {
+    --offline-h: 2.75rem;
+}
+/* A phone on its side has little height: that row is lower there, alone too. */
+@media (height < 500px) {
+    html:root[data-offline]:not([data-announcing]) {
+        --row-base: 2.5rem;
+    }
+    html[data-offline]:is([data-view-as], [data-scoped], [data-announcing]) {
+        --offline-h: 2.25rem;
+    }
+}
+.window-banner[data-top-row] {
+    top: 0;
+    height: var(--banner-h);
+}
+.window-banner[data-top-row="under"] {
+    top: var(--banner-h);
+    height: var(--offline-h);
+}
 /* Its ends are the top bar's: 16 px from 360 px wide, 12 below, or what the window's edges ask where that is more. */
-.window-banner[data-slot="announcement-bar"] {
+.window-banner[data-top-row] {
     --bar-end: 0.75rem;
     padding-left: max(var(--bar-end), var(--safe-left), var(--corner), var(--tb-l, 0px));
     padding-right: max(var(--bar-end), var(--safe-right), var(--corner), var(--tb-r, 0px));
 }
-html[data-status-row] .window-banner[data-slot="announcement-bar"] {
+html[data-status-row] .window-banner[data-top-row] {
     padding-left: max(var(--bar-end), var(--corner), var(--safe-left));
     padding-right: calc(var(--status-right) + var(--bar-end));
 }
+html:root .window-banner[data-top-row="under"] {
+    padding-block: 0;
+    padding-left: max(var(--bar-end), var(--safe-left));
+    padding-right: max(var(--bar-end), var(--safe-right));
+}
 @media (width >= 360px) {
-    .window-banner[data-slot="announcement-bar"] {
+    .window-banner[data-top-row] {
         --bar-end: 1rem;
     }
 }
@@ -142,7 +173,7 @@ html[data-status-row] .window-banner[data-slot="announcement-bar"] {
 html[data-status-row] .bar-line {
     transition: border-color var(--transition-duration-base) ease-out;
 }
-html[data-status-row]:not([data-scrolled], [data-view-as], [data-scoped], [data-announcing])
+html[data-status-row]:not([data-scrolled], [data-view-as], [data-scoped], [data-announcing], [data-offline])
     [data-slot="sidebar-inset"]:not(:has([data-full-height]))
     .bar-line {
     border-bottom-color: transparent;
@@ -223,8 +254,8 @@ html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-
     background: linear-gradient(to top, transparent, var(--background) var(--fade));
     pointer-events: none;
 }
-/* Under a row above the app (view-as, one organization, an announcement), that room is the row's. */
-html:is([data-view-as], [data-scoped], [data-announcing]):not([data-titlebar])
+/* Under a row above the app (view-as, one organization, an announcement, no connection), that room is the row's. */
+html:is([data-view-as], [data-scoped], [data-announcing], [data-offline]):not([data-titlebar])
     [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
     height: calc(var(--viewas-h) + var(--fade));
     background: linear-gradient(var(--background) var(--viewas-h), transparent);

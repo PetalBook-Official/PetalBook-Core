@@ -12,6 +12,8 @@ import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
 import { ownClientName, webBuild } from '@/lib/clientInfo'
 import { tcn } from '@/i18n/connection'
+import { useSystemOffline } from '@/hooks/use-system-offline'
+import { offlineBarHere } from '@/lib/offlineBar'
 import { awayNotice } from '@/lib/awayNotice'
 import type { AwayCause } from '@/lib/connection'
 import { isLost } from '@/lib/failure'
@@ -54,40 +56,6 @@ const PLACE: Record<Place, string> = {
 // How long the notice stays as it was after the connection is back, for what failed to be asked again.
 const RETURNING_MS = 1000
 
-// Whether the system says there is no network. It only picks what is said; whether PetalBook can be reached is the
-// pings' to decide. So once the system takes it back, the words stay until a ping has failed all the same: what comes
-// back meanwhile takes the notice away without another reason in between.
-function useSystemOffline() {
-  const [offline, setOffline] = useState(() => navigator.onLine === false)
-  useEffect(() => {
-    let stop: (() => void) | undefined
-    const release = () => {
-      stop?.()
-      stop = undefined
-    }
-    const gone = () => {
-      release()
-      setOffline(true)
-    }
-    const came = () => {
-      release()
-      if (connection.state() !== 'away') return setOffline(false)
-      stop = connection.onTrouble(() => {
-        release()
-        setOffline(false)
-      })
-    }
-    window.addEventListener('offline', gone)
-    window.addEventListener('online', came)
-    return () => {
-      release()
-      window.removeEventListener('offline', gone)
-      window.removeEventListener('online', came)
-    }
-  }, [])
-  return offline
-}
-
 // The reason why PetalBook cannot be reached, while that is why this failed: nothing was thrown, or a read got no
 // answer. A refusal or a fault that is on screen meanwhile is its own reason.
 function useAway(error: unknown): AwayCause | null {
@@ -127,15 +95,22 @@ export function ErrorState({
   const offline = useSystemOffline()
   const unanswered = away === 'none'
   const reason = away && tcn.reach[unanswered && offline && place !== 'screen' ? 'offline' : away]
-  const title = reason && (place === 'screen' ? tcn.reach.none.title : reason.title)
+  // Under the bar at the top of the window, which says that there is no connection and why, this says what it means here
+  // (from the first moment: the bar is there within two seconds). In a dialog, which may cover the bar, it says it all.
+  const box = useRef<HTMLDivElement>(null)
+  const here = useSyncExternalStore(offlineBarHere.subscribe, offlineBarHere.get)
+  const [covering, setCovering] = useState(false)
+  useLayoutEffect(() => setCovering(!!box.current?.closest('[data-layer]')), [])
+  const under = here && !covering && place !== 'screen' ? tcn.under[place === 'page' ? 'page' : 'part'] : null
+  const title = reason && (under?.title ?? (place === 'screen' ? tcn.reach.none.title : reason.title))
   const body =
     reason &&
-    (unanswered && place === 'page' ? tcn.notKept : unanswered && place === 'screen' ? tcn.screen : reason.body)
+    (under?.body ??
+      (unanswered && place === 'page' ? tcn.notKept : unanswered && place === 'screen' ? tcn.screen : reason.body))
   // A lost read's own text names the reason it had then.
   const stale = !away && isLost(error) && Object.values(tcn.reach).some((r) => message.includes(r.title))
 
   // The label at the bottom of the window is silent while this says it (lib/awayNotice).
-  const box = useRef<HTMLDivElement>(null)
   useEffect(() => (away && box.current ? awayNotice.watch(box.current) : undefined), [away])
   // What a list stands under differs from page to page.
   useLayoutEffect(() => {
