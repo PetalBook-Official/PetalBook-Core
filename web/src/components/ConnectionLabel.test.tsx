@@ -193,6 +193,30 @@ describe('what is said of the connection', () => {
     }
   })
 
+  it('the cloud and the label change at the same moment, as the connection goes and as it returns', async () => {
+    await act(async () => root.render(editing({ state: 'saved' })))
+    const both = () => [
+      icon().dataset.icon === 'cloud-off',
+      host.querySelector('[data-connection="away"][data-state="open"]') !== null,
+    ]
+    const changes: boolean[] = []
+    const watch = async (ms: number) => {
+      for (let i = 0; i < ms; i += 100) {
+        const [cloud, words] = both()
+        expect(cloud).toBe(words)
+        if (changes.at(-1) !== cloud) changes.push(cloud!)
+        await pass(100)
+      }
+    }
+    await watch(300)
+    answer = () => Promise.reject(new TypeError('failed'))
+    await act(async () => connection.failedOne(true))
+    await watch(10_000)
+    await act(async () => connection.heard('one', 10))
+    await watch(10_000)
+    expect(changes).toEqual([false, true, false])
+  })
+
   it('the label says it when the save state has something more urgent to say, and when the page is left', async () => {
     await act(async () => root.render(editing({ state: 'conflict' })))
     await goAway()
