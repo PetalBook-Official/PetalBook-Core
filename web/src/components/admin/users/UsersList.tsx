@@ -345,13 +345,14 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                   <div className="truncate text-xs text-muted-foreground">{u.email || u.username}</div>
                 </div>
               </div>
-              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pointer-coarse:mt-0.5 pl-11 text-xs text-muted-foreground">
+              {/* Under the name (44 px in); in large text, where that leaves no room for a word, under the picture. */}
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pointer-coarse:mt-0.5 pl-[max(0px,88px-2.75rem)] text-xs text-muted-foreground">
                 <StatusDot tone={u.disabled ? 'warning' : 'success'}>
                   {u.disabled ? tc.users.stateDisabled : tc.users.stateEnabled}
                 </StatusDot>
                 <DeletionDueMark due={u.deletionDue} />
                 <span aria-hidden="true">·</span>
-                <span>{t.roles[u.role]}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{t.roles[u.role]}</span>
                 <span aria-hidden="true">·</span>
                 <span>{u.lastActive ? relativeTime(u.lastActive) : tc.users.never}</span>
               </div>

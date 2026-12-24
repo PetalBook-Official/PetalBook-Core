@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { renderToStaticMarkup } from 'react-dom/server'
 import type { FixtureOptions } from '@/api/fixtures/data/model'
 import { signinEn } from '@/i18n/signin/en-US'
 import { signinZhCN } from '@/i18n/signin/zh-CN'
 import { ts } from '@/i18n/signin'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
-import { providerButtonClass, SSO_BUTTON } from '@/components/auth/ProviderButtons'
+import { ProviderLinks, providerButtonClass, SSO_BUTTON, TILE_TEXT, TileGrid } from '@/components/auth/ProviderButtons'
 import { splitWays } from '@/components/auth/ProviderButtons'
 import LoginPage from './LoginPage'
 import SetupPage from './SetupPage'
@@ -147,10 +148,10 @@ describe('provider buttons', () => {
   })
 
   it('the wide buttons are 44px on touch too, not the lower height of a Button there', () => {
-    const heights = (classes: string) => classes.split(' ').filter((c) => /(^|:)(min-)?h-(\d|auto)/.test(c))
-    expect(heights(providerButtonClass('preset:google'))).toEqual(['h-11', 'pointer-coarse:h-11'])
+    const heights = (classes: string) => classes.split(' ').filter((c) => /(^|:)(min-)?h-(\d|auto|fit)/.test(c))
+    expect(heights(providerButtonClass('preset:google'))).toEqual(['h-fit', 'min-h-11', 'pointer-coarse:min-h-11'])
     // An organization's may be higher, for a long name.
-    expect(heights(SSO_BUTTON)).toEqual(['h-auto', 'min-h-11', 'pointer-coarse:h-auto'])
+    expect(heights(SSO_BUTTON)).toEqual(['h-fit', 'min-h-11', 'pointer-coarse:min-h-11'])
   })
 
   it('keeps the brand wording in both languages and puts a Chinese name against its text without spaces', () => {
@@ -274,4 +275,18 @@ describe('the email code step', () => {
     await click([...document.querySelectorAll('button')].find((b) => b.textContent === ts.emailCode.submit))
     expect(got).toEqual(['123456'])
   })
+})
+
+// Cut, every way in would read "Sign…" in large text on a phone (jsdom has no layout: the rule is on the classes).
+it('the words of a way in take more lines in large text', () => {
+  expect(TILE_TEXT).toMatch(/^min-w-0 truncate /)
+  expect(TILE_TEXT).toContain('@max-[17rem]/tiles:whitespace-normal')
+  const html = renderToStaticMarkup(
+    <TileGrid>
+      <ProviderLinks providers={[{ kind: 'oidc', slug: 'a', name: 'Company', icon: '' }]} ret="/" />
+    </TileGrid>,
+  )
+  const words = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-slot=tiles] a span')
+  expect(words?.className).toBe(TILE_TEXT)
+  expect(words?.closest('[data-slot=tiles]')?.className).toContain('@container/tiles')
 })

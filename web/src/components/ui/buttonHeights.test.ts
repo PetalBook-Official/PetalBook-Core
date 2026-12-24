@@ -1,5 +1,8 @@
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { topBarTextButton } from '@/components/layout/topBarStyles'
+import { cn } from 'cn'
+import { buttonVariants } from './button'
 
 // On a desktop every button is its own size (default 32, sm 28, icon 32): a page does not make one taller to match its
 // neighbors. A touch screen has its own heights inside the Button itself (36 with a 44 px tap area). So a Button, or a
@@ -162,6 +165,107 @@ describe('the height of a button', () => {
        const ok = <Button className="pointer-coarse:h-9 h-8" />; const fine = <label className={FINGER} />`,
     )
     expect(bad).toHaveLength(6)
+  })
+})
+
+// In large text the words of a button can be wider than a phone: they go onto more lines and the button grows. (jsdom has no
+// layout, so this holds the classes that do it.)
+describe('the words of a button in large text', () => {
+  const classes = (size: 'default' | 'xs' | 'sm' | 'lg' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg', className = '') =>
+    cn(buttonVariants({ size, className })).split(/\s+/)
+
+  it('wrap inside the place the button stands in, and its height is the least it has', () => {
+    for (const size of ['default', 'xs', 'sm', 'lg'] as const) {
+      const c = classes(size)
+      expect(c, size).toEqual(expect.arrayContaining(['h-fit', 'max-w-full', 'shrink-0']))
+      // text-balance would say text-wrap: balance, which wraps in a cell that keeps to one line.
+      for (const own of ['whitespace-nowrap', 'whitespace-normal', 'text-balance', 'text-wrap'])
+        expect(c, size).not.toContain(own)
+      expect(
+        c.some((x) => /^min-h-\d+$/.test(x)),
+        size,
+      ).toBe(true)
+      // Firefox does not grow a box that has a height, whatever least height it says.
+      expect(
+        c.filter((x) => /^(?:[\w-]+:)*h-/.test(x)),
+        size,
+      ).toEqual(['h-fit'])
+    }
+  })
+
+  it('leave an icon button as it is', () => {
+    for (const size of ['icon', 'icon-xs', 'icon-sm', 'icon-lg'] as const) {
+      const c = classes(size)
+      expect(c, size).toContain('whitespace-nowrap')
+      expect(c, size).not.toContain('h-fit')
+      expect(c, size).not.toContain('max-w-full')
+    }
+  })
+
+  it('are as high to touch as for a mouse in the dialogs that ask for 44 px', () => {
+    const bad: string[] = []
+    for (const [file, text] of Object.entries(sources))
+      for (const [, c] of text.matchAll(/<AlertDialog(?:Action|Cancel)\b(?:[^>]|=>)*?className="([^"]*)"/g))
+        if (/(?<![\w:-])min-h-1\d(?!!)/.test(c)) bad.push(`${file}: ${c}`)
+    expect(bad).toEqual([])
+  })
+
+  it('grow in every page: a button of words is given a least height (min-h-*), not a height', () => {
+    // The editor's list of text styles: one line in a box of a set width, cut with an ellipsis.
+    const KEEPS = ['/src/components/editor/EditorToolbar.tsx']
+    const FIXED = /(?<![\w-])(?:[\w-]+:)*h-(?:\d|\[)[^\s'"`]*/
+    const bad: string[] = []
+    for (const [file, text] of Object.entries(sources)) {
+      if (/\.test\./.test(file) || KEEPS.includes(file)) continue
+      const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+      const visit = (n: ts.Node) => {
+        let own = ''
+        if ((ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) && n.tagName.getText(sf) === 'Button') {
+          const of = (name: string) =>
+            n.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === name)?.getText(sf) ?? ''
+          if (!of('size').includes('icon')) own = of('className')
+        } else if (
+          ts.isJsxAttribute(n) &&
+          /buttonVariants\(/.test(n.getText(sf)) &&
+          !/size: '?icon/.test(n.getText(sf))
+        )
+          own = n.getText(sf)
+        const found = own.match(FIXED)
+        if (found) bad.push(`${file}: ${found[0]}`)
+        ts.forEachChild(n, visit)
+      }
+      visit(sf)
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('grow in every row: what holds a button of words gives it a least height too, not a height', () => {
+    // [&_button[data-variant]]:h-9, *:data-[slot=button]:h-10, with any variant in front.
+    const FROM_ABOVE = /(?:\[&[^\s'"`]*button[^\s'"`]*\]|\*:data-\[slot=button\]):h-(?:\d|\[)[^\s'"`]*/g
+    const bad: string[] = []
+    for (const [file, text] of Object.entries(sources)) {
+      if (/\.test\./.test(file)) continue
+      for (const [found] of text.matchAll(FROM_ABOVE)) bad.push(`${file}: ${found}`)
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('do not make a button of the top bar taller: its height is the bar’s, and the size gives no least height', () => {
+    // On a phone it is a circle of 44 px (bars.css): a least height of 36 px is 72 in text of twice the size.
+    const c = classes('default', topBarTextButton)
+    expect(c).toContain('h-9')
+    expect(c.filter((x) => /(?:^|:)min-h-/.test(x)).sort()).toEqual(['min-h-0', 'pointer-coarse:min-h-0'])
+  })
+
+  it('have a place that is no wider than the phone, in the rows of the settings', () => {
+    const settings = (name: string) => sources[`/src/components/settings/${name}.tsx`]
+    expect(settings('SettingsParts')).toContain('`max-w-full shrink-0 ')
+    expect(settings('StorageCard')).toContain('flex max-w-full shrink-0 flex-wrap gap-2')
+    expect(settings('StorageCard')).toContain(
+      "buttons > 1 ? 'min-w-[min(12rem,100%)] flex-1' : 'min-w-[min(6rem,100%)] flex-1'",
+    )
+    expect(settings('PublishingPanel')).toContain('`grid grid-cols-[minmax(0,1fr)] gap-6 ')
+    expect(settings('PublishingPanel')).toContain('flex max-w-full shrink-0 flex-wrap items-center gap-1')
   })
 })
 
