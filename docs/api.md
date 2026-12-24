@@ -1562,7 +1562,9 @@ A `link` started over SAML also sets `__Host-petalbook_saml_link_<slug>`
 it. The session cookie is not sent with the cross-site post, and a sibling
 subdomain could set the `__Secure-` attempt cookie in someone else's browser,
 so the ACS links only when this cookie matches; otherwise it answers
-`sso_error=expired`.
+`sso_error=expired`. It answers the same when the session that started the link
+has ended meanwhile (signed out, ended by a new password, or expired): the
+attempt keeps which session it was, and nothing is linked or recorded.
 
 The server checks that `RelayState` equals the cookie, finds the attempt, and
 has the response validated against the provider's metadata (signature with
@@ -2094,6 +2096,10 @@ same sign-in makes, verified by `provider:<slug>`:
   `accounts.multipleEmails` is on, never as the primary; while it is off nothing
   changes;
 - one the account has already, not proved yet, is verified;
+- a claim of the same address that waits for its link (`emailPending`, or a
+  `pending` entry of `emails`) is settled: the claim is gone and its link stops
+  working. An address asked for as the new primary is then a further address,
+  which the person can make the primary;
 - one another account holds verified, or a deleted account keeps, is left out. The
   link is made all the same, and no answer says that somebody holds it. One held
   unverified moves, as in "Signing in by email address" (`email_released`); an
