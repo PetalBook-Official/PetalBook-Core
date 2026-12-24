@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"petalbook.app/core/engine/page"
 )
@@ -296,7 +297,9 @@ func TestAStopInAFirstCopy(t *testing.T) {
 			}
 		}
 	}
-	d := newDevice(t).open()
+	d := newDevice(t)
+	d.more = append(d.more, func(o *Options) { o.batch = 4 }) // two batches, and flushed in two parts
+	d.open()
 	r := d.record()
 	if n := copyAll(d); n != 3 {
 		t.Fatal(n)
@@ -340,6 +343,70 @@ func TestAStopInAFirstCopy(t *testing.T) {
 	t.Logf("%d stops, %d cuts", len(stops), n)
 }
 
+// A first copy never holds the space for long, however large it is: a batch has as
+// many files as the time of the one before allows, few of them when they are
+// large, and they are put on the disk in parts as well. What is saved and moved
+// in between is there in the end.
+func TestALargeFirstCopyIsPlacedInShortParts(t *testing.T) {
+	t.Parallel()
+	d := newDevice(t).open()
+	want := map[string]string{}
+	for i := range 700 {
+		want[fmt.Sprintf("Folder %d/Page %d.md", i%5, i)] = pageText(fmt.Sprintf("0M%08d", i), fmt.Sprint("Page ", i), "text\n")
+	}
+	for i := range 10 {
+		want[fmt.Sprintf("Large/Page %d.md", i)] = pageText(fmt.Sprintf("0N%08d", i), fmt.Sprint("Large ", i), strings.Repeat("a line\n", 40_000))
+	}
+	d.receive(commit(1), "", allOf(want)...)
+	flushes := 0
+	d.step = func(name string) {
+		if name == "copy flushed" {
+			flushes++
+		}
+	}
+	limit, placed, took := batchFiles, 0, time.Duration(0)
+	for calls := 0; ; calls++ {
+		if calls == 100 {
+			t.Fatal("it does not end")
+		}
+		was := flushes
+		p, err := d.st.Place(context.Background(), nil, took)
+		if err != nil {
+			t.Fatal(err)
+		}
+		size := 0
+		for _, c := range p.Changed {
+			size += len(want[c.New])
+		}
+		if len(p.Changed) > limit || size > batchBytes || flushes > was+1 {
+			t.Fatalf("part %d has %d files with %d bytes, not at most %d with %d; %d flushes", calls, len(p.Changed), size, limit, batchBytes, flushes-was)
+		}
+		if placed += len(p.Changed); p.Done {
+			break
+		}
+		// Quick ones at first, then slow ones.
+		if took = looseTime / 100; calls < 4 {
+			limit = min(2*limit, looseFiles)
+		} else if placed == len(want) {
+			took, limit = time.Hour, batchFiles
+			if flushes == 1 {
+				p := "Folder 0/Page 0.md" // flushed already, or not
+				mustUpdate(t, d, "0M00000000", "in between\n")
+				want[p] = pageText("0M00000000", "Page 0", "in between\n")
+			}
+		}
+	}
+	if placed != len(want) || flushes < 5 {
+		t.Fatalf("%d files placed, flushed in %d parts", placed, flushes)
+	}
+	if c := d.coming(); c.Tip != commit(1) {
+		t.Fatalf("%+v", c)
+	}
+	if err := same(want, d.files()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A set of more files than are placed at a time comes in parts, and saves come in
 // between; stopped there, it is ended without the server.
 func TestALargeSetInParts(t *testing.T) {
@@ -356,7 +423,7 @@ func TestALargeSetInParts(t *testing.T) {
 		}
 	}
 	d.receive(commit(2), commit(1), set...)
-	if p, err := d.st.Place(context.Background(), nil); err != nil || p.Done || len(p.Changed) != batchFiles {
+	if p, err := d.st.Place(context.Background(), nil, 0); err != nil || p.Done || len(p.Changed) != batchFiles {
 		t.Fatal(len(p.Changed), p.Done, err)
 	}
 	if err := d.st.Receive(context.Background(), Part{Commit: commit(3), Read: reading(nil, "")}); !errors.Is(err, ErrPlacing) {

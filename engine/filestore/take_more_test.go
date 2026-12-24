@@ -26,7 +26,7 @@ func TestAStoppedWholeSetLeavesNoPageTwice(t *testing.T) {
 		want[fmt.Sprintf("Many/Page %d.md", i)] = pageText(fmt.Sprintf("0M%08d", i), fmt.Sprint("Page ", i), "text\n")
 	}
 	d.receive(commit(2), "", allOf(want)...)
-	if p, err := d.st.Place(context.Background(), nil); err != nil || p.Done {
+	if p, err := d.st.Place(context.Background(), nil, 0); err != nil || p.Done {
 		t.Fatal(p.Done, err)
 	}
 	d.close()
@@ -258,7 +258,7 @@ func randomHistory(t *testing.T, r *rand.Rand) {
 		for {
 			var done bool
 			if r.IntN(2) == 0 {
-				p, err := d.st.Place(ctx, func(id string) bool { return slices.Contains(leave, id) })
+				p, err := d.st.Place(ctx, func(id string) bool { return slices.Contains(leave, id) }, 0)
 				if err != nil {
 					t.Fatal(err)
 				}

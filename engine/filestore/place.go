@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
@@ -38,10 +39,25 @@ import (
 // again each time something is placed.
 
 const (
-	batchFiles = 40   // of the folder, in one batch: a save waits for one
-	looseFiles = 2000 // of a first copy, which nobody uses yet
-	batchLines = 5000 // of files that are only listed, or are as they were
+	batchFiles = 40      // of the folder, in one batch: a save waits for one
+	batchBytes = 1 << 20 // of their texts: they are all in memory at once, and indexing them takes long
+	batchLines = 5000    // of files that are only listed, or are as they were
+	// A first copy is large and its files are not flushed one by one. A batch of
+	// it has more files, up to looseFiles, as long as one takes about looseTime
+	// with what the space does with it: as many as the device can.
+	looseFiles = 400
+	looseTime  = 200 * time.Millisecond
 )
+
+// looseLimit is how many files the next batch of a first copy has, after one
+// with at most limit that took this long.
+func looseLimit(limit int, took time.Duration) int {
+	if limit == 0 || took <= 0 {
+		return batchFiles
+	}
+	n := int(int64(limit) * int64(looseTime) / int64(took))
+	return min(max(n, batchFiles), 2*limit, looseFiles)
+}
 
 // item is what a batch does with one file.
 type item struct {
@@ -78,11 +94,16 @@ type placing struct {
 	names *names    // of the files here, but for changes since gen
 	gen   int
 	loose bool
+	limit int  // files of the last batch, at most
 	idle  bool // nothing is to be done
+	// flushed are the files of a first copy that are on the disk, by path with
+	// their content, and flush are those that are to follow.
+	flushed map[string]string
+	flush   []row
 }
 
 // Place is gitstore.Taker's.
-func (s *Store) Place(ctx context.Context, leave func(page string) bool) (p gitstore.Placed, err error) {
+func (s *Store) Place(ctx context.Context, leave func(page string) bool, took time.Duration) (p gitstore.Placed, err error) {
 	if err := s.mayWrite(ctx); err != nil {
 		return p, err
 	}
@@ -107,7 +128,7 @@ func (s *Store) Place(ctx context.Context, leave func(page string) bool) (p gits
 			return p, err
 		}
 	}
-	return s.batch(ctx, leave)
+	return s.batch(ctx, leave, took)
 }
 
 // planSet puts together what is to be done. Hold mu.
@@ -648,7 +669,7 @@ func together(fold func(string) string, items []*item, had []row) [][]*item {
 }
 
 // batch does the next part of the plan. Hold mu.
-func (s *Store) batch(ctx context.Context, leave func(string) bool) (p gitstore.Placed, err error) {
+func (s *Store) batch(ctx context.Context, leave func(string) bool, took time.Duration) (p gitstore.Placed, err error) {
 	pl := s.placing
 	if pl.names == nil || pl.gen != s.gen {
 		pl.names, pl.gen = newNames(s.fold), s.gen
@@ -662,25 +683,29 @@ func (s *Store) batch(ctx context.Context, leave func(string) bool) (p gitstore.
 			}
 		}
 	}
-	limit := batchFiles
-	if pl.loose {
-		limit = looseFiles
-	}
-	if s.opt.batch > 0 {
-		limit = s.opt.batch
+	switch {
+	case s.opt.batch > 0:
+		pl.limit = s.opt.batch
+	case pl.loose:
+		pl.limit = looseLimit(pl.limit, took)
+	default:
+		pl.limit = batchFiles
 	}
 	var items []*item
+	size := int64(0)
 	for files := 0; len(pl.todo) > 0; pl.todo = pl.todo[1:] {
-		n := 0
+		n, bytes := 0, int64(0)
 		for _, i := range pl.todo[0] {
 			if i.touches() && !i.unchanged() {
 				n++
+				bytes += max(i.next.Size, 0)
 			}
 		}
-		if len(items) > 0 && (files+n > limit || len(items)+len(pl.todo[0]) > batchLines) {
+		if len(items) > 0 && (files+n > pl.limit || size+bytes > batchBytes || len(items)+len(pl.todo[0]) > batchLines) {
 			break
 		}
 		files += n
+		size += bytes
 		s.settle(pl.names, pl.todo[0], leave)
 		items = append(items, pl.todo[0]...)
 	}
@@ -691,6 +716,11 @@ func (s *Store) batch(ctx context.Context, leave func(string) bool) (p gitstore.
 	}
 	if len(pl.todo) > 0 {
 		return p, nil
+	}
+	if pl.loose && !pl.idle {
+		if done, err := s.flushSome(ctx, pl); err != nil || !done {
+			return p, err
+		}
 	}
 	if err := s.finishSet(ctx, pl); err != nil {
 		return p, err
@@ -1096,15 +1126,6 @@ func (s *Store) finishSet(ctx context.Context, pl *placing) error {
 	if pl.idle {
 		return nil
 	}
-	if pl.loose {
-		// Everything that was written, put on the disk at once.
-		if err := s.flushAll(ctx); err != nil {
-			return err
-		}
-		if err := s.step("copy flushed"); err != nil {
-			return err
-		}
-	}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if pl.set.Commit != "" {
 			if err := setState(ctx, tx, stateTip, pl.set.Commit); err != nil {
@@ -1135,20 +1156,31 @@ func (s *Store) finishSet(ctx context.Context, pl *placing) error {
 	return s.step("set over")
 }
 
-// flushAll puts every file of the folder on the disk, with the folders.
-func (s *Store) flushAll(ctx context.Context) error {
-	all, err := s.view(ctx, "")
-	if err != nil {
-		return err
+// flushSome puts the next files of a first copy on the disk, with their folders,
+// at most as many as a batch has. done says that all of them are there, also those
+// that came or moved since the first of them was. Hold mu.
+func (s *Store) flushSome(ctx context.Context, pl *placing) (done bool, err error) {
+	left := func() error {
+		all, err := s.view(ctx, "")
+		if err != nil {
+			return err
+		}
+		pl.flush = slices.DeleteFunc(all, func(r row) bool {
+			blob, ok := pl.flushed[r.side.Path]
+			return !r.here || ok && blob == r.side.Blob
+		})
+		return nil
 	}
-	var ps []string
-	for _, r := range all {
-		if r.here {
-			ps = append(ps, r.side.Path)
+	if pl.flushed == nil {
+		pl.flushed = map[string]string{}
+		if err := left(); err != nil {
+			return false, err
 		}
 	}
+	part := pl.flush[:min(pl.limit, len(pl.flush))]
+	ps := make([]string, len(part))
 	todo := make(chan string)
-	errs := make([]error, noteWorkers)
+	errs := make([]error, min(noteWorkers, len(part)))
 	var wg sync.WaitGroup
 	for w := range errs {
 		wg.Go(func() {
@@ -1161,13 +1193,25 @@ func (s *Store) flushAll(ctx context.Context) error {
 			}
 		})
 	}
-	for _, p := range ps {
-		todo <- p
+	for n, r := range part {
+		ps[n] = r.side.Path
+		todo <- r.side.Path
 	}
 	close(todo)
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
-		return err
+		return false, err
 	}
-	return s.settled(ps)
+	if err := s.settled(ps); err != nil {
+		return false, err
+	}
+	for _, r := range part {
+		pl.flushed[r.side.Path] = r.side.Blob
+	}
+	if pl.flush = pl.flush[len(part):]; len(pl.flush) == 0 {
+		if err := left(); err != nil {
+			return false, err
+		}
+	}
+	return len(pl.flush) == 0, s.step("copy flushed")
 }
