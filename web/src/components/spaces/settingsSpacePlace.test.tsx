@@ -9,8 +9,10 @@ import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
+import { tt } from '@/i18n/tenants'
 import { addTenant } from '@/testing/adminScene'
 import { click, installDomShims, settle } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 
 // A link into the settings of a space names the space only: the tab goes to the organization it is in. The app is
 // booted on the browser's history, which has the organization in its addresses.
@@ -271,33 +273,32 @@ describe('unsaved values on the page behind', () => {
     ['by a handoff', GLOBEX],
   ])('are asked about before the tab moves %s, and kept on a no', async (_name, hosts) => {
     const fx = await typed(hosts)
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
-    await settle(() => ask.mock.calls.length > 0, 'the question')
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
     await settle(() => window.location.pathname === '/o/acme/admin/security', 'the page behind')
     await wait()
-    expect(ask).toHaveBeenCalledTimes(1)
+    expect(question()).toBeNull()
     expect(field()!.value).toBe('12')
     expect(handoffs(fx)).toEqual([])
   })
 
   it('are asked about once when another host is the target', async () => {
     const fx = await typed(GLOBEX)
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'discard')
     await settle(() => assigned.length === 1, 'the handoff')
     const left = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(left)
     expect(left.defaultPrevented).toBe(false)
-    expect(ask).toHaveBeenCalledTimes(1)
+    expect(question()).toBeNull()
   })
 
   it('are left on a yes', async () => {
     const fx = await typed({})
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, '/admin/security', true)
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'discard')
     await settle(named('Globex 公告'), "the space's settings")
-    expect(ask).toHaveBeenCalledTimes(1)
+    expect(question()).toBeNull()
   })
 })
 

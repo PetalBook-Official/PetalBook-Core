@@ -47,7 +47,7 @@ export const rolesZhCN = {
   limit: (n: number) => `每一类最多 ${n} 个自定义角色。`,
 
   editor: {
-    discardEdits: '为这个角色填写的内容尚未保存，确定要放弃吗？',
+    discardEdits: { title: '放弃为这个角色填写的内容？', text: '这些内容尚未保存。' },
     createTitle: '新建组织角色',
     createSpaceTitle: '新建空间角色',
     editTitle: '编辑角色',

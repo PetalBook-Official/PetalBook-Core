@@ -4,6 +4,7 @@ import { Route, Routes } from 'react-router'
 import type { SpaceInfo } from '@/api/types'
 import type { Remote } from '@/api/types'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted, press } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 import { Reopen, reopen, hold } from '@/testing/reopen'
 import { githubApp, githubProvider, leaveRepository, type GitHubState } from '@/api/fixtures/data/connections'
 import type { FixtureServer } from '@/api/fixtures/server'
@@ -91,39 +92,34 @@ const checkbox = (label: string) =>
 
 describe('the new-space dialog', () => {
   it('asks before closing over what was typed, keeps none of it, and does not close while making', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const held = hold('POST', /^\/api\/spaces$/)
     const again = async () => {
       await settle(() => dialog() === null, 'closed')
       await reopen()
       await settle(() => dialog() !== null, 'opened again')
     }
-    try {
-      await openNewSpace('off', undefined, undefined, undefined, held.delay)
-      await press(nameField(), 'Escape')
-      await again()
-      expect(ask).not.toHaveBeenCalled()
-      await type(nameField(), 'Plans')
-      await press(nameField(), 'Escape')
-      await click(button(t.spaces.cancel))
-      expect(ask.mock.calls).toEqual([[t.spaces.discardNew], [t.spaces.discardNew]])
-      expect(nameField().value).toBe('Plans')
-      ask.mockReturnValue(true)
-      await click(button(t.spaces.cancel))
-      await again()
-      expect(nameField().value).toBe('')
-      ask.mockClear()
-      await type(nameField(), 'Plans')
-      await click(button(t.spaces.create))
-      await press(nameField(), 'Escape')
-      expect(dialog()).not.toBeNull()
-      expect((button(t.spaces.cancel) as HTMLButtonElement).disabled).toBe(true)
-      expect(ask).not.toHaveBeenCalled()
-      await held.release()
-      await settle(() => dialog() === null, 'closed once made')
-    } finally {
-      ask.mockRestore()
-    }
+    await openNewSpace('off', undefined, undefined, undefined, held.delay)
+    await press(nameField(), 'Escape')
+    await again()
+    expect(question()).toBeNull()
+    await type(nameField(), 'Plans')
+    await press(nameField(), 'Escape')
+    await answer(t.spaces.discardNew, 'keep')
+    await click(button(t.spaces.cancel))
+    await answer(t.spaces.discardNew, 'keep')
+    expect(nameField().value).toBe('Plans')
+    await click(button(t.spaces.cancel))
+    await answer(t.spaces.discardNew, 'discard')
+    await again()
+    expect(nameField().value).toBe('')
+    await type(nameField(), 'Plans')
+    await click(button(t.spaces.create))
+    await press(nameField(), 'Escape')
+    expect(dialog()).not.toBeNull()
+    expect((button(t.spaces.cancel) as HTMLButtonElement).disabled).toBe(true)
+    expect(question()).toBeNull()
+    await held.release()
+    await settle(() => dialog() === null, 'closed once made')
   })
 
   it('offers no repository while the server has no GitHub App', async () => {

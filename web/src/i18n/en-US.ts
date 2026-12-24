@@ -878,7 +878,7 @@ export const en: Messages = {
     fileCopy: (path, copy) => `${path} (the other side’s version is saved as ${copy})`,
   },
   spaces: {
-    discardNew: 'Discard what was entered for this space? It has not been saved.',
+    discardNew: { title: 'Discard what was entered for this space?', text: 'It has not been saved.' },
     switcherOrg: 'Switch organization or space',
     section: 'Spaces',
     switcher: 'Switch space',
@@ -1084,7 +1084,11 @@ export const en: Messages = {
     notImage: (name) => `“${name}” is not an image that can be shown. It was not added.`,
     uploadingImages: (done, total) => `Uploading images (${done} of ${total})…`,
     dropImages: 'Drop images to add them',
-    discardImages: 'The images picked for this note have not been saved. Discard them?',
+    discardImages: {
+      title: 'Discard the images picked for this note?',
+      text: 'They have not been saved. The text entered is kept.',
+      discard: 'Discard images',
+    },
     partialTitle: 'Saved to the inbox, without some images',
     partialHelp: 'The text and the other images are saved. These images could not be uploaded:',
     failedImage: (name, why) => `“${name}”${why ? `: ${why}` : ''}`,
@@ -1905,8 +1909,12 @@ export const en: Messages = {
     oneZip: 'Only one .zip can be imported at a time.',
     tooLarge: (name, size, limit) => `“${name}” is ${size}, over the import limit of ${limit}. It was not sent.`,
     failed: 'Could not import',
-    leaveWhileRunning:
-      'The import is not finished. Leaving now interrupts it: files already imported are kept, the file being sent may or may not be imported, and the remaining files will not be imported. Leave anyway?',
+    leaveWhileRunning: {
+      title: 'Interrupt the import?',
+      text: 'Leaving interrupts it: files already imported are kept, the file being sent may or may not be imported, and the remaining files will not be imported.',
+      discard: 'Interrupt and leave',
+      keep: 'Continue importing',
+    },
     interrupted:
       'The import was interrupted. Files already imported are kept, the file being sent may or may not have been imported, and the remaining files were not imported. Check the pages in the space before importing again.',
     failedAfter: (done, total) =>

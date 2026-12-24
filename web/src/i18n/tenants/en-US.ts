@@ -440,8 +440,10 @@ export const tenantsEn: TenantsMessages = {
     savedCount: (n: number) => (n === 1 ? 'Saved 1 setting' : `Saved ${n} settings`),
     savedSome: (saved: number, attention: number) => `${saved} saved, ${attention} need attention`,
     skippedAfter: 'Not sent: it depends on a change on this page that was not saved. Fix that one and save again.',
-    leaveUnsaved: (n: number) =>
-      n === 1 ? 'You have 1 unsaved change. Leave and lose it?' : `You have ${n} unsaved changes. Leave and lose them?`,
+    leaveUnsaved: {
+      title: (n: number) => (n === 1 ? 'Discard 1 unsaved change?' : `Discard ${n} unsaved changes?`),
+      text: 'Unsaved changes are lost when you leave.',
+    },
     lockedValue: (what: string) => `Locked by the site: ${what}`,
     errors: {
       setting_locked: 'A higher level has locked this setting; lift the lock there first.',

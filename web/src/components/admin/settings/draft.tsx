@@ -9,12 +9,11 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { UNSAFE_DataRouterContext, useBlocker } from 'react-router'
+import type { Location } from 'react-router'
 import { toast } from 'sonner'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { ApiError } from '@/api/client'
-import { useAsksToLeave } from '@/lib/layers'
-import { isAsking, onMayLeave } from '@/lib/leaving'
+import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { addressSlug } from '@/lib/orgAddress'
 import { UnsendableValueError, usePutSetting } from '@/api/admin'
 import {
@@ -27,6 +26,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import type { Question } from '@/components/sharing/widening'
 import { tsh } from '@/i18n/sharing'
 import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
@@ -129,7 +129,7 @@ interface Draft {
   // Forgets the changes of the rows whose ids start so (the rows of a tenant no longer shown).
   forget: (prefix: string) => void
   // Whether the page may be left: true without changes, otherwise what the person answers to the question.
-  mayLeave: () => boolean
+  mayLeave: () => Promise<boolean>
 }
 
 const DraftContext = createContext<Draft | null>(null)
@@ -144,11 +144,20 @@ function inPageOrder(ids: Iterable<string>): string[] {
   return [...ids].sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity))
 }
 
-// Closing the tab, and going elsewhere in the app, ask first while something is changed. The in-app check needs a data
-// router (App's is one).
+// Only a move to another page asks, or to another group of a tenant's settings (`group`, whose rows are not drawn
+// together): a change of any other query (the category to bring into view) stays on this page.
+function leavesPage(from: Location, to: Location) {
+  // Personal settings open over this page and close back to it: nothing is left.
+  if (isSettingsHop(from, to)) return false
+  const group = (l: { search: string }) => new URLSearchParams(l.search).get('group')
+  // The same page of another organization is another page: its tree is made again (TenantProvider).
+  return from.pathname !== to.pathname || group(from) !== group(to) || addressSlug(from.key) !== addressSlug(to.key)
+}
+
+const lossOf = (n: number) => ({ title: ts.leaveUnsaved.title(n), text: ts.leaveUnsaved.text })
+
+// Closing the tab, and going elsewhere in the app, ask first while something is changed.
 function LeaveGuard({ count }: { count: number }) {
-  const router = useContext(UNSAFE_DataRouterContext)
-  useAsksToLeave(count > 0)
   const left = useRef(count)
   useEffect(() => {
     left.current = count
@@ -164,38 +173,14 @@ function LeaveGuard({ count }: { count: number }) {
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
-  useEffect(
-    () =>
-      onMayLeave(
-        () => left.current === 0 || (agreed.current = window.confirm(ts.leaveUnsaved(left.current))),
-        () => (agreed.current = false),
-      ),
-    [],
+  return (
+    <LeaveQuestion
+      asks={count > 0}
+      lost={() => (left.current === 0 ? null : lossOf(left.current))}
+      leaves={leavesPage}
+      agreed={agreed}
+    />
   )
-  return router ? <BlockNavigation left={left} /> : null
-}
-
-function BlockNavigation({ left }: { left: { current: number } }) {
-  // Only a move to another page asks, or to another group of a tenant's settings (`group`, whose rows are not drawn
-  // together): a change of any other query (the category to bring into view) stays on this page.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    if (!isAsking() || left.current === 0) return false
-    // Personal settings open over this page and close back to it: nothing is left.
-    if (isSettingsHop(currentLocation, nextLocation)) return false
-    const group = (l: { search: string }) => new URLSearchParams(l.search).get('group')
-    // The same page of another organization is another page: its tree is made again (TenantProvider).
-    return (
-      currentLocation.pathname !== nextLocation.pathname ||
-      group(currentLocation) !== group(nextLocation) ||
-      addressSlug(currentLocation.key) !== addressSlug(nextLocation.key)
-    )
-  })
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    if (window.confirm(ts.leaveUnsaved(left.current))) blocker.proceed()
-    else blocker.reset()
-  }, [blocker, left])
-  return null
 }
 
 // One page of settings saves as one: the page keeps what is typed in each row, each row tells the page when that differs
@@ -436,7 +421,11 @@ export function SettingsDraft({
     for (const row of new Set(rows.current.values())) if ('prepare' in row) row.discard?.()
   }, [store])
   const forget = useCallback((prefix: string) => store.clear((x) => x.startsWith(prefix)), [store])
-  const mayLeave = useCallback(() => now.current.size === 0 || window.confirm(ts.leaveUnsaved(now.current.size)), [])
+  const { ask: askToLeave, question } = useQuestion(changed.size > 0)
+  const mayLeave = useCallback(
+    async () => now.current.size === 0 || (await askToLeave(lossOf(now.current.size))),
+    [askToLeave],
+  )
 
   const value = useMemo<Draft>(
     () => ({ changed, saving, store, register, setChanged, save, discard, reset, forget, mayLeave }),
@@ -447,6 +436,7 @@ export function SettingsDraft({
       <div className={className} data-slot={slot}>
         {children}
         {capability.dialog}
+        {question}
         <AlertDialog open={asking?.open ?? false} onOpenChange={(open) => !open && answered(false)}>
           <AlertDialogContent>
             <AlertDialogHeader>
