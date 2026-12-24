@@ -37,6 +37,9 @@ export async function closeApp() {
   // A message on its way out has a timer of its own, which would outlive the page.
   if (document.querySelector('[data-sonner-toast][data-removed="true"]')) await wait(250)
   if (root) await act(async () => root!.unmount())
+  // A read of the preferences that failed is made again after 30 seconds, and would send what the next test wrote.
+  const { syncedPrefs } = await import('@/lib/syncedPrefs')
+  syncedPrefs()?.reset()
   host?.remove()
   document.body.innerHTML = ''
   globalThis.fetch = realFetch
