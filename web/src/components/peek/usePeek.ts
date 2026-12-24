@@ -38,16 +38,23 @@ interface PeekState {
   peekPushed?: boolean
 }
 
+// The entry of a peek whose page was opened in full from it, beside the list. In a window made narrow since, that entry
+// would show the same page over the list: Back passes it.
+let expanded: { key: string; id: string } | null = null
+
 export interface Peek {
-  // The page in the peek, or null. Never on a phone: there a page always opens as the full page.
+  // The page in the peek, or null. In a narrow window it covers the listing (PeekPanel): a window made narrow, or
+  // loaded again, goes on with the page that was beside the list.
   current: string | null
-  // Whether a peek can be shown at all here (not on a phone).
+  // Whether a page can be opened in a peek here. Not in a narrow window: there it opens as the full page.
   available: boolean
   open: (id: string) => void
   // Another page in the same peek (previous/next, a link in it): the address is replaced.
   go: (id: string) => void
+  // The full page of another page, after this one.
+  visit: (id: string) => void
   close: () => void
-  expand: (opts?: { openHistory?: boolean }) => void
+  expand: (opts?: { openHistory?: boolean }) => void | Promise<void>
 }
 
 export function usePeek(): Peek {
@@ -56,7 +63,7 @@ export function usePeek(): Peek {
   const navigate = useNavigate()
   const urls = useUrls()
   const phone = useIsMobile()
-  const current = phone ? null : params.get('peek') || null
+  const current = params.get('peek') || null
   const state = (location.state ?? null) as PeekState | null
   // The address as it is when a change is made, not as it was when the change was asked for: a page put back from
   // its draft opens in the peek after a request, and a sort chosen meanwhile must stay.
@@ -72,18 +79,35 @@ export function usePeek(): Peek {
   }
   const go = (id: string) =>
     setParams(withPeek(id), { replace: true, state: (latest.current.state ?? null) as PeekState | null })
+  const close = () => {
+    if (state?.peekPushed) void navigate(-1)
+    else setParams(withPeek(null), { replace: true })
+  }
+  const { key } = location
+  useLayoutEffect(() => {
+    const from = expanded
+    if (from?.key !== key) return
+    expanded = null
+    if (phone && from.id === current) close()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the entry is come to
+  }, [key])
   return {
     current,
     available: !phone,
     // Opening pushes an entry, so back closes the peek; with one already open the page in it is replaced.
     open: (id) => (current ? go(id) : setParams(withPeek(id), { state: { peekPushed: true } satisfies PeekState })),
     go,
-    close: () => {
-      if (state?.peekPushed) void navigate(-1)
-      else setParams(withPeek(null), { replace: true })
-    },
-    expand: (opts) => {
-      if (current) void navigate(urls.page(current), { state: opts ?? null })
+    visit: (id) => void navigate(urls.page(id)),
+    close,
+    expand: async (opts) => {
+      if (!current) return
+      const to = urls.page(current)
+      if (!phone) expanded = { key, id: current }
+      // Over the listing the full page looks the same: one Back from it leads to the list. It takes the entry of the
+      // peek, or, with no entry of the list below (the address was opened so), the list takes it first.
+      else if (!state?.peekPushed)
+        await navigate({ search: withPeek(null)().toString(), hash: latest.current.hash }, { replace: true })
+      void navigate(to, { replace: phone && !!state?.peekPushed, state: opts ?? null })
     },
   }
 }

@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
+import { installLastPointer } from '@/lib/lastPointer'
 import { cleanup, click, cursorIn, markdownOf, mount, pageEditor, settle } from '../pageTestKit'
 import { SlashMenu } from '../slash/SlashMenu'
 import { slashOf } from '../slash/slashTrigger'
@@ -96,6 +97,76 @@ describe('the handle', () => {
     await act(() => new Promise((r) => setTimeout(r, 350)))
     expect(grip()).toBeNull()
     await view.unmount()
+  })
+
+  it('comes with the mouse of a touch screen, and goes with a finger', async () => {
+    fine = false
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      ...real(query),
+      matches: query === '(hover: none) and (any-hover: hover)',
+    })) as typeof window.matchMedia
+    const remove = installLastPointer()
+    const point = (type: string, pointerType: string) =>
+      act(async () => void document.body.dispatchEvent(new PointerEvent(type, { pointerType, bubbles: true })))
+    try {
+      const { editor, view } = await page('甲\n\n乙\n')
+      // The mousemove a browser makes of a tap.
+      await point('pointerdown', 'touch')
+      await hover(editor, '乙')
+      expect(grip()).toBeNull()
+      await point('pointermove', 'mouse')
+      await hover(editor, '乙')
+      expect(plus()).not.toBeNull()
+      expect(grip()!.getAttribute('draggable')).toBe('true')
+      // The tap area of the one would lie over the other.
+      for (const b of [plus()!, grip()!]) expect(b.hasAttribute('data-touch-free')).toBe(true)
+      // A finger on the open menu: what the menu hangs on does not move under it.
+      await click(grip()!)
+      await point('pointerdown', 'touch')
+      await frames()
+      expect(plus()).not.toBeNull()
+      await act(
+        async () =>
+          void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+      )
+      await frames()
+      await point('pointerdown', 'touch')
+      await frames()
+      expect(grip()).toBeNull()
+      await hover(editor, '甲')
+      expect(grip()).toBeNull()
+      await view.unmount()
+    } finally {
+      remove()
+      window.matchMedia = real
+    }
+  })
+
+  // The test's page has no margin: the handle would lie over the box.
+  it.each([true, false])('leaves the box of a to-do free for a mouse on a touch screen (%s)', async (touch) => {
+    fine = !touch
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      ...real(query),
+      matches: touch ? query === '(hover: none) and (any-hover: hover)' : real(query).matches,
+    })) as typeof window.matchMedia
+    const remove = installLastPointer()
+    try {
+      const { editor, view } = await page('甲\n\n- [ ] 乙\n')
+      await act(
+        async () =>
+          void document.body.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true })),
+      )
+      await hover(editor, '乙')
+      expect(grip() === null).toBe(touch)
+      await hover(editor, '甲')
+      expect(grip()).not.toBeNull()
+      await view.unmount()
+    } finally {
+      remove()
+      window.matchMedia = real
+    }
   })
 
   it('is placed by the toolbar of its own editor, not by another toolbar on the page', async () => {

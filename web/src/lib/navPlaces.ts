@@ -98,10 +98,16 @@ const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-red
 
 const RESTORE_MS = 1000
 
-// Scrolls to `y`, again each time the page grows, for a second at most; what the person does ends it. Returns what stops
-// it.
+// Scrolls to `y`, again each time the page grows, for a second at most; what the person does ends it, and so does a
+// window of another width, where `y` is another place (lib/keepPlace). Returns what stops it.
 export function restoreScroll(y: number): () => void {
-  const go = () => window.scrollTo({ top: y, behavior: 'instant' })
+  // (A scrollbar that comes with the page's length changes the one, a page too wide for a moment the other.)
+  const root = document.documentElement
+  const [page, screen] = [root.clientWidth, window.innerWidth]
+  const go = () => {
+    if (root.clientWidth === page || window.innerWidth === screen) window.scrollTo({ top: y, behavior: 'instant' })
+    else stop()
+  }
   const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(go)
   const hands = ['touchstart', 'wheel', 'keydown', 'pointerdown'] as const
   const stop = () => {
