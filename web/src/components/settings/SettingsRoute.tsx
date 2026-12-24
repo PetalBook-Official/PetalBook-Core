@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { trapTab } from '@/components/ui/focusTrap'
 import { makeGhost, useExitGhost } from '@/components/ui/exitGhost'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
+import { PageGate } from '@/components/ui/page-gate'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { swiped } from '@/lib/swiped'
@@ -48,6 +49,9 @@ import { LocalSyncPanel } from './LocalRemote'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { MembersPanel } from './MembersPanel'
 import { Rows, useOpening } from '@/components/ui/motion'
+import { useQueryClient } from '@tanstack/react-query'
+import { whenIdle } from '@/lib/preload'
+import { readSection } from './sectionData'
 import { chunk } from '@/lib/chunk'
 
 // About has words of its own, read with it.
@@ -64,6 +68,17 @@ const TokensPanel = chunk(() => import('./TokensPanel'))
 const UsagePanel = chunk(() => import('./UsagePanel'))
 // Publishing has the words of public pages with it.
 const PublishingPanel = chunk(() => import('./PublishingPanel'))
+
+// The sections whose code is a chunk of its own: read ahead once the settings are open, and as an entry is pointed at.
+const CODE: Partial<Record<SectionId, { ahead: () => void }>> = {
+  about: AboutPanel,
+  types: TypesPanel,
+  home: HomePanel,
+  templates: TemplatesPanel,
+  tokens: TokensPanel,
+  usage: UsagePanel,
+  publishing: PublishingPanel,
+}
 
 // A row of the navigation whose section is not yet known to be offered: the room it takes if it is, so the rest does not
 // move when the answer comes.
@@ -134,6 +149,22 @@ export default function SettingsRoute() {
   // What is still being asked is a placeholder row, neither listed nor left out: nothing shows and then goes.
   const { off: unavailable, pending } = useUnavailable(shown.map((s) => s.id))
   const listed = shown.filter((s) => !unavailable.includes(s.id))
+  // The code of the listed sections is read when the page is idle (lib/chunk leaves it alone where data is saved).
+  const listedIds = listed.map((s) => s.id).join(' ')
+  useEffect(
+    () => whenIdle(() => listedIds.split(' ').forEach((id) => CODE[id as SectionId]?.ahead()), 2000),
+    [listedIds],
+  )
+  const qc = useQueryClient()
+  // Not for the focus the dialog puts on its first entry as it opens: nobody has moved there.
+  const acted = useRef(false)
+  const near = (id: SectionId) => {
+    const read = () => {
+      CODE[id]?.ahead()
+      if (space !== null || SECTIONS.find((s) => s.id === id)?.group !== 'space') readSection(qc, id, space ?? '')
+    }
+    return { onPointerEnter: read, onPointerDown: read, onFocus: () => void (acted.current && read()) }
+  }
   // An address with a hash (`#space-export-title`) shows that part of the section once it is drawn.
   const { hash } = location
   const drawn = !!session && spacesReady
@@ -313,6 +344,8 @@ export default function SettingsRoute() {
           data-layer="window"
           ref={ghost}
           onKeyDown={trapTab}
+          onKeyDownCapture={() => (acted.current = true)}
+          onPointerDownCapture={() => (acted.current = true)}
           className={`group/depth fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-sm text-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75`}
         >
           {narrow ? (
@@ -328,6 +361,7 @@ export default function SettingsRoute() {
               spaceName={current?.name}
               state={inside.state}
               onBack={close}
+              near={near}
             />
           ) : (
             <aside
@@ -357,6 +391,7 @@ export default function SettingsRoute() {
                         ) : (
                           <li key={s.id}>
                             <Link
+                              {...near(s.id)}
                               // A section of the space names it: a new tab has not this one's state.
                               to={settingsPath(s.id, group === 'space' ? sp : undefined)}
                               replace
@@ -387,7 +422,11 @@ export default function SettingsRoute() {
                   <h2 className="truncate text-sm font-semibold">{pageName}</h2>
                 </header>
               )}
-              <PageName.Provider value={narrow ? pageName : null}>{body}</PageName.Provider>
+              <PageName.Provider value={narrow ? pageName : null}>
+                <PageGate key={section} waiting={<SectionSkeleton />}>
+                  {body}
+                </PageGate>
+              </PageName.Provider>
             </Pane>
           )}
           {/* The dialog's own corner, not the right pane's header row. */}

@@ -1482,17 +1482,26 @@ export function useVersion(space: string, id: string, commit: string | null) {
 // --- remote repository -----------------------------------------------------------
 
 // `null` while the space is local (the server answers 404).
+// Read ahead of the settings too (components/settings/sectionData): a space without one answers not_found.
+export const remoteQuery =
+  (space: string) =>
+  ({ signal }: { signal: AbortSignal }): Promise<Remote | null> =>
+    spaceApi(space).getRemote(signal).catch(noneIfNotFound)
+
+export const dailyPrefsQuery =
+  (space: string) =>
+  ({ signal }: { signal: AbortSignal }): Promise<DailyPrefs | null> =>
+    spaceApi(space).dailyPrefs(signal).catch(noneIfNotFound)
+
+function noneIfNotFound(e: unknown): null {
+  if (e instanceof ApiError && e.code === 'not_found') return null
+  throw e
+}
+
 export function useRemote(space: string, enabled = true) {
   return useQuery({
     queryKey: keys.remote(space),
-    queryFn: async ({ signal }): Promise<Remote | null> => {
-      try {
-        return await spaceApi(space).getRemote(signal)
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'not_found') return null
-        throw e
-      }
-    },
+    queryFn: remoteQuery(space),
     enabled: enabled && space !== '',
     staleTime: 10_000,
   })
@@ -2381,14 +2390,7 @@ export function useDailyPrefs(enabled = true) {
   const { read } = useSpacePermissions()
   return useQuery({
     queryKey: keys.dailyPrefs(space),
-    queryFn: async ({ signal }): Promise<DailyPrefs | null> => {
-      try {
-        return await spaceApi(space).dailyPrefs(signal)
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'not_found') return null
-        throw e
-      }
-    },
+    queryFn: dailyPrefsQuery(space),
     enabled: enabled && space !== '' && read,
     staleTime: 15_000,
   })
