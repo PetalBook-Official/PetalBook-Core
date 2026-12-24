@@ -195,7 +195,8 @@ export function ActionMenu({
         id={listId}
         role="listbox"
         aria-label={label}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1"
+        // In the sheet the icons stand 16 px in, the highlight of a row 8.
+        className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1', phone ? 'px-2' : 'px-1')}
       >
         {shown.map((g, gi) => (
           <div key={g.id} role="group" className={cn(gi > 0 && 'mt-1 border-t pt-1')}>
@@ -232,11 +233,19 @@ export function ActionMenu({
         ))}
       </div>
       {/* Present before there is anything to say, so that it is announced when there is. */}
-      <div role="status" className={cn(shown.length === 0 ? 'px-3 py-2 text-sm text-muted-foreground' : 'sr-only')}>
+      <div
+        role="status"
+        className={cn(
+          shown.length === 0 ? cn('py-2 text-sm text-muted-foreground', phone ? 'px-4' : 'px-3') : 'sr-only',
+        )}
+      >
         {shown.length === 0 ? emptyLabel : query.trim() !== '' ? resultsLabel(enabled.length) : ''}
       </div>
       {footer && (
-        <div data-slot="action-menu-footer" className="border-t px-3 py-2 text-xs text-muted-foreground">
+        <div
+          data-slot="action-menu-footer"
+          className={cn('border-t py-2 text-xs text-muted-foreground', phone ? 'px-4' : 'px-3')}
+        >
           {footer(close)}
         </div>
       )}
@@ -295,9 +304,11 @@ export function ActionMenu({
       <PopoverContent
         ref={popupRef}
         align="end"
+        // Above or below its button, never beside it: where it is too tall it is shorter, and its list scrolls.
+        collisionAvoidance={{ side: 'flip', align: 'shift', fallbackAxisSide: 'none' }}
         initialFocus={initialFocus}
         onKeyDown={onKeyDown}
-        className="max-h-[min(32rem,calc(100dvh-4rem))] w-[min(20rem,calc(100vw-1.5rem))] gap-0 p-0"
+        className="max-h-[min(32rem,var(--available-height))] w-80 gap-0 rounded-lg p-0"
       >
         <PopoverTitle className="sr-only">{label}</PopoverTitle>
         {body}

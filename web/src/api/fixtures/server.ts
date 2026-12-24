@@ -30,6 +30,7 @@ import { todoRoutes } from './routes/todos.ts'
 import { groupAdminRoutes } from './routes/groupAdmin.ts'
 import { avatarRoutes } from './routes/avatars.ts'
 import { settleMoves } from './data/moves.ts'
+import { settleConnects } from './data/connect.ts'
 import { settleTenantRuns } from './data/tenantMoves.ts'
 import { settleAvatars } from './data/avatars.ts'
 import { settleRebuilds } from './data/siteStorage.ts'
@@ -146,6 +147,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   ): Reply {
     method = method.toUpperCase()
     settleMoves(data, now())
+    settleConnects(data, now())
     settleTenantRuns(data, now())
     settleSafeguards(data, now())
     settleAvatars(data)

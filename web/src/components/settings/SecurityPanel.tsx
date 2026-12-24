@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useContext, useEffect, useRef, useState, type FormEvent } from 'react'
 import { KeyRound } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -25,6 +25,7 @@ import { ts } from '@/i18n/signin'
 import { SignedInDevices } from './SignedInDevices'
 import { SignInMethods } from './SignInMethods'
 import { SECTION_STACK } from '@/lib/density'
+import { PageShown } from '@/components/ui/page-shown'
 import { Reveal } from '@/components/ui/motion'
 
 // Security (accounts mode only): the account's one list of sign-in methods, with the password form opening from
@@ -69,9 +70,11 @@ function Sections({ account }: { account: AccountInfo }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const messageRef = useRef<HTMLParagraphElement>(null)
+  // Unseen until the page is there (ui/page-gate), where nothing takes the focus.
+  const shown = useContext(PageShown)
   useEffect(() => {
-    if (linkError) messageRef.current?.focus()
-  }, [linkError])
+    if (shown && linkError) messageRef.current?.focus()
+  }, [shown, linkError])
   return (
     <>
       <Reveal open={!!linkError}>
