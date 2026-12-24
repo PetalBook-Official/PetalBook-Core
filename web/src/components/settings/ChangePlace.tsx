@@ -77,6 +77,7 @@ export function ChangePlace({
     <ResponsiveDialog
       open={open}
       // What the server answers has a place to be said.
+      busy={busy}
       onOpenChange={(next) => (next || !busy) && onOpenChange(next)}
       title={stage === 'own' ? tsg.remote.title : place ? tm.change.moveTo(tm.to[place]) : tm.change.title}
       finalFocus={finalFocus}

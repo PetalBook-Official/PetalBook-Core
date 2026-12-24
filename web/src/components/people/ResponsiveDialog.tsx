@@ -1,5 +1,6 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { cn } from 'cn'
+import type { Asks } from '@/lib/layers'
 import {
   Dialog,
   DialogBody,
@@ -22,9 +23,12 @@ export function ResponsiveDialog({
   footer,
   asks,
   finalFocus,
+  busy,
 }: {
   // Closing it may ask first (ui/dialog).
-  asks?: boolean
+  asks?: Asks['asks']
+  // Closing it is refused now (ui/dialog).
+  busy?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
@@ -35,7 +39,7 @@ export function ResponsiveDialog({
   finalFocus?: ComponentProps<typeof DialogContent>['finalFocus']
 }) {
   return (
-    <Dialog open={open} asks={asks} onOpenChange={onOpenChange}>
+    <Dialog open={open} asks={asks} busy={busy} onOpenChange={onOpenChange}>
       <DialogContent scroll className="sm:max-w-xl" finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

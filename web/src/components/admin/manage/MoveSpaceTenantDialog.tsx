@@ -88,7 +88,7 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
   }, [finished, qc])
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
+    <Dialog open busy={running} onOpenChange={(o) => !o && !running && onClose()}>
       <DialogContent scroll className={`${fitScreen} ${planDialog} sm:max-w-lg`} data-slot="move-tenant-dialog">
         <DialogHeader>
           <DialogTitle>{tmv.space.title(space.name)}</DialogTitle>

@@ -63,6 +63,7 @@ export function ManageRemote({
     <ResponsiveDialog
       open={open}
       // What the server answers has a place to be said.
+      busy={connecting}
       onOpenChange={(next) => (next || !connecting) && onOpenChange(next)}
       title={editing ? t.remote.editConnection : tm.manage.title}
       finalFocus={finalFocus}
