@@ -5,7 +5,7 @@
 
 import { act } from 'react'
 import { toast } from 'sonner'
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { SessionInfo } from '@/api/types'
@@ -38,6 +38,9 @@ import { click, installDomShims, settle, type } from '@/testing/harness'
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
 afterEach(closeApp)
+// A message dismissed by the last test is taken down by a timer a moment later: the file waits for it, as a timer that
+// runs after the window is gone fails the whole run.
+afterAll(() => new Promise((r) => setTimeout(r, 300)))
 
 it('terms: the personal home is entered even when the session answers late', async () => {
   let acme = ''
