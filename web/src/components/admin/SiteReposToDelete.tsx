@@ -20,6 +20,9 @@ type State = 'content' | 'changed' | 'emptied'
 const stateOf = (r: SiteStorageToDelete): State =>
   r.reason === 'changed' ? 'changed' : r.emptiedAt ? 'emptied' : 'content'
 
+// The reasons for which the repository may hold what somebody still needs: it is not to be deleted unseen.
+const CONFIRM_FIRST = new Set<string>(['in_use', 'not_ours', 'other_space'])
+
 // Those whose content may be there still first, then the ones that have waited longest.
 const byNeed = (a: SiteStorageToDelete, b: SiteStorageToDelete) =>
   Number(stateOf(a) === 'emptied') - Number(stateOf(b) === 'emptied') ||
@@ -123,7 +126,7 @@ function Repo({ r }: { r: SiteStorageToDelete }) {
         <p className="text-xs text-muted-foreground">{[w.roles[r.role], w.why[r.why]].filter(Boolean).join(' · ')}</p>
       </div>
       <div className="grid gap-1 break-words">
-        <p>{w.byHand}</p>
+        <p>{CONFIRM_FIRST.has(r.reason) ? w.confirmFirst : w.byHand}</p>
         {(state !== 'emptied' || r.reason !== '') && <p>{w.reasons[r.reason] ?? w.reasons.other}</p>}
       </div>
       {/* A value goes under its name where there is no room beside it: a narrow screen with large text. */}

@@ -212,6 +212,17 @@ describe("the site's storage organization part", () => {
       expect(row(1).textContent).toContain(reason === 'changed' ? w.states.changed : w.states.content)
     })
 
+    // One that may hold what somebody needs does not begin by telling to delete it.
+    it.each(WAIT_REASONS)('ask to confirm first where the content may be needed: %s', async (reason) => {
+      await list([repo(1, { reason })])
+      const confirm = ['in_use', 'not_ours', 'other_space'].includes(reason)
+      const said = row(1).textContent!
+      expect(w.confirmFirst).toBeTruthy()
+      expect(said.includes(w.confirmFirst)).toBe(confirm)
+      expect(said.includes(w.byHand)).toBe(!confirm)
+      if (confirm) expect(said.indexOf(w.confirmFirst)).toBeLessThan(said.indexOf(w.reasons[reason]))
+    })
+
     it('say what is new in one that was emptied, and nothing raw for a reason not known here', async () => {
       await list([
         repo(1, { emptiedAt: '2026-12-23T10:00:00Z', reason: 'changed' }),

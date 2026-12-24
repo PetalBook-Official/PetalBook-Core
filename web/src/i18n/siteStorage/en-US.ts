@@ -58,6 +58,7 @@ export const siteStorageEn: SiteStorageMessages = {
         : `Checked. ${left === 1 ? '1 repository is' : `${left} repositories are`} still to be deleted.`,
     states: { emptied: 'Emptied', content: 'Not emptied', changed: 'New content' },
     byHand: 'This repository needs to be deleted by hand on GitHub.',
+    confirmFirst: 'Confirm before you delete this repository.',
     open: 'Open on GitHub',
     noAddress: 'Its address is not known, because its GitHub connection is no longer set up on this server.',
     plainAddress: 'This is not a valid https address, so it is shown as text only.',
@@ -80,11 +81,11 @@ export const siteStorageEn: SiteStorageMessages = {
         'The repository is gone, or it is not among the repositories chosen for the installation, in which case its content is still there. Let the installation cover all repositories, then check again.',
       moved: 'The repository is now in another GitHub organization. The server did not change it.',
       not_ours:
-        'The repository’s description was not written by this server. The server did not change it. Confirm what it holds before you delete it.',
+        'The repository’s description was not written by this server. The server did not change it. Open it to see what it holds, and delete it by hand on GitHub only if that is no longer needed.',
       other_space:
-        'The repository does not name the space on record. The server did not change it. Confirm what it holds before you delete it.',
+        'The repository does not name the space on record. The server did not change it. Open it to see what it holds, and delete it by hand on GitHub only if that is no longer needed.',
       in_use:
-        'A space on this server may still need the repository. The server did not change it. Confirm that no space uses it before you delete it.',
+        'A space on this server may still need the repository. The server did not change it. Make sure that no space uses it, then delete it by hand on GitHub.',
       changed:
         'The repository was emptied, and content was added to it afterwards. The server neither changes nor deletes it. Confirm that the new content is not needed before you delete it.',
       other: 'The server could not remove the content.',
