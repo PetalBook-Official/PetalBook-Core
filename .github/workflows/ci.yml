@@ -194,7 +194,7 @@ jobs:
             space) pkgs=./engine/space/... ;;
             rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | tr '\n' ' ') ;;
           esac
-          make test PKGS="$pkgs" TESTFLAGS="-count=1 -v"
+          make test PKGS="$pkgs" TESTFLAGS=-count=1
 
   # The web tests in two halves, each on a runner of its own.
   web:
@@ -282,7 +282,9 @@ jobs:
           copies=./client/copies
           stores="./engine/filestore ./engine/gitstore ./engine/index"
           # One package's tests in several groups: what go test would run, in its
-          # order, is dealt out in turn, so each test is in exactly one group.
+          # order, is dealt out in turn, so each test is in exactly one group. The
+          # two that take minutes are given a group each first (a name that is no
+          # longer there is dealt like any other).
           # The list of names goes on a command line, which Windows ends at 32767
           # characters (half of engine/space's took 15000 in December 2026).
           share() { # <package directory> <groups>
@@ -294,7 +296,8 @@ jobs:
             fi
             list=$(go test -list . "$pkgs")
             run=$(awk -v n="${GROUP##*-}" -v of="$2" '
-              /^(Test|Example|Fuzz)/ { if (++i % of == n % of) names = names "|" $1 }
+              BEGIN { fixed["TestSyncRandomEditsConverge"] = 1; fixed["TestEveryStore"] = 3 }
+              /^(Test|Example|Fuzz)/ { g = ($1 in fixed) ? fixed[$1] : ++i % of + 1; if (g == n) names = names "|" $1 }
               END { print substr(names, 2) }' <<< "$list")
             if [ -z "$run" ]; then
               echo "go test lists no tests in $1" >&2
@@ -310,10 +313,8 @@ jobs:
             stores) pkgs=$(go list $stores | tr '\n' ' ') ;;
             rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | grep -vxF "$(go list $copies $stores)" | tr '\n' ' ') ;;
           esac
-          # More tests at once than the runner's four cores: here they wait for
-          # the disk and for Git to start far more than they compute.
           # shellcheck disable=SC2086 # the package list is split on purpose
-          go test $pkgs -run "$run" -v -count=1 -parallel 8 -timeout 25m
+          go test $pkgs -run "$run" -count=1 -timeout 25m
 
   # From here on the jobs need a running binary, a second toolchain, or a long
   # build. contract also runs on a pull request that changes Go or web/src/api;
