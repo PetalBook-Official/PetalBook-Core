@@ -72,7 +72,7 @@ A message about a failed try stays while the next try runs, at 60%, and fades in
 
 ### A page as a whole
 
-A page of the settings (`<PageGate>`, `components/ui/page-gate`) appears at once: its code and the first answer of every part are waited for behind one placeholder, then it fades in over 200 ms, and nothing comes in one after another or moves afterwards. A part whose request failed counts as there and says so in its place. The placeholder shows after 200 ms and then stays at least 300 ms. After 3 s what is there is shown, and the late part keeps its own placeholder. Reading again never brings the placeholder back. A section says nothing of this: it waits for what it reads as any component does.
+A page of the settings (`<PageGate>`, `components/ui/page-gate`) appears at once: its code and the first answer of every part of it (not of the app around it) are waited for behind one placeholder, then it fades in over 200 ms, and nothing comes in one after another or moves afterwards. A part whose request failed counts as there and says so in its place. The placeholder shows after 200 ms and then stays at least 300 ms. After 3 s what is there is shown, and the late part keeps its own placeholder. Reading again never brings the placeholder back. A section says nothing of this: it waits for what it reads as any component does.
 
 The code of the listed sections is read when the settings are open and the page is idle (not where data is saved), and what a section reads first is asked for as its entry is pointed at, pressed or moved to (`components/settings/sectionData`).
 

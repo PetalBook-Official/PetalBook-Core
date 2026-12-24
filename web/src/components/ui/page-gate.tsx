@@ -1,14 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { QueryClientContext, useQueryClient } from '@tanstack/react-query'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { Waiting } from '@/components/ui/arrive'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { PageShown } from '@/components/ui/page-shown'
+import { readingClient } from '@/lib/scopedClient'
 
 // A page that appears as a whole (docs/design/motion.md, "A page as a whole"): its code and the first answer of every
 // part are waited for behind one placeholder, then it fades in once. The page is drawn from the start, unseen, so its
 // parts ask for what they need; nothing in a section has to say what that is. Waiting is what such a page shows while it
-// waits (a placeholder of any kind, the mark of code that has not arrived) and a first read that runs. A read that
+// waits (a placeholder of any kind, the mark of code that has not arrived) and a first read of its own that runs: one
+// that a part of the page asked for, not the sidebar or anything else around it. A read that
 // failed has ended: its part says so in its place. Opened once, the page stays: reading again changes nothing here.
 
 // The placeholder shows after this, and then stays this long at least, so nothing flashes.
@@ -21,6 +23,9 @@ const PLACEHOLDERS = '[data-placeholder], [data-skeleton], [data-slot="skeleton"
 
 export function PageGate({ children, waiting }: { children: ReactNode; waiting: ReactNode }) {
   const qc = useQueryClient()
+  // What the parts of this page read, as they say it themselves by reading through a client of the page's own.
+  const [own] = useState(() => new Set<string>())
+  const reading = useMemo(() => readingClient(qc, (hash) => own.add(hash)), [qc, own])
   const content = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   // It was waited for: it comes with a fade. A page that is there at once is simply drawn.
@@ -31,7 +36,9 @@ export function PageGate({ children, waiting }: { children: ReactNode; waiting: 
     const el = content.current!
     const busy = () =>
       el.querySelector(PLACEHOLDERS) !== null ||
-      qc.isFetching({ predicate: (q) => q.state.data === undefined && q.getObserversCount() > 0 }) > 0
+      qc.isFetching({
+        predicate: (q) => own.has(q.queryHash) && q.state.data === undefined && q.getObserversCount() > 0,
+      }) > 0
     // After the effects of the parts, which have asked for what they need by now.
     if (!busy()) {
       setOpen(true)
@@ -61,7 +68,7 @@ export function PageGate({ children, waiting }: { children: ReactNode; waiting: 
       window.clearTimeout(timer)
       window.clearTimeout(late)
     }
-  }, [open, qc])
+  }, [open, qc, own])
 
   useLayoutEffect(() => {
     const el = content.current
@@ -84,7 +91,9 @@ export function PageGate({ children, waiting }: { children: ReactNode; waiting: 
       {/* Unseen it takes no room and no press; it has its real width, so it is laid out as it will be. */}
       <div ref={content} className={open ? undefined : UNSEEN}>
         <PageShown.Provider value={open}>
-          <ErrorBoundary>{children}</ErrorBoundary>
+          <QueryClientContext.Provider value={reading}>
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </QueryClientContext.Provider>
         </PageShown.Provider>
       </div>
     </div>

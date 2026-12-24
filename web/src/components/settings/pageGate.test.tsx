@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { act } from 'react'
+import { QueryClient, useQuery } from '@tanstack/react-query'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SectionSkeleton } from '@/components/skeletons'
 import { PageGate } from '@/components/ui/page-gate'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/tokens'
+import { readingClient } from '@/lib/scopedClient'
+import { forgetTenantClients, mainClientOf, tenantClient, tenantOfClient } from '@/lib/tenantClient'
 import { byText, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
@@ -61,6 +64,53 @@ describe('a page of the settings', () => {
     await settle(shownPage, 'the page')
     expect(byText('button', tk.create)!.closest('.invisible')).toBeNull()
     expect(gate()!.querySelector('[data-skeleton]')).toBeNull()
+  })
+
+  it('waits for nothing that is read outside the page', async () => {
+    const Outside = () => {
+      useQuery({ queryKey: ['outside'], queryFn: () => new Promise<never>(() => {}) })
+      return null
+    }
+    const Part = () => <p>the page</p>
+    m = await mount(
+      <>
+        <Outside />
+        <PageGate waiting={<SectionSkeleton />}>
+          <Part />
+        </PageGate>
+      </>,
+      { fixtures: true },
+    )
+    await wait(100)
+    expect(state()).toBe('open')
+  })
+
+  it('waits for what a part of its own reads, even one that draws nothing meanwhile', async () => {
+    const h = held()
+    const Part = () => {
+      useQuery({ queryKey: ['inside'], queryFn: () => h.gate.then(() => 1) })
+      return <p>the page</p>
+    }
+    m = await mount(
+      <PageGate waiting={<SectionSkeleton />}>
+        <Part />
+      </PageGate>,
+      { fixtures: true },
+    )
+    await wait(100)
+    expect(state()).toBe('waiting')
+    h.free()
+    await settle(shownPage, 'the page')
+  })
+
+  it('reads through a client that stands for its organization and the session like the one above', () => {
+    const main = new QueryClient()
+    const org = tenantClient(main, 'u', 'acme')
+    const view = readingClient(org, () => {})
+    expect(tenantOfClient(view)).toBe('acme')
+    expect(mainClientOf(view)).toBe(main)
+    expect(mainClientOf(readingClient(main, () => {}))).toBe(main)
+    forgetTenantClients()
   })
 
   it('counts a part that failed as there', async () => {
