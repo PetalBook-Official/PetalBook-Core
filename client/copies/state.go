@@ -88,6 +88,7 @@ type row struct {
 type sendFile struct {
 	Path     string `json:"path"`
 	ID       string `json:"id,omitempty"`
+	Was      string `json:"was,omitempty"` // the page that was at the path
 	BaseBlob string `json:"base,omitempty"`
 	Blob     string `json:"blob,omitempty"`
 	SHA256   string `json:"sha256,omitempty"`

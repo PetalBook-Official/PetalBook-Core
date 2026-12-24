@@ -2,7 +2,9 @@ package localapi
 
 import (
 	"errors"
+	"io/fs"
 	"net/http"
+	"os"
 	"path"
 	"strings"
 	"time"
@@ -68,14 +70,41 @@ func (h *Handlers) GetFile(c *Call) {
 		return
 	}
 	defer f.Close()
-	hdr := c.W.Header()
-	ct, inline := inlineTypes[strings.ToLower(path.Ext(rel))]
-	disposition := "inline"
-	if inline {
+	if fileInline(rel) {
 		h.host.Opened(c, Read{Kind: ReadFile, Subject: rel})
 	} else {
-		ct, disposition = "application/octet-stream", "attachment"
 		h.host.Opened(c, Read{Kind: DownloadFile, Subject: rel})
+	}
+	writeFile(c.W, c.R, rel, f, st, etag)
+}
+
+// ServeFile answers with the file of the space at rel, with the headers of
+// GetFile: for a host that decided otherwise than by the space who may read it.
+// It writes nothing when it returns an error (space.ErrNotFound for no such
+// file).
+func ServeFile(w http.ResponseWriter, r *http.Request, sp *space.Space, rel string) error {
+	if tag := sp.AssetTag(rel); tag != "" && NoneMatch(r.Header.Get("If-None-Match"), tag) {
+		w.Header().Set("ETag", `"`+tag+`"`)
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.WriteHeader(http.StatusNotModified)
+		return nil
+	}
+	f, st, etag, err := sp.OpenFileTag(r.Context(), rel)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	writeFile(w, r, rel, f, st, etag)
+	return nil
+}
+
+func fileInline(rel string) bool { return inlineTypes[strings.ToLower(path.Ext(rel))] != "" }
+
+func writeFile(w http.ResponseWriter, r *http.Request, rel string, f *os.File, st fs.FileInfo, etag string) {
+	hdr := w.Header()
+	ct, disposition := inlineTypes[strings.ToLower(path.Ext(rel))], "inline"
+	if ct == "" {
+		ct, disposition = "application/octet-stream", "attachment"
 	}
 	hdr.Set("Content-Type", ct)
 	// filename* carries any name safely (RFC 6266); no quoted form to escape.
@@ -93,7 +122,7 @@ func (h *Handlers) GetFile(c *Call) {
 		hdr.Set("ETag", `"`+etag+`"`)
 		modTime = time.Time{}
 	}
-	http.ServeContent(c.W, c.R, "", modTime, f)
+	http.ServeContent(w, r, "", modTime, f)
 }
 
 // NoneMatch reports whether an If-None-Match header names the tag (weakly, as

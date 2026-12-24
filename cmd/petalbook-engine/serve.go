@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -471,7 +472,8 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	remote = spaces.NewRemoteService(spaces.RemoteOptions{Registry: reg, Manager: mgr, Service: svc, Creds: creds,
 		Interval: syncEvery, Tick: c.syncTick, FinalDeadline: c.syncFinal, AllowLocal: c.allowLocalRemote, Closed: c.closeHook, Logger: log})
 	// With no account it asks nothing and keeps nothing running.
-	if held, err = copies.New(ctx, copies.Options{DB: state, Registry: reg, Manager: mgr, Layout: lay, Inbox: c.inboxName(), Final: c.syncFinal, Logger: log}); err != nil {
+	if held, err = copies.New(ctx, copies.Options{DB: state, Registry: reg, Manager: mgr, Layout: lay, Inbox: c.inboxName(), Final: c.syncFinal, Logger: log,
+		Client: copies.Client{Platform: "desktop", OS: copies.ClientOS(runtime.GOOS), Engine: version}}); err != nil {
 		return nil, err
 	}
 	timerCtx, stopTimer := context.WithCancel(context.Background())
