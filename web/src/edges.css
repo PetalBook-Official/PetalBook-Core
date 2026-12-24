@@ -355,20 +355,6 @@ html[data-keyboard] [data-slot="popover-content"] {
     }
 }
 
-/* ---- notices ----
-   Above what is at the bottom of the window, or above the keyboard. */
-[data-sonner-toaster] {
-    --offset-right: calc(24px + var(--safe-right)) !important;
-    --mobile-offset-right: calc(16px + var(--safe-right)) !important;
-    --mobile-offset-left: calc(16px + var(--safe-left)) !important;
-}
-@media (width < 600px) {
-    /* (sonner takes the left offset for both sides.) */
-    [data-sonner-toaster] [data-sonner-toast] {
-        width: calc(100% - var(--mobile-offset-left) - var(--mobile-offset-right)) !important;
-    }
-}
-
 @media print {
     :root {
         --safe-top: 0px !important;
