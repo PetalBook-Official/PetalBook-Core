@@ -402,8 +402,6 @@ function CaptureForm({
         <Textarea
           ref={field}
           autoFocus
-          // Stays drawn while a change of space closes the box (ui/exitGhost).
-          data-ghost-text=""
           value={text}
           // Not while it is being saved: what is typed then would be in neither
           // the page nor the kept text.

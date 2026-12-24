@@ -178,7 +178,7 @@ export function TakeOutDialog({
           <Reveal open={!!error}>
             <FormMessage>{error}</FormMessage>
           </Reveal>
-          <DialogFooter className="gap-2">
+          <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {torg.cancel}
             </Button>
@@ -243,7 +243,6 @@ function HeirPicker({
       <Label className="break-words">{label}</Label>
       <Input
         type="search"
-        data-ghost-text=""
         value={term}
         onChange={(e) => setTerm(e.target.value)}
         placeholder={torg.heirSearch}

@@ -131,7 +131,7 @@ export function useQuestion(stands = true): {
           <AlertDialogTitle>{shown.q.title}</AlertDialogTitle>
           <AlertDialogDescription>{shown.q.text}</AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter className="gap-3">
+        <AlertDialogFooter>
           <AlertDialogCancel ref={keep} data-answer="keep">
             {shown.q.keep ?? t.question.keep}
           </AlertDialogCancel>
