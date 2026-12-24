@@ -19,7 +19,6 @@ import (
 	"path"
 	"strings"
 
-	cjkfriendly "github.com/tats-u/goldmark-cjk-friendly/v2"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -64,9 +63,10 @@ type Rendered struct {
 }
 
 var md = goldmark.New(
+	goldmark.WithParser(limitedParser()),
 	goldmark.WithExtensions(
-		extension.Table, extension.TaskList, extension.Footnote,
-		cjkfriendly.CJKFriendlyEmphasisAndStrikethrough,
+		extension.Table, extension.TaskList, footnotes{},
+		emphasis{},
 		mathExt{},
 	),
 	goldmark.WithRendererOptions(html.WithHardWraps()),
@@ -78,7 +78,7 @@ func Body(body string, o Options) Rendered {
 		body = body[:MaxBody]
 	}
 	src := []byte(body)
-	doc := md.Parser().Parse(text.NewReader(src), parser.WithContext(parser.NewContext()))
+	doc := md.Parser().Parse(text.NewReader(src), parser.WithContext(newReferences(src)))
 	var out Rendered
 	seenAsset := map[string]bool{}
 	var maker headings.Maker

@@ -5,6 +5,7 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
+	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
@@ -13,7 +14,8 @@ import (
 
 // Math notation, read as the editor reads it (web/src/markdown/math.ts): `$...$`
 // inline, `$$...$$` inline or, as a block, a `$$` line, the formula's lines and
-// a closing `$$` line. The formula's text is kept as written, with no Markdown
+// a closing `$$` line, or lines of more dollar signs around a formula that holds
+// some. The formula's text is kept as written, with no Markdown
 // escaping; a single `$` opens a formula only when what follows is not a space
 // and closes it only when what precedes is not a space and no digit follows, so
 // "$5 and $6" is text. The page carries the formula's TeX in an element for the
@@ -32,13 +34,25 @@ type inlineMath struct {
 func (n *inlineMath) Kind() ast.NodeKind         { return kindInlineMath }
 func (n *inlineMath) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
 func (n *inlineMath) IsRaw() bool                { return true }
-func newInlineMath(tex []byte) *inlineMath       { return &inlineMath{tex: tex} }
-func (n *blockMath) Kind() ast.NodeKind          { return kindBlockMath }
-func (n *blockMath) Dump(src []byte, level int)  { ast.DumpHelper(n, src, level, nil, nil) }
-func (n *blockMath) IsRaw() bool                 { return true }
+
+// newInlineMath is the formula tex of a paragraph, heading or table cell. In a
+// cell a bar stands with a backslash before it, which is the table's and not
+// the formula's.
+func newInlineMath(tex []byte, parent ast.Node) *inlineMath {
+	if parent.Kind() == extast.KindTableCell {
+		tex = bytes.ReplaceAll(tex, []byte(`\|`), []byte("|"))
+	}
+	return &inlineMath{tex: tex}
+}
+
+func (n *blockMath) Kind() ast.NodeKind         { return kindBlockMath }
+func (n *blockMath) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
+func (n *blockMath) IsRaw() bool                { return true }
 
 type blockMath struct {
 	ast.BaseBlock
+	fence  int // how many dollar signs opened it; as many or more close it
+	indent int // of the opening line, which the lines of the formula may have too
 }
 
 func isBlankByte(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
@@ -110,7 +124,7 @@ type mathInlineParser struct{}
 func (mathInlineParser) Trigger() []byte { return []byte{'$'} }
 
 // Parse reads a formula, which may go on over the lines of its paragraph.
-func (mathInlineParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Node {
+func (mathInlineParser) Parse(parent ast.Node, block text.Reader, _ parser.Context) ast.Node {
 	line, seg := block.PeekLine()
 	// A dollar sign after a backslash is a dollar sign, and one in the middle of
 	// a run of them opens nothing.
@@ -139,7 +153,7 @@ func (mathInlineParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) a
 		last := line[:at]
 		if lines == 0 {
 			block.Advance(at + open)
-			return newInlineMath(bytes.Clone(last))
+			return newInlineMath(bytes.Clone(last), parent)
 		}
 		// Once more over the lines, now that the formula is known to end.
 		end, endPos := block.Position()
@@ -154,7 +168,7 @@ func (mathInlineParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) a
 		tex = append(tex, last...)
 		block.SetPosition(end, endPos)
 		block.Advance(at + open)
-		return newInlineMath(tex)
+		return newInlineMath(tex, parent)
 	}
 	return nil
 }
@@ -163,22 +177,69 @@ type mathBlockParser struct{}
 
 func (mathBlockParser) Trigger() []byte { return []byte{'$'} }
 
-func (mathBlockParser) Open(_ ast.Node, reader text.Reader, _ parser.Context) (ast.Node, parser.State) {
-	line, _ := reader.PeekLine()
-	if string(bytes.TrimSpace(line)) != "$$" {
+// Open reads the opening line. Three dollar signs or more may have a text after
+// them, which is kept in the file but not drawn; two with a text after them are
+// left to the paragraph, where they open a formula over several lines.
+func (mathBlockParser) Open(_ ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
+	line, seg := reader.PeekLine()
+	indent := pc.BlockOffset()
+	if indent < 0 {
 		return nil, parser.NoChildren
 	}
-	reader.Advance(len(line) - 1)
-	return &blockMath{}, parser.NoChildren
+	fence := run(line[indent:], '$')
+	rest := line[indent+fence:]
+	if fence < 2 || fence == 2 && !util.IsBlank(rest) || bytes.IndexByte(rest, '$') >= 0 {
+		return nil, parser.NoChildren
+	}
+	// "$$$" in a text ("$$$ a night") would hide all that follows it.
+	if fence > 2 && lastFence(reader.Source(), pc) < seg.Stop {
+		return nil, parser.NoChildren
+	}
+	return &blockMath{fence: fence, indent: pc.BlockIndent()}, parser.NoChildren
+}
+
+var lastFenceKey = parser.NewContextKey()
+
+// lastFence is where the last line of the page starts that holds nothing but
+// three dollar signs or more, in whatever quotes, or -1.
+func lastFence(src []byte, pc parser.Context) int {
+	if at, ok := pc.Get(lastFenceKey).(int); ok {
+		return at
+	}
+	at := -1
+	for end := len(src); end > 0 && at < 0; {
+		start := bytes.LastIndexByte(src[:end], '\n') + 1
+		line := bytes.TrimRight(bytes.TrimLeft(src[start:end], " \t>"), " \t\r")
+		if len(line) > 2 && run(line, '$') == len(line) {
+			at = start
+		}
+		end = start - 1
+	}
+	pc.Set(lastFenceKey, at)
+	return at
 }
 
 func (mathBlockParser) Continue(node ast.Node, reader text.Reader, _ parser.Context) parser.State {
-	line, segment := reader.PeekLine()
-	if string(bytes.TrimSpace(line)) == "$$" {
-		reader.Advance(len(line) - 1)
-		return parser.Close
+	n := node.(*blockMath)
+	line, seg := reader.PeekLine()
+	width, at := util.IndentWidth(line, reader.LineOffset())
+	if width < 4 && at < len(line) {
+		if fence := run(line[at:], '$'); fence >= n.fence && util.IsBlank(line[at+fence:]) {
+			reader.AdvanceToEOL()
+			return parser.Close
+		}
 	}
-	node.Lines().Append(segment)
+	for i := 0; i < n.indent && seg.Start < seg.Stop; i++ {
+		if seg.Padding > 0 {
+			seg.Padding--
+		} else if c := reader.Source()[seg.Start]; c == ' ' {
+			seg.Start++
+		} else {
+			break
+		}
+	}
+	n.Lines().Append(seg)
+	reader.AdvanceToEOL()
 	return parser.Continue | parser.NoChildren
 }
 
