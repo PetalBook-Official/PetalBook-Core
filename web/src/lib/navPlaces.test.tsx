@@ -220,6 +220,24 @@ describe('what is kept', () => {
 })
 
 describe('the browser’s back', () => {
+  it('does not take the place of the page behind such settings for that of the page before them', async () => {
+    vi.useFakeTimers()
+    await go('/s/a/p/1')
+    scrollBy(640)
+    await go('/s/a/p/2')
+    await go(-1)
+    // It is still being put back.
+    await go('/settings/profile')
+    const long = vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(900)
+    y = 100
+    await act(async () => vi.advanceTimersByTime(3000))
+    long.mockReturnValue(9000)
+    await go(-1)
+    expect(at()).toBe('/s/a/p/1')
+    expect(y).toBe(640)
+    vi.useRealTimers()
+  })
+
   it('puts the page back that was not kept under the settings: they were opened by their address', async () => {
     await go('/s/a/p/1')
     scrollBy(640)

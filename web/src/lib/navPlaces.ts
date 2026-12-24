@@ -356,6 +356,10 @@ export function useNavPlaces({
     if (isSettingsPath(pathname)) {
       // Only the page they were opened from is kept under them (layout/AppPages).
       covered.current = from !== undefined && from === last.current?.addr
+      if (!covered.current) {
+        stop.current?.()
+        stop.current = null
+      }
       here.current = null
       tell()
       // A back that led here, or that waited for the page they were opened over: they are the answer.
