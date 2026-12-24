@@ -17,7 +17,7 @@ import { t } from '@/i18n'
 
 const WRONG = 'border-destructive text-destructive ring-3 ring-destructive/20'
 const BOX =
-  'w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors focus:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:text-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30'
+  'w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:text-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30'
 
 export interface ControlProps {
   field: Pick<TypeField, 'kind' | 'options'>

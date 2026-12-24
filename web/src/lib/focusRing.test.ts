@@ -139,6 +139,56 @@ describe('the styles of the focus', () => {
     expect(bare).toEqual([])
   })
 
+  // A field that is typed into says where the typing goes: it keeps the brand-colored border after a press, whatever
+  // classes it has of its own. Said once, outside the layers, so that no utility outweighs it.
+  it('leave a text field its border after a press', () => {
+    const rule = css
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .match(/\n(html\[data-pointed\][^{}]*:focus[^{}]*)\{\s*border-color: var\(--ring\);/)
+    expect(rule).not.toBeNull()
+    const selector = rule![1]!.trim()
+    const matches = (html: string) => {
+      const field = put(html) as HTMLElement
+      field.focus()
+      press(field, 'mouse')
+      return field.matches(selector)
+    }
+    for (const type of [
+      '',
+      'type="text"',
+      'type="search"',
+      'type="email"',
+      'type="password"',
+      'type="url"',
+      'type="number"',
+    ])
+      expect(matches(`<input ${type}>`), type).toBe(true)
+    expect(matches('<textarea></textarea>')).toBe(true)
+    for (const type of [
+      'date',
+      'time',
+      'datetime-local',
+      'month',
+      'week',
+      'checkbox',
+      'radio',
+      'file',
+      'range',
+      'color',
+    ])
+      expect(matches(`<input type="${type}">`), type).toBe(false)
+    expect(matches('<select></select>')).toBe(false)
+    expect(matches('<button></button>')).toBe(false)
+    // A field that says it is wrong keeps the color that says so.
+    expect(matches('<input aria-invalid="true">')).toBe(false)
+    expect(matches('<input class="border-destructive">')).toBe(false)
+    // By the keyboard the field draws its own.
+    const field = put('<input>') as HTMLElement
+    field.focus()
+    key(field, 'Tab')
+    expect(field.matches(selector)).toBe(false)
+  })
+
   it('are installed before the first render', () => {
     const main = read('src/main.tsx')
     expect(main.indexOf('installFocusRing()')).toBeGreaterThan(-1)
