@@ -52,6 +52,41 @@ const second = (d: FixtureData) => {
   d.area.account.emails.push({ email: 'work@example.test', primary: false, verified: true, created })
 }
 
+// An account with no address at all (the first administrator, an account made with a username).
+const none = (d: FixtureData) => void Object.assign(d.auth.users[0], { email: '', emailVerified: false })
+const noMail = (d: FixtureData) => void (d.auth.forgot = false)
+const section = () => document.getElementById('emails-heading')?.closest('section') ?? null
+
+describe('an account without an address', () => {
+  it('says so in one line with the one button that opens the dialog, and draws no empty box', async () => {
+    await open(none, () => section() !== null && byText('button', tm.emails.add) !== null)
+    expect(section()!.textContent).toContain(tm.emails.none)
+    expect(list()).toBeNull()
+    await click(byText('button', tm.emails.add))
+    await settle(() => document.querySelector('#add-email-form input') !== null, 'the dialog')
+  })
+
+  it('on a server without mail says why nothing can be added here and where to do it, and names no link', async () => {
+    await open(
+      (d) => {
+        none(d)
+        noMail(d)
+      },
+      () => section() !== null && section()!.textContent!.includes(tm.emails.noneNoMail),
+    )
+    expect(byText('button', tm.emails.add)).toBeNull()
+    expect(section()!.textContent).not.toContain(tm.emails.help)
+    expect(list()).toBeNull()
+  })
+
+  it('on a server without mail speaks of no links when there are addresses either, and draws no rules', async () => {
+    await open(noMail, () => list() !== null)
+    expect(section()!.textContent).toContain(tm.emails.helpNoMail)
+    expect(section()!.textContent).not.toContain(tm.emails.help)
+    expect(list()!.className).not.toMatch(/divide-|border/)
+  })
+})
+
 describe('the email addresses of an account', () => {
   it('shows the one address as before while the switch is off', async () => {
     await open(off, () => document.querySelector('[data-slot="email-verification"]') !== null)
