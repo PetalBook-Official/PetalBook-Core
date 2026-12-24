@@ -220,3 +220,37 @@ func TestTheAppsSignIn(t *testing.T) {
 		t.Error("the server was not told that the copy is let go")
 	}
 }
+
+// The network comes back while a request still fails for want of it: that is
+// heard, and not covered by the wait after the failure.
+func TestAHintWhileItAsks(t *testing.T) {
+	t.Parallel()
+	for name, hint := range map[string]copies.Hint{"network": copies.NetworkBack, "in front": copies.WindowSwitched} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			k := newKept(t, 2, 100).keep(t)
+			k.srv.Next(copiestest.Heads, copiestest.Fault{Drop: "before", Before: func() { k.d.svc.Hint(hint) }})
+			k.d.pass(time.Hour)
+			k.d.svc.Poll()
+			k.srv.Reset()
+			k.d.svc.Poll()
+			if n := k.srv.Count(copiestest.Heads); n != 1 {
+				t.Errorf("asked %d times after it", n)
+			}
+			k.whole(t, k.d)
+
+			// The same for a first copy, which asks for itself.
+			sp := k.srv.AddSpace("SPACE00009", "Other", "bo", false)
+			id, err := k.d.svc.Keep(t.Context(), k.d.svc.Accounts()[0].ID, sp.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			k.srv.Next(copiestest.Changes, copiestest.Fault{Drop: "before", Before: func() { k.d.svc.Hint(hint) }})
+			k.d.svc.Poll()
+			k.d.svc.Poll()
+			if s := k.d.status(id); s.State != copies.StateOK {
+				t.Errorf("%+v", s)
+			}
+		})
+	}
+}

@@ -125,6 +125,7 @@ type credential struct {
 	due     time.Time
 	fails   int
 	running bool
+	again   bool // there was a hint while it was running
 	// notBefore is what the server asked for with Retry-After.
 	notBefore time.Time
 	// failed is why the server does not say where the copies are, when it is
@@ -167,6 +168,7 @@ type copyState struct {
 	// at yet for something to send. sending: there is a saved change.
 	dirty, sending bool
 	syncing        bool
+	again          bool      // there was a hint while it was syncing
 	due            time.Time // not before, after a failure
 	notBefore      time.Time // nor by hand: Retry-After
 	fails          int
@@ -1153,21 +1155,35 @@ const (
 	WindowSwitched
 )
 
+// askNow makes it due, but for what the server asked to wait for.
+func (c *credential) askNow(now time.Time) {
+	c.due, c.fails = now, 0
+	if c.notBefore.After(now) {
+		c.due = c.notBefore
+	}
+}
+
 // Hint makes the accounts that wait ask now. What a server asked to wait for is
-// still waited for.
+// still waited for. What is being asked at this moment may have begun without the
+// network that is back now: when it fails, it is asked again at once.
 func (s *Service) Hint(h Hint) {
 	s.mu.Lock()
 	now := s.now()
 	for _, a := range s.accounts {
+		for _, c := range a.creds {
+			c.again = c.running
+		}
+		for _, c := range s.copies {
+			if c.Account == a.ID {
+				c.again = c.syncing
+			}
+		}
 		if h != WindowSwitched && !a.offline {
 			continue
 		}
 		for _, c := range a.creds {
 			if !c.Ended {
-				c.due, c.fails = now, 0
-				if c.notBefore.After(now) {
-					c.due = c.notBefore
-				}
+				c.askNow(now)
 			}
 		}
 		for _, c := range s.copies {
@@ -1343,7 +1359,8 @@ func (s *Service) finish(id string, err error) {
 	if c == nil {
 		return
 	}
-	c.syncing = false
+	again := c.again
+	c.syncing, c.again = false, false
 	now := s.now()
 	if err == nil {
 		c.fails, c.failed, c.why, c.due, c.notBefore = 0, "", "", time.Time{}, time.Time{}
@@ -1391,13 +1408,21 @@ func (s *Service) finish(id string, err error) {
 		if c.State == stateMaking || c.Removing != "" {
 			c.due = now.Add(max(wait, s.jittered()))
 		}
+		if a := s.accounts[c.Account]; again && a != nil {
+			c.due = c.notBefore
+			for _, cr := range a.creds {
+				if cr.ID == c.Credential && !cr.Ended && !cr.running {
+					cr.askNow(now)
+				}
+			}
+		}
 		return
 	}
-	again := backoff(s.opt.Interval, c.fails)
+	next := backoff(s.opt.Interval, c.fails)
 	if c.halfway {
-		again = s.opt.Interval // nobody can write until it is put right, which needs no server
+		next = s.opt.Interval // nobody can write until it is put right, which needs no server
 	}
-	c.due = now.Add(max(wait, again))
+	c.due = now.Add(max(wait, next))
 	c.fails++
 	s.log.Warn("a copy did not sync", "space", id, "error", c.failed)
 }
@@ -1448,6 +1473,10 @@ func (s *Service) round(ctx context.Context, a *account, cred *credential) {
 	}
 	cred.failed, cred.reason = whyNoHeads(cred, err)
 	cred.due = s.nextAsk(a, cred, err)
+	if cred.again && isOffline(err) {
+		cred.askNow(s.now())
+	}
+	cred.again = false
 	s.mu.Unlock()
 	s.confirmRemovals(ctx, a, cred)
 	if err != nil {
