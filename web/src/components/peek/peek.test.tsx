@@ -31,8 +31,8 @@ import { click as menuClick } from '@/components/editor/pageTestKit'
 import { addPage } from '@/testing/adminScene'
 import { expectCompactHit } from '@/testing/touch'
 
-// The side peek of a listing: a page open beside the list (docked on a wide screen, over it on a tablet, never on a
-// phone), named in the address so back and reload agree, and reached by the keyboard.
+// The side peek of a listing: a page open beside the list (docked on a wide screen, over it on a tablet, in its place in
+// a narrow window, where none is opened), named in the address so back and reload agree, and reached by the keyboard.
 
 beforeAll(() => {
   installDomShims()
@@ -45,14 +45,24 @@ beforeAll(() => {
 
 const realMatchMedia = window.matchMedia
 let phone = false
+const widthWatchers = new Set<(e: Event) => void>()
+// The window made narrow, or wide again.
+const makeNarrow = (narrow: boolean) =>
+  act(async () => {
+    phone = narrow
+    for (const tell of [...widthWatchers]) tell(new Event('change'))
+  })
 beforeEach(() => {
   localStorage.clear()
   phone = false
+  widthWatchers.clear()
   window.matchMedia = ((query: string) => ({
-    matches: phone && query.includes('max-width: 767px'),
+    get matches() {
+      return phone && query.includes('max-width: 767px')
+    },
     media: query,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener: (_: string, fn: (e: Event) => void) => void (query.includes('width') && widthWatchers.add(fn)),
+    removeEventListener: (_: string, fn: (e: Event) => void) => void widthWatchers.delete(fn),
     addListener() {},
     removeListener() {},
     dispatchEvent: () => false,
@@ -226,10 +236,108 @@ describe('where the peek stands', () => {
     expect(panel()).toBeNull()
   })
 
-  it('on a phone an address with a peek shows the listing alone', async () => {
+  it('on a phone an address with a peek shows its page, and Back the listing', async () => {
     phone = true
-    await openListing({ width: 375, at: () => '/s/default/f/Peek?peek=whatever' })
+    await openListing({ width: 375, at: () => `/s/default/f/Peek?peek=${ids.a}` })
+    await settle(() => shownText().includes('甲的正文'), 'the page')
+    expect(panel()!.hasAttribute('data-cover')).toBe(true)
+    expect(listing().hasAttribute('inert')).toBe(true)
+    await click(panel()!.querySelector(`[aria-label="${t.nav.backTo}"]`))
+    await settle(() => panel() === null, 'the listing')
+    expect(locationText()).toBe('/s/default/f/Peek')
+  })
+})
+
+describe('a window made narrow', () => {
+  const back = () => click(document.querySelector('[data-testid="back"]'))
+  const covers = () => panel()?.hasAttribute('data-cover') === true
+  const openFull = async () => {
+    await menuClick(panel()!.querySelector(`[aria-label="${t.editor.more}"]`)!)
+    const full = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-slot="action-menu"] [role="option"]')].find((o) =>
+        o.textContent?.includes(t.peek.expand),
+      )
+    await settle(() => !!full(), 'the menu')
+    await click(full()!)
+    await settle(() => locationText() === `/s/default/p/${ids.a}`, 'the full page')
+  }
+
+  it('goes on with the page that was beside the list, as it was typed, and is beside it again when wide', async () => {
+    await openListing({ width: 1440 })
+    await openBeside(ids.a)
+    const text = prose()!
+    await intoText()
+    const editor = (text as unknown as { editor: Editor }).editor
+    await act(async () => void editor.commands.insertContent('，变窄之前写的'))
+    const caret = editor.state.selection.head
+    const asked = vi.spyOn(window, 'confirm')
+    const reads = () =>
+      m!.requests.filter((r) => r.method === 'GET' && r.url.split('?')[0].endsWith(`/${ids.a}`)).length
+    const before = reads()
+    for (const narrow of [true, false, true, false, true]) await makeNarrow(narrow)
+    expect(covers()).toBe(true)
+    // The same editor all along: nothing is read again, and nothing asks.
+    expect(prose()).toBe(text)
+    expect(text.contains(document.activeElement)).toBe(true)
+    expect(editor.state.selection.head).toBe(caret)
+    expect(shownText()).toContain('变窄之前写的')
+    expect(reads()).toBe(before)
+    expect(asked).not.toHaveBeenCalled()
+    await makeNarrow(false)
+    expect(panel()!.getAttribute('data-peek')).toBe('docked')
+    expect(prose()).toBe(text)
+    expect(document.querySelector('[inert]')).toBeNull()
+    // Close still goes back to the entry the listing had.
+    await click(byLabel(t.peek.close))
+    await settle(() => panel() === null, 'the peek closed')
+    expect(locationText()).toBe('/s/default/f/Peek')
+    expect(locationState()).toBeNull()
+  })
+
+  it('Back leads to the list, once, and the page is not beside it when wide again', async () => {
+    await openListing({ width: 1440 })
+    await openBeside(ids.a)
+    await makeNarrow(true)
+    await back()
+    await settle(() => panel() === null, 'the listing')
+    expect(locationText()).toBe('/s/default/f/Peek')
+    await makeNarrow(false)
     expect(panel()).toBeNull()
+  })
+
+  it('the full page takes the entry of the page over the list: one Back from it is the list', async () => {
+    await openListing({ width: 1440 })
+    await openBeside(ids.a)
+    await makeNarrow(true)
+    // Nothing of a panel beside a list is offered.
+    for (const label of [t.peek.close, t.peek.expand, t.peek.next]) expect(byLabel(label)).toBeNull()
+    await openFull()
+    await back()
+    await settle(() => locationText() === '/s/default/f/Peek', 'the listing')
+    expect(panel()).toBeNull()
+  })
+
+  it('the full page opened from an address with a peek has the list before it', async () => {
+    phone = true
+    await openListing({ width: 375, at: () => `/s/default/f/Peek?peek=${ids.a}` })
+    await settle(() => shownText().includes('甲的正文'), 'the page')
+    await openFull()
+    await back()
+    await settle(() => locationText() === '/s/default/f/Peek', 'the listing')
+    expect(panel()).toBeNull()
+  })
+
+  it.each([true, false])('Back from the full page opened beside the list (narrow since: %s)', async (narrow) => {
+    await openListing({ width: 1440 })
+    await openBeside(ids.a)
+    await click(byLabel(t.peek.expand))
+    await settle(() => locationText() === `/s/default/p/${ids.a}`, 'the full page')
+    if (narrow) await makeNarrow(true)
+    await back()
+    // The same page over the list would look as if Back had done nothing; beside it, it is where one was.
+    const list = '/s/default/f/Peek'
+    await settle(() => locationText() === (narrow ? list : `${list}?peek=${ids.a}`), 'the listing')
+    expect(panel() === null).toBe(narrow)
   })
 })
 

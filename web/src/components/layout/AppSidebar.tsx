@@ -93,6 +93,7 @@ import { viewAsId } from '@/lib/viewAs'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useDropAvailable } from '@/components/drop/DropShortcut'
 import { tdr } from '@/i18n/drop'
+import { tps } from '@/i18n/pageSharing'
 import { PILL, PILL_GROUP } from '@/lib/density'
 
 // A folder that would accept what is being dragged.
@@ -786,6 +787,8 @@ function TagLink({
       {openMenu && (
         <button
           type="button"
+          // For a mouse and the keyboard: the tap area of a touch screen would lie over the tag's own link.
+          data-touch-free
           aria-label={t.tagColor.more(tag)}
           title={t.tagColor.menu(tag)}
           onClick={(e) => openMenu(e.currentTarget)}
@@ -836,6 +839,8 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   const openSettings = useOpenSettingsFront()
   const accounts = session?.mode === 'accounts'
   const dropAvailable = useDropAvailable()
+  // The pages opened by a link: the person's own, like the drop area, and on its terms.
+  const sharedAvailable = dropAvailable
   const switcher = accounts || isLocalMulti(session)
   const activeFolder = pathAfter(pathname, `${urls.base}/f`)
   const activeTag = pathAfter(pathname, `${urls.base}/t`)
@@ -934,6 +939,14 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                   >
                     <PAGE_ICONS.drop />
                     <span>{tdr.nav}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
+              {sharedAvailable && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton isActive={pathname === '/shared'} render={<NavLink to="/shared" />}>
+                    <PAGE_ICONS.shared />
+                    <span>{tps.shared.title}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )}

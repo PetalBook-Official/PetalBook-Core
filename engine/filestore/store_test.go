@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "of the cuts of a stop, part %d of %d is tried (PB_TEST_CUTS=%d; all for all of them)\n", cutSeed, cutParts, cutSeed)
 	}
 	os.Exit(func() int {
-		if runtime.GOOS == "windows" {
+		if runtime.GOOS == "windows" || os.Getenv(joinedEnv) != "" {
 			return m.Run()
 		}
 		dir, err := os.MkdirTemp("", "programs")
@@ -50,6 +50,7 @@ func TestMain(m *testing.M) {
 		if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\necho \"$@\" >> '"+mark+"'\nexit 1\n"), 0o755); err != nil {
 			panic(err)
 		}
+		pathBefore = os.Getenv("PATH")
 		os.Setenv("PATH", dir)
 		code := m.Run()
 		if what, err := os.ReadFile(mark); err == nil {
@@ -384,6 +385,13 @@ func TestWithoutARepository(t *testing.T) {
 	}
 	if _, _, err := d.s.History(context.Background(), idA, 10, ""); !errors.Is(err, gitstore.ErrNoVersions) {
 		t.Errorf("history: %v", err)
+	}
+	if _, err := d.s.Apply(context.Background(), space.Author{Name: "Bo", Email: "bo@example.test"}, "chg-1", []space.ApplyFile{{Page: idA, Path: "A.md", Data: []byte("x")}}); !errors.Is(err, gitstore.ErrNoRepository) {
+		t.Errorf("an apply: %v", err)
+	}
+	var out strings.Builder
+	if err := d.s.Changes(context.Background(), space.ChangesRequest{}, &out); !errors.Is(err, gitstore.ErrNoRepository) || out.Len() != 0 {
+		t.Errorf("changes: %v %q", err, out.String())
 	}
 	// Older versions are on the server: that is said, and not that there are none.
 	var nc *space.NotCachedError

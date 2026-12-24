@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useContext,
   useId,
   useLayoutEffect,
@@ -21,6 +22,7 @@ import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { AdminWindowButtons } from '@/components/layout/WindowButtons'
+import { BackButton, justWentBack } from '@/components/layout/BackButton'
 import { Logo } from '@/components/brand/Logo'
 import { ADMIN_MAIN, ADMIN_MAX } from '@/components/layout/frames'
 import { SideHost } from '@/components/layout/sideHost'
@@ -36,6 +38,7 @@ import { spaceUrls, type AdminSection } from '@/lib/urls'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { NAV_GROUPS, type NavSection } from './adminNav'
+import { BarBackContext, useBackInBar } from './listBack'
 import { VersionBadge } from './VersionBadge'
 import { useAdminPaths, useScope } from './TenantScope'
 import { ScopeSelector, useCurrentScope } from './ScopeSelector'
@@ -58,6 +61,7 @@ export function AdminLayout({
   banner,
   tab,
   detail,
+  onBack,
   children,
 }: {
   sections: NavSection[]
@@ -66,6 +70,8 @@ export function AdminLayout({
   tab?: string
   // The name of the person or the tenant whose page is open (what the page is, until it is known).
   detail?: string
+  // Leaves that page for its list.
+  onBack?: () => void
   // The bar that says the console is in a tenant's scope (ScopeBanner): under the header, in the page's column, so the
   // sidebar and the header never move for it.
   banner?: ReactNode
@@ -96,6 +102,11 @@ export function AdminLayout({
   // folded and narrower than the controls, over the trail, which then starts at the window's edge.
   const lead = wide && bar.start
   const current = sections.find((s) => s.key === active)
+  // One thing at the top left of a phone: Back on a page opened from a list, the sections everywhere else.
+  const [told, setTold] = useState<{ back: () => void } | null>(null)
+  const tell = useCallback((back: (() => void) | null) => setTold(back && { back }), [])
+  const leave = told?.back ?? onBack
+  const inBar = useBackInBar()
   // The sections come into the app's sidebar, which stands.
   const side = useRef<HTMLElement>(null)
   const phoneBar = useRef<HTMLElement>(null)
@@ -165,6 +176,8 @@ export function AdminLayout({
           <header
             ref={phoneBar}
             data-stands="frame"
+            // Its round button is as big as in the app's own bar (bars.css); nothing in it folds.
+            data-fold="0"
             className={`${topBarFrame} md:hidden`}
             {...(phone ? titleRow : {})}
           >
@@ -182,11 +195,14 @@ export function AdminLayout({
                   <PanelLeft aria-hidden="true" />
                 </Button>
               </AdminWindowButtons>
+            ) : inBar && leave ? (
+              <BackButton up="/admin" onBack={leave} />
             ) : (
               // The app's own sidebar button (SidebarTrigger), in its place and at its size.
               <button
                 type="button"
-                onClick={() => setOpen(true)}
+                // Not by the second press of a double press on Back, which stood here. (The keyboard's has no count.)
+                onClick={(e) => (e.detail > 0 && justWentBack()) || setOpen(true)}
                 aria-label={tc.menu}
                 aria-haspopup="dialog"
                 className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'bar-button size-9 shrink-0')}
@@ -216,7 +232,7 @@ export function AdminLayout({
           </Crumbs>
           {banner}
           <div data-slot="admin-main" className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>
-            {children}
+            <BarBackContext.Provider value={tell}>{children}</BarBackContext.Provider>
           </div>
         </div>
         <Sheet open={open} onOpenChange={setOpen}>

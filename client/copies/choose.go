@@ -390,7 +390,7 @@ func (p *pass) fit(ctx context.Context, items []*item) (picked, error) {
 		}
 		text += add
 		for _, it := range g {
-			f := sendFile{Path: it.Path, BaseBlob: it.OldID, Delete: it.Deleted(), Blob: it.NewID, Size: it.size}
+			f := sendFile{Path: it.Path, Was: it.was, BaseBlob: it.OldID, Delete: it.Deleted(), Blob: it.NewID, Size: it.size}
 			switch {
 			case it.Deleted():
 			case it.page:

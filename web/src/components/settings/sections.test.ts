@@ -29,7 +29,7 @@ describe('the Groups section', () => {
 
 describe('which sections are shown', () => {
   it("single-user mode has only what applies: preferences, and the space's general, types, templates and import", () => {
-    expect(ids(single)).toEqual(['preferences', 'general', 'types', 'templates', 'import'])
+    expect(ids(single)).toEqual(['preferences', 'general', 'types', 'templates', 'import', 'about'])
   })
   it('the engine of several local spaces adds sync, which the engine of one space does not have', () => {
     expect(ids({ ...single, localMulti: true })).toEqual([
@@ -39,10 +39,11 @@ describe('which sections are shown', () => {
       'templates',
       'sync',
       'import',
+      'about',
     ])
     expect(ids(single)).not.toContain('sync')
     // No space, nothing to sync.
-    expect(ids({ ...single, localMulti: true, hasSpace: false })).toEqual(['preferences'])
+    expect(ids({ ...single, localMulti: true, hasSpace: false })).toEqual(['preferences', 'about'])
   })
   it('a member has the account and the space, with its members and sync', () => {
     expect(ids(member)).toEqual([
@@ -60,6 +61,7 @@ describe('which sections are shown', () => {
       'sync',
       'publishing',
       'import',
+      'about',
     ])
   })
   it('someone who may only read has the Import & export section (to export), and sees the members', () => {
@@ -78,6 +80,7 @@ describe('which sections are shown', () => {
       'sync',
       'publishing',
       'import',
+      'about',
     ])
   })
   it('there is no My data section: its address names none', () => {
@@ -122,6 +125,7 @@ describe('which sections are shown', () => {
       'organizations',
       'general',
       'sync',
+      'about',
     ])
   })
   it('a space that is switched off still has the members section, for leaving it', () => {
@@ -137,6 +141,7 @@ describe('which sections are shown', () => {
       'general',
       'members',
       'sync',
+      'about',
     ])
   })
   it('users and invites are not a section here any more: they are in the administration', () => {
@@ -153,8 +158,9 @@ describe('which sections are shown', () => {
       'usage',
       'import',
       'organizations',
+      'about',
     ])
-    expect(ids({ ...single, hasSpace: false })).toEqual(['preferences'])
+    expect(ids({ ...single, hasSpace: false })).toEqual(['preferences', 'about'])
   })
   it('shows nothing until the session is known', () => {
     expect(ids({ mode: undefined, signedIn: false, hasSpace: true, canRead: true, canWrite: true })).toEqual([])
@@ -163,8 +169,9 @@ describe('which sections are shown', () => {
     expect(groupsOf(visibleSections(member)).map((g) => [g.group, g.sections.map((s) => s.id)])).toEqual([
       ['account', ['profile', 'preferences', 'security', 'tokens', 'connections', 'usage', 'organizations']],
       ['space', ['general', 'types', 'templates', 'members', 'sync', 'publishing', 'import']],
+      ['app', ['about']],
     ])
-    expect(groupsOf(visibleSections(single)).map((g) => g.group)).toEqual(['account', 'space'])
+    expect(groupsOf(visibleSections(single)).map((g) => g.group)).toEqual(['account', 'space', 'app'])
   })
 })
 

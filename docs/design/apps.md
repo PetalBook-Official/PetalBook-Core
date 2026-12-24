@@ -901,6 +901,9 @@ forwards every request it makes:
   ([WebKit bug 197237](https://bugs.webkit.org/show_bug.cgi?id=197237) is open).
 - Links built from the page's address use a new `publicUrl` in `GET /api/meta`.
 - Public pages open in the browser.
+- On Android, `shouldInterceptRequest` gives the shell no body of a request. How
+  writes reach the engine there is chosen by the trial of the phone engine, before
+  writing offline is built.
 - The carrier reports how a request failed; what that means is decided in Core
   (§9.6).
 
@@ -949,7 +952,7 @@ Calls (web to shell):
 
 | Name | Payload | Result | Without it (browser, or a shell that lacks it) |
 |---|---|---|---|
-| `shell.info` | none | `{app, engine?, bridge, os, channel}` | Nothing shown |
+| `shell.info` | none | `{app, build?, engine?, bridge, os, channel}`: `build` names the build of that version, `channel` is `development`, `test` or `release` | Nothing shown: in Settings, About, no version of the app (and none of the build without `build`) |
 | `link.openExternal` | `{url}`: http, https or mailto only | none | `window.open(url, '_blank', 'noopener')` |
 | `window.open` | `{path}`: a path of this place | none | `window.open(path, '_blank', 'noopener')` |
 | `nav.changed` | `{path, title}` | none | `document.title` only |
@@ -1558,26 +1561,18 @@ were to be native too).
   connection (§9.5); nothing can be edited there except the person's own unsent
   text.
 
-**Open: how a phone holds an engine**, a separate design. The peers (§2) link
-a core into the native app as a library (Anytype's Go core by `gomobile bind`)
-or keep it in JavaScript in a webview. A gomobile build of the engine and
-client packages has a working precedent, and Core's release would carry it
-(§12); what it lacks is a `git` program on a phone, which the engine runs
-today (§6.6), so a phone engine needs Git in-process or a different store, the
-question the mobile design answers first. A phone reuses the web editor and
-the bridge (§7), the sign-in (§8, with its own redirect form) and the server's
-side of offline (§9.3 C), which does not care what the client's engine is.
+**Decided (owner, 2026-12-23): a phone holds the engine, without Git.** The engine
+is a library inside the app. A space on a phone is a folder of Markdown files and a
+small database with what the server has; what is unsent is kept apart from both.
 
-**Decided for Git on phones (2026-12-03): keep every route open, measure
-before choosing.** iOS cannot start a process at all, so the `git` program of
-§6.6 is no answer there. In E2 the layer of `gitstore` that runs git goes
-behind an interface (cheap then, while E2 touches that code anyway). Before
-phone work starts, a pure-Go Git library is measured on a real phone with a
-real-sized space: commit, history and sync, their speed and memory, and
-whether it supports partial clone. If it is good enough, phones use it as a
-second backend, and the same `gitstore` tests run against both. If not,
-server spaces on a phone sync through the server without Git, and local spaces
-on a phone look at libgit2 again.
+- **The server does what needs Git**: merging, history, checks. The phone reads with
+  `GET …/changes` and writes with `apply`, where each file says which commit it comes
+  from (docs/api.md, "Offline copies: the routes of a device";
+  [server-spaces-offline.md §8](milestones/server-spaces-offline.md#8-phones-what-carries-over)).
+- **No Git library on phones.** The measurement that was planned here is not needed:
+  a phone needs neither commits nor a history of its own.
+- A phone reuses the web editor, the bridge (§7) and the sign-in (§8, with its own
+  redirect form).
 
 ### 9.5 Show, then renew
 
@@ -1824,11 +1819,15 @@ holds one interface for each line of app versions that is still supported:
   release; this is not a new CI job.
 - **An app below the minimum** gets `426 client_too_old` (and the download
   address), when it asks for a session and when it syncs. The app shows "Update
-  PetalBook to continue", and the account stays closed until updated. The
-  local place keeps working, and unsynced changes are kept for after the
-  update: an old app never loses data, it only stops writing to the server.
+  PetalBook to continue", and only the way to the server is closed until
+  the update. Copies kept on the device and the local place stay readable and
+  writable, and unsynced changes are kept for after the update or can be exported
+  before it: an old app never loses data, it only stops writing to the server.
 - **An app newer than the server** reads `api` and hides what the server lacks
   (for example "Keep on this device" without §9.3). It never blocks.
+- **What an app sends has a number of its form** (`form` in `apply`), and the server
+  reads every form a released app sends. **It never refuses text written offline
+  because a rule about content became stricter.**
 - **Unknown values**, such as a new notification kind, never break a page. This
   gets a test.
 - The minimum is raised only for a security or data reason. A Chromium

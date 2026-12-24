@@ -17,6 +17,7 @@ import { relativeTime } from '@/lib/time'
 import { adminPath, adminTenantPath } from '@/lib/urls'
 import { formatUsed, share } from '@/lib/usage'
 import { AdminPage } from './AdminPage'
+import { useBackInBar } from './listBack'
 import { Panel } from './Panel'
 import { TenantSignin } from './OrgDomains'
 import { TenantCaptcha } from './TenantCaptcha'
@@ -60,6 +61,7 @@ const SCOPED: readonly TenantTab[] = ['members', 'spaces', 'audit']
 export function TenantPage({ id, tab }: { id: string; tab?: string }) {
   const overview = useTenantOverview(id)
   const navigate = useNavigate()
+  const inBar = useBackInBar()
   const active = TENANT_TABS.find((x) => x === tab)
   if (tab !== undefined && !active) return <Navigate to={adminTenantPath(id)} replace />
   if (overview.isPending) return <AdminPageSkeleton tabs detail actions />
@@ -103,13 +105,15 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
   }
   return (
     <div className="grid min-w-0 gap-3">
-      <Link
-        to={adminPath('tenants', 'tenants')}
-        className="inline-flex h-10 w-fit items-center gap-1.5 rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 lg:h-8"
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {td.back}
-      </Link>
+      {!inBar && (
+        <Link
+          to={adminPath('tenants', 'tenants')}
+          className="inline-flex h-10 w-fit items-center gap-1.5 rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 lg:h-8"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          {td.back}
+        </Link>
+      )}
       <AdminPage
         title={tenant.name}
         description={tenant.slug}

@@ -147,7 +147,7 @@ func TestConflictCopyOfALateApplyIsNotPublic(t *testing.T) {
 	setBody(t, s, p.ID, replace("two\n", "server\n"))
 	d.edit(t, p.Path, "two\n", "device\n")
 	stopAt(s, "apply committed", 1)
-	survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+	survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.changes()) })
 	crash(s)
 	s = openAt(t, root)
 	wantPublic(t, s, merge.CopyID(merge.Page{Data: []byte(d.now[p.Path])}), false, "")

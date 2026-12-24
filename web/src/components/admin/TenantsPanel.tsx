@@ -20,6 +20,7 @@ import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton, StackSkeleton } from '@/components/skeletons'
 import { AdminPageActions } from './AdminPageHeader'
+import { useListAddress, useListWords } from './listAddress'
 import { OrgLogo } from '@/components/people/Avatar'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { TenantRulesBlock, lowerText, showValue, windowText } from './TenantRules'
@@ -178,9 +179,13 @@ function TenantList({ enabled }: { enabled: boolean }) {
   const prefs = useTablePrefs('tenants')
   const [creating, setCreating] = useState(false)
   const [made, setMade] = useState<CreatedTenant | null>(null)
-  const [onlySelf, setOnlySelf] = useState(false)
-  const [text, setText] = useState('')
-  const [count, setCount] = useState(ROWS_STEP)
+  // What the list shows is in its address (origin, and rows once more than the first are drawn), but for the words.
+  const address = useListAddress('tenants')
+  const { text, setText, q } = useListWords(address)
+  const onlySelf = address.oneOf('origin', ['self']) !== ''
+  const asked = Number(address.get('rows'))
+  // Other words start again at the first rows, before the list is searched by them.
+  const count = q === text.trim() && asked > ROWS_STEP && asked % ROWS_STEP === 0 ? asked : ROWS_STEP
   if (list.isPending) return <SectionSkeleton table description={false} />
   if (list.isError) return <ErrorState error={list.error} message={tl.loadFailed} onRetry={() => void list.refetch()} />
   // Organizations people made themselves can be told apart: a filter appears once there is one.
@@ -274,18 +279,12 @@ function TenantList({ enabled }: { enabled: boolean }) {
             <ListToolbar
               search={{
                 value: text,
-                onChange: (v) => {
-                  setText(v)
-                  setCount(ROWS_STEP)
-                },
+                onChange: setText,
                 label: tc.lists.tenants.search,
                 placeholder: tc.lists.tenants.searchPlaceholder,
               }}
               active={onlySelf}
-              onClear={() => {
-                setOnlySelf(false)
-                setCount(ROWS_STEP)
-              }}
+              onClear={() => address.set({ origin: '' })}
             >
               {(selfMade > 0 || onlySelf) && (
                 <FilterChip
@@ -293,10 +292,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
                   label={tl.filterLabel}
                   allLabel={tl.filterAll}
                   value={onlySelf ? 'self' : ''}
-                  onChange={(v) => {
-                    setOnlySelf(v === 'self')
-                    setCount(ROWS_STEP)
-                  }}
+                  onChange={(v) => address.set({ origin: v })}
                   options={[{ value: 'self', label: tl.filterSelf(selfMade) }]}
                 />
               )}
@@ -329,7 +325,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
                 type="button"
                 variant="outline"
                 className="justify-self-start"
-                onClick={() => setCount((n) => n + ROWS_STEP)}
+                onClick={() => address.set({ rows: String(count + ROWS_STEP) })}
               >
                 {tra.more}
               </Button>

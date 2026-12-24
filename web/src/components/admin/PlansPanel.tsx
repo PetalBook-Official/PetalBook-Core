@@ -29,6 +29,8 @@ import { RuleDialog, nameOf } from './RuleDialog'
 import { settingError } from './SettingsPanel'
 import { needsCapabilityConfirm, refusedFeature, useCapabilityConfirm } from './CapabilityConfirm'
 import { lowerText, showValue } from './TenantRules'
+import { useListAddress, useListWords } from './listAddress'
+import { useBackInBar, useBarBack } from './listBack'
 import { SECTION_STACK } from '@/lib/density'
 
 const tp = tt.plans
@@ -52,7 +54,7 @@ export function PlansPanel() {
   const [open, setOpen] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Plan | null>(null)
-  const [text, setText] = useState('')
+  const { text, setText } = useListWords(useListAddress('plans'))
   if (q.isPending) return <TableSkeleton chips={0} columns={3} sortable={false} />
   if (q.isError) return <ErrorState error={q.error} message={tp.loadFailed} onRetry={() => void q.refetch()} />
   const plan = open ? q.data.find((p) => p.slug === open) : undefined
@@ -268,6 +270,8 @@ interface RuleRow {
 // One plan: its name and description, and its rules, each edited with the rule editor (no dates, and a limit a tenant
 // also sets must cap).
 function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
+  const inBar = useBackInBar()
+  useBarBack(onBack)
   const update = useUpdatePlan()
   const settings = useSiteSettings()
   const prefs = useTablePrefs('plan-rules')
@@ -389,12 +393,14 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
   return (
     <div className={`grid min-w-0 ${SECTION_STACK}`} data-slot="plan-detail" data-plan={plan.slug}>
       {capability.dialog}
-      <div>
-        <Button type="button" variant="ghost" size="sm" onClick={onBack}>
-          <ArrowLeft aria-hidden="true" />
-          {tp.back}
-        </Button>
-      </div>
+      {!inBar && (
+        <div>
+          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+            <ArrowLeft aria-hidden="true" />
+            {tp.back}
+          </Button>
+        </div>
+      )}
       <SettingsSection title={plan.name} id="plan-details-heading" description={tp.detailsTitle}>
         <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
         <form onSubmit={saveDetails} className="grid items-start gap-3 @xl:grid-cols-2">
