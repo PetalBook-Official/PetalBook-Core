@@ -12936,10 +12936,12 @@ made once for an account on a device, and no secret. Several installations can u
 credential, and only this tells them apart. With it a server speaks of the copies of that
 installation alone, whichever credential they were registered with: a removal asked for
 one of them is `remove` in its next heads, refuses it `changes`, `files`, `apply` and the
-space itself (`403 copy_removed`), and is not said to the others. Without it, or with one
-that cannot be read, a server goes by the credential, and says so only of a space whose
-copy is to be removed on every installation that was registered with it. The header gives
-no right and takes none away. It is missing where an app only asks whose a credential is,
+space itself (`403 copy_removed`), and is not said to the others. Without it, with one
+that cannot be read, or with one that is not registered for the space, a server goes by the
+credential, and says so only of a space whose copy is to be removed on every installation
+that was registered with it; `GET /api/app/copies/{space}` alone says nothing of a removal
+then, as the device may be about to take its first copy. The header gives no right and takes
+none away. It is missing where an app only asks whose a credential is,
 and Git does not send it.
 
 **A credential that is refused for good** is answered on all of these routes with `copies`
@@ -13036,7 +13038,8 @@ is `ok` as any other; one that is archived or being brought back is `restoring`,
 tip.
 
 A device with more spaces asks in parts. When a later part is refused, what was answered
-before it holds, and the device asks for the rest when `Retry-After` says.
+before it holds, and the device asks for the rest when `Retry-After` says. When the rest is
+refused again, its next question begins with the first part.
 
 `reason` comes with `unshared` only, and says how the access was lost:
 

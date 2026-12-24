@@ -731,10 +731,11 @@ organization's spaces, and can have those copies removed (owner, 2026-12-21).
   to those spaces, through any credential, and cannot register them again
   (`403 copy_removed`), until an administrator chooses "Allow again". The server
   knows the install by the header `PetalBook-Install` on every request of the
-  device (§5.2). A request without it goes by its credential: it is refused only
-  when the removal was asked of every install that registered the space with that
-  credential, as the wrong one must not delete what it keeps. Git sends no header,
-  so a fetch by Git goes by the credential too; the device asks heads before it.
+  device (§5.2). A request without it, or with an install that is not registered for
+  the space, goes by its credential: it is refused only when the removal was asked
+  of every install that registered the space with that credential, as the wrong one
+  must not delete what it keeps. Git sends no header, so a fetch by Git goes by the
+  credential too; the device asks heads before it.
 - **At the device's next contact** it deletes those copies, **unsent changes on
   them included**, and confirms. Until then the console says "Waiting for the
   device to connect", and only after the confirmation "Removed on 21 Dec 2026".
@@ -959,11 +960,15 @@ For the person and for administrators, by session:
 
 **Every request names its install** in the header `PetalBook-Install`, as `PUT` does in
 its body. Several installs may use one token, and nothing else tells them apart. It
-opens nothing: what may be read is decided by the credential.
+opens nothing: what may be read is decided by the credential. An install that nobody
+registered is judged like a request that names none, so that a made-up id gets round no
+removal and a device that lost its id still hears one.
 
 **Heads in parts.** A device with more than 100 copies asks in parts. When the server
 refuses a later part, the device does what the answered ones say, and asks for the rest
-when `Retry-After` says, not for all of it again.
+when `Retry-After` says, not for all of it again. When the rest is refused once more
+without anything new, the device waits as after any failure and then begins with the
+first part, so that a removal of an answered copy is heard while a later part fails.
 
 The exact forms of heads, `changes` and `apply` are in docs/api.md, "Offline copies:
 the routes of a device".

@@ -136,8 +136,10 @@ type credential struct {
 	signedIn int
 	tookUp   map[string]bool
 	// after is the last copy, by id, that the server spoke of before it refused a
-	// later part of the question; "" when all of them were asked for.
-	after string
+	// later part of the question; "" when the next question begins with the first.
+	// stalled is where a question got no further, which the ones after it have to
+	// pass before they count as getting on; "" when all of them were answered.
+	after, stalled string
 	// endedBefore: it had ended when the service started, and no copy was
 	// registered with it since to hear of a removal (hearEnded).
 	endedBefore bool
@@ -905,7 +907,7 @@ func (c *credential) signedInLocked() {
 	c.Ended, c.EndedCopies, c.Pending, c.due = false, "", true, time.Time{}
 	c.signedIn++
 	c.tookUp = nil
-	c.after, c.endedBefore = "", false
+	c.after, c.stalled, c.endedBefore = "", "", false
 }
 
 // takeUpPending does what a sign-in that may be new has still to do, if anything.
@@ -1540,13 +1542,20 @@ func (s *Service) round(ctx context.Context, a *account, cred *credential) {
 	s.mu.Lock()
 	cred.running = false
 	if stopped(ctx, err) == ErrPaused {
-		cred.after = "" // nothing is done of what was answered
+		cred.after, cred.stalled = "", "" // nothing is done of what was answered
 		s.mu.Unlock()
 		return
 	}
-	further := err != nil && cred.after != "" && cred.after != from
-	if further {
+	further := err != nil && cred.after != from && cred.after > cred.stalled
+	switch {
+	case err == nil:
+		cred.stalled = ""
+	case further:
 		cred.fails = 0
+	case cred.after == from && from != "":
+		// The rest is refused, it may be for long: the next question begins with the
+		// first part again, or nothing would be heard of those copies meanwhile.
+		cred.after, cred.stalled = "", from
 	}
 	cred.failed, cred.reason = whyNoHeads(cred, err)
 	cred.due = s.nextAsk(a, cred, err, further)
@@ -1580,7 +1589,7 @@ func whyNoHeads(cred *credential, err error) (failed, reason string) {
 }
 
 // nextAsk is when a credential asks again after err; further says that more was
-// answered before it than the last time. Hold mu.
+// answered before it than ever since all was. Hold mu.
 func (s *Service) nextAsk(a *account, cred *credential, err error, further bool) time.Time {
 	now := s.now()
 	var u *Unavailable
@@ -1693,7 +1702,8 @@ func (s *Service) hearEnded(ctx context.Context, a *account, cred *credential, r
 // heads asks for the copies of a credential (one only, when only is not "") and
 // says what is to be done. They are asked for in parts: when the server refuses
 // one, what it said of those before is given with the error, and the next call
-// asks for the rest, and for what has something to send.
+// asks for the rest, and for what has something to send. When that brings nothing
+// new, the one after it begins with the first part (round).
 func (s *Service) heads(ctx context.Context, a *account, cred *credential, only string, byHand bool) ([]job, error) {
 	var rows []row
 	kept, asked := map[string]bool{}, map[string]time.Time{}

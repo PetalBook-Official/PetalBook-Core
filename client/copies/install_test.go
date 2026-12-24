@@ -170,3 +170,75 @@ func TestHeadsAnsweredInPart(t *testing.T) {
 		t.Errorf("it asks again in %v", wait)
 	}
 }
+
+// When a later part goes on failing, the copies of the parts before it are asked
+// about again all the same, and a removal of one of them is heard. It is not
+// asked more often for that.
+func TestAPartThatFailsKeepsNoOtherWaiting(t *testing.T) {
+	t.Parallel()
+	srv := copiestest.New(t)
+	d, tok := newDevice(t), srv.Token("bo")
+	const many = copies.MaxHeads + 2
+	ids := map[string]*copiestest.Space{}
+	for i := range many {
+		sp := srv.AddSpace(fmt.Sprintf("SPACE%05d", i), "Work", "bo", false)
+		ids[d.keep(srv, tok, sp.ID)] = sp
+	}
+	order := slices.Sorted(maps.Keys(ids))
+	first, last := ids[order[0]].ID, ids[order[many-1]].ID
+	srv.RefuseHeadsOf(last)
+	d.pass(time.Hour)
+	d.svc.Poll()
+	d.svc.Poll()
+	srv.RemoveOn(first, srv.Registered(first))
+	srv.Reset()
+	for range 6 {
+		d.pass(time.Hour)
+		d.svc.Poll()
+		d.svc.Poll()
+	}
+	if d.status(order[0]).ID != "" {
+		t.Error("the removal was not heard")
+	}
+	// As seldom as after any failure that goes on: half an hour is the longest.
+	srv.Reset()
+	const half = 5
+	for range half * 30 {
+		d.pass(time.Minute)
+		d.svc.Poll()
+	}
+	if n := srv.Count(copiestest.Heads); n < half || n > 2*(half+1) {
+		t.Errorf("%d heads in %d half hours", n, half)
+	}
+	srv.RefuseHeadsOf("")
+	create(t, ids[order[many-1]].Sp(), "New", "from there\n")
+	for range 3 {
+		d.pass(time.Hour)
+		d.svc.Poll()
+		d.svc.Poll()
+	}
+	if _, err := os.Stat(filepath.Join(d.svc.Root(order[many-1]), "New.md")); err != nil {
+		t.Errorf("the rest is not in step when it is answered again: %v", err)
+	}
+}
+
+// An installation that lost its id gets another one, which no copy is registered
+// with: with a token of its own it still hears what is asked of its copies.
+func TestALostIDHearsARemoval(t *testing.T) {
+	t.Parallel()
+	o := newSolo(t)
+	o.srv.RemoveOn(o.sp.ID, o.srv.Registered(o.sp.ID))
+	found, err := filepath.Glob(filepath.Join(o.d.dir, "*", "*", "install"))
+	if err != nil || len(found) != 1 {
+		t.Fatal(found, err)
+	}
+	if err := os.Remove(found[0]); err != nil {
+		t.Fatal(err)
+	}
+	o.d.restart()
+	for range 3 {
+		o.d.pass(time.Hour)
+		o.d.svc.Poll()
+	}
+	o.isGone(t)
+}

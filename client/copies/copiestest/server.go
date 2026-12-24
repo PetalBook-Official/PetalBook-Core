@@ -125,6 +125,8 @@ type Server struct {
 	access   map[[2]string]Access // person, space
 	removals map[string]bool      // space
 	removeOn map[[2]string]bool   // install, space
+	keepers  map[[2]string]string // install, space: the token it was registered with
+	headless string               // RefuseHeadsOf
 	deleted  map[string]bool      // space
 	applies  map[string]answered
 	staged   map[string][]byte
@@ -149,7 +151,7 @@ type Server struct {
 // New starts a server. Tokens are made with Token.
 func New(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{t: t, mark: localapi.NewIdentity(), deleted: map[string]bool{}, spaces: map[string]*Space{}, creds: map[string]*Credential{}, access: map[[2]string]Access{}, removals: map[string]bool{}, removeOn: map[[2]string]bool{},
+	s := &Server{t: t, mark: localapi.NewIdentity(), deleted: map[string]bool{}, spaces: map[string]*Space{}, creds: map[string]*Credential{}, access: map[[2]string]Access{}, removals: map[string]bool{}, removeOn: map[[2]string]bool{}, keepers: map[[2]string]string{},
 		applies: map[string]answered{}, staged: map[string][]byte{}, faults: map[string][]Fault{}, always: map[string]Fault{}, count: map[string]int{}, unsent: map[string]int{}, copies: map[string]string{},
 		reached: map[[2]string]bool{}, keptBy: map[[2]string]bool{}, FilesLimit: 32 << 20}
 	mux := http.NewServeMux()
@@ -249,13 +251,40 @@ func (s *Server) Remove(spaceID string, on bool) {
 }
 
 // RemoveOn asks for the removal of the copy of one installation (Registered).
-// Whatever names it (copies.InstallHeader) is told, by any sign-in, and nothing
-// else is, whatever sign-in it shares with that one. The refusal of a credential
-// that has ended says it as well.
+// Whatever names it (copies.InstallHeader) is told, by any sign-in, and no other
+// one that is registered, whatever sign-in it shares with that one. What names none,
+// or one that is not registered for the space, is told when all that were registered
+// with its sign-in are to remove it. The refusal of a credential that has ended says
+// it as well.
 func (s *Server) RemoveOn(spaceID, install string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.removeOn[[2]string{install, spaceID}] = true
+}
+
+// removedOn says whether a removal by RemoveOn is told to a request. Hold mu.
+func (s *Server) removedOn(tok, install, space string) bool {
+	if _, ok := s.keepers[[2]string{install, space}]; ok {
+		return s.removeOn[[2]string{install, space}]
+	}
+	all := false
+	for k, with := range s.keepers {
+		if k[1] == space && with == tok {
+			if !s.removeOn[k] {
+				return false
+			}
+			all = true
+		}
+	}
+	return all
+}
+
+// RefuseHeadsOf has every question that names the space fail, as if a proxy could not
+// pass it on; "" for none.
+func (s *Server) RefuseHeadsOf(spaceID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.headless = spaceID
 }
 
 // Next gives the next requests of a route these faults, one each.
@@ -619,7 +648,7 @@ func (s *Server) credential(w http.ResponseWriter, r *http.Request, name string)
 		}
 		remove := slices.Clone(c.Remove)
 		for k := range s.removeOn {
-			if k[0] == r.Header.Get(copies.InstallHeader) {
+			if !slices.Contains(remove, k[1]) && s.removedOn(tok, r.Header.Get(copies.InstallHeader), k[1]) {
 				remove = append(remove, k[1])
 			}
 		}
@@ -661,7 +690,7 @@ func (s *Server) reach(id string, c *Credential) (*Space, Access) {
 	sp, a := s.granted(id, c)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.removals[id] && s.reached[[2]string{c.tok, id}] || s.removeOn[[2]string{c.install, id}] {
+	if s.removals[id] && s.reached[[2]string{c.tok, id}] || s.removedOn(c.tok, c.install, id) {
 		a.State = "remove"
 	}
 	return sp, a
@@ -767,6 +796,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request, c *Credential)
 	defer done()
 	s.mu.Lock()
 	s.copies[sp.ID] = in.Install
+	s.keepers[[2]string{in.Install, sp.ID}] = c.tok
 	s.reached[[2]string{c.tok, sp.ID}] = true
 	s.keptBy[[2]string{c.Person, sp.ID}] = true
 	s.mu.Unlock()
@@ -774,7 +804,12 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request, c *Credential)
 }
 
 func (s *Server) unregister(w http.ResponseWriter, r *http.Request, c *Credential) {
+	var in struct{ Install string }
+	json.NewDecoder(r.Body).Decode(&in)
 	s.mu.Lock()
+	if k := [2]string{in.Install, r.PathValue("space")}; !s.removeOn[k] {
+		delete(s.keepers, k)
+	}
 	delete(s.copies, r.PathValue("space"))
 	s.mu.Unlock()
 	writeJSON(w, 200, map[string]any{})
@@ -806,6 +841,15 @@ func (s *Server) heads(w http.ResponseWriter, r *http.Request, c *Credential) {
 	if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.Spaces) > 100 {
 		deny(w, 400, "invalid", "")
 		return
+	}
+	s.mu.Lock()
+	refused := s.headless
+	s.mu.Unlock()
+	for _, q := range in.Spaces {
+		if q.ID == refused {
+			deny(w, 500, "", "") // as a Fault with a status does
+			return
+		}
 	}
 	out := []any{}
 	for _, q := range in.Spaces {
