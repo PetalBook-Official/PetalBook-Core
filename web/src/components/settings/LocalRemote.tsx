@@ -412,7 +412,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
         {(['ssh', 'token'] as const).map((k) => (
           <label
             key={k}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm pointer-coarse:min-h-11 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
+            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm pointer-coarse:min-h-11 keys:has-[:focus-visible]:ring-3 keys:has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
           >
             <Radio
               name={`credential-${space}`}

@@ -223,7 +223,7 @@ function DeleteAccountDialog({
               {(['scheduled', 'now'] as const).map((m) => (
                 <label
                   key={m}
-                  className={`${CHECK_LABEL} cursor-pointer touch-hit-y gap-x-3 rounded-lg border px-3 py-2 text-sm transition-colors duration-fast has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${mode === m ? (m === 'now' ? 'border-destructive bg-destructive/5' : 'border-brand bg-brand/5') : ''} ${CARD_EDGE}`}
+                  className={`${CHECK_LABEL} cursor-pointer touch-hit-y gap-x-3 rounded-lg border px-3 py-2 text-sm transition-colors duration-fast keys:has-[:focus-visible]:ring-3 keys:has-[:focus-visible]:ring-ring/50 ${mode === m ? (m === 'now' ? 'border-destructive bg-destructive/5' : 'border-brand bg-brand/5') : ''} ${CARD_EDGE}`}
                 >
                   <Radio
                     name="delete-account-mode"

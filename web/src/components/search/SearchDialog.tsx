@@ -122,7 +122,7 @@ function Kbd({ children }: { children: ReactNode }) {
 
 // The search field of a phone, 44 px high and higher only with large text; and the circle beside it, which large text
 // makes no wider than a round button of the top bar (bars.css).
-const FIELD = `flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-full bg-(--dialog-capsule) px-[14px] ${FORCED_EDGE} forced-colors:has-[input:focus-visible]:outline-2`
+const FIELD = `flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-full bg-(--dialog-capsule) px-[14px] ${FORCED_EDGE} keys:forced-colors:has-[input:focus-visible]:outline-2`
 const CLOSE = `size-[min(2.75rem,max(12vw,44px))] rounded-full bg-(--bar-ground) bg-clip-border shadow-(--bar-shadow) pointer-coarse:size-[min(2.75rem,max(12vw,44px))] ${FORCED_FOCUS}`
 
 const optionId = (id: string) => `search-option-${id}`
@@ -491,7 +491,7 @@ function SortChoice({
     <div
       className={
         phone
-          ? 'relative h-8 shrink-0 rounded-full border border-transparent bg-(--dialog-capsule) pb-fade has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring/50 forced-colors:has-[select:focus-visible]:outline-2 forced-colors:has-[select:focus-visible]:outline-solid'
+          ? 'relative h-8 shrink-0 rounded-full border border-transparent bg-(--dialog-capsule) pb-fade keys:has-[select:focus-visible]:ring-2 keys:has-[select:focus-visible]:ring-ring/50 keys:forced-colors:has-[select:focus-visible]:outline-2 keys:forced-colors:has-[select:focus-visible]:outline-solid'
           : 'w-36 pb-fade'
       }
     >
