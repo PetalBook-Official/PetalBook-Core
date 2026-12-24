@@ -36,6 +36,9 @@ export interface PageFilesOptions {
   pageId: string | null
   // The folder of the page now; it changes when the page is moved.
   getFolder: () => string
+  // Where an address of the text leads, for a page that is shown without its space (components/shared); '' for nowhere.
+  // The default finds it from the folder.
+  resolve?: (address: string, title?: string | null) => string
   // The server's limit in bytes, once known.
   getMaxUpload: () => number | undefined
   upload: (file: Blob, name: string) => Promise<UploadedAsset>
@@ -67,7 +70,7 @@ interface Pending {
 
 interface Store {
   options: PageFilesOptions
-  resolveUrl: (address: string) => string
+  resolveUrl: (address: string, title?: string | null) => string
   // Uploads of one editor run one after another.
   tail: Promise<void>
   counter: number
@@ -82,8 +85,9 @@ const store = (editor: Editor) => (editor.storage as unknown as Record<string, S
 // only if it is one that opens a page or a program to write to someone; anything
 // else (`javascript:`, `data:` ...) goes nowhere.
 const OPENABLE = /^(https?|mailto|tel):/i
-export function resolveAddressIn(editor: Editor, address: string): string {
-  const url = (editor.storage as unknown as Record<string, Store | undefined>).pageFiles?.resolveUrl(address) ?? address
+export function resolveAddressIn(editor: Editor, address: string, title?: string | null): string {
+  const url =
+    (editor.storage as unknown as Record<string, Store | undefined>).pageFiles?.resolveUrl(address, title) ?? address
   return /^[a-z][a-z0-9+.-]*:/i.test(url) && !OPENABLE.test(url) ? '#' : url
 }
 
@@ -270,7 +274,8 @@ export const PageFiles = Extension.create<PageFilesOptions>({
     const options = this.options
     return {
       options,
-      resolveUrl: (address: string) => addressToUrl(options.space, options.getFolder(), address),
+      resolveUrl: (address: string, title?: string | null) =>
+        options.resolve?.(address, title) ?? addressToUrl(options.space, options.getFolder(), address),
       tail: Promise.resolve(),
       counter: 0,
     } satisfies Store

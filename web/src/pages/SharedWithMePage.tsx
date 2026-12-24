@@ -1,12 +1,13 @@
-// "Shared with me" (`/shared`): the pages the person opened by a link and can read now, with removal from the list
-// (docs/api.md, "Sharing one page, and links").
+// "Shared with me" (`/shared`): the pages people shared with the person by name and those opened by a link, as far as they
+// can be read now, with removal from the list, and above them the invitations that wait for an answer (docs/api.md,
+// "Sharing one page, and links").
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
-import { FileText, X } from 'lucide-react'
-import { useLeaveSharedPage, useSharedPages } from '@/api/pageSharing'
-import type { SharedItem } from '@/api/types'
+import { FileText, MailOpen, X } from 'lucide-react'
+import { useAnswerInvitation, useLeaveSharedPage, useSharedPages } from '@/api/pageSharing'
+import type { SharedItem, SharedList } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { NARROW_COLUMN } from '@/components/layout/frames'
@@ -25,7 +26,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Rows } from '@/components/ui/motion'
+import { Reveal, Rows } from '@/components/ui/motion'
 import { failureText } from '@/lib/failure'
 import { ROW, ROW_ICON, ROW_LINK, ROW_LIST, ROW_LIST_OUT, ROW_SECOND, ROW_TITLE, ROW_TWO } from '@/lib/listRow'
 import { PAGE_ICONS } from '@/lib/pageIcons'
@@ -49,6 +50,7 @@ export default function SharedWithMePage() {
   const [q, setQ] = useState('')
   const [asking, setAsking] = useState<SharedItem | null>(null)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
+  const invited = list.data?.pages[0]?.invited ?? []
   const titleOf = (x: SharedItem) => x.title || tps.reader.untitled
   // A search looks through all of them, and a part of the list can be empty while there is more: both read on.
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = list
@@ -75,14 +77,16 @@ export default function SharedWithMePage() {
       <div className={`${NARROW_COLUMN} @container`} data-slot="shared-with-me">
         <PageHeading ref={heading}>{words.title}</PageHeading>
         <p className="mb-3 text-sm text-muted-foreground">{words.about}</p>
+        <Reveal open={invited.length > 0}>{invited.length > 0 && <Invitations invited={invited} />}</Reveal>
         {list.isPending ? (
           <ListSkeleton />
         ) : list.isError && !list.data ? (
           <ErrorState error={list.error} message={words.failed} onRetry={() => void list.refetch()} />
-        ) : items.length === 0 && !hasNextPage ? (
+        ) : items.length === 0 && !hasNextPage && invited.length > 0 ? null : items.length === 0 && !hasNextPage ? (
           <p className="pb-fade py-12 text-center text-sm text-muted-foreground">{words.empty}</p>
         ) : (
           <>
+            {invited.length > 0 && <h2 className="mb-2 text-sm font-medium">{words.pages}</h2>}
             {(items.length >= MANY || q !== '') && (
               <Input
                 type="search"
@@ -104,7 +108,8 @@ export default function SharedWithMePage() {
                     <span className="grid min-w-0 flex-1">
                       <span className={ROW_TITLE}>{titleOf(x)}</span>
                       <span className={ROW_SECOND}>
-                        {words.canRead} · {words.opened(shortDate(new Date(x.at)))}
+                        {x.access === 'edit' ? words.canEdit : words.canRead} ·{' '}
+                        {(x.by ? words.by.bind(null, x.by) : words.opened)(shortDate(new Date(x.at)))}
                       </span>
                     </span>
                   </Link>
@@ -148,7 +153,7 @@ export default function SharedWithMePage() {
           <AlertDialogHeader>
             <AlertDialogTitle>{words.removeTitle}</AlertDialogTitle>
             <AlertDialogDescription className="break-words">
-              {asking ? words.removeText(titleOf(asking)) : ''}
+              {asking ? (asking.by ? words.leaveText : words.removeText)(titleOf(asking)) : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -166,5 +171,61 @@ export default function SharedWithMePage() {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+// How many are shown before "show all".
+const FEW = 5
+
+function Invitations({ invited }: { invited: NonNullable<SharedList['invited']> }) {
+  const words = tps.shared
+  const answer = useAnswerInvitation()
+  const [all, setAll] = useState(false)
+  const heading = useId()
+  const say = async (x: (typeof invited)[number], yes: boolean) => {
+    try {
+      await answer.mutateAsync({ space: x.space, page: x.page, yes })
+      toast.success(yes ? words.accepted : tps.reader.declined)
+    } catch (e) {
+      toast.error(t.fmt.labeled(tps.reader.answerFailed, failureText(e)))
+    }
+  }
+  return (
+    <section aria-labelledby={heading} className="pb-6" data-slot="page-invitations">
+      <h2 id={heading} className="mb-1 text-sm font-medium">
+        {words.invitations}
+      </h2>
+      <Rows as="ul" className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
+        {(all ? invited : invited.slice(0, FEW)).map((x) => {
+          const busy = answer.isPending && answer.variables.space === x.space && answer.variables.page === x.page
+          return (
+            <li key={`${x.space}/${x.page}`} className={`${ROW} ${ROW_TWO} flex-wrap`}>
+              <span className={ROW_ICON}>
+                <MailOpen aria-hidden="true" />
+              </span>
+              <span className="grid min-w-0 flex-1 basis-40 py-1.5">
+                <span className="text-sm [overflow-wrap:anywhere]">{words.invitedBy(x.by)}</span>
+                <span className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+                  {x.access === 'edit' ? words.canEdit : words.canRead} · {words.sentTo(x.email)}
+                </span>
+              </span>
+              <span className="ml-auto flex shrink-0 gap-2 py-1.5 pr-2">
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void say(x, false)}>
+                  {words.decline}
+                </Button>
+                <Button type="button" size="sm" disabled={busy} onClick={() => void say(x, true)}>
+                  {words.accept}
+                </Button>
+              </span>
+            </li>
+          )
+        })}
+      </Rows>
+      {invited.length > FEW && !all && (
+        <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => setAll(true)}>
+          {words.showAll(invited.length)}
+        </Button>
+      )}
+    </section>
   )
 }

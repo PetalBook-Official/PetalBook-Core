@@ -1,5 +1,5 @@
-// The Share dialog of one page (docs/api.md, "Sharing one page, and links"): who has it through its space, general
-// access (who else may read it), the link with its end date, the public site, and who opened the page by the link. Each
+// The Share dialog of one page (docs/api.md, "Sharing one page, and links"): who has it through its space, the people
+// added by name, general access (who else may read or edit it), the link with its end date, the public site, and who opened the page by the link. Each
 // question before more people can see the page, the list of who opened it and the question before one of them is
 // blocked are second steps of the same dialog.
 
@@ -9,13 +9,22 @@ import { Building2, ChevronRight, Globe, Link2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   useBlockOpener,
+  useChangePagePerson,
   usePageOpeners,
   usePageSharing,
   useRenewLink,
   useSetLinkEnds,
   useSetPageSharing,
 } from '@/api/pageSharing'
-import type { GeneralWho, PageOpener, PageSharing, PageSharingChange, SpaceInfo } from '@/api/types'
+import type {
+  GeneralAccess,
+  GeneralWho,
+  PageLevel,
+  PageOpener,
+  PageSharing,
+  PageSharingChange,
+  SpaceInfo,
+} from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { Avatar } from '@/components/people/Avatar'
@@ -33,16 +42,18 @@ import { settingsPreload } from '@/lib/preload'
 import { usePublicOrigin } from '@/lib/publicAddress'
 import { shortDate } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
-import { useLastingNotice } from '@/lib/useNotice'
+import { useLastingNotice, type Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
 import { tps } from '@/i18n/pageSharing'
-import type { Question } from './general'
+import { allows, LEVELS, widens, type Question } from './general'
 import { ChoiceMenu, type Choice } from './GeneralSelect'
-import { SpaceMembersRow } from './People'
+import { AddPagePeople, PagePeople, type Candidate, type Leaving } from './PagePeople'
+import { SpaceMembersRow, useListView, type ListView } from './People'
 import { Ask, Footer } from './ShareDialog'
 
 const STEPS: readonly GeneralWho[] = ['members', 'organization', 'signedIn', 'anyone']
+const LEVEL: readonly PageLevel[] = ['read', 'edit']
 const rank = (w: GeneralWho) => STEPS.indexOf(w)
 export const isLinkStep = (w: GeneralWho) => w === 'signedIn' || w === 'anyone'
 const ICONS = { members: Lock, organization: Building2, signedIn: Link2, anyone: Globe } as const
@@ -98,6 +109,11 @@ function Body({
   const notice = useLastingNotice()
   const [asked, setAsked] = useState<Asked | null>(null)
   const [listed, setListed] = useState(false)
+  const [adding, setAdding] = useState<{ first: Candidate | null } | null>(null)
+  const [removing, setRemoving] = useState<Leaving | null>(null)
+  const change = useChangePagePerson(space.id, page)
+  const people = useLastingNotice()
+  const view = useListView()
   const [blocking, setBlocking] = useState<PageOpener | null>(null)
   // Back on a step the focus returns to where the next was opened from (`data-return`).
   const back = useRef('')
@@ -124,11 +140,17 @@ function Body({
 
   const org = v?.organization?.name ?? ''
   const everyone = org ? ` ${tps.ask.everyone(org)}` : ''
+  const choose = (from: string, g: GeneralAccess) => {
+    if (!v) return
+    if (!widensPage(v.general, g)) return save(g)
+    ask(from, { question: stepQuestion(g, org), run: () => save(g) })
+  }
+  // Another step keeps what is given, where it can.
   const chooseWho = (who: GeneralWho) => {
     if (!v) return
-    const change: PageSharingChange = { who, access: who === 'members' ? '' : 'read' }
-    if (rank(who) <= rank(v.general.who)) return save(change)
-    ask('page-who', { question: stepQuestion(who, org), run: () => save(change) })
+    const edit: GeneralAccess = { who, access: 'edit' }
+    const keep = v.general.access === 'edit' && allows(v.choices, edit)
+    choose('page-who', who === 'members' ? { who, access: '' } : keep ? edit : { who, access: 'read' })
   }
   const chooseSite = (on: boolean) => {
     if (!v) return
@@ -172,10 +194,42 @@ function Body({
       tps.blockFailed,
     )
 
-  const step = asked ? 'confirm' : blocking ? 'block' : listed ? 'opened' : 'main'
+  const remove = (x: Leaving) =>
+    void change.mutateAsync({ kind: x.kind, id: x.id, remove: true }).then(
+      () => toast.success(tps.people.removed(x.name)),
+      (e) => people.say(t.fmt.labeled(tps.people.changeFailed, failureText(e))),
+    )
+
+  const step =
+    adding && v ? 'add' : removing ? 'remove' : asked ? 'confirm' : blocking ? 'block' : listed ? 'opened' : 'main'
   return (
     <Steps step={step} depth={step === 'main' ? 0 : step === 'opened' ? 1 : 2} className="flex min-w-0 flex-col gap-4">
-      {step === 'confirm' ? (
+      {step === 'add' ? (
+        <AddPagePeople
+          key="add"
+          space={space.id}
+          page={page}
+          data={v!}
+          first={adding!.first}
+          onBack={() => setAdding(null)}
+        />
+      ) : step === 'remove' ? (
+        <Ask
+          key="remove"
+          question={{
+            title: tps.people.removeTitle(removing!.name),
+            text: tps.people.removeText,
+            confirm: tps.people.remove,
+          }}
+          destructive
+          onBack={() => setRemoving(null)}
+          onConfirm={() => {
+            back.current = 'add'
+            setRemoving(null)
+            remove(removing!)
+          }}
+        />
+      ) : step === 'confirm' ? (
         <Ask
           key="confirm"
           question={asked!.question}
@@ -228,6 +282,18 @@ function Body({
           page={page}
           // An administrator who is not a member may take access away, not give it back.
           unblocks={!!v?.can.link}
+          // Those who opened the page by its link stand outside the organization.
+          onAdd={
+            v?.can.people && !v.narrowOnly && v.adding.outside.length > 0
+              ? (p) => {
+                  back.current = 'add'
+                  setListed(false)
+                  const { id, name, username } = p
+                  setAdding({ first: { id, label: name, sub: `@${username}`, key: username, outside: true } })
+                }
+              : undefined
+          }
+          named={new Set(v?.people.map((p) => p.id))}
           onBlock={setBlocking}
           onUnblock={(p) => setBlock(p, false)}
           onBack={() => setListed(false)}
@@ -254,7 +320,19 @@ function Body({
               {notice.text}
             </FormNotice>
           }
+          people={people}
+          view={view}
+          onAdd={() => {
+            back.current = 'add'
+            people.say('')
+            setAdding({ first: null })
+          }}
+          onRemove={(x) => {
+            back.current = x.id
+            setRemoving(x)
+          }}
           onWho={chooseWho}
+          onWhat={(access) => v && choose('page-what', { who: v.general.who, access })}
           onSite={chooseSite}
           onEnds={chooseEnds}
           onRenew={askRenew}
@@ -270,7 +348,18 @@ function Body({
   )
 }
 
-function stepQuestion(who: GeneralWho, org: string): Question {
+const widensPage = (from: GeneralAccess, to: GeneralAccess) =>
+  rank(to.who) > rank(from.who) || (to.who !== 'members' && widens({ ...from, who: to.who }, to))
+
+function stepQuestion({ who, access }: GeneralAccess, org: string): Question {
+  if (access === 'edit') {
+    if (who === 'organization') {
+      const q = tps.ask.organizationEdit
+      return { title: q.title(org), text: q.text(org), confirm: tps.ask.allow }
+    }
+    const q = tps.ask.signedInEdit
+    return { title: q.title, text: org ? `${q.text} ${tps.ask.everyoneEdit(org)}` : q.text, confirm: tps.ask.allow }
+  }
   if (who === 'organization') {
     const q = tps.ask.organization
     return { title: q.title(org), text: q.text(org), confirm: q.confirm }
@@ -292,7 +381,12 @@ function Main({
   copy,
   back,
   notice,
+  people,
+  view,
+  onAdd,
+  onRemove,
   onWho,
+  onWhat,
   onSite,
   onEnds,
   onRenew,
@@ -309,7 +403,13 @@ function Main({
   copy: RefObject<HTMLButtonElement | null>
   back: RefObject<string>
   notice: ReactNode
+  // Of the list of people.
+  people: Notice
+  view: ListView
+  onAdd: () => void
+  onRemove: (x: Leaving) => void
   onWho: (who: GeneralWho) => void
+  onWhat: (access: PageLevel) => void
   onSite: (on: boolean) => void
   onEnds: (ends: string | null) => void
   onRenew: () => void
@@ -340,31 +440,45 @@ function Main({
       <DialogHeader>
         <DialogTitle className="line-clamp-2 pr-8 leading-snug break-words">{tsh.shareTitle(title)}</DialogTitle>
       </DialogHeader>
+      {/* As in the dialog of a space: it looks like the field it opens, which is on a step of its own. */}
+      <Reveal open={!!v && v.can.people && !v.narrowOnly && v.adding.access.length + v.adding.outside.length > 0}>
+        <button
+          type="button"
+          data-return="add"
+          onClick={onAdd}
+          className="min-h-9 touch-hit-y w-full min-w-0 cursor-text rounded-lg border border-input bg-background px-2.5 py-1.5 text-left text-sm text-muted-foreground outline-none transition-colors hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:text-base dark:bg-input/30"
+        >
+          {tps.people.find}
+        </button>
+      </Reveal>
       <section className="grid min-w-0 gap-1" aria-labelledby="share-people-title">
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <h3 id="share-people-title" className="text-sm font-medium">
-            {tsh.people}
-          </h3>
-          {manage && (
-            <Link
-              to={settingsPath('members', space.id)}
-              state={{ from: window.location.pathname } satisfies SettingsState}
-              {...settingsPreload}
-              onClick={onClose}
-              className="shrink-0 rounded-sm text-sm font-medium underline underline-offset-4 touch-hit"
-            >
-              {tsh.manageMembers}
-            </Link>
-          )}
-        </div>
-        <SpaceMembersRow space={space} />
+        <h3 id="share-people-title" className="text-sm font-medium">
+          {tsh.people}
+        </h3>
+        <SpaceMembersRow
+          space={space}
+          end={
+            manage && (
+              <Link
+                to={settingsPath('members', space.id)}
+                state={{ from: window.location.pathname } satisfies SettingsState}
+                {...settingsPreload}
+                onClick={onClose}
+                className="shrink-0 rounded-sm text-sm font-medium underline underline-offset-4 touch-hit"
+              >
+                {tsh.manageMembers}
+              </Link>
+            )
+          }
+        />
+        {v && <PagePeople space={space.id} page={page} data={v} notice={people} view={view} onRemove={onRemove} />}
       </section>
       <section className="grid min-w-0 gap-2" aria-labelledby="share-general-title">
         <h3 id="share-general-title" className="text-sm font-medium">
           {tsh.general}
         </h3>
         {v ? (
-          <General v={v} space={space.name} busy={busy} onWho={onWho} />
+          <General v={v} space={space.name} busy={busy} onWho={onWho} onWhat={onWhat} />
         ) : error ? (
           <ErrorState error={error} message={tps.loadFailed} onRetry={retry} />
         ) : (
@@ -408,11 +522,13 @@ function General({
   space,
   busy,
   onWho,
+  onWhat,
 }: {
   v: PageSharing
   space: string
   busy: boolean
   onWho: (who: GeneralWho) => void
+  onWhat: (access: PageLevel) => void
 }) {
   const org = v.organization?.name ?? ''
   const now = v.general.who
@@ -427,12 +543,31 @@ function General({
   }
   const about = (who: GeneralWho) => {
     if (who === 'members') return tps.about.members
-    if (who === 'organization') return tps.about.organization(org)
     if (who === 'anyone') return tps.about.anyone
-    return org ? tps.about.signedIn(org) : tps.about.signedInNoOrg
+    const say = v.general.access === 'edit' && who === now ? tps.aboutEdit : tps.about
+    if (who === 'organization') return say.organization(org)
+    return org ? say.signedIn(org) : say.signedInNoOrg
   }
   const name = (who: GeneralWho) =>
     who === 'organization' ? tps.who.organization(org) : (tps.who[who as 'members'] ?? who)
+  const what: Choice[] = LEVEL.map((access) => ({
+    value: access,
+    ...LEVELS[access],
+    about: undefined,
+    why:
+      access === v.general.access || !widensPage(v.general, { who: now, access })
+        ? undefined
+        : !allows(v.choices, { who: now, access })
+          ? bySite
+            ? tsh.notAllowedBySite
+            : tsh.notAllowedByOrganization
+          : v.narrowOnly
+            ? tsh.narrowOnlyShort
+            : undefined,
+  }))
+  const levelName = v.general.access === 'edit' ? tsh.canEdit : tsh.canRead
+  // Which of the two was used last: it shows that the change is on its way.
+  const [used, setUsed] = useState<'who' | 'what'>('who')
   const choices: Choice[] = STEPS.filter((w) => w !== 'organization' || v.organization).map((who) => ({
     value: who,
     icon: ICONS[who as keyof typeof ICONS],
@@ -442,9 +577,10 @@ function General({
   }))
   const lines: string[] = []
   if (v.takenDown) lines.push(tps.takenDown)
-  if (v.inEffect.who !== now && !v.takenDown) {
+  const less = v.inEffect.who === now && v.inEffect.access !== v.general.access
+  if ((v.inEffect.who !== now || less) && !v.takenDown) {
     const limited = bySite ? tsh.limitedBySite : tsh.limitedByOrganization
-    lines.push(limited(name(v.inEffect.who)))
+    lines.push(limited(less ? tsh.canRead : name(v.inEffect.who)))
   }
   if (v.space.general.who !== 'members' && org) lines.push(tps.openToo(space, org))
   if (v.narrowOnly) lines.push(tps.narrowOnly)
@@ -453,25 +589,48 @@ function General({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {editable ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="min-w-0 flex-1 basis-56">
-            <ChoiceMenu
-              slot="page-who"
-              label={t.fmt.labeled(tsh.general, tsh.who)}
-              value={now}
-              choices={choices}
-              busy={busy}
-              spin={busy}
-              align="start"
-              marked
-              onChange={(who) => onWho(who as GeneralWho)}
-            />
-          </div>
-          {now !== 'members' && (
-            <span data-slot="page-what" className="pb-fade shrink-0 text-sm text-muted-foreground">
-              {tsh.canRead}
-            </span>
-          )}
+        // As for a space: the second takes its room from the first, beside it, or below it on a phone.
+        <div
+          className={`grid min-w-0 transition-[grid-template-columns] duration-base ease-enter motion-reduce:transition-none ${now === 'members' ? 'sm:grid-cols-[minmax(0,1fr)_0rem]' : 'sm:grid-cols-[minmax(0,1fr)_9rem]'}`}
+        >
+          <ChoiceMenu
+            slot="page-who"
+            label={t.fmt.labeled(tsh.general, tsh.who)}
+            value={now}
+            choices={choices}
+            busy={busy}
+            spin={busy && used === 'who'}
+            align="start"
+            marked
+            onChange={(who) => {
+              setUsed('who')
+              onWho(who as GeneralWho)
+            }}
+          />
+          <Reveal open={now !== 'members'} className="max-sm:pt-2 sm:pl-2">
+            {now === 'anyone' ? (
+              <span
+                data-slot="page-what"
+                className="pb-fade flex min-h-9 items-center px-2.5 text-sm text-muted-foreground max-sm:min-h-0 max-sm:px-0"
+              >
+                {tsh.canRead}
+              </span>
+            ) : (
+              <ChoiceMenu
+                slot="page-what"
+                label={t.fmt.labeled(tsh.general, tsh.what)}
+                value={v.general.access || 'read'}
+                choices={what}
+                busy={busy}
+                spin={busy && used === 'what'}
+                align="end"
+                onChange={(access) => {
+                  setUsed('what')
+                  onWhat(access as PageLevel)
+                }}
+              />
+            )}
+          </Reveal>
         </div>
       ) : (
         <p
@@ -479,11 +638,11 @@ function General({
           className="flex min-h-9 min-w-0 items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-1.5 text-sm"
         >
           <span className="min-w-0 break-words">
-            {now === 'members' ? tps.who.members : t.fmt.labeled(name(now), tsh.canRead)}
+            {now === 'members' ? tps.who.members : t.fmt.labeled(name(now), levelName)}
           </span>
         </p>
       )}
-      <Swap on={now}>
+      <Swap on={`${now} ${v.general.access}`}>
         <span className="block text-xs break-words text-muted-foreground">{about(now)}</span>
       </Swap>
       <Reveal open={lines.length > 0}>
@@ -636,6 +795,8 @@ function Opened({
   unblocks,
   onBlock,
   onUnblock,
+  onAdd,
+  named,
   onBack,
   notice,
 }: {
@@ -644,6 +805,9 @@ function Opened({
   unblocks: boolean
   onBlock: (p: PageOpener) => void
   onUnblock: (p: PageOpener) => void
+  // Adds one of them by name; undefined where that cannot be done. `named`: who is there by name.
+  onAdd?: (p: PageOpener) => void
+  named: ReadonlySet<string>
   onBack: () => void
   notice: ReactNode
 }) {
@@ -691,15 +855,28 @@ function Opened({
                     </Button>
                   )
                 ) : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={tps.blockNamed(p.name)}
-                    onClick={() => onBlock(p)}
-                  >
-                    {tps.block}
-                  </Button>
+                  <span className="flex shrink-0 items-center gap-1">
+                    {onAdd && !named.has(p.id) && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={tps.addNamed(p.name)}
+                        onClick={() => onAdd(p)}
+                      >
+                        {tps.addAs}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label={tps.blockNamed(p.name)}
+                      onClick={() => onBlock(p)}
+                    >
+                      {tps.block}
+                    </Button>
+                  </span>
                 )}
               </li>
             ))}

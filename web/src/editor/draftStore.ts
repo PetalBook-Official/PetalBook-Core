@@ -87,6 +87,12 @@ const keyOf = (ref: string) => PREFIX + ref
 export const draftRef = (userId: string, spaceId: string, pageId: string) =>
   [userId, spaceId, pageId].map(encodeURIComponent).join('/')
 
+// The page's part of a local draft's reference here: a text without the names of its space is kept apart from one of the
+// page in its space.
+const MARK = '@shared'
+export const sharedDraftId = (page: string) => page + MARK
+export const sharedPageOf = (id: string) => (id.endsWith(MARK) ? id.slice(0, -MARK.length) : null)
+
 // Milestone 1.1 kept drafts under the page id alone. In single-user mode (the
 // only person there can have been) such a draft moves to the new key, so it is
 // not orphaned. In accounts mode there is no telling whose it was, so it is

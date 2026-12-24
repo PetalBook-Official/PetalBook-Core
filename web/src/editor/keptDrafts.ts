@@ -9,7 +9,7 @@ import { permissionsOf } from '@/lib/permissions'
 import { offerKept } from '@/lib/rescuedText'
 import { docToMarkdown, markdownToDoc, type DocJSON } from '@/markdown'
 import { composeFile, headerText } from '@/source/fileText'
-import { clearDraftIf, clearHeld, isAside, type StoredDraft } from './draftStore'
+import { clearDraftIf, clearHeld, isAside, sharedPageOf, type StoredDraft } from './draftStore'
 import { planRestore } from './draftRestore'
 import { draftToCreateInput } from './recoverDraft'
 
@@ -35,18 +35,34 @@ export async function offerKeptDrafts(drafts: StoredDraft[], wanted: () => boole
 
 async function isLeftOver(draft: StoredDraft, spaces: SpaceInfo[]): Promise<boolean> {
   const [, spaceId, pageId] = draft.id.split('/').map(decodeURIComponent)
+  const shared = sharedPageOf(pageId)
+  // Of a page that is shared: as long as it can be edited, it offers the draft itself.
+  if (shared !== null) {
+    let left = isAside(draft.id)
+    const gone = await missing(
+      api.sharedPage(spaceId, shared).then((page) => {
+        if (!('access' in page) || page.access !== 'edit') left = true
+      }),
+    )
+    return gone || left
+  }
   const space = spaces.find((s) => s.id === spaceId)
   // The list is of one organization: the space may be in another of the person's.
   if (!space) return missing(api.spaceTenant(spaceId, undefined, true))
   if (space.disabled) return false
   // (Over a quota a space is read only for a while: `erase` is the role's own.)
-  if (!permissionsOf(space).erase) return true
+  const writes = permissionsOf(space).erase
   // Its page offers only the draft under its own key, and only one it can read.
   let left = isAside(draft.id)
   const gone = await missing(
     spaceApi(spaceId)
       .getPage(pageId, undefined, true)
       .then((page) => {
+        // One page of a space that is only read can still be theirs to edit.
+        if (!writes && page.pageAccess?.access !== 'edit') {
+          left = true
+          return
+        }
         try {
           const plan = planRestore(page, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
           if ('dropLocal' in plan && plan.dropLocal) {

@@ -118,6 +118,9 @@ export const apiErrorsEn: ApiErrorTexts = {
   tag_changed: 'The tag is on a different number of pages now. Check the new number and confirm again.',
   views_full: 'The two tags have more saved views together than one tag may have (20). Remove some views first.',
   pin_limit: 'A folder can have at most 20 pinned pages. Unpin one first.',
+  page_people_limit: 'A page can be shared with no more people. Remove someone first.',
+  share_reference: 'The text refers to something that is not in this page and cannot be saved.',
+  link_limit: 'Too many changes in a short time. The text is kept and will be saved later.',
   tenant_limit: 'The limit on organizations is reached.',
   feature_off: (p) =>
     p.feature

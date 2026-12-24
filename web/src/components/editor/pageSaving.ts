@@ -1,0 +1,153 @@
+// What the editor of a page does around its saves, wherever the page is edited: the events that store what was typed,
+// the question before it is left, and what becomes of a draft that was found.
+
+import { useEffect, useRef, type RefObject } from 'react'
+import { toast } from 'sonner'
+import { isUnauthenticated } from '@/api/client'
+import { connection } from '@/api/exchange'
+import type { RestorePlan } from '@/editor/draftRestore'
+import type { DraftStore, StoredDraft } from '@/editor/draftStore'
+import type { LiveDraft } from '@/editor/liveDraft'
+import type { SaveController } from '@/editor/saveController'
+import { inPlace } from '@/lib/place'
+import { t } from '@/i18n'
+
+// A conflict is open, or text never reached the server: leaving asks first. (Signed out: the sign-in page takes over, and
+// the browser keeps the text.)
+export function unsent(c: SaveController): boolean {
+  const s = c.getSnapshot()
+  return s.state === 'conflict' || (s.state === 'error' && !isUnauthenticated(s.error))
+}
+
+// What that question says. `lost`: source text that does not read and could not be stored.
+export function leaveMessage(c: SaveController, lost: boolean): string {
+  if (lost) return t.modes.leaveBroken
+  if (!c.keptHere && c.hasUnsaved()) return t.editor.leaveNotKept
+  return c.state === 'conflict' ? t.editor.leaveConflict : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
+}
+
+// Leaving the editor commits what was typed, which can take a moment. A slow
+// one gets a notice that does not block anything (the list refreshes by itself
+// when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
+// text, shows it to the person: the editor that had it is gone.
+function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
+  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too.
+  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) {
+    if (c.hasUnsaved()) rescue?.()
+    return
+  }
+  const toastId = `leave-${id}`
+  const slow = setTimeout(() => toast.loading(t.editor.leaving, { id: toastId }), 700)
+  void done.finally(() => {
+    clearTimeout(slow)
+    toast.dismiss(toastId)
+    const err = c.getSnapshot().error
+    if (rescue && c.hasUnsaved()) return rescue()
+    if (c.state === 'error') {
+      // Text that never reached the server is in this browser; a draft that did
+      // is the server's to write to the file.
+      if (c.hasUnsaved())
+        toast.error(
+          isUnauthenticated(err) ? t.editor.leaveSignedOut : inPlace(t.editor.leaveFailed, t.local.leaveFailed),
+          { duration: 8000 },
+        )
+      else if (!isUnauthenticated(err))
+        toast.warning(inPlace(t.editor.leaveDrafted, t.local.leaveDrafted), { duration: 8000 })
+    } else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
+  })
+}
+
+// `agreed`: the person said yes to the app's own question. `rescue`: see watchLeave.
+export function useSaveEvents(
+  controller: SaveController,
+  opts: { id: string; agreed: RefObject<boolean>; maySave: () => boolean; rescue: () => (() => void) | null },
+) {
+  const { id, agreed } = opts
+  const now = useRef(opts)
+  useEffect(() => {
+    now.current = opts
+  })
+  useEffect(() => {
+    controller.attach()
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') controller.flushKeepalive()
+      else controller.noticeVisible() // back in view: retry a failed step, or see what changed elsewhere
+    }
+    const onPageHide = () => controller.flushKeepalive()
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      controller.persistNow()
+      if (agreed.current) return
+      // Text the server has not confirmed (typed, failed, in conflict) asks
+      // first. The local draft keeps it either way; a draft the server holds is
+      // committed by the server itself, so closing is fine.
+      if (controller.hasUnsaved() || controller.state === 'error' || controller.state === 'conflict') {
+        e.preventDefault()
+        e.returnValue = ''
+      }
+    }
+    const onOnline = () => controller.noticeOnline()
+    // Save a version, as the browser's own "save page" shortcut would suggest.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        if (now.current.maySave()) void controller.commit()
+      }
+    }
+    document.addEventListener('visibilitychange', onHidden)
+    window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('beforeunload', onBeforeUnload)
+    window.addEventListener('online', onOnline)
+    // PetalBook answers again: what is typed goes out, within 5 seconds when every window comes back at once.
+    let late: ReturnType<typeof setTimeout> | undefined
+    const offBack = connection.onBack((serverWasAway) => {
+      clearTimeout(late)
+      late = setTimeout(onOnline, serverWasAway ? Math.random() * 5_000 : 0)
+    })
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden)
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      window.removeEventListener('online', onOnline)
+      clearTimeout(late)
+      offBack()
+      window.removeEventListener('keydown', onKeyDown)
+      const done = controller.detach()
+      watchLeave(done, controller, id, controller.keptHere ? null : now.current.rescue())
+    }
+  }, [controller, id, agreed])
+}
+
+// Once, on open: show the draft that was found, or raise the conflict it implies.
+export function useRestored(
+  restore: RestorePlan,
+  local: StoredDraft | null,
+  drafts: DraftStore,
+  live: LiveDraft,
+  controller: SaveController,
+) {
+  useEffect(() => {
+    switch (restore.kind) {
+      case 'file':
+        if (restore.dropLocal && local) drafts.clearIf(local.token)
+        return
+      case 'server':
+        // Already on the server; the editor just shows it.
+        if (restore.dropLocal && local) drafts.clearIf(local.token)
+        live.bodyChanged()
+        return
+      case 'local':
+        // Only in this browser: it goes to the server next. A body typed as
+        // Markdown stays that text; one edited in the editor is its document.
+        if (restore.content.typed) live.setBodyText(restore.content.markdown ?? '')
+        else live.bodyChanged()
+        controller.markDirty()
+        return
+      case 'conflict':
+        if (restore.content.typed) live.setBodyText(restore.content.markdown ?? '')
+        else live.bodyChanged()
+        if (restore.dropLocal && local) drafts.clearIf(local.token)
+        controller.enterConflict(restore.info, restore.unsaved)
+    }
+  }, [restore, local, drafts, live, controller])
+}

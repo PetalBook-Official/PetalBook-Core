@@ -55,6 +55,7 @@ export const notifyEn: NotifyMessages = {
     report_closed: 'Your report was reviewed',
     moderation_notice: 'Decision by an administrator',
     join_approved: 'Joined',
+    page_shared: 'Shared pages',
   },
   unreadMark: 'Unread',
   moreProblems: (n: number) => (n === 1 ? 'And 1 more space has problems.' : `And ${n} more spaces have problems.`),
@@ -102,6 +103,13 @@ export const notifyEn: NotifyMessages = {
       },
     },
     mention: { title: 'Someone mentioned you', body: 'Open it to view.' },
+    pageShared: {
+      title: (by, title) => `${by} shared “${title}” with you`,
+      invited: (by) => `${by} shared a page with you`,
+      body: (edit) => (edit ? 'You can read and edit the page.' : 'You can read the page.'),
+      accept: 'Open it to accept the invitation.',
+      untitled: 'Untitled page',
+    },
     todo: {
       title: (title: string) => `Reminder: ${title}`,
       body: (space: string, when: string) => (space ? `${space} · ${when}` : when),

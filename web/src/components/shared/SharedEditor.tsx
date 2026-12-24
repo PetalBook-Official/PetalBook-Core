@@ -1,0 +1,469 @@
+// A page that is edited by somebody who has only that page (docs/api.md, "Editing a page that is shared"): its text,
+// and its title where that is given, saved as every page is. No folder, no properties and no links to other pages: the
+// person knows of none.
+
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
+import { createPortal } from 'react-dom'
+import { useBlocker, useNavigate } from 'react-router'
+import { EditorContent, useEditor } from '@tiptap/react'
+import { toast } from 'sonner'
+import { api, ApiError, onSignedOut } from '@/api/client'
+import type { SharedPage } from '@/api/types'
+import { AutoTextarea } from '@/components/editor/AutoTextarea'
+import { useBarPlace } from '@/components/editor/barPlace'
+import { ImagePopover, LinkPopover, SelectionBubble } from '@/components/editor/BubbleToolbar'
+import { ConflictDialog } from '@/components/editor/ConflictDialog'
+import { EditorTools } from '@/components/editor/EditorTools'
+import { EditorToolbar } from '@/components/editor/EditorToolbar'
+import { setEditableQuietly } from '@/components/editor/editable'
+import { useKeyboardShell } from '@/components/editor/keyboardShell'
+import { createPageExtensions } from '@/components/editor/pageExtensions'
+import { leaveMessage, unsent, useRestored, useSaveEvents } from '@/components/editor/pageSaving'
+import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
+import { TableControls } from '@/components/editor/table/TableControls'
+import { useAskedRetry } from '@/components/editor/useCalmSave'
+import { useFilePickers } from '@/components/editor/useFilePickers'
+import { useMaxUpload } from '@/components/editor/useMaxUpload'
+import { BarStrip } from '@/components/layout/BarStrip'
+import { editorStrip, editorToolbarColumn } from '@/components/layout/frames'
+import { LostBar } from '@/components/sharing/LostBar'
+import { Reveal } from '@/components/ui/motion'
+import { planRestore, type Content } from '@/editor/draftRestore'
+import {
+  draftRefFor,
+  draftStoreFor,
+  loadDraft,
+  parseSavedMarker,
+  savedMarkerKey,
+  sharedDraftId,
+} from '@/editor/draftStore'
+import { LateBound } from '@/editor/lateBound'
+import { LiveDraft } from '@/editor/liveDraft'
+import { fieldsOf, SaveController, type ConflictInfo, type Fields } from '@/editor/saveController'
+import { showInPlace } from '@/editor/showInPlace'
+import { useTouchPhone } from '@/hooks/use-mobile'
+import { useLowView } from '@/hooks/use-visual-viewport'
+import { isAsking, onMayLeave } from '@/lib/leaving'
+import { rescueText } from '@/lib/rescuedText'
+import type { Under } from '@/lib/scrolledUnder'
+import { shortDate } from '@/lib/time'
+import { getUploadOriginal } from '@/lib/uploadPrefs'
+import { docToMarkdown, markdownToDoc } from '@/markdown'
+import { t } from '@/i18n'
+import { tps } from '@/i18n/pageSharing'
+import { SharedCover } from './SharedCover'
+import { sharedHref, type SharedAt } from './sharedDoc'
+import { asPage, sharedDrafts } from './sharedSaves'
+import { StatusSlot } from './statusSlot'
+
+// What the page gives the person as it was last read, for the editor and its saves, which are made once.
+class Now {
+  private at: SharedAt
+  private title: boolean
+  constructor(at: SharedAt, title: boolean) {
+    this.at = at
+    this.title = title
+  }
+  set(at: SharedAt, title: boolean) {
+    this.at = at
+    this.title = title
+  }
+  readonly mayTitle = () => this.title
+  readonly href = (address: string, title?: string | null) => sharedHref(this.at, address, title) ?? ''
+}
+
+const underPage: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: true })
+
+export default function SharedEditor({
+  space,
+  userId,
+  initial,
+  data,
+  rev,
+  pageHref,
+  titleRef,
+  frame,
+  after,
+  onRefused,
+  unsavedRef,
+}: {
+  space: string
+  userId: string
+  // The page as it was when the editing began, and as it was last read.
+  initial: SharedPage
+  data: SharedPage
+  // The rev the server says the page has.
+  rev: string | undefined
+  pageHref: SharedAt['pageHref']
+  titleRef?: Ref<HTMLHeadingElement>
+  frame: (title: string | null, body: ReactNode) => ReactNode
+  after?: ReactNode
+  // A save was refused: what the person may do is asked again.
+  onRefused: () => void
+  // Reads what was typed and not saved, null when there is no such thing.
+  unsavedRef: { current: (() => string | null) | null }
+}) {
+  const navigate = useNavigate()
+  const id = initial.id
+  // What the text leads to, with the links that are open to the person by now.
+  const at = useMemo<SharedAt>(
+    () => ({ space, page: id, openLinks: data.openLinks, pageHref }),
+    [space, id, data.openLinks, pageHref],
+  )
+  const [now] = useState(() => new Now(at, initial.editTitle === true))
+  useEffect(() => now.set(at, data.editTitle === true))
+  const [opened] = useState(() => asPage(initial))
+  const [file] = useState(() => ({ ...opened, draft: undefined }))
+  const [ref] = useState(() => draftRefFor(userId, space, sharedDraftId(id)))
+  const [drafts] = useState(() => draftStoreFor(ref))
+  const [local] = useState(() => loadDraft(ref))
+  const [restore] = useState(() => {
+    const plan = (draft: typeof local) =>
+      planRestore(opened, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+    try {
+      return plan(local)
+    } catch (e) {
+      if (!local) throw e
+      drafts.hold(local.token)
+      return plan(null)
+    }
+  })
+  const content: Content | null = restore.kind === 'file' ? null : restore.content
+  const [fields, setFields] = useState<Fields>(() => (content ? content.fields : fieldsOf(opened.meta)))
+  const [live] = useState(() => new LiveDraft(fields, docToMarkdown))
+  const [initialDoc] = useState(() => content?.doc ?? markdownToDoc(content?.markdown ?? opened.body))
+  const [conflict, setConflict] = useState<ConflictInfo | null>(null)
+  const [conflictOpen, setConflictOpen] = useState(false)
+  const [reload] = useState(() => new LateBound<[ReturnType<typeof asPage>]>())
+  const [controller] = useState(
+    () =>
+      new SaveController({
+        scope: `shared ${space}`,
+        page: file,
+        draft: opened.draft,
+        seed: restore.seed,
+        draftToken:
+          restore.kind === 'local' || restore.kind === 'conflict' || restore.kind === 'server'
+            ? restore.token
+            : undefined,
+        onExternalChange: reload.call,
+        read: live.read,
+        api: sharedDrafts(space, now.mayTitle),
+        normalizeBody: (md) => docToMarkdown(markdownToDoc(md)),
+        // The server says how long to wait between two stores.
+        debounceMs: (initial.storeAfter ?? 2) * 1000,
+        maxWaitMs: Math.max(5, (initial.storeAfter ?? 2) * 2) * 1000,
+        drafts,
+        readDraft: live.readStorable,
+        onConflict: (info) => {
+          setConflict(info)
+          setConflictOpen(true)
+        },
+      }),
+  )
+  const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  const refused = snapshot.state === 'error' && snapshot.error instanceof ApiError ? snapshot.error : null
+  // Reading is left, or nothing.
+  const stopped = refused !== null && (refused.status === 403 || refused.status === 404)
+  const readOnly = data.access !== 'edit' || stopped
+  const readOnlyRef = useRef(readOnly)
+  useEffect(() => {
+    readOnlyRef.current = readOnly
+  })
+  const onRefusedRef = useRef(onRefused)
+  useEffect(() => {
+    onRefusedRef.current = onRefused
+  })
+  useEffect(() => {
+    if (stopped) onRefusedRef.current()
+  }, [stopped])
+  // The right is back: what was kept goes out.
+  const may = data.access === 'edit'
+  const could = useRef(may)
+  useEffect(() => {
+    if (may && !could.current) void controller.retry()
+    could.current = may
+  }, [may, controller])
+  // Past the budget the text waits its turn.
+  useEffect(() => {
+    if (refused?.code !== 'link_limit') return
+    const later = setTimeout(() => void controller.retry(), Math.max(5, refused.retryAfter ?? 30) * 1000)
+    return () => clearTimeout(later)
+  }, [refused, controller])
+
+  const words = useRef<() => string>(() => '')
+  const agreed = useRef(false)
+  const title = useRef(fields.title)
+  useEffect(() => {
+    title.current = fields.title
+  })
+  const rescue = useRef(() => {
+    const text = words.current()
+    return () => rescueText({ ref, title: title.current, text })
+  })
+  useSaveEvents(controller, {
+    id,
+    agreed,
+    maySave: () => !readOnlyRef.current,
+    rescue: () => rescue.current(),
+  })
+  useEffect(
+    () =>
+      onSignedOut(() => {
+        if (controller.persistNow() === false) rescue.current()()
+      }),
+    [controller],
+  )
+  useRestored(restore, local, drafts, live, controller)
+
+  const getMaxUpload = useMaxUpload()
+  const [extensions] = useState(() =>
+    createPageExtensions({
+      space,
+      pageId: id,
+      getFolder: () => '',
+      resolve: (address, linkTitle) => (/^(data:|blob:)/i.test(address) ? address : now.href(address, linkTitle)),
+      getMaxUpload,
+      upload: (blob, name) => api.uploadSharedAsset(space, id, blob, name),
+      getOriginal: getUploadOriginal,
+      notify: (message) => void toast.error(message),
+    }),
+  )
+  const editor = useEditor({
+    extensions,
+    content: initialDoc,
+    editable: !readOnly,
+    editorProps: { attributes: { class: 'pb-prose', 'aria-label': tps.reader.content } },
+    onUpdate: ({ editor: ed }) => {
+      live.attachEditor(ed)
+      live.bodyChanged()
+      controller.markDirty()
+    },
+  })
+  useEffect(() => {
+    if (!editor) return
+    live.attachEditor(editor)
+    words.current = () => editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n', '\n')
+  }, [editor, live])
+  useEffect(() => {
+    if (editor) setEditableQuietly(editor, !readOnly)
+  }, [editor, readOnly])
+  const pending = snapshot.state === 'error' || controller.hasUnsaved()
+  useEffect(() => {
+    unsavedRef.current = () =>
+      controller.hasUnsaved() || controller.state === 'error' ? words.current().trim() || null : null
+    // It is read once more after this has gone: the page is taken off the screen by then.
+  }, [controller, unsavedRef])
+
+  // --- what others change ---
+  const showContent = (f: Fields, markdown: string, chosen = false) => {
+    if (!editor) return
+    live.reset(f)
+    setFields(f)
+    if (chosen) editor.commands.setContent(markdownToDoc(markdown), { emitUpdate: false })
+    else showInPlace(editor, markdownToDoc(markdown))
+  }
+  useEffect(() => {
+    reload.bind((fresh) => {
+      const plan = planRestore(fresh, null, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+      if (plan.kind === 'file') showContent(fieldsOf(fresh.meta), fresh.body)
+      else {
+        showContent(plan.content.fields, plan.content.markdown ?? fresh.body)
+        live.bodyChanged()
+        if (plan.kind === 'conflict') controller.enterConflict(plan.info, false)
+      }
+      if (fresh.merged || fresh.draft?.merged || fresh.committed?.merged) toast(t.editor.merged, { id: 'merged' })
+    })
+    const key = savedMarkerKey(ref)
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== key) return
+      const marker = parseSavedMarker(e.newValue)
+      if (!marker) return
+      if (marker.rev !== controller.page.rev) controller.noticeExternalSave(marker.rev)
+      else controller.noticeExternalDraft(marker.draft)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      reload.bind(null)
+    }
+    // showContent closes over the editor, which exists once this runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [controller, ref, reload, editor])
+  useEffect(() => {
+    if (rev !== undefined && rev !== controller.page.rev) controller.noticeExternalSave(rev)
+  }, [rev, controller])
+  const settled = () => {
+    setConflictOpen(false)
+    setConflict(null)
+  }
+
+  // --- leaving ---
+  useEffect(
+    () =>
+      onMayLeave(
+        () => !unsent(controller) || (agreed.current = window.confirm(leaveMessage(controller, false))),
+        () => (agreed.current = false),
+      ),
+    [controller],
+  )
+  const blocker = useBlocker(() => isAsking() && !stopped && unsent(controller))
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    if (window.confirm(leaveMessage(controller, false))) blocker.proceed()
+    else blocker.reset()
+  }, [blocker, controller])
+
+  // --- the tools, as on a page of a space ---
+  const touchPhone = useTouchPhone()
+  const { place: barPlace, shell } = useBarPlace(editor, !readOnly)
+  const pickers = useFilePickers(editor)
+  const keyboardBar = barPlace === 'keyboard'
+  const low = useLowView() && shell
+  const shellRef = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
+  useKeyboardShell(shellRef, scroller, shell, low)
+  const { shown, retrying, ask } = useAskedRetry(snapshot)
+  const saveState = {
+    snapshot: shown,
+    draftSafe: !controller.hasUnsaved(),
+    kept: controller.keptHere,
+    savedAt: controller.savedAt,
+    retrying,
+  }
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
+  const name = fields.title.trim() || tps.reader.untitled
+
+  const open = (e: React.MouseEvent) => {
+    const a = (e.target as Element).closest('a[href]')
+    if (!a || (!readOnly && !e.ctrlKey && !e.metaKey)) return
+    const url = now.href(a.getAttribute('href') ?? '', a.getAttribute('title'))
+    e.preventDefault()
+    if (url === '' || url.startsWith('#')) return
+    if (/^\/(s|shared)\//.test(url)) void navigate(url)
+    else window.open(url, '_blank', 'noopener,noreferrer')
+  }
+
+  return (
+    <StatusSlot value={setStatusSlot}>
+      {pickers.inputs}
+      <div
+        ref={shellRef}
+        data-editor-shell
+        data-low={low || undefined}
+        className="group/shell flex min-w-0 flex-1 flex-col data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:bg-background"
+      >
+        {!readOnly && <SaveNews {...saveState} />}
+        {!readOnly &&
+          statusSlot &&
+          createPortal(
+            <SaveIndicator
+              {...saveState}
+              onRetry={() => {
+                ask()
+                void controller.retry()
+              }}
+              onOpenConflict={() => setConflictOpen(true)}
+            />,
+            statusSlot,
+          )}
+        {frame(
+          name,
+          <div
+            ref={scroller}
+            data-keyboard-scroller
+            className="flex min-w-0 flex-1 flex-col group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain"
+          >
+            <Reveal edge open={readOnly} className="shrink-0">
+              {readOnly && (
+                <LostBar
+                  says={
+                    data.readOnly === 'quota'
+                      ? tps.editing.quota
+                      : pending
+                        ? tps.editing.toReadText
+                        : tps.editing.toRead
+                  }
+                  text={pending ? () => words.current() : null}
+                />
+              )}
+            </Reveal>
+            {editor && !readOnly && !touchPhone && (
+              <BarStrip
+                under={underPage}
+                className={`${editorStrip} sticky top-(--topbar-h) z-10 bg-background/90 backdrop-blur group-data-[keyboard-shell]/shell:top-0 ${keyboardBar ? 'invisible' : ''}`}
+              >
+                <div className={editorToolbarColumn('standard')}>
+                  <EditorToolbar editor={editor} pickers={pickers} held={shell} away={keyboardBar} />
+                </div>
+              </BarStrip>
+            )}
+            <article data-slot="shared-editor" className="mx-auto w-full max-w-[39rem] min-w-0 flex-1 px-5 pt-8 pb-24">
+              <SharedCover at={at} address={data.cover} />
+              <header>
+                {/* The bar watches the title: it is a heading here as on the page that is only read. */}
+                <h1 ref={titleRef} className="min-w-0">
+                  {data.editTitle && !readOnly ? (
+                    <AutoTextarea
+                      value={fields.title}
+                      onChange={(v) => {
+                        setFields(live.setField('title', v))
+                        controller.markDirty()
+                      }}
+                      onEnter={() => editor?.commands.focus('start')}
+                      placeholder={t.editor.titlePlaceholder}
+                      label={t.editor.titlePlaceholder}
+                      className="pb-title"
+                    />
+                  ) : (
+                    <span
+                      className="pb-title block [overflow-wrap:anywhere]"
+                      title={readOnly ? undefined : tps.editing.titleFixed}
+                    >
+                      {name}
+                    </span>
+                  )}
+                </h1>
+                <p className="mt-1 mb-4 text-sm text-muted-foreground">
+                  {tps.reader.updated(shortDate(new Date(controller.page.updated)))}
+                </p>
+              </header>
+              {editor && (
+                <div onClick={open}>
+                  <EditorContent editor={editor} className="relative [overflow-wrap:anywhere]" />
+                  {!readOnly && (
+                    <>
+                      <SelectionBubble editor={editor} bar={shell} />
+                      <LinkPopover editor={editor} />
+                      <ImagePopover editor={editor} />
+                      <TableControls editor={editor} />
+                      <EditorTools editor={editor} bar={keyboardBar ? barSlot : null} shell={shell} pickers={pickers} />
+                    </>
+                  )}
+                </div>
+              )}
+            </article>
+            {after}
+          </div>,
+        )}
+        <div ref={setBarSlot} className="shrink-0 empty:hidden" />
+      </div>
+      {conflict && (
+        <ConflictDialog
+          open={conflictOpen}
+          onOpenChange={setConflictOpen}
+          info={conflict}
+          onKeepMine={() => {
+            settled()
+            void controller.keepMine()
+          }}
+          onUseTheirs={() => {
+            settled()
+            controller.useTheirs((v) => showContent(fieldsOf(v.meta, controller.page.meta), v.body, true))
+          }}
+        />
+      )}
+    </StatusSlot>
+  )
+}

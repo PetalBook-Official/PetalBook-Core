@@ -16,7 +16,6 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
 import { toast } from 'sonner'
 import { isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
-import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
 import { isAsking, onMayLeave } from '@/lib/leaving'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
@@ -136,6 +135,7 @@ import { findLink, LinkReport, pageLinksOf, type PageLinkTarget } from '@/compon
 import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
 import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
+import { leaveMessage, unsent, useRestored, useSaveEvents } from '@/components/editor/pageSaving'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
@@ -160,7 +160,6 @@ import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
 import { PageShareDialog } from '@/components/sharing/PageShareDialog'
 import { t } from '@/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
-import { inPlace } from '@/lib/place'
 
 // The history of a page (and the comparison code with it) loads when it is first
 // opened: someone who only writes never pays for it.
@@ -222,20 +221,6 @@ const subscribeBeside = (cb: () => void) => {
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
 
-// A conflict is open, or text never reached the server: leaving asks first. (Signed out: the sign-in page takes over, and
-// the browser keeps the text.)
-function unsent(c: SaveController): boolean {
-  const s = c.getSnapshot()
-  return s.state === 'conflict' || (s.state === 'error' && !isUnauthenticated(s.error))
-}
-
-// What that question says. `lost`: source text that does not read and could not be stored.
-function leaveMessage(c: SaveController, lost: boolean): string {
-  if (lost) return t.modes.leaveBroken
-  if (!c.keptHere && c.hasUnsaved()) return t.editor.leaveNotKept
-  return c.state === 'conflict' ? t.editor.leaveConflict : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
-}
-
 function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; onChange: (m: EditMode) => void }) {
   const modes = [
     ['rich', t.modes.rich, Type],
@@ -275,37 +260,6 @@ function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; o
       </DropdownMenu>
     </>
   )
-}
-
-// Leaving the editor commits what was typed, which can take a moment. A slow
-// one gets a notice that does not block anything (the list refreshes by itself
-// when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
-// text, shows it to the person: the editor that had it is gone.
-function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
-  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too.
-  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) {
-    if (c.hasUnsaved()) rescue?.()
-    return
-  }
-  const toastId = `leave-${id}`
-  const slow = setTimeout(() => toast.loading(t.editor.leaving, { id: toastId }), 700)
-  void done.finally(() => {
-    clearTimeout(slow)
-    toast.dismiss(toastId)
-    const err = c.getSnapshot().error
-    if (rescue && c.hasUnsaved()) return rescue()
-    if (c.state === 'error') {
-      // Text that never reached the server is in this browser; a draft that did
-      // is the server's to write to the file.
-      if (c.hasUnsaved())
-        toast.error(
-          isUnauthenticated(err) ? t.editor.leaveSignedOut : inPlace(t.editor.leaveFailed, t.local.leaveFailed),
-          { duration: 8000 },
-        )
-      else if (!isUnauthenticated(err))
-        toast.warning(inPlace(t.editor.leaveDrafted, t.local.leaveDrafted), { duration: 8000 })
-    } else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
-  })
 }
 
 // What scrolls under a bar of the editor: the source text, the rich pane beside it, the panel of a peek, or the page (which
@@ -368,10 +322,14 @@ export function EditorSession({
     () => erase && !canWrite && quota !== null && (initial.draft != null || loadDraft(ref) != null),
   )
   const [openedWritable] = useState(canWrite)
-  const write = canWrite || (erase && quota !== null && (typingKept || openedWritable))
+  // Somebody who can only read the space, and whom the page itself lets edit: its text, and its title where that is given
+  // (docs/api.md, "Editing in the space"). The rest of the header is as for a reader.
+  const [byPage] = useState(() => (canWrite ? undefined : initial.pageAccess))
+  const write = canWrite || !!byPage || (erase && quota !== null && (typingKept || openedWritable))
   // Saving a version is refused while the space is read only over a quota; drafts are not.
-  const versions = canWrite
+  const versions = canWrite || !!byPage
   const readOnly = !write
+  const headerFixed = readOnly || !!byPage
   const readOnlyRef = useRef(readOnly)
   const versionsRef = useRef(versions)
   useEffect(() => {
@@ -514,55 +472,12 @@ export function EditorSession({
 
   // Declared before useEditor on purpose: React runs cleanups in declaration
   // order, so the unsaved content is captured while the editor still exists.
-  useEffect(() => {
-    controller.attach()
-    const onHidden = () => {
-      if (document.visibilityState === 'hidden') controller.flushKeepalive()
-      else controller.noticeVisible() // back in view: retry a failed step, or see what changed elsewhere
-    }
-    const onPageHide = () => controller.flushKeepalive()
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      controller.persistNow()
-      if (agreed.current) return
-      // Text the server has not confirmed (typed, failed, in conflict) asks
-      // first. The local draft keeps it either way; a draft the server holds is
-      // committed by the server itself, so closing is fine.
-      if (controller.hasUnsaved() || controller.state === 'error' || controller.state === 'conflict') {
-        e.preventDefault()
-        e.returnValue = ''
-      }
-    }
-    const onOnline = () => controller.noticeOnline()
-    // Save a version, as the browser's own "save page" shortcut would suggest.
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
-        e.preventDefault()
-        if (!readOnlyRef.current && versionsRef.current) void controller.commit()
-      }
-    }
-    document.addEventListener('visibilitychange', onHidden)
-    window.addEventListener('pagehide', onPageHide)
-    window.addEventListener('beforeunload', onBeforeUnload)
-    window.addEventListener('online', onOnline)
-    // PetalBook answers again: what is typed goes out, within 5 seconds when every window comes back at once.
-    let late: ReturnType<typeof setTimeout> | undefined
-    const offBack = connection.onBack((serverWasAway) => {
-      clearTimeout(late)
-      late = setTimeout(onOnline, serverWasAway ? Math.random() * 5_000 : 0)
-    })
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('visibilitychange', onHidden)
-      window.removeEventListener('pagehide', onPageHide)
-      window.removeEventListener('beforeunload', onBeforeUnload)
-      window.removeEventListener('online', onOnline)
-      clearTimeout(late)
-      offBack()
-      window.removeEventListener('keydown', onKeyDown)
-      const done = controller.detach()
-      watchLeave(done, controller, initial.id, controller.keptHere ? null : rescueWhole.current())
-    }
-  }, [controller, initial.id])
+  useSaveEvents(controller, {
+    id: initial.id,
+    agreed,
+    maySave: () => !readOnlyRef.current && versionsRef.current,
+    rescue: () => rescueWhole.current(),
+  })
 
   // Before anything is stored: what this page cannot open stays, and its owner is shown the words of it.
   useEffect(() => {
@@ -571,31 +486,7 @@ export function EditorSession({
     offer(unreadable)
   }, [unreadable, drafts])
 
-  // Once, on open: show the draft that was found, or raise the conflict it implies.
-  useEffect(() => {
-    switch (restore.kind) {
-      case 'file':
-        if (restore.dropLocal && local) drafts.clearIf(local.token)
-        return
-      case 'server':
-        // Already on the server; the editor just shows it.
-        if (restore.dropLocal && local) drafts.clearIf(local.token)
-        live.bodyChanged()
-        return
-      case 'local':
-        // Only in this browser: it goes to the server next. A body typed as
-        // Markdown stays that text; one edited in the editor is its document.
-        if (restore.content.typed) live.setBodyText(restore.content.markdown ?? '')
-        else live.bodyChanged()
-        controller.markDirty()
-        return
-      case 'conflict':
-        if (restore.content.typed) live.setBodyText(restore.content.markdown ?? '')
-        else live.bodyChanged()
-        if (restore.dropLocal && local) drafts.clearIf(local.token)
-        controller.enterConflict(restore.info, restore.unsaved)
-    }
-  }, [restore, local, drafts, live, controller])
+  useRestored(restore, local, drafts, live, controller)
 
   // Tells the source view (when it is open) that something changed outside it.
   const noteRich = useRef<(what?: { fields?: boolean; force?: boolean }) => void>(() => {})
@@ -1465,7 +1356,7 @@ export function EditorSession({
                     title={fields.title.trim() || t.editor.titlePlaceholder}
                     updated={page.updated}
                     created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
-                    readOnly={readOnly || !versions}
+                    readOnly={headerFixed || !versions}
                     canErase={erase}
                     canSave={canSave}
                     backlinksOpen={backlinksOpen}
@@ -1534,7 +1425,7 @@ export function EditorSession({
               saveState={snapshot.state}
               onClose={() => setHistoryOpen(false)}
               onRestore={restoreVersion}
-              readOnly={readOnly || !versions}
+              readOnly={headerFixed || !versions}
             />
           )}
 
@@ -1664,7 +1555,7 @@ export function EditorSession({
                     <CoverBanner
                       src={coverSrc}
                       peek={inPeek}
-                      write={!readOnly}
+                      write={!headerFixed}
                       onChange={openCover}
                       onRemove={removeCover}
                     />
@@ -1681,7 +1572,7 @@ export function EditorSession({
                       color={typeof page.meta.color === 'string' ? page.meta.color : undefined}
                       effectiveType={page.effectiveType}
                     />
-                    {!readOnly && !coverAddress && (
+                    {!headerFixed && !coverAddress && (
                       <button
                         type="button"
                         data-slot="add-cover"
@@ -1708,7 +1599,7 @@ export function EditorSession({
                       <AutoTextarea
                         ref={titleRef}
                         value={fields.title}
-                        readOnly={readOnly}
+                        readOnly={readOnly || byPage?.editTitle === false}
                         onChange={(v) => setField('title', v)}
                         onEnter={() => subtitleRef.current?.focus()}
                         placeholder={t.editor.titlePlaceholder}
@@ -1717,11 +1608,11 @@ export function EditorSession({
                       />
                     </div>
                   </div>
-                  {(!readOnly || fields.subtitle !== '') && (
+                  {(!headerFixed || fields.subtitle !== '') && (
                     <AutoTextarea
                       ref={subtitleRef}
                       value={fields.subtitle}
-                      readOnly={readOnly}
+                      readOnly={headerFixed}
                       onChange={(v) => setField('subtitle', v)}
                       onEnter={() => editor?.commands.focus('start')}
                       placeholder={t.editor.subtitlePlaceholder}
@@ -1734,7 +1625,7 @@ export function EditorSession({
                       tags={fields.tags}
                       onChange={setTags}
                       suggestions={tags.data?.tags ?? []}
-                      readOnly={readOnly}
+                      readOnly={headerFixed}
                     />
                     <SourcesEditor
                       sources={fields.source}
@@ -1742,7 +1633,7 @@ export function EditorSession({
                       used={sourceList.data?.sources ?? []}
                       presets={presets}
                       chosen={appearance.data?.sourcePresets != null}
-                      readOnly={readOnly}
+                      readOnly={headerFixed}
                     />
                     <SystemFields
                       id={initial.id}
@@ -1756,7 +1647,7 @@ export function EditorSession({
                           typeName={typeName}
                           values={propValues}
                           onChange={setProps}
-                          readOnly={readOnly}
+                          readOnly={headerFixed}
                           onFieldRenamed={(from, to) => void fieldRenamed(from, to)}
                         />
                       )}
@@ -1840,7 +1731,7 @@ export function EditorSession({
           title={fields.title.trim() || t.editor.untitled}
         />
       )}
-      {!readOnly && (
+      {!headerFixed && (
         <CoverDialog
           open={coverOpen}
           onOpenChange={setCoverOpen}
@@ -1853,7 +1744,7 @@ export function EditorSession({
           choose={chooseCover}
         />
       )}
-      {!readOnly && (
+      {!headerFixed && (
         <MovePageDialog
           open={moveOpen}
           onOpenChange={setMoveOpen}

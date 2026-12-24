@@ -20,6 +20,7 @@ export const CATEGORY_ORDER = [
   'groups',
   'connections',
   'sharing',
+  'people',
   'publishing',
   'legal',
   'moderation',
@@ -55,7 +56,7 @@ export const SETTING_GROUPS = [
   { id: 'storage', categories: ['storage', 'files', 'attachments', 'drop', 'exports'] },
   {
     id: 'people',
-    categories: ['registration', 'orgCreation', 'tenants', 'domains', 'users', 'admin', 'language'],
+    categories: ['registration', 'orgCreation', 'tenants', 'domains', 'users', 'people', 'admin', 'language'],
   },
   { id: 'records', categories: ['audit', 'recycle', 'legal', 'moderation', 'mail', 'daily', 'usage'] },
 ] as const

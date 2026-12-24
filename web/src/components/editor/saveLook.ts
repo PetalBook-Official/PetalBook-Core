@@ -1,6 +1,7 @@
 import { ApiError } from '@/api/client'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
+import { tps } from '@/i18n/pageSharing'
 import { tu } from '@/i18n/usage'
 import { fileTooLargeText } from '@/lib/fileTooLarge'
 import { relativeTime } from '@/lib/time'
@@ -109,6 +110,9 @@ export function saveLook({
       if (e instanceof ApiError && e.status === 401) return failed('destructive', s.signInAgain, 'retry')
       // The space is read only over a quota: a version is refused, the text stays as a draft.
       if (code === 'quota_exceeded') return failed('warning', draftSafe ? tu.readOnly.refused : tu.readOnly.draftKept)
+      // On a page that is shared: the budget of who edits by its link, and what cannot be stored from outside.
+      if (code === 'link_limit') return failed('warning', tps.editing.limit, 'retry')
+      if (code === 'share_reference') return failed('destructive', tps.editing.reference, 'retry')
       const big = fileTooLargeText(e)
       if (big) return failed('destructive', big, 'retry')
       // The controller does not send it again by itself (editor/saveController), and no sentence may say it does.

@@ -55,6 +55,7 @@ export const notifyZhCN = {
     report_closed: '你的举报已处理',
     moderation_notice: '管理员的处理决定',
     join_approved: '已加入',
+    page_shared: '页面分享',
   },
   unreadMark: '未读',
   moreProblems: (n: number) => `还有 ${n} 个空间有问题。`,
@@ -103,6 +104,13 @@ export const notifyZhCN = {
       },
     },
     mention: { title: '有人提到了你', body: '点击查看。' },
+    pageShared: {
+      title: (by: string, title: string) => `${by} 与你分享了「${title}」`,
+      invited: (by: string) => `${by} 与你分享了一个页面`,
+      body: (edit: boolean) => (edit ? '你可以阅读和编辑此页面。' : '你可以阅读此页面。'),
+      accept: '打开以接受邀请。',
+      untitled: '未命名页面',
+    },
     todo: {
       title: (title: string) => `提醒：${title}`,
       body: (space: string, when: string) => (space ? `${space} · ${when}` : when),
