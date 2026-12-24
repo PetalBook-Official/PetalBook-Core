@@ -13,6 +13,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { t } from '@/i18n'
 import { click as menuClick } from '@/components/editor/pageTestKit'
+import { answer, question } from '@/testing/question'
 import {
   byLabel,
   click,
@@ -214,10 +215,9 @@ describe('an editor session in a peek frame', () => {
 
   it('a conflict does not hold the peek open: its text is on this device', async () => {
     await meetConflict()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(byLabel(t.peek.close))
     await settle(() => !locationText().includes('peek='), 'the peek closed')
-    expect(confirm).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
     expect(Object.values(localStorage).join('')).toContain('我的')
   })
 
@@ -228,23 +228,22 @@ describe('an editor session in a peek frame', () => {
       set.call(this, k, v)
     })
     await meetConflict()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
 
     await click(document.querySelector('[data-testid="sort"]'))
     expect(locationText()).toContain('sort=title')
     expect(locationText()).toContain(`peek=${pages.a}`)
-    expect(confirm).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
 
     await click(byLabel(t.peek.close))
-    expect(confirm).toHaveBeenCalledTimes(1)
+    await answer(t.editor.leaveNotKept, 'keep')
     expect(locationText()).toContain(`peek=${pages.a}`)
 
     await click(document.querySelector('[data-testid="step-b"]'))
-    expect(confirm).toHaveBeenCalledTimes(2)
+    await answer(t.editor.leaveNotKept, 'keep')
     expect(locationText()).toContain(`peek=${pages.a}`)
 
     await click(byLabel(t.peek.expand))
-    expect(confirm).toHaveBeenCalledTimes(3)
+    await answer(t.editor.leaveNotKept, 'keep')
     expect(locationText()).toContain(`/list`)
     expect(bodyText()).toContain('我的')
   })

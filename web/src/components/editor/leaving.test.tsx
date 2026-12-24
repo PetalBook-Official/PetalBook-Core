@@ -7,6 +7,7 @@ import { badWire } from '@/testing/badWire'
 import { installFakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 import { openApp, type PhoneApp } from '@/testing/phoneApp'
+import { answer, asked, question } from '@/testing/question'
 import { t } from '@/i18n'
 
 // Leaving a page while the server cannot be reached (docs/design/editor-and-frontend.md, 4.4): text that is on this
@@ -16,14 +17,10 @@ beforeAll(installDomShims)
 
 let app: PhoneApp | undefined
 let net: ReturnType<typeof badWire>
-// As a shell whose web view shows no such question answers: no, at once, and nothing is seen.
-const ask = vi.fn(() => false)
 beforeEach(() => {
   localStorage.clear()
   forgetPlaces()
-  ask.mockClear()
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
-  vi.stubGlobal('confirm', ask)
 })
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -44,7 +41,6 @@ const icon = () => document.querySelector('[data-slot="save-state"]')?.getAttrib
 // A page opened from the list of recent ones; `typed` while the server is away, and the save has failed.
 async function away(typed: boolean) {
   app = await openApp((fx) => `${base(fx)}/recent`)
-  vi.stubGlobal('confirm', ask)
   await settle(() => document.querySelector('main a[href*="/p/"]') !== null, 'the list')
   await click(document.querySelector('main a[href*="/p/"]'))
   await settle(() => title() !== null, 'the page')
@@ -77,7 +73,7 @@ describe('leaving a page while the server cannot be reached', () => {
     await away(true)
     await go()
     await arrived()
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
     expect(drafts()).toHaveLength(1)
     expect(localStorage.getItem(drafts()[0]!)).toContain('断网时写的')
     await settle(() => said().includes(t.editor.leaveFailed), 'where the text is', 8000)
@@ -92,34 +88,53 @@ describe('leaving a page while the server cannot be reached', () => {
     await settle(() => title()?.value === '断网时写的', 'the page with its text', 15_000)
     const stored = () => net.asked.some((a) => a.method === 'PUT' && a.body?.includes('断网时写的'))
     await settle(stored, 'the save', 8000)
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
   }, 30_000)
 
   it('goes when nothing was typed', async () => {
     await away(false)
     await back()
     await arrived()
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
     expect(drafts()).toHaveLength(0)
   })
 
   it.each([
     ['the button', back],
     ['the swipe', swipe],
-  ])('%s asks when this device could not keep it, and a no says why', async (_, go) => {
+  ])(
+    '%s asks when this device could not keep it: a no stays, a yes goes and shows the text',
+    async (_, go) => {
+      full()
+      await away(true)
+      const page = at()
+      await go()
+      await asked(t.editor.leaveNotKept)
+      expect(question()!.textContent).toContain(t.editor.leaveNotKept.text)
+      await answer(t.editor.leaveNotKept, 'keep')
+      expect(at()).toBe(page)
+      expect(title().value).toBe('断网时写的')
+      await go()
+      await answer(t.editor.leaveNotKept, 'discard')
+      await arrived()
+      await settle(() => document.body.textContent!.includes('断网时写的'), 'the text to copy', 8000)
+    },
+    30_000,
+  )
+
+  it('the question goes, and the page stays, once the server has the text', async () => {
     full()
     await away(true)
-    const page = at()
-    const { toast } = await import('sonner')
-    await act(async () => void toast.dismiss())
-    await settle(() => !said().includes(t.editor.save.notKept), 'the first message gone')
-    await act(async () => void (await new Promise((r) => setTimeout(r, 400))))
-    await go()
-    await settle(() => said().includes(t.editor.save.notKept), 'the reason')
-    expect(ask.mock.calls).toEqual([[t.editor.leaveNotKept]])
-    expect(at()).toBe(page)
+    await back()
+    await asked(t.editor.leaveNotKept)
+    net.clear()
+    await act(async () => void window.dispatchEvent(new Event('online')))
+    await settle(() => document.querySelector('[data-question]') === null, 'the question to go', 15_000)
     expect(title().value).toBe('断网时写的')
-  })
+    await back()
+    await arrived()
+    expect(question()).toBeNull()
+  }, 30_000)
 
   // The phone's app draws the swipe itself, and waits to hear what became of it (docs/design/apps.md, 7.6).
   describe('in a shell that goes back from page to page', () => {
@@ -148,7 +163,7 @@ describe('leaving a page while the server cannot be reached', () => {
       await arrived()
       await settle(() => answers().length > 0, 'the answer', 8000)
       expect(answers()).toEqual(['arrived'])
-      expect(ask).not.toHaveBeenCalled()
+      expect(question()).toBeNull()
     })
 
     it('with text that this device could not keep it hears that there is a question', async () => {
@@ -156,7 +171,7 @@ describe('leaving a page while the server cannot be reached', () => {
       await away(true)
       expect(asks()).toBe(true)
       await native()
-      await settle(() => ask.mock.calls.length > 0, 'the question')
+      await asked(t.editor.leaveNotKept)
       expect(answers()).toEqual(['asking'])
       expect(title().value).toBe('断网时写的')
     })

@@ -172,9 +172,9 @@ again while the page is open:
   the text and then makes the version. It stays until a version is made or the person
   puts it away; it makes room for the question of a conflict, and is back after it
   when the person kept their own text, which is stored as a draft;
-- signing out asks first from the failure until the text is stored, also while a try
-  is out (`notSafe`). Leaving the page, also for another organization, asks in that
-  time only when the text is not on this device ("Leaving a page", below).
+- leaving the page, also by signing out or for another organization, asks in that
+  time, also while a try is out (`notSafe`), only when the text is not on this device
+  ("Leaving a page", below).
 
 The browser's copy stays until the server has the text. After a reload the page opens
 with it and stores it.
@@ -220,11 +220,15 @@ closed before it has reached the server.
 inside the app asks nothing, whether its save failed, waits for the server or met
 a conflict, and a message says where the text is. It asks only when the browser
 could not keep the text, from a save that failed until the text is stored or while
-the server cannot be reached;
-after a no the reason is said. One function decides it for buttons, the system's
-swipe and links (`editor/leaveRule.ts`, `losesText`), after writing the text once
-more. Signing out still asks about everything the server does not have. A text
-that was left like this is sent when its page is opened again, and not before.
+the server cannot be reached, and for source text whose header does not read when
+that cannot be set aside. The question is the app's own
+(`components/layout/LeaveQuestion.tsx`), says why, and goes by itself once the text is
+stored. One function decides it for buttons, the system's swipe, links, signing out
+and another organization (`editor/leaveRule.ts`, `losesText`), after writing the text
+once more. Signing out sends what it can first; the rest stays in this browser under
+the person's id. Closing the window still asks about everything the server does not
+have. A text that was left like this is sent when its page is opened again, and not
+before.
 
 A page that is still there offers an unsent text when it is opened. When the page
 or its space is gone, the person may only read it now, or this version cannot
