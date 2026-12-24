@@ -70,17 +70,21 @@ export function Preview({ input, lang }: { input: AnnouncementInput; lang: strin
             inert
             data-slot="announcement-preview-bar"
             data-color={input.color}
-            className={`pb-fade flex h-11 min-w-0 items-center gap-2 rounded-md px-4 text-sm transition-colors duration-base motion-reduce:transition-none max-[374px]:px-3 ${look.bar}`}
+            className={`pb-fade flex min-h-13 min-w-0 items-center gap-3 rounded-md px-3 text-sm transition-colors duration-base motion-reduce:transition-none min-[360px]:px-4 md:min-h-12 ${look.bar}`}
           >
-            <span key={input.kind} className="pb-fade flex shrink-0">
+            <span key={input.kind} className="pb-fade -mr-1 flex shrink-0">
               <LevelIcon kind={input.kind} className={look.icon} />
             </span>
-            <span lang={given} className="min-w-0 flex-1 truncate font-medium">
+            <span lang={given} className="my-2.5 line-clamp-2 min-w-0 flex-1 font-medium wrap-anywhere">
               {shown.title}
             </span>
-            <span className={`shrink-0 rounded-md border px-2 py-0.5 text-xs ${look.button}`}>{tan.bar.view}</span>
+            <span className={`flex h-8 shrink-0 items-center rounded-lg border px-3.5 text-[0.8rem] ${look.button}`}>
+              {tan.bar.view}
+            </span>
             {input.kind === 'urgent' ? (
-              <span className={`shrink-0 rounded-md border px-2 py-0.5 text-xs ${look.button}`}>{tan.bar.gotIt}</span>
+              <span className={`flex h-8 shrink-0 items-center rounded-lg border px-3.5 text-[0.8rem] ${look.button}`}>
+                {tan.bar.gotIt}
+              </span>
             ) : (
               <X className="size-4 shrink-0" aria-hidden="true" />
             )}

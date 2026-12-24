@@ -29,15 +29,21 @@ function below(from: Iterable<Element> = document.querySelectorAll(BELOW)): Elem
   })
 }
 
+// How far the row moves what is under it: its height, and the room kept under it (edges.css).
+function reach(bar: HTMLElement | null): number {
+  const under = getComputedStyle(document.documentElement).getPropertyValue('--under-banner')
+  return (bar?.offsetHeight || 48) + (parseFloat(under) || 0)
+}
+
 // Takes or gives back the row's room without moving what is being read: a scrolled page is scrolled along. Returns the
-// height of the row, or 0 when the page was held where it is (nothing is then to be drawn moving).
-function takeRoom(take: boolean): number {
+// how far it moved, or 0 when the page was held where it is (nothing is then to be drawn moving).
+function takeRoom(take: boolean, bar: HTMLElement | null): number {
   const root = document.documentElement
   const at = document.elementFromPoint?.(window.innerWidth / 2, window.innerHeight / 2) ?? null
   const before = at?.getBoundingClientRect().top ?? 0
   const scrolled = window.scrollY > 0
   root.toggleAttribute(ATTR, take)
-  if (!scrolled || !at) return parseFloat(getComputedStyle(root).getPropertyValue('--viewas-h')) * 16 || 44
+  if (!scrolled || !at) return reach(bar)
   const moved = at.getBoundingClientRect().top - before
   if (moved) window.scrollBy(0, moved)
   return 0
@@ -78,7 +84,7 @@ export function AnnouncementBar({ enabled }: { enabled: boolean }) {
     taken.current = want
     const bar = el.current
     if (want) {
-      const h = takeRoom(true)
+      const h = takeRoom(true, bar)
       if (!bar || !motionOk()) return
       bar.getAnimations().forEach((a) => a.cancel())
       bar.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MS.base, easing: 'ease-out' })
@@ -87,13 +93,13 @@ export function AnnouncementBar({ enabled }: { enabled: boolean }) {
     }
     const gone = () => {
       if (taken.current) return
-      takeRoom(false)
+      takeRoom(false, null)
       below().forEach((x) => x.getAnimations?.().forEach((a) => a.cancel()))
       setDrawn(false)
     }
     // A keyboard that comes up moves everything anyway: nothing is drawn over it.
     if (!bar || !motionOk() || calm === 'keyboard') return gone()
-    const height = bar.offsetHeight
+    const height = reach(bar)
     bar.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MS.fast, easing: 'ease-out', fill: 'forwards' })
     shift(window.scrollY > 0 ? 0 : height, MS.fast, EASE.move, false)
     const id = window.setTimeout(gone, MS.fast)
@@ -136,8 +142,9 @@ export function AnnouncementBar({ enabled }: { enabled: boolean }) {
 
 const sameBars = (a: Bar[], b: Bar[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
-// 32 px high in the row of 44 whatever the pointer, so that 6 px stay above and below; 44 to touch by touch-hit.
-const action = 'h-8 shrink-0 pointer-coarse:h-8 touch-hit-y'
+// 32 px high whatever the pointer, so that 10 px stay above and below in a phone's row of 52; 44 to touch by touch-hit.
+// 12 px between two of them: the boxes to touch meet there and do not overlap.
+const action = 'h-8 shrink-0 pointer-coarse:h-8 touch-hit'
 
 function BarRow({
   bar,
@@ -160,6 +167,20 @@ function BarRow({
   const look = LOOK[bar.color]
   // Where the focus was before it came into the bar: it goes back there.
   const from = useRef<HTMLElement | null>(null)
+  const title = useRef<HTMLSpanElement>(null)
+  // The row grows with a text of two lines, and 10 px stay above and below it (edges.css).
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const text = title.current!
+    const say = () => root.style.setProperty('--announce-h', `${text.offsetHeight + 20}px`)
+    say()
+    const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(say)
+    sized?.observe(text)
+    return () => {
+      sized?.disconnect()
+      root.style.removeProperty('--announce-h')
+    }
+  }, [])
   const entered = (e: FocusEvent) => {
     const was = e.relatedTarget
     if (was instanceof HTMLElement && !e.currentTarget.contains(was)) from.current = was
@@ -195,57 +216,67 @@ function BarRow({
     >
       {'ref' in titleRow && <RowMenuButton className={`size-8 ${look.menu}`} />}
       <Swap on={bar.id} className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-2">
-          <LevelIcon kind={bar.level} className={look.icon} />
-          <span className="sr-only">{tan.kinds[bar.level]}</span>
-          {count > 1 && (
-            <span data-slot="announcement-position" className="shrink-0 tabular-nums max-[374px]:hidden">
-              {tan.bar.position(1, count)}
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <LevelIcon kind={bar.level} className={look.icon} />
+            <span className="sr-only">{tan.kinds[bar.level]}</span>
+            {count > 1 && (
+              <span data-slot="announcement-position" className="shrink-0 tabular-nums max-[374px]:hidden">
+                {tan.bar.position(1, count)}
+              </span>
+            )}
+            <span
+              ref={title}
+              lang={bar.lang}
+              title={bar.title}
+              className="line-clamp-2 min-w-0 flex-1 font-medium wrap-anywhere"
+            >
+              {bar.title}
             </span>
-          )}
-          <span lang={bar.lang} title={bar.title} className="min-w-0 flex-1 truncate font-medium">
-            {bar.title}
           </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-slot="announcement-view"
-            aria-label={tan.bar.view}
-            onMouseDown={keep}
-            onClick={() => openAnnouncement(bar)}
-            className={`${action} ${look.button} max-[374px]:w-8 max-[374px]:px-0`}
-          >
-            <Eye className="min-[375px]:hidden" aria-hidden="true" />
-            <span className="max-[374px]:sr-only">{tan.bar.view}</span>
-          </Button>
-          {urgent ? (
+          <span className="flex shrink-0 items-center gap-3">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              data-slot="announcement-got-it"
+              data-slot="announcement-view"
+              aria-label={tan.bar.view}
               onMouseDown={keep}
-              onClick={dismiss}
-              className={`${action} ${look.button}`}
+              onClick={() => openAnnouncement(bar)}
+              className={`${action} px-3.5 ${look.button} max-[374px]:w-8 max-[374px]:px-0`}
             >
-              {tan.bar.gotIt}
+              <Eye className="min-[375px]:hidden" aria-hidden="true" />
+              <span className="max-[374px]:sr-only">{tan.bar.view}</span>
             </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              data-slot="announcement-got-it"
-              aria-label={tan.bar.close}
-              title={tan.bar.close}
-              onMouseDown={keep}
-              onClick={dismiss}
-              className={`shrink-0 pointer-coarse:size-8 touch-hit ${look.close}`}
-            >
-              <X aria-hidden="true" />
-            </Button>
-          )}
+            {urgent ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-slot="announcement-got-it"
+                onMouseDown={keep}
+                onClick={dismiss}
+                className={`${action} px-3.5 ${look.button}`}
+              >
+                {tan.bar.gotIt}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                data-slot="announcement-got-it"
+                aria-label={tan.bar.close}
+                title={tan.bar.close}
+                onMouseDown={keep}
+                onClick={dismiss}
+                // The cross itself ends on the line the top bar's buttons end on, not its box.
+                className={`-mr-[11px] size-8 shrink-0 pointer-coarse:size-8 touch-hit ${look.close}`}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            )}
+          </span>
         </span>
       </Swap>
     </div>
