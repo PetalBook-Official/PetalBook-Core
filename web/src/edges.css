@@ -97,9 +97,34 @@ html[data-status-row] .window-banner {
     padding: var(--status-top) calc(var(--status-right) + 0.75rem)
         calc(var(--viewas-h) - var(--status-top) - var(--banner-row)) max(0.75rem, var(--corner), var(--safe-left));
 }
-/* An announcement's row keeps its words and buttons further from the ends than the other banners. */
+/* An announcement's row: 52 px on a phone, 48 elsewhere, and as high as a text of two lines needs (--announce-h, said
+   by the row). Where buttons float under it (a touch screen), 4 px more stay between it and the page: 10 to a capsule. */
+html:root[data-announcing] {
+    --announce-base: 3rem;
+    --under-banner: 0px;
+}
+@media (width < 768px) {
+    html:root[data-announcing] {
+        --announce-base: 3.25rem;
+    }
+}
+@media (pointer: coarse) {
+    html:root[data-announcing] {
+        --under-banner: 4px;
+    }
+}
+html:root[data-announcing]:not([data-status-row], [data-titlebar]) {
+    --viewas-h: calc(max(var(--announce-base), var(--announce-h, 0px)) + var(--safe-top));
+}
+html:root[data-status-row][data-announcing] {
+    --banner-row: max(var(--announce-base), var(--announce-h, 0px), var(--status-h));
+}
+html:root[data-announcing]:not([data-titlebar]) {
+    --app-top: calc(var(--viewas-h) + var(--under-banner));
+}
+/* Its ends are the top bar's: 16 px from 360 px wide, 12 below, or what the window's edges ask where that is more. */
 .window-banner[data-slot="announcement-bar"] {
-    --bar-end: 1rem;
+    --bar-end: 0.75rem;
     padding-left: max(var(--bar-end), var(--safe-left), var(--corner), var(--tb-l, 0px));
     padding-right: max(var(--bar-end), var(--safe-right), var(--corner), var(--tb-r, 0px));
 }
@@ -107,9 +132,9 @@ html[data-status-row] .window-banner[data-slot="announcement-bar"] {
     padding-left: max(var(--bar-end), var(--corner), var(--safe-left));
     padding-right: calc(var(--status-right) + var(--bar-end));
 }
-@media (width < 375px) {
+@media (width >= 360px) {
     .window-banner[data-slot="announcement-bar"] {
-        --bar-end: 0.75rem;
+        --bar-end: 1rem;
     }
 }
 /* The bar's line: beside the status it would end at nothing, so there it comes only when the page goes under the bar.
