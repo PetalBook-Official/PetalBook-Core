@@ -302,11 +302,7 @@ function Control({
         {collapsed ? <Avatar name={now.name} site={site} className="size-8" /> : label}
         {!collapsed && <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
       </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        side={collapsed ? 'right' : 'bottom'}
-        className="w-72 max-w-[calc(100vw-1.5rem)] gap-1 p-1.5"
-      >
+      <PopoverContent align="start" side={collapsed ? 'right' : 'bottom'} className="w-72 gap-1 rounded-lg p-1.5">
         <ScopePanel
           choices={choices}
           current={now.value}
