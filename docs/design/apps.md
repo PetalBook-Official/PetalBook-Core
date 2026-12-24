@@ -1022,8 +1022,8 @@ an app". A shell that lists `signin.finish` does all of this:
   asks `finish`, stores the tokens, makes the page's session (`POST /api/app/session`) and
   replaces the cookie before it answers `done`. On `needs` the page shows that step and calls again.
 - `account.renew` follows a `401`, one call for all requests that wait for it. The shell refreshes
-  if it has to, makes a new session and replaces the cookie. `ended`: the device's sign-in is over, and
-  the page goes to the sign-in. `offline`, and anything else: nothing is signed out, and the
+  if it has to, makes a new session and replaces the cookie. `ended`: the device's sign-in is over, or
+  nobody is signed in yet, and the page goes to the sign-in. `offline`, and anything else: nothing is signed out, and the
   page goes on as without a connection. The shell also renews on its own before the 24 hours are over,
   because pictures and event streams do not go through this.
 - `account.reauthenticate` with `tenant` proves the organization's single sign-on, without it
