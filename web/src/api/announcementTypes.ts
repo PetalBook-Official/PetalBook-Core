@@ -1,12 +1,14 @@
 // The shapes of the site's announcements (docs/api.md, "Announcements"), apart from the calls so that the fixtures
 // can read them.
 
-export type AnnouncementKind = 'general' | 'important' | 'critical'
+export type AnnouncementKind = 'general' | 'warning' | 'urgent'
+export type AnnouncementColor = 'blue' | 'white' | 'amber' | 'red'
 export type AnnouncementState = 'draft' | 'live' | 'withdrawn'
 
 export interface AnnouncementBar {
   id: string
   level: AnnouncementKind
+  color: AnnouncementColor
   title: string
   lang: string
   until: string
@@ -15,6 +17,7 @@ export interface AnnouncementBar {
 export interface AnnouncementRead {
   id: string
   level: AnnouncementKind
+  color: AnnouncementColor
   title: string
   // A small part of HTML (publish.Notice); components/announcements/NoticeText builds only what it knows of it.
   html: string
@@ -30,6 +33,7 @@ export interface AnnouncementText {
 // What a draft is made of, and what PUT and preview take.
 export interface AnnouncementInput {
   kind: AnnouncementKind
+  color: AnnouncementColor
   audience: 'all'
   bar: boolean
   barDays: number
@@ -42,6 +46,7 @@ export interface AdminAnnouncement {
   id: string
   state: AnnouncementState
   kind: AnnouncementKind
+  color: AnnouncementColor
   audience: string
   tenants: { id: string; name: string }[]
   people: { id: string; name: string }[]
@@ -77,6 +82,7 @@ export interface AnnouncementProblem {
 }
 
 export interface AnnouncementPreview {
+  color: AnnouncementColor
   languages: Record<string, { title: string; html: string }>
   problems: AnnouncementProblem[]
   hosts: string[]

@@ -1,11 +1,17 @@
 // The site's announcements as the fixtures keep them (docs/api.md, "Announcements"). Who read and closed one is by
 // person, so a test can look at it from another device.
-import type { AnnouncementKind, AnnouncementState, AnnouncementText } from '../../announcementTypes.ts'
+import type {
+  AnnouncementColor,
+  AnnouncementKind,
+  AnnouncementState,
+  AnnouncementText,
+} from '../../announcementTypes.ts'
 
 export interface AnnouncementRec {
   id: string
   state: AnnouncementState
   kind: AnnouncementKind
+  color: AnnouncementColor
   bar: boolean
   barDays: number
   barUntil: number | null
@@ -26,11 +32,12 @@ const DAY = 86_400_000
 export function announcement(patch: Partial<AnnouncementRec> & { id: string }): AnnouncementRec {
   const now = patch.updated ?? patch.published ?? Date.now()
   const kind = patch.kind ?? 'general'
-  const barDays = patch.barDays ?? (kind === 'critical' ? 30 : 7)
+  const barDays = patch.barDays ?? (kind === 'urgent' ? 30 : 7)
   const published = patch.published ?? null
   return {
     state: published === null ? 'draft' : 'live',
     kind,
+    color: kind === 'warning' ? 'amber' : kind === 'urgent' ? 'red' : 'blue',
     bar: kind !== 'general',
     barDays,
     barUntil: published !== null && kind !== 'general' ? published + barDays * DAY : null,

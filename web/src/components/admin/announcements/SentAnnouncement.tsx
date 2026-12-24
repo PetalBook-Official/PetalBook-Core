@@ -14,7 +14,7 @@ import { AdminPage } from '../AdminPage'
 import { RowActionsMenu } from '../RowActionsMenu'
 import { useAdminPaths } from '../TenantScope'
 import { ConfirmAction } from './ConfirmAction'
-import { KindBadge } from './kindBadge'
+import { LevelBadge } from '@/components/announcements/levels'
 import { LanguageSelect } from './LanguageSelect'
 import { Preview } from './Preview'
 
@@ -69,7 +69,7 @@ export function SentAnnouncement({ a }: { a: AdminAnnouncement }) {
       ]
         .filter(Boolean)
         .join(' · ')}
-      meta={<KindBadge kind={a.kind} />}
+      meta={<LevelBadge kind={a.kind} color={a.color} />}
       actions={
         <RowActionsMenu
           label={tan.editor.more}
@@ -114,6 +114,7 @@ export function SentAnnouncement({ a }: { a: AdminAnnouncement }) {
         <Preview
           input={{
             kind: a.kind,
+            color: a.color,
             audience: 'all',
             bar: a.bar,
             barDays: a.barDays,

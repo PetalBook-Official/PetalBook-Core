@@ -523,14 +523,14 @@ function seedExports(d: FixtureData) {
   exportLimits.files = 1
 }
 
-// MOCK_ANNOUNCEMENTS=1: a bar of each kind that has one, a general notice, a draft and a withdrawn one; =important or
-// =critical: only that bar; =many: a hundred sent ones with long titles as well.
+// MOCK_ANNOUNCEMENTS=1: a bar of each kind that has one, a general notice, a draft and a withdrawn one; =warning,
+// =urgent, =general or =white: only that bar; =many: a hundred sent ones with long titles as well.
 function seedAnnouncements(d: FixtureData, which: string) {
   const now = Date.now()
   const hour = 3_600_000
-  const critical = sentAnnouncement(
-    'an_DEMOCRITICAL',
-    'critical',
+  const urgent = sentAnnouncement(
+    'an_DEMOURGENT',
+    'urgent',
     [
       '请尽快更新你的设备',
       '我们发现旧版应用中存在一个漏洞。\n\n## 需要做什么\n\n- 在所有设备上更新应用\n- 检查**登录记录**\n\n说明见 [安全公告](https://status.example.com/security)，或打开 [安全设置](/settings/security)。',
@@ -541,15 +541,15 @@ function seedAnnouncements(d: FixtureData, which: string) {
     ],
     now - 2 * hour,
   )
-  const important = sentAnnouncement(
-    'an_DEMOIMPORTANT',
-    'important',
+  const warning = sentAnnouncement(
+    'an_DEMOWARNING',
+    'warning',
     ['周六 22:00 起维护两小时', '维护期间无法保存与同步，已输入的内容会保留在此设备上。'],
     ['Maintenance on Saturday from 22:00', 'Saving and syncing pause for two hours.'],
     now - hour,
   )
-  if (which === 'important') return void d.announcements.push(important)
-  if (which === 'critical') return void d.announcements.push(critical)
+  if (which === 'warning') return void d.announcements.push(warning)
+  if (which === 'urgent') return void d.announcements.push(urgent)
   const general = sentAnnouncement(
     'an_DEMOGENERAL',
     'general',
@@ -557,11 +557,15 @@ function seedAnnouncements(d: FixtureData, which: string) {
     ['Boards can be grouped by member', 'Choose it in the view settings of a board.'],
     now - 3 * 24 * hour,
   )
-  d.announcements.push(critical, important, general)
+  if (which === 'general' || which === 'white') {
+    const color = which === 'white' ? 'white' : 'blue'
+    return void d.announcements.push({ ...general, color, bar: true, barUntil: now + 7 * 24 * hour })
+  }
+  d.announcements.push(urgent, warning, general)
   d.announcements.push(
     announcement({
       id: 'an_DEMODRAFT',
-      kind: 'important',
+      kind: 'warning',
       lang: 'zh-CN',
       updated: now - 30 * 60_000,
       texts: {

@@ -1,8 +1,9 @@
 // What people will see, made by the server from what is on the screen (POST …/preview), so it is exactly what is sent.
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Megaphone, ShieldAlert, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { announcementKeys, announcementsApi, type AnnouncementInput } from '@/api/announcements'
+import { LevelIcon, LOOK } from '@/components/announcements/levels'
 import { NoticeText } from '@/components/announcements/NoticeText'
 import { Arrive } from '@/components/ui/motion'
 import { Segmented } from '@/components/ui/segmented'
@@ -36,6 +37,7 @@ export function Preview({ input, lang }: { input: AnnouncementInput; lang: strin
   // A person with no text in this language is given the default's.
   const given = q.data?.languages[lang]?.title || q.data?.languages[lang]?.html ? lang : input.lang
   const shown = q.data?.languages[given]
+  const look = LOOK[input.color]
   const problems = written ? (q.data?.problems ?? []) : []
   return (
     <div className="grid min-w-0 gap-3" data-slot="announcement-preview">
@@ -62,23 +64,23 @@ export function Preview({ input, lang }: { input: AnnouncementInput; lang: strin
             </p>
             <NoticeText html={shown.html} lang={given} />
           </div>
-        ) : input.bar && input.kind !== 'general' ? (
+        ) : input.bar ? (
           <div
             // The bar as it looks, not to be pressed.
             inert
-            className={`pb-fade flex h-11 min-w-0 items-center gap-2 rounded-md px-3 text-sm text-white ${input.kind === 'critical' ? 'bg-red-700 dark:bg-red-900' : 'bg-amber-700 dark:bg-amber-900'}`}
+            data-slot="announcement-preview-bar"
+            data-color={input.color}
+            className={`pb-fade flex h-11 min-w-0 items-center gap-2 rounded-md px-4 text-sm transition-colors duration-base motion-reduce:transition-none max-[374px]:px-3 ${look.bar}`}
           >
-            {input.kind === 'critical' ? (
-              <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <Megaphone className="size-4 shrink-0" aria-hidden="true" />
-            )}
+            <span key={input.kind} className="pb-fade flex shrink-0">
+              <LevelIcon kind={input.kind} className={look.icon} />
+            </span>
             <span lang={given} className="min-w-0 flex-1 truncate font-medium">
               {shown.title}
             </span>
-            <span className="shrink-0 rounded-md border border-white/50 px-2 py-0.5 text-xs">{tan.bar.view}</span>
-            {input.kind === 'critical' ? (
-              <span className="shrink-0 rounded-md border border-white/50 px-2 py-0.5 text-xs">{tan.bar.gotIt}</span>
+            <span className={`shrink-0 rounded-md border px-2 py-0.5 text-xs ${look.button}`}>{tan.bar.view}</span>
+            {input.kind === 'urgent' ? (
+              <span className={`shrink-0 rounded-md border px-2 py-0.5 text-xs ${look.button}`}>{tan.bar.gotIt}</span>
             ) : (
               <X className="size-4 shrink-0" aria-hidden="true" />
             )}

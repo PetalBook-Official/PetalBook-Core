@@ -34,7 +34,7 @@ export function announcementItems(c: Ctx): NotificationItem[] {
       kind: 'announcement',
       ref: a.id,
       derived: true,
-      payload: { level: a.kind, title: t.title, lang: t.lang },
+      payload: { level: a.kind, color: a.color, title: t.title, lang: t.lang },
       at: rfc3339(a.published!),
       read: a.read.includes(u.id),
     }
@@ -46,11 +46,11 @@ export function barsOf(c: Ctx): AnnouncementBar[] {
   if (!u) return []
   return live(c)
     .filter((a) => a.barUntil !== null && a.barUntil > c.now() && !a.closed.includes(u.id))
-    .sort((a, b) => Number(b.kind === 'critical') - Number(a.kind === 'critical') || b.published! - a.published!)
+    .sort((a, b) => Number(b.kind === 'urgent') - Number(a.kind === 'urgent') || b.published! - a.published!)
     .slice(0, 3)
     .map((a) => {
       const t = textFor(c, a)
-      return { id: a.id, level: a.kind, title: t.title, lang: t.lang, until: rfc3339(a.barUntil!) }
+      return { id: a.id, level: a.kind, color: a.color, title: t.title, lang: t.lang, until: rfc3339(a.barUntil!) }
     })
 }
 
@@ -124,6 +124,7 @@ const summary = (a: AnnouncementRec) => ({
   id: a.id,
   state: a.state,
   kind: a.kind,
+  color: a.color,
   audience: 'all',
   bar: a.bar,
   barDays: a.barDays,
@@ -196,8 +197,11 @@ export function confirmAnnouncement(c: Ctx) {
 
 const applyInput = (a: AnnouncementRec, b: Partial<AnnouncementInput>) => {
   if (b.kind) a.kind = b.kind
-  a.bar = a.kind === 'critical' ? true : a.kind === 'general' ? false : (b.bar ?? true)
-  a.barDays = b.barDays ?? (a.kind === 'critical' ? 30 : 7)
+  const colors = a.kind === 'general' ? ['blue', 'white'] : [a.kind === 'warning' ? 'amber' : 'red']
+  if (b.color && !colors.includes(b.color)) throw new Refusal(400, 'invalid', 'Not a color of this level.')
+  a.color = b.color ?? (colors[0] as AnnouncementRec['color'])
+  a.bar = a.kind === 'urgent' ? true : (b.bar ?? a.kind === 'warning')
+  a.barDays = b.barDays ?? (a.kind === 'urgent' ? 30 : 7)
   if (b.lang) a.lang = b.lang
   if (b.texts) a.texts = structuredClone(b.texts)
 }
@@ -239,6 +243,7 @@ export const announcementRoutes: Route[] = [
     (c) => {
       const input = c.body as AnnouncementInput
       return {
+        color: input.color ?? (input.kind === 'warning' ? 'amber' : input.kind === 'urgent' ? 'red' : 'blue'),
         languages: Object.fromEntries(
           Object.entries(input.texts).map(([lang, t]) => [lang, { title: t.title, html: renderNotice(t.body) }]),
         ),
@@ -310,11 +315,12 @@ export const announcementRoutes: Route[] = [
     (c) => {
       const a = find(live(c), (x) => x.id === c.params.id, 'the announcement')
       if (!person(c)) throw new Refusal(404, 'not_found', 'No such announcement.')
-      markRead(c, a.id)
+      if (c.query.get('peek') !== '1') markRead(c, a.id)
       const t = textFor(c, a)
       return {
         id: a.id,
         level: a.kind,
+        color: a.color,
         title: t.title,
         html: renderNotice(t.body),
         lang: t.lang,

@@ -1093,6 +1093,7 @@
     "bar": "boolean",
     "barDays": "number",
     "barUntil": "null|string",
+    "color": "string",
     "created": "string",
     "ends": "null",
     "id": "string",
@@ -1130,6 +1131,7 @@
   "bar": "boolean",
   "barDays": "number",
   "barUntil": "null|string",
+  "color": "string",
   "created": "string",
   "ends": "null",
   "id": "string",
@@ -4077,6 +4079,7 @@
  },
  "GET /api/announcements/{} 200": {
   "at": "string",
+  "color": "string",
   "html": "string",
   "id": "string",
   "lang": "string",
@@ -4380,6 +4383,7 @@
      "by?": "string",
      "bytes?": "number",
      "category?": "string",
+     "color?": "string",
      "contact?": "string",
      "count?": "number",
      "error?": "string",
@@ -4427,6 +4431,7 @@
  "GET /api/notifications/unread 200": {
   "bars?": [
    {
+    "color": "string",
     "id": "string",
     "lang": "string",
     "level": "string",
@@ -7174,6 +7179,7 @@
   "bar": "boolean",
   "barDays": "number",
   "barUntil": "string",
+  "color": "string",
   "created": "string",
   "ends": "null",
   "id": "string",
@@ -8157,6 +8163,7 @@
   "bar": "boolean",
   "barDays": "number",
   "barUntil": "null",
+  "color": "string",
   "created": "string",
   "ends": "null",
   "id": "string",
@@ -8186,6 +8193,7 @@
   "zone": "string"
  },
  "POST /api/admin/announcements/preview 200": {
+  "color": "string",
   "hosts": [],
   "languages": {
    "en-US": {
@@ -8206,6 +8214,7 @@
   "bar": "boolean",
   "barDays": "number",
   "barUntil": "string",
+  "color": "string",
   "created": "string",
   "ends": "null",
   "id": "string",
@@ -8242,6 +8251,7 @@
   "bar": "boolean",
   "barDays": "number",
   "barUntil": "string",
+  "color": "string",
   "created": "string",
   "ends": "null",
   "id": "string",
@@ -11075,6 +11085,7 @@
   "bar": "boolean",
   "barDays": "number",
   "barUntil": "null",
+  "color": "string",
   "created": "string",
   "ends": "null",
   "id": "string",

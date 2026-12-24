@@ -1,23 +1,33 @@
 // The row above the app for an announcement (docs/api.md, "Announcements"): one at a time, the first of those that run.
 // It takes its room as the view-as bar does (--viewas-h, index.css), comes and goes by itself only while nothing is
 // being typed or laid over the page (useCalm), and at the person's own press at once.
-import { useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
-import { Eye, Megaphone, ShieldAlert, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
+import { Eye, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { useCloseBar, type AnnouncementBar as Bar } from '@/api/announcements'
+import { useCloseBar, useReadAhead, type AnnouncementBar as Bar } from '@/api/announcements'
 import { useBars, useUnreadCount } from '@/api/hooks'
-import { RowMenuButton, onBanner } from '@/components/layout/AppMenuButton'
+import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { Swap } from '@/components/ui/motion'
 import { tan } from '@/i18n/announcements'
 import { EASE, MS, motionOk } from '@/lib/motion'
 import { useTitleBanner } from '@/lib/titleBar'
+import { LevelIcon, LOOK } from './levels'
 import { openAnnouncement } from './open'
 import { useCalm } from './useQuiet'
 
 const ATTR = 'data-announcing'
 // What stands in the flow under the row, and so moves when the row comes or goes. What is fixed to the bottom does not.
 const BELOW = '[data-slot="sidebar-inset"] > *, [data-slot="sidebar-container"] > *'
+
+// A wrapper that draws no box of its own cannot be moved: what is in it is. What is fixed to the window stays.
+function below(from: Iterable<Element> = document.querySelectorAll(BELOW)): Element[] {
+  return [...from].flatMap((el) => {
+    const { display, position } = getComputedStyle(el)
+    if (display === 'contents') return below(el.children)
+    return position === 'fixed' ? [] : [el]
+  })
+}
 
 // Takes or gives back the row's room without moving what is being read: a scrolled page is scrolled along. Returns the
 // height of the row, or 0 when the page was held where it is (nothing is then to be drawn moving).
@@ -36,7 +46,7 @@ function takeRoom(take: boolean): number {
 function shift(height: number, ms: number, ease: string, entering: boolean) {
   if (!height || !motionOk()) return
   const away = `translateY(${-height}px)`
-  for (const el of document.querySelectorAll(BELOW))
+  for (const el of below())
     el.animate([{ transform: entering ? away : 'none' }, { transform: entering ? 'none' : away }], {
       duration: ms,
       easing: ease,
@@ -78,7 +88,7 @@ export function AnnouncementBar({ enabled }: { enabled: boolean }) {
     const gone = () => {
       if (taken.current) return
       takeRoom(false)
-      document.querySelectorAll(BELOW).forEach((x) => x.getAnimations?.().forEach((a) => a.cancel()))
+      below().forEach((x) => x.getAnimations?.().forEach((a) => a.cancel()))
       setDrawn(false)
     }
     // A keyboard that comes up moves everything anyway: nothing is drawn over it.
@@ -96,6 +106,13 @@ export function AnnouncementBar({ enabled }: { enabled: boolean }) {
     },
     [],
   )
+
+  // Its text is read ahead while the page is quiet, so that opening it waits for nothing.
+  const readAhead = useReadAhead()
+  const ahead = want && calm === 'quiet' ? shown[0]?.id : undefined
+  useEffect(() => {
+    if (ahead) readAhead(ahead)
+  }, [ahead, readAhead])
 
   const bar = (want ? shown : last)[0]
   if (!drawn || !bar) return null
@@ -119,8 +136,8 @@ export function AnnouncementBar({ enabled }: { enabled: boolean }) {
 
 const sameBars = (a: Bar[], b: Bar[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
-const action =
-  'shrink-0 border-white/50 bg-transparent text-white hover:bg-white/15 hover:text-white dark:border-white/40 dark:bg-transparent dark:hover:bg-white/15 touch-hit-y'
+// 32 px high in the row of 44 whatever the pointer, so that 6 px stay above and below; 44 to touch by touch-hit.
+const action = 'h-8 shrink-0 pointer-coarse:h-8 touch-hit-y'
 
 function BarRow({
   bar,
@@ -139,7 +156,8 @@ function BarRow({
 }) {
   const close = useCloseBar()
   const titleRow = useTitleBanner()
-  const critical = bar.level === 'critical'
+  const urgent = bar.level === 'urgent'
+  const look = LOOK[bar.color]
   // Where the focus was before it came into the bar: it goes back there.
   const from = useRef<HTMLElement | null>(null)
   const entered = (e: FocusEvent) => {
@@ -159,7 +177,6 @@ function BarRow({
     })
     if (back?.isConnected) back.focus()
   }
-  const Icon = critical ? ShieldAlert : Megaphone
   return (
     <div
       {...titleRow}
@@ -171,14 +188,16 @@ function BarRow({
       aria-label={tan.bar.region}
       data-slot="announcement-bar"
       data-level={bar.level}
+      data-color={bar.color}
       inert={leaving}
       onFocus={entered}
-      className={`window-banner fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center text-sm text-white shadow-sm transition-colors duration-base motion-reduce:transition-none print:hidden ${critical ? 'bg-red-700 dark:bg-red-900' : 'bg-amber-700 dark:bg-amber-900'}`}
+      className={`window-banner fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 text-sm transition-colors duration-base motion-reduce:transition-none print:hidden ${look.bar}`}
     >
-      {'ref' in titleRow && <RowMenuButton className={onBanner} />}
+      {'ref' in titleRow && <RowMenuButton className={`size-8 ${look.menu}`} />}
       <Swap on={bar.id} className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
-          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          <LevelIcon kind={bar.level} className={look.icon} />
+          <span className="sr-only">{tan.kinds[bar.level]}</span>
           {count > 1 && (
             <span data-slot="announcement-position" className="shrink-0 tabular-nums max-[374px]:hidden">
               {tan.bar.position(1, count)}
@@ -194,13 +213,13 @@ function BarRow({
             data-slot="announcement-view"
             aria-label={tan.bar.view}
             onMouseDown={keep}
-            onClick={() => openAnnouncement(bar.id)}
-            className={`${action} max-[374px]:size-8 max-[374px]:px-0`}
+            onClick={() => openAnnouncement(bar)}
+            className={`${action} ${look.button} max-[374px]:w-8 max-[374px]:px-0`}
           >
             <Eye className="min-[375px]:hidden" aria-hidden="true" />
             <span className="max-[374px]:sr-only">{tan.bar.view}</span>
           </Button>
-          {critical ? (
+          {urgent ? (
             <Button
               type="button"
               variant="outline"
@@ -208,7 +227,7 @@ function BarRow({
               data-slot="announcement-got-it"
               onMouseDown={keep}
               onClick={dismiss}
-              className={action}
+              className={`${action} ${look.button}`}
             >
               {tan.bar.gotIt}
             </Button>
@@ -222,7 +241,7 @@ function BarRow({
               title={tan.bar.close}
               onMouseDown={keep}
               onClick={dismiss}
-              className="shrink-0 text-white hover:bg-white/15 hover:text-white dark:hover:bg-white/15 touch-hit"
+              className={`shrink-0 pointer-coarse:size-8 touch-hit ${look.close}`}
             >
               <X aria-hidden="true" />
             </Button>

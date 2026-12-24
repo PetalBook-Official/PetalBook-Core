@@ -97,6 +97,21 @@ html[data-status-row] .window-banner {
     padding: var(--status-top) calc(var(--status-right) + 0.75rem)
         calc(var(--viewas-h) - var(--status-top) - var(--banner-row)) max(0.75rem, var(--corner), var(--safe-left));
 }
+/* An announcement's row keeps its words and buttons further from the ends than the other banners. */
+.window-banner[data-slot="announcement-bar"] {
+    --bar-end: 1rem;
+    padding-left: max(var(--bar-end), var(--safe-left), var(--corner), var(--tb-l, 0px));
+    padding-right: max(var(--bar-end), var(--safe-right), var(--corner), var(--tb-r, 0px));
+}
+html[data-status-row] .window-banner[data-slot="announcement-bar"] {
+    padding-left: max(var(--bar-end), var(--corner), var(--safe-left));
+    padding-right: calc(var(--status-right) + var(--bar-end));
+}
+@media (width < 375px) {
+    .window-banner[data-slot="announcement-bar"] {
+        --bar-end: 0.75rem;
+    }
+}
 /* The bar's line: beside the status it would end at nothing, so there it comes only when the page goes under the bar.
    Everywhere else the bar has a row of its own, and the line stays. */
 html[data-status-row] .bar-line {

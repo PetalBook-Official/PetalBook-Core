@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { announcement, sentAnnouncement, type AnnouncementRec } from '@/api/fixtures/data/announcements'
@@ -30,7 +31,7 @@ const routes = (
 const draft = (patch: Partial<AnnouncementRec> = {}) =>
   announcement({
     id: 'an_D',
-    kind: 'important',
+    kind: 'warning',
     lang: 'zh-CN',
     texts: { 'zh-CN': { title: '周六维护', body: '暂停两小时。[状态](https://status.example.com)' } },
     ...patch,
@@ -92,13 +93,13 @@ describe('the administration of announcements', () => {
     await settle(() => $('[data-slot="announcement-new"]') !== null, 'the button')
     await click($('[data-slot="announcement-new"]'))
     await settle(() => $('[data-slot="announcement-create"]') !== null, 'the dialog')
-    await click($('input[value="critical"]'))
+    await click($('input[value="urgent"]'))
     await click(
       $('[data-slot="announcement-create"]')!.closest('[role="dialog"]')!.querySelector('button[type="submit"]'),
     )
     await opened()
-    expect(m!.fx.data.announcements[0]!.kind).toBe('critical')
-    expect($('[data-slot="announcement-channels"]')!.textContent).toContain(tan.editor.barCritical)
+    expect(m!.fx.data.announcements[0]!.kind).toBe('urgent')
+    expect($('[data-slot="announcement-channels"]')!.textContent).toContain(tan.editor.barUrgent)
     // What is not built yet is not there at all.
     expect(document.body.textContent).not.toMatch(/邮件|模板|E-mail/)
   })
@@ -186,7 +187,7 @@ describe('the administration of announcements', () => {
 
   it('a sent one is read only; its bar can be ended and it can be withdrawn', async () => {
     await open('/admin/announcements/an_S', [
-      sentAnnouncement('an_S', 'important', ['维护', '正文'], ['Maintenance', 'Body'], Date.now() - 1000),
+      sentAnnouncement('an_S', 'warning', ['维护', '正文'], ['Maintenance', 'Body'], Date.now() - 1000),
     ])
     await settle(() => $('[data-fact="reads"]') !== null, 'the page')
     expect($('[data-slot="announcement-send-open"]')).toBeNull()
@@ -238,5 +239,78 @@ describe('the administration of announcements', () => {
     const page = $('[data-slot="admin-page-header"]')!.textContent
     expect(page).toContain(tan.sent.deletedAccount)
     expect(page).not.toContain('deleted-01FXGONE')
+  })
+
+  const segment = (value: string) => $<HTMLButtonElement>(`[data-slot="segmented"] [data-value="${value}"]`)!
+  const barPreview = () => $('[data-slot="announcement-preview-bar"]')
+  const days = () => $<HTMLInputElement>('[data-slot="announcement-days"]')
+  const barSwitch = () => $<HTMLElement>('[data-slot="announcement-channels"] [role="switch"]')
+  const save = async () => {
+    const rev = m!.fx.data.announcements[0]!.rev
+    await click($('[data-slot="save-bar-save"]'))
+    await settle(() => m!.fx.data.announcements[0]!.rev > rev, 'saved')
+  }
+
+  it('changes the level of a draft, with the bar and the days of the new level, and the preview at once', async () => {
+    await open('/admin/announcements/an_D', [draft({ kind: 'general', bar: false })])
+    await opened()
+    expect(segment('general').getAttribute('aria-checked')).toBe('true')
+    expect(days()).toBeNull()
+    await click(segment('urgent'))
+    expect(segment('urgent').getAttribute('aria-checked')).toBe('true')
+    expect(days()!.value).toBe('30')
+    expect(barSwitch()).toBeNull()
+    expect(segment('blue')).toBeNull()
+    await click(segment('warning'))
+    expect(days()!.value).toBe('7')
+    expect(barSwitch()!.getAttribute('aria-checked')).toBe('true')
+    await save()
+    expect(m!.fx.data.announcements[0]).toMatchObject({ kind: 'warning', color: 'amber', bar: true, barDays: 7 })
+  })
+
+  it('keeps the bar and the days the person set when the level changes', async () => {
+    await open('/admin/announcements/an_D', [draft({ kind: 'general', bar: false })])
+    await opened()
+    await click(barSwitch())
+    await type(days()!, '12')
+    await click(segment('warning'))
+    expect(days()!.value).toBe('12')
+    await click(barSwitch())
+    await click(segment('general'))
+    await click(segment('warning'))
+    expect(barSwitch()!.getAttribute('aria-checked')).toBe('false')
+    await click(segment('urgent'))
+    expect(days()!.value).toBe('12')
+    await save()
+    expect(m!.fx.data.announcements[0]).toMatchObject({ kind: 'urgent', bar: true, barDays: 12 })
+  })
+
+  it('chooses the level by the arrow keys, each named with its icon', async () => {
+    await open('/admin/announcements/an_D', [draft({ kind: 'general' })])
+    await opened()
+    expect(segment('general').textContent).toBe(tan.kinds.general)
+    expect(segment('general').querySelector('svg')).not.toBeNull()
+    await act(async () => {
+      segment('general').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(segment('warning').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(segment('warning'))
+  })
+
+  it('offers blue or white for a general one alone, and goes back to the level color', async () => {
+    await open('/admin/announcements/an_D', [draft({ kind: 'general', bar: true })])
+    await opened()
+    expect(segment('blue').textContent).toBe(tan.editor.colors.blue)
+    await click(segment('white'))
+    await click($('[data-slot="announcement-preview-open"]'))
+    await settle(() => barPreview() !== null, 'the preview')
+    expect(barPreview()!.dataset.color).toBe('white')
+    await save()
+    expect(m!.fx.data.announcements[0]!.color).toBe('white')
+    await click(segment('warning'))
+    expect(segment('white')).toBeNull()
+    expect(barPreview()!.dataset.color).toBe('amber')
+    await click(segment('general'))
+    expect(segment('blue').getAttribute('aria-checked')).toBe('true')
   })
 })

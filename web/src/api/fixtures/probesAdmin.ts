@@ -124,7 +124,7 @@ type Call = [method: string, path: string, body?: unknown | (() => unknown)]
 
 const draftBody = (rev: number, body = 'Text') => ({
   rev,
-  kind: 'important',
+  kind: 'warning',
   audience: 'all',
   bar: true,
   barDays: 7,
@@ -136,12 +136,7 @@ const draftBody = (rev: number, body = 'Text') => ({
 export function adminProbes(fx: FixtureServer): Call[] {
   const d = fx.data
   d.announcements.push(
-    sentAnnouncement(
-      'an_01LIVE',
-      'important',
-      ['维护', '[状态](https://status.example.com)'],
-      ['Maintenance', 'Soon.'],
-    ),
+    sentAnnouncement('an_01LIVE', 'warning', ['维护', '[状态](https://status.example.com)'], ['Maintenance', 'Soon.']),
     announcement({ id: 'an_01SPARE' }),
     announcement({ id: 'an_01DRAFT', texts: { 'en-US': { title: 'Draft', body: 'Text' } } }),
   )

@@ -3,12 +3,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { announcementKeys, announcementsApi, type AnnouncementKind } from '@/api/announcements'
 import { FormDialog } from '@/components/people/FormDialog'
+import { colorOf, KINDS, LevelIcon } from '@/components/announcements/levels'
 import { Radio } from '@/components/ui/radio'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { tan } from '@/i18n/announcements'
 import { useAdminPaths } from '../TenantScope'
-
-const KINDS: AnnouncementKind[] = ['general', 'important', 'critical']
 
 // A new draft: its kind, which decides the rest. Writing is on the page it opens.
 export function NewAnnouncementDialog({ onClose }: { onClose: () => void }) {
@@ -58,7 +57,10 @@ export function NewAnnouncementDialog({ onClose }: { onClose: () => void }) {
               className={CHECK_LINE}
             />
             <span className="grid min-w-0 gap-0.5">
-              <span className="text-sm font-medium">{tan.kinds[k]}</span>
+              <span className="flex items-center gap-1.5 text-sm font-medium">
+                <LevelIcon kind={k} color={colorOf(k)} />
+                {tan.kinds[k]}
+              </span>
               <span className="text-xs text-muted-foreground">{tan.kindHelp[k]}</span>
             </span>
           </label>

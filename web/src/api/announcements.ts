@@ -1,5 +1,6 @@
 // The site's announcements (docs/api.md, "Announcements"): what everybody reads and closes, and what the site's
 // administrators write, preview, send and withdraw. The bars come with the unread count (api/hooks, useBars).
+import { useCallback, useRef } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { enc, request } from './client'
 import { keys } from './hooks'
@@ -20,7 +21,9 @@ export type * from './announcementTypes'
 const admin = '/admin/announcements'
 
 export const announcementsApi = {
-  read: (id: string, signal?: AbortSignal) => request<AnnouncementRead>(`/announcements/${enc(id)}`, { signal }),
+  // `peek`: read ahead of the person opening it, which marks nothing.
+  read: (id: string, signal?: AbortSignal, peek = false) =>
+    request<AnnouncementRead>(`/announcements/${enc(id)}${peek ? '?peek=1' : ''}`, { signal }),
   close: (id: string) => request<void>(`/announcements/${enc(id)}/close`, { method: 'POST' }),
 
   list: (p: AnnouncementListParams = {}, signal?: AbortSignal) => {
@@ -55,18 +58,40 @@ export const announcementKeys = {
   list: (p: AnnouncementListParams) => ['admin', 'announcements', 'list', p] as const,
   one: (id: string) => ['admin', 'announcements', 'one', id] as const,
   read: (id: string) => ['announcements', id] as const,
+  peek: (id: string) => ['announcements', 'peek', id] as const,
+}
+
+// Fetches the texts of shown bars ahead, each once, so that opening one has nothing to wait for. It marks nothing read.
+export function useReadAhead() {
+  const qc = useQueryClient()
+  const asked = useRef(new Set<string>())
+  return useCallback(
+    (id: string) => {
+      if (asked.current.has(id)) return
+      asked.current.add(id)
+      void qc.prefetchQuery({
+        queryKey: announcementKeys.peek(id),
+        queryFn: ({ signal }) => announcementsApi.read(id, signal, true),
+        gcTime: 30 * 60_000,
+      })
+    },
+    [qc],
+  )
 }
 
 // Reading one marks it read: the lists and the count are read again. It is never kept: a withdrawn one must not show.
-export function useAnnouncement(id: string | null) {
+// What was read ahead stands in while it is asked. `keep` is the one a dialog that is leaving still draws.
+export function useAnnouncement(id: string | null, keep?: string) {
   const qc = useQueryClient()
+  const key = id ?? keep ?? ''
   return useQuery({
-    queryKey: announcementKeys.read(id ?? ''),
+    queryKey: announcementKeys.read(key),
     queryFn: async ({ signal }) => {
-      const a = await announcementsApi.read(id!, signal)
+      const a = await announcementsApi.read(key, signal)
       void qc.invalidateQueries({ queryKey: ['notifications'] })
       return a
     },
+    placeholderData: () => qc.getQueryData<AnnouncementRead>(announcementKeys.peek(key)),
     enabled: id !== null,
     staleTime: 0,
     gcTime: 0,

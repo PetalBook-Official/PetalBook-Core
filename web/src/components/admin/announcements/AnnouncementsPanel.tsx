@@ -13,7 +13,7 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import { AdminPageActions } from '../AdminPageHeader'
 import { StatusDot } from '../StatusDot'
 import { useAdminPaths } from '../TenantScope'
-import { KindBadge } from './kindBadge'
+import { LevelBadge } from '@/components/announcements/levels'
 import { NewAnnouncementDialog } from './NewAnnouncementDialog'
 
 const STATES: AnnouncementState[] = ['draft', 'live', 'withdrawn']
@@ -58,7 +58,7 @@ export function AnnouncementsPanel() {
       min: 280,
       cell: (a) => (
         <div className="flex min-w-0 items-center gap-2">
-          <KindBadge kind={a.kind} />
+          <LevelBadge kind={a.kind} color={a.color} />
           <Link
             to={to(a)}
             title={title(a)}
@@ -104,7 +104,7 @@ export function AnnouncementsPanel() {
           render: (a) => (
             <>
               <div className="flex min-w-0 items-center gap-2">
-                <KindBadge kind={a.kind} />
+                <LevelBadge kind={a.kind} color={a.color} />
               </div>
               <div lang={a.lang} className="mt-1 line-clamp-2 text-sm break-words">
                 {title(a)}
