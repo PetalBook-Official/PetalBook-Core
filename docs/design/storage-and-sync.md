@@ -1237,6 +1237,7 @@ none.
 batches, each under the lock a save waits for. A batch begins with 40 files and has more,
 up to 400, as long as one takes about 0.2 s together with the index; it has at most 1 MB
 of text. So a slow phone does little at a time, and a computer much. The files are put
-on the disk at the end, in parts of the same size. 10,000 pages of 2 KB, on a server
+on the disk at the end, in parts of the same size; one that a change moves in between is
+put there again before the copy is complete. 10,000 pages of 2 KB, on a server
 with 4 cores: 6.2 s, a save waits 0.4 s at most, and 46 MB. In batches of 2,000 it was
 5.5 s, 1.9 s and 54 MB.
