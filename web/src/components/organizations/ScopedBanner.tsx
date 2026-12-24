@@ -31,11 +31,12 @@ export function ScopedBanner({ org }: { org: string }) {
   }, [])
 
   const signInFully = async () => {
-    if (!mayLeave()) return
-    setBusy(true)
-    // The session to end is this person's: saving takes a while, and another may sign in meanwhile.
+    // The session to end is this person's: the answer and the saving take a while, and another may sign in meanwhile.
     const madeFor = keepMadeFor()
     const who = actingPersonId()
+    if (!(await mayLeave())) return
+    if (actingPersonId() !== who) return didNotLeave()
+    setBusy(true)
     const stay = () => {
       didNotLeave()
       setBusy(false)

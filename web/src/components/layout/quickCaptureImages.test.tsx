@@ -5,6 +5,7 @@ import { act } from 'react'
 import { QuickCaptureProvider, useQuickCapture } from '@/components/layout/QuickCapture'
 import { t } from '@/i18n'
 import { click, installDomShims, mount, press, settle, type FxMounted } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 
 // The quick note takes pictures: pasted, dropped or chosen, shown as thumbnails, uploaded to the page once it is made.
 
@@ -71,22 +72,16 @@ const saves = () => m!.requests.filter((r) => r.method === 'PUT' && /\/pages\/[^
 
 describe('images in the quick note', () => {
   it('asks before closing over picked pictures, and not over text alone, which is kept', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    try {
-      await openBox()
-      await pasteFiles([png('shot.png')])
-      await press(text(), 'Escape')
-      expect(ask).toHaveBeenCalledWith(t.capture.discardImages)
-      expect(thumbs()).toHaveLength(1)
-      ask.mockClear()
-      await click(document.querySelector(`[aria-label="${t.capture.removeImage('shot.png')}"]`))
-      await typeText('Only words')
-      await press(text(), 'Escape')
-      await settle(() => document.querySelector('textarea') === null, 'closed')
-      expect(ask).not.toHaveBeenCalled()
-    } finally {
-      ask.mockRestore()
-    }
+    await openBox()
+    await pasteFiles([png('shot.png')])
+    await press(text(), 'Escape')
+    await answer(t.capture.discardImages, 'keep')
+    expect(thumbs()).toHaveLength(1)
+    await click(document.querySelector(`[aria-label="${t.capture.removeImage('shot.png')}"]`))
+    await typeText('Only words')
+    await press(text(), 'Escape')
+    await settle(() => document.querySelector('textarea') === null, 'closed')
+    expect(question()).toBeNull()
   })
 
   it('shows a pasted picture as a thumbnail with its name, and removes it', async () => {

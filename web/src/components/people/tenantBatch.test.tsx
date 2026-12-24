@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { InvitesPanel } from '@/components/admin/users/InvitesPanel'
 import type { BatchAnswer } from '@/api/people'
 import { click, installDomShims, mount, settle, type, type FxMounted, press } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 import { hold } from '@/testing/reopen'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
@@ -109,37 +110,29 @@ describe('adding people to the organization by file', () => {
   })
 
   it('asks before closing over a CSV that was not applied, and not over an empty one', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    try {
-      await openDialog()
-      const csv = () => dialog().querySelector<HTMLTextAreaElement>('textarea')!
-      await type(csv(), 'tang,member,,')
-      await press(csv(), 'Escape')
-      expect(ask).toHaveBeenLastCalledWith(tp.discardCsv)
-      await click(button(tp.cancel, dialog()))
-      expect(ask).toHaveBeenCalledTimes(2)
-      expect(csv().value).toBe('tang,member,,')
-      await type(csv(), '')
-      await click(button(tp.cancel, dialog()))
-      await settle(() => document.querySelector('[role="dialog"]') === null, 'closed')
-      expect(ask).toHaveBeenCalledTimes(2)
-    } finally {
-      ask.mockRestore()
-    }
+    await openDialog()
+    const csv = () => dialog().querySelector<HTMLTextAreaElement>('textarea')!
+    await type(csv(), 'tang,member,,')
+    await press(csv(), 'Escape')
+    await answer(tp.discardCsv, 'keep')
+    await click(button(tp.cancel, dialog()))
+    await answer(tp.discardCsv, 'keep')
+    expect(csv().value).toBe('tang,member,,')
+    await type(csv(), '')
+    await click(button(tp.cancel, dialog()))
+    await settle(() => document.querySelector('[role="dialog"]') === null, 'closed')
   })
 
   it('asks before closing over an invitation link, which is shown only once', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     try {
       await openDialog()
       await click([...dialog().querySelectorAll('[role="tab"]')].find((b) => b.textContent === tp.tabLink))
       await click(button(t.users.createInvite, dialog()))
       await settle(() => dialog().querySelector('input[readonly]') !== null, 'the link')
       await press(dialog().querySelector('input[readonly]')!, 'Escape')
-      expect(ask).toHaveBeenCalledWith(tp.discardLinks)
+      await answer(tp.discardLinks, 'keep')
       expect(dialog().querySelector('input[readonly]')).not.toBeNull()
       // Copied, it is theirs already.
-      ask.mockClear()
       Object.defineProperty(navigator, 'clipboard', {
         configurable: true,
         value: { writeText: () => Promise.resolve() },
@@ -147,81 +140,64 @@ describe('adding people to the organization by file', () => {
       await click(button(t.users.copy, dialog()))
       await press(dialog().querySelector('input[readonly]')!, 'Escape')
       await settle(() => document.querySelector('[role="dialog"]') === null, 'closed')
-      expect(ask).not.toHaveBeenCalled()
+      expect(question()).toBeNull()
     } finally {
-      ask.mockRestore()
       Reflect.deleteProperty(navigator, 'clipboard')
     }
   })
 
   it('does not close, and does not ask, while the CSV is being applied', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
     // The check goes through; the run that follows is held.
     const held = hold('POST', /members\/batch/)
     let checked = false
-    try {
-      await openDialog((method, url) => (checked ? held.delay(method, url) : 0))
-      for (const dryRun of [false, true])
-        m!.fx.reply(
-          'POST',
-          '/api/admin/members/batch',
-          { dryRun, results: rowsOf(['tang', 'added']), summary: { added: 1 } },
-          { times: 1 },
-        )
-      await type(dialog().querySelector('textarea')!, 'tang,member,,')
-      await click(button(tp.csv.check, dialog()))
-      await settle(() => button(tp.csv.again, dialog()) !== null, 'the check')
-      checked = true
-      await click(button(tp.csv.apply(1), dialog()))
-      await press(button(tp.csv.again, dialog())!, 'Escape')
-      expect(document.querySelector('[role="dialog"]')).not.toBeNull()
-      expect(ask).not.toHaveBeenCalled()
-      await held.release()
-      await settle(() => button(tp.done, dialog()) !== null, 'applied')
-    } finally {
-      ask.mockRestore()
-    }
+    await openDialog((method, url) => (checked ? held.delay(method, url) : 0))
+    for (const dryRun of [false, true])
+      m!.fx.reply(
+        'POST',
+        '/api/admin/members/batch',
+        { dryRun, results: rowsOf(['tang', 'added']), summary: { added: 1 } },
+        { times: 1 },
+      )
+    await type(dialog().querySelector('textarea')!, 'tang,member,,')
+    await click(button(tp.csv.check, dialog()))
+    await settle(() => button(tp.csv.again, dialog()) !== null, 'the check')
+    checked = true
+    await click(button(tp.csv.apply(1), dialog()))
+    await press(button(tp.csv.again, dialog())!, 'Escape')
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(question()).toBeNull()
+    await held.release()
+    await settle(() => button(tp.done, dialog()) !== null, 'applied')
   })
 
   it('does not close while an invitation link is being made', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const held = hold('POST', /^\/api\/invites$/)
-    try {
-      await openDialog(held.delay)
-      await click([...dialog().querySelectorAll('[role="tab"]')].find((b) => b.textContent === tp.tabLink))
-      await click(button(t.users.createInvite, dialog()))
-      await press(dialog().querySelector('input')!, 'Escape')
-      await click(button(tp.done, dialog()))
-      expect(document.querySelector('[role="dialog"]')).not.toBeNull()
-      expect(ask).not.toHaveBeenCalled()
-      await held.release()
-      await settle(() => dialog().querySelector('input[readonly]') !== null, 'the link')
-    } finally {
-      ask.mockRestore()
-    }
+    await openDialog(held.delay)
+    await click([...dialog().querySelectorAll('[role="tab"]')].find((b) => b.textContent === tp.tabLink))
+    await click(button(t.users.createInvite, dialog()))
+    await press(dialog().querySelector('input')!, 'Escape')
+    await click(button(tp.done, dialog()))
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(question()).toBeNull()
+    await held.release()
+    await settle(() => dialog().querySelector('input[readonly]') !== null, 'the link')
   })
 
   it('asks on "Done" about a CSV that was not applied, and not about a link', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const tab = (label: string) =>
       click([...dialog().querySelectorAll('[role="tab"]')].find((b) => b.textContent === label))
-    try {
-      await openDialog()
-      await type(dialog().querySelector('textarea')!, 'tang,member,,')
-      await tab(tp.tabLink)
-      await click(button(t.users.createInvite, dialog()))
-      await settle(() => dialog().querySelector('input[readonly]') !== null, 'the link')
-      await click(button(tp.done, dialog()))
-      expect(ask.mock.calls).toEqual([[tp.discardCsv]])
-      await tab(tp.tabCsv)
-      await type(dialog().querySelector('textarea')!, '')
-      await tab(tp.tabLink)
-      await click(button(tp.done, dialog()))
-      await settle(() => document.querySelector('[role="dialog"]') === null, 'closed')
-      expect(ask).toHaveBeenCalledTimes(1)
-    } finally {
-      ask.mockRestore()
-    }
+    await openDialog()
+    await type(dialog().querySelector('textarea')!, 'tang,member,,')
+    await tab(tp.tabLink)
+    await click(button(t.users.createInvite, dialog()))
+    await settle(() => dialog().querySelector('input[readonly]') !== null, 'the link')
+    await click(button(tp.done, dialog()))
+    await answer(tp.discardCsv, 'keep')
+    await tab(tp.tabCsv)
+    await type(dialog().querySelector('textarea')!, '')
+    await tab(tp.tabLink)
+    await click(button(tp.done, dialog()))
+    await settle(() => document.querySelector('[role="dialog"]') === null, 'closed')
   })
 
   it('refuses more than a thousand rows before sending anything', async () => {

@@ -55,7 +55,8 @@ describe('layers and the back of a phone', () => {
   // An app that slides the page away under the finger has to know that beforehand.
   it('what asks before the page is left says so', () => {
     const asking = files.filter((f) => /\buseBlocker\(/.test(read(f)))
-    expect(asking.length).toBeGreaterThanOrEqual(3)
+    // Pages ask through this one.
+    expect(asking).toContain('components/layout/LeaveQuestion.tsx')
     for (const f of asking) expect(read(f), f).toMatch(/\buseAsksToLeave\(/)
   })
 
