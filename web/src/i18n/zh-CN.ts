@@ -823,7 +823,7 @@ export const zhCN = {
     address: '地址',
     credentialLabel: '连接方式',
     sshKeyOf: '部署密钥',
-    tokenOf: (name: string) => `HTTPS 令牌（用户名 ${name}，令牌已保存）`,
+    tokenOf: (name: string) => (name ? `HTTPS 令牌（用户名 ${name}，令牌已保存）` : 'HTTPS 令牌（令牌已保存）'),
     lastSync: '上次同步',
     never: '尚未同步',
     hostKey: '主机密钥指纹',
@@ -1658,8 +1658,6 @@ export const zhCN = {
     spaceSettings: '空间设置',
     title: '远端仓库',
     pageTitle: (space: string) => `${space} · 空间设置`,
-    intro:
-      '默认情况下，此空间的 Git 仓库只在服务器上。也可以让它与一个远端仓库（例如 GitHub 上的仓库）保持同步：以远端分支的内容为准，服务器每分钟拉取一次，你的每个修改都会先推送到远端。',
     singleUser: '单人模式（--space）下没有远端仓库设置。使用 --data 启动账号模式后可用。',
     ownerOnly: '只有此空间的所有者可以修改远端仓库设置。',
     loadFailed: '读取远端设置失败',
@@ -1719,7 +1717,7 @@ export const zhCN = {
     address: '地址',
     credentialLabel: '连接方式',
     sshKeyOf: '部署密钥',
-    tokenOf: (name: string) => `HTTPS 令牌（用户名 ${name}，令牌已保存）`,
+    tokenOf: (name: string) => (name ? `HTTPS 令牌（用户名 ${name}，令牌已保存）` : 'HTTPS 令牌（令牌已保存）'),
     lastSync: '上次同步',
     never: '尚未同步',
     hostKey: '主机密钥指纹',
@@ -1760,12 +1758,10 @@ export const zhCN = {
     errorTitle: '需要处理',
     errorBody: '常见原因：令牌过期或没有权限、部署密钥被删除、主机密钥已变更。处理后点击「立即同步」。',
     rewrittenTitle: '远端的历史被改写，此空间已暂停',
-    rewrittenBody:
-      '远端分支已不包含服务器上次同步到的提交（例如有人强制推送，或分支被重建）。为避免覆盖任何内容，此空间目前只读，不能保存修改；草稿仍可正常保存。',
+    rewrittenBody: '远端分支已不包含服务器上次同步到的提交。为避免覆盖内容，空间当前只读，草稿仍可保存。',
     rewrittenLastGood: '服务器上次同步到的提交',
     rewrittenRemote: '远端现在的提交',
-    rewrittenChoices:
-      '你可以：在远端恢复原有历史，再点击「立即同步」；或接受远端的新历史，空间将移到远端当前的提交上。',
+    rewrittenChoices: '可以在远端恢复原有历史后重新同步，或接受远端的新历史。',
     accept: '接受远端的历史',
     acceptTitle: '接受远端的历史？',
     acceptDescription:
