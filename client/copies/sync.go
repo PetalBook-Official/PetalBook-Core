@@ -9,7 +9,6 @@ import (
 	"slices"
 
 	"petalbook.app/core/client/userstate"
-	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
 )
 
@@ -232,7 +231,9 @@ func (p *pass) names(ctx context.Context, tip string, clash bool) error {
 	default:
 		return nil
 	}
-	files, err := gitstore.Open(gitstore.Options{Dir: p.sp.Root()}).TrackedFiles(ctx, tip)
+	st, done := p.s.store(p.id)
+	defer done()
+	files, err := st.TrackedFiles(ctx, tip)
 	if err != nil {
 		return err
 	}
@@ -657,7 +658,7 @@ func (p *pass) deliver(ctx context.Context, snd *sendRow) error {
 // post sends a change and notes the answer; ok is false when its contents
 // cannot be read.
 func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
-	c := Change{ID: snd.Change, Base: snd.Base, Files: make([]ChangeFile, len(snd.Files))}
+	c := Change{ID: snd.Change}
 	var ids, pages []string
 	for _, f := range snd.Files {
 		if !f.Delete {
@@ -674,11 +675,22 @@ func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	paths := make([]space.PathChange, len(snd.Files))
+	sums := map[string]string{}
 	for i, f := range snd.Files {
-		c.Files[i] = ChangeFile{Path: f.Path, ID: f.ID, BaseBlob: f.BaseBlob, Delete: f.Delete, SHA256: f.SHA256}
-		if !f.Delete && f.SHA256 == "" {
-			c.Files[i].Data = texts[f.Blob]
+		paths[i] = space.PathChange{File: space.ApplyFile{Path: f.Path, Page: f.ID, Delete: f.Delete}, WasBlob: f.BaseBlob, WasPage: f.Was}
+		if f.SHA256 != "" {
+			sums[f.Path] = f.SHA256
+		} else if !f.Delete {
+			paths[i].File.Data = texts[f.Blob]
 		}
+	}
+	for _, f := range space.FilesOfPaths(snd.Base, paths) {
+		cf := ChangeFile{Page: f.Page, Path: f.Path, Delete: f.Delete, Data: f.Data, Base: f.Base}
+		if !f.Delete {
+			cf.SHA256 = sums[f.Path]
+		}
+		c.Files = append(c.Files, cf)
 	}
 	for _, f := range snd.Files {
 		if f.SHA256 == "" {
@@ -698,7 +710,7 @@ func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
 		return true, err
 	}
 	p.s.at("answered")
-	snd.Accepted = got.Tip
+	snd.Accepted = got.Commit
 	p.s.mu.Lock()
 	p.c.quotaAt = ""
 	if got.Conflicts > 0 {

@@ -64,7 +64,7 @@ func TestTheEditorSurvivesARewriteAndARename(t *testing.T) {
 	}
 }
 
-func TestARebuildForgetsTheEditorsAndWhereTheyWereRead(t *testing.T) {
+func TestARebuildForgetsWhereTheEditorsWereReadAndKeepsThem(t *testing.T) {
 	t.Parallel()
 	m := newMem()
 	m.put("a.md", pageFile("AAAAAAAAAA", "A", "", nil, "", "x\n"))
@@ -80,8 +80,8 @@ func TestARebuildForgetsTheEditorsAndWhereTheyWereRead(t *testing.T) {
 		t.Fatalf("mark %q %q %v", c, l, err)
 	}
 	syncAll(t, x, m, true)
-	if _, ok := editorOf(t, x, "a.md"); ok {
-		t.Fatal("a rebuilt index still has the editor")
+	if e, ok := editorOf(t, x, "a.md"); !ok || e.Name != "Ann" {
+		t.Fatalf("while they are read again the page names %+v", e)
 	}
 	if c, l, err := x.EditorsMark(); err != nil || c != "" || l != "" {
 		t.Fatalf("a rebuilt index keeps the mark: %q %q %v", c, l, err)

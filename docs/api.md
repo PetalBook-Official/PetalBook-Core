@@ -184,6 +184,8 @@ every request:
   says that it is not known yet.
 - The whole header is at most 200 bytes. The parts in the parentheses come in
   any order, each at most once; a part the server does not know is ignored.
+- The engine of an app says `engine <version>` in place of `web <build>`, with
+  every request it makes itself.
 
 A header that is missing, given twice, too long or malformed reads as unknown:
 it is never an error and never written down as it was sent. **It is used for
@@ -1563,7 +1565,9 @@ A `link` started over SAML also sets `__Host-petalbook_saml_link_<slug>`
 it. The session cookie is not sent with the cross-site post, and a sibling
 subdomain could set the `__Secure-` attempt cookie in someone else's browser,
 so the ACS links only when this cookie matches; otherwise it answers
-`sso_error=expired`.
+`sso_error=expired`. It answers the same when the session that started the link
+has ended meanwhile (signed out, ended by a new password, or expired): the
+attempt keeps which session it was, and nothing is linked or recorded.
 
 The server checks that `RelayState` equals the cookie, finds the attempt, and
 has the response validated against the provider's metadata (signature with
@@ -2079,11 +2083,47 @@ the site's). `409 already_linked` when the person has an account linked at that
 provider already, one per provider per person: to switch, unlink first (the
 callback says the same when another tab got there first). `404 not_found` for an
 unknown, disabled or organization-owned provider. `POST /api/auth/{kind}/{slug}/start`
-with `{"intent": "link"}` still starts the same attempt.
+with `{"intent": "link"}` starts the same attempt, and asks for a session
+verified in the last ten minutes as this route does (`403 reverify_required`).
 
-Linking ignores addresses: it attaches exactly the account the person proved.
-Linking the account the person has linked already changes nothing; one another
-person has linked at that provider is `identity_in_use`.
+Which account is linked never depends on an address: it is exactly the one the
+person proved. Linking the account the person has linked already changes nothing;
+one another person has linked at that provider is `identity_in_use`.
+
+**The provider's address** is recorded on the account when the sign-in vouches
+for it ("Which sign-ins vouch for an address"), by the rules of an account the
+same sign-in makes, verified by `provider:<slug>`:
+
+- an account without an address has it as its primary;
+- an account that has one gets it as a further address while
+  `accounts.multipleEmails` is on, never as the primary; while it is off nothing
+  changes;
+- one the account has already, not proved yet, is verified;
+- a claim of the same address that waits for its link (`emailPending`, or a
+  `pending` entry of `emails`) is settled: the claim is gone and its link stops
+  working. An address asked for as the new primary is then a further address,
+  which the person can make the primary;
+- one another account holds verified, or a deleted account keeps, is left out. The
+  link is made all the same, and no answer says that somebody holds it. One held
+  unverified moves, as in "Signing in by email address" (`email_released`); an
+  account that waits for its organization's single sign-on keeps its address;
+- it is left out also when the account has 10 addresses, and when it is outside
+  ASCII while `users.emailNonAscii` is off.
+
+A provider that vouches for nothing (an organization's own for an address off its
+verified domains, a SAML or configured provider without `mergeVerifiedEmail`)
+records nothing. A link that only connects repositories records nothing until the
+person links it for sign-in; a link an organization's single sign-on made by its
+domain rule, not until the person links it themself. A session for one organization
+only links nothing.
+
+The address signs in by itself (a mailed code, a reset), so it is a way in that
+outlives the link: unlinking leaves it, and the person removes it as any other
+(`DELETE /api/account/emails/{email}`). Only linking records it; a later sign-in
+through the link never adds it again. An address that is proved this way joins its
+domain's organization as one confirmed by its link does. Audit, beside
+`identity_linked`: `email_added` (for one the account did not have) and
+`email_verified` (with `primary`), both with `provider`.
 
 #### `DELETE /api/account/links/{id}`
 
@@ -2184,7 +2224,7 @@ repeats the request after one of the routes below succeeds.
 - set or change the password (`POST /api/account/password`);
 - add a passkey (`POST /api/account/passkeys/begin` and `/finish`) or delete one (`DELETE /api/account/passkeys/{id}`);
 - add an address, make one the primary, remove one (`POST /api/account/emails`, `POST /api/account/emails/primary`, `DELETE /api/account/emails/{email}`), and change the primary address through `PATCH /api/account` (`email` other than the current);
-- link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
+- link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`, `POST /api/auth/{kind}/{slug}/start` with `intent: "link"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
 - create an API token (`POST /api/account/tokens`);
 - approve an OAuth grant (`POST /api/oauth/consent` with `approve: true`; refusing does not ask, and a request that is gone is `404` as before);
 - an organization's protected acts, in the organization's session of an administrator: designating or releasing an emergency account (`PUT /api/admin/tenants/{tenant}/members/{id}/emergency`), changing a rule of signing in or of who may join (`PUT /api/admin/tenants/{tenant}/settings/{key}` for any `signin.*` or `registration.*` key, `signin.ssoOnly` either way), making, changing or deleting a sign-in provider (`POST /api/admin/tenants/{tenant}/providers`, `PATCH` and `DELETE /api/admin/tenants/{tenant}/providers/{id}`) or a verified domain (`DELETE /api/admin/tenants/{tenant}/domains/{domain}`), and making, changing, deleting or giving an organization's custom role (`POST /api/admin/tenants/{tenant}/roles`, `PATCH` and `DELETE …/roles/{id}`, `PUT` and `DELETE …/roles/{id}/holders/{kind}/{subject}`). The confirmation step (`409 confirm_required`) stays: the session is asked first, and then the plan. For these a single sign-on of that organization made in the session within ten minutes counts too;
@@ -2273,7 +2313,11 @@ primary address (when it is verified and mail is on), by the site's sender,
 and never fails the action: *the password was changed* (and the other sessions
 ended: one note for both), *a passkey was added*, *a passkey was removed*, *a
 sign-in provider was linked*, *unlinked*, *an API token was created*, *an
-application was given access*. A change of address is told as before (the old
+application was given access*. When linking recorded the provider's address, the
+note names the address, says that it stays when the provider is unlinked, and goes
+to every address the account held verified before (the primary alone while
+`accounts.multipleEmails` is off), or to the new address when there was none.
+A change of address is told as before (the old
 address, or the old and the new primary when an address is made primary, once
 each). They are held to the address's allowance of three an hour, like the
 other notes.
@@ -3046,6 +3090,8 @@ limit that came in between.
 - **`GET /api/admin/spaces`**, and every other answer with that object, gains `openTo`, as in the Space.
 - **The dry run of `POST /api/admin/spaces/{space}/move-tenant`** gains `general`: the stored choice that the move
   ends (members only: there is nothing to end).
+- **The dry run of `POST /api/admin/tenants/{id}/merge-into`** gains `spaces.open`: for how many of the spaces that
+  would move the merge ends a stored general access (0: there is nothing to end).
 
 ### The settings
 
@@ -4090,7 +4136,7 @@ already has a token keeps it. For a connection it is `{"type": "connection", "pr
 or `{"type": "connection", "provider": "github", "via": "user"}` (see "The GitHub
 provider", "Switching an existing space to GitHub"). On a space that already follows a remote, `PUT` replaces
 its address and credential: this is how a space moves from a deploy key or a
-token to the App, or back. The server connects before answering:
+token to the App, or back. What connecting does:
 
 - the remote has no such branch (a new, empty repository): the space's
   history is pushed to it;
@@ -4105,6 +4151,54 @@ token to the App, or back. The server connects before answering:
 remote cannot be reached or refuses the credential (nothing is changed, and
 `message` says which).
 
+**When it takes longer than ten seconds** the answer is `202` with `{"job": …}`
+instead (see "Jobs"), of kind `remote.connect`. The work goes on without the
+client and after a restart of the server; how it ends is in the job, and an
+error that came in time is answered as above. Single-user mode has no jobs: it
+always answers with the remote or the error. Eight connections run at once on
+the server; the others wait as `queued`. While a connection is queued or running,
+the space's remote and its attachment repository cannot be changed, its
+attachments cannot be moved, and the space cannot be moved to another storage
+place or taken to another organization (by itself or in a merge): `409 busy`. The
+same holds the other way round while a move is queued or running.
+
+- `step` is where it is: `check` (the repository and the credential are looked
+  at), `history` (old versions that are not on the server are fetched),
+  `upload`, `confirm` (everything is asked again) and `switch`. Steps with
+  nothing to do are left out.
+- `done` and `total` count the pieces of the upload, `bytesDone` and
+  `bytesTotal` the bytes of the files in them before compression, so less
+  goes over the network. They are `0` until they are known. The history goes in
+  pieces of about 64 MB; one larger commit is a piece of its own. A piece that
+  arrived is not sent again, and a total never falls.
+- A rate limit of the platform is waited out, a minute at least: the job is
+  `queued` and `notBefore` says when it goes on. A repository that cannot be
+  reached is tried again after 30 seconds, then after two minutes; three runs in
+  a row that get nowhere end the job (`stalled`). The very first run does not
+  wait when nothing was sent yet: it fails at once, so that whoever asked is
+  told.
+- A job that failed has a `code`, and `retryable: true` when it may be tried
+  again. `failed` and `error` hold a sentence of the server's, never what Git or
+  the platform said:
+
+  | `code` | `retryable` | What happened |
+  |---|---|---|
+  | `remote_unavailable` | yes | the repository could not be reached |
+  | `stalled` | yes | several runs made no progress |
+  | `history_incomplete` | yes | old versions of files could not be fetched |
+  | `internal` | yes | the server could not do it |
+  | `remote_refused` | no | the repository refused the credential or the push |
+  | `connection_refused` | no | the platform refused the connection |
+  | `connection_not_allowed` | no | a rule of the server refuses it |
+  | `both_have_content` | no | the space and the repository both have content of their own |
+  | `remote_changed` | no | somebody else wrote to the repository meanwhile; nothing there is overwritten |
+  | `space_changed` | no | the space or its remote changed while it was being connected |
+  | `repo_in_use` | no | another space uses the repository |
+  | `forbidden` | no | the person who asked may no longer connect the space |
+  | `space_gone` | no | the space was deleted or disabled |
+
+- Deleting or disabling the space cancels its connection (`cancelled`).
+
 A space whose old versions are not all on the server (a partial clone) is made
 whole from the repository it still follows before anything is pushed to an empty
 one. When that cannot be done the answer is `409 history_incomplete`: `message`
@@ -4115,10 +4209,32 @@ asked again, and the new repository must hold what was pushed: if somebody else
 wrote to it meanwhile, the answer is `409 conflict` and nothing there is
 overwritten.
 
+### `GET /api/spaces/{space}/remote/job`
+
+The space's latest connection, `200` with `{"job": …}`: for the person who
+started it and for the members who manage the space; `404 not_found` for anyone
+else. `404 no_connect` when there is none (a job is kept 30 days after it ended).
+Connections that were answered at once are among them.
+
+### `POST /api/spaces/{space}/remote/job/retry`
+
+Starts the space's latest connection again with what was given then, when it
+failed and is `retryable`. No body. It is for the person who started it, who must
+still manage the space as a member (`403 no_permission` otherwise). It answers as
+`PUT …/remote`: `200` with the remote, `202` with a new job, or the error.
+
+- `409 conflict`: the connection did not fail, cannot be tried again, or the
+  repository at that address is another one now.
+- `409 credential_needed`: the token is no longer kept; connect again with
+  `PUT …/remote`. A token is kept, encrypted, only while the job runs and after a
+  failure that can be tried again, for seven days from when the connection was
+  started; `DELETE …/remote` forgets it at once. The other credentials need no
+  token.
+
 ### `DELETE /api/spaces/{space}/remote`
 
 `204`. The space becomes local, with everything it has; the credential is
-deleted. Nothing is changed on the remote. A `connection` credential has no secret
+deleted. `409 busy` while the space is being connected or moved. Nothing is changed on the remote. A `connection` credential has no secret
 of its own: the App and the user's GitHub authorization stay as they are.
 
 From milestone 3.1: `409 remote_required` while the storage policy requires a
@@ -4444,7 +4560,7 @@ do `POST /api/spaces` and `PUT …/remote`.
 | Fetching and pushing a space with `via: "user"` | the user token of the PetalBook user the remote names |
 | Creating a repository in the user's account | user token (`POST /user/repos`) |
 | Creating a repository in an organization the user's authorization lists (a person's space) | user token (`POST /orgs/{org}/repos`) |
-| Creating a repository in the organization's own installation (an organization's space) | installation token, `administration: write` (`POST /orgs/{org}/repos`) |
+| Creating a repository in the organization's own installation (an organization's space) | installation token, `repository_creation: write`, or `administration: write` where the installation has only that (`POST /orgs/{org}/repos`) |
 | Checking a claimed installation on the setup callback | the claimer's user token (`GET /user/installations`) |
 | Listing the caller's owners and repositories | user token (a person); the organization's installations from the database and their installation tokens (an organization's member) |
 
@@ -4502,7 +4618,7 @@ administrator who installed it; any of its administrators manages it).
      server never polls GitHub for it. Any other
      `setup_action` with no event is `not_installer` at once (or
      `installation_taken` when another owner here has it). An organization's
-     claim needs the App to ask for Repository administration (only then do
+     claim needs the App to ask for Repository creation or administration (only then do
      an organization's owners alone install it there; GitHub lets a member
      install an App that does not): without it, on the callback and when the
      event completes a claim, `app_missing_permission`;
@@ -4621,7 +4737,8 @@ turns it on). Every other provider's App has its own,
   `POST /app/installations/{id}/access_tokens`, for a space's repository
   narrowed with `repository_ids: [repoId]` and
   `permissions: {"contents": "write"}`; for creating a repository, with
-  `permissions: {"administration": "write"}` and no repository (one that does
+  `permissions: {"repository_creation": "write"}` (`{"administration": "write"}` where the
+  installation has only that) and no repository (one that does
   not exist yet cannot be named), only for that request. They live in memory
   only: never in the state database, an answer, an error message or a log.
   A token is reused until 5 minutes before its `expires_at` (GitHub gives an
@@ -4899,8 +5016,10 @@ server finishes the work when the client goes away, as `PUT …/remote` does.
 
 #### Leftover repositories
 
-The repository a failed attempt leaves is kept (the server never deletes on a
-remote). So that the person does not have to remember it, the server also
+The repository a failed attempt leaves is kept (a failed attempt deletes
+nothing). When the same person asks again for a new repository of that name,
+the server uses the reminded one if it has the recorded id, is private as
+asked, has no commit and no space follows it; otherwise the name is taken. So that the person does not have to remember it, the server also
 records a reminder, per user, when the failure came after the repository was
 made (steps 4 to 6, the same cases that put `repo` in the answer; a crash has
 no answer and no reminder). A client shows the reminders in
@@ -5099,8 +5218,8 @@ the safety net.
 | `installation_taken` | — | (a callback's `connection_error`) the installation is connected to another person or organization on this server |
 | `name_taken` | 409 | the owner has a repository of that name |
 | `provider_refused` | 403 | GitHub refused to create the repository (`message` says what GitHub said) |
-| `app_missing_permission` | 403 | the App, or its installation, lacks a permission the call needs (a token GitHub refused with a 403 or 422 that talks about permissions); `missing` lists the names (`administration`, `contents`), `repo` is set when the server had made a repository. It is not the same as the next one: the permission is the problem, not the repository. As the `errorCode` of a space's remote it says syncing needs a permission |
-| `app_not_installed` | 409 | the owner is the caller's own account and the App is not installed there; `installUrl` is where to install it (instead of GitHub's raw `403 Resource not accessible by integration`). Installed, but without Administration, it is `app_missing_permission` |
+| `app_missing_permission` | 403 | the App, or its installation, lacks a permission the call needs (a token GitHub refused with a 403 or 422 that talks about permissions); `missing` lists the names (`repository_creation`, `contents`; `administration` when deleting a repository of the site's storage organization), `repo` is set when the server had made a repository. It is not the same as the next one: the permission is the problem, not the repository. As the `errorCode` of a space's remote it says syncing needs a permission |
+| `app_not_installed` | 409 | the owner is the caller's own account and the App is not installed there; `installUrl` is where to install it (instead of GitHub's raw `403 Resource not accessible by integration`). Installed, but without permission to create repositories, it is `app_missing_permission` |
 | `repo_not_in_installation` | 409 | no installation reaches the repository and it could not be added; the answer has `repo` when the server made it |
 | `push_failed` | 502 | the repository was made but the first push failed; the answer has `repo` |
 | `invalid` | 400 | a field breaks a rule above, or GitHub refused one |
@@ -5653,7 +5772,8 @@ background, and `move` says how far it is:
 ```
 
 `direction` is `in` here and `back` for `…/move-back`; `state` is `copying`,
-`switching`, `done` or `failed`.
+`switching`, `done` or `failed`. One that failed has a `code` too, one of those of
+a move of the space (see "When the mode changes").
 
 1. **Copying.** The files of `assets/` at the current commit are committed to
    the attachment repository and pushed, in commits of at most 500 MB
@@ -5679,6 +5799,13 @@ for its turn with the tenant's other storage work (one at a time per
 organization, two on the server; `copying` while it waits), and a stop of the
 server, or a crash, leaves it to go on at the next start. `503 unavailable`
 while the server is stopping: nothing is added.
+
+`409 busy` while the space itself is being connected to a repository or moved to
+another storage place, or waits for that. After a move of the attachments that
+ended well, in either direction, the next one is `409 move_cooldown` with
+`retryAt` and `Retry-After` until the cooldown is over (see "Cooldown" under "When
+the mode changes"). It is counted apart from the moves of the space, and a move by
+an administrator who does not own the space neither waits nor counts.
 
 #### `DELETE /api/spaces/{space}/remote/assets`
 
@@ -5711,7 +5838,8 @@ attachments (`failed`, `error` says why); commits already pushed to the space
 stay, and the next `POST …/move-back` goes on from them (a file already in
 `assets/` with the same content is not committed again). The same one-at-a-
 time rule as `…/move` (`409 conflict`), the same job kind (`assets.move`, with
-`direction`) and turn, and `503 unavailable` while the server is stopping.
+`direction`) and turn, `503 unavailable` while the server is stopping, and the
+same `409 busy` and `409 move_cooldown`.
 `409 conflict` when the space has no attachment repository, and when the
 policy locks attachments to a repository (`storage.assets` locked to
 `repository`; `current: {"setting": "storage.assets"}`). Like `…/move`, it is
@@ -7146,8 +7274,8 @@ without the words about verifying again), and **Sign out**.
   processor, and it rests more while the machine's load is above its cores. It never holds a request, a lock of a space
   or a database transaction while it runs.
 - **Asked again when it runs.** When a job starts, the person's right is checked again: for a person's export, that they
-  still read the space and `exports.members` still lets them export it; for a tenant administrator's, that each space
-  is still in their organization. Otherwise the job ends `failed` ("You can no longer export this space.") and writes
+  still read the space and `exports.members` still lets them export it; for an administrator's, as under
+  `POST /api/admin/exports`. Otherwise the job ends `failed` ("You can no longer export this space.") and writes
   nothing.
 - **Limits** are site settings, read when an export is asked for (a change applies at once, with no restart; the
   defaults are given). For a person: `exports.activePerPerson` queued or running (2), `exports.keptPerPerson` ready ones
@@ -7170,9 +7298,10 @@ without the words about verifying again), and **Sign out**.
   the room that is left (the server's or the person's) ends `failed` ("The exports already take the room they may. Delete
   one, or try again later.") and its partial file is removed.
 - **Files** are `DATA/exports/{id}.zip`, written to `{id}.zip.tmp` and renamed when whole. They expire 7 days after the
-  job ended (`exports.days`) and the sweeper (hourly) removes them. After a restart a queued job stays queued, and a
-  person's job that was running is queued again (at most three tries; progress and the partial file are removed); the
-  administration's running job ends `failed`.
+  job ended (`exports.days`) and the sweeper (hourly) removes them. After a restart a queued job stays queued, and one
+  that was running is queued again, a person's and the administration's alike (at most three tries; progress and the
+  partial file are removed). It is the same export: no second `export_created` is written, and the second factor is not
+  asked again.
 - **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`) when it
   is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
@@ -11825,7 +11954,8 @@ whole organizations, and the safeguards of administrators' views.
   once never both pass. The dry run
   answers `200` with `source`, `target` (`{id, name}`), `members`
   (`{total, alsoInTarget, raised}`), `groups` (`{total, renamed}`), `spaces`
-  (`{total, bytes, pages}`), `invitations` and `requests` (what will end),
+  (`{total, bytes, pages, open}`: `bytes` and `pages` as last measured, `open` how many of them have a stored general
+  access that the merge ends, 0 for none), `invitations` and `requests` (what will end),
   `quota` (as above, against the target's totals) and `notCarried`
   (`{settings: [keys], providers: [{id, name}], domains, hosts, roles,
   storageTargets}`): the source's settings, sign-in providers, email domains,
@@ -11855,6 +11985,9 @@ whole organizations, and the safeguards of administrators' views.
   or put in a merge of its own meanwhile (two merges accepted before either ran:
   the one that runs first goes on), the job ends `failed` without changing more,
   and a source that an earlier run of it had switched off is switched on again.
+  The target's totals are looked at again too, before the merge changes anything: over one, the job ends `failed` with
+  the reason the request would have been refused with. A merge that has begun is not stopped by them when it is taken
+  up again.
 - **The recycle bin** holds the source as an item of kind `tenant` (see "Recycle
   item": `space` and `user` are null, `name` is the organization's name,
   `restorable` is false: its people and spaces are in the target now, so a restore
@@ -12243,8 +12376,16 @@ Counting only: nothing is limited or refused because of it.
   a space's files off GitHub is the connection of a person whose account is being
   deleted, a sealed copy of it (sealed like the server's other secrets) is kept
   on the target before the account goes, and the person's grant is left alive at
-  GitHub for it. Only the removal uses it. It is wiped, and the grant ended, as
-  soon as the removal succeeds, or after 30 days. If the removal still cannot be
+  GitHub for it. Only the removal uses it. It is wiped as soon as the removal
+  succeeds, or after 30 days (at most 3 days more while GitHub cannot be asked
+  to end its grant). Copies of one connection on several targets are
+  renewed together, and a renewal that could not be stored leaves the removal
+  waiting. The grant is ended with the last copy, but not while anybody here is
+  connected with the same GitHub account: GitHub's grant is one for the account,
+  and ends with that connection then. A copy whose tokens GitHub refuses holds
+  no grant and keeps none alive; one of another provider's App is no matter
+  here. Removing the App ends the grants of the copies, as those of the
+  connections (best effort), and wipes the copies. If the removal still cannot be
   made after 7 days, the site's administrators are told (`pages_left_on_github`
   with the repository and branch), never the deleted person.
 - **What is pushed**: the same rendering as above, as static files with
@@ -12335,6 +12476,17 @@ Counting only: nothing is limited or refused because of it.
   history**: pushes are never forced, so earlier commits keep it. If the
   space's settings do not agree with the target the server holds (a pull rewrote
   them), the site is emptied until they do.
+- **What is withdrawn during a push.** A push looks at the pages and the settings
+  again when it takes the target and once more just before the branch moves: a
+  page, an attachment or a setting withdrawn by then does not go out, and the site
+  is built again. Known limits:
+  - What is withdrawn after that last look, and before GitHub has moved the
+    branch, goes out once. The next push removes it; it stays in the branch's
+    history.
+  - What was uploaded before the last look is on no branch, but whoever knows its
+    id may be able to read it until GitHub cleans up.
+  - A site whose attachments are larger than the server's cache takes long to
+    push when the remote they come from is slow.
 - **GitHub's own Pages setting** is turned on for the branch through the API
   when the credential used may (`Pages: write` for the App, administrator
   access for a person); an App made before that permission existed needs it
@@ -12432,6 +12584,236 @@ Counting only: nothing is limited or refused because of it.
 A reader's request is one file read (plus one attachment read). Rendering
 happens once per commit of a public page, in the background after the commit,
 not in the request that saved it. The publish store holds HTML only.
+
+## Offline copies: the routes of a device
+
+What an app that keeps a copy of a space asks a server for. The credential is an
+API token or an app's sign-in; the routes that list, register and remove copies,
+and what a refused credential means for them, are in
+[server-spaces-offline.md §5.2](design/milestones/server-spaces-offline.md#52-routes).
+Core's test server (`client/copies/copiestest`) answers them as written here, and
+the contract tests (`client/copies/contract_test.go`) hold for both.
+
+**Who.** All of them need `read` on the space, `apply` also `write`, checked with
+every request.
+
+| Refusal | When |
+|---|---|
+| `404 not_found` | The space is not there, or the person may not know of it |
+| `403 no_permission` | `apply` without `write` |
+| `403 feature_off` | `features.offline` is off. `apply` is still taken |
+| `403 space_disabled` | The space, its organization or the membership is suspended |
+| `403 copy_removed` | An administrator asked for the removal of the copy |
+| `503 restoring` | The space is being brought back; with `Retry-After` |
+| `503 unavailable` | It cannot be read or written now (the provider does not answer, for example). Nothing was written |
+| `426 client_too_old` | The app is below the lowest version that is supported. Nothing on the device is touched, and what is unsent goes after the update |
+
+### `POST /api/app/copies/heads`
+
+`{"spaces": [{"id", "unsent"}]}`, at most 100, answers
+`{"spaces": [{"id", "tip", "role", "state", "reason"}]}`. `tip` is the commit
+`changes` would answer with, or `null` when it is not known, which is no change.
+The states are in the design; a client that does not know one deletes nothing and
+says that the app has to be updated.
+
+`reason` comes with `unshared` only, and says how the access was lost:
+
+| `reason` | Meaning | The copy |
+|---|---|---|
+| `membership` | The organization of the space ended the person's membership | Goes at this contact; unsent changes can be exported first |
+| `space` | This space alone was lost, whoever took it away | Readable for 30 days |
+| none, or another word | The server cannot say | As `space` |
+
+A server says `membership` only when it knows it: it is the word that deletes.
+
+### `GET /api/app/spaces/{space}/changes`
+
+What changed in a space, for a device without Git. The commit it has is the
+cursor; the server keeps nothing about the device.
+
+| Parameter | Meaning |
+|---|---|
+| `since` | The commit the device has. Without it, everything is listed |
+| `at` | Compare with this commit in place of the latest: the later parts of a long answer |
+| `after` | The last path of the part before |
+| `contents` | `all` (as without it) or `none`: paths and ids, no text |
+| `ask` | Commits, separated by commas, at most 1,000: which of them are in the history? |
+| `change` | The id of an `apply`: which commit holds it? |
+| `also` | Page ids, separated by commas, at most 1,000, that are listed whether they differ or not |
+
+The answer is `application/x-petalbook-changes`: lines of JSON, each ended by a
+line feed, with the bytes of a text right after the line that announces it.
+
+```
+{"tip":"9c41…","follows":true,"files":3,"bytes":812,"asked":["77aa…"],"change":"9c41…"}
+{"path":"Old.md","page":"01JD3K8Q7Y","deleted":true}
+{"path":"Tang/暮雪.md","mode":"100644","blob":"3b18…","size":812,"page":"01JD3K8Q7Z","text":true}
+…812 bytes…{"path":"assets/01JD3K8Q7Z/photo.jpg","mode":"100644","blob":"77aa…","size":48211}
+{"end":true,"files":3,"bytes":812}
+```
+
+- **The first line.** `follows` says whether `since` is in the history of `tip`.
+  When it is not, nothing is listed: the server went back to an older state, and
+  the device compares ids (`contents=none` without `since`). `files` and `bytes`
+  are what is listed after `after`, in this part and in those to come. `asked` are
+  those of `ask` that are in the history; `change` is left out when no commit
+  there holds the change.
+- **A file.** `mode` and `blob` are Git's: `blob` is the SHA-1 of
+  `blob <size>`, a zero byte and the content. `size` is left out for 0 and is -1
+  when the server does not hold the file at hand. `page` is the id of a page; a
+  page that is gone has the id it had. A move is two lines, a page gone from one
+  path and there at another. `mode` and `blob` are missing where `deleted`.
+- **`text: true`**: `size` bytes follow, and then the next line. It is said for
+  pages and for the settings under `.petalbook/`. Attachments, other files,
+  symbolic links (`120000`) and other repositories (`160000`) are only listed.
+- **`also` lists every file with such an id**, when more than one has it.
+- **A page of `also` that the space does not have** is
+  `{"path":"","page":"…","deleted":true}`, in the first part.
+- **A file whose name is not UTF-8** is left out.
+- **Names that `apply` does not take are listed.** A space can have a page
+  `What?.md`, `Re: x.md` or `a\b.md`, made on a computer that allows such a name.
+  Every change to it is `400 invalid`, so a device shows it as read-only.
+- **Parts.** The files come in the order of the bytes of their paths, and a part
+  holds at most 32 MiB of text; a larger file has a part of its own. When there is
+  more, the last line has `after`. The device asks again with that `after`, with
+  `at` = the `tip` of the first part, and the same `since` and `also`.
+- **Deletions wait for the last part.** A page that moved is gone in one part and
+  there again in a later one. A device takes nothing away before it has all the
+  parts; a page that is at another path in them was moved.
+- **A deletion is of exactly that spelling.** Where `foo.md` became `Foo.md`, the new
+  name is listed first and the old one is `deleted` after it. On a disk that does not
+  tell capitals apart, deleting the second would remove the first.
+- **The last line** says `end`, and what this part held. **An answer without it was
+  cut off**, whatever the status: the device takes nothing for complete that was
+  not.
+- **What is given out.** `tip` is a commit that stays: never one that waits for
+  the provider of the space to accept it, and never one made while the space is
+  being connected. `since`, `at`, `ask` and `change` are looked for only in the
+  history of that commit; about any other the answer is the same whether it exists
+  or not.
+
+Refusals: `400 invalid` (a parameter that cannot be one), `409 at_unknown` (`at`
+is not in the history any more: begin again without it).
+
+### `POST /api/app/spaces/{space}/apply`
+
+What a device wrote, as one change: one commit, or nothing.
+
+```json
+{"form": 1, "change": "01JG…", "files": [
+  {"page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "content": "---\nid: 01JD3K8Q7Z\n…",
+   "base": {"commit": "9c41…", "path": "Tang/暮雪.md", "blob": "3b18…"}},
+  {"page": "01JD3K8Q80", "path": "Moved/Page.md",
+   "base": {"commit": "77aa…", "path": "Page.md", "blob": "5e02…"}},
+  {"page": "01JD3K8Q81", "path": "Next.md", "content": "…",
+   "base": {"change": "01JF…", "path": "Next.md", "content": "…"}},
+  {"page": "01JD3K8Q82", "path": "New.md", "content": "…"},
+  {"path": "assets/01JD3K8Q82/photo.jpg", "sha256": "…"},
+  {"page": "01JD3K8Q83", "path": "Old.md", "deleted": true, "base": {"commit": "9c41…", "path": "Old.md", "blob": "0c5d…"}}]}
+```
+
+- `form` is the number of this form, 1. It goes up when the form changes, and a
+  server goes on reading every form a released app sends. One it does not know is
+  `400 form_unknown`.
+- `change` is an id the device makes: 1 to 64 of `A-Z a-z 0-9 _ -`.
+- **A file** is a page by its id, or another file, which has no `page`. It has its
+  text (`content`), or the staged bytes of an attachment (`sha256`, sent before
+  with `PUT /api/app/blobs/{sha256}`), or is `deleted`. With none of them its
+  content is what it was, and only its place changes.
+- **`base` is what the device had**, of each file by itself: `commit`, the `path`
+  there and its `blob`. The files of one change may be from different commits. When
+  the device wrote on what it had sent and was not answered yet, the base is that
+  change: `change`, the `path` it was sent with, and the `content`. A file without
+  a base is new. A page the server has already, sent without a base, is merged with
+  what is there, never put over it.
+- **`path` is a wish.** When something else has the name, also in other capitals,
+  the page gets the next free one ("Beta 2.md"). No page is ever replaced or
+  removed because of its name.
+- At most 10,000 files and 64 MiB of text. The texts of bases count, and so does the
+  text of a page that is sent without one because only its place changed. From how
+  many commits the files come has no limit of its own and hardly costs time. The
+  change is made whole, and other saves in the space wait while its files are
+  written, about a second for each 1,000 pages.
+- **An attachment**, under `assets/`, is never put over another: other bytes at a path
+  that is taken are `409 conflict` with `path`. Some spaces keep their attachments
+  outside the repository. For the device the difference is this: `changes` does not
+  list them (they are asked for by their paths, with `files`), and a deletion leaves
+  the attachment where it is, for the cleanup of what no page shows, and is answered
+  with `deleted: false`.
+
+**What the server does.** Where nobody changed a file since its base, it is taken as
+it is. Where somebody did, the two are merged with the server's as ours; what
+cannot be combined stays as the server has it, and the device's version becomes a
+page of its own with `conflict_of`. `publish` and `slug` are not taken from a
+device, and leaving them out is no refusal. **Nor is a rule about content that became
+stricter**: old apps go on sending what they could write.
+
+The answer:
+
+```json
+{"commit": "b7c0…", "written": 3, "conflicts": [],
+ "files": [{"page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "blob": "91fe…", "deleted": false, "content": "…"}]}
+```
+
+- `files` has every file that was sent, in the same order, as it is in `commit`:
+  its path and blob, or `deleted`. `content` comes only where the text there is
+  not the one that was sent. A page is the device's base from then on, at `commit`.
+- **A path holds one file on the device too.** Two files can have one page id, and a
+  device knows the second by its path. When the answer, or what the device compares
+  after `base_unknown`, puts the page at the path of such a second file, that file
+  **is** the page from then on: the device drops what it noted of it as a second one,
+  also a deletion that is not sent yet. It is the same when the page's own file is
+  gone and a second one is left, which `changes` does not list when it is as before.
+- **A deletion of a page names the page.** One without `page` is of a second file with
+  the id of a page. Where its path is the last file with that id, the server does
+  not carry it out: the answer has `deleted: false` with the `path` and the `blob`
+  that stay, as for a file others changed. That is no conflict and no refusal, and
+  the rest of the change is made.
+- `conflicts` are the versions kept beside the pages, `written` how many files the
+  commit changed.
+- A `change` stands for one set of files. **The same one with other files is `409 conflict`**, and
+  nothing is written; the order of the files, and a content that is the base's sent or
+  left out, make no difference. The commit is looked for from the first base on: a
+  change that comes from later commits than the one that had its id is written as a
+  change of its own.
+- **The same change sent again gets the same answer and writes nothing**, also when
+  others changed, moved or deleted the pages since, and also when it wrote nothing
+  the first time, and when several files have the id of a page. (`conflicts` then names only copies that commit made.) A server
+  that keeps its answers uses one only while its commit is in the history: put back
+  to an older state, it has to make the change again.
+
+Refusals, all with nothing written:
+
+| | |
+|---|---|
+| `409 base_unknown` | `files` names every file, as `{"page", "path"}`, whose base the server cannot use: the commit is not in the history any more, or did not have that blob at that path; the change is not there. The device compares ids and says what these come from now. The other files are not judged |
+| `400 invalid` | `path` says which file: a name no system can store, a path under `.petalbook/`, a page whose text has another id, two files that are one, a base that is not said in full, a folder where a file is |
+| `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
+| `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
+| `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |
+
+**What a server does itself for attachments kept apart.** `Space.Apply` refuses them
+(`ErrApplyAssets`), so the server takes them out of the request:
+
+1. It checks **all** of them before it stores one: the path with
+   `space.ValidAssetPath` (under `assets/`, no `..`, no empty segment, none that
+   begins with a dot, no backslash or control character), or `400 invalid` with
+   `path`; and that no other bytes are at that path, or `409 conflict` with `path`.
+2. It stores them, and then has the pages applied. A page never shows an attachment
+   that is not there. When the pages are refused, the attachments stay: sent again they
+   are found, and otherwise the cleanup takes them.
+3. It answers for them in `files`, each at its place among the others.
+
+A change of such attachments alone makes no commit, so `changes` does not find it. Sent
+again it stores the same bytes once more, which changes nothing.
+
+### Reserved for later versions
+
+Not built, and kept free so that the first released app can meet them:
+`PetalBook-Page-Format`, the header with the newest page format the running
+interface can write, sent with every request that writes text; `petalbook_format`
+and `petalbook_kind` in the header of a page. `apply` never refuses because of
+them.
 
 ## Usage by platform and version
 
@@ -14348,6 +14730,9 @@ address"), and the rule of who holds an address applies to each.
   link is followed becomes the primary one, whether it was a row or a claim. An account that
   loses an unverified primary to whoever proved it has its oldest verified
   address as the primary again.
+- **Linking a sign-in provider** adds the provider's address, verified, when the
+  sign-in vouches for it (see "Linked accounts"): the primary of an account that
+  has none, else a further one.
 - **A new primary typed in the profile** (`PATCH /api/account` with an `email`):
   it is the primary at once, unverified until its link is followed. The old
   primary, when the person holds it verified, stays as another address and
@@ -15760,7 +16145,10 @@ or `interrupted`, and `failed` when the job broke (a panic, which the server
 survives, or progress that could not be written after a few tries; `failed` names
 the item it was on); `GET /api/admin/jobs/{id}` is the tenant's, and while the job runs it is answered from memory (progress is written at most once a second or every 100 items). Each item is done
 with the rights the administrator who started the job has at that moment (one who
-is no longer an administrator gets `403 forbidden` for the items left). A job
+is no longer an administrator gets `403 forbidden` for the items left).
+`move_storage` only queues: each space gets a `storage.move` job of its own, and the
+bulk job is `done` when they are queued, not when the spaces have moved; `failed`
+lists the spaces that were refused then. A job
 waits in the queue of each tenant it works on (a site administrator's job on one
 tenant is that tenant's turn, not their own tenant's) and its row is that
 tenant's; a job a site administrator started is the site's: a tenant
@@ -15796,6 +16184,11 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   space" for personal spaces from 3.7), in the recycle bin or not.
   Every export is audited (`export_created`, `export_downloaded`), and every
   owner of the space gets a notice in their account.
+- When the export runs, and again when a restart runs it anew, whoever asked for it
+  must still be allowed to export each of its spaces: one who is disabled or no
+  longer such an administrator gets a failed export and no file. An export that an
+  organization's administrators can see holds spaces that are in that organization
+  when it runs; when one has moved elsewhere meanwhile, the export fails.
 - Exports are written to `DATA/exports/`, kept 7 days after they ended (`exports.days`, site
   only) and count against `exports.maxBytes` (site only, 20 GiB by default):
   `507 exports_full` beyond it. The administration's exports run one at a time, in a lane of
@@ -15874,8 +16267,10 @@ than one tenant (only a site administrator can make one).
 Every background action is a row of `jobs`, run by one runner (`internal/jobs`):
 a bulk action (`bulk`), an export (`export`) and the actions of the recycle bin
 (`recycle.move`, `recycle.restore`, `recycle.purge`) and a purge of the audit
-log by hand (`audit.purge`, site administrators only). One shape answers for each
-kind:
+log by hand (`audit.purge`, site administrators only), the move of a space to
+another storage place (`storage.move`, see "When the mode changes") and the
+connection of a space to a repository (`remote.connect`, see `PUT
+/api/spaces/{space}/remote`). One shape answers for each kind:
 
 ```json
 {"id": "01JDJB…", "kind": "export", "subject": "", "state": "running",
@@ -15886,13 +16281,28 @@ kind:
 
 `state` is `queued`, `running`, `done`, `failed` (it broke: `error` says how),
 `interrupted` (the server stopped and the kind does not take it up again) or
-`cancelled` (reserved: no endpoint cancels a job yet). `subject` is what the job
-works on (a recycle item); `action` is added to a `bulk` job. `total` and `done`
+`cancelled` (what it worked on went away, as a space that was deleted or disabled;
+no endpoint cancels a job). `subject` is what the job
+works on (a recycle item, a space); `action` is added to a `bulk` job. `total` and `done`
 count the items (the spaces of an export), `bytesDone` the bytes written;
 `expires` is when an export's file goes (`null` for any other job). For a job of kind
 `export` the counts (`total`, `done`, `bytesTotal`, and `bytesDone` until it is `done`) are
 filled for site administrators only and `0` for anyone else, as is `updated` (the creation time) while it is queued or running, on both routes below; its `state` is
 told to everyone (see "Exports"). A `done` export's `bytesDone` is its final size.
+
+A job may have more, each left out when there is nothing to say: `step`, where a
+`remote.connect` or `storage.move` job is; `started`, when its last run began (a
+job that waited and went on has a later one than `created`); `notBefore`, when a
+`queued` job goes on, if the job itself was told to wait; and, when it `failed`,
+the `code` of a `remote.connect`, a `storage.move` or an `assets.move`, and the
+`retryable` of a `remote.connect`. A client shows a step it does not know as work
+going on.
+
+`address` and `branch` say which repository a `remote.connect` is for. They are in
+the answers of the space's own routes (`PUT …/remote`, `…/remote/job` and its
+retry), and only for a caller who manages the space's remote; the two routes below
+never have them. An address holds no password or token; an SSH address keeps its
+login name (`git@…`).
 
 - Both routes admit a caller with any one of `tenant.bulk.run`,
   `tenant.data.export` and `tenant.recycle.read` (`403 forbidden` naming
@@ -15907,16 +16317,20 @@ told to everyone (see "Exports"). A `done` export's `bytesDone` is its final siz
   scoped like every administration list (a site administrator sees all, narrowed
   by `tenant`; a tenant administrator their tenant's, never the site's). Which
   kinds the caller sees follows their keys: `bulk` with `tenant.bulk.run`,
-  `export` with `tenant.data.export`, `recycle.*` with `tenant.recycle.read`.
+  `export` with `tenant.data.export`, `recycle.*` with `tenant.recycle.read`,
+  `storage.move` with `tenant.bulk.run`, `remote.connect` with `tenant.spaces.manage` (which
+  does not admit to these routes by itself). The connection of a personal space is
+  listed for site administrators only.
   `next` is the cursor of the following page.
 - Slots: a tenant runs at most `jobs.perTenant` (default 1) bulk actions and,
-  apart from them, as many moves of attachments; the server runs at
+  apart from them, as many moves of spaces and of attachments; the server runs at
   most `jobs.maxRunning` (default 2) of all of them together. Exports are not
-  among them: they run in lanes of their own, behind these (see "Large exports as jobs"). A recycle action
+  among them: they run in lanes of their own, behind these (see "Large exports as jobs"). Nor are
+  connections, of which the server runs eight at once. A recycle action
   takes none but holds its item (one job at a time per item).
-  After a restart a running `export` or `bulk` job reads `failed` or
-  `interrupted`; a move or a purge is taken up again, a restore is undone (the
-  item is at rest again).
+  After a restart a running `bulk` job reads `interrupted`; an `export` is queued
+  again (three tries at most, then `failed`); a move (of a space too), a connection
+  or a purge is taken up again, a restore is undone (the item is at rest again).
 - A job that ended is kept 30 days after its last change; an export is kept for
   its days (`exports.days`), and its file with it.
 
@@ -17116,7 +17530,8 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `outbound.perMinute`, `outbound.tenantPerMinute` | limit, 1 or more, default 600 and 120 | S! (the cap counts the requests made for every tenant's configuration together) |
 | `storage.assets` | choice `space` < `repository` | S, T, Sp (the owner's request when the space is made) |
 | `storage.assets.ownStorageExempt`, `storage.pinnedBytes` | boolean, limit | S + rule |
-| `storage.target.createsPerHour` | limit, 0 or more, default 20 (a burst of 5): the repositories a tenant's spaces make at its storage target in an hour | S + rule |
+| `storage.target.createsPerHour` | limit, 0 to 100000, default 100 (a burst of 20): the repositories made in an hour through one installation at a storage target; for the site's own installation the site's value applies, and a rule for one tenant holds for that tenant's own storage target only | S + rule |
+| `storage.moveCooldownHours` | limit, 0 (off) to 720, default 24: the hours before a space may be moved again after a move that ended well | S! (what a move costs the platform is the site's to bear) |
 | `storage.remotes.require`, `.scope`, `.graceDays`, `storage.localSpaces.maxBytes` | text, choice, limits | S, T (the site's lock: a tenant may only tighten) |
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
@@ -18486,8 +18901,8 @@ ones that spaces are still on:
      route is no way to find out about installations (`reason:
      "not_organization"` for an installation on a person's account);
   3. GitHub, asked as the App: the installation is not suspended, it was granted
-     `administration: write` and `contents: write`, and a token with
-     `administration: write` and no repository named can be made. When
+     `repository_creation: write` (or `administration: write`) and `contents: write`,
+     and a token with that permission and no repository named can be made. When
      `repository_selection` is `selected` the answer carries `warnings:
      ["repository_selection_selected"]`: a repository made later has to be
      added to the installation on GitHub.
@@ -18500,7 +18915,7 @@ ones that spaces are still on:
 - **State.** `ok`, `checking` (not checked yet), or `broken` with `reason`:
   `suspended`, `not_installed` (the App was uninstalled, or the installation
   was disconnected here), `not_organization`, `host_not_allowed` or
-  `missing_permission:administration` / `missing_permission:contents`. What
+  `missing_permission:repository_creation` / `missing_permission:contents`. What
   landed while a `PUT` was checking (a suspension, a disconnect) is not written
   over with `ok`. Two `PUT`s at once that both create the target: the second is
   `409 conflict`. When a target works again after a suspension or a reinstall,
@@ -18524,7 +18939,7 @@ ones that spaces are still on:
     with the last 6 characters of the space's id added; if that is taken too,
     the answer is `502 storage_target_error`.
   - **What it is made as.** Private; its description is `PetalBook space <name>
-    (<space id>, tenant <tenant id>)`; it has the topic `petalbook`; and the
+    (<space id>, tenant <tenant id>)`; no topic is set; and the
     space's `.petalbook/space.yml` carries `id` and `tenant`, so the repository
     says what it is whatever happens to the server's data. With `storage.assets`
     resolving to `repository` the space gets `<name>-assets` made with it, the
@@ -18537,23 +18952,38 @@ ones that spaces are still on:
   - **No repository is leaked.** Each repository is written to a list
     (`storage_target_repos`) the moment the platform has made it, and the
     transaction that records the space marks it used. If the creation fails
-    after that, the server deletes a repository only if the same request made
-    it and it still has no commit; any other (the platform refused the delete,
-    a commit was pushed, the tenant's share of outgoing requests is spent) is
-    kept and is listed in the target's `leftovers` (`fullName`, `role`,
-    `created`) for the organization to deal with on GitHub. A repository whose
-    request ended without finishing (a crash) is listed the same way after ten
-    minutes (looked at every five minutes, and at once at a start); one that is
-    taken by its space after all is the space's again. The server checks that
-    the repository at the name still has the id it made, and is in the target's
-    organization, before it deletes. A repository that was there already is never touched.
-  - **The cap.** The organization may make `storage.target.createsPerHour`
-    repositories an hour (a limit; 20 by default; a rule for one tenant may
-    replace it), with a burst of 5: each repository takes one, so a space with
+    after that and the installation has Administration, the server deletes the
+    repository while it has no commit (a token for that repository alone, its
+    id checked). Otherwise it is kept and listed in the target's `leftovers`:
+    `fullName`, `role`, `created` and `byHand`. The next try uses it again when
+    the same person makes a space of the same name in the same tenant, the
+    repository still has no commit, and no creation or move is working on it;
+    one that a failed move left is used only by a move of the same space.
+    `byHand: true` is one no later try can use: somebody deletes it on GitHub.
+    An entry goes when its repository is gone, which is looked at once a day and
+    when an administrator checks the target. A repository whose request ended
+    without finishing (a crash) is listed the same way after ten minutes; one
+    that a running creation or move holds is not. A repository that was there
+    already is never touched.
+  - **The cap.** `storage.target.createsPerHour` repositories may be made an hour
+    (a limit; 100 by default; a rule for one tenant may
+    replace it), with a burst of 20 (or the cap, when that is less), counted for each
+    installation: organizations
+    whose spaces go to the site's own installation share one count, and the site's
+    value applies there: a rule for one tenant holds for that tenant's own storage
+    target only. It is kept in
+    memory, so a restart gives back up to one burst. When GitHub itself says that
+    there were too many, nothing more is made through that installation until the
+    time it gives, a minute at least. Each repository takes one, so a space with
     its attachment repository takes two, taken together before anything is made
     (a cap of 1 an hour gives up a default attachment repository, and refuses a
     space whose attachment repository is locked). Over it, `429 rate_limited` with
-    `Retry-After`, and nothing is made. Each call to GitHub also spends one
+    `Retry-After`, and nothing is made; a move waits instead. A move of
+    a space takes its repositories one at a time; one that is part of moving or
+    merging an organization takes all it needs before anything is made, and fails
+    at once when the cap can never give them. Both leave a part of the burst (a
+    quarter, 5 at most) to people who make spaces. A changed cap holds at once for
+    the moves that wait. Each call to GitHub also spends one
     request of the tenant's outbound share (`rate.outboundPerMinute`).
   - **A failure** to make the repository at the target is `502
     storage_target_error` with `reason` (the code the platform's refusal had);
@@ -18657,6 +19087,25 @@ these differences:
 - `DELETE` of the target in use answers `409 conflict` with `spaces: n` while
   any space is on it, as for a tenant's; a new target can be set meanwhile, and
   the old one stays in `old` until no space is on it.
+- An organization is known by its account id, not by its name. `PUT` with an
+  installation on an organization that is or was the site's target (the App was
+  installed again, or the organization is set again) goes on with the same
+  target (through the same App): its `id`, spaces and records stay, its spaces sync through the new
+  installation, and what waits to be deleted is looked at in the next round. A
+  space restored from the recycle bin later joins the new installation, too (also
+  at an organization's own target). A
+  renamed organization keeps everything; the next check, or a rebuild, shows the
+  new name.
+- Repository ids are the GitHub's, not the App's. What a target has on record
+  of a repository counts for every GitHub provider with the same `baseUrl`:
+  when the organization is set again through another App, the target is a new one
+  and the first stays in `old`, but nothing purged or left behind there is made
+  again, and no repository a space has through either App is deleted.
+- An entry of the site's `leftovers` that may hold content (a move left it, or
+  `byHand`) goes only when GitHub is sure that the repository is gone, also in an
+  administrator's check: with an installation on chosen repositories it stays
+  until the installation covers the repository, or all repositories. It waits to
+  be deleted (`toDelete`) once its space is purged.
 
 **Names.** The content repository of a space is
 `<tenant identifier>-<space identifier>`, and of a personal space
@@ -18670,18 +19119,19 @@ these differences:
 - A name that is taken gets the last 6 characters of the space id appended;
   if that is taken too, the space id alone.
 - Always private. The description is `PetalBook space "<name>" (<space id>,
-  tenant <tenant id>)` and the topic `petalbook` is set.
+  tenant <tenant id>)`; no topic is set.
 - Renaming a space or a tenant renames nothing at GitHub: the server finds a
   repository by the repository id it recorded, never by its name.
 
 **The repository knows its space.** `.petalbook/space.yml` holds `id` and
 `tenant` (written when the space is made, filled in when a space moves into
-`site`), and the description and the topic say it again, so the repositories
+`site`), and the description says it again, so the repositories
 can be recognized without the server's data.
 
 - `POST /api/admin/storage/site-target/rebuild` (site administrators, with
   3.5's confirmation; `202` with a job of kind `storage.rebuild`): lists the
-  organization's repositories with the topic `petalbook`, and for each one whose space id the
+  organization's repositories, and for each one whose description names a space (one with no
+  commit is skipped; an attachment repository is joined by the space id) and whose space id the
   server does not know, makes the space again from the repository (pages and
   history; its attachment repository when there is one) in the tenant its
   `space.yml` names, or the default tenant when that tenant is gone. Members,
@@ -18702,7 +19152,24 @@ can be recognized without the server's data.
   names when the space went to another (it is gone, or the administrator is
   not in it); `known` the repositories
   whose space the server already had); `failed[]` lists the repositories that
-  could not be rebuilt, `{"id": "<full name>", "error"}`.
+  could not be rebuilt, `{"id": "<full name>", "error", "code"?}`.
+
+  The job first asks GitHub which account the installation is on. A renamed
+  organization is followed (the target takes the new name); when it is another
+  account than the target's, the job fails and nothing is made.
+
+  `.petalbook/space.yml` decides which space a repository is of; the description
+  counts only in a repository with commits and no such file. Nothing is made of
+  a repository that is not certain; `code` says why: `unreadable` (GitHub did
+  not give the file, or it names no space), `invalid` (not a space id of this
+  server), `duplicate` (more than one repository names the space: none is taken)
+  and `no_space` (attachments whose space's own repository is not there:
+  attachments are joined by the space id only, never by name) and `leftover` (a
+  creation or a move that did not finish left it with content: no space is made
+  of it). Skipped without a word: forks, repositories without a commit, ones the
+  server emptied, and ones it recorded, at any of the site's targets, as purged,
+  left behind or let go. A space or a repository that changes on the server
+  while it is read is not made either (`error` says so).
 
 **Deleting.** Unlike `own` and `tenant`, where the server never touches a
 repository, the site's organization is the server's to manage:
@@ -18710,8 +19177,68 @@ repository, the site's organization is the server's to manage:
 - deleting a `site` space puts it in the recycle bin (3.5) and leaves its
   repositories; **purging it deletes them** (both, at GitHub), audited
   `space_repo_deleted`;
+- purging a space deletes what a failed move of it left in the organization, too;
 - a repository left behind by a move out of `site` (below) is kept for
   `recycle.days`, then deleted once no space points to it.
+
+Deleting takes the App's Administration permission, and what counts is what the
+installation has at that moment. Without it (or while GitHub fails) the
+repository waits:
+
+- **It is emptied, once**, with Contents: a commit without files or history is
+  made (if GitHub refuses it, nothing is changed), every other branch and every
+  tag is deleted, then the default branch is moved to that commit. Audited `space_repo_emptied`. This is not deleting: GitHub may
+  still show an old commit to somebody who knows its id, until GitHub cleans up.
+- **Only after everything matches**: the recorded repository id, the site's
+  organization (by its account id; names decide nothing), a description this server writes, and for
+  a space's own repository the space id in `space.yml` (attachments: the
+  record); and no space, live or in the recycle bin, has to do with it. If
+  anything does not match, nothing is touched, it stays on the list and `reason`
+  says so. Only a space, live or in the recycle bin, that has the repository by
+  its id takes it off the list.
+- **It is listed** in `toDelete` of every answer of `site-target` until it is
+  gone, for a site administrator to delete on GitHub:
+
+```json
+"toDelete": [{"target": "…", "repository": "petalbook-store/acme-notes",
+              "repositoryId": 881234567,
+              "url": "https://github.com/petalbook-store/acme-notes",
+              "role": "content", "space": "…", "why": "purged",
+              "since": "2026-12-23T09:00:00Z", "emptiedAt": null,
+              "reason": "protected", "nextLook": "2026-12-24T09:00:00Z"}]
+```
+
+  `repositoryId` is GitHub's id of the repository. `repository` is its name when
+  it was last looked at: compare the id before deleting, as another repository
+  may have the name by now. `role` is `content` or `assets`, `why` is `purged` or `moved_out`. `emptiedAt`
+  is null while it was not emptied, and `reason` then says why: `""` (not tried
+  yet), `unavailable` (GitHub failed or limits the server), `not_installed` (the
+  App is not installed in that organization any more: GitHub cannot be asked.
+  The entry ends once the App is installed there again and that organization is
+  set once more as the site's target with `PUT`; the installation alone changes
+  nothing, and the other organization can be set again afterwards), `protected` (a rule
+  protects a branch or tag), `no_permission` (no Contents write), `unreachable`
+  (gone, or not among the repositories chosen for the installation), `moved`
+  (in another organization), `not_ours` (its description is not one of ours),
+  `other_space` (it does not name the recorded space), `in_use` (a space on this
+  server may need it: it follows the address, or the purged space is here
+  again). `changed`: emptied
+  before, and it has content again; it is not touched, nor deleted later.
+- A failure is tried again after 1, 2, 4 … at most 24 hours; anything a person
+  must settle is looked at once a day. When Administration is there later, the
+  repository is deleted at the next look: within the hour after GitHub's
+  `new_permissions_accepted`, else within a day. `POST …/site-target/check` looks
+  at once, removes entries of repositories that are gone and deletes what may be
+  deleted now; it empties nothing itself.
+- An entry goes when GitHub says that the repository is gone. With an
+  installation on chosen repositories GitHub cannot say that: a repository that
+  was emptied goes at an administrator's check, and one that was not stays, as
+  `unreachable`, until the installation covers it, or covers all repositories. A
+  repository that was gone before the server emptied it is audited
+  `space_repo_gone`.
+- A target with entries in `toDelete`, or with what a failed move left, cannot be removed (`409 conflict`).
+- `warnings` of the site's target has `administration_missing` while the
+  installation lacks Administration; `state` stays `ok`.
 
 **Quota.** A `site` space's location is `site`: counted, with the size GitHub
 reports for its repositories (text and attachments), read in the background a
@@ -18742,8 +19269,9 @@ removes a mode, or the tenant changes its target:
   spaces whose mode or target is not the effective one; one query over the index
   `(tenant_id, storage_mode, storage_target, id)`.
 - `POST /api/spaces/{space}/storage/move` with `{"mode": "tenant" | "site" | "server" | "own"}`
-  (the space's owners, the tenant's administrators, site administrators). `202`
-  with a job (`GET /api/admin/jobs/{id}`, 3.5):
+  (the space's owners, the tenant's administrators, site administrators; a personal
+  space only its owner and site administrators). `202`
+  with a job of kind `storage.move` (`GET /api/admin/jobs/{id}`, 3.5):
   - to `tenant`: the whole history is fetched (an evicted or partial space is
     restored first, 3.1), the repositories are made at the target, every branch
     and the attachment repository are pushed, then the space's remote is
@@ -18758,13 +19286,70 @@ removes a mode, or the tenant changes its target:
   - The old remote repositories are never touched, except a repository in the
     site's organization, which is deleted `recycle.days` after the move.
   - `GET /api/spaces/{space}/storage/move` (the same people): the space's
-    latest move since the server started, `{"job": …}` as above, so its owners,
-    who cannot read the administration's jobs, can follow it and see why it
-    failed; `404 no_move` when there is none. One move per space, one per
-    tenant at a time and two on the server; a move survives nothing (after a
-    restart it reads `interrupted` and the space is still on its old remote).
-    Several spaces at once: 3.5's bulk with `action: "move_storage"` and a
-    confirmation.
+    latest move, `{"job": …}` as above, so its owners, who cannot read the
+    administration's jobs, can follow it; `404 no_move` when it has not been moved
+    (a job is kept 30 days after it ended). While a cooldown runs it has `retryAt`
+    too.
+  - `total` is always 5 and `done` how many parts are behind it. `step` is, to a
+    target, `history`, `create` (the repositories), `attachments`, `upload`,
+    `switch` and `verify`; to the server, `history`, `attachments`, `switch` and
+    `verify`. `bytesDone` and `bytesTotal` are those of the upload, `0` until they
+    are known.
+  - **It goes on after a restart**, from where it was. A limit of the platform is
+    waited out, a minute at least, and is not counted; a platform that cannot be
+    reached is tried again after 30 seconds, then after two minutes, and three
+    runs in a row that get nowhere end the move. Meanwhile the job is `queued` with
+    `notBefore`. One that the cap on new repositories holds back may be `queued`
+    without it: before it has begun or, with `step` `create`, between the content
+    repository and the attachment repository, which are made one at a time. A cap
+    that can never be met fails at once.
+  - One move per space, one per tenant at a time and two on the server
+    (`jobs.perTenant`, `jobs.maxRunning`). The moves of each person take turns
+    with those of the others. While it is queued or running, another
+    move, a connection, `DELETE …/remote` and taking the space to another
+    organization (by itself or in a merge) are `409 busy`. Deleting or disabling the
+    space cancels a move that waits.
+  - A move that failed has a `code`, and in `error` one plain sentence of the
+    server's, never what Git or the platform said. It has no `retryable`. The codes
+    are those of a connection (see `PUT /api/spaces/{space}/remote`), and:
+
+    | `code` | What happened |
+    |---|---|
+    | `attachments_differ` | an attachment is not the same in both places, or has a name the space would not give it |
+    | `remote_changed` | the new repository holds commits that the space does not have, which may be the space's own later edits; they are kept, and in that case `error` names the repository |
+    | `conflict` | it cannot be moved there as things are now |
+    | `quota_exceeded`, `space_full` | there is no room for it |
+    | `rate_limited` | the cap on new repositories can never be met |
+    | `move_cooldown` | an earlier move holds it back |
+    | `no_storage_target`, `no_site_storage` | the organization's storage target, or the site's storage organization, is there no more |
+    | a setting's own code, such as `setting_restricted` | the rules no longer allow that place |
+    | `may_follow_either` | the space could not be put back on its old remote |
+    | `saved_here_only` | the space, on its way to the server, could not be connected to its repository again |
+
+    The space is still where it was, except after the last two. Until the server is
+    started again, the space may follow either repository after `may_follow_either`,
+    and after `saved_here_only` it is saved on this server only and nothing is sent
+    to its repository. Nothing is lost, and an administrator has to start the server
+    again. Repositories the move made are deleted when nothing was pushed to them,
+    and else listed in the target's `leftovers`.
+  - Whether the person who asked may still move the space is looked at when a run
+    begins and again before the switch. The move ends as `forbidden` when they are
+    disabled, deleted or without the right, or when the organization is disabled and
+    they are not a site administrator. A move of the attachments whose switch has
+    landed finishes all the same.
+  - **Cooldown.** After a move that ended well the space may be moved again after
+    `storage.moveCooldownHours` (24 by default; 0 for none). Until then the answer
+    is `409 move_cooldown` with `retryAt` (RFC 3339) and `Retry-After`. Moves of
+    the notes and of the attachments are counted apart; one that failed or was
+    cancelled does not count. A move that an administrator makes of a space they do
+    not own neither waits nor counts. The plan of a bulk `move_storage` (`POST
+    /api/admin/confirm`) names a space the caller owns that has to wait among its
+    `blockers`, with `reason: "move_cooldown"` and `retryAt`. `{"mode": "own"}` moves nothing and has none.
+  - A storage target at which a waiting move has repositories cannot be removed
+    (`409 conflict`); setting another one keeps the old, as for one with spaces.
+  - Several spaces at once: 3.5's bulk with `action: "move_storage"` and a
+    confirmation. Each space is a job of its own (see "Confirmations and bulk
+    actions").
 
 ### Signing in by email address
 
@@ -19596,6 +20181,8 @@ SQLite and PostgreSQL.
 | `profile_cleared` | a person's picture, name and username were removed by closing a report | `id`, `user`, `username` (the new one) |
 | `site_storage_target_changed` | the site's storage organization set, changed, checked or removed | `action`, `target`, `installation`, `owner`, `state`, `reason` |
 | `space_repo_deleted` | a repository in the site's organization deleted (a purge, or a move out after `recycle.days`) | `space`, `repository`, `why` |
+| `space_repo_emptied` | the content of a repository in the site's organization removed, where the App may not delete repositories | `space`, `repository`, `why` |
+| `space_repo_gone` | a repository of the site's organization was gone (deleted, or moved to another account) before the server had deleted or emptied it: its content was not removed by the server | `space`, `repository`, `why` |
 | `audit_downloaded` | someone downloaded audit rows as CSV (category `data`) | the filter used (`category`, `kind`, `user`, `actor`, `capacity`, `from`, `to`), `rows`, `truncated` |
 | `space_taken_over`, `space_transferred` | an administrator took a space over, or transferred it | `space`, `to`, `previous`, `ownerGroups`, `reason` |
 | `space_refetched` | a space whose repository was lost on the server was fetched again from its remote | `space`, `ref` (the kept ref, `""` for none), `refs`, `files`, `journalRecords`, `unkept` (entries that could not be kept), `unkeptPaths` (the first five), `asides` (one `{name, ref, files, unkept}` for each left-over directory told about) |
@@ -19674,10 +20261,13 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `confirm_required` | 409 | a change of a feature, a plan or its assignment that stops something in use (`features.domains`, `features.ownSso`, `features.ownCaptcha`, and `storage.mode` or `storage.assets` for a tenant that has spaces at its storage target), now or at a later start or end of a rule, without the confirmation of `change_capabilities`; turning a domain's join off, or removing the domain, while requests to join by it wait, without the confirmation of `domain_join_off`; with `plan` |
 | `plan_in_use` | 409 | deleting a plan that tenants use; with `tenants` |
 | `partial_unsupported` | 409 | connecting a space to a host that cannot sync partially while `storage.partial.unsupported` is `refuse`; with `host` and `provider` |
-| `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the provider's repository id, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
+| `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the repository id its host gave it, through any provider on that host, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
 | `no_storage_target` | 409 | making a space in `tenant` mode when the organization has no usable storage target |
 | `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organization |
-| `no_move` | 404 | following a space's move when it has had none since the server started |
+| `no_move` | 404 | following a space's move when it has not been moved |
+| `move_cooldown` | 409 | moving a space, or its attachments, again before `storage.moveCooldownHours` have passed; with `retryAt` and `Retry-After` |
+| `no_connect` | 404 | following, or trying again, a space's connection when it has none |
+| `credential_needed` | 409 | trying a connection again whose token is no longer kept |
 | `storage_target_error` | 502 | the storage target could not make a space's repository (the name was taken twice, the platform refused); with `reason` |
 | `rate_limited` | 429 | as today, also a domain check within its cooldown, with `Retry-After` |
 | `domain_claimed` | 409 | another tenant holds the verified claim |
@@ -21797,8 +22387,8 @@ administrator either makes the App on GitHub from here in one click (the
 manifest flow below) or makes it by hand and copies its details here.
 
 The App needs these permissions on GitHub: Contents read and write (Git),
-Metadata read, and Administration read and write (creating repositories;
-without it, spaces can only be connected to repositories that exist).
+Metadata read, and Repository creation read and write (creating repositories;
+an App that has Administration instead works too; without either, spaces can only be connected to repositories that exist).
 "Request user authorization (OAuth) during installation" should be ticked, so
 that installing on one's own account and authorizing it are one step, and the
 App must be installable on **any account** (public), or a person cannot install
@@ -21818,7 +22408,7 @@ installation cannot be connected.
  "privateKey": {"set": true, "fingerprint": "SHA256:…"}, "clientSecret": {"set": true},
  "webhookSecret": {"set": true}, "webhookUrl": "https://notes.example.com/api/github/webhook",
  "callbackUrl": "https://notes.example.com/api/account/links/github/callback",
- "permissions": {"administration": "write", "contents": "write", "metadata": "read"},
+ "permissions": {"repository_creation": "write", "contents": "write", "metadata": "read"},
  "missing": [], "gaps": [], "anyAccount": true,
  "userAuthorization": true, "checked": "2026-11-23T08:30:00Z",
  "spaces": 4, "authorizations": 3}
@@ -21831,11 +22421,11 @@ Before anything is saved: `{"configured": false, "callbackUrl": "…", "webhookU
   public page; `installUrl` is where an organization or a user installs it.
 - `privateKey.fingerprint` is the SHA-256 fingerprint of the public half, to
   compare with what GitHub shows for the App's keys.
-- `missing` lists the permissions above that the App lacks (`"administration"`,
+- `missing` lists the permissions above that the App lacks (`"repository_creation"`,
   `"contents"`, `"metadata"`). It is a warning: saving is not refused.
 - `gaps` lists, from the last check, the installations that lack one of them
   (an App whose permissions grew, installed where nobody has accepted that yet):
-  `[{"installationId": 51234567, "account": "kazuhahub", "missing": ["administration"]}]`,
+  `[{"installationId": 51234567, "account": "kazuhahub", "missing": ["repository_creation"]}]`,
   at most 20. The owner accepts the new permissions in the installation's
   settings on GitHub.
 - `anyAccount` says whether the App can be installed on any account, which a
@@ -21918,7 +22508,7 @@ unique, so the administrator may need another). `200`:
    "callback_urls": ["https://notes.example.com/api/account/links/github/callback"],
    "setup_url": "https://notes.example.com/api/providers/github/manifest/callback",
    "public": true, "request_oauth_on_install": true,
-   "default_permissions": {"administration": "write", "contents": "write", "metadata": "read"}}}
+   "default_permissions": {"repository_creation": "write", "contents": "write", "metadata": "read"}}}
 ```
 
 and a short-lived cookie that ties the attempt to this browser. The client

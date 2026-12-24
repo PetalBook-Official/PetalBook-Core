@@ -3,6 +3,7 @@ import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sidebarOpenAt } from '@/lib/sidebarMemory'
 import { SECTION_SHAPE, type AdminShape } from '@/components/admin/adminShapes'
+import { useBackInBar } from '@/components/admin/listBack'
 import { columns } from '@/components/admin/home/tileColumns'
 import { PANEL } from '@/components/admin/Panel'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from '@/components/admin/settings/rowLayout'
@@ -610,9 +611,11 @@ export function AdminPageSkeleton({
   // The content keeps the readable width (a form, a detail), at the left edge.
   readable?: boolean
 }) {
+  // Where the bar at the top has the way back, the page has no row for it.
+  const inBar = useBackInBar()
   return (
     <Busy slot="admin-page" className={detail ? 'grid min-w-0 gap-3' : 'min-w-0 space-y-5 phone:space-y-page-y'}>
-      {detail && (
+      {detail && !inBar && (
         <div data-skeleton="back" className="flex h-10 w-fit items-center lg:h-8">
           <Skeleton className="h-4 w-28" />
         </div>
@@ -690,7 +693,10 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
   return (
     <Busy slot="admin-frame" className="flex min-h-dvh w-full min-w-0 flex-col bg-background">
       {wide && start && (
-        <div className="fixed top-0 left-[max(0.75rem,var(--row-l))] z-30 flex h-14 items-center pb-px" {...row}>
+        <div
+          className="fixed top-0 left-[max(var(--bar-side),var(--row-l))] z-30 flex h-[calc(3.5rem+var(--bar-raise))] items-center pb-px"
+          {...row}
+        >
           <AdminWindowButtons menu />
         </div>
       )}
@@ -874,7 +880,7 @@ export function TopBarSkeleton() {
       <div
         data-skeleton="topbar"
         data-stands="all"
-        className="bar-strip flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
+        className="bar-strip flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(var(--bar-side),calc(var(--row-l,0px)-var(--bar-l,0px)))]"
         {...row}
       >
         <WindowButtons where="topbar" />

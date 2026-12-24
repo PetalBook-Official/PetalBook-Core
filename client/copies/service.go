@@ -65,6 +65,8 @@ type Options struct {
 	// Device is the name the server shows for this device (the machine's when
 	// "").
 	Device string
+	// Client is what every request says of the app.
+	Client Client
 	// Interval is how often a credential asks where its copies are, Jitter how
 	// far, as a share of it, that moves either way (negative for none), and
 	// CommitDelay how long after a commit here it asks.
@@ -90,7 +92,13 @@ type Options struct {
 	// can set.
 	Running func() time.Duration
 	Logger  *slog.Logger
-	disk    disk // a test's
+	// Stores gives what keeps a copy whose files are in root and whose state is
+	// in state, on a device without Git (space.Options.Store). nil: the Git
+	// repository in root. It is the one place where that is chosen. With look it
+	// is only to be looked at, and the space may be open: it changes nothing
+	// (filestore.Options.Look).
+	Stores func(id, root, state string, look bool) gitstore.Store
+	disk   disk // a test's
 }
 
 // credential is one way to reach an account.
@@ -377,7 +385,9 @@ func (s *Service) credential(a *account, r credRow) *credential {
 }
 
 func (s *Service) dial(origin string, src Credential) Upstream {
-	return newHTTPUpstream(s.stop, origin, src, s.opt.Transport, s.now)
+	h := newHTTPUpstream(s.stop, origin, src, s.opt.Transport, s.now)
+	h.says = s.opt.Client.header()
+	return h
 }
 
 // Folders and files ----------------------------------------------------------
@@ -848,6 +858,20 @@ func (s *Service) Accounts() []Account {
 
 // The engine's side ------------------------------------------------------------
 
+// store is what keeps a copy, for a look at it beside the open space; done ends
+// the look.
+func (s *Service) store(id string) (st gitstore.Store, done func()) {
+	if s.opt.Stores == nil {
+		return gitstore.Open(gitstore.Options{Dir: s.root(id)}), func() {}
+	}
+	st = s.opt.Stores(id, s.root(id), s.opt.Layout.StateDir(id), true)
+	return st, func() {
+		if c, ok := st.(io.Closer); ok {
+			c.Close()
+		}
+	}
+}
+
 // OpenOptions are what a copy is opened with besides what every space is: ok is
 // false for a space that is no copy.
 func (s *Service) OpenOptions(e spaces.Entry, o *space.Options) {
@@ -856,6 +880,10 @@ func (s *Service) OpenOptions(e spaces.Entry, o *space.Options) {
 	}
 	o.NoServiceWrites = true
 	id := e.ID
+	if s.opt.Stores != nil {
+		o.StateDir = s.opt.Layout.StateDir(id)
+		o.Store = s.opt.Stores(id, s.root(id), o.StateDir, false)
+	}
 	o.WriteGate = func() error { return s.MayWrite(id) }
 	if c, a := s.get(id); c != nil && a != nil {
 		if r, _ := s.row(id); r.Assets != AssetsInSpace {

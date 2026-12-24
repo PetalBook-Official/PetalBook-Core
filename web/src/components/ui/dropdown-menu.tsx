@@ -1,45 +1,58 @@
 import * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { cn } from 'cn'
-import { useEdgePadding } from '@/lib/windowEdges'
+import { gapFrom, TriggerContext, useEdgeRoom, useTriggerPlace, useTriggerRef, useUnderBar } from './floatingGap'
 import { ChevronRightIcon, CheckIcon } from 'lucide-react'
+import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot } from '@/lib/layers'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...useLayerRoot(props)} />
+  const place = useTriggerPlace()
+  return (
+    <TriggerContext value={place}>
+      <MenuPrimitive.Root data-slot="dropdown-menu" {...useLayerRoot(props)} />
+    </TriggerContext>
+  )
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
   return <MenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 
-function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
-  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
+function DropdownMenuTrigger({ ref, ...props }: MenuPrimitive.Trigger.Props) {
+  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" ref={useTriggerRef(ref)} {...props} />
 }
 
 function DropdownMenuContent({
   align = 'start',
   alignOffset = 0,
   side = 'bottom',
-  sideOffset = 4,
+  sideOffset,
   collisionPadding,
   className,
+  ref,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding'>) {
-  const edges = useEdgePadding()
+  const popup = useLayerPart('popup', ref)
+  const edges = useEdgeRoom()
+  const place = React.useContext(TriggerContext)
+  // A submenu has no trigger in the bar.
+  const underBar = useUnderBar(() => (sideOffset === undefined ? (place?.get() ?? null) : null))
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
+        ref={underBar}
         className="isolate z-50 outline-none"
         align={align}
         alignOffset={alignOffset}
         side={side}
-        sideOffset={sideOffset}
+        sideOffset={sideOffset ?? (({ side }) => gapFrom(place?.get() ?? null, side))}
         collisionPadding={collisionPadding ?? edges}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
+          ref={popup}
           className={cn(
             'z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(8rem,var(--anchor-width))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-fast ease-enter data-closed:ease-out outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95',
             className,

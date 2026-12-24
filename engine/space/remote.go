@@ -147,7 +147,7 @@ type remote struct {
 	// clone: it is looked at before the next change or pull (under s.mu).
 	lookDue     bool
 	mendedAt    time.Time // when a move that was cut short was last tried to be put right (under s.mu)
-	repo        gitstore.Store
+	repo        gitstore.Repository
 	url, branch string
 	freshFor    time.Duration
 	failFast    time.Duration
@@ -407,7 +407,7 @@ func (s *Space) initRemote(o *RemoteOptions, recovered map[string]Author, rollba
 // kept when it is not there or written in part: that was git, or the power that
 // went. Without a problem all of it is on the disk, and the journal j may be
 // cleared.
-func rollbackRemote(ctx context.Context, repo gitstore.Store, j *journal, branch, root string, recs []jrec, log *slog.Logger) (problem string, kept []string) {
+func rollbackRemote(ctx context.Context, repo gitstore.Repository, j *journal, branch, root string, recs []jrec, log *slog.Logger) (problem string, kept []string) {
 	if len(recs) == 0 {
 		return "", nil
 	}
@@ -570,8 +570,8 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, j *journal, branch
 // putBackByGit is what splitForRecovery has to know of the files of a change that
 // is taken back, and of those of them that git was putting back already: each went
 // to a commit that a change started from, or to to.
-func putBackByGit(ctx context.Context, repo gitstore.Store, root string, recs []jrec, files []string, writing map[string]bool, to, head string) (*gitWrites, error) {
-	ids := &knownIDs{Store: repo, at: map[string]map[string]string{to: {}, head: {}}, links: map[string]bool{}}
+func putBackByGit(ctx context.Context, repo gitstore.Repository, root string, recs []jrec, files []string, writing map[string]bool, to, head string) (*gitWrites, error) {
+	ids := &knownIDs{Repository: repo, at: map[string]map[string]string{to: {}, head: {}}, links: map[string]bool{}}
 	for _, r := range recs {
 		if r.Op == "rp" && r.Rev != "" {
 			ids.at[r.Rev] = map[string]string{}
@@ -811,7 +811,7 @@ func (s *Space) reconcileLocked(ctx context.Context, r *remote) error {
 // It returns the ids of the pages the pull changed, for the repair of the links
 // to them; all is true when the delta was too big to list (or could not be) and
 // every link has to be looked at.
-func (s *Space) applyDelta(ctx context.Context, repo gitstore.Store, from, to string) (ids []string, all bool) {
+func (s *Space) applyDelta(ctx context.Context, repo gitstore.Repository, from, to string) (ids []string, all bool) {
 	if from == "" || from == to {
 		defer s.forgetAssetsDir()
 		return nil, false
@@ -1151,6 +1151,9 @@ type txn struct {
 	// commit is that commit's id once it is made (a space that follows a remote).
 	message func([]gitstore.Change) string
 	commit  string
+	// always has a commit made also when the change comes to nothing: it is
+	// what says that the change was made.
+	always bool
 	// undoFailed is set by a step that could not do its part: what is wrong,
 	// for the administrator.
 	undoFailed string
@@ -1459,7 +1462,7 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 			return zero, err
 		}
 		tx.paths = uniq(tx.paths)
-		if len(tx.paths) == 0 {
+		if len(tx.paths) == 0 && !tx.always {
 			s.cm.clearJournal()
 			return res, nil
 		}
@@ -1468,7 +1471,14 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 		if message == nil {
 			message = messageVia(by.Via, nil)
 		}
-		made, err := r.repo.CommitPaths(ctx, tx.paths, message, author, committer)
+		made := false
+		if len(tx.paths) > 0 {
+			made, err = r.repo.CommitPaths(ctx, tx.paths, message, author, committer)
+		}
+		if err == nil && !made && tx.always {
+			_, err = r.repo.CommitEmpty(ctx, message(nil), author, committer)
+			made = err == nil
+		}
 		if err == nil {
 			err = s.stepped("remote committed")
 		}
@@ -2011,6 +2021,9 @@ func (s *Space) undoLocked(ctx context.Context, r *remote, tx *txn, parent strin
 func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.needRepository(); err != nil {
+		return err
+	}
 	if s.syn.Load() != nil {
 		return ErrSyncMode
 	}
@@ -2212,7 +2225,7 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 // pristineLocked reports that nothing has ever been made in the space: no
 // page or folder in the index, nothing of the working tree, and no commit
 // that touched anything outside .petalbook.
-func (s *Space) pristineLocked(ctx context.Context, repo gitstore.Store) (bool, error) {
+func (s *Space) pristineLocked(ctx context.Context, repo gitstore.Repository) (bool, error) {
 	tree, err := s.idx.Tree()
 	if err != nil {
 		return false, err

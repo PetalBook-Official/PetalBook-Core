@@ -450,7 +450,7 @@ func newTempIn(dir string, data []byte, mode os.FileMode) (string, error) {
 	if _, err := f.Write(data); err != nil {
 		return fail(err)
 	}
-	if err := f.Sync(); err != nil {
+	if err := osfile.Sync(f); err != nil {
 		return fail(err)
 	}
 	if err := f.Chmod(mode); err != nil {

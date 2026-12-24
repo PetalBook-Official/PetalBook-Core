@@ -617,6 +617,8 @@ export const securityEn: SecurityMessages = {
       storage_reclaimed: 'Storage reclaimed',
       storage_settings_changed: 'Storage settings changed',
       space_repo_deleted: "Space's repository deleted",
+      space_repo_emptied: "Space's repository emptied",
+      space_repo_gone: "Space's repository gone before it was emptied",
       space_refetched: 'Space fetched again',
       tenant_captcha_changed: "Organization's captcha changed",
       tenant_captcha_test: "Organization's captcha tested",

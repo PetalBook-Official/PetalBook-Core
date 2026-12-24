@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useContext } from 'react'
 import { useSearchParams } from 'react-router'
 import { useOutside } from '@/components/settings/useSettings'
 import { Check, ExternalLink, Link2, RefreshCw, Unlink } from 'lucide-react'
@@ -42,6 +42,7 @@ import { GitHubInstallations } from './GitHubInstallations'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { Reveal, Rows, useOpening } from '@/components/ui/motion'
+import { PageShown } from '@/components/ui/page-shown'
 
 // The words of one platform's row. A platform with installations (an App people install) has its own words; the
 // others take their name from the server, so the panel never names a platform by itself.
@@ -245,10 +246,14 @@ function Failure({ providers }: { providers: Provider[] }) {
         },
         { replace: true },
       )
-    ref.current?.focus()
     // Once, on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // Unseen until the page is there (ui/page-gate), where nothing takes the focus.
+  const shown = useContext(PageShown)
+  useEffect(() => {
+    if (shown && code) ref.current?.focus()
+  }, [shown, code])
   if (!code) return null
   // The words of the platform the attempt was for (GitHub's when the address does not say).
   const named = providers.find((p) => p.id === id)

@@ -15,10 +15,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
 import { toast } from 'sonner'
-import { isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
+import { api, isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
+import { useAsksToLeave } from '@/lib/layers'
+import { isRestoring } from '@/lib/navPlaces'
 import { isAsking, onMayLeave } from '@/lib/leaving'
+import { MS } from '@/lib/motion'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
 import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
@@ -61,7 +64,9 @@ import {
   sameData,
   waitForSaves,
   type ConflictInfo,
+  notSafe,
   type Fields,
+  type Merge,
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
 import type { SourceHandle } from '@/source/SourceEditor'
@@ -135,8 +140,9 @@ import { headingAnchorsOf } from '@/components/editor/headingAnchors'
 import { findLink, LinkReport, pageLinksOf, type PageLinkTarget } from '@/components/editor/pageLinks'
 import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
-import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
+import { SaveIndicator, SaveNews, useSaidAway } from '@/components/editor/SaveIndicator'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
+import { useMergeNews } from '@/components/editor/mergeNews'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
 import { SystemFields } from '@/components/editor/SystemFields'
@@ -221,13 +227,6 @@ const subscribeBeside = (cb: () => void) => {
   return () => mq.removeEventListener('change', cb)
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
-
-// A conflict is open, or text never reached the server: leaving asks first. (Signed out: the sign-in page takes over, and
-// the browser keeps the text.)
-function unsent(c: SaveController): boolean {
-  const s = c.getSnapshot()
-  return s.state === 'conflict' || (s.state === 'error' && !isUnauthenticated(s.error))
-}
 
 // What that question says. `lost`: source text that does not read and could not be stored.
 function leaveMessage(c: SaveController, lost: boolean): string {
@@ -441,6 +440,8 @@ export function EditorSession({
   // Called when another tab or device changed the server's copy and this one has
   // nothing unsaved.
   const [reload] = useState(() => new LateBound<[Page]>())
+  const [mergeShown] = useState(() => new LateBound<[Merge]>())
+  const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
   // What the person's listings name the page by now: the draft's label while there is one, else the file's. A listing
   // is read again only when what is stored or dropped changes it.
   const listedAs = useRef<string | null>(null)
@@ -464,6 +465,9 @@ export function EditorSession({
             ? restore.token
             : undefined,
         onExternalChange: reload.call,
+        onMerge: mergeShown.call,
+        onSavedOn: savedOnMerge.call,
+        reachable: () => connection.state() !== 'away',
         read: live.read,
         api: {
           putDraft: (id, input, opts) => client.putDraft(id, input, opts),
@@ -504,6 +508,28 @@ export function EditorSession({
     toast.error(t.editor.save.notKept, { id: nowhereToast, description: t.editor.save.notKeptHint, duration: 12_000 })
     return () => void toast.dismiss(nowhereToast)
   }, [nowhere, nowhereToast])
+  // A version that was asked for and is not made is said until it is, or until the person puts it away. (Not beside the
+  // question of a conflict, which comes first.)
+  const versionLost = snapshot.state === 'conflict' ? 0 : controller.versionLost
+  useEffect(() => {
+    if (!versionLost) return
+    const id = `version-${initial.id}-${versionLost}`
+    // (It is told of every end of the message, also of the one below.)
+    let away = false
+    toast.error(t.editor.save.versionLost, {
+      id,
+      duration: Infinity,
+      closeButton: true,
+      action: { label: t.editor.save.retry, onClick: () => void controller.retryVersion() },
+      onDismiss: () => {
+        if (!away) controller.dismissVersion(versionLost)
+      },
+    })
+    return () => {
+      away = true
+      toast.dismiss(id)
+    }
+  }, [controller, versionLost, initial.id])
   // Reads the whole page as a save would write it (the header with the values as edited, then the body as Markdown),
   // while the editor is there; what it returns holds that in memory for the person to copy. Null: nothing to read, or
   // text of the source view that does not read, which that view holds whole.
@@ -516,9 +542,12 @@ export function EditorSession({
   // order, so the unsaved content is captured while the editor still exists.
   useEffect(() => {
     controller.attach()
+    if (document.visibilityState === 'hidden') controller.noticeHidden()
     const onHidden = () => {
-      if (document.visibilityState === 'hidden') controller.flushKeepalive()
-      else controller.noticeVisible() // back in view: retry a failed step, or see what changed elsewhere
+      if (document.visibilityState === 'hidden') {
+        controller.noticeHidden()
+        controller.flushKeepalive()
+      } else controller.noticeVisible() // back in view: retry a failed step, or see what changed elsewhere
     }
     const onPageHide = () => controller.flushKeepalive()
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -550,6 +579,9 @@ export function EditorSession({
       clearTimeout(late)
       late = setTimeout(onOnline, serverWasAway ? Math.random() * 5_000 : 0)
     })
+    const offAway = connection.subscribe(() => {
+      if (connection.state() === 'away') controller.noticeAway()
+    })
     window.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('visibilitychange', onHidden)
@@ -558,6 +590,7 @@ export function EditorSession({
       window.removeEventListener('online', onOnline)
       clearTimeout(late)
       offBack()
+      offAway()
       window.removeEventListener('keydown', onKeyDown)
       const done = controller.detach()
       watchLeave(done, controller, initial.id, controller.keptHere ? null : rescueWhole.current())
@@ -706,7 +739,8 @@ export function EditorSession({
   const hashKey = location.key
   useEffect(() => {
     const anchor = anchorOfHash(hash)
-    if (!editor || peek || !anchor) return
+    // (A page that is come back to stands where it was left.)
+    if (!editor || peek || !anchor || isRestoring()) return
     // The editor may not be on the page yet when it exists: try again on the next frames (for half a second at most).
     let frame = 0
     let tries = 0
@@ -734,7 +768,7 @@ export function EditorSession({
     setBacklinksFor(initial.id)
     if (!beside) setBacklinksOpen(false)
   }
-  const backlinksPresence = usePresence(backlinksOpen && !historyOpen)
+  const backlinksPresence = usePresence(backlinksOpen && !historyOpen, MS.base)
   const toggleBacklinks = () => {
     setBacklinksOpen((open) => {
       try {
@@ -757,13 +791,15 @@ export function EditorSession({
         () => {
           const text = brokenNow.current()
           const lost = text !== null && !setAsideSource(ref, text).stored
-          if (!lost && !unsent(controller)) return true
+          if (!lost && !notSafe(controller.getSnapshot())) return true
           return (agreed.current = window.confirm(leaveMessage(controller, lost)))
         },
         () => (agreed.current = false),
       ),
     [ref, controller],
   )
+  // (Source text that could not be set aside is known only by trying to: then the question comes all the same.)
+  useAsksToLeave(snapshot.state === 'conflict' || (snapshot.state === 'error' && !isUnauthenticated(snapshot.error)))
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     if (!isAsking()) return false
     // Settings opens over this page and closes back to it: the page is not left.
@@ -781,7 +817,7 @@ export function EditorSession({
     // leaving ask first: it would be gone.
     const text = brokenNow.current()
     lostOnLeave.current = text !== null && !setAsideSource(ref, text).stored
-    return lostOnLeave.current || unsent(controller)
+    return lostOnLeave.current || notSafe(controller.getSnapshot())
   })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
@@ -906,6 +942,17 @@ export function EditorSession({
   const shellRef = useRef<HTMLDivElement>(null)
   const pageScroller = useRef<HTMLDivElement>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
+  // What floats at the bottom of the window (a message, the label of the connection) keeps above the bar there.
+  useEffect(() => {
+    if (!barSlot) return
+    const root = document.documentElement
+    const seen = new ResizeObserver(() => root.style.setProperty('--edit-bar', `${barSlot.offsetHeight}px`))
+    seen.observe(barSlot)
+    return () => {
+      seen.disconnect()
+      root.style.removeProperty('--edit-bar')
+    }
+  }, [barSlot])
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
   const low = useLowView() && shell
@@ -918,9 +965,9 @@ export function EditorSession({
     return forwardScroll(el)
   }, [inPeek, shell])
   const sourceRef = useRef<SourceHandle>(null)
-  const [narrowTo, setNarrowTo] = useState<EditMode>('rich')
-  // Side by side on a screen too narrow for it shows one side: the editor,
-  // unless the source text has a problem that only the source view can fix.
+  // Side by side on a screen too narrow for it shows one side: the one the person was last in, or the source while its
+  // text has a problem that only the source view can fix.
+  const [narrowTo, setNarrowTo] = useState<'rich' | 'source'>('rich')
   const mode: EditMode = peek ? 'rich' : chosenMode === 'split' && !wide ? narrowTo : chosenMode
   const sv = useSourceView({
     id: initial.id,
@@ -934,8 +981,27 @@ export function EditorSession({
     draftRef: ref,
     withHeader,
   })
-  if (narrowTo !== (sv.broken ? 'source' : 'rich') && (sv.broken || mode !== 'source'))
-    setNarrowTo(sv.broken ? 'source' : 'rich')
+  if (sv.broken) {
+    if (narrowTo !== 'source') setNarrowTo('source')
+  } else if (chosenMode !== 'split' && narrowTo !== chosenMode) setNarrowTo(chosenMode)
+  const enterSide = (side: 'rich' | 'source') => {
+    sv.settle(side)
+    setNarrowTo(side)
+  }
+  // Two panes again: the one that was away follows the one that stayed, whose own place is kept (lib/keepPlace). At
+  // once, or the scrolling of a pane that comes back would move the other, and when the new layout has been measured.
+  const stayed = useRef(narrowTo)
+  useEffect(() => {
+    stayed.current = narrowTo
+  }, [narrowTo])
+  const { onSourceScroll, onRichScroll } = sv
+  useEffect(() => {
+    if (mode !== 'split') return
+    const follow = () => (stayed.current === 'source' ? onSourceScroll() : onRichScroll())
+    follow()
+    const later = setTimeout(follow, 400)
+    return () => clearTimeout(later)
+  }, [mode, onSourceScroll, onRichScroll])
   const { noteRichChange, noteHeaderChange, settle, hasProblem, landed, brokenText } = sv
   // The session ends (the sign-in page then replaces the editor): what was typed and is not on the server must be in
   // a local draft. It is written now; when the browser cannot store it, the whole page is held in memory for the
@@ -1101,7 +1167,6 @@ export function EditorSession({
         live.bodyChanged()
         if (plan.kind === 'conflict') controller.enterConflict(plan.info, false)
       }
-      if (fresh.merged || fresh.draft?.merged || fresh.committed?.merged) toast(t.editor.merged, { id: 'merged' })
       // At once, not after a pause: a keystroke in between would be on the old text.
       if (parked) sv.noteRichChange({ fields: true, now: true })
     })
@@ -1310,7 +1375,36 @@ export function EditorSession({
     if (shown) arrive([shown])
   }, [mode, historyOpen, pageScroller, richScroller])
   // Where the text is, as the page shows it: calmer than what it is.
-  const { shown: shownSave, retrying, ask } = useAskedRetry(snapshot)
+  const {
+    shown: shownSave,
+    retrying,
+    trying,
+    ask,
+  } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
+  const [mergeReads] = useState(() => ({
+    history: (limit: number) => client.history(initial.id, { limit }),
+    spaces: () => api.spaces(),
+    session: () => api.session(),
+  }))
+  const saidAway = useSaidAway()
+  // Not over the text while the top bar is away: it is said when the bar is back.
+  const {
+    show: showMerge,
+    savedOn,
+    ...merged
+  } = useMergeNews(
+    low || saidAway || sv.broken || shownSave.state === 'error' || shownSave.state === 'conflict',
+    space,
+    mergeReads,
+  )
+  useEffect(() => {
+    mergeShown.bind(showMerge)
+    savedOnMerge.bind(savedOn)
+    return () => {
+      mergeShown.bind(null)
+      savedOnMerge.bind(null)
+    }
+  }, [mergeShown, showMerge, savedOnMerge, savedOn])
   const saveState = {
     snapshot: shownSave,
     draftSafe: !controller.hasUnsaved(),
@@ -1318,6 +1412,8 @@ export function EditorSession({
     savedAt: controller.savedAt,
     headerBroken: sv.broken,
     retrying,
+    trying,
+    merge: merged.news,
   }
   const saveIcon = readOnly ? null : (
     <SaveIndicator
@@ -1327,6 +1423,7 @@ export function EditorSession({
         void controller.retry()
       }}
       onOpenConflict={() => setConflictOpen(true)}
+      onReading={merged.onReading}
     />
   )
   // Not safe yet: a failure, a conflict, or still on its way.
@@ -1355,7 +1452,7 @@ export function EditorSession({
           <div
             data-slot="low-status"
             className={cn(
-              'absolute right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in',
+              'absolute right-[max(var(--bar-side),var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in',
               // (Below the format bar, where that is what is at the top.)
               keyboardBar || readOnly ? 'top-[calc(var(--app-top)+0.25rem)]' : 'top-[calc(var(--app-top)+3.25rem)]',
             )}
@@ -1583,8 +1680,8 @@ export function EditorSession({
                 <div
                   ref={sourcePane}
                   className={`flex min-h-0 min-w-0 flex-col ${sourceColumn(width)}`}
-                  onPointerDownCapture={() => sv.settle('source')}
-                  onFocusCapture={() => sv.settle('source')}
+                  onPointerDownCapture={() => enterSide('source')}
+                  onFocusCapture={() => enterSide('source')}
                 >
                   {manage && !readOnly && (
                     <BarStrip under={underSource} className={`relative z-10 ${editorStrip}`}>
@@ -1600,7 +1697,7 @@ export function EditorSession({
                     ref={sourceRef}
                     getInitialText={sv.currentText}
                     onChange={sv.onSourceChange}
-                    onScroll={sv.onSourceScroll}
+                    onScroll={onSourceScroll}
                     problemLine={sv.problem?.line ?? null}
                     label={t.modes.sourceLabel}
                     className="pointer-coarse:isolate h-full"
@@ -1611,9 +1708,9 @@ export function EditorSession({
               {mode === 'split' && <SplitDivider gridRef={splitGrid} ratio={splitRatio} onCommit={setSplit} />}
               <div
                 ref={richScroller}
-                onScroll={mode === 'split' ? sv.onRichScroll : undefined}
-                onPointerDownCapture={mode === 'split' ? () => sv.settle('rich') : undefined}
-                onFocusCapture={mode === 'split' ? () => sv.settle('rich') : undefined}
+                onScroll={mode === 'split' ? onRichScroll : undefined}
+                onPointerDownCapture={mode === 'split' ? () => enterSide('rich') : undefined}
+                onFocusCapture={mode === 'split' ? () => enterSide('rich') : undefined}
                 // While the source text does not read as a page the editor side cannot
                 // follow it, so it is out of reach: an edit there would be on old text.
                 inert={mode === 'split' && sv.broken}
@@ -1621,7 +1718,8 @@ export function EditorSession({
                   mode === 'source'
                     ? 'hidden'
                     : mode === 'split'
-                      ? `min-h-0 min-w-0 overflow-y-auto border-l [--clear-l:0px] ${sv.broken ? 'opacity-50' : ''}`
+                      ? // (`relative`: what is placed inside must not make the window scroll.)
+                        `relative min-h-0 min-w-0 overflow-y-auto border-l [--clear-l:0px] ${sv.broken ? 'opacity-50' : ''}`
                       : 'flex flex-1 flex-col'
                 }
               >

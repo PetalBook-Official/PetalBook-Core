@@ -4,6 +4,8 @@ import './lib/viewAsBoot'
 import './index.css'
 import App from './App.tsx'
 import { installAppReady } from './lib/appReady'
+import { installFocusRing } from './lib/focusRing'
+import { installLastPointer } from './lib/lastPointer'
 import { installStaleChunkHandler } from './lib/staleChunk'
 import { installTitleBar } from './lib/titleBar'
 import { installWindowEdges } from './lib/windowEdges'
@@ -13,6 +15,10 @@ installStaleChunkHandler()
 installTitleBar()
 // So that the first page drawn already reaches the window's edges.
 installWindowEdges()
+// What shows on hover, for a mouse attached to a touch screen.
+installLastPointer()
+// The focus ring is drawn for the keyboard alone.
+installFocusRing()
 
 const root = document.getElementById('root')!
 installAppReady(root)

@@ -17,6 +17,7 @@ import { tp as tpub } from '@/i18n/publish'
 import { toast } from 'sonner'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { t } from '@/i18n'
+import { tm } from '@/i18n/moves'
 import SettingsRoute from './SettingsRoute'
 import { settingsPath, type SectionId } from './sections'
 import { useOutside } from './useSettings'
@@ -309,7 +310,9 @@ describe('a save that is refused after the person has gone to another space', ()
           const l = await until(() => all<HTMLLabelElement>('label').find((x) => x.textContent === label), label)
           return document.getElementById(l.htmlFor) as HTMLInputElement
         }
-        await click(await until(() => button(tgd.advanced), 'the fields at once'))
+        await click(await until(() => button(tm.card.change), 'the way to change it'))
+        await click(await until(() => document.querySelector('[data-place="own"]'), 'the places'))
+        await click(await until(() => button(tgd.advanced, 'body'), 'the fields at once'))
         const url = await field(t.remote.url)
         await type(url, 'https://example.test/a.git')
         await type(await field(t.remote.tokenField), 'x')

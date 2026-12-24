@@ -19,6 +19,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminPage } from '../AdminPage'
+import { useBackInBar } from '../listBack'
 import { Avatar } from '@/components/people/Avatar'
 import { PersonAudit } from './PersonAudit'
 import { PersonProfile } from './PersonProfile'
@@ -41,6 +42,7 @@ const isTab = (v: unknown): v is PersonTab => PERSON_TABS.some((x) => x === v)
 // administrators of the whole server only.
 export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   const { path: adminPath, userPath: adminUserPath } = useAdminPaths()
+  const inBar = useBackInBar()
   const session = useSession()
   const me = session.data?.user
   const site = useAcrossSite()
@@ -67,7 +69,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   const active: PersonTab = tab && tabs.includes(tab) ? tab : 'profile'
   if (tab === 'sessions' && !site) return <Navigate to={adminUserPath(id)} replace />
 
-  const back = (
+  const back = !inBar && (
     <Link
       to={adminPath('users', 'all')}
       className="inline-flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:underline"

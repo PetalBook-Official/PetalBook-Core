@@ -152,10 +152,15 @@ export const storageZhCN: StorageMessages = {
   },
   // 空间设置里的附件仓库。
   assets: {
-    title: '附件仓库',
+    title: '附件',
+    // Where they are, in the row of the settings.
+    where: { space: '随笔记存放', repository: '单独的仓库', bucket: '站点的存储桶' },
+    moving: '正在迁移',
+    unread: '无法读取',
+    progressLabel: '附件迁移进度',
+    onServer: '空间存放在本服务器时，附件随笔记存放。连接自己的仓库后，可以将附件单独存放。',
     intro:
       '将此空间的附件存放在第二个 Git 仓库中。空间自己的仓库只保存文字，因此保持较小；附件在被打开时才取回，并存入有大小上限的缓存。页面中的链接不变。',
-    needsRemote: '空间须先跟随远端仓库。',
     address: '仓库地址',
     token: '令牌',
     connect: '连接',
@@ -196,6 +201,8 @@ export const storageZhCN: StorageMessages = {
     moveBackStart: '迁回附件',
     moveBackStarted: '正在将附件迁回空间。',
     moveBackFailed: '无法开始迁回',
+    // Counted apart from the moves of the space itself.
+    cooldown: (when: string) => `附件近期已迁移过，请在 ${when} 之后再行迁移。`,
     moveBackTitle: '将附件迁回空间？',
     moveBackConfirmHelp: '空间的仓库将增大相当于附件的大小，与迁出之前一样。附件仓库中不会删除任何内容。',
     moveBackNothing: '附件仓库中没有可迁回的附件。',
@@ -203,6 +210,7 @@ export const storageZhCN: StorageMessages = {
     moveBackCancel: '取消',
     retry: '重试',
     large: {
+      hint: (size: string) => `空间占用 ${size}，可以将附件单独存放`,
       body: (size: string) =>
         `此空间在服务器上占用 ${size}。附件存放在空间自己的仓库中时，使用期间所有现有附件都在服务器磁盘上；存放到附件仓库或站点的存储桶后，服务器上只保留有大小上限的缓存。`,
       toRepository: '可以把附件迁移到附件仓库（见下）。',

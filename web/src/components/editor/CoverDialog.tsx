@@ -95,6 +95,7 @@ export function CoverDialog({
   return (
     <ResponsiveDialog
       open={open}
+      busy={busy !== null}
       onOpenChange={change}
       title={t.cover.title}
       description={t.cover.description}

@@ -49,7 +49,7 @@ function Badge({ s, collapsed }: { s: ServerStatus; collapsed: boolean }) {
           </>
         )}
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-[min(20rem,calc(100vw-2rem))]">
+      <PopoverContent side="top" align="start" className="w-80">
         <p className="font-medium">{tv.title}</p>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
           {rows.map(([k, v]) => (

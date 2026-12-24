@@ -166,7 +166,7 @@ export const githubEn = {
     viaTenantOf: (account: string) => `Your organization’s repository on ${account}`,
     viaSiteOf: (account: string) => `A repository in the site’s storage organization, ${account}`,
     atTargetNote:
-      'This space was created at your organization’s storage and stays there: its repository cannot be changed or disconnected. Deleting the space leaves the repository as it is.',
+      'This repository was created by the storage location and cannot be changed or disconnected by itself. Deleting the space leaves the repository as it is.',
     viaUserOf: (username: string, login: string) => `GitHub connection of ${username}${login ? ` (${login})` : ''}`,
     reconnect: 'Connect GitHub again',
     accountLinks: 'Open connected accounts',
@@ -374,7 +374,7 @@ export const githubEn = {
     loadFailed: 'Could not load the GitHub App',
     title: 'GitHub App',
     intro:
-      'One GitHub App for the whole server. The easiest way is the button below, which creates it on GitHub for you. Or create it yourself on GitHub (Settings, Developer settings), installable on any account, with “Request user authorization (OAuth) during installation” ticked and with the Contents (read and write), Metadata (read) and Administration (read and write) permissions and its webhook active at the address below, with a secret, then copy its details here. The key and the secrets are kept encrypted and never shown again.',
+      'One GitHub App for the whole server. The easiest way is the button below, which creates it on GitHub for you. Or create it yourself on GitHub (Settings, Developer settings), installable on any account, with “Request user authorization (OAuth) during installation” ticked and with the Contents (read and write), Metadata (read) and Repository creation (read and write) permissions and its webhook active at the address below, with a secret, then copy its details here. Administration is needed only for the server to delete repositories in the site’s storage organization. The key and the secrets are kept encrypted and never shown again.',
     openApp: 'Open on GitHub',
     fingerprint: 'Key fingerprint',
     permissions: 'Permissions',
@@ -382,7 +382,7 @@ export const githubEn = {
     usageValue: (spaces: number, users: number) =>
       `${spaces} space${spaces === 1 ? '' : 's'} sync through it, ${users} user${users === 1 ? ' is' : 's are'} connected`,
     missing: (list: readonly string[]) =>
-      `The App lacks these permissions: ${[...list].join(', ')}. Saving works, but spaces can only be connected to repositories that exist while Administration is missing, and syncing needs Contents. After changing them on GitHub, press Re-check.`,
+      `The App lacks these permissions: ${[...list].join(', ')}. Saving works, but spaces can only be connected to repositories that exist while Repository creation is missing, and syncing needs Contents. After changing them on GitHub, press Re-check.`,
     userAuthOff:
       'Users cannot connect their GitHub accounts yet: that needs the client id and secret below and the server’s public address (--public-url).',
     recheck: 'Re-check',
@@ -398,7 +398,7 @@ export const githubEn = {
     anyAccountYes: 'The App can be installed on any account.',
     createTitle: 'Create the App on GitHub',
     createHelp:
-      'One click creates the App on GitHub with the right settings: installable on any account, asking for authorization during installation, with the Administration, Contents and Metadata permissions and no webhook. GitHub shows what will be created and asks you to confirm; it then sends you back here and the details are saved.',
+      'One click creates the App on GitHub with the right settings: installable on any account, asking for authorization during installation, with the Repository creation, Contents and Metadata permissions and no webhook. Administration is needed only for the server to delete repositories in the site’s storage organization. GitHub shows what will be created and asks you to confirm; it then sends you back here and the details are saved.',
     createOrg: 'Organization (optional)',
     createOrgHelp: 'Leave empty to make it in your own GitHub account.',
     createName: 'App name (optional)',

@@ -240,12 +240,39 @@ here). The UI supports Chinese and English from the first phase.
   capsule on a phone, after the path on a wider window, at the start of a peek's
   actions, and there while the history is open. A cloud is a server, a laptop this
   computer; the shape, not the color, tells offline from a failure. Offline is only a
-  server that cannot be reached: any 5xx answer is a failure, and the text goes again
-  with the next typing or "Try again". A press says the
+  server that cannot be reached: any 5xx answer is a failure. It is said also when
+  nothing is unsaved, in place of the label at the bottom of the window
+  ([connection.md](connection.md)). What another try can
+  change is tried again by itself ([storage-and-sync.md](storage-and-sync.md), 4.4),
+  and the sentence says so, with "Try now". For the first 10 seconds or so that is no
+  news: the icon says "on its way", unless this device could not keep the text. A try
+  is shown only when it takes longer than 0.6 seconds. A press says the
   state in one sentence, with "Try again" or "Resolve…" where there is something to
   do, and leaves the keyboard up. A screen reader hears a failure or a conflict as it
-  comes and the save after it, not autosaves. A state shows for a second at least,
-  so that typing does not make it flicker.
+  comes and the save after it, not autosaves and not the tries. A state shows for a
+  second at least, so that typing does not make it flicker.
+- A version that was asked for and given up, because the text went on, is a message at
+  the bottom, "Version not saved" with "Try again", above the bar of tools
+  ([storage-and-sync.md](storage-and-sync.md), 4.4).
+- That others' changes were merged into the text is said there too, never by a notice
+  over the text: another icon, and in its sentence who changed the page and when. A
+  screen reader hears each merge once. It goes when it has been read, or after 30
+  seconds in which it could be seen; a failure or a conflict comes before it, and what
+  that hid has not been read. Merges that come before the first was read are said
+  together.
+- The names come from the page's history, read when the sentence is opened
+  (`web/src/components/editor/mergeNews.ts`), since the answer to a save has none. They
+  are those of the versions between the one the text was on and the one it is now. A
+  name is given only when it is certain, and with any doubt there is none, only the
+  sentence. So there is none in a space that follows a remote (its commits come in by
+  their dates and under any name), in single-user mode, when a version is not in the
+  last 100 or is there twice, or when the person's own save may have been put together
+  with a later one. Whoever has the person's name, but for signs and capitals, counts
+  as the person. Two cases are known in which a name is wrong: a name the person had
+  before and still has in versions saved from another device counts as somebody else;
+  and when the person's own save never became a version, one that somebody made right
+  after it can be taken for part of the merge. All this holds until the answer to a
+  save names who made the merged changes; it then takes the place of the history.
 - Focus mode: hide the side columns and leave only the text.
 
 ### 8.4 Folder view
@@ -481,6 +508,39 @@ every width and size of text.
   in the middle go into "…", then all above the current folder, which stands whole;
   where even that does not fit no path is drawn, only Back, and a screen reader
   still has it.
+
+- **The search on a phone** (under 768 px, touched or not) has the same shapes. The
+  field is a capsule of 44 px, 8 px from the top and 12 px from the side, with 14 px
+  inside at its ends. The ground of the capsules is the dialog's own with a little of
+  the text's color (`--dialog-capsule`): in several dark themes the muted ground is the
+  dialog's. The button that closes is a circle of 44 px
+  beside it, 8 px away, as Back is. The choice between this space and all spaces is
+  round, frame and chosen part, and the filters and the sort are capsules of 32 px with
+  no border. No line lies under any of them. With large text the field grows and the
+  choice takes a second line.
+- **A filter of the search that is on** has the ground of what is chosen in a bar
+  (`--bar-pill`) and icons in the theme's color, at every width. Its value and the
+  button that clears it are one chip.
+- **The keys of the search** (move, open, close) are said at its bottom where a mouse is
+  the first input. On a touch screen that bar is not there, and the way to all the
+  results ends the list.
+- **The administration on a phone** has one button at the top left: on a page opened
+  from a list (a person, an organization, a plan) it is Back, to that list, and
+  everywhere else it opens the sections. Back is a step in the history where the list
+  is right before the page and its tabs, so the list is as far down as it was; else the
+  list takes the page's place. Where the list is, is noted for the page's entry in the
+  history and kept for the tab, so a trip to a space or a reload does not lose it. A
+  second press while the first is on its way does nothing. From 768 px on, and in a window with Back and Forward of
+  its own, the way back is a row over the page.
+
+- **A list of the administration** (people, the members of an organization,
+  organizations, plans) keeps what it shows in its entry of the history, so Back and a
+  reload find it as it was left. The filters and the order are in the address, where a
+  value that does not exist is as if it were not there. The words of the search and the
+  cursors of the pages are in the entry's state, together, and never in the address:
+  words may be a name or an email, and the server's cursor for an order by name has the
+  name of the last row. So a copied link opens the first page, with no words. A change
+  replaces the entry: nothing typed or chosen is a step in the history.
 
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's

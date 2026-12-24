@@ -61,6 +61,7 @@ export function SettingsList({
   spaceName,
   state,
   onBack,
+  near,
 }: {
   ref: Ref<HTMLDivElement>
   // A page lies over it.
@@ -74,6 +75,8 @@ export function SettingsList({
   spaceName?: string
   state: SettingsState
   onBack: () => void
+  // What an entry is given, to read its section as it is pointed at.
+  near: (id: SectionId) => object
 }) {
   const person = user && listed.some((s) => s.id === 'profile') ? user : null
   const rest = person ? listed.filter((s) => s.id !== 'profile') : listed
@@ -94,6 +97,7 @@ export function SettingsList({
                   to={settingsPath('profile')}
                   state={opened}
                   data-section="profile"
+                  {...near('profile')}
                   aria-label={t.fmt.labeled(
                     t.settingsUi.sections.profile,
                     [person.name, person.email || person.username].join(' '),
@@ -129,6 +133,7 @@ export function SettingsList({
                         to={settingsPath(s.id, group === 'space' ? space : undefined)}
                         state={opened}
                         data-section={s.id}
+                        {...near(s.id)}
                         className={`${FACE} min-h-11 py-1`}
                       >
                         <span className={ROW_ICON}>

@@ -36,7 +36,7 @@ func readModule(t *testing.T) {
 // enginePackages are the packages a single-user offline client embeds: pages,
 // the index, git storage and one space. Keep in step with the design doc.
 var enginePackages = []string{
-	"engine/space", "engine/gitstore", "engine/index", "engine/page", "engine/merge",
+	"engine/space", "engine/gitstore", "engine/filestore", "engine/index", "engine/page", "engine/merge",
 	"internal/links", "internal/headings",
 	// Public pages: Markdown to HTML and the built-in theme, shared by the server and static publishing.
 	"engine/publish",
@@ -372,6 +372,48 @@ func TestServerModuleIsForbidden(t *testing.T) {
 		}
 		if clientViolation(imp, nil) == "" {
 			t.Errorf("the client set may import %s", imp)
+		}
+	}
+}
+
+// Packages that may name what starts a program on a phone: gitstore, whose
+// runner refuses there (gitstore's TestNoProgramIsStartedOnAPhone).
+var startsPrograms = map[string]bool{"engine/gitstore": true}
+
+// On a phone an app may start no program. No package of the engine that it uses
+// names os/exec there, but gitstore.
+func TestThePhonesPackagesStartNoProgram(t *testing.T) {
+	t.Parallel()
+	readModule(t)
+	for _, goos := range []string{"ios", "android"} {
+		cmd := exec.Command("go", "list", "-deps", "-json=ImportPath,Imports", module+"engine/space", module+"engine/filestore")
+		cmd.Env = append(cmd.Environ(), "GOOS="+goos, "GOARCH=arm64", "CGO_ENABLED=0")
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go list for %s: %v", goos, err)
+		}
+		seen := 0
+		for dec := json.NewDecoder(bytes.NewReader(out)); dec.More(); {
+			var p struct {
+				ImportPath string
+				Imports    []string
+			}
+			if err := dec.Decode(&p); err != nil {
+				t.Fatal(err)
+			}
+			name, ours := strings.CutPrefix(p.ImportPath, module)
+			if !ours {
+				continue
+			}
+			seen++
+			for _, imp := range p.Imports {
+				if imp == "os/exec" && !startsPrograms[name] {
+					t.Errorf("%s: %s imports os/exec", goos, name)
+				}
+			}
+		}
+		if seen < 5 {
+			t.Fatalf("%s: only %d packages of this module looked at", goos, seen)
 		}
 	}
 }

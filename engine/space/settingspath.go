@@ -109,7 +109,11 @@ func (h *healer) listedIn(ctx context.Context, dir string) (source string, files
 		files, err := repo.TrackedUnder(ctx, dir)
 		return head, files, err
 	}
-	versions, _, err := repo.FileHistory(ctx, gitstore.HistoryQuery{Start: "HEAD", Path: dir, Limit: maxRestoreLook})
+	old, ok := gitstore.AsRepository(repo)
+	if !ok {
+		return "", nil, nil // no commits to look back through
+	}
+	versions, _, err := old.FileHistory(ctx, gitstore.HistoryQuery{Start: "HEAD", Path: dir, Limit: maxRestoreLook})
 	if err != nil {
 		return "", nil, err
 	}
@@ -125,7 +129,7 @@ func (h *healer) listedIn(ctx context.Context, dir string) (source string, files
 		if parent == "" {
 			return "", nil, nil
 		}
-		changes, err := repo.DiffNames(ctx, parent, v.Commit)
+		changes, err := old.DiffNames(ctx, parent, v.Commit)
 		if err != nil {
 			return "", nil, err
 		}

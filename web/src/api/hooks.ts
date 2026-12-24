@@ -27,6 +27,7 @@ import { spaceUrls } from '@/lib/urls'
 import { api, ApiError, setTermsNeeded, spaceApi } from './client'
 import { clearPendingMethod } from '@/lib/lastAccount'
 import { signOutTo } from '@/lib/auth'
+import { levelOf } from '@/lib/ownLevel'
 import { parseTagColor } from '../lib/tagColors.ts'
 import { can, permissionsOf, type SpacePermissions } from '../lib/permissions.ts'
 import { can as holds } from '../lib/access.ts'
@@ -50,7 +51,9 @@ import type {
   Publishing,
   CleanupAttachmentsInput,
   NotificationList,
+  ConnectAnswer,
   ConnectRemoteInput,
+  Job,
   DailyPrefs,
   DailySettings,
   Favorite,
@@ -75,6 +78,7 @@ import type {
   GeneralAccess,
   SpaceSharing,
   SpaceInfo,
+  SpaceMove,
   RoleRef,
   SyncState,
   IconColor,
@@ -84,6 +88,7 @@ import type {
   User,
   ViewList,
   ViewScope,
+  OwnLevel,
   StorageMode,
 } from './types'
 import type { AnnouncementBar } from './announcementTypes'
@@ -203,6 +208,8 @@ export const keys = {
   history: (space: string, id: string) => ['space', space, 'history', id, 'list'] as const,
   version: (space: string, id: string, commit: string) => ['space', space, 'history', id, 'version', commit] as const,
   remote: (space: string) => ['space', space, 'remote'] as const,
+  connectJob: (space: string) => ['space', space, 'connect-job'] as const,
+  spaceMove: (space: string) => ['space', space, 'storage-move'] as const,
   assetsRemote: (space: string) => ['space', space, 'remote', 'assets'] as const,
   members: (space: string) => ['space', space, 'members'] as const,
   spaceRoles: (space: string) => ['space', space, 'roles'] as const,
@@ -1486,17 +1493,26 @@ export function useVersion(space: string, id: string, commit: string | null) {
 // --- remote repository -----------------------------------------------------------
 
 // `null` while the space is local (the server answers 404).
+// Read ahead of the settings too (components/settings/sectionData): a space without one answers not_found.
+export const remoteQuery =
+  (space: string) =>
+  ({ signal }: { signal: AbortSignal }): Promise<Remote | null> =>
+    spaceApi(space).getRemote(signal).catch(noneIfNotFound)
+
+export const dailyPrefsQuery =
+  (space: string) =>
+  ({ signal }: { signal: AbortSignal }): Promise<DailyPrefs | null> =>
+    spaceApi(space).dailyPrefs(signal).catch(noneIfNotFound)
+
+function noneIfNotFound(e: unknown): null {
+  if (e instanceof ApiError && e.code === 'not_found') return null
+  throw e
+}
+
 export function useRemote(space: string, enabled = true) {
   return useQuery({
     queryKey: keys.remote(space),
-    queryFn: async ({ signal }): Promise<Remote | null> => {
-      try {
-        return await spaceApi(space).getRemote(signal)
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'not_found') return null
-        throw e
-      }
-    },
+    queryFn: remoteQuery(space),
     enabled: enabled && space !== '',
     staleTime: 10_000,
   })
@@ -1527,32 +1543,91 @@ function useRemoteCache(space: string) {
 // dropped as soon as nothing shows it.
 export const secretMutation = { gcTime: 0 } as const
 
+// A refused change of where the space is kept: something may have begun elsewhere (a connection, a move), or the change
+// came through and only its answer did not. What the page shows of it is read again before the refusal is told, so that
+// both are true together; a read that takes long is not waited for.
+const LOOK_MS = 3000
+async function lookAgain(qc: QueryClient, space: string, e: unknown) {
+  const reads = [
+    qc.invalidateQueries({ queryKey: keys.connectJob(space) }),
+    qc.invalidateQueries({ queryKey: keys.spaceMove(space) }),
+  ]
+  if (e instanceof ApiError && (e.lost || e.code === 'conflict' || e.code === 'move_cooldown'))
+    reads.push(qc.invalidateQueries({ queryKey: keys.remote(space) }))
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([Promise.all(reads), new Promise((ok) => (timer = setTimeout(ok, LOOK_MS)))])
+  clearTimeout(timer)
+}
+
 export function useConnectRemote(space: string) {
   const put = useRemoteCache(space)
   const qc = useQueryClient()
   return useMutation({
     ...secretMutation,
+    mutationKey: connectingKey(space),
     mutationFn: (input: ConnectRemoteInput) => spaceApi(space).connectRemote(input),
-    onSuccess: (remote) => {
-      put(remote)
-      // A space that had nothing takes the remote's pages; one that was behind moves forward.
-      void invalidateListings(qc, space)
-    },
+    onSuccess: (r) => connectAnswered(qc, space, r, put),
+    onError: (e) => lookAgain(qc, space, e),
   })
 }
+// The connection that failed, once more (docs/api.md, `POST /api/spaces/{space}/remote/job/retry`).
+export function useRetryConnect(space: string) {
+  const put = useRemoteCache(space)
+  const qc = useQueryClient()
+  return useMutation({
+    mutationKey: connectingKey(space),
+    mutationFn: () => spaceApi(space).retryConnect(),
+    onSuccess: (r) => connectAnswered(qc, space, r, put),
+    onError: (e) => lookAgain(qc, space, e),
+  })
+}
+const connectingKey = (space: string) => ['space', space, 'connect'] as const
+// A connection is being asked for here, and the server has not said yet whether it is a matter of seconds.
+export const useConnecting = (space: string) => useIsMutating({ mutationKey: connectingKey(space) }) > 0
+
+async function connectAnswered(qc: QueryClient, space: string, r: ConnectAnswer, put: (remote: Remote | null) => void) {
+  // What is on its way about an earlier connection is over with this one, and so is its failure.
+  await qc.cancelQueries({ queryKey: keys.connectJob(space) })
+  qc.setQueryData<Job | null>(keys.connectJob(space), 'job' in r ? r.job : null)
+  if ('job' in r) return
+  put(r)
+  void qc.invalidateQueries({ queryKey: keys.connectJob(space) })
+  // A space that had nothing takes the remote's pages; one that was behind moves forward.
+  void invalidateListings(qc, space)
+}
+export interface EffectiveStorage {
+  mode: StorageMode
+  usable: boolean
+  places: StorageMode[]
+  level?: OwnLevel
+  cooldownHours?: number
+}
 // Where this person's organization stores new spaces now (the effective `storage.mode`), and whether that place can be
-// used: what a space's owner is offered a move to. Null while it is read, or when the server says nothing.
+// used, with every place that the rules allow and that can be used. Null while it is read, or when the server says nothing.
+// `level` is how far the administrators ask for repositories of people's own, `cooldownHours` how long a space waits
+// after a move; each is undefined when the server does not say it.
 export function useEffectiveStorageMode(enabled = true) {
   return useQuery({
     queryKey: ['settings', 'effective-storage-mode'],
     enabled,
     staleTime: 30_000,
-    queryFn: async ({ signal }): Promise<{ mode: StorageMode; usable: boolean } | null> => {
-      const found = (await api.settings(undefined, signal)).settings.find((x) => x.key === 'storage.mode')
+    queryFn: async ({ signal }): Promise<EffectiveStorage | null> => {
+      const all = (await api.settings(undefined, signal)).settings
+      const found = all.find((x) => x.key === 'storage.mode')
       if (!found) return null
       const mode = found.effective
       if (mode !== 'server' && mode !== 'own' && mode !== 'tenant' && mode !== 'site') return null
-      return { mode, usable: !found.missing?.includes(mode) && !!found.allowed?.includes(mode) }
+      const places = (['server', 'own', 'tenant', 'site'] as const).filter(
+        (m) => !!found.allowed?.includes(m) && !found.missing?.includes(m),
+      )
+      const hours = all.find((x) => x.key === 'storage.moveCooldownHours')?.effective
+      return {
+        mode,
+        usable: places.includes(mode),
+        places,
+        level: levelOf(all),
+        cooldownHours: typeof hours === 'number' ? hours : undefined,
+      }
     },
   })
 }
@@ -1561,15 +1636,27 @@ export function useMoveStorage(space: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (mode: StorageMode) => spaceApi(space).moveStorage(mode),
-    onSuccess: () => {
+    onSuccess: async (r) => {
+      if ('job' in r) {
+        const move: SpaceMove = { job: r.job }
+        // What was asked before this move is not to be answered over it.
+        await qc.cancelQueries({ queryKey: keys.spaceMove(space) })
+        qc.setQueryData(keys.spaceMove(space), move)
+      }
       void qc.invalidateQueries({ queryKey: keys.adminSpaces })
       void qc.invalidateQueries({ queryKey: keys.adminStorage })
     },
+    onError: (e) => lookAgain(qc, space, e),
   })
 }
 export function useDisconnectRemote(space: string) {
   const put = useRemoteCache(space)
-  return useMutation({ mutationFn: () => spaceApi(space).disconnectRemote(), onSuccess: () => put(null) })
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => spaceApi(space).disconnectRemote(),
+    onSuccess: () => put(null),
+    onError: (e) => lookAgain(qc, space, e),
+  })
 }
 export function useSyncRemote(space: string) {
   const put = useRemoteCache(space)
@@ -1639,23 +1726,37 @@ function useAssetsCache(space: string) {
     )
   }
 }
+// The attachments are held by a connection or a move of the space, which may have begun elsewhere.
+function lookAgainAtAssets(qc: QueryClient, space: string, e: unknown) {
+  void qc.invalidateQueries({ queryKey: keys.assetsRemote(space) })
+  return lookAgain(qc, space, e)
+}
+
 export function useConnectAssets(space: string) {
   const put = useAssetsCache(space)
+  const qc = useQueryClient()
   return useMutation({
     ...secretMutation,
     mutationFn: (input: ConnectAssetsInput) => spaceApi(space).connectAssets(input),
     onSuccess: put,
+    onError: (e) => lookAgainAtAssets(qc, space, e),
   })
 }
 export function useDisconnectAssets(space: string) {
   const put = useAssetsCache(space)
-  return useMutation({ mutationFn: () => spaceApi(space).disconnectAssets(), onSuccess: () => put(null) })
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => spaceApi(space).disconnectAssets(),
+    onSuccess: () => put(null),
+    onError: (e) => lookAgainAtAssets(qc, space, e),
+  })
 }
 export function useMoveAssetsBack(space: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => spaceApi(space).moveAssetsBack(),
     onSuccess: (v) => qc.setQueryData(keys.assetsRemote(space), v),
+    onError: (e) => lookAgainAtAssets(qc, space, e),
   })
 }
 export function useMoveAssets(space: string) {
@@ -1663,6 +1764,7 @@ export function useMoveAssets(space: string) {
   return useMutation({
     mutationFn: (to?: AssetsPlace) => spaceApi(space).moveAssets(to),
     onSuccess: (v) => qc.setQueryData(keys.assetsRemote(space), v),
+    onError: (e) => lookAgainAtAssets(qc, space, e),
   })
 }
 
@@ -2385,14 +2487,7 @@ export function useDailyPrefs(enabled = true) {
   const { read } = useSpacePermissions()
   return useQuery({
     queryKey: keys.dailyPrefs(space),
-    queryFn: async ({ signal }): Promise<DailyPrefs | null> => {
-      try {
-        return await spaceApi(space).dailyPrefs(signal)
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'not_found') return null
-        throw e
-      }
-    },
+    queryFn: dailyPrefsQuery(space),
     enabled: enabled && space !== '' && read,
     staleTime: 15_000,
   })

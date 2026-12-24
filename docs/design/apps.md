@@ -901,6 +901,9 @@ forwards every request it makes:
   ([WebKit bug 197237](https://bugs.webkit.org/show_bug.cgi?id=197237) is open).
 - Links built from the page's address use a new `publicUrl` in `GET /api/meta`.
 - Public pages open in the browser.
+- On Android, `shouldInterceptRequest` gives the shell no body of a request. How
+  writes reach the engine there is chosen by the trial of the phone engine, before
+  writing offline is built.
 - The carrier reports how a request failed; what that means is decided in Core
   (§9.6).
 
@@ -949,7 +952,7 @@ Calls (web to shell):
 
 | Name | Payload | Result | Without it (browser, or a shell that lacks it) |
 |---|---|---|---|
-| `shell.info` | none | `{app, engine?, bridge, os, channel}` | Nothing shown |
+| `shell.info` | none | `{app, build?, engine?, bridge, os, channel}`: `build` names the build of that version, `channel` is `development`, `test` or `release` | Nothing shown: in Settings, About, no version of the app (and none of the build without `build`) |
 | `link.openExternal` | `{url}`: http, https or mailto only | none | `window.open(url, '_blank', 'noopener')` |
 | `window.open` | `{path}`: a path of this place | none | `window.open(path, '_blank', 'noopener')` |
 | `nav.changed` | `{path, title}` | none | `document.title` only |
@@ -1001,7 +1004,11 @@ them on desktop):
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
 | `insets` | event | `{top, right, bottom, left, row?, corner?, bar?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `nav.layers` | call | `{open}`: a boolean; at load and on every change (§7.6) | While `open` is true the shell goes back itself, with its own gesture in place of the web view's |
-| `nav.back` | event | `{began?}`: milliseconds since 1970, a whole number; once for each completed gesture (§7.6) | The web closes the topmost layer |
+| `nav.back` | event | `{began?}`: milliseconds since 1970, a whole number; once for each completed gesture (§7.6) | The web closes the topmost layer. For a shell that lists `nav.back.state` it goes back a page when no layer is open |
+| `nav.backing` | event | `{phase: 'begin' \| 'move' \| 'cancel', progress, edge: 'left' \| 'right'}`; `progress` from 0 to 1 (§7.6) | The gesture itself: the topmost layer goes with the finger |
+| `nav.back.state` | call | `{does: 'none' \| 'web' \| 'shell', asks}`; at load and on every change (§7.6) | For a shell that goes back from page to page with its own gesture too: what back would do now, and whether a question comes first |
+| `nav.page` | call | `{key, scroll, scope, private?}`; on every other entry and when its scroll has come to rest (§7.6) | Which entry of the history is on the screen, how far it is scrolled, and whose it is, for a shell that keeps pictures of pages |
+| `nav.back.done` | call | `{result: 'arrived' \| 'stayed' \| 'asking'}` ; once for each `nav.back` that was for a page (§7.6) | What became of a `nav.back` that was for a page |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
@@ -1231,11 +1238,111 @@ In an app the shell draws it natively; in a browser the web draws it
     own clock, the topmost layer is closed.
   - The width does not matter on a touch screen: a tablet and a phone on its side
     are as a phone upright. In a window from 768 px with a mouse a layer has never
-    been a step, and `open` stays false. A layer that was told of stays so until
+    been a step, and `open` stays false, except for a shell that lists
+    `nav.back.state`, which is given every back of the system: there every open
+    layer counts. A layer that was told of stays so until
     it closes, whatever the window becomes meanwhile.
   - A layer that opens while the web view's own gesture is under way, or before
     the first `nav.layers` has arrived, may not stop that gesture from leaving the
     page.
+- **The layer goes with the finger.** A shell that lists `nav.layers`, `nav.back`
+  and `nav.backing` also says how far its gesture has come. How each kind of layer
+  moves is the web's ([motion.md](motion.md#back-that-follows-the-finger)). A shell
+  without it sends only `nav.back`, and the layer then closes as by its own button;
+  a web that does not know it ignores it.
+  - `begin` once, with the first progress above 0: a press of the system's back
+    button also reports the start of a gesture on Android 14 and 15, and never
+    goes further. Then `move`, and at the end either `nav.back` or `cancel`, never
+    both.
+  - `progress` is how far across the window the finger is, from 0 to 1, and `edge`
+    the side it came from. It is what the finger does now, not eased by the shell.
+  - **The shell repeats the last progress every 300 ms while the finger rests.**
+    After 1 s without news the web takes the gesture for ended and puts the layer
+    back. A `nav.back` that comes after all closes the topmost layer.
+  - On Android the system runs the progress back to 0 before it says that the
+    gesture was given up; `cancel` then finds the layer in its place. Elsewhere
+    the web takes it back, within 200 ms.
+  - It is sent only while `open` is true (with `nav.back.state`: while `does` is
+    `web`). iOS keeps the system's swipe for everything else.
+  - The layer is chosen at `begin` and stays chosen. If it closes meanwhile, or
+    another opens over it, `nav.back` closes nothing. If the touch that began the
+    gesture had closed a layer already, nothing moves, and `nav.back` closes nothing.
+  - A layer that would ask first, or refuse, moves a little; at `nav.back` it goes
+    back to its place and is then asked to close.
+- **From page to page** (for Android, whose system hands the app every back). A
+  shell that lists `nav.back.state` besides `nav.layers` and `nav.back` goes back
+  with its own gesture always, and the web view's stays off.
+  - `does` is `web` while a layer is open, and where back is a step inside the page
+    that the web draws: out of the settings, from the moment their address is there, or out of a page beside its list. It is
+    `shell` where back leads to another page, and `none` where there is nothing in
+    the app to go back to; the shell then leaves back to the system. `asks` says
+    that the page or the layer would ask first, as far as is known without trying.
+    The shell needs it for pages, and there it is told on every change. For a layer
+    whose answer follows what is typed it is brought up to date only when a finger
+    comes down; how the layer moves is the web's in any case. `asks` may be true
+    although no question follows (the page before is the same one with another
+    query): the shell then only waits for nothing.
+  - **Where a shell lists both, `nav.back.state` counts** for what its gesture does,
+    and `nav.layers` is sent as well. They never contradict each other: while
+    `open` is true, `does` is `web`; `does` may be `web` with `open` false.
+  - **A new document has told nothing.** Until its first `nav.back.state` the shell
+    keeps its own handling off and leaves back to the system. It never uses the web
+    view's own back, nor asks whether the web view could go back: before the app's
+    first page there may be a sign-in page, or another document. (A shell with
+    `nav.layers` alone starts each document as with `open` false, as above.)
+  - The shell goes by the state **as it was when the finger came down**, for the
+    whole gesture: a press beside a menu closes it before the gesture is known to be
+    one. The web keeps `does` at `web` for as long as such a touch lasts, or 3 s
+    where the system has taken the touch over and its end is not told.
+  - `nav.back` with no layer open is one step back in the web view's history, and
+    never past the app's first page, also when two come at once: they are two
+    steps. Where the first comes to a question, the second is for nothing. The rule of
+    `began` holds here too. The shell never goes back by itself.
+  - **`nav.page {key, scroll, scope, private?}`** is sent when another entry of the history is on
+    the screen, the settings' too, and 150 ms after its scroll has come to rest.
+    - `key` names the entry. The same page opened twice has two, and so has a page that was
+      gone on in by the address of a heading. Back from there is a step like any other:
+      `nav.back.state` says so, and it has its answer.
+    - `scroll` is how far the window is scrolled, in whole CSS pixels. For a page that is
+      come back to it is the place it is being put back to; if the page has become too
+      short for that, the real place follows.
+    - `scope` is an opaque text. It changes with the person, the organization, the space,
+      the rights in it, light and dark, the palette and the language, and when the app is
+      left for the sign-in; every document has its own. It says nothing about any of
+      them, and one that was left does not come back. The shell drops every picture that
+      it keeps when it changes. The picture that lies over the page at that moment stays
+      until its `nav.back.done`: going back to another space changes the scope on the way.
+      As a page loads the scope may change a few times.
+    - `private: true` is there while the entry shows a secret once: a token, a one-time link or
+      code, in the page, in a dialog over it or in the settings. The shell keeps no picture of
+      such an entry and drops the one it has under that key; for the back gesture a plain
+      ground stands in its place, and the system's picture of the app in the list of recent
+      ones is treated likewise. It is sent before the secret is painted, and `nav.page`
+      without it when nothing of the secret is on the screen any more, 0.4 s after what
+      showed it has gone. A page that comes in those 0.4 s is private for as long. An
+      entry that was left while it was private stays so until it is told of again. A part
+      of the web that draws such a secret says so with `usePrivate` (`web/src/lib/privateEntry.ts`).
+    - Without a first `nav.page` no picture is kept. None is sent while the phone's
+      keyboard is up and the page scrolls in a box of its own.
+  - **`nav.back.done {result}`** answers a `nav.back` that was for a page:
+    - `arrived` when the page is there with its content and stands at its place, painted;
+      not when the address has changed. A document is read again first. The settings are
+      such a page where a back leads to them, and where they are opened while a page is
+      waited for: then it is they that have arrived.
+    - `stayed` when it was not left: there is no page before, or a layer opened or closed
+      since the finger came down.
+    - `asking` before a question is shown. It is the last word on that `nav.back`: the shell
+      puts the page back and takes its picture away. If the person then agrees, the web
+      moves the page itself, and says nothing more.
+    - One answer for each; a `nav.back` that comes before the answer to the one before
+      shares its answer. One that closes a layer, or was for a step the web draws, has none.
+  - **The shell's picture lies over the page until the answer, for 4 s at most.** The web takes
+    a `nav.back` with `began` from a shell that lists `nav.back.done` as one whose page
+    the shell has moved: for those 4 s, or until the answer, it draws no motion of its own,
+    and a touch does not count as the person's scrolling. A finger that stays down longer
+    counts from where it is when the picture goes. Without `began` (a button, a
+    key) nothing has been moved, and the web moves the page
+    ([motion.md](motion.md#from-page-to-page)). An `arrived` may still come after the 4 s.
 - **The sidebar on a phone** has only the space, its places and its folders, and
   the web has no button for it where the shell draws the bar, nor on a document or a folder. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the
@@ -1558,26 +1665,18 @@ were to be native too).
   connection (§9.5); nothing can be edited there except the person's own unsent
   text.
 
-**Open: how a phone holds an engine**, a separate design. The peers (§2) link
-a core into the native app as a library (Anytype's Go core by `gomobile bind`)
-or keep it in JavaScript in a webview. A gomobile build of the engine and
-client packages has a working precedent, and Core's release would carry it
-(§12); what it lacks is a `git` program on a phone, which the engine runs
-today (§6.6), so a phone engine needs Git in-process or a different store, the
-question the mobile design answers first. A phone reuses the web editor and
-the bridge (§7), the sign-in (§8, with its own redirect form) and the server's
-side of offline (§9.3 C), which does not care what the client's engine is.
+**Decided (owner, 2026-12-23): a phone holds the engine, without Git.** The engine
+is a library inside the app. A space on a phone is a folder of Markdown files and a
+small database with what the server has; what is unsent is kept apart from both.
 
-**Decided for Git on phones (2026-12-03): keep every route open, measure
-before choosing.** iOS cannot start a process at all, so the `git` program of
-§6.6 is no answer there. In E2 the layer of `gitstore` that runs git goes
-behind an interface (cheap then, while E2 touches that code anyway). Before
-phone work starts, a pure-Go Git library is measured on a real phone with a
-real-sized space: commit, history and sync, their speed and memory, and
-whether it supports partial clone. If it is good enough, phones use it as a
-second backend, and the same `gitstore` tests run against both. If not,
-server spaces on a phone sync through the server without Git, and local spaces
-on a phone look at libgit2 again.
+- **The server does what needs Git**: merging, history, checks. The phone reads with
+  `GET …/changes` and writes with `apply`, where each file says which commit it comes
+  from (docs/api.md, "Offline copies: the routes of a device";
+  [server-spaces-offline.md §8](milestones/server-spaces-offline.md#8-phones-what-carries-over)).
+- **No Git library on phones.** The measurement that was planned here is not needed:
+  a phone needs neither commits nor a history of its own.
+- A phone reuses the web editor, the bridge (§7) and the sign-in (§8, with its own
+  redirect form).
 
 ### 9.5 Show, then renew
 
@@ -1824,11 +1923,15 @@ holds one interface for each line of app versions that is still supported:
   release; this is not a new CI job.
 - **An app below the minimum** gets `426 client_too_old` (and the download
   address), when it asks for a session and when it syncs. The app shows "Update
-  PetalBook to continue", and the account stays closed until updated. The
-  local place keeps working, and unsynced changes are kept for after the
-  update: an old app never loses data, it only stops writing to the server.
+  PetalBook to continue", and only the way to the server is closed until
+  the update. Copies kept on the device and the local place stay readable and
+  writable, and unsynced changes are kept for after the update or can be exported
+  before it: an old app never loses data, it only stops writing to the server.
 - **An app newer than the server** reads `api` and hides what the server lacks
   (for example "Keep on this device" without §9.3). It never blocks.
+- **What an app sends has a number of its form** (`form` in `apply`), and the server
+  reads every form a released app sends. **It never refuses text written offline
+  because a rule about content became stricter.**
 - **Unknown values**, such as a new notification kind, never break a page. This
   gets a test.
 - The minimum is raised only for a security or data reason. A Chromium

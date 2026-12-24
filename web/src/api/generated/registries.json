@@ -1166,6 +1166,16 @@
           "sensitive": false
         },
         {
+          "name": "space_repo_emptied",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "space_repo_gone",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "space_sharing_changed",
           "site": false,
           "sensitive": false
@@ -1610,6 +1620,7 @@
     "features.ownGithub",
     "features.customRoles",
     "storage.mode",
+    "storage.moveCooldownHours",
     "storage.target.createsPerHour",
     "storage.pinnedBytes",
     "quota.people",

@@ -9,11 +9,13 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { ta } from '@/i18n/admin'
 import { tg } from '@/i18n/manage'
+import { tr } from '@/i18n/roles'
 import { tmv } from '@/i18n/tenantMoves'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { addPerson, addSpace, addTenant, tenancyOn } from '@/testing/adminScene'
+import { addPerson, addRole, addSpace, addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { expectCompactHit } from '@/testing/touch'
+import { expectReadByKeyboard, expectScrollingBody } from '@/testing/dialogs'
 
 // "Move to another organization" on a space of the administration: the dry run that runs by itself whenever the target
 // or the owner changes, what it says, when the confirmation is held back, and the job that follows.
@@ -170,6 +172,73 @@ describe('Move to another organization', () => {
     expect(confirm().disabled).toBe(false)
   })
 
+  // The plan has a member and a group with the role `role`.
+  const held = (role: string) =>
+    basePlan({
+      removed: [{ id: 'u1', username: 'wu', name: '吴', role }],
+      removedCount: 1,
+      groups: [{ id: 'g1', name: 'Engineering', role }],
+      groupCount: 1,
+    })
+  const rows = () =>
+    ['move-removed', 'move-groups'].map((s) => plan()!.querySelector(`[data-slot="${s}"] li`)!.textContent ?? '')
+  const roleLists = () => sentTo('GET', `/api/admin/tenants/${acme}/roles`)
+
+  it('names a role of the organization that a member or a group holds', async () => {
+    let role = ''
+    await open((d) => {
+      role = addRole(d, acme, { name: '审校', scope: 'space' }).id
+    })
+    m!.fx.reply('POST', '/api/admin/spaces/:id/move-tenant', held(role))
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan()?.textContent?.includes('审校') === true, 'the name')
+    for (const row of rows()) {
+      expect(row).toContain('审校')
+      expect(row).not.toContain(role)
+    }
+  })
+
+  it('says it is a custom role when the role is gone by then', async () => {
+    await open()
+    m!.fx.reply('POST', '/api/admin/spaces/:id/move-tenant', held('01JRGONE01'))
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null && roleLists().length === 1, 'the plan and the roles')
+    await act(async () => {})
+    for (const row of rows()) {
+      expect(row).toContain(tr.space.unknown)
+      expect(row).not.toContain('01JRGONE01')
+    }
+  })
+
+  it('says it is a custom role when the roles may not be read', async () => {
+    let role = ''
+    await open((d) => {
+      role = addRole(d, acme, { name: '审校', scope: 'space' }).id
+    })
+    m!.fx.reply('POST', '/api/admin/spaces/:id/move-tenant', held(role))
+    m!.fx.fail('GET', '/api/admin/tenants/:tenant/roles', 403, { code: 'feature_off' })
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null && roleLists().length === 1, 'the plan and the refusal')
+    await act(async () => {})
+    for (const row of rows()) {
+      expect(row).toContain(tr.space.unknown)
+      expect(row).not.toContain(role)
+    }
+  })
+
+  it('does not ask for the roles when only built-in ones are held', async () => {
+    await open()
+    m!.fx.reply('POST', '/api/admin/spaces/:id/move-tenant', held('editor'))
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    for (const row of rows()) expect(row).toContain(tmv.space.roles.editor)
+    expect(roleLists()).toHaveLength(0)
+  })
+
   it('holds the confirmation back while the owner is required and none is chosen, and asks again with the owner', async () => {
     let newOwner = ''
     await open((d) => {
@@ -257,12 +326,16 @@ describe('Move to another organization', () => {
     expect(confirm()).toBeDefined()
   })
 
-  it('has touch-sized buttons and a select, and scrolls inside itself', async () => {
+  it('has touch-sized buttons and a select, and scrolls between its title and its buttons, which stay in view', async () => {
     await open()
+    m!.fx.reply('POST', '/api/admin/spaces/:id/move-tenant', basePlan())
     await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
     expect(targetSelect().className).toContain('pointer-coarse:h-9')
     expectCompactHit(confirm())
-    expect(dlg().className).toContain('overflow-y-auto')
+    expectScrollingBody(dlg(), [targetSelect(), plan()!], confirm())
+    expectReadByKeyboard(plan()!)
     expect(text()).toContain(tmv.space.title('手册'))
   })
 

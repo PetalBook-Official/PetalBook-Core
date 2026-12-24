@@ -13,6 +13,7 @@ import { UNSAFE_DataRouterContext, useBlocker } from 'react-router'
 import { toast } from 'sonner'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { ApiError } from '@/api/client'
+import { useAsksToLeave } from '@/lib/layers'
 import { isAsking, onMayLeave } from '@/lib/leaving'
 import { addressSlug } from '@/lib/orgAddress'
 import { UnsendableValueError, usePutSetting } from '@/api/admin'
@@ -147,6 +148,7 @@ function inPageOrder(ids: Iterable<string>): string[] {
 // router (App's is one).
 export function LeaveGuard({ count }: { count: number }) {
   const router = useContext(UNSAFE_DataRouterContext)
+  useAsksToLeave(count > 0)
   const left = useRef(count)
   useEffect(() => {
     left.current = count

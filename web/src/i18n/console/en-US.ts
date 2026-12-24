@@ -91,6 +91,7 @@ export const consoleEn: ConsoleMessages = {
         'recycle.purge': 'purging the recycle bin',
         'audit.purge': 'purging the audit log',
         'storage.move': 'moving a space to another storage place',
+        'remote.connect': 'connecting a space to a repository',
         'tenant.move': 'moving a space to another organization',
         'tenant.merge': 'merging an organization',
         people: 'people',

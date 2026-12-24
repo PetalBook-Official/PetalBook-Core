@@ -86,29 +86,43 @@ function EmailOff({ by }: { by?: TodoEmailOffBy }) {
   )
 }
 
+// What the person has entered in the picker, and the clock as it was when the picker opened: the quick picks do not move
+// while it is on screen.
+interface Draft {
+  now: number
+  email: boolean
+  custom: boolean
+  date: string
+  time: string
+  problem: string
+}
+
+function freshDraft(current: ReminderPickerProps['current'], remembered: boolean): Draft {
+  const now = Date.now()
+  const zone = browserZone()
+  const start = current?.remindAt ? Date.parse(current.remindAt) : null
+  const fallback = quickPicks(now, [], zone).find((p) => p.kind === 'tomorrow')!.at
+  const { date, time } = toInputs(start ?? fallback, zone)
+  return { now, email: current ? current.email : remembered, custom: false, date, time, problem: '' }
+}
+
 // The choices: email, the quick picks and a custom date and time. A quick pick sets the reminder at once.
 function PickerBody({
+  draft,
+  onDraft,
   dates,
-  current,
   emailAllowed,
   emailOffBy,
   busy,
   error,
   onSubmit,
-}: Omit<ReminderPickerProps, 'open' | 'onOpenChange' | 'anchor'>) {
+}: Omit<ReminderPickerProps, 'open' | 'onOpenChange' | 'anchor' | 'current'> & {
+  draft: Draft
+  onDraft: (change: Partial<Draft>) => void
+}) {
   const id = useId()
-  // The clock is read once, when the picker opens: the quick picks do not move while it is on screen.
-  const [now] = useState(() => Date.now())
+  const { now, email, custom, date, time, problem } = draft
   const zone = browserZone()
-  const remembered = useTodoEmail()
-  const [email, setEmail] = useState(current ? current.email : remembered)
-  const [custom, setCustom] = useState(false)
-  const start = current?.remindAt ? Date.parse(current.remindAt) : null
-  const fallback = quickPicks(now, [], zone).find((p) => p.kind === 'tomorrow')!.at
-  const initial = toInputs(start ?? fallback, zone)
-  const [date, setDate] = useState(initial.date)
-  const [time, setTime] = useState(initial.time)
-  const [problem, setProblem] = useState('')
   const picks = quickPicks(now, dates ?? [], zone)
 
   const choose = (at: number) => {
@@ -119,9 +133,9 @@ function PickerBody({
   }
   const submitCustom = () => {
     const at = fromInputs(date, time, zone)
-    if (at === null) return setProblem(ttd.picker.needTime)
-    if (at < wallClock() - 60_000) return setProblem(ttd.picker.pastTime)
-    setProblem('')
+    if (at === null) return onDraft({ problem: ttd.picker.needTime })
+    if (at < wallClock() - 60_000) return onDraft({ problem: ttd.picker.pastTime })
+    onDraft({ problem: '' })
     choose(at)
   }
   const label = (p: (typeof picks)[number]) =>
@@ -137,7 +151,7 @@ function PickerBody({
     <div className="flex flex-col gap-1 p-2" data-slot="reminder-picker">
       {emailAllowed ? (
         <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm pointer-coarse:min-h-11">
-          <Checkbox checked={email} onChange={(e) => setEmail(e.target.checked)} />
+          <Checkbox checked={email} onChange={(e) => onDraft({ email: e.target.checked })} />
           <span>{ttd.picker.email}</span>
         </label>
       ) : (
@@ -165,7 +179,7 @@ function PickerBody({
           aria-expanded={custom}
           aria-controls={`${id}-custom`}
           data-pick="custom"
-          onClick={() => setCustom((c) => !c)}
+          onClick={() => onDraft({ custom: !custom })}
         >
           <span>{ttd.picker.custom}</span>
         </button>
@@ -179,13 +193,18 @@ function PickerBody({
                 type="date"
                 value={date}
                 min={toInputs(now, zone).date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => onDraft({ date: e.target.value })}
                 className="text-foreground"
               />
             </label>
             <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
               {ttd.picker.time}
-              <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="text-foreground" />
+              <Input
+                type="time"
+                value={time}
+                onChange={(e) => onDraft({ time: e.target.value })}
+                className="text-foreground"
+              />
             </label>
           </div>
           <Button type="button" disabled={busy} onClick={submitCustom} data-slot="reminder-set" className="touch-hit-y">
@@ -202,10 +221,17 @@ function PickerBody({
   )
 }
 
-// The picker of a reminder: a popover beside what opened it on a wide screen, a bottom sheet on a phone. The body is
-// drawn only while it is open, so each opening starts from the clock and the to-do as they are then.
-export function ReminderPicker({ open, onOpenChange, anchor, ...body }: ReminderPickerProps): ReactNode {
+// The picker of a reminder: a popover beside what opened it on a wide screen, a bottom sheet on a phone. What was
+// entered is kept here, because the body is another one when the width makes a sheet of the popover; it is dropped as the
+// picker closes, so each opening starts from the clock and the to-do as they are then.
+export function ReminderPicker({ open, onOpenChange, anchor, current, ...rest }: ReminderPickerProps): ReactNode {
   const phone = useIsMobile()
+  const remembered = useTodoEmail()
+  const [draft, setDraft] = useState<Draft | null>(null)
+  if (open !== (draft !== null)) setDraft(open ? freshDraft(current, remembered) : null)
+  const body = open && draft && (
+    <PickerBody {...rest} draft={draft} onDraft={(change) => setDraft((d) => d && { ...d, ...change })} />
+  )
   if (phone)
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -222,7 +248,7 @@ export function ReminderPicker({ open, onOpenChange, anchor, ...body }: Reminder
             </button>
           </div>
           <SheetDescription className="sr-only">{ttd.picker.description}</SheetDescription>
-          {open && <PickerBody {...body} />}
+          {body}
         </SheetContent>
       </Sheet>
     )
@@ -231,10 +257,10 @@ export function ReminderPicker({ open, onOpenChange, anchor, ...body }: Reminder
       <PopoverContent
         align="end"
         anchor={anchor}
-        className="max-h-[min(32rem,calc(100dvh-4rem))] w-[min(20rem,calc(100vw-1.5rem))] gap-0 overflow-y-auto p-0"
+        className="max-h-[min(32rem,var(--available-height))] w-80 gap-0 overflow-y-auto rounded-lg p-0"
       >
         <PopoverTitle className="px-4 pt-3 pb-1">{ttd.picker.title}</PopoverTitle>
-        {open && <PickerBody {...body} />}
+        {body}
       </PopoverContent>
     </Popover>
   )

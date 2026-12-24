@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -52,6 +53,15 @@ type Options struct {
 	// StateDir holds the index, the journal and the notices. Default:
 	// DefaultStateDir(Root), in the Git directory.
 	StateDir string
+	// Store keeps the space instead of a Git repository at Root: a copy on a
+	// device without Git. StateDir must then be given, outside Root, and what
+	// takes a repository (Remote, EnableSync, Join, Apply) is refused with
+	// gitstore.ErrNoRepository. It is closed with the space, or when the space
+	// does not open, when it can be (io.Closer). nil is the repository.
+	Store gitstore.Store
+	// Index bounds the memory a rebuild of the index takes, for a phone; the zero
+	// value is that of a computer.
+	Index index.Limits
 	// Committer is the Git committer of automatic commits, "Name <email>"; it
 	// is their author too unless Author is given.
 	Committer string
@@ -259,7 +269,12 @@ const indexFile = "index.db"
 // Open prepares the directory (git init, .petalbook/, space.yml), opens the
 // index, brings it up to date with the files and starts the committer. On a
 // large space with no usable index this takes as long as a full rebuild.
-func Open(opt Options) (*Space, error) {
+func Open(opt Options) (_ *Space, rerr error) {
+	defer func() {
+		if c, ok := opt.Store.(io.Closer); ok && rerr != nil {
+			c.Close()
+		}
+	}()
 	log := opt.Logger
 	if log == nil {
 		log = slog.New(slog.NewTextHandler(discard{}, nil))
@@ -277,11 +292,14 @@ func Open(opt Options) (*Space, error) {
 	if root, err = filepath.EvalSymlinks(root); err != nil {
 		return nil, err
 	}
+	if opt.Store != nil && (opt.Remote != nil || opt.StateDir == "") {
+		return nil, errors.New("a space kept without a repository follows no remote, and is told where its state is")
+	}
 	author, email, err := ParseCommitter(opt.Committer)
 	if err != nil {
 		return nil, err
 	}
-	g := &gitRepo{dir: root, alone: opt.ClearStaleGitLocks, name: author, email: email}
+	g := &gitRepo{dir: root, given: opt.Store, alone: opt.ClearStaleGitLocks, name: author, email: email}
 	if opt.Author != "" {
 		an, ae, err := ParseCommitter(opt.Author)
 		if err != nil {
@@ -289,7 +307,14 @@ func Open(opt Options) (*Space, error) {
 		}
 		g.setAuthor(an, ae)
 	}
-	if _, err := os.Lstat(filepath.Join(root, ".git")); errors.Is(err, fs.ErrNotExist) {
+	keep, _ := opt.Store.(gitstore.Keeper)
+	if keep != nil {
+		// Opened below, once the journal is read.
+	} else if opt.Store != nil {
+		if err := g.init(); err != nil {
+			return nil, err
+		}
+	} else if _, err := os.Lstat(filepath.Join(root, ".git")); errors.Is(err, fs.ErrNotExist) {
 		if opt.Remote != nil {
 			// Making an empty repository here would hide pages that were never
 			// pushed. In the server a space that follows a remote never gets
@@ -348,7 +373,7 @@ func Open(opt Options) (*Space, error) {
 	// right, and pushes that first.
 	mayWrite := moving == nil && !opt.NoServiceWrites && (opt.WriteGate == nil || opt.WriteGate() == nil)
 	var refilled []string
-	if opt.Remote == nil && mayWrite && firstBlockedOwn(root) != "" {
+	if opt.Remote == nil && keep == nil && mayWrite && firstBlockedOwn(root) != "" {
 		b := firstBlockedOwn(root)
 		w := wayWriter{
 			record: func(rel string, deleted bool, _ []byte) (func(), error) {
@@ -381,23 +406,26 @@ func Open(opt Options) (*Space, error) {
 	}
 	ours := refilled // files under .petalbook the server made, for the first commit
 	var name string
+	makeConfig := func() error {
+		d, err := mkdirIn(root, ".petalbook")
+		if err != nil {
+			return err
+		}
+		d.Close()
+		var made bool
+		if name, made, err = ensureSpaceConfig(root, opt.Name, opt.Identity); made {
+			ours = append(ours, ".petalbook/space.yml")
+		}
+		return err
+	}
 	if opt.Remote != nil || !mayWrite {
 		// A space that follows a remote never makes tracked files of its own
 		// here: they would be commits nobody pushes. Its name is read, not
 		// written. The same for one that must not be written to now.
 		name = readSpaceName(root, opt.Name)
-	} else {
-		d, err := mkdirIn(root, ".petalbook")
-		if err != nil {
+	} else if keep == nil { // else once its files are put right, below
+		if err := makeConfig(); err != nil {
 			return nil, err
-		}
-		d.Close()
-		var madeConfig bool
-		if name, madeConfig, err = ensureSpaceConfig(root, opt.Name, opt.Identity); err != nil {
-			return nil, err
-		}
-		if madeConfig {
-			ours = append(ours, ".petalbook/space.yml")
 		}
 	}
 
@@ -424,7 +452,9 @@ func Open(opt Options) (*Space, error) {
 		rel, err := filepath.Rel(root, dir)
 		return filepath.ToSlash(rel), err == nil && filepath.IsLocal(rel) && !within(dirs.git, dir)
 	}
-	if rel, ok := inTree(stateDir); ok {
+	if rel, ok := inTree(stateDir); ok && opt.Store != nil {
+		return nil, fmt.Errorf("the state of a space kept without a repository cannot be inside it (%s)", rel)
+	} else if ok {
 		// A state directory given inside the work tree must not be committed.
 		if err := g.exclude(rel + "/"); err != nil {
 			return nil, err
@@ -434,8 +464,10 @@ func Open(opt Options) (*Space, error) {
 	// name of the server's (newTempIn, writeIn), which git is told to leave
 	// out. Nothing goes through a folder of temporary files that a pull can
 	// replace, or that can be on another file system than the file.
-	if err := g.excludeLine(tempPattern); err != nil {
-		return nil, err
+	if opt.Store == nil {
+		if err := g.excludeLine(tempPattern); err != nil {
+			return nil, err
+		}
 	}
 	// What an earlier run changed but did not get to commit, and any move it
 	// left half done, before the index looks at the files.
@@ -465,7 +497,7 @@ func Open(opt Options) (*Space, error) {
 		// its commit is on the remote after all (owner decision 2).
 		var kept []string
 		if moving == nil {
-			rolledBack, kept = g.rollback(context.Background(), g.r(), jrn, opt.Remote.Branch, recs, log)
+			rolledBack, kept = g.rollback(context.Background(), g.own(), jrn, opt.Remote.Branch, recs, log)
 		} else if len(recs) > 0 {
 			rolledBack = "the change an earlier run did not push is taken back once a move of the files that was cut short has been put right"
 		}
@@ -478,9 +510,22 @@ func Open(opt Options) (*Space, error) {
 			}
 			recovered[p] = Author{}
 		}
+	} else if keep != nil {
+		if err := recoverKept(context.Background(), keep, heal, root, recs, jrn, log); err != nil {
+			jrn.close()
+			return nil, fmt.Errorf("what an earlier run left of the space cannot be finished: %w", err)
+		}
+		recs = nil
+		if mayWrite {
+			if err := makeConfig(); err != nil {
+				return nil, err
+			}
+		}
 	} else {
 		var committed map[uint64]lateApply
-		late, committed, recs = lateApplies(context.Background(), g.r(), root, recs, log)
+		if repo, err := g.git(); err == nil {
+			late, committed, recs = lateApplies(context.Background(), repo, root, recs, log)
+		}
 		recovered, recoveredRevs, unfinished = recoverJournal(heal, root, recs)
 		// One that is in the history already is not given up: it is finished
 		// below, like those whose files were changed.
@@ -509,7 +554,7 @@ func Open(opt Options) (*Space, error) {
 		log.Info("recovered uncommitted changes from the journal", "paths", len(recovered))
 	}
 
-	idx, err := index.Open(filepath.Join(stateDir, indexFile), root)
+	idx, err := index.OpenWith(filepath.Join(stateDir, indexFile), root, opt.Index)
 	if err != nil {
 		return nil, err
 	}
@@ -540,7 +585,7 @@ func Open(opt Options) (*Space, error) {
 	if slotCtx == nil {
 		slotCtx = context.Background()
 	}
-	st, err := idx.SyncContext(slotCtx, dirSource{root: root, temps: &temps}, false)
+	st, err := idx.SyncOpening(slotCtx, dirSource{root: root, temps: &temps})
 	idx.SetSyncNotify(nil)
 	if err != nil {
 		idx.Close()
@@ -716,6 +761,23 @@ func (s *Space) Close() error {
 	if cerr := s.idx.Close(); err == nil {
 		err = cerr
 	}
+	if s.cm != nil {
+		if c, ok := s.cm.git.given.(io.Closer); ok {
+			if cerr := c.Close(); err == nil {
+				err = cerr
+			}
+		}
+	}
+	return err
+}
+
+// needRepository is gitstore.ErrNoRepository for a space that is kept without
+// one (Options.Store).
+func (s *Space) needRepository() error {
+	if s.cm == nil {
+		return nil // evicted: what follows says so
+	}
+	_, err := s.cm.git.git()
 	return err
 }
 
