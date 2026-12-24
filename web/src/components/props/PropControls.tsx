@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { parse, stringify } from 'yaml'
+import { MultiLine, multiLineRoom } from '@/components/ui/multi-line'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { fits, hasValue, isDay, showValue } from '@/lib/pageTypes'
@@ -51,16 +52,18 @@ function TextControl({ field, value, onChange, readOnly, id, label }: ControlPro
   const multi = field.kind === 'longtext'
   if (multi)
     return (
-      <textarea
-        id={id}
-        aria-label={label}
-        aria-invalid={wrong || undefined}
-        readOnly={readOnly}
-        rows={2}
-        value={text}
-        onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
-        className={`${BOX} min-h-[3.5rem] resize-y [field-sizing:content]`}
-      />
+      <MultiLine>
+        <textarea
+          id={id}
+          aria-label={label}
+          aria-invalid={wrong || undefined}
+          readOnly={readOnly}
+          rows={2}
+          value={text}
+          onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
+          className={`${BOX} ${multiLineRoom} min-h-[3.5rem] resize-y [field-sizing:content]`}
+        />
+      </MultiLine>
     )
   return (
     <Input
@@ -336,27 +339,29 @@ function OtherControl({ value, onChange, readOnly, id, label }: ControlProps) {
   const shown = typed ?? (hasValue(value) ? stringify(value).trimEnd() : '')
   return (
     <div className="flex flex-col">
-      <textarea
-        id={id}
-        aria-label={label}
-        aria-invalid={error || undefined}
-        readOnly={readOnly}
-        rows={2}
-        spellCheck={false}
-        value={shown}
-        onChange={(e) => {
-          const text = e.target.value
-          setTyped(text)
-          try {
-            const next = parse(text) as unknown
-            onChange(next === null || next === undefined || next === '' ? undefined : next)
-          } catch {
-            // Not YAML yet: the text stays here, the header as it was.
-          }
-        }}
-        onBlur={() => !error && setTyped(null)}
-        className={`${BOX} min-h-[3.5rem] resize-y font-mono [field-sizing:content]`}
-      />
+      <MultiLine>
+        <textarea
+          id={id}
+          aria-label={label}
+          aria-invalid={error || undefined}
+          readOnly={readOnly}
+          rows={2}
+          spellCheck={false}
+          value={shown}
+          onChange={(e) => {
+            const text = e.target.value
+            setTyped(text)
+            try {
+              const next = parse(text) as unknown
+              onChange(next === null || next === undefined || next === '' ? undefined : next)
+            } catch {
+              // Not YAML yet: the text stays here, the header as it was.
+            }
+          }}
+          onBlur={() => !error && setTyped(null)}
+          className={`${BOX} ${multiLineRoom} min-h-[3.5rem] resize-y font-mono [field-sizing:content]`}
+        />
+      </MultiLine>
       {error && <WrongNote>{tp.panel.notYaml}</WrongNote>}
     </div>
   )

@@ -58,6 +58,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -227,9 +228,10 @@ function ProvidersBody({
   // Set by the form in the dialog: something was entered and not saved, or it is being saved.
   const dirtyRef = useRef(false)
   const busyRef = useRef(false)
-  const mayDiscard = () => !busyRef.current && (!dirtyRef.current || window.confirm(tp.discardEdits))
-  const close = () => {
-    if (mayDiscard()) setEditing(null)
+  const { ask, question } = useQuestion(editing !== null)
+  const mayDiscard = async () => !busyRef.current && (!dirtyRef.current || (await ask(tp.discardEdits)))
+  const close = async () => {
+    if (await mayDiscard()) setEditing(null)
   }
   if (off)
     return (
@@ -267,12 +269,13 @@ function ProvidersBody({
             </Rows>
           </>
         )}
-        <Dialog open={editing !== null} asks onOpenChange={(open) => !open && close()}>
+        <Dialog open={editing !== null} asks onOpenChange={(open) => !open && void close()}>
+          {question}
           <DialogContent className="max-w-2xl gap-4 sm:max-w-2xl">
             {editing === 'new' ? (
               <NewProvider
                 onDone={() => setEditing(null)}
-                onCancel={close}
+                onCancel={() => void close()}
                 mayDiscard={mayDiscard}
                 dirtyRef={dirtyRef}
                 busyRef={busyRef}
@@ -290,7 +293,7 @@ function ProvidersBody({
                       key={editing.id}
                       initial={editing}
                       onDone={() => setEditing(null)}
-                      onCancel={close}
+                      onCancel={() => void close()}
                       dirtyRef={dirtyRef}
                       busyRef={busyRef}
                     />
@@ -1298,7 +1301,6 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
           <div className="grid gap-1">
             <Input
               type="search"
-              data-ghost-text=""
               value={find}
               onChange={(e) => setFind(e.target.value)}
               aria-label={tgp.findGroup}
@@ -1468,7 +1470,8 @@ function ReadOnly({
             readOnly
             value={value}
             aria-label={label}
-            className="min-w-0 flex-1 basis-56 font-mono text-xs break-all"
+            wrapperClassName="flex-1 basis-56"
+            className="font-mono text-xs break-all"
             rows={4}
             onFocus={(e) => e.currentTarget.select()}
           />
@@ -1950,7 +1953,13 @@ const templateName = (id: string) => TEMPLATE_NAMES[id] ?? id
 
 // "Add a sign-in method": first a template (the common ones, the rest under "More templates") or a custom provider,
 // then the few fields that one needs.
-function NewProvider({ onDone, onCancel, mayDiscard, dirtyRef, busyRef }: FormProps & { mayDiscard: () => boolean }) {
+function NewProvider({
+  onDone,
+  onCancel,
+  mayDiscard,
+  dirtyRef,
+  busyRef,
+}: FormProps & { mayDiscard: () => Promise<boolean> }) {
   const org = useProviderApi().tenant !== null
   // Templates are the site's social sign-in: an organization goes straight to its own provider.
   const [step, setStep] = useState<ProviderTemplate | 'pick' | 'custom'>(org ? 'custom' : 'pick')
@@ -1967,7 +1976,12 @@ function NewProvider({ onDone, onCancel, mayDiscard, dirtyRef, busyRef }: FormPr
         <>
           {!org && (
             <div>
-              <Button type="button" variant="ghost" size="sm" onClick={() => mayDiscard() && setStep('pick')}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void mayDiscard().then((may) => may && setStep('pick'))}
+              >
                 <ArrowLeft aria-hidden="true" />
                 {tp.back}
               </Button>
@@ -2335,6 +2349,7 @@ function AppleFields({
           <>
             <Textarea
               id="apple-key"
+              data-secret=""
               value={value.privateKey ?? ''}
               onChange={(e) => onChange({ privateKey: e.target.value === '' ? null : e.target.value })}
               spellCheck={false}

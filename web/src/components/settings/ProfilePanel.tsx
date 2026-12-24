@@ -160,7 +160,6 @@ function AllGroups({
         {groups.length >= 10 && (
           <Input
             type="search"
-            data-ghost-text=""
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={tg.account.search}

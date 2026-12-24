@@ -126,7 +126,7 @@ export interface DataTableProps<T> {
     selected: ReadonlySet<string>
     onChange: (next: Set<string>, tick?: { id: string; shift: boolean }) => void
   }
-  // Shown above the table while something is ticked.
+  // The bar for what is ticked: it is drawn all along, and shows itself while something is (ui/floating-bar).
   bulk?: ReactNode
   // A row's common actions (at most one or two), at its right end.
   actions?: (row: T) => ReactNode
@@ -1129,7 +1129,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
         </div>
       )}
       {/* Last, so that it can stay at the bottom of the screen while the rows scroll (it is `sticky`). */}
-      {selection && selection.selected.size > 0 && bulk}
+      {/* Drawn with nothing ticked as well: the bar shows itself, and goes with its motion. */}
+      {selection && bulk}
     </div>
   )
 }
@@ -1187,7 +1188,7 @@ function TableSettings<T>({
       >
         <ListFilter className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 max-w-[calc(100vw-1rem)] gap-3 p-3">
+      <PopoverContent align="end" className="w-72 gap-3">
         {/* One column that may be narrower than a long name, which is then cut. */}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
           <h3 className="text-sm font-medium">{tc.table.columns}</h3>

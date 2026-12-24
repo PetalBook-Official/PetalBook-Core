@@ -935,7 +935,6 @@ function LoginForm({
                 autoFocus
                 required
                 data-carry="address"
-                data-ghost-text=""
               />
               <CaptchaField captcha={captcha} disabled={finding} />
               <Button

@@ -198,16 +198,33 @@ dollar signs back as it was, byte for byte; the round-trip tests are in
 - Block form: `$$` on a line, the lines of the formula, `$$` on a line. Two
   dollar signs at the start of a line in ordinary text are written escaped, and
   text the editor holds that would read as a formula is written with its
-  opening dollar sign escaped.
+  opening dollar sign escaped. A formula that holds two dollar signs has a
+  longer fence, from three.
+- Two dollar signs with a text after them (`$$\begin{aligned}`) open a formula of
+  the paragraph when others close it there. They open a block only up to a line
+  of dollar signs in the same paragraph, and a fence of three or more opens one
+  only when such a line follows; what nothing closes is text. So no formula takes
+  in the rest of a page.
+- In a table cell a bar is written with a backslash before it, which belongs to
+  the table and not to the formula or the code: `$\\|x\\|$` in a cell is the norm
+  `\|x\|`. A bar with a backslash before it never ends a cell, however many there
+  are (`web/src/markdown/tableBars.ts`), as on GitHub and on the published page.
 - The editor draws a formula with KaTeX (bundled, loaded when the first formula is
   shown, no network) and opens its source on a click or Enter; a formula that does
   not draw shows its source and the reason. KaTeX runs with `trust` off.
 - The server does not draw: `PlainText` (excerpts, the text searched) leaves
   formulas as written, and the anchor of a heading with a formula is made from
   the formula's source on both sides.
-- Not done: the server side does not read formulas as nodes (a link written
-  inside a formula is still found as a link), and no other renderer (public
-  publishing) exists yet.
+- The published page and the HTML export read formulas by the same rules
+  (`engine/publish/math.go`), with one exception: two dollar signs with a text
+  after them never open a block there, so where a line of dollar signs alone
+  closes them, that line opens the block.
+- The published page reads blocks up to 100 deep (a list and its item are two),
+  2000 marks of bold, italics or strikethrough and 100 open brackets in a
+  paragraph, and 2000 footnotes in a page (`engine/publish/limits.go`); what is
+  beyond is shown as text.
+- Not done: the engine's search for links does not read formulas as nodes (a link
+  written inside a formula is still found as a link).
 
 ## 8. Frontend
 
@@ -240,12 +257,39 @@ here). The UI supports Chinese and English from the first phase.
   capsule on a phone, after the path on a wider window, at the start of a peek's
   actions, and there while the history is open. A cloud is a server, a laptop this
   computer; the shape, not the color, tells offline from a failure. Offline is only a
-  server that cannot be reached: any 5xx answer is a failure, and the text goes again
-  with the next typing or "Try again". A press says the
+  server that cannot be reached: any 5xx answer is a failure. It is said also when
+  nothing is unsaved, in place of the label at the bottom of the window
+  ([connection.md](connection.md)). What another try can
+  change is tried again by itself ([storage-and-sync.md](storage-and-sync.md), 4.4),
+  and the sentence says so, with "Try now". For the first 10 seconds or so that is no
+  news: the icon says "on its way", unless this device could not keep the text. A try
+  is shown only when it takes longer than 0.6 seconds. A press says the
   state in one sentence, with "Try again" or "Resolve…" where there is something to
   do, and leaves the keyboard up. A screen reader hears a failure or a conflict as it
-  comes and the save after it, not autosaves. A state shows for a second at least,
-  so that typing does not make it flicker.
+  comes and the save after it, not autosaves and not the tries. A state shows for a
+  second at least, so that typing does not make it flicker.
+- A version that was asked for and given up, because the text went on, is a message at
+  the bottom, "Version not saved" with "Try again", above the bar of tools
+  ([storage-and-sync.md](storage-and-sync.md), 4.4).
+- That others' changes were merged into the text is said there too, never by a notice
+  over the text: another icon, and in its sentence who changed the page and when. A
+  screen reader hears each merge once. It goes when it has been read, or after 30
+  seconds in which it could be seen; a failure or a conflict comes before it, and what
+  that hid has not been read. Merges that come before the first was read are said
+  together.
+- The names come from the page's history, read when the sentence is opened
+  (`web/src/components/editor/mergeNews.ts`), since the answer to a save has none. They
+  are those of the versions between the one the text was on and the one it is now. A
+  name is given only when it is certain, and with any doubt there is none, only the
+  sentence. So there is none in a space that follows a remote (its commits come in by
+  their dates and under any name), in single-user mode, when a version is not in the
+  last 100 or is there twice, or when the person's own save may have been put together
+  with a later one. Whoever has the person's name, but for signs and capitals, counts
+  as the person. Two cases are known in which a name is wrong: a name the person had
+  before and still has in versions saved from another device counts as somebody else;
+  and when the person's own save never became a version, one that somebody made right
+  after it can be taken for part of the merge. All this holds until the answer to a
+  save names who made the merged changes; it then takes the place of the history.
 - Focus mode: hide the side columns and leave only the text.
 
 ### 8.4 Folder view
@@ -283,8 +327,8 @@ capture at the bottom.
 Notifications and Me have no top bar here: the bar at the bottom says which of them
 is open, and they begin under the system's status. Their name is a heading for
 screen readers only. "Mark all as read" is a button at the end of the row of
-filters. Home's title is its greeting, with the name of the space in a small line
-over it; once that has scrolled away the name is in the bar, as a list's is.
+filters. Home's title is its greeting; which space it is, the capsule at the start
+of the bar says, and switches from there (apps.md §7.6).
 
 While editing with the on-screen keyboard up (the editor has the focus and the
 visible height is more than 120 px less than the window's), the editor's page is
@@ -366,6 +410,32 @@ and Move down in the bar do the same work. The empty line says "Type / or tap
 +". From the first phase it is made an installable PWA (installable only;
 the web keeps no offline copies: offline use is for the native apps, see
 the server's phase 4 milestone document).
+
+**Putting the keyboard away** (`lib/keyboardAway.ts`) is the same for every field,
+and holds only for touches while a field has the focus and the on-screen keyboard is
+up; with a mouse or a hardware keyboard nothing changes. The keyboard is known by what it
+covers of the page (`data-keyboard`, `windowEdges.ts`), not by the page being lower than
+it was, which a window made lower is too. The bar at the bottom of a phone goes away for
+a field by the same sign, or while the editor is laid out for a keyboard.
+
+- A tap on an empty place puts it away and does nothing else: a dialog, a sheet or a
+  popover stays open, and the next tap closes it. What can be pressed acts with the
+  first tap. It is known by its element, its role or its pointer cursor; anything else
+  that takes a tap says so with `data-pressable`.
+- Dragging the page or a list up or down puts it away. In the text of a page and in its
+  source scrolling keeps it. A field that scrolls itself keeps it as well. Suggestions
+  that are scrolled take the focus from their field, so they stay open, with what was
+  typed.
+- The field only loses the focus, as with the system's Done: a composition ends with
+  what it shows, and nothing is sent.
+- A field of several lines (`components/ui/multi-line.tsx`, in every `Textarea`) has the
+  editor's "Hide keyboard" button in its corner while the keyboard is up. On a touch
+  screen its text keeps that room free at all times, so no line breaks anew.
+
+A shell has nothing to do for this. On iOS `keyboardDismissMode` stays at `.none`: the
+web view's scroll view knows neither the boxes that scroll inside the page nor the
+editor, which keeps its keyboard. A shell adds no tap recognizer of its own. Back on
+Android puts the keyboard away and leaves the focus; a tap is an ordinary one then.
 
 ### 8.7 History and diff highlighting
 

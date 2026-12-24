@@ -93,7 +93,6 @@ export function UserPicker({
       <Label>{label}</Label>
       <Input
         type="search"
-        data-ghost-text=""
         value={term}
         onChange={(e) => setTerm(e.target.value)}
         placeholder={tg.picker.search}

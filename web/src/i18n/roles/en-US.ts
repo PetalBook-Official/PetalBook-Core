@@ -53,7 +53,7 @@ export const rolesEn: RolesMessages = {
   limit: (n: number) => `At most ${n} custom roles of each type.`,
 
   editor: {
-    discardEdits: 'Discard what was entered for this role? It has not been saved.',
+    discardEdits: { title: 'Discard what was entered for this role?', text: 'It has not been saved.' },
     createTitle: 'New organization role',
     createSpaceTitle: 'New space role',
     editTitle: 'Edit role',

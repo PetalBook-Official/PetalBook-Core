@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
 import { ShareDialog } from '@/components/sharing/ShareDialog'
 import { HOME_COLUMN } from '@/components/layout/frames'
@@ -7,7 +7,7 @@ import { ArrowRight, FileText, Inbox as InboxIcon } from 'lucide-react'
 import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, useUrls } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
-import { BarPageTitle } from '@/components/layout/BarPageTitle'
+import { SpaceCapsule } from '@/components/layout/SpaceCapsule'
 import { isLost } from '@/lib/failure'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
@@ -119,7 +119,6 @@ export default function HomePage() {
   const user = session?.user
   const accounts = session?.mode === 'accounts'
   const phone = useIsMobile()
-  const greeting = useRef<HTMLDivElement>(null)
   const [variety] = useState(getVariety)
 
   const recent = useTopPages(RECENT, CONTINUE_COUNT)
@@ -140,32 +139,20 @@ export default function HomePage() {
   return (
     <>
       {canShare && <ShareDialog key={current.id} open={shareOpen} onOpenChange={setShareOpen} space={current} />}
-      <TopBar actions={canShare && <ShareButton onClick={() => setShareOpen(true)} />}>
-        {phone ? (
-          // No sidebar beside it to say which space this is: the line over the greeting does, and the bar once that has
-          // scrolled away.
-          <BarPageTitle of={greeting} text={current.name} />
-        ) : (
-          <BarTitle icon={PAGE_ICONS.home}>{th.title}</BarTitle>
-        )}
+      <TopBar drawer={!phone} actions={canShare && <ShareButton onClick={() => setShareOpen(true)} />}>
+        {/* No sidebar beside it to say which space this is: a capsule does, and switches from there. */}
+        {phone ? <SpaceCapsule /> : <BarTitle icon={PAGE_ICONS.home}>{th.title}</BarTitle>}
       </TopBar>
       <div className={HOME_COLUMN} data-slot="home">
         <header className="flex flex-col gap-4">
-          <div ref={greeting}>
-            {phone && (
-              <p data-slot="space-name" className="truncate text-xs text-muted-foreground">
-                {current.name}
-              </p>
-            )}
-            <Greeting
-              now={now}
-              name={accounts ? user?.name : undefined}
-              registered={accounts ? user?.created : undefined}
-              visitKey={visitKey(user?.id, space ?? '')}
-              wroteKey={wroteKey(user?.id, space ?? '')}
-              variety={variety}
-            />
-          </div>
+          <Greeting
+            now={now}
+            name={accounts ? user?.name : undefined}
+            registered={accounts ? user?.created : undefined}
+            visitKey={visitKey(user?.id, space ?? '')}
+            wroteKey={wroteKey(user?.id, space ?? '')}
+            variety={variety}
+          />
           <DailyBlock now={now} />
         </header>
 

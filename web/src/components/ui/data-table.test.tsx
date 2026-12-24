@@ -80,7 +80,7 @@ function Probe(props: {
         }}
         descendingOnly={props.descendingOnly}
         selection={props.onSelect ? { selected: props.selected ?? new Set(), onChange: props.onSelect } : undefined}
-        bulk={<div data-slot="bulk">bulk</div>}
+        bulk={<div data-slot="bulk">{props.selected?.size ?? 0}</div>}
         actions={props.bare ? undefined : (r) => <button type="button">act {r.name}</button>}
         toolbar={props.bare ? <div /> : undefined}
         card={props.card ? { render: (r) => r.name } : undefined}
@@ -352,7 +352,7 @@ describe('the table', () => {
     ])
   })
 
-  it('ticks rows and the whole page, and shows the bulk bar while something is ticked', async () => {
+  it('ticks rows and the whole page, and keeps the bulk bar, which goes with a motion of its own', async () => {
     const picks: Set<string>[] = []
     function Picking() {
       const [sel, setSel] = useState(new Set<string>())
@@ -367,10 +367,10 @@ describe('the table', () => {
       )
     }
     m = await mount(<Picking />, { fixtures: true })
-    expect(document.querySelector('[data-slot="bulk"]')).toBeNull()
+    expect(document.querySelector('[data-slot="bulk"]')!.textContent).toBe('0')
     await click(document.querySelector(`input[aria-label="${tc.table.selectRow('Bo')}"]`))
     expect([...picks.at(-1)!]).toEqual(['b'])
-    expect(document.querySelector('[data-slot="bulk"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="bulk"]')!.textContent).toBe('1')
     await click(document.querySelector(`input[aria-label="${tc.table.selectAll}"]`))
     expect([...picks.at(-1)!].sort()).toEqual(['a', 'b'])
     await click(document.querySelector(`input[aria-label="${tc.table.selectAll}"]`))

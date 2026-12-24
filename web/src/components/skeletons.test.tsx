@@ -660,6 +660,8 @@ describe('the shapes of the second round', () => {
   it('the home page has its greeting of 36 px, the note field and two lists', () => {
     const h = draw(createElement(HomeSkeleton))
     expect(h.querySelector('.h-9')).not.toBeNull()
+    // No line over the greeting: the space is named in the bar.
+    expect(h.querySelector('.md\\:hidden')).toBeNull()
     expect(h.querySelector('.h-20.rounded-lg')).not.toBeNull()
     expect(h.querySelectorAll('[data-skeleton="page-lines"]')).toHaveLength(2)
   })

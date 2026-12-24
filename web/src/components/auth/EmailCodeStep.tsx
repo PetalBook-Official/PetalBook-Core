@@ -107,7 +107,6 @@ export function EmailCodeStep({
           onChange={(e) => change(e.target.value)}
           inputRef={inputRef}
           name="code"
-          data-ghost-text=""
           autoComplete="one-time-code"
           inputMode="numeric"
           pattern="[0-9]*"
