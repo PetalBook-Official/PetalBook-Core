@@ -31,6 +31,27 @@ export const connectionZhCN = {
     slow: '网络较慢',
     loading: '加载时间比平时长。',
   },
+  // 窗口顶部的提示条：未连接。
+  bar: {
+    region: '连接状态',
+    // 原因只取自最近一次探测；没有回应时浏览器不说明原因，只写“未连接”。
+    reason: {
+      offline: '设备当前没有网络',
+      network: '此网络可能需要先登录',
+      server: 'PetalBook 暂时不可用',
+    },
+    // 仅当此设备上的内容都会自动发送时使用；brief 用于窄窗口，short 用于上方另有提示条时的一行。
+    kept: '已写的内容保存在此设备上，恢复连接后会自动发送。',
+    keptBrief: '已写的内容保存在此设备上，恢复连接后会自动发送。',
+    keptShort: '内容保存在此设备上',
+    trying: '正在重试…',
+    back: '已恢复连接',
+  },
+  // 页面内的提示，状态已由顶部的提示条说明时使用：只说明这一处，以及之后会怎样。
+  under: {
+    page: { title: '暂时打不开这一页', body: '恢复连接后会自动打开。' },
+    part: { title: '暂时无法加载', body: '应用会继续尝试连接。' },
+  },
   tryAgain: '重试',
   // 标题与其后的一句，连成一段。
   whole: (title: string, body: string) => `${title}。${body}`,

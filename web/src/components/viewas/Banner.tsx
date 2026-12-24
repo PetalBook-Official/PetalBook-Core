@@ -25,7 +25,7 @@ export async function exitViewAs(user: string, leave: (back: string) => void = l
 }
 
 // The bar of a tab that views the app as a person: above everything, in the safe area at the top, and it cannot be
-// dismissed. Its height is --viewas-h (index.css), which the top bar and the sidebar leave room for.
+// dismissed. Its height is --banner-h (index.css), which the top bar and the sidebar leave room for.
 export function ViewAsBanner({
   view,
   user,
@@ -51,7 +51,7 @@ export function ViewAsBanner({
       role="region"
       aria-label={t.viewAs.region}
       data-slot="view-as-banner"
-      className="pb-fade window-banner fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-violet-700 text-sm text-white shadow-sm dark:bg-violet-900"
+      className="pb-fade window-banner fixed inset-x-0 top-0 z-50 flex h-(--banner-h) items-center gap-2 bg-violet-700 text-sm text-white shadow-sm dark:bg-violet-900"
     >
       {'ref' in titleRow && <RowMenuButton className={onBanner} />}
       <Eye className="size-4 shrink-0" aria-hidden="true" />
