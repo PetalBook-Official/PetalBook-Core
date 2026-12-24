@@ -48,7 +48,7 @@ func (s *Store) rebuild(ctx context.Context, open []gitstore.Noted) error {
 	s.opt.Log("the database of the copy is built anew from the folder")
 	s.unsound.Store(true) // until it is there
 	s.closeDB()
-	s.placing = nil
+	s.dropPlans()
 	if err := setAside(s.dbPath()); err != nil {
 		return err
 	}

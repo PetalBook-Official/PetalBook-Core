@@ -371,6 +371,7 @@ func TestALargeFirstCopyIsPlacedInShortParts(t *testing.T) {
 			t.Fatal("it does not end")
 		}
 		was := flushes
+		d.st.Plan(context.Background())
 		p, err := d.st.Place(context.Background(), nil, took)
 		if err != nil {
 			t.Fatal(err)
@@ -453,6 +454,7 @@ func TestAFirstCopyFlushesWhatMovedInBetween(t *testing.T) {
 					t.Fatal("it does not end")
 				}
 				was := flushes
+				d.st.Plan(context.Background())
 				p, err := d.st.Place(context.Background(), nil, 0)
 				if err != nil {
 					t.Fatal(err)
@@ -489,6 +491,7 @@ func TestAFirstCopyEndsWithoutAFile(t *testing.T) {
 		if calls == 50 {
 			t.Fatal("it does not end")
 		}
+		d.st.Plan(context.Background())
 		p, err := d.st.Place(context.Background(), nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -523,6 +526,7 @@ func TestALargeSetInParts(t *testing.T) {
 		}
 	}
 	d.receive(commit(2), commit(1), set...)
+	d.st.Plan(context.Background())
 	if p, err := d.st.Place(context.Background(), nil, 0); err != nil || p.Done || len(p.Changed) != batchFiles {
 		t.Fatal(len(p.Changed), p.Done, err)
 	}

@@ -411,7 +411,7 @@ func (w *joined) answer(p *phone, c sentChange, pages []OnItsWay, res *space.App
 			}
 			if r := s.recs[fk]; r != nil && r.To.none() {
 				drop[fk] = true
-				if forget[fk] = !s.unused(at, fk, all); !forget[fk] {
+				if forget[fk] = !s.unused(s.unsent(), at, fk, all); !forget[fk] {
 					undo = append(undo, row{key: fk, side: had[fk].side, here: had[fk].here})
 				}
 			} else if r != nil {
