@@ -190,6 +190,15 @@ html body [data-sonner-toaster] [data-sonner-toast]:has([data-cancel]) {
 [data-sonner-toaster] [data-sonner-toast]:has([data-cancel]) [data-action] {
     grid-area: 2 / 4;
 }
+/* The room for the close button is the text's: the row of the two goes to the end of the notice, under it, and 12 px
+   down so that the box of one does not reach the other. */
+html body [data-sonner-toaster] [data-sonner-toast]:has([data-cancel]):has([data-close-button]) {
+    padding-right: 16px;
+    row-gap: 12px;
+}
+html body [data-sonner-toaster] [data-sonner-toast]:has([data-cancel]):has([data-close-button]) [data-content] {
+    padding-right: calc(3.25rem - 16px);
+}
 html body [data-sonner-toaster] [data-sonner-toast] [data-close-button][data-close-button] {
     position: absolute;
     /* In the middle of the first line. */

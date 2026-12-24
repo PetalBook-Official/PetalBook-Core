@@ -2,6 +2,7 @@
 
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useTheme } from '@/providers/theme'
+import { t } from '@/i18n'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from 'lucide-react'
 
@@ -21,6 +22,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // Several stand one under another, each whole: capsules of different widths behind one another are a muddle.
       expand
       gap={10}
+      // Sonner's own names are English.
+      containerAriaLabel={t.common.notices}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
@@ -31,6 +34,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       style={{ '--width': '26rem' } as React.CSSProperties}
       toastOptions={{
         unstyled: true,
+        closeButtonAriaLabel: t.common.closeNotice,
         classNames: {
           toast: 'cn-toast',
           // 44 px to the touch, not to the eye (index.css, touch-hit).

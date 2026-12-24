@@ -16,7 +16,14 @@ export const en: Messages = {
     sentences: (a, b) => `${a}. ${b}`,
     titled: (title, subtitle) => (subtitle ? `${title} – ${subtitle}` : title),
   },
-  common: { loading: 'Loading…', close: 'Close', required: 'Required', optionalMark: '(optional)' },
+  common: {
+    loading: 'Loading…',
+    close: 'Close',
+    required: 'Required',
+    optionalMark: '(optional)',
+    notices: 'Notifications',
+    closeNotice: 'Close notification',
+  },
   nav: {
     home: 'Home',
     inbox: 'Inbox',

@@ -5,6 +5,9 @@ import { readFileSync, existsSync } from 'node:fs'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
+import { t } from '@/i18n'
+import { en } from '@/i18n/en-US'
+import { zhCN } from '@/i18n/zh-CN'
 import { contrast } from '@/lib/contrast'
 import { palettes } from '@/lib/palettes'
 import { ThemeProvider } from '@/providers/theme'
@@ -61,6 +64,21 @@ describe('a notice', () => {
     expect(it.dataset.styled).toBe('false')
     for (const b of it.querySelectorAll('button')) expect(b.className, b.textContent ?? '').toContain('touch-hit')
     expect(it.querySelectorAll('button')).toHaveLength(3)
+  })
+
+  // Sonner's own are English, whatever the language of the page.
+  it('names its region and its close button in the language in use', async () => {
+    const it = await show()
+    const region = it.closest('section')!
+    expect(region.getAttribute('aria-label')).toMatch(new RegExp(`^${t.common.notices} `))
+    expect(it.querySelector('[data-close-button]')!.getAttribute('aria-label')).toBe(t.common.closeNotice)
+    expect([en.common.notices, zhCN.common.notices]).toEqual(['Notifications', '通知'])
+    expect([en.common.closeNotice, zhCN.common.closeNotice]).toEqual(['Close notification', '关闭通知'])
+  })
+
+  it('puts the main one of two actions last', async () => {
+    const it = await show()
+    expect([...it.querySelectorAll('[data-button]')].map((b) => b.textContent)).toEqual(['Undo', 'Open'])
   })
 
   it('stands at the bottom right of a wide window', async () => {
@@ -205,5 +223,12 @@ describe('where a notice goes and how its action stands', () => {
     expect(css()).toMatch(/\[data-close-button\]\[data-close-button\] \{[^}]*position: absolute;/)
     // A long label of its own wraps within the notice instead of running out of it.
     expect(css()).toMatch(/\[data-button\] \{[^}]*max-width: 100%;/)
+  })
+
+  // Room for the close button is for the text beside it: the two actions are a row below, and end where the notice does.
+  it('ends the row of two actions at the right of the notice, beside a close button too', () => {
+    const both = '\\[data-sonner-toast\\]:has\\(\\[data-cancel\\]\\):has\\(\\[data-close-button\\]\\)'
+    expect(css()).toMatch(new RegExp(`${both} \\{[^}]*padding-right: 16px;[^}]*row-gap: 12px;`))
+    expect(css()).toMatch(new RegExp(`${both} \\[data-content\\] \\{[^}]*padding-right: calc\\(3\\.25rem - 16px\\);`))
   })
 })
