@@ -15,6 +15,7 @@ import {
   DRAFT_MAX_AGE_MS,
   draftRef,
   draftRefFor,
+  draftsToOpen,
   draftStoreFor,
   loadDraft,
   parseSavedMarker,
@@ -1155,6 +1156,65 @@ describe('two tabs on one page', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(a.controller.state).toBe('drafted')
     expect(loadDraft(ID, storage)?.bodyJson).toEqual(doc('B 的字'))
+  })
+
+  // What is stored beside the page's own copy.
+  const beside = (storage: FakeStorage) =>
+    [...storage.data].filter(([k]) => k.startsWith(`pb.draft.${ID}/`)).map(([, v]) => JSON.parse(v) as StoredDraft)
+
+  it('a tab that writes its copy puts the unsent text of another beside it, one copy for each tab', async () => {
+    const storage = new FakeStorage()
+    const a = session({ storage })
+    const b = session({ storage })
+    for (const n of [1, 2, 3]) {
+      a.type({ title: '原标题', body: `A 的字 ${n}` })
+      expect(a.controller.persistNow()).toBe(true)
+      b.type({ title: '原标题', body: `B 的字 ${n}` })
+      expect(b.controller.persistNow()).toBe(true)
+      expect(loadDraft(ID, storage)?.bodyJson).toEqual(doc(`B 的字 ${n}`))
+      expect(beside(storage).map((d) => d.bodyJson)).toEqual([doc(`A 的字 ${n}`)])
+    }
+    // The server has A's text: its copy goes, and B's stays.
+    await vi.advanceTimersByTimeAsync(1500)
+    a.answerPut()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(a.controller.state).toBe('drafted')
+    expect(beside(storage)).toEqual([])
+    expect(loadDraft(ID, storage)?.bodyJson).toEqual(doc('B 的字 3'))
+  })
+
+  it('without room for the text of the other tab the new copy is refused, and says so', () => {
+    const storage = new FakeStorage()
+    const a = session({ storage })
+    const b = session({ storage })
+    a.type({ title: '原标题', body: 'A 的字' })
+    a.controller.persistNow()
+    storage.quota = [...storage.data.values()].join('').length + 10
+    b.type({ title: '原标题', body: 'B 的字' })
+    expect(b.controller.persistNow()).toBe(false)
+    expect(b.controller.keptHere).toBe(false)
+    expect(loadDraft(ID, storage)?.bodyJson).toEqual(doc('A 的字'))
+  })
+
+  it('a text put aside is what the page opens with, once no other waits; a new copy takes its place', () => {
+    const storage = new FakeStorage()
+    const a = session({ storage })
+    const b = session({ storage })
+    a.type({ title: '原标题', body: 'A 的字' })
+    a.controller.persistNow()
+    b.type({ title: '原标题', body: 'B 的字' })
+    b.controller.persistNow()
+    const both = draftsToOpen(ID, storage)
+    expect(both.local?.bodyJson).toEqual(doc('B 的字'))
+    expect(both.others.map((d) => d.bodyJson)).toEqual([doc('A 的字')])
+    clearDraft(ID, storage)
+    const { local, others } = draftsToOpen(ID, storage)
+    expect(local?.bodyJson).toEqual(doc('A 的字'))
+    expect(others).toEqual([])
+    const store = draftStoreFor(ID, storage)
+    expect(store.write({ ...local!, bodyJson: doc('A 接着写'), token: 'next' }, local!.token)).toBe(true)
+    expect(beside(storage)).toEqual([])
+    expect(loadDraft(ID, storage)?.bodyJson).toEqual(doc('A 接着写'))
   })
 
   it('a tab removes its own draft once the text is in the file', async () => {

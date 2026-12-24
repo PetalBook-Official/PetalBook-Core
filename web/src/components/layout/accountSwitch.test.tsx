@@ -600,7 +600,6 @@ it('signing out sets aside unreadable source text that is only on screen', async
 })
 
 it('signing out asks when unreadable source text cannot be set aside', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await breakSource(fx)
@@ -610,9 +609,28 @@ it('signing out asks when unreadable source text cannot be set aside', async () 
     set.call(this, k, v)
   })
   await signOut()
-  expect(ask.mock.calls).toEqual([[t.modes.leaveBroken]])
+  await answer(t.modes.leaveBroken, 'keep')
+  expect(document.querySelector('.cm-content')).not.toBeNull()
   expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
 })
+
+it('signing out does not ask about text that is on this device, which is kept there', async () => {
+  const fx = await boot(twoOrgs)
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  fx.fail('PUT', '/api/spaces/:space/pages/:id/draft', 500, { code: 'internal', message: 'it broke' })
+  const space = /\/s\/([^/]+)/.exec(at())![1]
+  const made = fx.call('POST', `/api/spaces/${space}/pages`, { title: 'Kept', folder: '' })
+  await go(`/o/acme/s/${space}/p/${(made.body as { id: string }).id}`)
+  const title = () => document.querySelector<HTMLTextAreaElement>('.pb-title')
+  await settle(() => title() !== null, 'the page')
+  await type(title()!, 'Typed here')
+  await settle(() => fx.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/draft')), 'the save')
+  await wait()
+  await signOut()
+  expect(question()).toBeNull()
+  await settle(() => at() === '/login', 'the sign-in page', 15_000)
+  expect(Object.values(localStorage).join('')).toContain('Typed here')
+}, 30_000)
 
 it('an organization can be chosen at a plain http address, where crypto.randomUUID is missing', async () => {
   await boot(twoOrgs)

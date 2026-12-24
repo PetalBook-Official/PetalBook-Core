@@ -15,7 +15,7 @@ import { useTenant } from './TenantProvider'
 import { viewAsId } from '@/lib/viewAs'
 import { useWideTouch, useWidthClass } from '@/hooks/use-width-class'
 import { MainWidthProvider } from '@/hooks/use-main-width'
-import { preloadSettingsWhenIdle } from '@/lib/preload'
+import { preloadSettingsWhenIdle, readUsualWhenIdle } from '@/lib/preload'
 import { isAdminPath, realmOf } from '@/lib/realm'
 import { Crossover } from '@/components/ui/motion'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -34,9 +34,6 @@ function CloseMobileOnNavigate() {
 }
 
 export function AppShell() {
-  // The settings dialog is read once the signed-in app is idle, so the first click on it does not wait for it (the
-  // sign-in and public pages never come here).
-  useEffect(() => preloadSettingsWhenIdle(), [])
   // The administration has the app's frame, with contents of its own in the sidebar (but on a phone, where each has a
   // drawer of its own). An address of it that is none of the person's is an ordinary page (AdminAbsent).
   const page = usePagePath()
@@ -48,6 +45,9 @@ export function AppShell() {
   const { emergency: proof, notFound } = useTenant()
   const inAdmin = isAdminPath(page) && !absent && !notFound
   const emergency = proof !== null
+  // The code of the usual pages is read once the signed-in app is idle, so the first click on one does not wait for it,
+  // nor for a connection that has gone (the sign-in and public pages never come here).
+  useEffect(() => (emergency ? preloadSettingsWhenIdle() : readUsualWhenIdle()), [emergency])
   // Beside the page the sidebar is open on a desktop and collapsed on a tablet, until the person chooses at that
   // width (lib/sidebarMemory); crossing from one width class to another takes the other class's state.
   const cls = useWidthClass()

@@ -172,9 +172,9 @@ again while the page is open:
   the text and then makes the version. It stays until a version is made or the person
   puts it away; it makes room for the question of a conflict, and is back after it
   when the person kept their own text, which is stored as a draft;
-- leaving the page, signing out and changing the organization ask first from the
-  failure until the text is stored, also while a try is out (`notSafe`, the one
-  answer for all who ask).
+- leaving the page, also by signing out or for another organization, asks in that
+  time, also while a try is out (`notSafe`), only when the text is not on this device
+  ("Leaving a page", below).
 
 The browser's copy stays until the server has the text. After a reload the page opens
 with it and stores it.
@@ -210,11 +210,30 @@ another person's use of the same browser. When such texts alone fill the storage
 a new copy is refused; the editor then says that the text is on the open page
 only, and shows it to copy if the page is left before the server has it.
 
-This holds for one tab at a time. The browser keeps one copy per page, so when
-two tabs type on the same page the copy is that of the tab that wrote last. The
-other tab still has its own text, and the server gets it as a draft, or refuses
-it with the question which of the two to keep. It is lost only when that tab is
-closed before it has reached the server.
+**Two tabs on one page.** A page has one copy of its own, that of the tab that
+wrote last. A tab that finds there an unsent text whose edits its own does not
+contain (by the marks) first puts it beside the page's copy, under a key of its
+own; without room for that the new copy is refused. So a text that was left in
+one tab is not lost when another goes on typing. Each tab has one text stored at
+most, and the one put aside goes when that tab writes again or the server has it.
+When the page is opened and its own copy is none or is on the server, the latest
+text put aside is taken for the copy, with the rules above: a text that met a
+conflict is asked about again. The others, or all of them while the page's own
+copy is unsent, are shown to copy or to discard.
+
+**Leaving a page.** Text that is on this device holds nobody back: a page left
+inside the app asks nothing, whether its save failed, waits for the server or met
+a conflict, and a message says where the text is. It asks only when the browser
+could not keep the text, from a save that failed until the text is stored or while
+the server cannot be reached, and for source text whose header does not read when
+that cannot be set aside. The question is the app's own
+(`components/layout/LeaveQuestion.tsx`), says why, and goes by itself once the text is
+stored. One function decides it for buttons, the system's swipe, links, signing out
+and another organization (`editor/leaveRule.ts`, `losesText`), after writing the text
+once more. Signing out sends what it can first; the rest stays in this browser under
+the person's id. Closing the window still asks about everything the server does not
+have. A text that was left like this is sent when its page is opened again, and not
+before.
 
 A page that is still there offers an unsent text when it is opened. When the page
 or its space is gone, the person may only read it now, or this version cannot
@@ -224,8 +243,8 @@ are a day old, one request each, removes those the server has, and shows those
 left over to copy or to discard. A text that cannot be checked is left for the
 next start and does not hold up the others. A page opens without a draft whose
 format it cannot read and offers its words at once; typing there puts that draft
-under a key of its own first, and without room for it the new copy is refused. They are never shown to anybody else. The texts
-of a person who does not come back to this browser stay in it.
+under a key of its own first, in the same way. They are never shown to anybody
+else. The texts of a person who does not come back to this browser stay in it.
 
 **Searching drafts.** A person's search also finds what only their own draft
 says (`docs/api.md`, "Drafts: in search"). The drafts are matched when the

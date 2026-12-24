@@ -290,7 +290,7 @@ function PeekPanel({ id, stand }: { id: string; stand: Stand }) {
 
 // What fails inside the panel stays in the panel; the listing beside it is untouched, and another page in the panel
 // starts afresh. Two kinds of failure, told apart as the app's own boundary tells them (ErrorBoundary):
-// - The editor's chunk did not arrive. The first time it takes part in the app's recovery from a chunk of an older
+// - The editor's chunk is gone. (No answer for it is said by the part itself: lib/chunk.) The first time it takes part in the app's recovery from a chunk of an older
 //   build (recoverFromStaleChunk: what is typed is stored, then the page is reloaded once, the peek kept in its
 //   address). When that reload was just tried, the panel says so, with Retry and Close. Retry asks for the chunk once
 //   more; when that fails too, the page is reloaded. A browser keeps a failed `import()` of a URL for as long as the
