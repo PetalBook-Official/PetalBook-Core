@@ -963,7 +963,7 @@ Calls (web to shell):
 | `menu.popup` | `{x, y}`: CSS px in the page | none, when the menu closes | No menu button is shown (§7.5) |
 | `downloads.state` | none | `{state, progress}`, as `downloads.changed` sends it (§7.7) | No icon until the first event |
 | `downloads.show` | `{x, y, width, height}`: the icon's rectangle, CSS px of the page | none | No icon is shown (§7.7) |
-| `update.state`, `update.check`, `update.download` | none | The state of the app's updates (§7.9) | Nothing of updates is shown |
+| `update.state`, `update.check`, `update.download` | none | The state of the app's updates (§7.9): `update.check` answers when the look is over, not the download; `update.download` at once | Nothing of updates is shown |
 | `update.restart` | none; `denied` when no version is ready or the window is not in front | none; the answer may not arrive | Nothing of updates is shown |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name}]` | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
@@ -1473,11 +1473,11 @@ takes the keyboard from `keyboard.frame` where the shell lists that, else from
 A desktop app that updates itself (PetalBook-Desktop, `docs/updates.md`, which
 fixes the state and its fields) does the looking, the download and the
 installation. The web shows it only where the shell's `platform` is `desktop`
-and it lists `update.state`, `update.check`, `update.restart` and
-`update.changed`, and nothing at all while the state's `mode` is `off`
+and it lists `update.state`, `update.check`, `update.download`,
+`update.restart` and `update.changed`, and nothing at all while the state's `mode` is `off`
 (`lib/appUpdate`).
 
-- Nothing while it looks or downloads. At `ready`: a card at the foot of the
+- No card and no dot while it looks or downloads. At `ready`: a card at the foot of the
   sidebar (on a narrow window, on "Me"), and a dot on the button that leads to it
   while it is out of sight. It can be put off until the next start.
 - A restart first sends the editor's unsent text, then waits for uploads,

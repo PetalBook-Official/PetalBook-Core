@@ -61,6 +61,8 @@ describe('where updates are shown', () => {
   it.each([
     ['an app without the calls', { calls: ['titlebar.set'], events: [] }],
     ['an app without the event', { calls: CALLS, events: [] }],
+    // The app lists all four (PetalBook-Desktop): without one there would be a button that does nothing.
+    ['an app without the download call', shell(ready(), { calls: CALLS.filter((c) => c !== 'update.download') })],
     ["a phone's app", { ...shell(ready()), platform: 'ios' as const }],
     ['a build with no updater', shell(ready({ mode: 'off' }))],
   ])('not in %s', async (_name, options) => {

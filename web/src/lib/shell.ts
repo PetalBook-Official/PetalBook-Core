@@ -266,6 +266,7 @@ export const hasUpdates = () =>
   current()?.platform === 'desktop' &&
   has('update.state') &&
   has('update.check') &&
+  has('update.download') &&
   has('update.restart') &&
   hasEvent('update.changed')
 
