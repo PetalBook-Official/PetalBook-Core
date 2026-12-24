@@ -8,6 +8,7 @@ import { Reopen, reopen, hold } from '@/testing/reopen'
 import { githubApp, githubProvider, leaveRepository, type GitHubState } from '@/api/fixtures/data/connections'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
+import { tm } from '@/i18n/moves'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/github'
 import { tgd } from '@/i18n/guide'
@@ -781,6 +782,21 @@ const appRemote = (over: Partial<Remote> = {}): Remote => ({
 
 describe('the sync settings of a space', () => {
   const remotePath = '/api/spaces/:space/remote'
+  // The card in the settings, and the dialogs over them.
+  const panel = () => document.body
+  const place = () => document.querySelector<HTMLElement>('[data-place="own"]')
+  async function toForm() {
+    await settle(() => button(tm.card.change) !== undefined, 'the way to change the place')
+    await click(button(tm.card.change))
+    await settle(() => place() !== null, 'the places')
+    await click(place())
+    await settle(() => button(tgd.advanced) !== undefined, 'the guide')
+  }
+  async function manage() {
+    await settle(() => button(tm.card.manage) !== undefined, 'the way to the repository')
+    await click(button(tm.card.manage))
+    await settle(() => document.querySelector('[data-slot="remote-details"]') !== null, 'the repository')
+  }
   async function openSync() {
     m = await mount(settingsRoutes, {
       signIn: true,
@@ -791,11 +807,11 @@ describe('the sync settings of a space', () => {
         return ['/settings/sync']
       },
     })
-    await settle(() => panel()?.textContent?.includes(t.remote.intro) === true, 'the sync settings')
+    await toForm()
     // A space with no remote starts with the guide; these tests use the plain form.
-    await click(button(tgd.advanced, panel()!))
+    await click(button(tgd.advanced, panel()))
     await settle(
-      () => [...panel()!.querySelectorAll('label')].some((l) => l.textContent?.includes(tg.sync.github)),
+      () => [...panel().querySelectorAll('label')].some((l) => l.textContent?.includes(tg.sync.github)),
       'the GitHub choice',
     )
   }
@@ -809,9 +825,9 @@ describe('the sync settings of a space', () => {
         return ['/settings/sync']
       },
     })
-    await settle(() => panel()?.textContent?.includes(tsg.remote.title) === true, 'the guide')
+    await toForm()
   }
-  const stepNow = () => panel()!.querySelector('li[aria-current="step"]')!
+  const stepNow = () => panel().querySelector('li[aria-current="step"]')!
   const guideRadio = (label: string) =>
     [...stepNow().querySelectorAll('label')]
       .find((l) => l.textContent?.includes(label))!
@@ -823,7 +839,7 @@ describe('the sync settings of a space', () => {
     await m!.qc.invalidateQueries()
   }
   const radio = (label: string) =>
-    [...panel()!.querySelectorAll('label')]
+    [...panel().querySelectorAll('label')]
       .find((l) => l.textContent?.includes(label))!
       .querySelector<HTMLInputElement>('input[type="radio"]')!
   const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.endsWith('/remote'))
@@ -832,22 +848,22 @@ describe('the sync settings of a space', () => {
     await openSyncGuide()
     m!.fx.reply('PUT', remotePath, appRemote())
     expect(stepNow().textContent).toContain(tsg.remote.repo.title)
-    expect(button(t.remote.connect, panel()!)).toBeUndefined()
-    await click(button(tgd.next, panel()!))
+    expect(button(t.remote.connect, panel())).toBeUndefined()
+    await click(button(tgd.next, panel()))
     expect(stepNow().textContent).toContain(tsg.remote.way.title)
-    await click(button(tgd.next, panel()!))
+    await click(button(tgd.next, panel()))
     expect(stepNow().textContent).toContain(tsg.remote.key.title)
     // The key must exist before going on; it is made here, and shown with a button to copy it.
-    expect(button(tgd.next, panel()!)!.disabled).toBe(true)
-    await click(button(t.remote.makeKey, panel()!))
+    expect(button(tgd.next, panel())!.disabled).toBe(true)
+    await click(button(t.remote.makeKey, panel()))
     await settle(() => stepNow().textContent!.includes('ssh-ed25519'), 'the public key')
     expect(stepNow().querySelector(`[aria-label="${tgd.copyOf(tsg.remote.key.copy)}"]`)).not.toBeNull()
-    await click(button(tgd.next, panel()!))
+    await click(button(tgd.next, panel()))
     expect(stepNow().textContent).toContain(tsg.remote.address.title)
-    expect(button(tgd.next, panel()!)!.disabled).toBe(true)
+    expect(button(tgd.next, panel())!.disabled).toBe(true)
     await type(stepNow().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'git@github.com:tang/notes.git')
-    await click(button(tgd.next, panel()!))
-    await click(button(tsg.remote.connect.action, panel()!))
+    await click(button(tgd.next, panel()))
+    await click(button(tsg.remote.connect.action, panel()))
     await settle(() => puts().length === 1, 'the request')
     expect(JSON.parse(puts()[0].body!)).toEqual({
       url: 'git@github.com:tang/notes.git',
@@ -857,27 +873,27 @@ describe('the sync settings of a space', () => {
 
   it('keeps the way that was accepted: an address of the other kind does not change it behind the guide’s back', async () => {
     await openSyncGuide()
-    await click(button(tgd.next, panel()!))
-    await click(button(tgd.next, panel()!))
-    await click(button(t.remote.makeKey, panel()!))
+    await click(button(tgd.next, panel()))
+    await click(button(tgd.next, panel()))
+    await click(button(t.remote.makeKey, panel()))
     await settle(() => stepNow().textContent!.includes('ssh-ed25519'), 'the public key')
-    await click(button(tgd.next, panel()!))
+    await click(button(tgd.next, panel()))
     await type(stepNow().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'https://example.com/ok.git')
-    expect(button(tgd.next, panel()!)!.disabled).toBe(true)
+    expect(button(tgd.next, panel())!.disabled).toBe(true)
     expect(stepNow().textContent).toContain(tsg.remote.address.needed)
   })
 
   it('guides a new remote through the connected GitHub account: the repository is chosen, there is no address step', async () => {
     await openSyncGuide()
     m!.fx.reply('PUT', remotePath, appRemote())
-    await click(button(tgd.next, panel()!))
+    await click(button(tgd.next, panel()))
     await click(guideRadio(tg.sync.github))
-    await click(button(tgd.next, panel()!))
+    await click(button(tgd.next, panel()))
     expect(stepNow().textContent).toContain(tsg.remote.github.title)
     await type(stepNow().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'kazuhahub/wiki')
-    await click(button(tgd.next, panel()!))
+    await click(button(tgd.next, panel()))
     expect(stepNow().textContent).toContain(tsg.remote.connect.title)
-    await click(button(tsg.remote.connect.action, panel()!))
+    await click(button(tsg.remote.connect.action, panel()))
     await settle(() => puts().length === 1, 'the request')
     expect(JSON.parse(puts()[0].body!)).toEqual({
       url: 'https://github.com/kazuhahub/wiki.git',
@@ -889,18 +905,19 @@ describe('the sync settings of a space', () => {
     await openSync()
     m!.fx.reply('PUT', remotePath, appRemote())
     await click(radio(tg.sync.github))
-    await settle(() => panel()!.textContent!.includes(tg.sync.viaApp), 'the choices')
-    const url = panel()!.querySelector<HTMLInputElement>('input[inputmode="url"]')!
+    await settle(() => panel().textContent!.includes(tg.sync.viaApp), 'the choices')
+    const url = panel().querySelector<HTMLInputElement>('input[inputmode="url"]')!
     await type(url, 'kazuhahub/wiki')
-    await click(button(t.remote.connect, panel()!))
+    await click(button(t.remote.connect, panel()))
     await settle(() => puts().length === 1, 'the request')
     expect(JSON.parse(puts()[0].body!)).toEqual({
       url: 'https://github.com/kazuhahub/wiki.git',
       credential: { type: 'connection', provider: 'github', via: 'app' },
     })
     await follow(appRemote())
-    await settle(() => panel()!.textContent!.includes(tg.sync.viaAppOf('kazuhahub')), 'the connected remote')
-    expect(panel()!.textContent).not.toMatch(/ghs_|ghu_|token/i)
+    await manage()
+    await settle(() => panel().textContent!.includes(tg.sync.viaAppOf('kazuhahub')), 'the connected remote')
+    expect(panel().textContent).not.toMatch(/ghs_|ghu_|token/i)
   })
 
   it('shows a space made at the organization’s storage as its repository, with nothing to change or disconnect', async () => {
@@ -918,39 +935,40 @@ describe('the sync settings of a space', () => {
         },
       }),
     )
-    await settle(() => panel()!.textContent!.includes(tg.sync.viaTenantOf('kazuhahub')), 'the remote at the target')
-    expect(panel()!.textContent).toContain(tg.sync.atTargetNote)
-    expect(button(t.remote.disconnect, panel()!)).toBeFalsy()
-    expect(button(t.remote.editConnection, panel()!)).toBeFalsy()
-    expect(button(t.remote.syncNow, panel()!)).toBeTruthy()
+    await manage()
+    await settle(() => panel().textContent!.includes(tg.sync.viaTenantOf('kazuhahub')), 'the remote at the target')
+    expect(panel().textContent).toContain(tg.sync.atTargetNote)
+    expect(button(t.remote.disconnect, panel())).toBeFalsy()
+    expect(button(t.remote.editConnection, panel())).toBeFalsy()
+    expect(button(t.remote.syncNow, panel())).toBeTruthy()
   })
 
   it('says why a host that cannot sync partially was refused, and what to do', async () => {
     await openSync()
     m!.fx.fail('PUT', remotePath, 409, { code: 'partial_unsupported', host: 'git.example.test' })
     await click(radio(tg.sync.github))
-    await settle(() => panel()!.textContent!.includes(tg.sync.viaApp), 'the choices')
-    await type(panel()!.querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'kazuhahub/wiki')
-    await click(button(t.remote.connect, panel()!))
-    await settle(() => panel()!.textContent!.includes(t.remote.partialTitle), 'the reason')
-    expect(panel()!.textContent).toContain('git.example.test')
-    expect(panel()!.textContent).toContain(t.remote.partialAdvice)
-    expect(panel()!.textContent).not.toContain(t.remote.conflictTitle)
+    await settle(() => panel().textContent!.includes(tg.sync.viaApp), 'the choices')
+    await type(panel().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'kazuhahub/wiki')
+    await click(button(t.remote.connect, panel()))
+    await settle(() => panel().textContent!.includes(t.remote.partialTitle), 'the reason')
+    expect(panel().textContent).toContain('git.example.test')
+    expect(panel().textContent).toContain(t.remote.partialAdvice)
+    expect(panel().textContent).not.toContain(t.remote.conflictTitle)
   })
 
   it("can switch to the user's own connection, and chooses a repository from a list", async () => {
     await openSync()
     m!.fx.reply('PUT', remotePath, appRemote())
     await click(radio(tg.sync.github))
-    await settle(() => panel()!.textContent!.includes(tg.sync.viaUser), 'the choices')
+    await settle(() => panel().textContent!.includes(tg.sync.viaUser), 'the choices')
     await click(radio(tg.sync.viaUser))
-    await click(button(tg.sync.showPicker, panel()!))
-    await settle(() => panel()!.querySelectorAll('ul button').length > 0, 'the repositories')
-    const first = panel()!.querySelector<HTMLButtonElement>('ul button')!
+    await click(button(tg.sync.showPicker, panel()))
+    await settle(() => panel().querySelectorAll('ul button').length > 0, 'the repositories')
+    const first = panel().querySelector<HTMLButtonElement>('ul button')!
     const full = first.firstChild!.textContent!
     await click(first)
-    expect(panel()!.querySelector<HTMLInputElement>('input[inputmode="url"]')!.value).toBe(full)
-    await click(button(t.remote.connect, panel()!))
+    expect(panel().querySelector<HTMLInputElement>('input[inputmode="url"]')!.value).toBe(full)
+    await click(button(t.remote.connect, panel()))
     await settle(() => puts().length === 1, 'the request')
     expect(JSON.parse(puts()[0].body!).credential).toEqual({ type: 'connection', provider: 'github', via: 'user' })
   })
@@ -973,9 +991,9 @@ describe('the sync settings of a space', () => {
         errorCode: 'connection_expired',
       }),
     )
-    await settle(() => panel()!.textContent!.includes(tg.sync.codes.connection_expired.title), 'the notice')
-    expect(panel()!.textContent).toContain(tg.sync.keptSafe)
-    expect(button(tg.sync.reconnect, panel()!)).toBeTruthy()
+    await settle(() => panel().textContent!.includes(tg.sync.codes.connection_expired.title), 'the notice')
+    expect(panel().textContent).toContain(tg.sync.keptSafe)
+    expect(button(tg.sync.reconnect, panel())).toBeTruthy()
   })
 
   it('sends the person whose account a space synced with to their connected accounts when access is lost', async () => {
@@ -997,17 +1015,17 @@ describe('the sync settings of a space', () => {
         errorCode: 'access_lost',
       })
     await follow(own(m!.fx.data.auth.signedIn!))
-    await settle(() => panel()!.textContent!.includes(tg.sync.codes.access_lost.title), 'the notice')
+    await settle(() => panel().textContent!.includes(tg.sync.codes.access_lost.title), 'the notice')
     // The text names no one provider, and the action goes to the account links.
     expect(tg.sync.codes.access_lost.title).not.toMatch(/GitHub/)
     expect(tg.sync.codes.access_lost.body()).not.toMatch(/GitHub/)
-    expect(panel()!.querySelector('[role="alert"] a[href="/settings/connections"]')?.textContent).toContain(
+    expect(panel().querySelector('[role="alert"] a[href="/settings/connections"]')?.textContent).toContain(
       tg.sync.accountLinks,
     )
     // Someone else's connection: nothing for this person to reconnect.
     await follow(own('someone-else'))
     await settle(
-      () => panel()!.querySelector('[role="alert"] a[href="/settings/connections"]') === null,
+      () => panel().querySelector('[role="alert"] a[href="/settings/connections"]') === null,
       'the notice of another person',
     )
   })

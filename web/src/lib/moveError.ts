@@ -19,7 +19,7 @@ export function moveError(e: unknown, fallback: string = tm.moveFailed): string 
       return tm.errors.quota_exceeded
     case 'move_cooldown': {
       const at = (e.body as { retryAt?: unknown } | undefined)?.retryAt
-      return typeof at === 'string' && momentText(at) ? tm.offer.cooldown(momentText(at)) : e.message
+      return typeof at === 'string' && momentText(at) ? tm.cooldown(momentText(at)) : e.message
     }
     case 'busy':
       return tm.errors.busy(e.serverMessage ?? '')

@@ -8,6 +8,7 @@ import { adminOf } from '@/api/fixtures/data/scenes'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { pollMs } from '@/api/manage'
 import { forgetKept } from '@/lib/kept'
+import { dayText } from '@/lib/dayText'
 import { momentText } from '@/lib/time'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/moves'
@@ -39,7 +40,7 @@ const routes = (
     <Route path="*" element={<div>elsewhere</div>} />
   </Routes>
 )
-const text = () => document.querySelector('[data-slot="settings-dialog"]')?.textContent ?? ''
+const text = () => document.body.textContent ?? ''
 const slot = (s: string) => document.querySelector<HTMLElement>(`[data-slot="${s}"]`)
 const button = (label: string, root: ParentNode = document) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)
@@ -69,7 +70,31 @@ async function open(scene?: (d: FixtureData, space: string) => void, tenant = fa
       return ['/settings/sync']
     },
   })
-  await settle(() => text().includes(t.remote.title), 'the sync settings')
+  await settle(() => text().includes(tm.card.title) && slot('storage-card') !== null, 'the sync settings')
+}
+// What the card is about: the place, a move, a connection, or a failure.
+const kind = () => slot('storage-card')?.dataset.kind
+const line = () => slot('storage-line')?.textContent
+const reason = () => slot('failure-reason')?.textContent
+const placeRow = (mode: string) => document.querySelector<HTMLElement>(`[data-place="${mode}"]`)
+// The dialog with the places.
+async function change() {
+  await settle(() => button(tm.card.change) !== undefined, 'the way to change it')
+  await click(button(tm.card.change))
+  await settle(() => slot('change-places') !== null, 'the places')
+}
+// Moves the space to the organization's storage.
+async function moveIt() {
+  await change()
+  await click(placeRow('tenant'))
+  await settle(() => button(tm.change.start) !== undefined, 'the word before it')
+  await click(button(tm.change.start))
+}
+// The dialog of the repository it follows.
+async function manage() {
+  await settle(() => button(tm.card.manage) !== undefined, 'the way to the repository')
+  await click(button(tm.card.manage))
+  await settle(() => slot('remote-details') !== null, 'the repository')
 }
 const connect = (scene: ConnectScene) => (d: FixtureData, id: string) => void sceneOfConnect(d, id, scene, Date.now())
 const move = (scene: MoveScene) => (d: FixtureData, id: string) => void sceneOfMove(d, id, scene, Date.now())
@@ -103,6 +128,10 @@ const failJob = () =>
 
 // Fills in the plain form and sends it. `before` is what happens just before it is sent.
 async function send(url: string, before?: () => void) {
+  if (!slot('change-own')) {
+    await change()
+    await click(placeRow('own'))
+  }
   await settle(() => button(tgd.advanced) !== undefined || input(t.remote.url) !== null, 'the form')
   await click(button(tgd.advanced))
   await settle(() => input(t.remote.url) !== null, 'the plain form')
@@ -117,10 +146,10 @@ describe('a connection the server carries out as a job', () => {
   it('shows no progress for one that is answered at once', async () => {
     await open()
     let seen = false
-    const watch = new MutationObserver(() => (seen ||= slot('connect-status') !== null))
+    const watch = new MutationObserver(() => (seen ||= kind() === 'connecting'))
     watch.observe(document.body, { childList: true, subtree: true })
     await send('https://git.example.com/kazuha/notes.git')
-    await settle(() => button(t.remote.syncNow) !== undefined, 'the remote')
+    await settle(() => button(tm.card.manage) !== undefined, 'the remote')
     watch.disconnect()
     expect(seen).toBe(false)
     expect(asked('/remote', 'PUT')).toBe(1)
@@ -139,17 +168,17 @@ describe('a connection the server carries out as a job', () => {
     await send('https://git.example.com/kazuha/slow.git')
     await settle(() => held.area.connects[space] !== undefined, 'the job on the server')
     await act(async () => void (await m!.qc.invalidateQueries({ queryKey: ['space', space, 'connect-job'] })))
-    expect(slot('connect-status')).toBeNull()
+    expect(kind()).not.toBe('connecting')
     expect(text()).toContain(t.remote.connecting)
     await act(async () => answer())
-    await settle(() => slot('connect-status') !== null, 'the job once the server says it goes on')
+    await settle(() => kind() === 'connecting', 'the job once the server says it goes on')
     spy.mockRestore()
   })
 
   it('goes from the form to the progress and then to the remote, and asks no more', async () => {
     await open()
     await send('https://git.example.com/kazuha/slow.git')
-    await settle(() => slot('connect-status') !== null, 'the progress')
+    await settle(() => kind() === 'connecting', 'the progress')
     expect(input(t.remote.url)).toBeNull()
     // Nothing of the token stays.
     expect(document.body.innerHTML).not.toContain('secret-token')
@@ -157,23 +186,26 @@ describe('a connection the server carries out as a job', () => {
     connectJob().created = new Date(Date.now() - 60_000).toISOString()
     await m!.qc.invalidateQueries({ queryKey: ['space', space, 'connect-job'] })
     run.since = Date.now() - 21_000
-    await settle(() => button(t.remote.syncNow) !== undefined, 'the remote')
-    expect(slot('connect-status')).toBeNull()
+    await settle(() => button(tm.card.manage) !== undefined, 'the remote')
+    expect(kind()).not.toBe('connecting')
     await wait(60)
     const n = asked('/remote/job')
     await wait(120)
     expect(asked('/remote/job')).toBe(n)
   })
 
-  it('shows where a connection stands when the page is opened, with its parts, bytes and beginning', async () => {
+  it('shows where a connection stands when the page is opened, with its step and bytes', async () => {
     await open(connect('running'))
     await settle(() => slot('connect-progress') !== null, 'the progress')
     const p = slot('connect-progress')!.textContent!
-    expect(p).toContain(tm.job.connectSteps.upload)
-    expect(p).toContain(tm.job.parts(5, 12))
+    expect(p).toContain(tm.card.step(3, 5))
     expect(p).toContain(tm.job.bytes('320 MB', '768 MB'))
-    expect(p).toContain(tm.job.started(momentText(connectJob().created)))
-    expect(p).toContain(tm.connect.leave)
+    expect(slot('storage-title')!.textContent).toBe(tm.card.connectingTo('kazuha/notes'))
+    expect(line()).toBe(tm.card.leave)
+    // To a screen reader the step in words, and none of the numbers that change by the second.
+    expect(slot('storage-said')!.textContent).toContain(tm.job.connectSteps.upload)
+    expect(slot('storage-said')!.textContent).not.toContain('MB')
+    expect(button(tm.card.change)).toBeUndefined()
     expect(slot('connect-progress')!.querySelector('[role="progressbar"]')).not.toBeNull()
     expect(input(t.remote.url)).toBeNull()
   })
@@ -188,7 +220,7 @@ describe('a connection the server carries out as a job', () => {
   it('says when one that waits goes on, and asks less often meanwhile', async () => {
     await open(connect('waiting'))
     await settle(() => slot('connect-progress') !== null, 'the progress')
-    expect(slot('connect-progress')!.textContent).toContain(tm.job.waiting(momentText(connectJob().notBefore!)))
+    expect(line()).toBe(tm.job.waiting(momentText(connectJob().notBefore!)))
     const n = asked('/remote/job')
     await wait(200)
     expect(asked('/remote/job') - n).toBeLessThanOrEqual(1)
@@ -199,9 +231,9 @@ describe('a connection the server carries out as a job', () => {
       const job = sceneOfConnect(d, id, 'running', Date.now())
       job.created = new Date(Date.now() - 1000).toISOString()
     })
-    await settle(() => slot('connect-status') !== null, 'the connection')
+    await settle(() => kind() === 'connecting', 'the connection')
     expect(slot('connect-progress')).toBeNull()
-    expect(slot('connect-status')!.textContent).toBe(t.remote.connecting)
+    expect(slot('storage-title')!.textContent).toBe(tm.card.connectingTo('kazuha/notes'))
   })
 
   it('asks no more once it knows that there is none', async () => {
@@ -224,19 +256,19 @@ describe('a connection the server carries out as a job', () => {
     expect(requests.length).toBe(n)
   })
 
-  it('says the space is busy where it would be moved', async () => {
-    await open(connect('running'), true)
-    await settle(() => slot('move-busy') !== null, 'the note')
-    expect(slot('move-busy')!.textContent).toBe(tm.connect.busy)
-    expect(button(tm.offer.moveTo(tm.to.tenant))!.disabled).toBe(true)
+  it('names the pause of the last step while it lasts', async () => {
+    await open((d, id) => void Object.assign(sceneOfConnect(d, id, 'running', Date.now()), { step: 'switch' }))
+    await settle(() => slot('connect-progress') !== null, 'the progress')
+    expect(line()).toBe(tm.card.switching)
+    expect(slot('connect-progress')!.textContent).toContain(tm.card.step(5, 5))
   })
 
   it('gives the reason of a failure and tries it again', async () => {
     await open(connect('unreached'))
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    expect(slot('connect-reason')!.textContent).toBe(apiErrorText('remote_unavailable', {}))
-    await click(button(tm.connect.retry))
-    await settle(() => slot('connect-status') !== null, 'the progress')
+    expect(reason()).toBe(apiErrorText('remote_unavailable', {}))
+    await click(button(tm.card.retry))
+    await settle(() => kind() === 'connecting', 'the progress')
     expect(slot('connect-failed')).toBeNull()
     expect(asked('/remote/job/retry', 'POST')).toBe(1)
   })
@@ -244,9 +276,12 @@ describe('a connection the server carries out as a job', () => {
   it('offers no retry for a refusal, and says which it was', async () => {
     await open(connect('denied'))
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    expect(slot('connect-reason')!.textContent).toBe(tm.connect.refused.credential)
-    expect(button(tm.connect.retry)).toBeUndefined()
-    expect(text()).toContain(tm.connect.again)
+    expect(reason()).toBe(tm.connect.refused.credential)
+    expect(button(tm.card.retry)).toBeUndefined()
+    expect(line()).toBe(tm.card.still(tm.to.server))
+    // To the form instead.
+    await click(button(tm.connect.again))
+    await settle(() => slot('change-own') !== null, 'the form')
   })
 
   it.each([
@@ -259,7 +294,7 @@ describe('a connection the server carries out as a job', () => {
       Object.assign(sceneOfConnect(d, id, 'denied', Date.now()), { code, error: 'Another sentence.' })
     })
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    expect(slot('connect-reason')!.textContent).toBe(words)
+    expect(reason()).toBe(words)
   })
 
   it.each([false, true])('fills in the token form with what the connection was for (follows one: %s)', async (has) => {
@@ -271,7 +306,7 @@ describe('a connection the server carries out as a job', () => {
       if (has) follow(d, id)
     })
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    await click(button(tm.connect.retry))
+    await click(button(tm.card.retry))
     await settle(() => input(t.remote.tokenField) !== null, 'the token form')
     expect(input(t.remote.url).value).toBe('https://git.example.com/mei/plans.git')
     expect(input(t.remote.branch).value).toBe('trunk')
@@ -283,23 +318,26 @@ describe('a connection the server carries out as a job', () => {
       sceneOfConnect(d, id, 'unreached', Date.now()).madeBy = { id: 'other', username: 'mei' }
     })
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    expect(button(tm.connect.retry)).toBeUndefined()
+    expect(button(tm.card.retry)).toBeUndefined()
     expect(slot('connect-failed')!.textContent).toContain(tm.connect.startedBy('mei'))
   })
 
   it('asks for the token again when it is no longer kept', async () => {
     await open(connect('token'))
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    await click(button(tm.connect.retry))
-    await settle(() => slot('connect-failed')!.textContent!.includes(tm.connect.tokenTitle), 'the question')
-    expect(button(tm.connect.retry)).toBeUndefined()
+    await click(button(tm.card.retry))
+    await settle(() => reason() === tm.connect.tokenTitle, 'the question')
+    expect(text()).toContain(tm.connect.tokenBody)
+    // Closed by accident, it is one press away.
+    expect(button(tm.connect.enterToken)).toBeDefined()
+    expect(button(tm.card.retry)).toBeUndefined()
     expect(input(t.remote.tokenField)).not.toBeNull()
   })
 
   it('keeps a failure that was dismissed away, also when the page is opened again', async () => {
     await open(connect('denied'))
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    await click(button(tm.connect.dismiss))
+    await click(button(tm.card.close))
     await settle(() => slot('connect-failed') === null, 'it gone')
     expect(localStorage.getItem(`pb.connect-seen.${space}`)).toBe(connectJob().id)
   })
@@ -307,10 +345,10 @@ describe('a connection the server carries out as a job', () => {
   it('has the address in the form again after a failure, and never the token', async () => {
     await open()
     await send('https://git.example.com/kazuha/denied.git')
-    await settle(() => slot('connect-status') !== null, 'the progress')
+    await settle(() => kind() === 'connecting', 'the progress')
     m!.fx.data.area.connects[space].since = Date.now() - 10_000
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    await click(button(tgd.advanced))
+    await click(button(tm.connect.again))
     await settle(() => input(t.remote.url) !== null, 'the form')
     expect(input(t.remote.url).value).toBe('https://git.example.com/kazuha/denied.git')
     expect(input(t.remote.tokenField).value).toBe('')
@@ -334,7 +372,7 @@ describe('a failure and what is said of it', () => {
         if (has) follow(d, id)
       })
       await settle(() => slot('connect-failed') !== null, 'the failure')
-      await click(button(tm.connect.retry))
+      await click(button(tm.card.retry))
       await settle(() => input(t.remote.tokenField) !== null, 'the token form')
       await type(input(t.remote.url), 'https://git.example.com/kazuha/notes.git')
       await type(input(t.remote.tokenField), 'secret-token')
@@ -354,22 +392,22 @@ describe('a failure and what is said of it', () => {
     await send('https://git.example.com/kazuha/notes.git', () => {
       sceneOfConnect(m!.fx.data, space, 'running', Date.now()).madeBy = { id: 'other', username: 'mei' }
     })
-    await settle(() => slot('connect-status') !== null, 'the progress')
+    await settle(() => kind() === 'connecting', 'the progress')
     failJob()
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    expect(slot('connect-reason')!.textContent).toBe(apiErrorText('stalled', {}))
+    expect(reason()).toBe(apiErrorText('stalled', {}))
   })
 
   it('tells the failure of its own connection whose answer was lost', async () => {
     await open()
     const spy = loseAnswers('PUT', '/remote')
     await send('https://git.example.com/kazuha/slow.git')
-    await settle(() => slot('connect-status') !== null, 'the progress')
+    await settle(() => kind() === 'connecting', 'the progress')
     spy.mockRestore()
     m!.fx.data.area.connects[space].held = true
     failJob()
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    expect(button(tm.connect.retry)).not.toBeUndefined()
+    expect(button(tm.card.retry)).not.toBeUndefined()
   })
 
   it('leaves the reason to the form when what it sent failed at once', async () => {
@@ -399,9 +437,9 @@ describe('a failure and what is said of it', () => {
       { code, message: 'raw words' },
       { headers: status === 429 ? { 'Retry-After': '120' } : {} },
     )
-    await click(button(tm.connect.retry))
-    await settle(() => slot('connect-refusal') !== null, 'the refusal')
-    const said = slot('connect-refusal')!.textContent!
+    await click(button(tm.card.retry))
+    await settle(() => reason() !== apiErrorText('remote_unavailable', {}), 'the refusal')
+    const said = reason()!
     expect(said).not.toContain('raw words')
     if (status === 429) expect(said).toContain('2')
     else expect(said).toBe(code === 'unavailable' ? tm.connect.notReached : apiErrorText(code, {}))
@@ -412,9 +450,8 @@ describe('a failure and what is said of it', () => {
     await settle(() => slot('connect-failed') !== null, 'the failure')
     m!.fx.fail('POST', '/api/spaces/:space/remote/job/retry', 409, { code: 'repo_in_use', message: 'x' })
     sceneOfConnect(m!.fx.data, space, 'stalled', Date.now())
-    await click(button(tm.connect.retry))
-    await settle(() => slot('connect-reason')?.textContent === apiErrorText('stalled', {}), 'the new reason')
-    expect(slot('connect-refusal')).toBeNull()
+    await click(button(tm.card.retry))
+    await settle(() => reason() === apiErrorText('stalled', {}), 'the new reason')
   })
 
   it('says of a lost right that it was of the person who started it', async () => {
@@ -424,9 +461,9 @@ describe('a failure and what is said of it', () => {
       job.madeBy = { id: 'other', username: 'mei' }
     })
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    expect(slot('connect-reason')!.textContent).toBe(tm.connect.noRight)
-    expect(slot('connect-failed')!.textContent).toContain(tm.connect.anew)
-    expect(slot('connect-failed')!.textContent).not.toContain(tm.connect.again)
+    expect(reason()).toBe(tm.connect.noRight)
+    expect(button(tm.card.retry)).toBeUndefined()
+    expect(button(tm.connect.again)).toBeDefined()
   })
 
   it('does not show an earlier failure over a connection that was just made', async () => {
@@ -438,18 +475,19 @@ describe('a failure and what is said of it', () => {
         await new Promise((r) => setTimeout(r, 300))
       return real(...args)
     })
+    await click(button(tm.connect.again))
     await send('https://git.example.com/kazuha/notes.git')
-    await settle(() => button(t.remote.syncNow) !== undefined, 'the remote')
+    await settle(() => button(tm.card.manage) !== undefined, 'the remote')
     // It fades away; what counts is that it is not said again, above the repository.
-    expect(slot('connect-failed')?.textContent ?? '').not.toContain(tm.connect.kept)
+    expect(slot('connect-failed')?.textContent ?? '').not.toContain(tm.connect.refused.credential)
     await wait(100)
-    expect(slot('connect-failed')?.textContent ?? '').not.toContain(tm.connect.kept)
+    expect(slot('connect-failed')?.textContent ?? '').not.toContain(tm.connect.refused.credential)
     spy.mockRestore()
   })
 })
 
 describe('what somebody else starts while the page is open', () => {
-  const offered = () => settle(() => button(tm.offer.moveTo(tm.to.tenant)) !== undefined, 'the offer')
+  const offered = () => settle(() => button(tm.card.change) !== undefined, 'the offer')
 
   it('follows a move after connecting was refused for it', async () => {
     await open(undefined, true)
@@ -457,32 +495,33 @@ describe('what somebody else starts while the page is open', () => {
     sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
     await send('https://git.example.com/kazuha/notes.git')
     await settle(() => slot('move-progress') !== null, 'the move')
-    expect(button(tm.offer.moveTo(tm.to.tenant))).toBeUndefined()
+    expect(button(tm.card.change)).toBeUndefined()
+    expect(slot('change-own')).toBeNull()
   })
 
   it('follows a move after moving was refused for it, and keeps no old refusal', async () => {
     await open(undefined, true)
     await offered()
     sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
-    await click(button(tm.offer.moveTo(tm.to.tenant)))
+    await moveIt()
     await settle(() => slot('move-progress') !== null, 'the move')
     Object.assign(moveJob(), { state: 'failed', error: 'x' })
     delete m!.fx.data.admin.storageMoves[space]
-    await offered()
-    expect(slot('move-error')).toBeNull()
+    await settle(() => slot('move-ended') !== null, 'the failure')
+    expect(reason()).toBe(tm.failures.internal)
   })
 
   it('follows a connection after moving was refused for it', async () => {
     await open(undefined, true)
     await offered()
     sceneOfConnect(m!.fx.data, space, 'running', Date.now())
-    await click(button(tm.offer.moveTo(tm.to.tenant)))
-    await settle(() => slot('connect-status') !== null, 'the connection')
+    await moveIt()
+    await settle(() => kind() === 'connecting', 'the connection')
   })
 
   it('follows a move after disconnecting was refused for it', async () => {
     await open(follow, true)
-    await settle(() => button(t.remote.disconnect) !== undefined, 'the remote')
+    await manage()
     sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
     await click(button(t.remote.disconnect))
     await settle(() => button(t.remote.disconnectConfirm) !== undefined, 'the question')
@@ -495,7 +534,7 @@ describe('what somebody else starts while the page is open', () => {
     await settle(() => slot('connect-failed') !== null, 'the failure')
     sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
     m!.fx.fail('POST', '/api/spaces/:space/remote/job/retry', 409, { code: 'busy', message: 'it is being moved' })
-    await click(button(tm.connect.retry))
+    await click(button(tm.card.retry))
     await settle(() => slot('move-progress') !== null, 'the move')
   })
 
@@ -508,17 +547,19 @@ describe('what somebody else starts while the page is open', () => {
     await settle(() => slot('move-progress') !== null, 'the move')
     delete m!.fx.data.admin.storageMoves[space]
     Object.assign(moveJob(), { state: 'failed', error: 'x' })
+    await settle(() => slot('move-ended') !== null, 'the failure')
+    await click(button(tm.card.close))
     await offered()
     sceneOfConnect(m!.fx.data, space, 'running', Date.now())
     await comeBack()
-    await settle(() => slot('connect-status') !== null, 'the connection')
+    await settle(() => kind() === 'connecting', 'the connection')
   })
 
   it('shows the repository when the answer was lost and the space is connected', async () => {
     await open()
     const spy = loseAnswers('PUT', '/remote')
     await send('https://git.example.com/kazuha/notes.git')
-    await settle(() => button(t.remote.syncNow) !== undefined, 'the remote')
+    await settle(() => button(tm.card.manage) !== undefined, 'the remote')
     expect(text()).not.toContain(t.remote.failed)
     expect(button(tgd.advanced)).toBeUndefined()
     spy.mockRestore()
@@ -526,14 +567,14 @@ describe('what somebody else starts while the page is open', () => {
 
   it('closes the form of a connection that was changed when the answer was lost', async () => {
     await open(follow)
-    await settle(() => button(t.remote.editConnection) !== undefined, 'the remote')
+    await manage()
     await click(button(t.remote.editConnection))
     await settle(() => input(t.remote.url) !== null, 'the form')
     await type(input(t.remote.url), 'https://git.example.com/kazuha/new.git')
     const spy = loseAnswers('PUT', '/remote')
     await click(button(t.remote.saveChanges))
     await settle(
-      () => text().includes('kazuha/new.git') && button(t.remote.saveChanges) === undefined,
+      () => slot('storage-title')!.textContent === 'kazuha/new' && button(t.remote.saveChanges) === undefined,
       'the new address',
     )
     spy.mockRestore()
@@ -543,10 +584,10 @@ describe('what somebody else starts while the page is open', () => {
     await open(undefined, true)
     await offered()
     sceneOfMove(m!.fx.data, space, 'moved', Date.now())
-    await click(button(tm.offer.moveTo(tm.to.tenant)))
-    await settle(() => button(t.remote.syncNow) !== undefined, 'the remote')
-    await settle(() => button(tm.offer.moveTo(tm.to.tenant)) === undefined, 'no offer')
-    expect(slot('move-ended')!.dataset.state).toBe('done')
+    await moveIt()
+    await settle(() => button(tm.card.manage) !== undefined, 'the remote')
+    await settle(() => button(tm.card.change) === undefined, 'no offer')
+    expect(slot('storage-title')!.textContent).toBe(tm.places.tenant)
   })
 })
 
@@ -555,17 +596,17 @@ describe('a storage move the server carries out as a job', () => {
     await open(move('uploading'), true)
     await settle(() => slot('move-progress') !== null, 'the progress')
     const p = slot('move-progress')!.textContent!
-    expect(p).toContain(tm.job.moveSteps.upload)
-    expect(p).toContain(tm.offer.step(2, 5))
+    expect(p).toContain(tm.card.step(3, 5))
     expect(p).toContain(tm.job.bytes('412 MB', '1.3 GB'))
-    expect(slot('remote-moving')!.textContent).toBe(tm.connect.moving)
-    expect(input(t.remote.url)).toBeNull()
+    expect(slot('storage-title')!.textContent).toBe(tm.card.movingTo(tm.to.tenant))
+    expect(line()).toBe(tm.card.leave)
+    expect(slot('storage-card')!.querySelector('button')).toBeNull()
   })
 
   it('says when one that waits goes on', async () => {
     await open(move('waiting'), true)
     await settle(() => slot('move-progress') !== null, 'the progress')
-    expect(slot('move-progress')!.textContent).toContain(tm.job.waiting(momentText(moveJob().notBefore!)))
+    expect(line()).toBe(tm.job.waiting(momentText(moveJob().notBefore!)))
   })
 
   it('says that one between two of its repositories goes on, not that it begins', async () => {
@@ -574,8 +615,8 @@ describe('a storage move the server carries out as a job', () => {
       delete job.notBefore
     }, true)
     await settle(() => slot('move-progress') !== null, 'the progress')
-    expect(slot('move-progress')!.textContent).toContain(tm.job.queuedAgain)
-    expect(slot('move-progress')!.textContent).toContain(tm.offer.step(1, 5))
+    expect(line()).toBe(tm.job.queuedAgain)
+    expect(slot('move-progress')!.textContent).toContain(tm.card.step(2, 5))
   })
 
   it.each(Object.keys(tm.failures) as (keyof typeof tm.failures)[])('says why it failed: %s', async (code) => {
@@ -583,20 +624,23 @@ describe('a storage move the server carries out as a job', () => {
       Object.assign(sceneOfMove(d, id, 'failed', Date.now()), { code, error: 'raw text' })
     }, true)
     await settle(() => slot('move-ended') !== null, 'the end')
-    expect(slot('move-ended')!.textContent).toContain(tm.offer.failedWhy(tm.failures[code]))
+    expect(reason()).toBe(tm.failures[code])
+    expect(line()).toBe(tm.card.still(tm.to.server))
     expect(document.body.textContent).not.toContain('raw text')
   })
 
   it.each([
-    ['may_follow_either', tm.offer.unsettled],
-    ['saved_here_only', tm.offer.unsent],
+    ['may_follow_either', tm.ended.unsettled],
+    ['saved_here_only', tm.ended.unsent],
   ] as const)('does not say that the space is where it was when it is not: %s', async (code, words) => {
     await open((d, id) => {
       Object.assign(sceneOfMove(d, id, 'failed', Date.now()), { code, error: 'x' })
     }, true)
     await settle(() => slot('move-ended') !== null, 'the end')
-    expect(slot('move-ended')!.textContent).toContain(words)
-    expect(slot('move-ended')!.textContent).not.toContain(tm.offer.failed)
+    expect(reason()).toBe(words)
+    expect(line()).toBeUndefined()
+    // Only an administrator can go on from there.
+    expect(button(tm.card.retry)).toBeUndefined()
   })
 
   it('never shows what Git or the platform said of a failure', async () => {
@@ -605,18 +649,31 @@ describe('a storage move the server carries out as a job', () => {
       Object.assign(sceneOfMove(d, id, 'failed', Date.now()), { code: undefined, error: 'raw text of the platform' })
     }, true)
     await settle(() => slot('move-ended') !== null, 'the end')
-    expect(slot('move-ended')!.textContent).toContain(tm.offer.failed)
+    expect(reason()).toBe(tm.failures.internal)
     expect(document.body.textContent).not.toContain('raw text')
-    // It can be moved again.
-    expect(button(tm.offer.moveTo(tm.to.tenant))!.disabled).toBe(false)
+    // It goes on from here, to the same place.
+    await click(button(tm.card.retry))
+    await settle(() => kind() === 'moving', 'the move')
+    expect(m!.requests.findLast((r) => r.method === 'POST')!.body).toBe(JSON.stringify({ mode: 'tenant' }))
+  })
+
+  it('keeps a failure that was dismissed away, and the focus on the card', async () => {
+    await open(move('failed'), true)
+    await settle(() => slot('move-ended') !== null, 'the end')
+    await click(button(tm.card.close))
+    await settle(() => kind() === 'place', 'it gone')
+    expect(localStorage.getItem(`pb.move-seen.${space}`)).toBe(moveJob().id)
+    expect(document.activeElement).toBe(slot('storage-card'))
   })
 
   it('tells the cooldown before the person tries', async () => {
     await open(move('cooldown'), true)
-    await settle(() => slot('move-cooldown') !== null, 'the cooldown')
+    await change()
     const at = m!.fx.call('GET', `/api/spaces/${space}/storage/move`).body.retryAt as string
-    expect(slot('move-cooldown')!.textContent).toBe(tm.offer.cooldown(momentText(at)))
-    expect(button(tm.offer.moveTo(tm.to.tenant))!.disabled).toBe(true)
+    await settle(() => placeRow('tenant')!.textContent!.includes(tm.change.wait(dayText(at))), 'the cooldown')
+    // A line that says why, and no button that cannot be pressed.
+    expect(placeRow('tenant')!.tagName).toBe('DIV')
+    expect(placeRow('own')!.tagName).toBe('BUTTON')
     expect(asked('/storage/move', 'POST')).toBe(0)
   })
 
@@ -624,18 +681,86 @@ describe('a storage move the server carries out as a job', () => {
     await open((d, id) => {
       sceneOfMove(d, id, 'cooldown', Date.now()).updated = new Date(Date.now() - 24 * 3600_000 + 1500).toISOString()
     }, true)
-    await settle(() => button(tm.offer.moveTo(tm.to.tenant)) !== undefined, 'the offer')
-    await settle(() => button(tm.offer.moveTo(tm.to.tenant))!.disabled === false, 'the end of the wait')
+    await change()
+    await settle(() => placeRow('tenant')!.tagName === 'BUTTON', 'the end of the wait')
+  })
+
+  it('says when a move was done and until when it stays there', async () => {
+    await open(move('moved'), true)
+    const at = () => m!.fx.call('GET', `/api/spaces/${space}/storage/move`).body
+    await settle(() => line() === tm.card.movedUntil(dayText(moveJob().updated), dayText(at().retryAt as string)), 'it')
+    expect(slot('storage-title')!.textContent).toBe(tm.places.tenant)
+    expect(button(tm.card.change)).toBeUndefined()
   })
 
   it('says when, for a move refused by a cooldown the page did not know of', async () => {
     await open(undefined, true)
-    await settle(() => button(tm.offer.moveTo(tm.to.tenant)) !== undefined, 'the offer')
     const at = new Date(Date.now() + 3600_000).toISOString()
     m!.fx.fail('POST', '/api/spaces/:id/storage/move', 409, { code: 'move_cooldown', message: 'x', retryAt: at })
-    await click(button(tm.offer.moveTo(tm.to.tenant)))
-    await settle(() => slot('move-error') !== null, 'the refusal')
-    expect(slot('move-error')!.textContent).toBe(tm.offer.cooldown(momentText(at)))
+    await moveIt()
+    await settle(() => slot('change-confirm')!.textContent!.includes(tm.cooldown(momentText(at))), 'the refusal')
+    expect(button(tm.change.start)).toBeDefined()
+  })
+})
+
+describe('the dialog that changes the place', () => {
+  const escape = () =>
+    act(
+      async () =>
+        void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    )
+
+  it('has what was typed, the token too, when it was closed by accident, and gives the focus back', async () => {
+    await open()
+    await change()
+    await click(placeRow('own'))
+    await click(button(tgd.advanced))
+    await settle(() => input(t.remote.url) !== null, 'the form')
+    await type(input(t.remote.url), 'https://git.example.com/kazuha/notes.git')
+    await settle(() => input(t.remote.tokenField) !== null, 'the token field')
+    await type(input(t.remote.tokenField), 'secret-token')
+    await escape()
+    await settle(() => slot('change-own') === null, 'it closed')
+    await settle(() => document.activeElement === button(tm.card.change), 'the focus')
+    await click(button(tm.card.change))
+    await settle(() => input(t.remote.tokenField) !== null, 'the form again')
+    expect(input(t.remote.url).value).toBe('https://git.example.com/kazuha/notes.git')
+    expect(input(t.remote.tokenField).value).toBe('secret-token')
+  })
+
+  it('goes back to the places, with the focus on the one that was looked at', async () => {
+    await open(undefined, true)
+    await change()
+    await click(placeRow('tenant'))
+    await settle(() => slot('change-confirm') !== null, 'the word before it')
+    expect(slot('change-confirm')!.textContent).toContain(tm.change.keeps.server)
+    await click(button(tm.change.back))
+    await settle(() => slot('change-places') !== null, 'the places')
+    expect(document.activeElement).toBe(placeRow('tenant'))
+    expect(asked('/storage/move', 'POST')).toBe(0)
+  })
+
+  it('offers the way back to the server, but not while the attachments are elsewhere', async () => {
+    await open(follow)
+    await change()
+    expect(placeRow('server')!.tagName).toBe('BUTTON')
+    expect(placeRow('own')).toBeNull()
+    await m!.unmount()
+    await open((d, id) => {
+      follow(d, id)
+      d.area.remotes[id].assets = {
+        provider: 'bucket',
+        url: '',
+        branch: '',
+        state: 'ok',
+        error: '',
+      } as unknown as (typeof d.area.remotes)[string]['assets']
+    })
+    await wait(100)
+    // The one place there would be says why not, so the dialog opens for that.
+    await change()
+    await settle(() => placeRow('server')!.textContent!.includes(tm.change.assetsFirst), 'the reason')
+    expect(placeRow('server')!.tagName).toBe('DIV')
   })
 })
 
@@ -648,7 +773,7 @@ describe('the form and what comes after it', () => {
       if (has) follow(d, id)
     })
     await settle(() => slot('connect-failed') !== null, 'the failure')
-    await click(button(tm.connect.retry))
+    await click(button(tm.card.retry))
     await settle(() => input(t.remote.tokenField) !== null, 'the token form')
   }
 
@@ -665,14 +790,14 @@ describe('the form and what comes after it', () => {
     await send('https://git.example.com/kazuha/slow.git')
     await settle(() => slot('connect-failed') !== null, 'the failure')
     spy.mockRestore()
-    expect(slot('connect-reason')!.textContent).toBe(tm.connect.refused.credential)
+    expect(reason()).toBe(tm.connect.refused.credential)
     // The form does not say beside it that nothing is known.
     expect(text()).not.toContain(t.remote.failed)
   })
 
   it('does not open the form again over a space that has moved to the organization’s storage', async () => {
     await open(follow, true)
-    await settle(() => button(t.remote.editConnection) !== undefined, 'the remote')
+    await manage()
     await click(button(t.remote.editConnection))
     await settle(() => input(t.remote.url) !== null, 'the form')
     sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
@@ -680,7 +805,7 @@ describe('the form and what comes after it', () => {
     await settle(() => slot('move-progress') !== null, 'the move')
     await settle(() => button(t.remote.saveChanges) === undefined, 'the form closed')
     Object.assign(m!.fx.data.admin.storageMoves[space], { held: false, since: Date.now() - 60_000 })
-    await settle(() => slot('at-target-note') !== null, 'the new place')
+    await settle(() => slot('storage-title')!.textContent === tm.places.tenant, 'the new place')
     await wait(400)
     expect(button(t.remote.saveChanges)).toBeUndefined()
   })
@@ -688,9 +813,13 @@ describe('the form and what comes after it', () => {
   it('edits the present repository after the failure of another was dismissed', async () => {
     await atToken(true)
     await click(button(t.remote.cancelEdit))
-    await click(button(tm.connect.dismiss))
+    await act(
+      async () =>
+        void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    )
+    await click(button(tm.card.close))
     await settle(() => slot('connect-failed') === null, 'the failure gone')
-    await settle(() => button(t.remote.editConnection) !== undefined, 'the way to edit')
+    await manage()
     await click(button(t.remote.editConnection))
     await settle(() => input(t.remote.url) !== null, 'the form')
     expect(input(t.remote.url).value).toBe(REMOTE.url)
@@ -705,12 +834,10 @@ describe('the form and what comes after it', () => {
       await type(input(t.remote.username), 'mei')
       await type(input(t.remote.tokenField), 'secret-token')
       await click(button(has ? t.remote.saveChanges : t.remote.connect))
-      await settle(() => slot('connect-status') !== null, 'the progress')
+      await settle(() => kind() === 'connecting', 'the progress')
       m!.fx.data.area.connects[space].since = Date.now() - 10_000
       await settle(() => slot('connect-failed') !== null, 'the failure')
-      if (has) await click(button(t.remote.editConnection))
-      await settle(() => button(tgd.advanced) !== undefined || input(t.remote.url) !== null, 'the way to the form')
-      if (!input(t.remote.url)) await click(button(tgd.advanced))
+      await click(button(tm.connect.again))
       await settle(() => input(t.remote.tokenField) !== null, 'the form')
       expect(input(t.remote.url).value).toBe('https://git.example.com/mei/denied.git')
       expect(input(t.remote.branch).value).toBe('trunk')
@@ -721,8 +848,7 @@ describe('the form and what comes after it', () => {
 
   it('keeps the progress of a move when an older question about it is answered later', async () => {
     await open(undefined, true)
-    const start = () => button(tm.offer.moveTo(tm.to.tenant))
-    await settle(() => start() !== undefined, 'the offer')
+    await settle(() => button(tm.card.change) !== undefined, 'the offer')
     await wait(60)
     const real = globalThis.fetch
     let first = true
@@ -735,7 +861,7 @@ describe('the form and what comes after it', () => {
       return r
     })
     await comeBack()
-    await click(start())
+    await moveIt()
     await settle(() => slot('move-progress') !== null, 'the move')
     await wait(600)
     spy.mockRestore()

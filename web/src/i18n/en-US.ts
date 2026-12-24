@@ -1691,8 +1691,6 @@ export const en: Messages = {
     spaceSettings: 'Space settings',
     title: 'Remote repository',
     pageTitle: (space) => `${space} · Space settings`,
-    intro:
-      'By default the Git repository of this space lives only on the server. It can also follow a remote repository (on GitHub, for example): the remote branch is the truth, the server fetches from it every minute, and each change you make is pushed to it first.',
     singleUser:
       'There are no remote repository settings in single-user mode (--space). Start in accounts mode with --data to get them.',
     ownerOnly: 'Only the owner of this space can change the remote repository settings.',
@@ -1806,11 +1804,10 @@ export const en: Messages = {
       'Common causes: the token expired or lacks permission, the deploy key was deleted, or the host key changed. After fixing it, choose “Sync now”.',
     rewrittenTitle: 'The remote’s history was rewritten, and this space is paused',
     rewrittenBody:
-      'The remote branch no longer contains the commit the server last synced to (for example someone force-pushed, or the branch was recreated). So that nothing gets overwritten, this space is read-only for now and cannot save changes; drafts are still kept as usual.',
+      'The remote branch no longer contains the commit the server last synced to. The space is read-only for now so that nothing is overwritten; drafts are still saved.',
     rewrittenLastGood: 'Commit the server last synced to',
     rewrittenRemote: 'Commit the remote is at now',
-    rewrittenChoices:
-      'You can: put the history back on the remote and choose “Sync now”; or accept the remote’s new history, which moves the space to the commit the remote is at now.',
+    rewrittenChoices: 'Restore the old history on the remote and sync again, or accept the new history.',
     accept: 'Accept the remote’s history',
     acceptTitle: 'Accept the remote’s history?',
     acceptDescription:

@@ -1,16 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import {
-  ArrowLeft,
-  CheckCircle2,
-  FilePlus2,
-  GitBranch,
-  PenLine,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Star,
-} from 'lucide-react'
+import { ArrowLeft, CheckCircle2, FilePlus2, PenLine, Search, ShieldCheck, Sparkles, Star } from 'lucide-react'
+import { RepositoryIcon } from '@/lib/placeIcons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
@@ -26,7 +17,7 @@ const ICONS: Record<TourStep, typeof Sparkles> = {
   editor: PenLine,
   favorites: Star,
   search: Search,
-  repo: GitBranch,
+  repo: RepositoryIcon,
   admin: ShieldCheck,
   done: CheckCircle2,
 }

@@ -27,7 +27,9 @@ const routes = (
     <Route path="*" element={<div>elsewhere</div>} />
   </Routes>
 )
-const panel = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+// The dialog that the row of the attachments opens, and the settings under it.
+const panel = () => document.querySelector<HTMLElement>('[data-slot="assets-dialog"]')
+const row = () => document.querySelector<HTMLElement>('[data-slot="assets-row"]')
 const text = () => panel()?.textContent ?? ''
 const button = (label: string) =>
   [...panel()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)
@@ -68,14 +70,17 @@ async function open(follow: boolean, scene: Scene = {}) {
       return ['/settings/sync']
     },
   })
-  await settle(() => panel() !== null && text().length > 0, 'the sync settings')
+  await settle(() => row() !== null, 'the row of the attachments')
+  await click(row()!.querySelector('button'))
+  await settle(() => panel() !== null, 'its dialog')
 }
 
 describe('the attachment repository in the sync settings', () => {
   it('is offered only to a space that follows a remote', async () => {
     await open(false)
-    await settle(() => text().includes('Sync') || text().length > 20, 'settings')
-    expect(text()).not.toContain(ts.assets.title)
+    expect(row()!.textContent).toContain(ts.assets.where.space)
+    expect(text()).toBe(ts.assets.onServer)
+    expect(panel()!.querySelector('input')).toBeNull()
   })
 
   it('connects one, moves the attachments with progress, and cannot be taken away after', async () => {
@@ -97,12 +102,16 @@ describe('the attachment repository in the sync settings', () => {
       'the move request',
     )
     await settle(() => panel()!.querySelector('[data-slot="assets-progress"]') !== null, 'the progress')
+    // On the page too, once the dialog is closed.
+    expect(row()!.textContent).toContain(ts.assets.moving)
+    expect(row()!.querySelector('[role="progressbar"]')).not.toBeNull()
     // The server finishes the move; the page reads it again.
     const space = localStorage.getItem('pb.space')!
     const assets = m!.fx.data.area.remotes[space].assets!
     assets.move = { direction: 'in', state: 'done', files: 1, filesDone: 1, bytes: 3, bytesDone: 3, error: '' }
     await m!.qc.invalidateQueries()
     await settle(() => button(ts.assets.moveBackStart) !== undefined, 'the move to end', 400)
+    expect(row()!.textContent).toContain(ts.assets.where.repository)
     expect(button(ts.assets.disconnect)).toBeUndefined()
   })
 
@@ -179,6 +188,7 @@ describe('a move of the attachments that failed', () => {
     }
     await m!.qc.invalidateQueries()
     await settle(() => text().includes(ts.assets.states.failed), 'the failure')
+    expect(row()!.textContent).toContain(ts.assets.states.failed)
     expect(text()).toContain(tm.failures[code ?? 'internal'])
     // Only the sentence that names the file is shown as the server wrote it.
     expect(text().includes('raw text')).toBe(code === 'attachments_differ')
@@ -319,7 +329,6 @@ describe('the reminder that a large space keeps its attachments on the server', 
 
   it('is not shown for a space with no remote', async () => {
     await open(false, { bytes: 900 * MB })
-    await settle(() => text().length > 20, 'settings')
     expect(notice()).toBeNull()
   })
 })

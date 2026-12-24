@@ -1,34 +1,56 @@
-import { useEffect, useState } from 'react'
-import { ArrowRightLeft, RefreshCw } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRightLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { useTenantStorageMoves } from '@/api/admin'
 import { useSession, useMoveStorage } from '@/api/hooks'
 import { jobActive, useActiveJobs, useJob, useJobs, useSpaceMove, useStorageChanged } from '@/api/manage'
-import type { Job, StorageMoveItem } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
-import { Notice } from './storageParts'
-import { BulkDialog } from './manage/BulkDialog'
-import { JobSteps, moveFailure } from '@/components/settings/JobSteps'
+import type { Job, StorageMode, StorageMoveItem } from '@/api/types'
+import { ErrorState } from '@/components/common'
+import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
+import { PlaceTile } from '@/components/settings/ChangePlace'
+import { useJobView, usePassed, whyMoveEnded } from '@/components/settings/jobView'
 import { SettingsSection } from '@/components/settings/SettingsParts'
+import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
+import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { ProgressBar } from '@/components/ui/progress-bar'
+import { t } from '@/i18n'
 import { tm } from '@/i18n/moves'
 import { ownTenantOf } from '@/lib/access'
-import { moveError } from '@/lib/moveError'
-import { useScope } from './TenantScope'
 import { CARD_EDGE } from '@/lib/density'
+import { moveError } from '@/lib/moveError'
+import { PLACE_ICON } from '@/lib/placeIcons'
+import { momentText } from '@/lib/time'
+import { BulkDialog } from './manage/BulkDialog'
+import { Notice } from './storageParts'
+import { useScope } from './TenantScope'
 
 // A tenant's "To move" (docs/api.md, "When the mode changes"), on the page "存储与同步": the spaces that are not where the
-// organization's new spaces go, each with its move, and all of them at once through the bulk confirmation (3.5). A
-// tenant's administrator reads their own tenant; a site administrator reads the tenant whose scope the console is in.
-const place = (mode: string) => (tm.to as Record<string, string>)[mode] ?? mode
+// organization's new spaces go. One card says where they go and how far all of them are; under it a few of the spaces,
+// those that failed first, and the rest in a dialog with a search. A tenant's administrator reads their own tenant; a
+// site administrator reads the tenant whose scope the console is in.
+
+// How many spaces are drawn on the page, and how many more at a time in the dialog.
+const FEW = 5
+const STEP = 50
+// The list of spaces is read by itself up to this many pages, so that its failures can come first.
+const SPACE_PAGES = 10
+
+type Hosted = Exclude<StorageMode, 'own'>
 
 export function TenantStorageMoves() {
   const scope = useScope()
   const own = ownTenantOf(useSession().data?.user)?.id ?? null
   const moves = useTenantStorageMoves(scope ?? own)
-  const jobs = useMoveJobs(scope ?? own, moves.data?.pages.flatMap((p) => p.items.map((i) => i.space.id)) ?? [])
-  const [bulk, setBulk] = useState<{ ids: string[]; mode: 'tenant' | 'server' | 'site' } | null>(null)
+  const items = moves.data?.pages.flatMap((p) => p.items) ?? []
+  const jobs = useMoveJobs(
+    scope ?? own,
+    items.map((i) => i.space.id),
+  )
+  const [bulk, setBulk] = useState<{ ids: string[]; mode: Hosted } | null>(null)
+  const [all, setAll] = useState(false)
+  const viewAll = useRef<HTMLButtonElement>(null)
+  const card = useRef<HTMLDivElement>(null)
   // The bulk job, followed here once its dialog is closed: it may still be queuing the moves.
   const [queuing, setQueuing] = useState<string | null>(null)
   const queued = useJob(bulk ? null : queuing)
@@ -40,82 +62,162 @@ export function TenantStorageMoves() {
     // Each time it was asked about.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queued.dataUpdatedAt, over])
+
+  // The moves started here until the list of jobs has them, and why one was refused: a space is drawn on the page and in
+  // the dialog.
+  const [started, setStarted] = useState<Record<string, Job>>({})
+  const [refused, setRefused] = useState<Record<string, string>>({})
+  const jobOf = (space: string) => {
+    const mine = started[space]
+    const listed = jobs.of(space)
+    return mine && (!listed || listed.created < mine.created) ? mine : listed
+  }
+
+  const pages = moves.data?.pages.length ?? 0
+  const { hasNextPage, isFetching, isError, fetchNextPage } = moves
+  const readOn = hasNextPage && !isFetching && !isError && pages < SPACE_PAGES
+  useEffect(() => {
+    if (readOn) void fetchNextPage()
+  }, [readOn, pages, fetchNextPage])
+
   if (moves.isPending) return <SectionSkeleton />
-  if (moves.isError)
+  if (moves.isError && !moves.data)
     return (
       <ErrorState
         error={moves.error}
-        message={`${tm.loadFailed}: ${moves.error.message}`}
+        message={t.fmt.labeled(tm.loadFailed, moves.error.message)}
         onRetry={() => void moves.refetch()}
       />
     )
-  const pages = moves.data.pages
-  const eff = pages[0].effective
-  const items = pages.flatMap((p) => p.items)
+  const eff = moves.data.pages[0].effective
   // Without those that are on their way already.
-  const movable = items.filter((i) => !i.disabled && i.to !== 'own' && !jobActive(jobs.of(i.space.id)))
-  const more = moves.hasNextPage
+  const movable = items.filter((i) => !i.disabled && i.to !== 'own' && !jobActive(jobOf(i.space.id)))
+  const { round } = jobs
+  const queuingNow = queued.data && jobActive(queued.data) ? queued.data.total : 0
+  const total = Math.max(round.length, queuingNow)
+  const done = round.filter((j) => j.state === 'done').length
+  const under = total > 0
+  // What needs somebody first, then what is moving, what waits, and what nobody asked for yet.
+  const rank = (i: StorageMoveItem) => {
+    const job = jobOf(i.space.id)
+    if (jobActive(job)) return job!.state === 'running' ? 1 : 2
+    if (refused[i.space.id] || (job && job.state !== 'done')) return 0
+    return i.disabled ? 4 : 3
+  }
+  const sorted = items
+    .map((i) => [rank(i), i] as const)
+    .sort((a, b) => a[0] - b[0])
+    .map(([, i]) => i)
+  const line = under
+    ? tm.list.done(done, total)
+    : hasNextPage
+      ? tm.list.leftSome(items.length)
+      : tm.list.left(items.length)
+  const Icon = PLACE_ICON[eff.mode]
+  const rowOf = (i: StorageMoveItem) => (
+    <MoveRow
+      key={i.space.id}
+      item={i}
+      job={jobOf(i.space.id)}
+      error={refused[i.space.id] ?? ''}
+      alone={jobs.unread && !!started[i.space.id]}
+      onAsk={() => setRefused((r) => ({ ...r, [i.space.id]: '' }))}
+      onStarted={(job) => {
+        setStarted((s) => ({ ...s, [i.space.id]: job }))
+        jobs.look()
+      }}
+      onRefused={(why) => {
+        setRefused((r) => ({ ...r, [i.space.id]: why }))
+        // It may be moving already, from elsewhere.
+        jobs.look()
+      }}
+    />
+  )
   return (
     <div className="grid min-w-0 gap-6" data-slot="tenant-storage-moves">
-      <SettingsSection title={tm.title}>
-        <p className="text-sm text-muted-foreground">{tm.intro}</p>
-        <p className="text-sm" data-slot="moves-effective">
-          {tm.effective((tm.where as Record<string, string>)[eff.mode] ?? eff.mode)}
-        </p>
+      <SettingsSection title={tm.title} help={tm.intro}>
         <Reveal open={!eff.usable}>{!eff.usable && <Notice slot="moves-unusable">{tm.unusable}</Notice>}</Reveal>
-        {eff.usable && items.length === 0 && (
+        {eff.usable && items.length === 0 && !under && (
           <p className="pb-fade text-sm text-muted-foreground" data-slot="moves-empty">
             {tm.empty}
           </p>
         )}
-        <Reveal open={!!(eff.usable && movable.length > 0)}>
-          {eff.usable && movable.length > 0 && (
-            <div>
-              <Button
-                type="button"
-                data-slot="moves-all"
-                onClick={() =>
-                  setBulk({ ids: movable.map((i) => i.space.id), mode: movable[0].to as 'tenant' | 'server' | 'site' })
-                }
-              >
-                <ArrowRightLeft aria-hidden="true" />
-                {more ? tm.moveShown(movable.length) : tm.moveAll}
-              </Button>
-            </div>
-          )}
-        </Reveal>
-        {eff.usable && (
-          <Rows
-            className="divide-y divide-border/60 overflow-hidden rounded-lg border empty:hidden"
-            data-slot="moves-list"
+        {eff.usable && (items.length > 0 || under) && (
+          <div
+            ref={card}
+            tabIndex={-1}
+            role="group"
+            aria-labelledby="moves-to"
+            className={`pb-fade flex min-w-0 flex-col gap-3 rounded-xl border p-4 outline-none ${CARD_EDGE}`}
+            data-slot="moves-card"
           >
-            {items.map((i) => (
-              <MoveRow
-                key={i.space.id}
-                item={i}
-                listed={jobs.of(i.space.id)}
-                unread={jobs.unread}
-                onStarted={jobs.look}
-              />
-            ))}
-          </Rows>
-        )}
-        <Reveal open={!!(eff.usable && more)}>
-          {eff.usable && more && (
-            <div>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={moves.isFetchingNextPage}
-                onClick={() => void moves.fetchNextPage()}
-              >
-                {moves.isFetchingNextPage ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-                {tm.loadMore}
-              </Button>
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <PlaceTile>
+                <Icon />
+              </PlaceTile>
+              <div className="min-w-32 flex-1">
+                <p id="moves-to" className="text-sm font-medium break-words" data-slot="moves-effective">
+                  {tm.list.moveTo(tm.to[eff.mode])}
+                </p>
+                <p className="text-xs text-muted-foreground tabular-nums" role="status" data-slot="moves-total">
+                  {line}
+                </p>
+              </div>
+              {movable.length > 0 && (
+                <Button
+                  type="button"
+                  variant={under ? 'outline' : 'default'}
+                  data-slot="moves-all"
+                  onClick={() => setBulk({ ids: movable.map((i) => i.space.id), mode: movable[0].to as Hosted })}
+                >
+                  <ArrowRightLeft aria-hidden="true" />
+                  {hasNextPage ? tm.moveShown(movable.length) : tm.moveAll}
+                </Button>
+              )}
             </div>
-          )}
-        </Reveal>
+            {eff.mode === 'own' && <p className="text-xs text-muted-foreground">{tm.ownByOwner}</p>}
+            <Reveal open={under}>
+              {under && <ProgressBar done={done} total={total} label={tm.list.progressLabel} />}
+            </Reveal>
+          </div>
+        )}
+        {eff.usable && (
+          <div className="grid min-w-0 gap-1">
+            <Rows className="flex min-w-0 flex-col gap-1 empty:hidden" data-slot="moves-list">
+              {sorted.slice(0, FEW).map(rowOf)}
+            </Rows>
+            <Reveal open={items.length > FEW}>
+              {items.length > FEW && (
+                <button
+                  ref={viewAll}
+                  type="button"
+                  aria-haspopup="dialog"
+                  data-slot="moves-view-all"
+                  className="pb-press flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-4 py-2 text-left text-sm text-muted-foreground outline-none hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted"
+                  onClick={() => setAll(true)}
+                >
+                  {tm.list.viewAll(items.length)}
+                  <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+                </button>
+              )}
+            </Reveal>
+          </div>
+        )}
       </SettingsSection>
+      <ResponsiveDialog
+        open={all}
+        onOpenChange={setAll}
+        title={tm.list.allTitle}
+        finalFocus={() => viewAll.current ?? card.current ?? true}
+      >
+        <AllMoves
+          items={sorted}
+          rowOf={rowOf}
+          more={hasNextPage && pages >= SPACE_PAGES}
+          reading={moves.isFetchingNextPage}
+          onMore={() => void fetchNextPage()}
+        />
+      </ResponsiveDialog>
       {bulk && (
         <BulkDialog
           action="move_storage"
@@ -134,8 +236,43 @@ export function TenantStorageMoves() {
   )
 }
 
+function AllMoves({
+  items,
+  rowOf,
+  more,
+  reading,
+  onMore,
+}: {
+  items: StorageMoveItem[]
+  rowOf: (item: StorageMoveItem) => React.ReactNode
+  // There are spaces beyond those that were read by themselves.
+  more: boolean
+  reading: boolean
+  onMore: () => void
+}) {
+  const list = useLongList(items, (i) => i.space.name, { first: STEP })
+  return (
+    <div className="flex min-w-0 flex-col gap-3 py-1" data-slot="moves-dialog">
+      {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={tm.list.search} />}
+      <Rows className="-mx-3 flex min-w-0 flex-col gap-1">{list.shown.map(rowOf)}</Rows>
+      <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
+      {more && list.next === 0 && (
+        <div className="flex justify-center">
+          <Button type="button" variant="outline" size="sm" busy={reading} onClick={onMore}>
+            {tm.loadMore}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // How far back the list of moves is read for the latest one of each space.
 const PAGES = 5
+// While moves are under way it is read back to the first of that round, for how many of it are done: further, but not
+// without an end. The moves of one round are asked for within ROUND_MS of each other.
+const ROUND_PAGES = 10
+const ROUND_MS = 10 * 60_000
 
 // The latest move of each of these spaces of the tenant, from two questions for all of them: the moves that are queued or
 // running, asked again only while there is one, and the list, newest first, for how the others ended. The spaces and the
@@ -152,8 +289,18 @@ function useMoveJobs(tenant: string | null, spaces: string[]) {
   const all = list.data?.pages.flatMap((p) => p.items) ?? []
   const of = (space: string) => live.data?.find((j) => j.subject === space) ?? all.find((j) => j.subject === space)
   const { hasNextPage, isFetching, fetchNextPage, isError } = list
+  // The round under way: from the first of the moves that were seen active, for as long as any is.
+  const first = (live.data ?? []).reduce((min, j) => Math.min(min, Date.parse(j.created) || Infinity), Infinity)
+  const [since, setSince] = useState(Infinity)
+  const from = first === Infinity ? Infinity : Math.min(since, first)
+  if (from !== since) setSince(from)
+  const inRound = (j: Job) => (Date.parse(j.created) || 0) >= from - ROUND_MS
+  const last = all.at(-1)
   const read = list.data?.pages.length ?? 0
-  const more = hasNextPage && !isFetching && !isError && live.isFetched && read < PAGES && spaces.some((id) => !of(id))
+  const wanted =
+    (read < PAGES && spaces.some((id) => !of(id))) ||
+    (read < ROUND_PAGES && from !== Infinity && !!last && inRound(last))
+  const more = hasNextPage && !isFetching && !isError && live.isFetched && wanted
   useEffect(() => {
     if (more) void fetchNextPage()
     // Once for each page: one that comes at once is never seen on its way.
@@ -177,8 +324,12 @@ function useMoveJobs(tenant: string | null, spaces: string[]) {
     // Only when one ended.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ended])
+  // The latest one of each space, also of those that have arrived and left the list.
+  const latest = new Map<string, Job>()
+  for (const j of [...(live.data ?? []), ...all]) if (!latest.has(j.subject)) latest.set(j.subject, j)
   return {
     of,
+    round: [...latest.values()].filter(inRound),
     look,
     // Only what is under way, and not over a question that is on its way.
     glance: () => void live.refetch({ cancelRefetch: false }),
@@ -189,79 +340,108 @@ function useMoveJobs(tenant: string | null, spaces: string[]) {
 
 function MoveRow({
   item,
-  listed,
-  unread,
+  job: listed,
+  error,
+  alone,
+  onAsk,
   onStarted,
+  onRefused,
 }: {
   item: StorageMoveItem
-  listed: Job | undefined
-  unread: boolean
-  // A move was asked for: the jobs are to be read again.
-  onStarted: () => void
+  job: Job | undefined
+  // Why the last request to move it was refused.
+  error: string
+  // The jobs cannot be read: its move is followed through the space.
+  alone: boolean
+  onAsk: () => void
+  onStarted: (job: Job) => void
+  onRefused: (why: string) => void
 }) {
   const move = useMoveStorage(item.space.id)
-  // The move started here, until the list of jobs has it.
-  const [job, setJob] = useState<Job | null>(null)
-  const [error, setError] = useState('')
-  const own = useSpaceMove(item.space.id, unread && job !== null)
-  const shown = job && (!listed || listed.created < job.created) ? (own.data?.job ?? job) : listed
-  const active = jobActive(shown)
-  // What was refused is told by the move that is under way, and is no longer true once that has ended.
-  if (error && active) setError('')
-  const go = () => {
-    setError('')
-    move.mutate(item.to, {
-      onSuccess: (r) => {
-        if (!('job' in r)) return
-        setJob(r.job)
-        onStarted()
-      },
-      onError: (e) => {
-        setError(moveError(e))
-        // It may be moving already, from elsewhere.
-        onStarted()
-      },
-    })
+  const followed = useSpaceMove(item.space.id, alone).data?.job
+  const job = alone ? (followed ?? listed) : listed
+  const active = jobActive(job)
+  const view = useJobView(active ? job : null)
+  const soon = usePassed(active ? job?.notBefore : undefined)
+  const row = useRef<HTMLLIElement>(null)
+  const why = active ? '' : error || (job && job.state !== 'done' ? whyMoveEnded(job) : '')
+  const go = async () => {
+    onAsk()
+    // The button goes once the move is under way.
+    row.current?.focus()
+    try {
+      const r = await move.mutateAsync(item.to)
+      if ('job' in r) onStarted(r.job)
+    } catch (e) {
+      onRefused(moveError(e))
+    }
   }
+  const state = !active
+    ? item.disabled
+      ? tm.disabledSpace
+      : ''
+    : !view.waits
+      ? view.amount
+      : job!.notBefore
+        ? !soon
+          ? tm.list.until(momentText(job!.notBefore))
+          : tm.list.soon
+        : tm.job.inQueue
   return (
     <li
-      className={`grid gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center ${CARD_EDGE}`}
+      ref={row}
+      tabIndex={-1}
+      className="@container min-w-0 rounded-lg px-4 py-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       data-slot="move-row"
       data-space={item.space.id}
+      data-state={job?.state}
     >
-      <div className="min-w-0">
-        <p className="font-medium break-words">{item.space.name}</p>
-        <p className="text-xs text-muted-foreground">{tm.row(place(item.mode), place(item.to))}</p>
-        {item.to === 'own' && <p className="text-xs text-muted-foreground">{tm.ownByOwner}</p>}
-        {item.disabled && <p className="text-xs text-muted-foreground">{tm.disabledSpace}</p>}
-        {shown && active && (
-          <div className="mt-2">
-            <JobSteps job={shown} brief />
-          </div>
+      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.space.name}</span>
+        {state && (
+          <span
+            className="pb-fade max-w-[60%] text-right text-xs text-muted-foreground tabular-nums"
+            data-slot="move-state"
+          >
+            {state}
+          </span>
         )}
-        {shown && !active && shown.state !== 'done' && !error && (
-          <p className="text-xs text-destructive" data-slot="move-ended" data-state={shown.state}>
-            {moveFailure(shown)}
-          </p>
+        {why && (
+          <span
+            role={error ? 'alert' : undefined}
+            className="pb-fade order-last basis-full text-xs break-words text-destructive @lg:order-none @lg:max-w-[55%] @lg:basis-auto @lg:text-right"
+            data-slot={error ? 'move-error' : 'move-ended'}
+          >
+            {why}
+          </span>
         )}
-        {error && (
-          <p role="alert" className="text-xs text-destructive" data-slot="move-error">
-            {error}
-          </p>
+        {item.to !== 'own' && !item.disabled && !active && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            busy={move.isPending}
+            aria-label={why ? tm.retryFor(item.space.name) : tm.moveFor(item.space.name)}
+            onClick={() => void go()}
+          >
+            {why && <RefreshCw aria-hidden="true" />}
+            {why ? tm.card.retry : tm.move}
+          </Button>
         )}
       </div>
-      {item.to !== 'own' && !item.disabled && !active && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={move.isPending}
-          aria-label={tm.moveFor(item.space.name)}
-          onClick={go}
-        >
-          {move.isPending ? <Spinner /> : <ArrowRightLeft aria-hidden="true" />}
-          {tm.move}
-        </Button>
-      )}
+      <Reveal open={active && !view.waits && view.share !== null}>
+        {active && !view.waits && view.share !== null && (
+          <div className="pt-1 pb-2" data-slot="move-progress">
+            <ProgressBar
+              done={job!.done}
+              total={job!.total}
+              share={view.share}
+              label={tm.card.moveProgress}
+              className="h-1"
+            />
+          </div>
+        )}
+      </Reveal>
     </li>
   )
 }

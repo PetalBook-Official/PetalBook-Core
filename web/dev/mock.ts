@@ -214,7 +214,8 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    the mock runs: curl -X PUT -H 'content-type: application/json' -d '{"band":"critical"}' <origin>/api/_mock/pressure
 //   MOCK_MOVES=1     with MOCK_ORGS: Acme stores new spaces at its own storage target, and three of its spaces are still on the
 //                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
-//                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
+//                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved;
+//                    MOCK_MOVES=many: a hundred spaces, all of them on their way (some done, two failed, two uploading)
 //   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Spaces, Public traffic); otherwise a few have
 //   MOCK_USAGE=empty|off|many  the usage overview (Administration, Users, Usage) has counted nothing yet, or is switched off;
 //                    otherwise it has two months of made-up counts
@@ -282,6 +283,21 @@ function seedAttachments(d: FixtureData) {
     commit: '3f2a9c0d1b7e4a5f6c8d9e0a1b2c3d4e5f60718a',
   })
   space.attachmentKeeps = { 'assets/01FX00000B/diagram-a1b2c3d4.svg': 'referenced' }
+}
+
+// MOCK_MOVES=many (see above): a hundred spaces of the organization in the middle of moving all of them.
+function seedManyMoves(d: FixtureData, tenant: string) {
+  const kinds = ['会议记录', '产品手册', '研究笔记', '客户支持', '设计规范']
+  for (let i = 0; i < 100; i++) {
+    const name =
+      i === 13
+        ? '市场部 2026 年度品牌活动策划、供应商往来与复盘资料汇总（含历史版本与附件）'
+        : `${kinds[i % kinds.length]} ${i + 1}`
+    const s = sharedSpace(d, 'owner', name)
+    s.tenant = tenant
+    const scene = i < 12 ? 'moved' : i < 14 ? 'failed' : i < 16 ? 'uploading' : i < 17 ? 'waiting' : 'queued'
+    sceneOfMove(d, s.info.id, scene, Date.now())
+  }
 }
 
 export function optionsFromEnv(): FixtureOptions {
@@ -697,9 +713,10 @@ function seedAccounts(d: FixtureData) {
         ]
       if (slug === 'acme' || slug === 'northwind') deepLinks[slug] = own.info.id
       if (slug === 'acme' && process.env.MOCK_SHARING) seedSharing(d, id, own, process.env.MOCK_SHARING)
-      if (slug === 'acme' && (process.env.MOCK_MOVES === '1' || process.env.MOCK_MOVES === 'unusable')) {
-        d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: process.env.MOCK_MOVES === '1' }
+      if (slug === 'acme' && ['1', 'unusable', 'many'].includes(process.env.MOCK_MOVES ?? '')) {
+        d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: process.env.MOCK_MOVES !== 'unusable' }
         for (const extra of ['Acme 研究笔记', 'Acme 会议记录']) sharedSpace(d, 'owner', extra).tenant = id
+        if (process.env.MOCK_MOVES === 'many') seedManyMoves(d, id)
       }
       // Acme has custom roles (the Roles page): two of its own and two of its spaces, one held by a member of its space.
       if (slug === 'acme') {

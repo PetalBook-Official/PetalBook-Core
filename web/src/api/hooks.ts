@@ -1581,18 +1581,21 @@ async function connectAnswered(qc: QueryClient, space: string, r: ConnectAnswer,
   void invalidateListings(qc, space)
 }
 // Where this person's organization stores new spaces now (the effective `storage.mode`), and whether that place can be
-// used: what a space's owner is offered a move to. Null while it is read, or when the server says nothing.
+// used, with every place that the rules allow and that can be used. Null while it is read, or when the server says nothing.
 export function useEffectiveStorageMode(enabled = true) {
   return useQuery({
     queryKey: ['settings', 'effective-storage-mode'],
     enabled,
     staleTime: 30_000,
-    queryFn: async ({ signal }): Promise<{ mode: StorageMode; usable: boolean } | null> => {
+    queryFn: async ({ signal }): Promise<{ mode: StorageMode; usable: boolean; places: StorageMode[] } | null> => {
       const found = (await api.settings(undefined, signal)).settings.find((x) => x.key === 'storage.mode')
       if (!found) return null
       const mode = found.effective
       if (mode !== 'server' && mode !== 'own' && mode !== 'tenant' && mode !== 'site') return null
-      return { mode, usable: !found.missing?.includes(mode) && !!found.allowed?.includes(mode) }
+      const places = (['server', 'own', 'tenant', 'site'] as const).filter(
+        (m) => !!found.allowed?.includes(m) && !found.missing?.includes(m),
+      )
+      return { mode, usable: places.includes(mode), places }
     },
   })
 }
