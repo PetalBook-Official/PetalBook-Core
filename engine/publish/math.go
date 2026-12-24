@@ -43,79 +43,120 @@ type blockMath struct {
 
 func isBlankByte(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
 
-// mathSpanEnd is where a formula that starts at s[from] ends (the index after
-// its closing dollar signs), or -1 when s[from] starts none: the rules of the
-// editor's mathSpanEnd, on one line.
-func mathSpanEnd(s []byte, from int) (start, end, open int) {
-	if from >= len(s) || s[from] != '$' {
-		return 0, -1, 0
+// mathScan looks for the end of a formula, line by line, by the rules of the
+// editor's mathSpanEnd. It never looks at a byte twice, and neither do all the
+// scans of a paragraph together: one for a single dollar sign stops at the next
+// one, and one for two that finds no end means that no other two follow.
+type mathScan struct {
+	open int // how many dollar signs opened the formula: 1 or 2
+}
+
+// opens reads the dollar signs that s starts with and returns how many there
+// are, or 0 when they open no formula.
+func opens(s []byte) int {
+	n := 0
+	for n < len(s) && n < 3 && s[n] == '$' {
+		n++
 	}
-	for from+open < len(s) && s[from+open] == '$' {
-		open++
+	if n > 2 || n == len(s) || n == 1 && isBlankByte(s[n]) {
+		return 0
 	}
-	if open > 2 {
-		return 0, -1, 0
-	}
-	start = from + open
-	if start >= len(s) {
-		return 0, -1, 0
-	}
-	if open == 1 && isBlankByte(s[start]) {
-		return 0, -1, 0
-	}
-	for i := start; i < len(s); i++ {
-		c := s[i]
-		if c == '\\' {
+	return n
+}
+
+// line looks for the closing dollar signs in the next line of the formula, and
+// returns the index of the first one. done says that the search is over; at is
+// -1 when the dollar signs found cannot close the formula.
+func (m mathScan) line(s []byte) (at int, done bool) {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
 			if i+1 < len(s) && (s[i+1] == '$' || s[i+1] == '\\') {
 				i++
 			}
-			continue
-		}
-		if c != '$' {
-			continue
-		}
-		run := 0
-		for i+run < len(s) && s[i+run] == '$' {
-			run++
-		}
-		if open == 2 {
-			if run == 2 {
-				return start, i + 2, open
+		case '$':
+			run := 1
+			for i+run < len(s) && s[i+run] == '$' {
+				run++
 			}
-			i += run - 1
-			continue
+			if m.open == 2 {
+				if run == 2 {
+					return i, true
+				}
+				i += run - 1
+				continue
+			}
+			next := i + 1
+			if run == 1 && i > 0 && !isBlankByte(s[i-1]) && (next == len(s) || s[next] < '0' || s[next] > '9') {
+				return i, true
+			}
+			return -1, true
 		}
-		if run == 1 && !isBlankByte(s[i-1]) && !(i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '9') {
-			return start, i + 1, open
-		}
-		return 0, -1, 0
 	}
-	return 0, -1, 0
+	return -1, false
+}
+
+// escapedAt reports whether an odd number of backslashes stands before s[i].
+func escapedAt(s []byte, i int) bool {
+	n := 0
+	for n < i && s[i-1-n] == '\\' {
+		n++
+	}
+	return n%2 == 1
 }
 
 type mathInlineParser struct{}
 
 func (mathInlineParser) Trigger() []byte { return []byte{'$'} }
 
+// Parse reads a formula, which may go on over the lines of its paragraph.
 func (mathInlineParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Node {
 	line, seg := block.PeekLine()
-	// A dollar sign after a backslash is a dollar sign.
-	if seg.Start > 0 && block.Source()[seg.Start-1] == '\\' {
-		n := 0
-		for i := seg.Start - 1; i >= 0 && block.Source()[i] == '\\'; i-- {
-			n++
-		}
-		if n%2 == 1 {
-			return nil
-		}
-	}
-	start, end, open := mathSpanEnd(line, 0)
-	if end < 0 {
+	// A dollar sign after a backslash is a dollar sign, and one in the middle of
+	// a run of them opens nothing.
+	src := block.Source()
+	if escapedAt(src, seg.Start) || seg.Start > 0 && src[seg.Start-1] == '$' && !escapedAt(src, seg.Start-1) {
 		return nil
 	}
-	tex := bytes.Clone(line[start : end-open])
-	block.Advance(end)
-	return newInlineMath(tex)
+	open := opens(line)
+	if open == 0 {
+		return nil
+	}
+	first, pos := block.Position()
+	scan := mathScan{open: open}
+	block.Advance(open)
+	line, _ = block.PeekLine()
+	for lines := 0; line != nil; lines++ {
+		at, done := scan.line(line)
+		if done && at < 0 {
+			return nil
+		}
+		if !done {
+			block.AdvanceLine()
+			line, _ = block.PeekLine()
+			continue
+		}
+		last := line[:at]
+		if lines == 0 {
+			block.Advance(at + open)
+			return newInlineMath(bytes.Clone(last))
+		}
+		// Once more over the lines, now that the formula is known to end.
+		end, endPos := block.Position()
+		block.SetPosition(first, pos)
+		block.Advance(open)
+		var tex []byte
+		for range lines {
+			line, _ = block.PeekLine()
+			tex = append(tex, line...)
+			block.AdvanceLine()
+		}
+		tex = append(tex, last...)
+		block.SetPosition(end, endPos)
+		block.Advance(at + open)
+		return newInlineMath(tex)
+	}
+	return nil
 }
 
 type mathBlockParser struct{}
