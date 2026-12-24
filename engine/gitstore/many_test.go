@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -29,13 +30,17 @@ func TestManyCommitsAreAsLikeOne(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	quoted := "dir/ü \"q\".md" // a name Git writes in quotes
+	if runtime.GOOS == "windows" {
+		quoted = "dir/ü q.md" // which has no quotes in names
+	}
 	write("a.md", "0")
-	write("dir/ü \"q\".md", "0")
+	write(quoted, "0")
 	commit("first\n\nKey: k-0\n\nnot last")
 	for i := range 5 {
 		write("a.md", fmt.Sprint(i))
 		if i == 2 {
-			os.Remove(filepath.Join(dir, "dir/ü \"q\".md"))
+			os.Remove(filepath.Join(dir, filepath.FromSlash(quoted)))
 			write("late.md", "x")
 		}
 		commit(fmt.Sprintf("c%d\n\nText: x\nKey: k-%d", i, i))
@@ -58,7 +63,7 @@ func TestManyCommitsAreAsLikeOne(t *testing.T) {
 			t.Errorf("%s: %v, one %v %v", c, in[c], one, err)
 		}
 	}
-	paths := []string{"a.md", "dir/ü \"q\".md", "late.md", "side.md", "never.md"}
+	paths := []string{"a.md", quoted, "late.md", "side.md", "never.md"}
 	want := map[string][]string{}
 	for _, c := range all {
 		want[c] = paths
@@ -98,6 +103,9 @@ func TestFilesOfManyCommitsInAPartialClone(t *testing.T) {
 	ctx := context.Background()
 	deep := "one/two/three four/ü.md"
 	line := "a\nb/x.md"
+	if runtime.GOOS == "windows" {
+		line = "ab/x.md" // which has no line ends in names
+	}
 	paths := []string{"top.md", deep, "one/other.md", "one", "one/two", line, "one/two/three four/no.md", "no/no.md"}
 	var all []string
 	for i := range 6 {
@@ -111,7 +119,7 @@ func TestFilesOfManyCommitsInAPartialClone(t *testing.T) {
 		for p, text := range files {
 			os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
 			if err := os.WriteFile(filepath.Join(dir, p), []byte(text), 0o644); err != nil {
-				t.Skip(err) // Windows has no such name
+				t.Fatal(err)
 			}
 		}
 		sh(t, dir, "add", "-A")
@@ -129,7 +137,7 @@ func TestFilesOfManyCommitsInAPartialClone(t *testing.T) {
 	}
 	sh(t, dir, "config", "uploadpack.allowFilter", "true")
 	part := filepath.Join(t.TempDir(), "part")
-	sh(t, dir, "clone", "-q", "--bare", "--filter=blob:none", "file://"+filepath.ToSlash(dir), part)
+	sh(t, dir, "clone", "-q", "--bare", "--no-local", "--filter=blob:none", dir, part)
 	pr := New(Options{Dir: part})
 	if missing, err := pr.MissingBlobs(ctx, []string{BlobID([]byte("the same"))}); err != nil || len(missing) != 1 {
 		t.Fatalf("the clone has the contents: %v %v", missing, err)

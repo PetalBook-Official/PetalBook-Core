@@ -216,3 +216,46 @@ func killedAt(t *testing.T, root string) string {
 	}
 	return at
 }
+
+// A copy at the name a move took goes only while it is that and nothing else:
+// the page is at its old place with the same text, and no transaction wrote it.
+func TestOnlyTheCopyOfAMoveIsTakenBack(t *testing.T) {
+	t.Parallel()
+	took := jrec{Op: "mr", From: "a/x.md", To: "b/x.md"}
+	wrote := jrec{Op: "p", Tx: 1, Path: "b/x.md"}
+	for _, c := range []struct {
+		name     string
+		old, new string // "" for no file
+		recs     []jrec
+		goes     bool
+	}{
+		{"a copy", "text", "text", []jrec{took}, true},
+		{"written before", "text", "text", []jrec{wrote, took}, true},
+		{"written by a change given up", "text", "text", []jrec{took, wrote, {Op: "k", Tx: 1}}, true},
+		{"written since", "text", "text", []jrec{took, wrote}, false},
+		{"another text", "text", "other", []jrec{took}, false},
+		{"the only one", "", "text", []jrec{took}, false},
+		{"outside", "text", "text", []jrec{{Op: "mr", From: "a/x.md", To: "../b/x.md"}}, false},
+	} {
+		root := t.TempDir()
+		for p, text := range map[string]string{"a/x.md": c.old, "b/x.md": c.new} {
+			file := filepath.Join(root, filepath.FromSlash(p))
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if text == "" {
+				continue
+			}
+			if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		takeBackCopies(root, c.recs)
+		if got := revOf(filepath.Join(root, "b", "x.md")) == ""; got != c.goes {
+			t.Errorf("%s: gone: %v", c.name, got)
+		}
+		if c.old != "" && revOf(filepath.Join(root, "a", "x.md")) == "" {
+			t.Errorf("%s: the page is gone", c.name)
+		}
+	}
+}

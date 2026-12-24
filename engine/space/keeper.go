@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/internal/osfile"
@@ -232,6 +233,7 @@ func recoverKept(ctx context.Context, keep gitstore.Keeper, h *healer, root stri
 		names[i].Ref = r.Ref || r.Op == "p" && !r.Dir
 	}
 	recoverJournal(h, root, names)
+	takeBackCopies(root, recs)
 	var open []gitstore.Noted
 	for _, r := range recs {
 		if r.Op == "x" && !over[r.Tx] {
@@ -293,4 +295,33 @@ func recoverKept(ctx context.Context, keep gitstore.Keeper, h *healer, root stri
 		return err
 	}
 	return jrn.trim(jrn.lastSeq(), nil)
+}
+
+// takeBackCopies gives back the names moves took ("mr") that recoverJournal does
+// not know for second names of their pages, as they are copies: Android gives
+// apps no hard links, and a backup that is put back has none. Only where nobody
+// else writes files: elsewhere the copy may be a person's. It holds what the page
+// at its old place holds, so no text goes with it.
+func takeBackCopies(root string, recs []jrec) {
+	given := map[uint64]bool{}
+	for _, r := range recs {
+		if r.Op == "k" {
+			given[r.Tx] = true
+		}
+	}
+	written := map[string]bool{} // by a transaction after the record looked at
+	for _, r := range slices.Backward(recs) {
+		switch {
+		case r.Op == "p" && !given[r.Tx]:
+			written[r.Path] = true
+		case r.Op == "mr" && !written[r.To] && fs.ValidPath(r.From) && fs.ValidPath(r.To) && !strings.EqualFold(r.From, r.To):
+			from, to := filepath.Join(root, filepath.FromSlash(r.From)), filepath.Join(root, filepath.FromSlash(r.To))
+			if fi, err := os.Lstat(to); err != nil || !fi.Mode().IsRegular() || !listedPath(from) || !listedPath(to) {
+				continue
+			}
+			if id := revOf(from); id != "" && revOf(to) == id {
+				os.Remove(to)
+			}
+		}
+	}
 }
