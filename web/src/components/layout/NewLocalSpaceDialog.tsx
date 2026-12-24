@@ -7,6 +7,7 @@ import { Field } from '@/components/auth/Field'
 import { useFaultInView } from '@/lib/faultInView'
 import { useTold } from '@/lib/kept'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import {
   Dialog,
   DialogBody,
@@ -36,21 +37,23 @@ export function NewLocalSpaceDialog({
   // What the form holds that closing would lose, and whether the space is being made.
   const entered = useRef(false)
   const making = useRef(false)
-  const close = () => {
-    if (making.current || (entered.current && !window.confirm(t.spaces.discardNew))) return
+  const { ask, question } = useQuestion(open)
+  const close = async () => {
+    if (making.current || (entered.current && !(await ask(t.spaces.discardNew)))) return
     onOpenChange(false)
   }
   return (
     <Dialog
       open={open}
       asks={() => making.current || entered.current}
-      onOpenChange={(o) => (o ? onOpenChange(true) : close())}
+      onOpenChange={(o) => (o ? onOpenChange(true) : void close())}
     >
+      {question}
       {open && (
         <NewLocalSpaceForm
           entered={entered}
           making={making}
-          onCancel={close}
+          onCancel={() => void close()}
           onClose={() => onOpenChange(false)}
           onCreated={onCreated}
         />

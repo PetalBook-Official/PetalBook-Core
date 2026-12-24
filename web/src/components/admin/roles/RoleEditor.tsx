@@ -7,6 +7,7 @@ import { Field, FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { DialogTabs, ResponsiveDialog, dialogPanelId, dialogTabId } from '@/components/people/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { SPACE_KEYS, featureLabel, grantableGroups } from '@/lib/roleKeys'
 import { ROLE_TEMPLATES, type RoleTemplateId } from '@/lib/roleTemplates'
 import { tr } from '@/i18n/roles'
@@ -89,9 +90,10 @@ export function RoleEditor({
     description !== applied.description ||
     keys.size !== applied.keys.length ||
     applied.keys.some((k) => !keys.has(k))
-  const close = () => {
+  const { ask, question } = useQuestion()
+  const close = async () => {
     if (busy) return
-    if (edited && !readOnly && !window.confirm(tr.editor.discardEdits)) return
+    if (edited && !readOnly && !(await ask(tr.editor.discardEdits))) return
     onClose()
   }
 
@@ -179,16 +181,16 @@ export function RoleEditor({
       <ResponsiveDialog
         open
         asks={!readOnly}
-        onOpenChange={(o) => !o && close()}
+        onOpenChange={(o) => !o && void close()}
         title={title}
         footer={
           onHolders || readOnly ? (
-            <Button type="button" variant="outline" onClick={close}>
+            <Button type="button" variant="outline" onClick={() => void close()}>
               {tr.editor.close}
             </Button>
           ) : (
             <>
-              <Button type="button" variant="outline" onClick={close}>
+              <Button type="button" variant="outline" onClick={() => void close()}>
                 {tr.editor.cancel}
               </Button>
               <Button type="submit" form={FORM} disabled={busy}>
@@ -200,6 +202,7 @@ export function RoleEditor({
         }
       >
         <div className="grid min-w-0 grid-cols-1 gap-4 py-1" data-slot="role-editor">
+          {question}
           {hasTabs && (
             // The tabs stay at the top while the role's long list scrolls under them.
             <div className="sticky top-0 z-10 -mx-1 bg-popover px-1 pb-1">

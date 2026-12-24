@@ -10,16 +10,18 @@ import { keepMadeFor } from '@/lib/currentTenant'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { t } from '@/i18n'
 
-// Signs the person out, and goes to the sign-in page.
-export function useSignOut(): () => Promise<void> {
+// Signs the person out, and goes to the sign-in page. `signal`: aborted when the dialog it was begun in is gone, which
+// takes back what the page behind asks about; what comes after the answer goes on.
+export function useSignOut(): (signal?: AbortSignal) => Promise<void> {
   const qc = useQueryClient()
   const navigate = useNavigate()
-  return async () => {
-    // Asked before anything ends: a refusal leaves the session and the page as they are.
-    if (!mayLeave()) return
-    // The session to end is this person's: saving takes a while, and another may sign in meanwhile.
+  return async (signal) => {
+    // The session to end is this person's: the answer and the saving take a while, and another may sign in meanwhile.
     const madeFor = keepMadeFor()
     const who = actingPersonId()
+    // Asked before anything ends: a refusal leaves the session and the page as they are.
+    if (!(await mayLeave(signal))) return
+    if (actingPersonId() !== who) return didNotLeave()
     // What is typed goes to the server first, if it will take it within a few
     // seconds; the browser's own draft keeps whatever does not make it.
     await Promise.race([flushAllSaves(), new Promise((r) => setTimeout(r, 4000))]).catch(() => undefined)

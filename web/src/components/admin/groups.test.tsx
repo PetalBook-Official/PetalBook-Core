@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { FixtureServer } from '@/api/fixtures/server'
@@ -20,6 +20,7 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 import groupsSource from './GroupsPanel.tsx?raw'
 import apiSource from './daily/ApiDrawer.tsx?raw'
 import linesSource from './daily/LinesDrawer.tsx?raw'
@@ -520,36 +521,31 @@ describe('the dialog of one group keeps its actions in the footer', () => {
   })
 
   it('asks before closing over unsaved edits, and closes at once with none', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    try {
-      await open()
-      await click(button(ta.close, footer()))
-      expect(ask).not.toHaveBeenCalled()
-      await settle(() => document.querySelector('[role="dialog"]') === null, 'closed with nothing to lose')
+    await open()
+    await click(button(ta.close, footer()))
+    expect(question()).toBeNull()
+    await settle(() => document.querySelector('[role="dialog"]') === null, 'closed with nothing to lose')
 
-      await click(button(t_open('Design')))
-      await settle(() => dlg() !== null, 'opened again')
-      await type(nameInput(), 'Design 2')
-      await click(button(ta.close, footer()))
-      expect(ask).toHaveBeenCalledWith(ta.discardEdits)
-      expect(dlg()).not.toBeNull()
-      expect(nameInput().value).toBe('Design 2')
+    await click(button(t_open('Design')))
+    await settle(() => dlg() !== null, 'opened again')
+    await type(nameInput(), 'Design 2')
+    await click(button(ta.close, footer()))
+    await answer(ta.discardEdits, 'keep')
+    expect(dlg()).not.toBeNull()
+    expect(nameInput().value).toBe('Design 2')
 
-      ask.mockReturnValue(true)
-      await click(button(ta.close, footer()))
-      await settle(() => document.querySelector('[role="dialog"]') === null, 'closed after the yes')
-      expect(sent().some((s) => s.startsWith('PATCH'))).toBe(false)
-    } finally {
-      ask.mockRestore()
-    }
+    await click(button(ta.close, footer()))
+    await answer(ta.discardEdits, 'discard')
+    await settle(() => document.querySelector('[role="dialog"]') === null, 'closed after the yes')
+    expect(sent().some((s) => s.startsWith('PATCH'))).toBe(false)
   })
 })
 
 // On a phone back is a step of the history: what may ask before it closes needs a second one (ui/dialog, `asks`).
 describe('what may ask before closing', () => {
   it('says so to the layer it is', () => {
-    expect(groupsSource).toContain('<Dialog open asks onOpenChange={(o) => !o && close()}>')
-    expect(apiSource).toContain('<Sheet open asks onOpenChange={(o) => !o && close()}>')
-    expect(linesSource).toContain('<Sheet open asks onOpenChange={(o) => !o && close()}>')
+    expect(groupsSource).toContain('<Dialog open asks onOpenChange={(o) => !o && void close()}>')
+    expect(apiSource).toContain('<Sheet open asks onOpenChange={(o) => !o && void close()}>')
+    expect(linesSource).toContain('<Sheet open asks onOpenChange={(o) => !o && void close()}>')
   })
 })
