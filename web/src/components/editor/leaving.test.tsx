@@ -39,7 +39,7 @@ afterEach(async () => {
 
 const base = (fx: FixtureServer) => `/s/${fx.data.spaces[0].info.id}`
 const at = () => window.location.pathname
-const title = () => document.querySelector<HTMLTextAreaElement>('.pb-title')!
+const title = () => document.querySelector<HTMLTextAreaElement>('textarea.pb-title')!
 const drafts = () => Object.keys(localStorage).filter((k) => k.startsWith('pb.draft.'))
 const said = () =>
   [...document.querySelectorAll('[data-sonner-toast][data-removed="false"]')].map((e) => e.textContent).join('\n')

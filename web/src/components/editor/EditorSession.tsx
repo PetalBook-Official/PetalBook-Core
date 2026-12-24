@@ -12,8 +12,7 @@ import {
 import { useLocation, useNavigate, type Location } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
-import { EditorContent, useEditor } from '@tiptap/react'
-import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
+import { useEditor } from '@tiptap/react'
 import { toast } from 'sonner'
 import { api, isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
@@ -67,16 +66,14 @@ import {
   type Merge,
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
+import { loadMode, saveMode, type EditMode } from '@/source/editMode'
 import type { SourceHandle } from '@/source/SourceEditor'
 import {
   dropOldSource,
-  loadMode,
-  saveMode,
   saveRawSource,
   setAsideSource,
   takeOldSource,
   useSourceView,
-  type EditMode,
   type RawSource,
 } from '@/source/useSourceView'
 import {
@@ -89,31 +86,20 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { arrive } from '@/components/ui/arrive'
 import { Reveal } from '@/components/ui/motion'
-import { Skeleton } from '@/components/ui/skeleton'
 import { chunk } from '@/lib/chunk'
 import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
-import { StarButton } from '@/components/favorites/StarButton'
 import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
 import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
 import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
-import { BarChoice } from '@/components/layout/BarChoice'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { TopBar } from '@/components/layout/TopBar'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
-import { FOLD, hideBefore, hideFrom, squareFrom } from '@/components/layout/topBarFold'
-import { topBarButton, topBarStatus, topBarTextButton } from '@/components/layout/topBarStyles'
+import { FOLD, hideFrom } from '@/components/layout/topBarFold'
+import { topBarButton } from '@/components/layout/topBarStyles'
 import { AutoTextarea } from '@/components/editor/AutoTextarea'
 import { ImagePopover, LinkPopover, SelectionBubble } from '@/components/editor/BubbleToolbar'
 import { ConflictDialog } from '@/components/editor/ConflictDialog'
@@ -125,11 +111,13 @@ import { useLowView } from '@/hooks/use-visual-viewport'
 import { useBarPlace } from '@/components/editor/barPlace'
 import { useFilePickers } from '@/components/editor/useFilePickers'
 import { forwardScroll, useEditBarHeight, useKeyboardShell } from '@/components/editor/keyboardShell'
+import { ownScroller, useFieldShell, useOwnScroll, useScrollsItself } from '@/components/editor/ownScroll'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
 import { CoverBanner } from '@/components/editor/CoverBanner'
 import { CoverDialog } from '@/components/editor/CoverDialog'
-import { coverOf, pageImages, saveCover, type PageImage } from '@/components/editor/cover'
+import { pageImages, saveCover, type PageImage } from '@/components/editor/cover'
+import { coverOf } from '@/components/editor/coverOf'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { EditorToolbar } from '@/components/editor/EditorToolbar'
 import { TableControls } from '@/components/editor/table/TableControls'
@@ -145,6 +133,14 @@ import { useAskedRetry } from '@/components/editor/useCalmSave'
 import { useMergeNews } from '@/components/editor/mergeNews'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
+import { PageActions } from '@/components/editor/PageActions'
+import { coverKey, headKey, TitleRow } from '@/components/editor/PageHead'
+import { useFileOps } from '@/components/files/FileOps'
+import { PageText } from '@/components/editor/PageText'
+import { PANEL_WAITING, PropertyPanel } from '@/components/editor/propertyPanelPart'
+import { fieldsKey, subtitleKey, textKey } from '@/components/editor/stillPage'
+import type { StillTap } from '@/components/editor/stillTap'
+import { usePageStyle } from '@/lib/icons/useStyles'
 import { SystemFields } from '@/components/editor/SystemFields'
 import { SourcesEditor } from '@/components/editor/SourceEditor'
 import { DEFAULT_SOURCES } from '@/lib/sources'
@@ -162,7 +158,7 @@ import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { LostAccess } from '@/components/sharing/lostAccess'
 import { LostBar } from '@/components/sharing/LostBar'
-import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
+import { useCanShare } from '@/components/sharing/ShareButton'
 import { PageShareDialog } from '@/components/sharing/PageShareDialog'
 import { t } from '@/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -173,21 +169,8 @@ const loadHistory = () => import('@/components/history/HistoryMode')
 const HistoryMode = chunk(loadHistory)
 // The source view brings a code editor with it; it loads when first shown.
 const SourceEditor = chunk(() => import('@/source/SourceEditor'))
-// The properties of a page's type: a chunk of its own, asked for only by a page that has a type.
-const PropertyPanel = chunk(() => import('@/components/editor/PropertyPanel'))
 // Who links to the page: a chunk of its own, loaded when the panel is first opened.
 const BacklinksPanel = chunk(() => import('@/components/editor/BacklinksPanel'))
-
-// The shape of the properties while their code is read: the panel's own, which it keeps while the types are read.
-const PANEL_WAITING = (
-  <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
-    <div className="grid gap-1.5">
-      <Skeleton className="h-4 w-24" />
-      <Skeleton className="h-7 w-full" />
-      <Skeleton className="h-7 w-2/3" />
-    </div>
-  </div>
-)
 
 // The id of the page at `path` (from the root of the space), from the listing of its folder; undefined when there
 // is none. The name is matched as written first, then without regard to case (as a file system may).
@@ -227,47 +210,6 @@ const subscribeBeside = (cb: () => void) => {
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
 
-function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; onChange: (m: EditMode) => void }) {
-  const modes = [
-    ['rich', t.modes.rich, Type],
-    ['source', t.modes.source, Code],
-    ...(wide ? [['split', t.modes.split, Columns2] as const] : []),
-  ] as const
-  const Current = modes.find(([m]) => m === mode)?.[2] ?? Type
-  return (
-    <>
-      {/* Like the list's view switch: one button per mode where the top bar is wide enough, one button that opens the
-          same choices where it is narrow. */}
-      <BarChoice
-        label={t.modes.label}
-        value={mode}
-        options={modes.map(([value, label, icon]) => ({ value, label, icon }))}
-        onChange={onChange}
-        className={hideFrom[FOLD.switches]}
-      />
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={t.modes.label}
-          title={t.modes.label}
-          className={`${topBarButton} ${hideBefore[FOLD.switches]}`}
-        >
-          <Current className="size-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-40">
-          <DropdownMenuRadioGroup value={mode} onValueChange={(v) => onChange(v as EditMode)}>
-            {modes.map(([m, label, Icon]) => (
-              <DropdownMenuRadioItem key={m} value={m}>
-                <Icon />
-                {label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
-  )
-}
-
 // What scrolls under a bar of the editor: the source text, the rich pane beside it, the panel of a peek, or the page (which
 // does so in the window, or in its own scroller while the bar at the bottom is up).
 const underNothing: Under = () => null
@@ -287,11 +229,14 @@ export function EditorSession({
   userId,
   initial,
   frame,
+  tap,
 }: {
   space: string
   userId: string
   initial: Page
   frame: EditorFrame
+  // A tap into the text of the page while it slid in.
+  tap?: StillTap
 }) {
   const peek = frame.kind === 'peek' ? frame : null
   const inPeek = peek !== null
@@ -554,11 +499,14 @@ export function EditorSession({
   useEffect(() => {
     if (editor) live.attachEditor(editor)
   }, [editor, live])
+  useEffect(() => {
+    if (editor) tap?.open(editor, shellRef.current)
+  }, [editor, tap])
   // Where the tools are: at the top of the page, or above the keyboard in a window that is narrow or low (barPlace.ts),
   // and whether the page is laid out inside what the keyboard leaves. A narrow touch window has no format bar at the top
   // at all. (Not for a page that has just become read-only, before the editor is told so.)
   const touchPhone = useTouchPhone()
-  const { place, shell } = useBarPlace(editor, !readOnly)
+  const { place, shell: writing, stays: barStays } = useBarPlace(editor, !readOnly)
   // One pair of file inputs for both bars, kept while either comes and goes.
   const pickers = useFilePickers(editor)
   const keyboardBar = place === 'keyboard'
@@ -777,19 +725,27 @@ export function EditorSession({
   // scroller the page scrolls in then, and the shell's last row, which the bar is drawn in.
   const shellRef = useRef<HTMLDivElement>(null)
   const pageScroller = useRef<HTMLDivElement>(null)
+  // In a phone app the page scrolls in its own box all along, not only over the keyboard, and is laid out so for its other
+  // fields too (ownScroll.ts).
+  const ownScroll = useScrollsItself(!inPeek && !readOnly) && !historyOpen
+  useOwnScroll(pageScroller, ownScroll)
+  const field = useFieldShell(shellRef, ownScroll)
+  const shell = writing || field
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   useEditBarHeight(barSlot)
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
   const low = useLowView() && shell
-  useKeyboardShell(shellRef, pageScroller, shell, low, peek?.frameRef)
-  // In a peek the page scrolls in the panel, not the window: what is placed against the text (the bubble over a
-  // selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself while on).
+  useKeyboardShell(shellRef, pageScroller, shell, low, peek?.frameRef, barStays)
+  // In an app, and in a peek, whose panel scrolls, it is not the window that does: what is placed against the text (the
+  // bubble over a selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself
+  // while on).
+  const inBox = inPeek || ownScroll
   useEffect(() => {
     const el = pageScroller.current
-    if (!inPeek || shell || !el) return
+    if (!inBox || shell || !el) return
     return forwardScroll(el)
-  }, [inPeek, shell])
+  }, [inBox, shell])
   const sourceRef = useRef<SourceHandle>(null)
   // Side by side on a screen too narrow for it shows one side: the one the person was last in, or the source while its
   // text has a problem that only the source view can fix.
@@ -1137,6 +1093,19 @@ export function EditorSession({
   // As the header being edited has it (the source view's header too), else as the file has it.
   const coverAddress = coverOf(fields.others ?? page.meta)
   const coverSrc = coverAddress ? addressToUrl(space, page.folder, coverAddress) : ''
+  const ownIcon = typeof page.meta.icon === 'string' ? page.meta.icon : undefined
+  const headIcon = usePageStyle(!!page.effectiveType && !ownIcon)({
+    icon: ownIcon,
+    effectiveType: page.effectiveType,
+  }).icon
+  const ops = useFileOps()
+  const openIcon = () =>
+    ops?.setStyle({
+      kind: 'page',
+      id: initial.id,
+      folder: page.folder,
+      label: fields.title.trim() || t.editor.titlePlaceholder,
+    })
   const coverFile = coverAddress ? resolveAddress(coverAddress, page.folder) : null
   const [coverOpen, setCoverOpen] = useState(false)
   const [coverImages, setCoverImages] = useState<PageImage[]>([])
@@ -1270,7 +1239,8 @@ export function EditorSession({
         ref={shellRef}
         data-editor-shell
         data-low={low || undefined}
-        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
+        data-own-scroll={ownScroll || undefined}
+        className={`group/shell flex flex-col ${ownScroll ? 'h-dvh flex-none print:h-auto' : 'flex-1'} ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top)+var(--kb-more,0px))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
       >
         {!readOnly && <SaveNews {...saveState} />}
         {/* What the bar says that must not go unseen: that the text is not saved yet, or that nothing gets through. */}
@@ -1295,74 +1265,31 @@ export function EditorSession({
             <>
               {/* A peek's name is in the page: its save state starts the actions. */}
               {peek && saveIcon && <BarGroup>{saveIcon}</BarGroup>}
-              {/* A status, not a button: plain text on the same line, and only the icon where the bar is narrow. */}
-              {readOnly && (
-                <div
-                  data-slot="bar-status"
-                  onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
-                  className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px]`}
-                >
-                  <span className="inline-flex items-center gap-1 text-xs" title={t.permissions.readOnlyNote}>
-                    <Lock className="size-3.5" />
-                    {t.permissions.readOnly}
-                  </span>
-                </div>
-              )}
-              <BarGroup>
-                <StarButton
-                  target={{ kind: 'page', target: page.id }}
-                  labels={{ add: t.fav.addPage, remove: t.fav.removePage }}
-                  className={topBarButton}
-                />
-                {remindAvailable && !historyOpen && (
-                  <ReminderBell
-                    ref={remindBell}
-                    onOpen={() => setRemindOpen(true)}
-                    className={`${topBarButton} max-md:hidden ${hideFrom[FOLD.extras]}`}
-                  />
-                )}
-                {!historyOpen && !peek && <ModeSwitch mode={mode} wide={wide} onChange={changeMode} />}
-                {!historyOpen && !peek && (
-                  <Button
-                    variant="ghost"
-                    aria-pressed={backlinksOpen}
-                    onClick={toggleBacklinks}
-                    title={backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen}
-                    aria-label={backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen}
-                    className={`${topBarButton} ${hideFrom[FOLD.extras]}`}
-                  >
-                    <Link2 />
-                  </Button>
-                )}
-                {!historyOpen && (
-                  <Button
-                    variant="ghost"
-                    onClick={openHistory}
-                    onPointerEnter={() => void readAhead(loadHistory)}
-                    onFocus={() => void readAhead(loadHistory)}
-                    title={t.history.openHint}
-                    aria-label={t.history.open}
-                    className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
-                  >
-                    <History />
-                    <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
-                  </Button>
-                )}
-                {!historyOpen && !readOnly && versions && (
-                  <Button
-                    variant="ghost"
-                    disabled={!canSave}
-                    onClick={() => void controller.commit()}
-                    title={t.editor.saveVersionHint}
-                    aria-label={t.editor.saveVersion}
-                    className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
-                  >
-                    <Save />
-                    <span className={hideFrom[FOLD.words]}>{t.editor.saveVersion}</span>
-                  </Button>
-                )}
-                {canShare && !historyOpen && <ShareButton onClick={() => setShareOpen(true)} />}
-                {!historyOpen && (
+              <PageActions
+                id={page.id}
+                readOnly={readOnly}
+                versions={versions}
+                over={historyOpen}
+                bell={
+                  remindAvailable && (
+                    <ReminderBell
+                      ref={remindBell}
+                      onOpen={() => setRemindOpen(true)}
+                      className={`${topBarButton} max-md:hidden ${hideFrom[FOLD.extras]}`}
+                    />
+                  )
+                }
+                mode={mode}
+                wide={wide}
+                onMode={peek ? undefined : changeMode}
+                backlinksOpen={backlinksOpen}
+                onBacklinks={peek ? undefined : toggleBacklinks}
+                onHistory={openHistory}
+                onNearHistory={() => void readAhead(loadHistory)}
+                canSave={canSave}
+                onSave={() => void controller.commit()}
+                onShare={canShare ? () => setShareOpen(true) : undefined}
+                menu={
                   <PageMenu
                     page={page.id}
                     folder={page.folder}
@@ -1388,8 +1315,8 @@ export function EditorSession({
                     onMove={() => setMoveOpen(true)}
                     onDelete={() => setDeleteOpen(true)}
                   />
-                )}
-              </BarGroup>
+                }
+              />
             </>
           }
         >
@@ -1398,6 +1325,7 @@ export function EditorSession({
           ) : phone ? (
             // A narrow window has no path (the menu goes to the folder), and the bar has the page's name once the big one is gone.
             <BarPageTitle
+              away={mode === 'source'}
               of={titleRef}
               // The tools are out of sight, and cover nothing, while the keyboard has a bar of its own.
               under={keyboardBar ? null : toolbar}
@@ -1426,7 +1354,7 @@ export function EditorSession({
           tabIndex={peek ? 0 : undefined}
           role={peek ? 'region' : undefined}
           aria-label={peek ? t.peek.page : undefined}
-          className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
+          className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} ${ownScroll ? ownScroller(mode === 'rich') : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
         >
           {historyOpen && (
             <HistoryMode
@@ -1526,7 +1454,7 @@ export function EditorSession({
                     onScroll={onSourceScroll}
                     problemLine={sv.problem?.line ?? null}
                     label={t.modes.sourceLabel}
-                    className="pointer-coarse:isolate h-full"
+                    className="pointer-coarse:isolate min-h-0 flex-1"
                     readOnly={readOnly}
                   />
                 </div>
@@ -1554,53 +1482,41 @@ export function EditorSession({
                 {formatBar && (
                   <BarStrip
                     ref={setToolbar}
-                    under={mode === 'split' ? underPane : peek ? underPanel : underPage}
-                    className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
+                    under={mode === 'split' ? underPane : inBox ? underPanel : underPage}
+                    className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || inBox ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
-                      <EditorToolbar editor={editor} pickers={pickers} held={shell} away={keyboardBar} />
+                      <EditorToolbar editor={editor} pickers={pickers} held={writing} away={keyboardBar} />
                     </div>
                   </BarStrip>
                 )}
 
                 <Reveal edge open={!!coverSrc} className="shrink-0">
                   {coverSrc && (
-                    <CoverBanner
-                      src={coverSrc}
-                      peek={inPeek}
-                      write={!headerFixed}
-                      onChange={openCover}
-                      onRemove={removeCover}
-                    />
+                    <div data-stands="same" data-same={coverKey(coverSrc)}>
+                      <CoverBanner
+                        src={coverSrc}
+                        peek={inPeek}
+                        write={!headerFixed}
+                        onChange={openCover}
+                        onRemove={removeCover}
+                      />
+                    </div>
                   )}
                 </Reveal>
                 <div className={`group/title ${editorColumn(width)}`}>
-                  <div className="flex flex-wrap items-end gap-1">
-                    <PageHeaderIcon
-                      part="add"
-                      id={initial.id}
-                      folder={page.folder}
-                      label={fields.title.trim() || t.editor.titlePlaceholder}
-                      icon={typeof page.meta.icon === 'string' ? page.meta.icon : undefined}
-                      color={typeof page.meta.color === 'string' ? page.meta.color : undefined}
-                      effectiveType={page.effectiveType}
-                    />
-                    {!headerFixed && !coverAddress && (
-                      <button
-                        type="button"
-                        data-slot="add-cover"
-                        onClick={openCover}
-                        className="mb-1 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground opacity-0 transition-opacity outline-none hover:bg-muted hover:text-foreground touch-hit focus-visible:opacity-100 pointer-coarse:opacity-70 [.group\/title:hover_&]:opacity-100"
-                      >
-                        <ImagePlus className="size-4" aria-hidden />
-                        {t.cover.add}
-                      </button>
-                    )}
-                  </div>
+                  <TitleRow
+                    id={initial.id}
+                    onIcon={canWrite && !headerFixed && ops && !headIcon ? openIcon : undefined}
+                    onCover={!headerFixed && !coverAddress ? openCover : undefined}
+                  />
                   {/* The icon stands on the title's first line, before it. */}
-                  <div className="flex items-start gap-2">
+                  <div
+                    className="flex items-start gap-2"
+                    data-stands="same"
+                    data-same={headKey(fields.title, headIcon)}
+                  >
                     <PageHeaderIcon
-                      part="glyph"
                       id={initial.id}
                       folder={page.folder}
                       label={fields.title.trim() || t.editor.titlePlaceholder}
@@ -1622,18 +1538,20 @@ export function EditorSession({
                     </div>
                   </div>
                   {(!headerFixed || fields.subtitle !== '') && (
-                    <AutoTextarea
-                      ref={subtitleRef}
-                      value={fields.subtitle}
-                      readOnly={headerFixed}
-                      onChange={(v) => setField('subtitle', v)}
-                      onEnter={() => editor?.commands.focus('start')}
-                      placeholder={t.editor.subtitlePlaceholder}
-                      label={t.editor.subtitlePlaceholder}
-                      className="pb-subtitle mt-1"
-                    />
+                    <div data-stands="same" data-same={subtitleKey(initial.id)} className="mt-1">
+                      <AutoTextarea
+                        ref={subtitleRef}
+                        value={fields.subtitle}
+                        readOnly={headerFixed}
+                        onChange={(v) => setField('subtitle', v)}
+                        onEnter={() => editor?.commands.focus('start')}
+                        placeholder={t.editor.subtitlePlaceholder}
+                        label={t.editor.subtitlePlaceholder}
+                        className="pb-subtitle"
+                      />
+                    </div>
                   )}
-                  <div className="mt-4 mb-6 flex flex-col gap-2">
+                  <div className="mt-4 mb-6 flex flex-col gap-2" data-stands="same" data-same={fieldsKey(initial.id)}>
                     <TagsEditor
                       tags={fields.tags}
                       onChange={setTags}
@@ -1685,10 +1603,12 @@ export function EditorSession({
                     <>
                       {/* What Tiptap floats over the text (the bubble over a selection, a link's and an image's popover)
                           is a child of this box: placed in it, it scrolls with the text whatever it is that scrolls. */}
-                      <EditorContent editor={editor} className="relative" />
+                      <div data-stands="same" data-same={textKey(initial.id)}>
+                        <PageText editor={editor} className="relative" />
+                      </div>
                       {!readOnly && (
                         <>
-                          <SelectionBubble editor={editor} bar={shell} />
+                          <SelectionBubble editor={editor} bar={writing} />
                           <PageLinkPicker
                             editor={editor}
                             space={space}
@@ -1701,7 +1621,7 @@ export function EditorSession({
                           <EditorTools
                             editor={editor}
                             bar={keyboardBar ? barSlot : null}
-                            shell={shell}
+                            shell={writing}
                             pickers={pickers}
                           />
                         </>
@@ -1714,7 +1634,11 @@ export function EditorSession({
           </div>
         </div>
         {/* The bar above the keyboard, and what opens over it, in the flow at the end of the shell. */}
-        <div ref={setBarSlot} className="shrink-0 empty:hidden" />
+        <div
+          ref={setBarSlot}
+          data-bar-slot
+          className="shrink-0 empty:hidden group-data-[moving]/shell:relative group-data-[moving]/shell:z-40"
+        />
       </div>
 
       {backlinksPresence.mounted && (

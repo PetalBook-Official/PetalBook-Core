@@ -108,6 +108,44 @@ function useKeptFocus() {
   }
 }
 
+const BUTTON =
+  'flex size-9 shrink-0 touch-hit items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
+const ICON = 'size-4 pointer-coarse:size-[min(1.25rem,6.5vw)]'
+
+// The same icon on a page that has no editor yet (StillBar). 'kept': the server has the text, as a draft or in the file,
+// which have the same icon.
+export function SavedIcon({
+  state,
+  onPress,
+}: {
+  state: 'kept' | 'saved' | 'drafted' | 'conflict'
+  onPress: () => void
+}) {
+  const { icon, tone, name, text } = look({
+    snapshot: { state: state === 'kept' ? 'saved' : state },
+    draftSafe: true,
+    kept: true,
+    savedAt: '',
+    away: useSaidAway(),
+  })
+  const Icon = ICONS[icon]
+  const said = name ?? text
+  return (
+    <button
+      type="button"
+      data-slot="save-state"
+      data-icon={icon}
+      aria-haspopup="dialog"
+      aria-label={state === 'kept' ? t.editor.save.label : t.fmt.labeled(t.editor.save.label, said)}
+      title={state === 'kept' ? undefined : said}
+      onClick={onPress}
+      className={`${BUTTON} ${TONES[tone]} `}
+    >
+      <Icon aria-hidden="true" className={ICON} />
+    </button>
+  )
+}
+
 // Where the person's text is, as one icon (saveLook has which); a press says it in a sentence, with the one thing that
 // can be done. `snapshot` is the calm one (useCalmSave).
 export function SaveIndicator({
@@ -166,9 +204,9 @@ export function SaveIndicator({
         aria-label={t.fmt.labeled(t.editor.save.label, name)}
         title={name}
         {...keep}
-        className={`flex size-9 shrink-0 touch-hit items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${merge ? 'text-brand' : TONES[tone]} ${className}`}
+        className={`${BUTTON} ${merge ? 'text-brand' : TONES[tone]} ${className}`}
       >
-        <Icon aria-hidden="true" className="size-4 pointer-coarse:size-[min(1.25rem,6.5vw)]" />
+        <Icon aria-hidden="true" className={ICON} />
       </PopoverTrigger>
       <PopoverContent
         contain={false}

@@ -14,9 +14,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
+import { ownPlace, pageScroll } from '@/components/editor/ownScroll'
 import { onLanded } from '@/components/ui/arrive'
-import { onItsWay } from './layers'
-import { backAwaited, backDone, underPicture } from './pageBack'
+import { onItsWay, placeOf } from './layers'
+import { backArrived, backAwaited, onBackLost, underPicture } from './pageBack'
 import { goLevel } from './pageMotion'
 import { isPrivate, onPrivate } from './privateEntry'
 import { setNavPage, type NavPage } from './shell'
@@ -102,6 +103,7 @@ export function returnTo(ret: AdminReturn, root: string) {
 }
 
 const keyNow = () => (window.history.state as { key?: string } | null)?.key
+const indexNow = () => (window.history.state as { idx?: number } | null)?.idx ?? 0
 const isPlace = (id: string): id is NavPlace => id === 'home' || id === 'notifications' || id === 'me'
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -125,7 +127,8 @@ function waits(page: Element, short: boolean): boolean {
   })
 }
 
-// Scrolls to `y`, again each time the page grows, until a second after its content is there; where somebody scrolls it
+// Scrolls to `y`, again each time the page grows, until a second after its content is there (and no picture of a
+// shell's lies over it any more); where somebody scrolls it
 // ends, and so it does in a window of another width, where `y` is another place (lib/keepPlace). `there` is told once,
 // when the content is there and stands where it is to stand. Without `y` nothing is scrolled. `where` is what the content
 // is in: the settings, which are not at once there, for one. `ended` is told where the time was up. Returns what stops it.
@@ -182,12 +185,14 @@ export function restoreScroll(
       limit = undefined
       return
     }
-    if (!over)
-      limit ??= setTimeout(() => {
-        end()
-        ended?.()
-      }, RESTORE_MS)
+    if (!over) limit ??= setTimeout(late, RESTORE_MS)
     if (!short) say()
+  }
+  // Not while a shell's picture still lies over it: a finger there would move what nobody sees.
+  function late() {
+    if (underPicture()) return void (limit = setTimeout(late, REST_MS))
+    end()
+    ended?.()
   }
   function free() {
     over = true
@@ -249,8 +254,8 @@ function scopeOf(look: string): string {
   return scope.name
 }
 let told = ''
-function tellPage(key: string, y: number, look: string) {
-  const page: NavPage = { key, scroll: Math.max(0, Math.round(y)), scope: scopeOf(look) }
+function tellPage(key: string, index: number, y: number, look: string) {
+  const page: NavPage = { key, index, scroll: Math.max(0, Math.round(y)), scope: scopeOf(look) }
   if (isPrivate()) page.private = true
   const text = JSON.stringify(page)
   if (text !== told) setNavPage(page)
@@ -260,6 +265,9 @@ function tellPage(key: string, y: number, look: string) {
 export function forgetTold() {
   told = ''
 }
+
+// How often what follows is drawn: once, and not at all outside the app.
+let drawn = 0
 
 // Told by a page whose address leads nowhere (any more).
 let onGone: (() => void) | null = null
@@ -309,27 +317,28 @@ export function useNavPlaces({
   const stopSettings = useRef<(() => void) | null>(null)
   // What the shell is told: of the entry on the screen, the settings' too.
   const whose = JSON.stringify([person, tenant, space, look])
-  const shown = useRef({ key, whose })
+  // (`visit`: come to again it is another visit of the same entry.)
+  const shown = useRef({ key, whose, index: 0, visit: 0 })
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const tell = useCallback((y = window.scrollY) => {
+  const tell = useCallback((y = pageScroll()) => {
     clearTimeout(rest.current)
-    tellPage(shown.current.key, y, shown.current.whose)
+    tellPage(shown.current.key, shown.current.index, y, shown.current.whose)
   }, [])
   // Two frames: the page has been painted where it stands. (Where nothing is painted, a moment.)
   const arrived = useCallback(() => {
     tell()
     if (!backAwaited()) return
-    const { key } = shown.current
+    const page = shown.current.visit
     let said = false
     const say = () => {
       // (Another back may be on its way already: the page it leads to answers for both.)
-      const at = keyNow() ?? 'default'
-      if (said || shown.current.key !== key || onItsWay() || at !== key) return
+      const { key, visit } = shown.current
+      if (said || visit !== page || onItsWay() || (keyNow() ?? 'default') !== key) return
       said = true
       // What a finger has moved under the picture up to now.
       restoring?.go()
       tell()
-      backDone('arrived')
+      backArrived()
     }
     requestAnimationFrame(() => requestAnimationFrame(say))
     setTimeout(say, 200)
@@ -361,7 +370,9 @@ export function useNavPlaces({
     memory.space = space
     named.current = keyNow()
     const other = shown.current.key !== key
-    shown.current = { key, whose }
+    // (By its key: the browser may have gone on already.)
+    const { visit } = shown.current
+    shown.current = { key, whose, index: placeOf(key) ?? indexNow(), visit: other ? visit + 1 : visit }
     if (other) {
       stopSettings.current?.()
       stopSettings.current = null
@@ -421,7 +432,8 @@ export function useNavPlaces({
     if (y !== undefined && !keep) window.scrollTo({ top: y, behavior: 'instant' })
     // Its place, though it may never be scrolled.
     if (!memory.scrolls.has(key)) memory.scrolls.set(key, y ?? window.scrollY)
-    tell(y)
+    // (One that scrolls in its own box is put back there by itself, ownScroll.ts.)
+    tell((type === 'POP' ? ownPlace(key) : undefined) ?? y)
     putBack(key, keep ? y : undefined)
   }, [
     places,
@@ -446,7 +458,15 @@ export function useNavPlaces({
   useLayoutEffect(() => onPrivate(() => queueMicrotask(() => tell())), [tell])
 
   // The app goes from the page: what was a page of it is no longer the person's to be seen.
-  useEffect(() => () => tellPage(keyNow() ?? 'default', 0, `gone ${scopes}`), [])
+  useEffect(() => {
+    drawn++
+    return () => {
+      drawn--
+      tellPage(keyNow() ?? 'default', indexNow(), 0, `gone ${scopes}`)
+      // A back that led out of it (to the sign-in) has arrived as well. (Not where it is only made anew.)
+      setTimeout(() => drawn === 0 && backArrived(), RESTORE_MS)
+    }
+  }, [])
 
   useEffect(() => {
     // The browser would scroll the page that is still on the screen; it does so again for a reload.
@@ -479,6 +499,7 @@ export function useNavPlaces({
       forgetTold()
       tell()
     }
+    const offLost = onBackLost(onPop)
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('popstate', onPop)
     window.addEventListener('pagehide', onHide)
@@ -491,6 +512,7 @@ export function useNavPlaces({
     }
     return () => {
       onGone = null
+      offLost()
       onHide()
       stop.current?.()
       stopSettings.current?.()

@@ -59,10 +59,10 @@ export function CoverBanner({
             broken && 'opacity-100',
           )}
         >
-          <button type="button" onClick={onChange} className={coverButton}>
+          <button type="button" data-slot="cover-change" onClick={onChange} className={coverButton}>
             {t.cover.change}
           </button>
-          <button type="button" onClick={onRemove} className={coverButton}>
+          <button type="button" data-slot="cover-remove" onClick={onRemove} className={coverButton}>
             {t.cover.remove}
           </button>
         </div>

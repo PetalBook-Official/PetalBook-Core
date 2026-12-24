@@ -54,30 +54,33 @@ export function hideSecrets(copy: HTMLElement) {
 // A copy of an element for the eye alone, while it leaves: inert, out of the accessibility tree, with no ids, names or
 // roles, so nothing in the page (a shortcut, a label, a password manager, a screen reader) takes it for the real one.
 // What was typed stays to be seen, but for secrets (above). A frame, which would load again, becomes an empty box.
-export function makeGhost(from: HTMLElement): HTMLElement {
-  const ghost = from.cloneNode(true) as HTMLElement
+// `made`: a copy that is there already, with what each element of it was made from (ui/slide). `seen`: it is to look the
+// very same as the page, so it keeps the roles the stylesheet goes by.
+export function makeGhost(
+  from: HTMLElement,
+  { made = wholeOf(from), seen = false }: { made?: Map<Element, Element>; seen?: boolean } = {},
+): HTMLElement {
+  const all = [...made.keys()] as HTMLElement[]
+  const ghost = all[0]!
   hideSecrets(ghost)
-  const all = [ghost, ...ghost.querySelectorAll<HTMLElement>('*')]
   // A clone of a list to choose from is at its first choice again.
-  const chosen = from.querySelectorAll('select')
-  ghost.querySelectorAll('select').forEach((el, i) => (el.selectedIndex = chosen[i]!.selectedIndex))
+  for (const [el, was] of made)
+    if (el instanceof HTMLSelectElement) el.selectedIndex = (was as HTMLSelectElement).selectedIndex
   for (const el of all) {
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
       el.removeAttribute('autocomplete')
       el.removeAttribute('autofocus')
     }
-    for (const name of ['id', 'name', 'for', 'role', 'aria-modal', 'aria-live']) el.removeAttribute(name)
+    for (const name of ['id', 'name', 'for', 'aria-modal', 'aria-live']) el.removeAttribute(name)
+    if (!seen || /dialog/.test(el.getAttribute('role') ?? '')) el.removeAttribute('role')
   }
   // A placeholder is as far as it had come in (it comes late), and is no wait of the page's any more.
-  const waits = (el: HTMLElement) => [
-    ...(el.hasAttribute('data-placeholder') ? [el] : []),
-    ...el.querySelectorAll<HTMLElement>('[data-placeholder]'),
-  ]
-  const was = waits(from)
-  waits(ghost).forEach((el, i) => {
-    el.style.opacity = getComputedStyle(was[i]!).opacity
+  for (const el of all) {
+    // (The words of an empty text are said in an attribute of that name too.)
+    if (el.getAttribute('data-placeholder') !== '') continue
+    el.style.opacity = getComputedStyle(made.get(el)!).opacity
     el.removeAttribute('data-placeholder')
-  })
+  }
   for (const frame of ghost.querySelectorAll('iframe')) {
     const box = document.createElement('div')
     box.className = frame.className
@@ -92,6 +95,12 @@ export function makeGhost(from: HTMLElement): HTMLElement {
   ghost.setAttribute('aria-hidden', 'true')
   ghost.style.pointerEvents = 'none'
   return ghost
+}
+
+function wholeOf(from: HTMLElement): Map<Element, Element> {
+  const copy = from.cloneNode(true) as HTMLElement
+  const [copies, originals] = [copy.querySelectorAll('*'), from.querySelectorAll('*')]
+  return new Map<Element, Element>([[copy, from], ...[...copies].map((el, i) => [el, originals[i]!] as const)])
 }
 
 // How far the spinner of a waiting button had come in (it comes late), for a copy, which starts nothing over.

@@ -136,6 +136,13 @@ describe('the line under a shared row', () => {
       return root.hasAttribute('data-scrolled')
     }
     expect([scroll(0), scroll(3), scroll(0)]).toEqual([false, true, false])
+    // A page that scrolls in a box of its own, and says so by a scroll of the window's.
+    const page = document.body.appendChild(document.createElement('div'))
+    page.innerHTML = '<div data-own-scroll><div data-keyboard-scroller></div></div>'
+    page.querySelector('[data-keyboard-scroller]')!.scrollTop = 5
+    expect(scroll(0)).toBe(true)
+    page.remove()
+    expect(scroll(0)).toBe(false)
     scroll(9)
     shell!.emit('insets', CLOSED)
     expect(root.hasAttribute('data-scrolled')).toBe(false)
@@ -207,6 +214,13 @@ describe('the keyboard', () => {
     expect(v('--keyboard')).toBe('300px')
     shell!.emit('keyboard.frame', { bottom: 0, duration: 0.25 })
     expect(root.hasAttribute('data-keyboard')).toBe(false)
+  })
+
+  it('is known from the start where it is up before the page listens', () => {
+    shell = installFakeShell({ ...APP, events: ['keyboard'] })
+    shell.emit('keyboard', { height: 336, duration: 383, curve: 'system' })
+    start()
+    expect([v('--keyboard'), v('--view-h')]).toEqual(['336px', '538px'])
   })
 
   it('follows a view pushed up only while something lies over the page', async () => {

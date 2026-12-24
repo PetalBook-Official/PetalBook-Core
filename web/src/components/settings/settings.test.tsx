@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
-import { loadMode } from '@/source/useSourceView'
+import { loadMode } from '@/source/editMode'
 import { UserMenu } from '@/components/layout/UserMenu'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'

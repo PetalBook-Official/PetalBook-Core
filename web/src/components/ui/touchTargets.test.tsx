@@ -73,7 +73,7 @@ describe('touch targets of the shared controls', () => {
       expect(m.container.querySelector(`[data-size="${s}"]`)!.className, s).not.toMatch(/pointer-coarse:(min-)?h-/)
   })
 
-  it('fields and the native select are 36 px on a touch screen, with 16 px text', async () => {
+  it('fields and the native select are 36 px on a touch screen (their text: fields.test.ts)', async () => {
     m = await mount(
       <div>
         <Input aria-label="i" />
@@ -86,7 +86,6 @@ describe('touch targets of the shared controls', () => {
     for (const sel of ['input', 'textarea', 'select']) {
       const c = m.container.querySelector(sel)!.className
       expect(c, sel).not.toMatch(/pointer-coarse:min-h-11/)
-      expect(c, sel).toContain('pointer-coarse:text-base')
       if (sel !== 'textarea') expect(c, sel).toContain('pointer-coarse:h-9')
     }
   })

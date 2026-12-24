@@ -2,6 +2,7 @@
 // (edges.css): what a shell says the page must keep clear, and what a phone's keyboard leaves in view. A browser says
 // the first by env() in the stylesheet, and nothing is set here for it.
 import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { keyboardTold, onKeyboardMove } from './keyboardMove'
 import { onInsets, onKeyboardFrame, shareStatusBar, sharesStatusBar, type Insets } from './shell'
 
 const root = () => document.documentElement
@@ -66,8 +67,11 @@ function take(insets: Insets | null, whole: boolean) {
 }
 
 // The top bar has its line only over a page that is scrolled, where it shares its row with the status.
+// (A page that scrolls in a box of its own, editor/ownScroll, says so by a scroll of the window's.)
 function scrolled() {
-  root().toggleAttribute('data-scrolled', root().hasAttribute('data-status-row') && window.scrollY > 0)
+  const under = () =>
+    window.scrollY > 0 || (document.querySelector('[data-own-scroll] [data-keyboard-scroller]')?.scrollTop ?? 0) > 0
+  root().toggleAttribute('data-scrolled', root().hasAttribute('data-status-row') && under())
 }
 
 // ---- the keyboard ----
@@ -85,7 +89,7 @@ function look() {
   // What is fixed to the window goes down with its bottom when a browser hides its own bar; <html> alone does not.
   const page = Math.max(root().clientHeight, window.innerHeight)
   // The scale takes out a zoom with two fingers.
-  const hidden = told ?? (vv ? page - vv.height * vv.scale : 0)
+  const hidden = told ?? keyboardTold() ?? (vv ? page - vv.height * vv.scale : 0)
   const now = hidden > KEYBOARD_MIN ? Math.round(hidden) : 0
   const changed = now !== covered
   covered = now
@@ -206,8 +210,12 @@ export function installWindowEdges(): () => void {
       told = bottom
       look()
     }),
+    // (Before the listener below: it is up to date first.)
+    onKeyboardMove(look),
   ]
   if (whole) shareStatusBar()
+  // The keyboard may be up already.
+  look()
   vv?.addEventListener('resize', look)
   vv?.addEventListener('scroll', pushed)
   window.addEventListener('resize', resized)

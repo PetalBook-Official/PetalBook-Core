@@ -53,6 +53,7 @@ import { ErrorState, PageFallback } from '@/components/common'
 import type { LucideIcon } from 'lucide-react'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import {
+  DocumentWaiting,
   HomeWaiting,
   OverCheck,
   OverDrop,
@@ -407,7 +408,7 @@ const pages: RouteObject[] = [
           above: <OverCheck />,
         }),
       },
-      { path: 'p/:id', element: later(PageEditor, 'editor') },
+      { path: 'p/:id', element: <PageEditor waiting={<DocumentWaiting />} /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
