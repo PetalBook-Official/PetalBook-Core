@@ -43,6 +43,12 @@ type Upstream interface {
 	// Fetch is where Git fetches a space from, with the credential's token as
 	// the password.
 	Fetch(space string) (url string)
+	// Changes reads one answer about what changed in a space, for a copy without
+	// Git. each is called for a file when its line and, if it has one, its whole
+	// text are here; the text is each's to keep. The end is only given when the
+	// last line came and its totals agree: with an error there is none, and what
+	// each was given before still holds.
+	Changes(ctx context.Context, space string, req space.ChangesRequest, start func(space.ChangesStart) error, each func(space.ChangedFile, []byte) error) (space.ChangesEnd, error)
 	// Stage sends the bytes of a file that is not a page, before the apply that
 	// names it, unless the server has them already.
 	Stage(ctx context.Context, sha256 string, size int64, open func() (io.ReadCloser, error)) error
@@ -177,6 +183,7 @@ const (
 	SaysRestoring     = "restoring"
 	SaysStageExpired  = "blob_unknown"
 	SaysTooOld        = "client_too_old"
+	SaysAtUnknown     = "at_unknown"
 )
 
 // What an ended credential says is to become of the copies.
