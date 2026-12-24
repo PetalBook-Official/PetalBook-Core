@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act } from 'react'
 import { useNavigate, type NavigateFunction } from 'react-router'
 import type { Editor } from '@tiptap/core'
+import { EditorView } from '@tiptap/pm/view'
 import { keys } from '@/api/hooks'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { FileOpsProvider } from '@/components/files/FileOps'
@@ -87,7 +88,7 @@ describe('a page that slides in', () => {
     go = useNavigate()
     return <PageEditor />
   }
-  const open = async (body: string, meta: Record<string, unknown> = {}) => {
+  const open = async (body: string, meta: Record<string, unknown> = {}, typed = false) => {
     let space = ''
     m = await mount(null, {
       signIn: true,
@@ -95,6 +96,13 @@ describe('a page that slides in', () => {
       entries: (fx) => {
         const shared = sharedSpace(fx.data, 'editor')
         space = shared.info.id
+        if (typed)
+          shared.types.push({
+            name: 'plan',
+            title: '计划',
+            rev: '1',
+            fields: [{ key: 'status', title: '状态', kind: 'select', options: ['计划', '完成'] }],
+          })
         const made = fx.on(space)('POST', '/pages', { folder: 'Notes', meta: { title: '当前页', ...meta }, body })
         id = (made.body as { id: string }).id
         return [`/s/${space}/list`]
@@ -139,6 +147,62 @@ describe('a page that slides in', () => {
     expect(waiting()).toBeNull()
     expect(part('text')!.textContent).toBe('First lineSecond line')
     expect(part('text')!.contains(editor())).toBe(true)
+  })
+
+  it('opens its editor at the place of the text that was tapped meanwhile, with what was typed since', async () => {
+    const asked = vi
+      .spyOn(EditorView.prototype, 'posAtCoords')
+      .mockImplementation(({ left, top }) => (left === 40 && top === 30 ? { pos: 6, inside: 0 } : null))
+    await open('First line\n\nSecond line')
+    await settle(() => part('text') !== null, 'the still page')
+    const tap = () =>
+      part('text')!.parentElement!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 40, clientY: 30 }),
+      )
+    await act(async () => void tap())
+    // The keyboard comes with the press, for a field that is there for that long.
+    const held = document.activeElement as HTMLTextAreaElement
+    expect(held.tagName).toBe('TEXTAREA')
+    await act(async () => void tap())
+    expect(document.querySelectorAll('[data-slot="still-field"]')).toHaveLength(1)
+    ;(document.activeElement as HTMLTextAreaElement).value = '<b>'
+    await move(false)
+    await settle(() => editor() !== null, 'the editor')
+    await settle(() => document.activeElement === editor(), 'the focus in the text')
+    expect(asked).toHaveBeenCalledTimes(1)
+    expect(editor()!.textContent).toBe('First<b> lineSecond line')
+    expect(editor()!.editor!.state.selection.from).toBe(9)
+    expect(document.querySelector('[data-slot="still-field"]')).toBeNull()
+    asked.mockRestore()
+  })
+
+  it('takes no focus where nothing was tapped, and leaves nothing behind when it is left first', async () => {
+    await open('Text')
+    await settle(() => part('text') !== null, 'the still page')
+    await act(async () => part('text')!.parentElement!.click())
+    expect(document.querySelector('[data-slot="still-field"]')).not.toBeNull()
+    await act(async () => void go(-1))
+    await settle(() => document.querySelector('[data-slot="list"]') !== null, 'the list')
+    expect(document.querySelector('[data-slot="still-field"]')).toBeNull()
+    await m!.unmount()
+    await open('Text')
+    await move(false)
+    await settle(() => editor() !== null, 'the editor')
+    expect(document.activeElement).not.toBe(editor())
+  })
+
+  it('shows the properties of its type and its text, once both can be drawn', async () => {
+    await open('First line', { type: 'plan', status: '计划' }, true)
+    await settle(() => part('text') !== null, 'the still page')
+    expect(editor()).toBeNull()
+    const panel = part('fields')!.querySelector('[data-slot="property-panel"]')!
+    expect(panel.querySelector('[aria-busy], [data-placeholder]')).toBeNull()
+    const fields = [...panel.querySelectorAll('[data-field]')].map((el) => el.getAttribute('data-field'))
+    expect(fields.length).toBeGreaterThan(0)
+    await move(false)
+    await settle(() => editor() !== null, 'the editor')
+    const now = part('fields')!.querySelector('[data-slot="property-panel"]')!
+    expect([...now.querySelectorAll('[data-field]')].map((el) => el.getAttribute('data-field'))).toEqual(fields)
   })
 
   it('keeps an editor that was made when a page moves again', async () => {

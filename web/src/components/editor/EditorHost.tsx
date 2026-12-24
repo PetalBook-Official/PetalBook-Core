@@ -25,6 +25,7 @@ import { useSliding } from '@/components/ui/slide'
 import { EditorSession } from '@/components/editor/EditorSession'
 import { knownPage, useKnownHead } from '@/components/editor/PageHead'
 import { useStillPage } from '@/components/editor/stillPage'
+import { StillTap } from '@/components/editor/stillTap'
 import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
@@ -72,10 +73,19 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   const [made, setMade] = useState('')
   const wait = !!page && slides && made !== sessionKey
   if (page && !wait && made !== sessionKey) setMade(sessionKey)
-  const still = useStillPage({ page: wait && loadMode() !== 'source' ? page : null, head, space, userId, write })
+  const [tap] = useState(() => new StillTap())
+  useEffect(() => () => tap.drop(), [tap, sessionKey])
+  const still = useStillPage({
+    page: wait && loadMode() !== 'source' ? page : null,
+    head,
+    space,
+    userId,
+    write,
+    onPress: (text, at) => tap.press(text, at),
+  })
 
   if (page && !wait) {
-    return <EditorSession key={sessionKey} space={space} userId={userId} initial={page} frame={frame} />
+    return <EditorSession key={sessionKey} space={space} userId={userId} initial={page} frame={frame} tap={tap} />
   }
   if (error) {
     const missing = error instanceof ApiError && error.code === 'not_found'

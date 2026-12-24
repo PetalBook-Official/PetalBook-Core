@@ -102,7 +102,6 @@ import {
 import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { arrive } from '@/components/ui/arrive'
 import { Reveal } from '@/components/ui/motion'
-import { Skeleton } from '@/components/ui/skeleton'
 import { chunk } from '@/lib/chunk'
 import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
@@ -147,7 +146,9 @@ import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
 import { coverKey, headKey } from '@/components/editor/PageHead'
 import { PageText } from '@/components/editor/PageText'
+import { PANEL_WAITING, PropertyPanel } from '@/components/editor/propertyPanelPart'
 import { fieldsKey, subtitleKey, textKey } from '@/components/editor/stillPage'
+import type { StillTap } from '@/components/editor/stillTap'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import { SystemFields } from '@/components/editor/SystemFields'
 import { SourcesEditor } from '@/components/editor/SourceEditor'
@@ -178,21 +179,8 @@ const loadHistory = () => import('@/components/history/HistoryMode')
 const HistoryMode = chunk(loadHistory)
 // The source view brings a code editor with it; it loads when first shown.
 const SourceEditor = chunk(() => import('@/source/SourceEditor'))
-// The properties of a page's type: a chunk of its own, asked for only by a page that has a type.
-const PropertyPanel = chunk(() => import('@/components/editor/PropertyPanel'))
 // Who links to the page: a chunk of its own, loaded when the panel is first opened.
 const BacklinksPanel = chunk(() => import('@/components/editor/BacklinksPanel'))
-
-// The shape of the properties while their code is read: the panel's own, which it keeps while the types are read.
-const PANEL_WAITING = (
-  <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
-    <div className="grid gap-1.5">
-      <Skeleton className="h-4 w-24" />
-      <Skeleton className="h-7 w-full" />
-      <Skeleton className="h-7 w-2/3" />
-    </div>
-  </div>
-)
 
 // The id of the page at `path` (from the root of the space), from the listing of its folder; undefined when there
 // is none. The name is matched as written first, then without regard to case (as a file system may).
@@ -330,11 +318,14 @@ export function EditorSession({
   userId,
   initial,
   frame,
+  tap,
 }: {
   space: string
   userId: string
   initial: Page
   frame: EditorFrame
+  // A tap into the text of the page while it slid in.
+  tap?: StillTap
 }) {
   const peek = frame.kind === 'peek' ? frame : null
   const inPeek = peek !== null
@@ -695,6 +686,9 @@ export function EditorSession({
   useEffect(() => {
     if (editor) live.attachEditor(editor)
   }, [editor, live])
+  useEffect(() => {
+    if (editor) tap?.open(editor)
+  }, [editor, tap])
   // Where the tools are: at the top of the page, or above the keyboard in a window that is narrow or low (barPlace.ts),
   // and whether the page is laid out inside what the keyboard leaves. A narrow touch window has no format bar at the top
   // at all. (Not for a page that has just become read-only, before the editor is told so.)

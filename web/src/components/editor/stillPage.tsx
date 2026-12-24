@@ -3,11 +3,13 @@ import { useNavigationType } from 'react-router'
 import type { Page } from '@/api/types'
 import { markdownToDoc, type DocJSON } from '@/markdown'
 import { draftRefFor, loadDraft } from '@/editor/draftStore'
-import { fieldsOf } from '@/editor/saveController'
+import { fieldsOf, othersOf } from '@/editor/saveController'
 import { StaticDoc } from '@/components/reading/StaticBody'
-import { useStays } from '@/components/ui/motion'
+import { Reveal, useStays } from '@/components/ui/motion'
 import type { KnownHead } from '@/components/skeletons'
+import { useTypes } from '@/api/hooks'
 import { t } from '@/i18n'
+import { PropertyPanel } from './propertyPanelPart'
 import { SourcesEditor } from './SourceEditor'
 import { SystemFields } from './SystemFields'
 import { TagsEditor } from './TagsEditor'
@@ -66,18 +68,26 @@ export function useStillPage({
   space,
   userId,
   write,
+  onPress,
 }: {
   page: Page | null
   head?: KnownHead
   space: string
   userId: string
   write: boolean
+  // A tap into the text, by one who may write.
+  onPress: (text: Element, at: { clientX: number; clientY: number }) => void
 }): KnownHead | undefined {
   // Come back to, it stands where it was left, which may be further down.
   const back = useNavigationType() === 'POP'
+  // The properties of a type stand over the text: it is drawn once their height is known, so that nothing moves it.
+  const typeName = page?.effectiveType ?? ''
+  const types = useTypes(typeName !== '')
+  const panel = PropertyPanel.useReady(typeName !== '')
   if (!page || !head || back || window.location.hash) return head
-  // A type's properties are read first, and a draft may say anything.
-  if (page.effectiveType || page.draft || loadDraft(draftRefFor(userId, space, page.id))) return head
+  if (typeName !== '' && !(panel && types.isSuccess)) return head
+  // A draft may say anything.
+  if (page.draft || loadDraft(draftRefFor(userId, space, page.id))) return head
   const fields = fieldsOf(page.meta)
   if (fields.title !== head.name) return head
   const blocks = firstBlocks(page.body)
@@ -99,12 +109,20 @@ export function useStillPage({
         <TagsEditor tags={fields.tags} onChange={nothing} suggestions={[]} readOnly={!write} />
         <SourcesEditor sources={fields.source} onChange={nothing} used={[]} presets={[]} readOnly={!write} />
         <SystemFields id={page.id} created={typeof created === 'string' ? created : undefined} />
+        <Reveal open={typeName !== ''}>
+          {typeName !== '' && (
+            <PropertyPanel typeName={typeName} values={othersOf(page.meta)} onChange={nothing} readOnly={!write} />
+          )}
+        </Reveal>
       </Stays>
     ),
     text: (
-      <Stays on={textKey(page.id)}>
-        <StaticDoc blocks={blocks} space={space} folder={page.folder} />
-      </Stays>
+      // (What is inert takes no press: it is the box around it that is pressed.)
+      <div data-pressable={write || undefined} onClick={write ? (e) => onPress(e.currentTarget, e) : undefined}>
+        <Stays on={textKey(page.id)}>
+          <StaticDoc blocks={blocks} space={space} folder={page.folder} />
+        </Stays>
+      </div>
     ),
   }
 }

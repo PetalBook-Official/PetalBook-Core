@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { readAhead } from './staleChunk'
 
 interface Connection {
@@ -36,12 +36,18 @@ export function CodeWait({ shape }: { shape?: ReactNode }) {
 export function chunk<P extends object>(read: () => Promise<{ default: ComponentType<P> }>) {
   let ready: ComponentType<P> | null = null
   let ahead = false
+  const told = new Set<() => void>()
   const load = () =>
     read().then((m) => {
       // Nothing at all while the page is being reloaded for a build that is gone (lib/staleChunk).
       ready = (m as typeof m | undefined)?.default ?? null
+      told.forEach((f) => f())
       return ready
     })
+  const subscribe = (f: () => void) => {
+    told.add(f)
+    return () => void told.delete(f)
+  }
   function Chunk({ waiting = null, ...props }: P & { waiting?: ReactNode }) {
     const [Part, setPart] = useState(() => ready)
     useEffect(() => {
@@ -69,6 +75,13 @@ export function chunk<P extends object>(read: () => Promise<{ default: Component
     if (ahead || ready || !mayReadAhead()) return
     ahead = true
     void readAhead(load).then(() => void (ahead = false))
+  }
+  // Whether it can be drawn at once; it is read ahead where it is `wanted` and cannot.
+  Chunk.useReady = (wanted: boolean) => {
+    useEffect(() => {
+      if (wanted) Chunk.ahead()
+    }, [wanted])
+    return useSyncExternalStore(subscribe, () => ready !== null)
   }
   return Chunk
 }
