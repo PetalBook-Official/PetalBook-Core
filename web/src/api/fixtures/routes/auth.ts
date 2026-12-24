@@ -321,6 +321,7 @@ export const authRoutes: Route[] = [
       orgCreation: { open: c.data.auth.orgCreation },
       domainJoin: Object.keys(c.data.auth.joinDomains).length > 0,
       ...(c.data.auth.termsUrl ? { termsUrl: c.data.auth.termsUrl } : {}),
+      ...(c.data.auth.privacyUrl ? { privacyUrl: c.data.auth.privacyUrl } : {}),
     }),
   ],
   [

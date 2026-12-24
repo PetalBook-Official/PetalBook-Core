@@ -35,6 +35,7 @@ describe('the floating bars', () => {
     expect(by['']!.match(/[^{}\s][^{}]*(?=\{)/g)?.map((s) => s.trim())).toEqual([
       ':root',
       '.dark',
+      'html[data-palette]:not(.dark)',
       'html[data-palette="nord"].dark',
       'html[data-palette="solarized"].dark',
       'html[data-palette="gruvbox"].dark',
@@ -124,8 +125,9 @@ describe('the floating bars', () => {
     }
     const pill = '.bar-choice > [data-slot="bar-pill"]'
     expect(rule(pill)).toContain('height: calc(var(--bar-button, 2.75rem) - 0.5rem);')
-    expect(rule(pill)).toContain(
-      'background-color: color-mix(in oklab, var(--bar-ground), var(--bar-pill-tint) var(--bar-pill-mix));',
+    expect(rule(pill)).toContain('background-color: var(--bar-pill);')
+    expect(css).toContain(
+      '--bar-pill: color-mix(in oklab, var(--bar-ground), var(--bar-pill-tint) var(--bar-pill-mix));',
     )
     // Its color is one line to change, and is the theme's own: no color is written down.
     expect(css.split('--bar-pill-tint:')).toHaveLength(2)
