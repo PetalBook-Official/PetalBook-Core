@@ -1,5 +1,7 @@
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { topBarTextButton } from '@/components/layout/topBarStyles'
+import { cn } from 'cn'
 import { buttonVariants } from './button'
 
 // On a desktop every button is its own size (default 32, sm 28, icon 32): a page does not make one taller to match its
@@ -170,7 +172,7 @@ describe('the height of a button', () => {
 // layout, so this holds the classes that do it.)
 describe('the words of a button in large text', () => {
   const classes = (size: 'default' | 'xs' | 'sm' | 'lg' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg', className = '') =>
-    buttonVariants({ size, className }).split(/\s+/)
+    cn(buttonVariants({ size, className })).split(/\s+/)
 
   it('wrap inside the place the button stands in, and its height is the least it has', () => {
     for (const size of ['default', 'xs', 'sm', 'lg'] as const) {
@@ -246,6 +248,13 @@ describe('the words of a button in large text', () => {
       for (const [found] of text.matchAll(FROM_ABOVE)) bad.push(`${file}: ${found}`)
     }
     expect(bad).toEqual([])
+  })
+
+  it('do not make a button of the top bar taller: its height is the bar’s, and the size gives no least height', () => {
+    // On a phone it is a circle of 44 px (bars.css): a least height of 36 px is 72 in text of twice the size.
+    const c = classes('default', topBarTextButton)
+    expect(c).toContain('h-9')
+    expect(c.filter((x) => /(?:^|:)min-h-/.test(x)).sort()).toEqual(['min-h-0', 'pointer-coarse:min-h-0'])
   })
 
   it('have a place that is no wider than the phone, in the rows of the settings', () => {
