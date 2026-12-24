@@ -1093,8 +1093,9 @@ export const zhCN = {
     close: '关闭设置',
     back: '返回',
     nav: '设置导航',
-    groups: { account: '账号', space: '空间' },
+    groups: { account: '账号', space: '空间', app: 'PetalBook' },
     sections: {
+      about: '关于',
       profile: '个人资料',
       preferences: '偏好设置',
       security: '安全',

@@ -5,6 +5,7 @@ import {
   Gauge,
   Globe,
   House,
+  Info,
   KeyRound,
   LayoutTemplate,
   Link2,
@@ -174,6 +175,7 @@ const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   publishing: Globe,
   import: ArrowDownUp,
   members: Users,
+  about: Info,
 }
 
 // The small mark in front of a navigation entry. Profile shows the person's

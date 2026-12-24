@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
+import { FORCED_FOCUS, ON, ON_PART, QUIET } from './capsule'
 import { type DateFilter, type DatePreset, type SearchFilters } from './searchModel'
 
 // The row of chips under the search box. Each one either toggles (title only)
@@ -16,9 +17,13 @@ import { type DateFilter, type DatePreset, type SearchFilters } from './searchMo
 const chipLook =
   'inline-flex items-center gap-1.5 rounded-full border px-2.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50'
 const chipBase = (phone: boolean) =>
-  `${chipLook} ${phone ? 'h-8 touch-hit-y text-[0.8125rem] whitespace-nowrap' : 'h-7 text-xs'}`
-const chipOff = 'text-muted-foreground hover:bg-muted hover:text-foreground'
-const chipOn = 'border-ring/50 bg-accent text-accent-foreground'
+  `${chipLook} ${FORCED_FOCUS} ${phone ? 'h-8 touch-hit-y text-[0.8125rem] whitespace-nowrap' : 'h-7 text-xs'}`
+// (On a phone the border stays, unseen, for the system's own colors to draw.)
+const chipOff = (phone: boolean) =>
+  phone
+    ? `border-transparent bg-(--dialog-capsule) ${QUIET} hover:text-foreground`
+    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+const chipOn = `border-transparent ${ON_PART}`
 
 function Chip({
   icon,
@@ -37,12 +42,17 @@ function Chip({
   const phone = useIsMobile()
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <span className="inline-flex items-center">
+      {/* With a value the two buttons are the halves of one chip, whose ground is under both. */}
+      <span
+        data-slot="search-chip"
+        data-on={value ? '' : undefined}
+        className={`inline-flex ${value ? `items-stretch rounded-full ${ON}` : 'items-center'}`}
+      >
         <PopoverTrigger
           render={
             <button
               type="button"
-              className={`${chipBase(phone)} ${value ? `${chipOn} rounded-r-none border-r-0` : chipOff}`}
+              className={`${chipBase(phone)} ${value ? `${chipOn} rounded-r-none border-r-0 pr-1.5` : chipOff(phone)}`}
             />
           }
         >
@@ -56,7 +66,7 @@ function Chip({
             type="button"
             aria-label={t.search.clear(label)}
             onClick={onClear}
-            className={`${chipBase(phone)} ${chipOn} rounded-l-none px-1.5`}
+            className={`${chipBase(phone)} ${chipOn} h-auto! rounded-l-none border-l-0 pr-2.5 pl-1.5`}
           >
             <X className="size-3" />
           </button>
@@ -269,7 +279,7 @@ export function FilterChips({
         type="button"
         aria-pressed={filters.titleOnly}
         onClick={() => set({ titleOnly: !filters.titleOnly })}
-        className={`${chipBase(phone)} ${filters.titleOnly ? chipOn : chipOff}`}
+        className={`${chipBase(phone)} ${filters.titleOnly ? `${ON} ${chipOn}` : chipOff(phone)}`}
       >
         <Type className="size-3" />
         {t.search.chips.titleOnly}

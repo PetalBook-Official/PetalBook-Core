@@ -239,6 +239,52 @@ describe('icons on a floating capsule', () => {
   }
 })
 
+describe('the capsules of the search on a phone', () => {
+  const bars: string = readFileSync('src/bars.css', 'utf8')
+  const share = (selector: string, name: string) => {
+    const at = bars.indexOf(`\n${selector} {`)
+    const found = at < 0 ? null : new RegExp(`^[^}]*--${name}: ([\\d.]+)%;`).exec(bars.slice(at))
+    return found ? Number(found[1]) : undefined
+  }
+
+  it('have the ground of the dialog with some of the text’s color, not one that a theme may give the dialog too', () => {
+    expect(bars).toContain(
+      '--dialog-capsule: color-mix(in oklab, var(--popover), var(--foreground) var(--dialog-capsule-mix));',
+    )
+    // The plain theme's is the muted ground.
+    for (const { mode, vars } of cases.filter((c) => c.palette === 'default')) {
+      const mix = share(mode === 'dark' ? '.dark' : ':root', 'dialog-capsule-mix')!
+      expect(contrast(oklabMix(vars.popover, vars.foreground, mix), vars.muted)).toBeLessThan(1.01)
+    }
+  })
+
+  for (const { palette, mode, vars } of cases) {
+    it(`${palette} ${mode}: are seen on the dialog, with readable words, and so is a filter that is on`, () => {
+      const dark = mode === 'dark'
+      const light = palette === 'default' ? ':root' : 'html[data-palette]:not(.dark)'
+      const ground = oklabMix(vars.popover, vars.foreground, share(dark ? '.dark' : light, 'dialog-capsule-mix')!)
+      expect(contrast(ground, vars.popover), 'capsule on the dialog').toBeGreaterThanOrEqual(1.07)
+      // The chosen one of the two spaces, in its frame.
+      expect(contrast(dark ? vars.background : vars.popover, ground), 'chosen in its frame').toBeGreaterThanOrEqual(
+        1.07,
+      )
+      const quiet = oklabMix(vars['muted-foreground'], vars.foreground, 15)
+      expect(contrast(quiet, ground), 'quiet words').toBeGreaterThanOrEqual(AA)
+      // The icon of the field and the arrow of a chip.
+      expect(contrast(vars['muted-foreground'], ground), 'icon').toBeGreaterThanOrEqual(3)
+      const bar = dark ? oklabMix(vars.background, vars.foreground, 13.7) : vars.background
+      const own = share(`html[data-palette="${palette}"].dark`, 'bar-pill-mix')
+      const on = oklabMix(
+        bar,
+        vars.primary,
+        (dark ? (own ?? share('.dark', 'bar-pill-mix')) : share(':root', 'bar-pill-mix'))!,
+      )
+      expect(contrast(on, vars.popover), 'on, on the dialog').toBeGreaterThanOrEqual(1.15)
+      expect(contrast(vars.foreground, on), 'its words').toBeGreaterThanOrEqual(AA)
+    })
+  }
+})
+
 describe('tag color chips', () => {
   // The chip tints its background with a fixed hue and keeps the foreground
   // for the text; check that on every surface a chip can sit on.

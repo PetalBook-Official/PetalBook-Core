@@ -101,12 +101,13 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.sync,
       t.settingsUi.sections.publishing,
       t.settingsUi.sections.import,
+      t.settingsUi.sections.about,
     ]
     // Entries that depend on what the server offers (tokens, usage…) arrive with their answers: wait for all of them.
     await settle(() => JSON.stringify(navLinks()) === JSON.stringify(want), 'the sections')
     expect(navLinks()).toEqual(want)
     const groups = [...dialog()!.querySelectorAll('nav [role="group"]')].map((g) => g.getAttribute('aria-label'))
-    expect(groups).toEqual([t.settingsUi.groups.account, t.settingsUi.groups.space])
+    expect(groups).toEqual([t.settingsUi.groups.account, t.settingsUi.groups.space, t.settingsUi.groups.app])
   })
 
   it('scrolls the current tab into view when it opens, and again when another is chosen', async () => {
@@ -176,11 +177,11 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await open('/settings/profile')
     // Entries that depend on what the server offers come and go with their answers: wait for all of them.
     await settle(
-      () => navLinks().length === 14 && !navLinks().includes(t.settingsUi.sections.connections),
+      () => navLinks().length === 15 && !navLinks().includes(t.settingsUi.sections.connections),
       'the sections',
     )
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(14)
+    expect(items).toHaveLength(15)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 
@@ -310,6 +311,7 @@ describe('the settings dialog, single-user mode', () => {
       t.settingsUi.sections.templates,
       t.settingsUi.sections.home,
       t.settingsUi.sections.import,
+      t.settingsUi.sections.about,
     ])
   })
 
