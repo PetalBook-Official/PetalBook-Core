@@ -474,30 +474,34 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
   if (narrow)
     return (
       <li className={`min-w-0 ${CARD_EDGE}`} data-provider={p.slug}>
-        <div className="flex h-6 min-w-0 items-center gap-3">
+        {/* One line of 24 px. In large text the name asks for a width of its own (none at 16 px), and the switch and the menu
+            go onto the next line. */}
+        <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <ProviderIcon icon={p.icon} className="size-5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-sm font-medium pointer-coarse:text-[0.9375rem]/5">
+          <span className="min-w-0 flex-1 basis-[max(0px,7rem-112px)] truncate text-sm font-medium pointer-coarse:text-[0.9375rem]/5">
             {p.name}
           </span>
-          {enable}
-          {/* What the buttons of a wide row do. */}
-          <div className="-mr-2" data-slot="provider-menu">
-            <RowActionsMenu
-              label={t.fmt.labeled(tc.lists.more, p.name)}
-              actions={[
-                { label: tp.edit, icon: <Pencil />, disabled: busy, onSelect: onEdit },
-                { label: tp.refresh, icon: <RefreshCw />, disabled: busy, onSelect: check },
-                { label: tp.test, icon: <FlaskConical />, disabled: busy, onSelect: test },
-                {
-                  label: tp.delete,
-                  icon: <Trash2 />,
-                  danger: true,
-                  separated: true,
-                  disabled: busy,
-                  onSelect: onDelete,
-                },
-              ]}
-            />
+          <div className="ml-auto flex items-center gap-3">
+            {enable}
+            {/* What the buttons of a wide row do. */}
+            <div className="-my-1.5 -mr-2" data-slot="provider-menu">
+              <RowActionsMenu
+                label={t.fmt.labeled(tc.lists.more, p.name)}
+                actions={[
+                  { label: tp.edit, icon: <Pencil />, disabled: busy, onSelect: onEdit },
+                  { label: tp.refresh, icon: <RefreshCw />, disabled: busy, onSelect: check },
+                  { label: tp.test, icon: <FlaskConical />, disabled: busy, onSelect: test },
+                  {
+                    label: tp.delete,
+                    icon: <Trash2 />,
+                    danger: true,
+                    separated: true,
+                    disabled: busy,
+                    onSelect: onDelete,
+                  },
+                ]}
+              />
+            </div>
           </div>
         </div>
         <div className={`${ROW_SECOND} pl-8`} data-slot="provider-line">
@@ -1791,7 +1795,6 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.rotate(provider.id), tr.started)}
           >
@@ -1802,7 +1805,6 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.finishRotation(provider.id, false), tr.finished)}
           >
@@ -1813,7 +1815,6 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.finishRotation(provider.id, true), tr.finished)}
           >
@@ -1824,7 +1825,6 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="sm:min-h-0"
             disabled={busy}
             onClick={() => void act(() => api.cancelRotation(provider.id), tr.canceled)}
           >

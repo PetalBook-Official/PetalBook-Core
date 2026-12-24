@@ -159,7 +159,7 @@ function TenancySwitch({ enabled, tenants }: { enabled: boolean; tenants: number
               aria-label={tt.tenancy.switchLabel}
               onCheckedChange={(next) => form.set({ on: next })}
             />
-            <span className="grid gap-0.5">
+            <span className="grid min-w-0 grid-cols-1 gap-0.5 break-words">
               <span className="text-sm font-medium">{tt.tenancy.switchLabel}</span>
               <span className="text-xs text-muted-foreground">{tt.tenancy.switchHelp}</span>
               <span className="text-xs text-muted-foreground" data-slot="tenant-count">

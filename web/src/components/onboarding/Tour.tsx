@@ -135,7 +135,7 @@ export function Tour({
           <div className="flex items-center gap-2 max-sm:flex-col max-sm:gap-1" data-slot="tour-buttons">
             <Button
               variant="ghost"
-              className={`sm:mr-auto max-sm:order-last max-sm:h-12! max-sm:px-6 max-sm:text-base! max-sm:text-muted-foreground ${last ? 'invisible' : ''}`}
+              className={`sm:mr-auto max-sm:order-last max-sm:min-h-12! max-sm:px-6 max-sm:text-base! max-sm:text-muted-foreground ${last ? 'invisible' : ''}`}
               onClick={() => onClose(false)}
             >
               {to.tour.skip}
@@ -147,7 +147,7 @@ export function Tour({
             )}
             <Button
               ref={next}
-              className="max-sm:h-12! max-sm:w-full max-sm:text-base!"
+              className="max-sm:min-h-12! max-sm:w-full max-sm:text-base!"
               onClick={() => (last ? onClose(true) : setI(i + 1))}
             >
               {last ? to.tour.finish : to.tour.next}
