@@ -7,6 +7,7 @@
 
 import type { DocJSON, MdNode } from './types'
 import { EMPTY_PARAGRAPH } from './toMdast'
+import { withoutLastLines } from './openHtml'
 
 // Link definitions of the document being loaded, by normalized identifier.
 type Definitions = Map<string, MdNode>
@@ -108,7 +109,8 @@ function inlineFromMdast(
 
 const withContent = (node: DocJSON, content: DocJSON[]): DocJSON => (content.length ? { ...node, content } : node)
 
-export function blocksFromMdast(nodes: MdNode[] = [], defs: Definitions): DocJSON[] {
+// `inside`: the blocks stand in a list item or a note, at any depth.
+export function blocksFromMdast(nodes: MdNode[] = [], defs: Definitions, inside = false): DocJSON[] {
   const out: DocJSON[] = []
   for (const node of nodes) {
     switch (node.type) {
@@ -130,7 +132,7 @@ export function blocksFromMdast(nodes: MdNode[] = [], defs: Definitions): DocJSO
             if (kind === 'orderedList') run.attrs = { start: node.start ?? 1 }
             out.push(run)
           }
-          let content = blocksFromMdast(item.children, defs)
+          let content = blocksFromMdast(item.children, defs, true)
           if (!content.length || content[0].type !== 'paragraph') content = [{ type: 'paragraph' }, ...content]
           run.content!.push(
             isTask ? { type: 'taskItem', attrs: { checked: item.checked }, content } : { type: 'listItem', content },
@@ -139,7 +141,7 @@ export function blocksFromMdast(nodes: MdNode[] = [], defs: Definitions): DocJSO
         break
       }
       case 'blockquote':
-        out.push({ type: 'blockquote', content: blocksFromMdast(node.children, defs) })
+        out.push({ type: 'blockquote', content: blocksFromMdast(node.children, defs, inside) })
         break
       case 'code':
         out.push(
@@ -185,10 +187,14 @@ export function blocksFromMdast(nodes: MdNode[] = [], defs: Definitions): DocJSO
         break
       case 'html':
         if (node.value === EMPTY_PARAGRAPH) out.push({ type: 'paragraph' })
-        else out.push({ type: 'rawBlock', attrs: { value: node.value } })
+        else out.push({ type: 'rawBlock', attrs: { value: inside ? withoutLastLines(node.value) : node.value } })
         break
       case 'footnoteDefinition':
-        out.push({ type: 'footnoteDef', attrs: { id: node.identifier }, content: blocksFromMdast(node.children, defs) })
+        out.push({
+          type: 'footnoteDef',
+          attrs: { id: node.identifier },
+          content: blocksFromMdast(node.children, defs, true),
+        })
         break
       case 'definition':
         // Its links were made inline above; on its own it shows nothing.

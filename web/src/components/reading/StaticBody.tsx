@@ -1,5 +1,5 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { markdownToDoc, type DocJSON } from '@/markdown'
+import { CODE_GAP, markdownToDoc, type DocJSON } from '@/markdown'
 import { addressToUrl, linkOpening } from '@/lib/fileAddress'
 import { watchPicture } from '@/lib/brokenPicture'
 import { currentHighlighter, loadHighlighter, type HNode, type Root } from '@/components/editor/code/highlighter'
@@ -48,11 +48,13 @@ function linked(node: Node, ctx: Ctx, key: number, out: ReactNode): ReactNode {
   return <Fragment key={key}>{out}</Fragment>
 }
 
-function text(node: Node, ctx: Ctx, key: number): ReactNode {
+const isCode = (node?: Node) => node?.type === 'text' && !!node.marks?.some((m: Mark) => m.type === 'code')
+
+function text(node: Node, ctx: Ctx, key: number, next?: Node): ReactNode {
   let out: ReactNode = node.text ?? ''
   const marks = node.marks ?? []
   const has = (name: string) => marks.find((m: Mark) => m.type === name)
-  if (has('code')) out = <code>{out}</code>
+  if (has('code')) out = <code className={isCode(next) ? CODE_GAP : undefined}>{out}</code>
   if (has('bold')) out = <strong>{out}</strong>
   if (has('italic')) out = <em>{out}</em>
   if (has('strike')) out = <s>{out}</s>
@@ -77,7 +79,8 @@ function Image({ node, ctx }: { node: Node; ctx: Ctx }) {
   )
 }
 
-const kids = (node: Node, ctx: Ctx): ReactNode[] => (node.content ?? []).map((c, i) => render(c, ctx, i))
+const kids = (node: Node, ctx: Ctx): ReactNode[] =>
+  (node.content ?? []).map((c, i, all) => render(c, ctx, i, all[i + 1]))
 
 function hast(nodes: HNode[]): ReactNode[] {
   return nodes.map((n, i) => {
@@ -154,10 +157,10 @@ function CodeBlock({ node }: { node: Node }) {
   )
 }
 
-function render(node: Node, ctx: Ctx, key: number): ReactNode {
+function render(node: Node, ctx: Ctx, key: number, next?: Node): ReactNode {
   switch (node.type) {
     case 'text':
-      return text(node, ctx, key)
+      return text(node, ctx, key, next)
     case 'paragraph':
       return <p key={key}>{kids(node, ctx)}</p>
     case 'heading': {
