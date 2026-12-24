@@ -9682,9 +9682,9 @@ list has the same keys without `texts`, `tenants` and `people`, and with `title`
   confirmation counts; null for a draft. It is not counted again, so `reads` can
   pass it: people come to meet the conditions later. A client then shows the
   reads alone.
-- `showsUntil` is when it stops being shown: `barUntil` where it has a bar, else
-  180 days after it was sent, when it leaves the notification center; null for a
-  draft and a withdrawn one.
+- `showsUntil` is when it stops being shown: the earlier of `barUntil`, where it
+  has a bar, and 180 days after it was sent, when it leaves the notification
+  center; null for a draft and a withdrawn one.
 
 **The list.** `state=showing` is the live ones whose `showsUntil` is still to
 come, the last sent first; `ended` the withdrawn ones and those past it, and
@@ -14357,6 +14357,10 @@ true when the access is forced (`effective` is then the only choice). In the per
 both are members only, `locked` is `false`, and the dialog shows nothing. `sharing.maxOpen` and
 `sharing.maxEdit` have no space layer and are not in the list.
 
+`storage.remotes.scope` (`"new"` or `"all"`) and `storage.moveCooldownHours`
+(hours, `0` for none) are in the list too, as `{"key": …, "effective": …}`: the
+site's values, which no layer below can change.
+
 ### Mail
 
 Site administrators. Outgoing mail is what verification, password reset and
@@ -14385,9 +14389,11 @@ they asked for) or an administrator's test.
   `replyTo` are optional. One sender for the whole server in 3.3.
 - `enabled: true` needs `host`, `from` and `--public-url` (the links point to
   it). `PUT` takes any of the fields; all are checked before anything is stored.
-- Mail waits in a queue **in memory** (at most 1,000 messages), sent one
-  connection at a time, each tried up to 3 times over 10 minutes and then
-  dropped and logged. A restart loses a message with a link or a code (the
+- Mail waits in a queue **in memory** (at most 1,000 messages) and is delivered
+  in lanes, so that codes, requested links and account notices never wait behind
+  other notices. Each message is tried up to 3 times over 10 minutes and then
+  dropped and logged. A message handed over to the mail server whose answer was
+  not heard is not sent again, also after a restart. A restart loses a message with a link or a code (the
   person asks for it again), so no token sits in the database in readable
   form. A notice with none (an address was changed, added or removed, an
   account notice, an answer to a request to join, the storage alerts, the
