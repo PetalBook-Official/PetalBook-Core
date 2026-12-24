@@ -341,6 +341,20 @@ function suite(target: Target) {
   const ids = (items: PageSummary[]) => items.map((i) => i.id)
 
   describe('meta and session', () => {
+    it('a server without interface updates for the apps says so, without a session', async () => {
+      for (const path of ['/app/ui/ios.list', '/app/ui/ios/20261201.080000.zip']) {
+        const r = await realFetch(REAL + path, { redirect: 'manual' })
+        expect(r.status, path).toBe(404)
+        expect(r.headers.get('Cache-Control'), path).toBe('no-store')
+        expect(r.headers.getSetCookie(), path).toEqual([])
+        if (!accounts) continue // the engine runs this too, and knows nothing of the address
+        expect(await r.json()).toMatchObject({
+          error: 'not_found',
+          message: 'This server offers no interface updates.',
+        })
+      }
+    })
+
     it('meta reports a version and the spaces the caller can open, with role and personal', async () => {
       const m = await api.meta()
       expect(typeof m.version).toBe('string')
