@@ -39,6 +39,7 @@ export interface Mounted {
     signal?: AbortSignal | null
     scope?: string | null
     viewAs?: string | null
+    client?: string | null
   }[]
   unmount: () => Promise<void>
 }
@@ -111,6 +112,7 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
       signal: init?.signal,
       scope: new Headers(init?.headers).get('petalbook-scope'),
       viewAs: new Headers(init?.headers).get('petalbook-view-as'),
+      client: new Headers(init?.headers).get('petalbook-client'),
     })
     const ms = options.delay?.(method, url) ?? 0
     // `Infinity` holds the request until it is canceled, so no clock decides whether it is still on its way.

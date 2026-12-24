@@ -1234,7 +1234,7 @@
    }
   },
   "updated": "string",
-  "withdrawn": "null",
+  "withdrawn": "null|string",
   "zone": "string"
  },
  "GET /api/admin/audit 200": {
@@ -1275,6 +1275,19 @@
        "value": "boolean|number"
       }
      ],
+     "conditions?": {
+      "langs": [
+       "string"
+      ],
+      "platforms": [
+       {
+        "below": "string",
+        "from": "string",
+        "platform": "string"
+       }
+      ],
+      "role": "string"
+     },
      "count?": "number",
      "counts?": {
       "already_member": "number",
@@ -1287,6 +1300,7 @@
      "days?": "null|number",
      "deleted?": "number",
      "description?": "boolean",
+     "devices?": "number",
      "disabled?": "boolean",
      "domain?": "string",
      "dryRun?": "boolean",
@@ -8313,6 +8327,10 @@
   "hosts": [],
   "languages": {
    "en-US": {
+    "html": "string",
+    "title": "string"
+   },
+   "zh-CN?": {
     "html": "string",
     "title": "string"
    }

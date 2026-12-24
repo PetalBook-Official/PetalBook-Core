@@ -6,6 +6,7 @@ import { keys } from '@/api/hooks'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { tan } from '@/i18n/announcements'
+import { installFakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { Announcements } from './Announcements'
 
@@ -55,6 +56,45 @@ const act = async (fn: () => void) => {
 const refresh = () => act(() => void m!.qc.invalidateQueries({ queryKey: keys.unread }))
 
 describe('the announcement bar', () => {
+  // An announcement can be shown by the app's version, which the shell may tell after the first answer was asked.
+  it('asks again for what is unread once the app knows its version', async () => {
+    let tell!: (info: { app: string }) => void
+    const info = new Promise<{ app: string }>((done) => (tell = done))
+    const shell = installFakeShell({ calls: ['shell.info'], answers: { 'shell.info': info } })
+    try {
+      await open([])
+      const asked = () => m!.requests.filter((r) => r.url === '/api/notifications/unread').map((r) => r.client)
+      expect(asked()).toEqual([expect.stringContaining('desktop/unknown ')])
+      await act(() => tell({ app: '1.2.0' }))
+      await settle(() => asked().length === 2, 'asked again')
+      expect(asked()[1]).toContain('desktop/1.2.0 ')
+    } finally {
+      shell.remove()
+    }
+  })
+
+  it('drops a first answer that is still on its way when the version comes', async () => {
+    let tell!: (info: { app: string }) => void
+    const info = new Promise<{ app: string }>((done) => (tell = done))
+    const shell = installFakeShell({ calls: ['shell.info'], answers: { 'shell.info': info } })
+    let first = true
+    try {
+      m = await mount(page, {
+        signIn: true,
+        fixtures: { mode: 'accounts' },
+        // The first answer never comes.
+        delay: (_, url) => (url === '/api/notifications/unread' && first ? ((first = false), Infinity) : 0),
+      })
+      const asked = () => m!.requests.filter((r) => r.url === '/api/notifications/unread')
+      await settle(() => asked().length === 1, 'asked')
+      await act(() => tell({ app: '1.2.0' }))
+      await settle(() => m!.qc.getQueryData(keys.bars) !== undefined, 'the bars')
+      expect(asked().map((r) => r.signal?.aborted)).toEqual([true, false])
+    } finally {
+      shell.remove()
+    }
+  })
+
   it('shows the first of those that run, urgent first, with its place among them', async () => {
     await open([warning(), urgent()])
     await settle(() => bar() !== null, 'the bar')

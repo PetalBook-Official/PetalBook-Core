@@ -3,13 +3,15 @@
 // being typed or laid over the page (useCalm), and at the person's own press at once.
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
 import { Eye, X } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useCloseBar, useReadAhead, type AnnouncementBar as Bar } from '@/api/announcements'
-import { useBars, useUnreadCount } from '@/api/hooks'
+import { keys, useBars, useUnreadCount } from '@/api/hooks'
 import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { Swap } from '@/components/ui/motion'
 import { tan } from '@/i18n/announcements'
+import { versionToCome } from '@/lib/clientInfo'
 import { EASE, MS, motionOk } from '@/lib/motion'
 import { useTitleBanner } from '@/lib/titleBar'
 import { LevelIcon, LOOK } from './levels'
@@ -60,8 +62,26 @@ function shift(height: number, ms: number, ease: string, entering: boolean) {
     })
 }
 
+// An announcement can be shown by the app's version, which the shell may tell only after what is unread was asked:
+// that is then asked again. A first answer still on its way is dropped, or it would count as the new one.
+function useAskAgainWithVersion() {
+  const qc = useQueryClient()
+  useEffect(() => {
+    let gone = false
+    void versionToCome()?.then(async (learned) => {
+      if (!learned || gone) return
+      await qc.cancelQueries({ queryKey: keys.unread })
+      await qc.invalidateQueries({ queryKey: keys.unread })
+    })
+    return () => {
+      gone = true
+    }
+  }, [qc])
+}
+
 export function AnnouncementBar({ enabled }: { enabled: boolean }) {
   useUnreadCount(enabled)
+  useAskAgainWithVersion()
   const bars = useBars()
   const calm = useCalm()
   // What is drawn follows what the server says only while the page is calm; the person's own press counts at once.
