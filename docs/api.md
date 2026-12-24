@@ -12068,8 +12068,13 @@ The answer:
   not carry it out: the answer has `deleted: false` with the `path` and the `blob`
   that stay, as for a file others changed. That is no conflict and no refusal, and
   the rest of the change is made.
-- `conflicts` are the versions kept beside the pages, `written` how many files the
-  commit changed.
+- `conflicts` are what could not be combined, `written` how many files the commit
+  changed. A conflict is `{"kind", "page", "path", "copyPage", "copyPath"}`: `body`
+  or `header` (the device's version of the page at `path` is a page of its own,
+  `copyPage` at `copyPath`), `path` (both moved it; the server's place is kept),
+  `name` (the name was taken) or `file` (a file that is no page; the device's is at
+  `copyPath`). What does not apply is left out, and a client passes over a kind it
+  does not know.
 - A `change` stands for one set of files. **The same one with other files is `409 conflict`**, and
   nothing is written; the order of the files, and a content that is the base's sent or
   left out, make no difference. The commit is looked for from the first base on: a

@@ -399,6 +399,28 @@ func TestContractAttachmentsKeptApart(t *testing.T) {
 	}
 }
 
+// The same of attachments that the space keeps with its pages: other bytes at a path
+// that is taken are refused, and a change that was made is answered as it was.
+func TestContractAnAttachmentIsNotPutOverAnother(t *testing.T) {
+	t.Parallel()
+	d, sp := newPhone(t)
+	at := "assets/AAAAAAAAA1/photo.jpg"
+	mine := obj{"path": at, "sha256": d.stage("photo")}
+	_, first := d.apply(sp, "chg-1", mine)
+	tip := sp.Tip()
+	if code, b := d.apply(sp, "chg-2", obj{"path": at, "sha256": d.stage("another")}); code != 409 || b["error"] != "conflict" || b["path"] != at || sp.Tip() != tip {
+		t.Errorf("%d %v", code, b)
+	}
+	blob := gitstore.BlobID([]byte("photo"))
+	if code, b := d.apply(sp, "chg-3", obj{"path": at, "sha256": d.stage("another"), "base": obj{"commit": first["commit"], "path": at, "blob": blob}}); code != 200 {
+		t.Errorf("%d %v", code, b)
+	}
+	d.srv.ForgetApplies()
+	if code, again := d.apply(sp, "chg-1", mine); code != 200 || fmt.Sprint(again["files"], again["commit"]) != fmt.Sprint(first["files"], first["commit"]) {
+		t.Errorf("%d %v", code, again)
+	}
+}
+
 // An attachment kept apart that only moved has its bytes at the new path; one that
 // is not what the device had is a base the server does not have; and two files at
 // one path are refused. Nothing is stored of a change that is refused so.

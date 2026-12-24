@@ -1499,6 +1499,7 @@
     "features.mcp",
     "features.scim",
     "features.feedback",
+    "features.offline",
     "feedback.publicUrl",
     "moderation.respondHours",
     "moderation.keepDays",

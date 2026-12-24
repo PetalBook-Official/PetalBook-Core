@@ -140,15 +140,64 @@ func (s *Space) pushAssets(ctx context.Context, tx *txn) error {
 		files[i] = AssetFile{Rel: a.rel, Data: a.data, Path: a.file, ID: a.id, Size: a.size}
 		rels[i] = a.rel
 	}
-	author, committer := s.cm.git.identities(tx.by)
-	if err := b.Put(ctx, files, author, committer); err != nil {
-		var ue *UnavailableError
-		if !errors.As(err, &ue) && gitstore.KindOf(err) != gitstore.KindOther {
-			err = &UnavailableError{Msg: "The attachment repository: " + gitstore.Scrub(err.Error()) + ".", Err: err}
-		}
+	if err := s.putInRepo(ctx, b, tx.by, files); err != nil {
 		return err
 	}
 	tx.assets = nil
+	s.AssetsAppeared(rels)
+	return nil
+}
+
+func (s *Space) putInRepo(ctx context.Context, b AssetBackend, by Author, files []AssetFile) error {
+	author, committer := s.cm.git.identities(by)
+	err := b.Put(ctx, files, author, committer)
+	var ue *UnavailableError
+	if err != nil && !errors.As(err, &ue) && gitstore.KindOf(err) != gitstore.KindOther {
+		err = &UnavailableError{Msg: "The attachment repository: " + gitstore.Scrub(err.Error()) + ".", Err: err}
+	}
+	return err
+}
+
+// StoreAssets puts files into the attachment repository of a space that has one,
+// for a server that has a change of a device: Apply does not take them
+// (ErrApplyAssets). The caller has checked every path with ValidAssetPath. What
+// keeps a change out of the space keeps these out; ErrExists when a path has other
+// contents already.
+func (s *Space) StoreAssets(ctx context.Context, by Author, files []AssetFile) error {
+	if len(files) == 0 {
+		return nil
+	}
+	if s.evicted || s.cm == nil {
+		return errors.New("the space is evicted")
+	}
+	b, err := func() (AssetBackend, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.closed {
+			return nil, ErrClosed
+		}
+		if s.gate != nil {
+			if err := s.gate(); err != nil {
+				return nil, err
+			}
+		}
+		b := s.Assets()
+		if b == nil || !b.Direct() {
+			return nil, &UnavailableError{Msg: "The attachments of this space are being moved; try again in a moment."}
+		}
+		return b, nil
+	}()
+	if err != nil {
+		return err
+	}
+	by.Via = ViaOffline
+	if err := s.putInRepo(ctx, b, by, files); err != nil {
+		return err
+	}
+	rels := make([]string, len(files))
+	for i, f := range files {
+		rels[i] = f.Rel
+	}
 	s.AssetsAppeared(rels)
 	return nil
 }

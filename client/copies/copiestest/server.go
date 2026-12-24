@@ -345,6 +345,12 @@ func (p *Space) Asset(rel string) []byte {
 	return b
 }
 
+// made says whether a commit holds the change.
+func (p *Space) made(change string) bool {
+	commit, err := p.sp.FindApplied(context.Background(), change, "")
+	return err == nil && commit != ""
+}
+
 func (p *Space) open(first bool) {
 	p.srv.t.Helper()
 	o := space.Options{Root: p.Root, StateDir: p.Root + "-state", Identity: &space.Identity{SpaceID: p.ID},
@@ -973,6 +979,14 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 			assets = append(assets, space.AssetFile{Rel: rel, Data: a.Data})
 			continue
 		}
+		if strings.HasPrefix(at, "assets/") && !f.Deleted && f.Base == nil && a.Data != nil {
+			// Another attachment is never put aside for it either; a change that was
+			// made already is answered.
+			if had, err := os.ReadFile(filepath.Join(sp.Root, filepath.FromSlash(at))); err == nil && !bytes.Equal(had, a.Data) && !sp.made(in.Change) {
+				deny(w, 409, "conflict", at)
+				return
+			}
+		}
 		files = append(files, a)
 	}
 	if len(noBase) > 0 {
@@ -1016,10 +1030,10 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	default:
 		conflicts := []any{}
 		for _, x := range res.Conflicts {
-			conflicts = append(conflicts, x)
+			conflicts = append(conflicts, map[string]any{"kind": x.Kind, "page": x.ID, "path": x.Path, "copyPage": x.CopyID, "copyPath": x.CopyPath})
 		}
 		for _, x := range res.FileConflicts {
-			conflicts = append(conflicts, x)
+			conflicts = append(conflicts, map[string]any{"kind": "file", "path": x.Path, "copyPath": x.CopyPath})
 		}
 		out := []any{}
 		rest := res.Files

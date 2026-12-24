@@ -994,6 +994,29 @@ func TestApplyRefusesAttachmentsKeptElsewhere(t *testing.T) {
 	}
 }
 
+// StoreAssets puts them there, unless the space takes no changes or keeps its
+// attachments itself.
+func TestStoreAssetsPutsWhatApplyDoesNotTake(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	ctx, files := context.Background(), []AssetFile{{Rel: "AAAAAAAAA1/x.png", Data: []byte("x")}}
+	var ue *UnavailableError
+	if err := s.StoreAssets(ctx, deviceBo, files); !errors.As(err, &ue) {
+		t.Errorf("a space without such a repository: %v", err)
+	}
+	repo := &fakeRepo{got: map[string][]byte{}, via: map[string]AssetFile{}}
+	s.SetAssets(repo)
+	shut := errors.New("shut")
+	s.gate = func() error { return shut }
+	if err := s.StoreAssets(ctx, deviceBo, files); !errors.Is(err, shut) || len(repo.got) != 0 {
+		t.Errorf("%v, stored %v", err, repo.got)
+	}
+	s.gate = nil
+	if err := s.StoreAssets(ctx, deviceBo, files); err != nil || string(repo.got["AAAAAAAAA1/x.png"]) != "x" {
+		t.Errorf("%v, stored %v", err, repo.got)
+	}
+}
+
 // A folder the space spells in another case is that folder.
 func TestApplyUsesTheFoldersOfTheSpace(t *testing.T) {
 	t.Parallel()
