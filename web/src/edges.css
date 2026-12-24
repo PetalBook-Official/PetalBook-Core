@@ -245,23 +245,21 @@ html:not([data-titlebar])
         border-top-width: calc(var(--view-top) + var(--safe-top));
         max-height: none;
     }
+    /* The foot has a tint of its own, which sets the actions apart from what they are about. It goes on to the edge. It is
+       the tint already laid on the ground of the dialog: what scrolls under a foot (the sharing dialogs) does not show. */
     [data-layer="dialog"]:is([data-sheet], [data-full]) [data-slot$="dialog-footer"] {
         border-radius: 0;
+        background-color: color-mix(in srgb, var(--muted) 50%, var(--popover));
     }
-    /* A sheet has one ground, down to the edge and under it: its foot is set apart by a line. */
-    [data-layer="dialog"][data-sheet] [data-slot$="dialog-footer"] {
-        background-color: transparent;
-    }
-    /* Where a dialog fills the window, the foot's tint goes on to the edge. */
-    [data-layer="dialog"][data-full]:has([data-slot="dialog-footer"]) {
-        border-bottom-color: color-mix(in oklab, var(--muted) 50%, transparent);
+    [data-layer="dialog"]:is([data-sheet], [data-full]):has([data-slot$="dialog-footer"]) {
+        border-bottom-color: color-mix(in srgb, var(--muted) 50%, var(--popover));
     }
     /* Beside a column of the shell it would end in a hard edge: there the foot has the ground of the rest. */
-    html[data-edges] [data-layer="dialog"][data-full]:has([data-slot="dialog-footer"]) {
+    html[data-edges] [data-layer="dialog"]:is([data-sheet], [data-full]):has([data-slot$="dialog-footer"]) {
         border-bottom-color: transparent;
     }
-    html[data-edges] [data-layer="dialog"][data-full] [data-slot="dialog-footer"] {
-        background-color: transparent;
+    html[data-edges] [data-layer="dialog"]:is([data-sheet], [data-full]) [data-slot$="dialog-footer"] {
+        background-color: var(--popover);
     }
 }
 

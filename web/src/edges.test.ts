@@ -157,20 +157,23 @@ describe('what lies over the page', () => {
       expect(sources[`/src/components/${path}.tsx`]!.split('data-pane-scroll').length - 1, path).toBe(lists)
   })
   it('has the tint of a foot go on to the edge, and no foot of another color than its side strips in a shared window', () => {
-    // (A sheet has one ground.)
-    const sheet = put('<div data-layer="dialog" data-sheet><div data-slot="dialog-footer"></div></div>')
-    expect(said(sheet, PHONE)).not.toContain('border-bottom-color')
-    expect(said(sheet.firstElementChild!, PHONE)).toMatch(/background(-color)?: transparent/)
-    for (const kind of ['data-full']) {
+    for (const kind of ['data-sheet', 'data-full']) {
       const layer = put(`<div data-layer="dialog" ${kind}><div data-slot="dialog-footer"></div></div>`)
       const foot = layer.firstElementChild!
       expect(said(layer, PHONE), kind).toMatch(/border-bottom-color: color-mix\([^;]*var\(--muted\)/)
       expect(said(foot, PHONE), kind).toContain('border-radius: 0')
+      // Opaque: content of the sharing dialogs scrolls under it.
+      expect(said(foot, PHONE), kind).toMatch(
+        /background-color: color-mix\(in srgb, var\(--muted\) 50%, var\(--popover\)\)/,
+      )
       root.setAttribute('data-edges', '')
       expect(said(layer, PHONE), kind).toMatch(/border-bottom-color: transparent/)
-      expect(said(foot, PHONE), kind).toMatch(/background(-color)?: transparent/)
+      expect(said(foot, PHONE), kind).toContain('background-color: var(--popover)')
       root.removeAttribute('data-edges')
     }
+    // The other foot of a dialog that asks first.
+    const asks = put('<div data-layer="dialog" data-sheet><div data-slot="alert-dialog-footer"></div></div>')
+    expect(said(asks, PHONE)).toContain('border-bottom-color: color-mix')
   })
   it('leaves room for what is between the head and the foot over a keyboard, and scrolls as a whole instead', () => {
     const body = put('<div data-layer="dialog"><div data-slot="dialog-body"></div></div>').firstElementChild!

@@ -100,15 +100,7 @@ function Card({ step, depth }: { step: string; depth: number }) {
       {step === 'address' && (
         <form data-at="form">
           <label data-at="label">Address</label>
-          <input
-            data-at="field"
-            id="address"
-            data-carry="address"
-            data-box="80 40"
-            data-ghost-text=""
-            autoFocus
-            defaultValue="a@b.c"
-          />
+          <input data-at="field" id="address" data-carry="address" data-box="80 40" autoFocus defaultValue="a@b.c" />
         </form>
       )}
       {step !== 'address' && (

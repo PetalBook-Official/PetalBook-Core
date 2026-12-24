@@ -114,7 +114,30 @@ describe('a sheet whose height changes', () => {
     expect(sheet.style.overflow).toBe('visible')
     on(sheet)!.end()
     expect(live()).toEqual([])
-    expect(sheet.style.boxShadow + sheet.style.overflow + foot.style.backgroundColor).toBe('')
+    expect(sheet.style.boxShadow + sheet.style.overflow + foot.style.backgroundColor + foot.style.boxShadow).toBe('')
+  })
+
+  it('keeps the ground of its foot, down to the edge', () => {
+    foot.style.backgroundColor = 'rgb(9, 9, 9)'
+    becomes({ height: 400, inner: 366 })
+    expect(foot.style.backgroundColor).toBe('rgb(9, 9, 9)')
+    // What it keeps clear under its foot goes with the foot.
+    expect(foot.style.boxShadow).toBe('rgb(9, 9, 9) 0px 34px')
+    expect(sheet.style.boxShadow).toBe('')
+    on(sheet)!.end()
+    expect(foot.style.boxShadow).toBe('')
+    expect(foot.style.backgroundColor).toBe('rgb(9, 9, 9)')
+  })
+
+  it('has the ground of its foot under it where the foot goes with it', () => {
+    foot.style.backgroundColor = 'rgb(9, 9, 9)'
+    // The keyboard goes.
+    becomes({ height: 602 })
+    on(sheet)!.end()
+    becomes({ height: 300 })
+    expect(on(foot)).toBeUndefined()
+    expect(sheet.style.boxShadow).toContain('rgb(9, 9, 9)')
+    expect(sheet.style.boxShadow).not.toContain('rgb(1, 2, 3)')
   })
 
   it('goes up with the keyboard, its foot with it', () => {

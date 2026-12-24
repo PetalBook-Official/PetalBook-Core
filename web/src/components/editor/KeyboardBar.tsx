@@ -6,7 +6,7 @@ import { Copy, MoreHorizontal, Trash2, X } from 'lucide-react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
-import { exits, makeGhost } from '@/components/ui/exitGhost'
+import { exits, hideSecrets, makeGhost } from '@/components/ui/exitGhost'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { midway, movesOf } from '@/lib/rise'
@@ -56,6 +56,7 @@ class SheetExit extends Component<{ open: boolean; sheet: () => HTMLElement | nu
     const el = this.props.sheet()
     if (!prev.open || this.props.open || !el?.parentElement) return null
     const ghost = el.cloneNode(true) as HTMLElement
+    hideSecrets(ghost)
     // It may still be on its way up.
     Object.assign(ghost.style, midway(el))
     this.moves = movesOf(el)

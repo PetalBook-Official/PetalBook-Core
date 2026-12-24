@@ -251,7 +251,6 @@ function HolderPicker({
       <div className="grid min-w-0 grid-cols-1 gap-3 py-1" data-slot="holder-picker">
         <Input
           type="search"
-          data-ghost-text=""
           autoFocus
           autoComplete="off"
           className="h-10"

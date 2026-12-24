@@ -28,9 +28,7 @@ export function sunk(el: HTMLElement): { part: number; px: number } {
 /** The motion with which a sheet goes to its new height (ui/sheetHeight), by its `id`. */
 export const HEIGHT = 'pb-height'
 /** What stands at the bottom of a sheet while that goes on. */
-export const FEET = ['dialog-footer', 'alert-dialog-footer', 'sheet-footer', 'action-menu-footer']
-  .map((slot) => `[data-slot="${slot}"]`)
-  .join()
+export const FEET = '[data-slot$="dialog-footer"], [data-slot="sheet-footer"], [data-slot="action-menu-footer"]'
 
 const cssNamed = (a: Animation) => (a as Partial<CSSAnimation>).animationName
 const endless = (a: Animation) => a.effect?.getComputedTiming().endTime === Infinity
@@ -77,13 +75,18 @@ export function movesOf(el: HTMLElement): (copy: HTMLElement) => void {
   }))
   // What ui/sheetHeight has put on them for as long as that lasts.
   const { boxShadow, overflow } = el.style
-  const grounds = [...el.querySelectorAll<HTMLElement>(FEET)].map((foot) => foot.style.backgroundColor)
+  const grounds = [...el.querySelectorAll<HTMLElement>(FEET)].map(
+    (foot) => [foot.style.backgroundColor, foot.style.boxShadow] as const,
+  )
 
   return (copy) => {
     const now = everything(copy)
     if (was.some(({ id }) => id === HEIGHT)) {
       Object.assign(copy.style, { boxShadow, overflow })
-      copy.querySelectorAll<HTMLElement>(FEET).forEach((foot, i) => (foot.style.backgroundColor = grounds[i] ?? ''))
+      copy.querySelectorAll<HTMLElement>(FEET).forEach((foot, i) => {
+        const [backgroundColor, shadow] = grounds[i] ?? ['', '']
+        Object.assign(foot.style, { backgroundColor, boxShadow: shadow })
+      })
     }
     for (const { at, id, name, time, frames, timing } of was) {
       const on = now[at]

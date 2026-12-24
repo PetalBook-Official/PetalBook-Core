@@ -243,7 +243,6 @@ function HeirPicker({
       <Label className="break-words">{label}</Label>
       <Input
         type="search"
-        data-ghost-text=""
         value={term}
         onChange={(e) => setTerm(e.target.value)}
         placeholder={torg.heirSearch}

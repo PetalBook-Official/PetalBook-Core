@@ -11,7 +11,8 @@ import { comesUp, FEET, HEIGHT, rises, sunk } from '@/lib/rise'
 // - The way it comes and goes is another property (`translate`, sheets.css): the two add up, so what comes late, while
 //   the sheet is still on its way in, changes nothing of where its top is.
 // - The foot stands: it stays at the bottom while the sheet grows over it, and is neither carried off nor brought back.
-// - A sheet that gets lower is above the window's edge for the moment. What would show under it is filled with its ground.
+// - A sheet that gets lower is above the window's edge for the moment. What would show under it is filled with the ground
+//   that is at its lower edge: under a foot that stands, that foot's own.
 
 interface Size {
   width: number
@@ -30,6 +31,8 @@ function lowered(el: Element): number {
 // Something in it changes its height step by step already (a message that opens, ui/motion): the sheet goes with that.
 const opens = (el: Element) =>
   el.getAnimations?.({ subtree: true }).some((a) => a.id === ROOM && a.playState === 'running') ?? false
+
+const clear = (color: string) => !color || color === 'transparent' || color === 'rgba(0, 0, 0, 0)'
 
 // Shadows of the sheet's own shape, which reach `by` pixels further down and leave no gap on the way.
 function fill(by: number, height: number, ground: string): string {
@@ -71,18 +74,26 @@ export function followHeight(el: HTMLElement): () => void {
     const box = el.getBoundingClientRect()
     const bottom = box.bottom - (now.height - el.clientTop - now.inner)
     const fits = el.scrollHeight <= el.clientHeight + 1
-    const feet = [...el.querySelectorAll<HTMLElement>(FEET)].flatMap((foot) => {
+    const atEdge = [...el.querySelectorAll<HTMLElement>(FEET)].flatMap((foot) => {
       const at = lowered(foot)
       const stands = Math.abs(foot.getBoundingClientRect().bottom - at - bottom) < 2
-      const start = at - shown
-      // Further down than the sheet is only where the sheet need not cut off what is in it.
-      return stands && Math.abs(start) > 0.5 && (start < 0 || fits) ? [{ foot, start }] : []
+      return stands ? [{ foot, start: at - shown }] : []
     })
+    // Further down than the sheet is only where the sheet need not cut off what is in it.
+    const feet = atEdge.filter(({ start }) => Math.abs(start) > 0.5 && (start < 0 || fits))
     rest()
     if (Math.abs(from) <= 0.5) return
     const { backgroundColor, boxShadow } = getComputedStyle(el)
+    // A foot without a ground of its own has the sheet's.
+    const groundOf = (foot?: HTMLElement) => {
+      const own = foot ? getComputedStyle(foot).backgroundColor : ''
+      return clear(own) ? backgroundColor : own
+    }
+    // What the sheet keeps clear under its foot (the home indicator).
+    const kept = now.height - el.clientTop - now.inner
     if (from < 0) {
-      const under = fill(Math.ceil(-from), now.height, backgroundColor)
+      // Where the foot stands it brings the ground below it along (below); else it is the sheet's lower edge.
+      const under = fill(Math.ceil(-from), now.height, feet.length ? backgroundColor : groundOf(atEdge[0]?.foot))
       put(el, 'box-shadow', boxShadow && boxShadow !== 'none' ? `${under}, ${boxShadow}` : under)
       if (feet.some((f) => f.start > 0)) put(el, 'overflow', 'visible')
     }
@@ -91,8 +102,10 @@ export function followHeight(el: HTMLElement): () => void {
     running = [
       flow(el, down(from), timing),
       ...feet.map(({ foot, start }) => {
-        // What it goes over is not to be seen through it.
-        put(foot, 'background-color', backgroundColor)
+        // What it goes over is not to be seen through it, nor between it and the window's edge.
+        const ground = groundOf(foot)
+        put(foot, 'background-color', ground)
+        if (kept > 0.5) put(foot, 'box-shadow', `0 ${kept}px 0 0 ${ground}`)
         return flow(foot, down(start), timing)
       }),
     ]

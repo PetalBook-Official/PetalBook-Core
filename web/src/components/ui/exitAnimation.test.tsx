@@ -63,7 +63,7 @@ describe('closing a dialog its owner unmounts', () => {
     expect(ghosts()).toHaveLength(0)
   })
 
-  it('the copy holds nothing typed and is no dialog to the page: no password, no values, no role', async () => {
+  it('the copy keeps the words, has dots for a password, and is no dialog to the page', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -75,13 +75,12 @@ describe('closing a dialog its owner unmounts', () => {
     const ghost = document.querySelector<HTMLElement>('[data-slot="dialog-content"][data-exit-ghost]')!
     expect(ghost).not.toBeNull()
     expect(ghost.querySelector('input[type="password"]')).toBeNull()
-    for (const f of ghost.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')) {
-      expect(f.value).toBe('')
-      expect(f.getAttribute('value')).toBeNull()
-      expect(f.textContent).toBe('')
-    }
+    expect([...ghost.querySelectorAll<HTMLInputElement>('input, textarea')].map((f) => f.value)).toEqual([
+      '•••••••',
+      'typed after opening',
+      'private text',
+    ])
     expect(document.body.innerHTML).not.toContain('hunter2')
-    expect(document.body.innerHTML).not.toContain('typed after opening')
     // What the page's shortcuts look for to know a dialog is open.
     expect(document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal]')).toBeNull()
     await act(async () => void (await new Promise((r) => setTimeout(r, EXIT_MS + 50))))
@@ -357,17 +356,56 @@ describe('the copy of a sheet', () => {
 })
 
 describe('a copy', () => {
-  it('keeps the choice of a list, and what is typed only where the field says so', () => {
-    const page = document.createElement('div')
-    page.innerHTML =
-      '<select><option>25</option><option>50</option></select><input type="search" data-ghost-text /><input />'
-    const [size] = page.querySelectorAll('select')
-    const [search, other] = page.querySelectorAll('input')
-    size!.selectedIndex = 1
-    search!.value = 'ad'
-    other!.value = 'private'
-    const ghost = makeGhost(page)
+  const page = (html: string) => {
+    const el = document.createElement('div')
+    el.innerHTML = html
+    return el
+  }
+  const fields = (el: Element) => [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')]
+  const typed = (from: HTMLElement, ...words: string[]) => fields(from).forEach((f, i) => (f.value = words[i]!))
+
+  it('keeps the choice of a list, and the words of an ordinary field', () => {
+    const from = page(
+      '<select><option>25</option><option>50</option></select><input type="search" /><input /><textarea>old</textarea>',
+    )
+    from.querySelector('select')!.selectedIndex = 1
+    typed(from, 'ad', 'a name', 'two\nlines')
+    const ghost = makeGhost(from)
     expect(ghost.querySelector('select')!.value).toBe('50')
-    expect([...ghost.querySelectorAll('input')].map((f) => f.value)).toEqual(['ad', ''])
+    expect(fields(ghost).map((f) => f.value)).toEqual(['ad', 'a name', 'two\nlines'])
+  })
+
+  it('has dots for a hidden secret, and nothing of its value', () => {
+    const from = page('<input type="password" value="hunter2" /><input type="password" />')
+    typed(from, 'hunter2', '')
+    const ghost = makeGhost(from)
+    expect(fields(ghost).map((f) => [f.type, f.value])).toEqual([
+      ['text', '•••••••'],
+      ['text', ''],
+    ])
+    expect(ghost.innerHTML).not.toContain('hunter2')
+  })
+
+  it.each([
+    ['a one-time code', '<input autocomplete="one-time-code" />'],
+    ['a password that is shown', '<input type="text" autocomplete="current-password" />'],
+    ['a new one', '<input autocomplete="section-a new-password" value="s3cret" />'],
+    ['a marked field', '<input data-secret value="s3cret" />'],
+    ['a marked key', '<textarea data-secret>s3cret</textarea>'],
+  ])('is empty for %s', (_, html) => {
+    const from = page(html)
+    typed(from, 's3cret')
+    const ghost = makeGhost(from)
+    expect(fields(ghost)[0]!.value).toBe('')
+    expect(ghost.innerHTML).not.toContain('s3cret')
+  })
+
+  it('still takes a field for a secret after it stopped being a password one', async () => {
+    const from = document.body.appendChild(page('<input type="password" />'))
+    fields(from)[0]!.setAttribute('type', 'text')
+    await Promise.resolve()
+    typed(from, 's3cret')
+    expect(fields(makeGhost(from))[0]!.value).toBe('')
+    from.remove()
   })
 })

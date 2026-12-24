@@ -96,7 +96,6 @@ function List({ field }: { field: RefObject<HTMLInputElement | null> }) {
         <Input
           ref={field}
           type="search"
-          data-ghost-text=""
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={tl.search}
