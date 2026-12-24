@@ -7,6 +7,16 @@ import (
 	"petalbook.app/core/engine/gitstore"
 )
 
+// Taker is the space's store when it is one that receives what a server has, nil
+// for a repository. Receiving takes no lock of the space's.
+func (s *Space) Taker() gitstore.Taker {
+	if s.cm == nil {
+		return nil
+	}
+	store, _ := s.cm.kept.keep.(gitstore.Taker)
+	return store
+}
+
 // TakeIn puts what the server has, and the space's store has received, into the
 // space's files, a part at a time: other changes come in between. A page with a
 // change that is not sent is left as it is, and so is one that leave names (it
@@ -14,10 +24,7 @@ import (
 // says that there may be others. After an error the rest is taken in by the next
 // TakeIn.
 func (s *Space) TakeIn(ctx context.Context, leave func(page string) bool) (ids []string, all bool, err error) {
-	var store gitstore.Taker
-	if c := s.cm; c != nil {
-		store, _ = c.kept.keep.(gitstore.Taker)
-	}
+	store := s.Taker()
 	if store == nil {
 		return nil, false, invalidf("the space does not take in files this way")
 	}

@@ -40,6 +40,11 @@ func (e *NamesError) Error() string {
 // It answers once the copy is noted; it is made in the background (List says
 // how far it is). A copy that is there already is answered as it is.
 func (s *Service) Keep(ctx context.Context, accountID, spaceID string) (string, error) {
+	ctx, done, err := s.begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer done()
 	s.mu.Lock()
 	a := s.accounts[accountID]
 	var creds []*credential
@@ -72,7 +77,7 @@ func (s *Service) Keep(ctx context.Context, accountID, spaceID string) (string, 
 		}
 	}
 	if best == nil {
-		return "", last
+		return "", stopped(ctx, last)
 	}
 	return s.keep(ctx, a, best, in)
 }
@@ -84,9 +89,13 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 	}
 	need := int64(spareDisk)
 	if in.Known {
-		need += in.Text + in.History
-		if in.Assets == AssetsInSpace {
-			need += in.Attachments
+		switch {
+		case s.opt.Stores != nil:
+			need += in.RoomWithoutGit()
+		case in.Assets == AssetsInSpace:
+			need += in.Text + in.History + in.Attachments
+		default:
+			need += in.Text + in.History
 		}
 	}
 	if free, err := s.opt.FreeDisk(s.opt.Layout.Dir); err == nil && free < need {
@@ -123,6 +132,7 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 	s.mu.Lock()
 	s.copies[state.ID] = newCopy(state)
 	s.mu.Unlock()
+	s.changed()
 	s.poke()
 	return state.ID, nil
 }
@@ -323,7 +333,7 @@ func (s *Service) accountOf(r row) *account {
 // the contents of its files as they are now. It returns the commit.
 func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
 	if s.opt.Stores != nil {
-		return "", gitstore.ErrNoRepository // it is not filled by a fetch of Git's
+		return s.fillStore(ctx, r)
 	}
 	if free, err := s.opt.FreeDisk(s.opt.Layout.Dir); err == nil && free < lowDisk {
 		return "", ErrDiskFull
@@ -405,7 +415,13 @@ func sameNames(files []string) (bad []string) {
 
 // removeFolder deletes what a copy that is not whole left behind.
 func (s *Service) removeFolder(id string) error {
-	return errors.Join(s.disk.remove(s.root(id)), s.disk.remove(s.opt.Layout.StateDir(id)))
+	err := errors.Join(s.disk.remove(s.root(id)), s.disk.remove(s.opt.Layout.StateDir(id)))
+	if s.opt.Beside != nil {
+		for _, dir := range s.opt.Beside(id) {
+			err = errors.Join(err, s.disk.remove(dir))
+		}
+	}
+	return err
 }
 
 // whyNot asks the server, in words this package can read, why Git failed: Git
