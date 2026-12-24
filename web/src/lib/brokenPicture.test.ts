@@ -7,27 +7,35 @@ import { StaticBody } from '@/components/reading/StaticBody'
 import { createPageExtensions } from '@/components/editor/pageExtensions'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import { t } from '@/i18n'
+import { connection } from '@/api/exchange'
+import { printReady } from './printReady'
 import { pictureName } from './brokenPicture'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 // A picture that cannot be fetched is a box that says why, with a way to try again; nothing of it is the page's.
 
-let answer: () => Promise<{ status: number; ok: boolean }>
+let answer: () => Promise<Response>
+const status = (code: number, headers?: HeadersInit) => async () => new Response(null, { status: code, headers })
 const asked = vi.fn()
 const done: (() => unknown)[] = []
 let online = true
 beforeEach(() => {
   online = true
-  answer = async () => ({ status: 404, ok: false })
+  answer = status(404)
+  // Every test starts with a connection that is well.
+  connection.heard(null, 1)
   asked.mockReset()
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    // The ping is left unanswered: each test says itself when the connection is well again.
+    if (init.method !== 'HEAD') return new Promise(() => undefined)
     asked(url, init.method)
     return answer()
   })
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
 })
 afterEach(async () => {
+  vi.useRealTimers()
   for (const d of done.splice(0)) await act(async () => void d())
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -81,8 +89,8 @@ describe.each([
     [401, () => t.files.broken.forbidden],
     [503, () => t.files.broken.offline],
     [200, () => t.files.broken.unshowable],
-  ])('says which case it is after a %i, with the name of the file', async (status, words) => {
-    answer = async () => ({ status, ok: status === 200 })
+  ])('says which case it is after a %i, with the name of the file', async (code, words) => {
+    answer = status(code)
     await draw(PAGE)
     expect(box()).toBeNull()
     await fire('error')
@@ -126,6 +134,102 @@ describe.each([
     expect(box()).toBeNull()
   })
 
+  // The sources set again: each is one try.
+  const counted = () => {
+    const set = vi.spyOn(img(), 'setAttribute')
+    return () => set.mock.calls.filter(([n]) => n === 'src').length
+  }
+  const nothing = () => Promise.reject(new TypeError('offline'))
+  const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  // The same as `fire`, while the timers are the test's.
+  const fail = async () => {
+    await act(async () => void img().dispatchEvent(new Event('error')))
+    await later(0)
+  }
+
+  it('tries again when a short drop is over, though the connection was never given up', async () => {
+    answer = nothing
+    await draw(PAGE)
+    const tries = counted()
+    await fire('error')
+    expect(connection.state()).toBe('doubt')
+    await act(async () => connection.heard(null, 1))
+    expect(tries()).toBe(1)
+  })
+
+  it('does not go round when only this file gets no answer', async () => {
+    answer = nothing
+    await draw(PAGE)
+    const tries = counted()
+    for (let i = 0; i < 8; i++) {
+      await fire('error')
+      await act(async () => connection.heard(null, 1))
+    }
+    expect(tries()).toBe(3)
+    // The system's word that it is back is news, and so is a press.
+    await fire('error')
+    await act(async () => void window.dispatchEvent(new Event('online')))
+    expect(tries()).toBe(4)
+  })
+
+  it.each([502, 503, 504])('tries again by itself after a %i, a few times, further apart', async (code) => {
+    answer = status(code, { 'Retry-After': '2' })
+    await draw(PAGE)
+    vi.useFakeTimers()
+    const tries = counted()
+    await fail()
+    expect(connection.state()).toBe('good')
+    await later(4_000)
+    expect(tries()).toBe(0)
+    await later(1_000)
+    expect(tries()).toBe(1)
+    await fail()
+    await later(15_000)
+    expect(tries()).toBe(2)
+    await fail()
+    await later(45_000)
+    expect(tries()).toBe(3)
+    await fail()
+    await later(600_000)
+    expect(tries()).toBe(3)
+  })
+
+  it('waits as long as the server asks, up to a minute', async () => {
+    answer = status(503, { 'Retry-After': '3600' })
+    await draw(PAGE)
+    vi.useFakeTimers()
+    const tries = counted()
+    await fail()
+    await later(59_000)
+    expect(tries()).toBe(0)
+    await later(1_000)
+    expect(tries()).toBe(1)
+  })
+
+  it('leaves no timer behind once the picture is there', async () => {
+    answer = status(503)
+    await draw(PAGE)
+    vi.useFakeTimers()
+    const tries = counted()
+    await fail()
+    await act(async () => void img().dispatchEvent(new Event('load')))
+    await later(600_000)
+    expect(tries()).toBe(0)
+  })
+
+  it('asks once more, quietly, for a picture that the server says is there', async () => {
+    answer = status(200, { 'Content-Type': 'image/png' })
+    await draw(PAGE)
+    const tries = counted()
+    await fire('error')
+    expect(tries()).toBe(1)
+    expect(box()!.textContent).not.toContain(t.files.broken.unshowable)
+    // It fails again: the file is the reason.
+    await fire('error')
+    expect(tries()).toBe(1)
+    expect(box()!.textContent).toContain(t.files.broken.unshowable)
+  })
+
   it('does not ask another site', async () => {
     await draw('![x](https://pictures.example/a.png)\n')
     await fire('error')
@@ -140,6 +244,27 @@ describe.each([
     await fire('error')
     expect(box()!.style.width).toBe('320px')
     expect(box()!.style.aspectRatio).toBe('320 / 200')
+  })
+})
+
+describe('printing', () => {
+  it('waits for the words of a picture that cannot be shown', async () => {
+    let say: (r: Response) => void = () => undefined
+    answer = () => new Promise((r) => (say = r))
+    await reading(PAGE)
+    // As in a browser: a picture that failed is over with.
+    let over = false
+    Object.defineProperty(img(), 'complete', { get: () => over })
+    let ready = false
+    // (A wait long enough that only the words can end it.)
+    const waited = printReady(document.body, 60_000).then(() => (ready = true))
+    over = true
+    await fire('error')
+    await act(() => new Promise((r) => setTimeout(r, 120)))
+    expect(ready).toBe(false)
+    await act(async () => say(new Response(null, { status: 404 })))
+    await act(() => waited)
+    expect(box()!.textContent).toContain(t.files.broken.missing)
   })
 })
 
