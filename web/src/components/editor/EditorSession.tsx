@@ -137,7 +137,7 @@ import { headingAnchorsOf } from '@/components/editor/headingAnchors'
 import { findLink, LinkReport, pageLinksOf, type PageLinkTarget } from '@/components/editor/pageLinks'
 import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
-import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
+import { SaveIndicator, SaveNews, useSaidAway } from '@/components/editor/SaveIndicator'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
 import { useMergeNews } from '@/components/editor/mergeNews'
 import { TagsEditor } from '@/components/editor/TagsEditor'
@@ -505,6 +505,28 @@ export function EditorSession({
     toast.error(t.editor.save.notKept, { id: nowhereToast, description: t.editor.save.notKeptHint, duration: 12_000 })
     return () => void toast.dismiss(nowhereToast)
   }, [nowhere, nowhereToast])
+  // A version that was asked for and is not made is said until it is, or until the person puts it away. (Not beside the
+  // question of a conflict, which comes first.)
+  const versionLost = snapshot.state === 'conflict' ? 0 : controller.versionLost
+  useEffect(() => {
+    if (!versionLost) return
+    const id = `version-${initial.id}-${versionLost}`
+    // (It is told of every end of the message, also of the one below.)
+    let away = false
+    toast.error(t.editor.save.versionLost, {
+      id,
+      duration: Infinity,
+      closeButton: true,
+      action: { label: t.editor.save.retry, onClick: () => void controller.retryVersion() },
+      onDismiss: () => {
+        if (!away) controller.dismissVersion(versionLost)
+      },
+    })
+    return () => {
+      away = true
+      toast.dismiss(id)
+    }
+  }, [controller, versionLost, initial.id])
   // Reads the whole page as a save would write it (the header with the values as edited, then the body as Markdown),
   // while the editor is there; what it returns holds that in memory for the person to copy. Null: nothing to read, or
   // text of the source view that does not read, which that view holds whole.
@@ -914,6 +936,17 @@ export function EditorSession({
   const shellRef = useRef<HTMLDivElement>(null)
   const pageScroller = useRef<HTMLDivElement>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
+  // What floats at the bottom of the window (a message, the label of the connection) keeps above the bar there.
+  useEffect(() => {
+    if (!barSlot) return
+    const root = document.documentElement
+    const seen = new ResizeObserver(() => root.style.setProperty('--edit-bar', `${barSlot.offsetHeight}px`))
+    seen.observe(barSlot)
+    return () => {
+      seen.disconnect()
+      root.style.removeProperty('--edit-bar')
+    }
+  }, [barSlot])
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
   const low = useLowView() && shell
@@ -1328,12 +1361,17 @@ export function EditorSession({
     spaces: () => api.spaces(),
     session: () => api.session(),
   }))
+  const saidAway = useSaidAway()
   // Not over the text while the top bar is away: it is said when the bar is back.
   const {
     show: showMerge,
     savedOn,
     ...merged
-  } = useMergeNews(low || sv.broken || shownSave.state === 'error' || shownSave.state === 'conflict', space, mergeReads)
+  } = useMergeNews(
+    low || saidAway || sv.broken || shownSave.state === 'error' || shownSave.state === 'conflict',
+    space,
+    mergeReads,
+  )
   useEffect(() => {
     mergeShown.bind(showMerge)
     savedOnMerge.bind(savedOn)

@@ -37,11 +37,13 @@ async function load(lang: 'zh-CN' | 'en-US') {
       headerBroken?: boolean
       again?: SaveSnapshot['again']
       trying?: boolean
+      away?: boolean
     } = {},
   ) =>
     saveLook({
       snapshot: { state, ...(more.e ? { error: errors[more.e] } : {}), ...(more.again ? { again: more.again } : {}) },
       trying: more.trying,
+      away: more.away,
       draftSafe: more.draftSafe ?? false,
       kept: more.kept ?? true,
       local: more.local ?? false,
@@ -112,6 +114,18 @@ const TABLE: [string, Parameters<Look>, SaveIcon, SaveIcon, SaveLook['tone'], Sa
   ['conflict', ['conflict'], 'cloud-alert', 'triangle-alert', 'warning', 'resolve'],
 ]
 
+// The server cannot be reached: said also when nothing waits for it, but not over what needs the person.
+const AWAY: [string, Parameters<Look>, SaveIcon, SaveLook['action']][] = [
+  ['saved', ['saved', { draftSafe: true }], 'cloud-off', undefined],
+  ['drafted', ['drafted', { draftSafe: true }], 'cloud-off', undefined],
+  ['typing', ['dirty'], 'cloud-off', 'retry'],
+  ['a version is out', ['committing', { draftSafe: true }], 'cloud-off', 'retry'],
+  ['typing, kept nowhere', ['dirty', { kept: false }], 'cloud-upload', undefined],
+  ['conflict', ['conflict'], 'cloud-alert', 'resolve'],
+  ['signed out', ['error', { e: 'signedOut' }], 'cloud-alert', 'retry'],
+  ['a header with a mistake', ['saved', { headerBroken: true }], 'cloud-alert', undefined],
+]
+
 beforeEach(() => localStorage.clear())
 
 describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
@@ -126,6 +140,16 @@ describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
       expect(l.text).not.toMatch(/浏览器|browser/i)
       if (here) expect(l.icon).not.toMatch(/cloud/)
     }
+  })
+
+  it.each(AWAY)('while away: %s', async (_, [state, more], icon, action) => {
+    const { look } = await load(lang)
+    const l = look(state, { ...more, away: true })
+    expect(l.icon).toBe(icon)
+    expect(l.action).toBe(action)
+    if (icon === 'cloud-off') expect(l.text).toMatch(/^(离线|Offline)/)
+    // There is no server to be away from on one's own computer.
+    expect(look(state, { ...more, local: true, away: true })).toEqual(look(state, { ...more, local: true }))
   })
 
   it('says saved only of what the server or the engine has', async () => {

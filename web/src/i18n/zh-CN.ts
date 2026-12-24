@@ -328,6 +328,11 @@ export const zhCN = {
       versioning: '正在保存版本…',
       noNetwork: '离线。最新的更改只在此设备上，恢复连接后会自动保存。',
       noNetworkDrafted: '离线。草稿已在服务器上，版本尚未保存。',
+      // Nothing is unsaved, and the server cannot be reached.
+      offlineUpToDate: (when: string) => `离线。页面已保存到服务器，${when}。`,
+      offlineUpToDateName: '离线，页面已保存到服务器',
+      offlineDrafted: (when: string) => `离线。草稿已保存到服务器，${when}。`,
+      offlineDraftedName: '离线，草稿已保存到服务器',
       signInAgain: '需要重新登录，最新的更改尚未保存。',
       failed: '保存失败，最新的更改尚未保存。',
       failedDrafted: '版本保存失败，草稿已在服务器上。',
@@ -346,6 +351,8 @@ export const zhCN = {
       trying: '正在重试。最新的更改仍保留在此设备上。',
       tryingDrafted: '正在重试保存版本。草稿已在服务器上。',
       retryNow: '立即重试',
+      // "Save version" failed, and the text has gone on since: it is not tried again by itself.
+      versionLost: '版本未保存',
       // The page has what was saved elsewhere meanwhile: the name of the icon, the sentence, and whose it is.
       merged: '已合并此页面的其他修改',
       mergedText: '你编辑期间，此页面另有修改，已合并到这里。',

@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { badWire } from '@/testing/badWire'
 import { ours } from '@/testing/ours'
+import { connection } from './exchange'
+import { limits } from './limits'
 import {
   api as accountApi,
   ApiError,
@@ -86,26 +88,74 @@ describe('what counts as an answer', () => {
       () => 'Wed, 23 Dec 2026 12:00:40 GMT',
       { Date: 'Wed, 23 Dec 2026 12:00:00 GMT' },
     ],
-  ])('keeps the time a proxy names %s, and does not ask again before it', async (_, at, headers) => {
+  ])('says to a save the time a proxy names %s', async (_, at, headers) => {
     const [{ id }] = (await api.listPages({ limit: 1 })).items
     const page = await api.getPage(id)
-    const fault = {
+    net.fault(/\/draft$/, {
       kind: 'answer',
       status: 503,
       body: '<html>Busy</html>',
       headers: { ...headers, 'Retry-After': at() },
-    } as const
-    net.fault(/\/draft$/, fault)
-    net.fault(/\/pages\/[^/]+$/, fault)
+    })
     const save = watch(api.putDraft(id, { baseRev: page.rev, prev: '', meta: page.meta, body: 'typed\n' }))
+    await pass(60_000)
+    expect(save.error).toMatchObject({ code: 'network', answered: 503 })
+    expect(Math.abs(save.error!.waits! - 40)).toBeLessThanOrEqual(1)
+  })
+
+  // A read is asked once more: after a short time that was named, else as if none was.
+  const PROXY = { kind: 'answer', status: 503, body: '<html>Busy</html>' } as const
+  it.each([
+    [undefined, 0],
+    ['0', 0],
+    ['3', 3000],
+    ['5', 5000],
+    ['6', 0],
+    ['3600', 0],
+    ['Fri, 31 Dec 9999 23:59:59 GMT', 0],
+  ])('a read that meets one 503 of a proxy with Retry-After %s recovers after %i ms', async (named, ms) => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
     net.asked.length = 0
+    net.fault(
+      /\/pages\/[^/]+$/,
+      { ...PROXY, headers: named === undefined ? {} : { 'Retry-After': named } },
+      { times: 1 },
+    )
+    const read = watch(api.getPage(id))
+    const asked = () => net.asked.filter((a) => /\/pages\/[^/]+$/.test(a.path)).length
+    if (ms) {
+      await pass(ms - 100)
+      expect(asked()).toBe(1)
+    }
+    await pass(200)
+    expect(asked()).toBe(2)
+    expect(read.value).toMatchObject({ id })
+  })
+  it.each([
+    [undefined, 1000],
+    ['3', 3000],
+    ['60', 1000],
+  ])('and one 503 of the server’s own with Retry-After %s after %i ms', async (named, ms) => {
+    limits.serverError = 1000
+    const headers: Record<string, string> = named === undefined ? {} : { 'Retry-After': named }
+    fx.fail('GET', '/api/spaces/default/tree', 503, { code: 'internal' }, { times: 1, headers })
+    const read = watch(api.tree())
+    await pass(ms - 100)
+    expect(read.value).toBeUndefined()
+    await pass(200)
+    limits.serverError = null
+    expect(read.value).toBeDefined()
+  })
+
+  it('a read fails with what is known by then: that PetalBook cannot be reached, not that a part has a fault', async () => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    net.fault(/./, { ...PROXY, headers: { 'Retry-After': '60' } })
     const read = watch(api.getPage(id))
     await pass(60_000)
-    for (const { error } of [save, read]) {
-      expect(error).toMatchObject({ code: 'network', answered: 503 })
-      expect(Math.abs(error!.waits! - 40)).toBeLessThanOrEqual(1)
-    }
-    expect(net.asked.filter((a) => /\/pages\/[^/]+$/.test(a.path))).toHaveLength(1)
+    expect(connection.state()).toBe('away')
+    expect(read.error).toMatchObject({ code: 'network', lost: 'read' })
+    expect(read.error!.answered).toBeUndefined()
+    expect(read.error!.waits).toBeUndefined()
   })
 
   it('reads a date in Retry-After of the server’s own, and nothing in what is over or no time', async () => {
@@ -115,13 +165,13 @@ describe('what counts as an answer', () => {
         '/api/spaces/default/tree',
         503,
         { code: 'internal' },
-        { times: 1, headers: { 'Retry-After': value } },
+        { times: 2, headers: { 'Retry-After': value } },
       )
       const read = watch(api.tree())
       await pass(5_000)
       return read.error?.waits
     }
-    expect(await wait(new Date(Date.now() + 90_000).toUTCString())).toBeGreaterThan(85)
+    expect(await wait(new Date(Date.now() + 90_000).toUTCString())).toBeGreaterThan(80)
     // No longer than a day: a timer has an end.
     expect(await wait('Fri, 31 Dec 9999 23:59:59 GMT')).toBe(86_400)
     expect(await wait(new Date(Date.now() - 90_000).toUTCString())).toBeUndefined()

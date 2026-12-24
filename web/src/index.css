@@ -2406,8 +2406,8 @@ html[data-floating-bar] .pb-connection {
 :root {
     --bar-h: 56px;
     --bottom-inset: var(--safe-bottom);
-    /* What floats there keeps above the keyboard too. */
-    --float-under: max(var(--bottom-inset), var(--keyboard));
+    /* What floats there keeps above the keyboard too, and above a page's bar of tools (EditorSession sets its height). */
+    --float-under: calc(max(var(--bottom-inset), var(--keyboard)) + var(--edit-bar, 0px));
 }
 /* What the focus moves to, or a script brings into view, stops above it too. */
 html {

@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react'
 import {
   CloudAlert,
   CloudCheck,
@@ -10,10 +19,13 @@ import {
   UserRoundPen,
 } from 'lucide-react'
 import { ApiError } from '@/api/client'
+import { connection } from '@/api/exchange'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
+import { awayNotice } from '@/lib/awayNotice'
+import { connectionLabel } from '@/lib/connectionWatch'
 import { inPlace } from '@/lib/place'
 import { relativeTime } from '@/lib/time'
 import type { MergedBy, MergeNews } from './mergeNews'
@@ -52,14 +64,28 @@ interface State {
   // Others' changes are in the text since a moment ago.
   merge?: MergeNews
 }
+// What the icon and its sentence say besides: that the server cannot be reached.
+interface Shown extends State {
+  away?: boolean
+}
 
-const look = (state: State) =>
+const look = (state: Shown) =>
   saveLook({ ...state, trying: state.trying || state.retrying, local: inPlace(false, true) })
 // What needs the person comes before the news.
-const mergeSaid = (state: State) =>
-  state.merge && !state.headerBroken && state.snapshot.state !== 'error' && state.snapshot.state !== 'conflict'
+const mergeSaid = (state: Shown) =>
+  state.merge &&
+  !state.away &&
+  !state.headerBroken &&
+  state.snapshot.state !== 'error' &&
+  state.snapshot.state !== 'conflict'
     ? state.merge
     : undefined
+
+// Said at the pace of the label at the bottom of the window (lib/connectionLabel), in whose place it is said here.
+const labelAway = () => connectionLabel.get() === 'away'
+export const useSaidAway = () =>
+  useSyncExternalStore(connectionLabel.subscribe, labelAway, labelAway) && inPlace(true, false)
+const isAway = () => connection.state() === 'away'
 
 // A press by finger or mouse leaves the focus where it is: in the text, so that a phone's keyboard stays up. Focus that
 // comes by the keyboard or from assistive technology is taken as usual.
@@ -88,7 +114,7 @@ export function SaveIndicator({
   onOpenConflict,
   onReading,
   className = '',
-  ...state
+  ...given
 }: State & {
   onRetry: () => void
   onOpenConflict: () => void
@@ -98,7 +124,14 @@ export function SaveIndicator({
 }) {
   const [open, setOpen] = useState(false)
   const keep = useKeptFocus()
+  const state: Shown = { ...given, away: useSaidAway() }
   const { icon, tone, text, name: saveName = text } = look(state)
+  // The label need not say it as well while this does. It is told as soon as the connection is away, or it would show
+  // for a moment.
+  const button = useRef<HTMLButtonElement>(null)
+  const gone = useSyncExternalStore(connection.subscribe, isAway, isAway)
+  const says = (gone || !!state.away) && look({ ...state, away: true }).icon === 'cloud-off'
+  useEffect(() => (says && button.current ? awayNotice.watch(button.current) : undefined), [says])
   const merge = mergeSaid(state)
   const Icon = merge ? UserRoundPen : ICONS[icon]
   const name = merge ? t.editor.save.merged : saveName
@@ -126,6 +159,7 @@ export function SaveIndicator({
       }}
     >
       <PopoverTrigger
+        ref={button}
         data-slot="save-state"
         data-icon={merge ? 'merged' : icon}
         aria-label={t.fmt.labeled(t.editor.save.label, name)}
@@ -186,7 +220,7 @@ function Merged({ who }: Pick<MergeNews, 'who'>) {
 }
 
 // What the popover says, with the time as it is when it opens.
-function Sentence({ onAction, ...state }: State & { onAction: (action: 'retry' | 'resolve') => void }) {
+function Sentence({ onAction, ...state }: Shown & { onAction: (action: 'retry' | 'resolve') => void }) {
   const keep = useKeptFocus()
   const { text, action } = look(state)
   const busy = state.retrying || (state.trying && state.snapshot.again !== undefined)

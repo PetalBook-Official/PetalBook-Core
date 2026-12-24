@@ -260,7 +260,7 @@ const MAX_WAIT_LIMIT_MS = 30_000
 const RETRY_FIRST_MS = 1000
 export const RETRY_LONGEST_MS = 60_000
 // The longest a server is believed that names a time (in seconds).
-const RETRY_AFTER_MOST = 24 * 60 * 60
+const RETRY_AFTER_MOST = 2 * 60
 // A failure is no news while the next try comes within this time of the first one.
 const SOON_MS = 10_000
 // A tab hidden for longer tries nothing until it is looked at.
@@ -601,10 +601,11 @@ export class SaveController {
   private headerSaved: PageMeta = {}
   // The headers of the last stores, by the mark each was sent with.
   private sentHeaders: { mark: string; meta: PageMeta }[] = []
-  // Consecutive failed attempts that are tried again, and when the next one may start; of that, what the server asked for.
+  // Consecutive failed attempts that are tried again, and when the next one may start; and when a look at the tab
+  // may start one before that.
   private failures = 0
   private backoffUntil = 0
-  private notBefore = 0
+  private lookAgain = 0
   // The last of them, and when the first was. Set until something is stored. `version`: it was "save version" that
   // failed, with nothing else owed: the next typing is stored as ever.
   private trouble: { error: ApiError; since: number; version: boolean } | null = null
@@ -625,7 +626,12 @@ export class SaveController {
   // The rev of the file the person chose their text over, until that is stored.
   private chosenOver: string | null = null
   private wantCommit = false
+  // The edits "save version" was last pressed for.
+  private askedAt = 0
   private retryCommit = false
+  // See giveUpVersion.
+  versionLost = 0
+  private versionsLost = 0
   private keepaliveOnce = false
   private conflict: ConflictInfo | null = null
   // For a conflict with a newer file: the file the person's text was on (see rebaseOnto).
@@ -728,7 +734,11 @@ export class SaveController {
   private settle() {
     if (this.conflict) return this.set('conflict')
     if (this.hasUnsaved() || this.forceStore) return this.set('dirty')
-    this.set(this.serverDraft && !this.stale ? 'drafted' : 'saved')
+    const drafted = this.serverDraft && !this.stale
+    if (!drafted) this.versionMade()
+    // (After a refusal the draft went by another way, and nothing tries the version.)
+    else if (this.retryCommit && !this.wantCommit && !this.trouble) this.giveUpVersion()
+    this.set(drafted ? 'drafted' : 'saved')
   }
 
   private clock(): number {
@@ -743,12 +753,17 @@ export class SaveController {
       this.retryCommit = true
       this.wantCommit = false
     }
+    // Typed while "save version" was out: that is stored by another route, at the pace of the typing, and the version is
+    // not of the text any more.
+    const typed = version && this.owes() && !this.closed
+    if (typed) this.giveUpVersion()
     if (!this.worthTrying(err)) {
+      // (The same with a store before the version, which nothing tries again.)
+      if (this.retryCommit && this.timer !== undefined) this.giveUpVersion()
       this.recovered()
       return this.set('error', err)
     }
-    // Typed while "save version" was out: that is stored by another route, at the pace of the typing.
-    if (version && this.owes() && !this.closed) {
+    if (typed) {
       this.recovered()
       this.timer ??= setTimeout(() => this.due(), this.opts.debounceMs ?? DEFAULT_DEBOUNCE_MS)
       return this.set('error', err, 'soon')
@@ -757,7 +772,6 @@ export class SaveController {
     const random = this.opts.random ?? Math.random
     const pause = Math.min(RETRY_FIRST_MS * 2 ** this.failures++, RETRY_LONGEST_MS) * (1 + random() / 2)
     const asked = Math.min(err.waits ?? err.retryAfter ?? 0, RETRY_AFTER_MOST) * 1000 * (1 + random() / 4)
-    this.notBefore = now + asked
     this.backoffUntil = now + Math.max(pause, asked)
     this.trouble = { error: err, since: this.trouble?.since ?? now, version }
     this.waitAgain()
@@ -784,8 +798,36 @@ export class SaveController {
   private recovered() {
     this.failures = 0
     this.backoffUntil = 0
-    this.notBefore = 0
+    this.lookAgain = 0
     this.trouble = null
+    if (!this.snapshot.failing) return
+    const { failing: _, ...rest } = this.snapshot
+    void _
+    this.snapshot = rest
+    this.listeners.forEach((l) => l())
+  }
+
+  // --- a version that was not made ---
+  // The one asked for is given up, and that has to be said: `versionLost` is its number until a version is made, the
+  // person tries again, or puts the message away.
+  private giveUpVersion() {
+    this.retryCommit = false
+    this.versionLost = ++this.versionsLost
+    this.notify()
+  }
+  private versionMade() {
+    if (!this.versionLost) return
+    this.versionLost = 0
+    this.notify()
+  }
+  // Stores what is typed, then makes the version.
+  retryVersion(): Promise<void> {
+    this.versionMade()
+    this.backoffUntil = 0
+    return this.commit()
+  }
+  dismissVersion(nth: number) {
+    if (nth === this.versionLost) this.versionMade()
   }
   private reachable(): boolean {
     return this.opts.reachable?.() ?? true
@@ -847,8 +889,9 @@ export class SaveController {
     this.scheduleLocal()
     // Keep the text, stop talking to the server until the person decides.
     if (this.conflict) return
-    // Typing after a failed "save version" does not turn the next autosave into one, nor wait for it.
-    this.retryCommit = false
+    // Typing after a failed "save version" does not turn the next autosave into one, nor wait for it. (One that is
+    // being tried goes on.)
+    if (this.retryCommit && !this.wantCommit) this.giveUpVersion()
     if (this.trouble?.version) this.recovered()
     if (this.state !== 'storing' && this.state !== 'committing') this.set('dirty')
     this.clearTimer()
@@ -1043,19 +1086,22 @@ export class SaveController {
   // still to store: that goes through the loop, which finds out by itself.
   noticeVisible() {
     this.hiddenAt = undefined
-    // A request that got no answer is made again at once; after a fault of the server's, or of what stands before it,
-    // the wait goes on.
-    if (this.trouble?.error.code === 'network' && this.trouble.error.answered === undefined) this.noticeOnline()
-    else this.goOn()
+    // What waits after a failure goes now, once in the time of a wait: a try that fails too makes a new wait, and looks
+    // that follow each other must not each be a request.
+    if (this.trouble && !this.running && this.clock() >= this.lookAgain) {
+      this.lookAgain = this.backoffUntil
+      this.backoffUntil = 0
+    }
+    this.goOn()
     if (this.closed || this.running || this.conflict || this.hasUnsaved() || this.uncertain || this.state === 'error')
       return
     void this.refresh()
   }
 
-  // The server can be reached again, or the browser is back online. Only what the server asked for is still waited for.
+  // The server can be reached again, or the browser is back online: whatever time was named, it was for before.
   noticeOnline() {
     this.failures = 0
-    this.backoffUntil = this.notBefore
+    this.backoffUntil = 0
     this.goOn()
   }
 
@@ -1190,6 +1236,7 @@ export class SaveController {
     this.clearTimer()
     if (this.conflict) return this.inflight ?? Promise.resolve()
     this.wantCommit = true
+    this.askedAt = this.editSeq
     return this.kick()
   }
 
@@ -1283,6 +1330,8 @@ export class SaveController {
   // --- conflict resolution ---
   // `base`: the file the person's text was on, when the conflict is with a newer file.
   private raise(info: ConflictInfo, base?: Page) {
+    // The answer to the question stores a draft, not the version that was asked for.
+    if (this.retryCommit) this.giveUpVersion()
     this.conflict = info
     this.conflictBase = base
     this.clearTimer()
@@ -1379,6 +1428,8 @@ export class SaveController {
     this.editSeq = 0
     this.storedSeq = 0
     this.forceStore = false
+    // The text it was asked for is given up.
+    this.versionMade()
     this.forgetLocal()
     if (!info) {
       this.settle()
@@ -1587,6 +1638,7 @@ export class SaveController {
     this.pendingDelete = null
     this.wantCommit = false
     this.retryCommit = false
+    this.versionMade()
     this.settle()
   }
 
@@ -1841,6 +1893,7 @@ export class SaveController {
         this.setOurs([])
         this.serverDraft = dv ? toServerDraft(dv) : null
         this.stale = !!dv
+        if (this.wantCommit) this.giveUpVersion()
         this.wantCommit = false
         this.raise({ kind: 'file', theirs: swept ? { ...file, committed: swept } : file, mine }, base)
         return 'stop'
@@ -1859,7 +1912,7 @@ export class SaveController {
         else this.file = file
         this.serverDraft = d.where === 'draft' && dv ? toServerDraft(dv) : null
         this.stale = false
-        this.wantCommit = this.wantCommit && d.where === 'draft'
+        this.wantCommit &&= d.where === 'draft' || this.askedAt > seq
         // Observed: what is still ours is the draft there, if any.
         this.setOurs(dv && d.where === 'draft' ? [oursOf(dv.baseRev, dv)] : [])
         this.markStored(seq, d.where)
@@ -2073,8 +2126,9 @@ export class SaveController {
     const rewritten = textRev !== page.rev
     const typing = this.hasUnsaved()
     const { unshown, lineage } = this
+    // (Also when the server had nothing to merge with this save, and somebody saved after it.)
     const merge: Merge | undefined =
-      merged || unshown
+      merged || unshown || (own.length > 0 && !own.includes(page.rev))
         ? { from: unshown?.from ?? lineage, upTo: page.rev, own: [...(unshown?.own ?? []), ...own] }
         : undefined
     this.unshown = typing ? merge : undefined
@@ -2084,7 +2138,13 @@ export class SaveController {
     this.setOurs([])
     this.serverDraft = null
     this.stale = false
-    this.wantCommit = false
+    if (this.askedAt > this.storedSeq) {
+      // Asked for again for what was typed since: that one is still to come, or still not made.
+      if (this.retryCommit) this.wantCommit = true
+    } else {
+      this.wantCommit = false
+      this.versionMade()
+    }
     this.retryCommit = false
     if (rewritten && typing) {
       // The text typed while the commit was out is on top of what was sent, not of

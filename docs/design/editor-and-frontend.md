@@ -240,7 +240,9 @@ here). The UI supports Chinese and English from the first phase.
   capsule on a phone, after the path on a wider window, at the start of a peek's
   actions, and there while the history is open. A cloud is a server, a laptop this
   computer; the shape, not the color, tells offline from a failure. Offline is only a
-  server that cannot be reached: any 5xx answer is a failure. What another try can
+  server that cannot be reached: any 5xx answer is a failure. It is said also when
+  nothing is unsaved, in place of the label at the bottom of the window
+  ([connection.md](connection.md)). What another try can
   change is tried again by itself ([storage-and-sync.md](storage-and-sync.md), 4.4),
   and the sentence says so, with "Try now". For the first 10 seconds or so that is no
   news: the icon says "on its way", unless this device could not keep the text. A try
@@ -249,6 +251,9 @@ here). The UI supports Chinese and English from the first phase.
   do, and leaves the keyboard up. A screen reader hears a failure or a conflict as it
   comes and the save after it, not autosaves and not the tries. A state shows for a
   second at least, so that typing does not make it flicker.
+- A version that was asked for and given up, because the text went on, is a message at
+  the bottom, "Version not saved" with "Try again", above the bar of tools
+  ([storage-and-sync.md](storage-and-sync.md), 4.4).
 - That others' changes were merged into the text is said there too, never by a notice
   over the text: another icon, and in its sentence who changed the page and when. A
   screen reader hears each merge once. It goes when it has been read, or after 30
@@ -263,7 +268,11 @@ here). The UI supports Chinese and English from the first phase.
   their dates and under any name), in single-user mode, when a version is not in the
   last 100 or is there twice, or when the person's own save may have been put together
   with a later one. Whoever has the person's name, but for signs and capitals, counts
-  as the person.
+  as the person. Two cases are known in which a name is wrong: a name the person had
+  before and still has in versions saved from another device counts as somebody else;
+  and when the person's own save never became a version, one that somebody made right
+  after it can be taken for part of the merge. All this holds until the answer to a
+  save names who made the merged changes; it then takes the place of the history.
 - Focus mode: hide the side columns and leave only the text.
 
 ### 8.4 Folder view

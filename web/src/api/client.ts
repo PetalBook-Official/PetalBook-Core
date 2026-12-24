@@ -794,6 +794,9 @@ function lostText(kind: Kind, path: string, lost: NonNullable<ApiError['lost']>,
 const CHECKS_FIRST = [401, 403, 404, 507]
 
 const aborted = () => new DOMException('The operation was aborted.', 'AbortError')
+// A read that met a fault is asked for once more: after the time that was named, when that is this short (seconds).
+const SHORT_WAIT = 5
+const shortWait = (waits: number | undefined) => (waits !== undefined && waits <= SHORT_WAIT ? waits * 1000 : undefined)
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 type AlreadyDoneListener = (tenant: string | null) => void
@@ -881,9 +884,10 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
         if (opts.signal?.aborted) throw e instanceof Lost ? aborted() : e
         if (e instanceof Lost) {
           const fault = () => e.status !== undefined && e.status >= 500 && connection.state() !== 'away'
-          // (What only reads is not asked again before the time that was named.)
-          if (!again && sentAgain(kind, barePath) && (write || !e.waits || !fault())) {
+          if (!again && sentAgain(kind, barePath)) {
             const reached = await connection.decided()
+            const wait = !write && reached && fault() ? shortWait(e.waits) : undefined
+            if (wait) await pause(wait)
             if (opts.signal?.aborted) throw aborted()
             const same = instance !== null && connection.instance() === instance
             if (reached && (!id || (same && writeIds.remembered(id)))) {
@@ -891,6 +895,9 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
               continue
             }
           }
+          // What is said of a read is what is known once it is clear whether the server is there.
+          if (!write && again) await connection.decided()
+          if (opts.signal?.aborted) throw aborted()
           const told = (error: ApiError) =>
             Object.assign(error, fault() ? { answered: e.status, ...(e.waits ? { waits: e.waits } : {}) } : {})
           if (!id) throw told(noAnswer('read'))
@@ -922,9 +929,9 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
           throw e
         }
         if (id && (again || id.before) && CHECKS_FIRST.includes(e.status)) throw unknown()
-        // A fault of the server's own: asked for once more, unless it said when.
-        if (!write && !again && e.status >= 500 && !e.waits && limits.serverError !== null) {
-          await pause(limits.serverError)
+        // A fault of the server's own: asked for once more.
+        if (!write && !again && e.status >= 500 && limits.serverError !== null) {
+          await pause(shortWait(e.waits) ?? limits.serverError)
           if (opts.signal?.aborted) throw aborted()
           again = true
           continue

@@ -41,6 +41,7 @@ export function saveLook({
   local,
   headerBroken = false,
   trying = false,
+  away = false,
   now = Date.now(),
 }: {
   snapshot: SaveSnapshot
@@ -54,6 +55,8 @@ export function saveLook({
   headerBroken?: boolean
   // Another try after a failure is out.
   trying?: boolean
+  // The server cannot be reached, whether or not anything waits for it.
+  away?: boolean
   now?: number
 }): SaveLook {
   const s = local ? { ...t.editor.save, ...t.local.save } : t.editor.save
@@ -84,6 +87,15 @@ export function saveLook({
   // The controller knows nothing of this text, and may well say "saved".
   if (headerBroken && snapshot.state !== 'error' && snapshot.state !== 'conflict')
     return failed('warning', s.headerBroken)
+
+  if (away && !local) {
+    if (snapshot.state === 'saved')
+      return { ...off(s.offlineUpToDate(when())), name: s.offlineUpToDateName, action: undefined }
+    if (snapshot.state === 'drafted')
+      return { ...off(s.offlineDrafted(when())), name: s.offlineDraftedName, action: undefined }
+    if (snapshot.state === 'committing') return off(s.noNetworkDrafted)
+    if (kept && (snapshot.state === 'dirty' || snapshot.state === 'storing')) return off(s.noNetwork)
+  }
 
   switch (snapshot.state) {
     case 'saved':

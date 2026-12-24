@@ -498,15 +498,13 @@ describe('after a failure that another try can change', () => {
     expect(await refuseFor(t, 12_000)).toEqual([1.5, 4.5, 10.5])
   })
 
-  it('keeps to the time the server names, also when typed on, looked at or online again', async () => {
+  it('keeps to the time the server names, also when typed on', async () => {
     const t = setup()
     await failing(t, fault(30, 503))
     expect(t.c.getSnapshot().again).toBe('later')
     let n = 0
     const at = await refuseFor(t, 29_900, fault, () => {
       if (++n % 20 === 0) t.edit({ title: `A${n}` })
-      if (n === 50) t.c.noticeOnline()
-      if (n === 70) t.c.noticeVisible()
     })
     expect(at).toEqual([])
     await vi.advanceTimersByTimeAsync(2000)
@@ -515,11 +513,35 @@ describe('after a failure that another try can change', () => {
     expect(t.c.state).toBe('drafted')
   })
 
-  it('a time far beyond a timer’s reach does not come at once', async () => {
-    const t = setup()
-    await failing(t, fault(1e9, 503))
-    await vi.advanceTimersByTimeAsync(3_600_000)
+  // Whoever names it: a date, or a proxy's hour, must not hold the text on the device for so long.
+  it.each([
+    ['the server', () => fault(3600, 503)],
+    ['a proxy', () => Object.assign(lost(), { answered: 503, waits: 3600 })],
+    ['nobody in earnest', () => fault(1e9, 503)],
+  ])('keeps a time named by %s for two minutes at most, and a little', async (_, e) => {
+    const t = setup({ random: () => 1 })
+    await failing(t, e())
+    await vi.advanceTimersByTimeAsync(119_000)
     expect(t.calls).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(31_500)
+    expect(t.calls).toHaveLength(2)
+  })
+
+  it('goes at once when the server is back, whatever time was named', async () => {
+    for (const e of [fault(3600, 503), Object.assign(lost(), { answered: 503, waits: 3600 })]) {
+      let there = true
+      const t = setup({ reachable: () => there })
+      await failing(t, e)
+      there = false
+      t.c.noticeAway()
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(t.calls).toHaveLength(1)
+      there = true
+      t.c.noticeOnline()
+      await t.settle()
+      expect(t.calls).toHaveLength(2)
+      t.c.discard()
+    }
   })
 
   it('typing meanwhile makes no more tries, and the try sends the text as it is by then', async () => {
@@ -570,16 +592,33 @@ describe('after a failure that another try can change', () => {
     expect(t.calls).toHaveLength(before + 1)
   })
 
-  it('hiding and showing the tab makes no tries of its own', async () => {
+  it.each([
+    ['the server', () => fault(60, 503)],
+    ['a proxy', () => Object.assign(lost(), { answered: 503, waits: 60 })],
+  ])('a look at the tab tries at once, one time in a wait named by %s', async (_, e) => {
     const t = setup()
-    await failing(t, fault(60))
-    for (let i = 0; i < 20; i++) {
+    await failing(t, e())
+    const look = async () => {
       t.c.noticeHidden()
       t.c.flushKeepalive()
       t.c.noticeVisible()
-      await vi.advanceTimersByTimeAsync(100)
+      await t.settle()
     }
-    expect(t.calls).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await look()
+    expect(t.calls).toHaveLength(2)
+    // Refused again: five more looks, each a second and a half later, are not five more requests.
+    t.last('get').reject(e())
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(1500)
+      await look()
+    }
+    expect(t.calls).toHaveLength(2)
+    // The time of the first wait is over: a look may try again.
+    await vi.advanceTimersByTimeAsync(43_000)
+    expect(t.calls).toHaveLength(2)
+    await look()
+    expect(t.calls).toHaveLength(3)
   })
 
   it('leaving sends once more, and nothing after that', async () => {
@@ -743,6 +782,206 @@ describe('after a failure that another try can change', () => {
     })
   })
 
+  describe('a version that was asked for and is not made', () => {
+    const asked = async (t: T) => {
+      t.edit({ title: 'A' })
+      void t.c.commit()
+      await t.settle()
+      await t.answerPut()
+    }
+    it.each([
+      ['a fault', () => fault(60, 503)],
+      ['a refusal', () => new ApiError(403, 'forbidden', '')],
+    ])('is said when it fails while there is new text (%s): the draft is stored, and no more', async (_, e) => {
+      const t = setup()
+      await asked(t)
+      t.edit({ title: 'AB' })
+      expect(t.c.versionLost).toBe(0)
+      t.last('commit').reject(e())
+      await t.settle()
+      expect(t.c.versionLost).toBe(1)
+      await vi.advanceTimersByTimeAsync(1500)
+      await t.answerPut()
+      expect(t.c.state).toBe('drafted')
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(t.api.commit).toHaveBeenCalledTimes(1)
+      expect(t.c.versionLost).toBe(1)
+    })
+
+    const theirs = page({ rev: 'zhou', meta: { title: 'Z' }, body: 'z\n' })
+    const clash = () => new ApiError(409, 'conflict', '', theirs, undefined, null)
+
+    it.each(['the draft before it', 'it'])(
+      'is said once a conflict that %s met is answered with the own text, which is stored as a draft',
+      async (which) => {
+        const t = setup()
+        t.edit({ title: 'A' })
+        void t.c.commit()
+        await t.settle()
+        if (which === 'it') await t.answerPut()
+        t.last(which === 'it' ? 'commit' : 'put').reject(clash())
+        await t.settle()
+        expect(t.c.state).toBe('conflict')
+        void t.c.keepMine()
+        await t.settle()
+        await t.answerPut()
+        expect(t.c.state).toBe('drafted')
+        expect(t.c.versionLost).toBe(1)
+      },
+    )
+
+    it('is still said after a conflict, unless the other text was taken', async () => {
+      for (const mine of [true, false]) {
+        const t = setup()
+        await asked(t)
+        t.edit({ title: 'AB' })
+        t.last('commit').reject(fault())
+        await t.settle()
+        await vi.advanceTimersByTimeAsync(1500)
+        t.last('put').reject(clash())
+        await t.settle()
+        expect(t.c.state).toBe('conflict')
+        if (mine) void t.c.keepMine()
+        else t.c.useTheirs(() => undefined)
+        await t.settle()
+        expect(t.c.versionLost).toBe(mine ? 1 : 0)
+      }
+    })
+
+    it('is said when typing ends its tries, whether it or the draft before it failed', async () => {
+      const one = setup()
+      await asked(one)
+      one.last('commit').reject(fault())
+      await one.settle()
+      expect(one.c.versionLost).toBe(0)
+      one.edit({ title: 'AB' })
+      expect(one.c.versionLost).toBe(1)
+      const two = setup()
+      two.edit({ title: 'A' })
+      void two.c.commit()
+      await two.settle()
+      two.last('put').reject(fault())
+      await two.settle()
+      two.edit({ title: 'AB' })
+      expect(two.c.versionLost).toBe(1)
+    })
+
+    it('is said when the draft before it is refused for good, and text typed meanwhile goes its own way', async () => {
+      const t = setup()
+      t.edit({ title: 'A' })
+      void t.c.commit()
+      await t.settle()
+      t.edit({ title: 'AB' })
+      t.last('put').reject(new ApiError(413, 'file_too_large', ''))
+      await t.settle()
+      expect(t.c.versionLost).toBe(1)
+    })
+
+    it('is said when the draft before it was refused, and is then stored as the tab is hidden', async () => {
+      const t = setup()
+      t.edit({ title: 'A' })
+      void t.c.commit()
+      await t.settle()
+      t.last('put').reject(new ApiError(413, 'file_too_large', ''))
+      await t.settle()
+      expect(t.c.versionLost).toBe(0)
+      t.c.flushKeepalive()
+      await works(t)
+      expect(t.c.state).toBe('drafted')
+      expect(t.c.versionLost).toBe(1)
+    })
+
+    it('is not said of one that is tried again by itself and made, typed on meanwhile or not', async () => {
+      const t = setup()
+      await asked(t)
+      t.last('commit').reject(fault())
+      await vi.advanceTimersByTimeAsync(1000)
+      t.edit({ title: 'AB' })
+      expect(t.c.versionLost).toBe(0)
+      await t.answerCommit()
+      expect(t.c.versionLost).toBe(0)
+    })
+
+    it('is made also when it is asked for again, with new text, while the one before is out', async () => {
+      const t = setup()
+      await asked(t)
+      t.edit({ title: 'AB' })
+      void t.c.commit()
+      await t.answerCommit()
+      expect(t.puts()).toHaveLength(2)
+      await t.answerPut()
+      expect(t.api.commit).toHaveBeenCalledTimes(2)
+      await t.answerCommit()
+      expect(t.c.state).toBe('saved')
+    })
+
+    it('stays said when only the version before it turns out to have been made', async () => {
+      const t = setup()
+      await asked(t)
+      // Made, but the answer is lost; asked for again with new text, whose store then says so.
+      t.edit({ title: 'AB' })
+      void t.c.commit()
+      t.last('commit').reject(fault())
+      await t.settle()
+      expect(t.c.versionLost).toBe(1)
+      await vi.advanceTimersByTimeAsync(1500)
+      const { meta, body } = t.puts()[0].input
+      const made = { ...page({ rev: 'm1', meta, body }), committed: { version: 'ver1', rev: 'm1', textRev: 'm1' } }
+      t.last('put').reject(new ApiError(409, 'conflict', '', made, undefined, null))
+      await t.settle()
+      await vi.advanceTimersByTimeAsync(5000)
+      await t.answerPut()
+      expect(t.c.state).toBe('drafted')
+      expect(t.c.versionLost).toBe(1)
+    })
+
+    const missed = async () => {
+      const t = setup()
+      await asked(t)
+      t.edit({ title: 'AB' })
+      t.last('commit').reject(fault())
+      await t.settle()
+      return t
+    }
+    it('is made by “Try again”, which stores the text first', async () => {
+      const t = await missed()
+      void t.c.retryVersion()
+      expect(t.c.versionLost).toBe(0)
+      await t.settle()
+      expect(t.puts()[1].input.meta.title).toBe('AB')
+      await t.answerPut()
+      expect(t.api.commit).toHaveBeenCalledTimes(2)
+      await t.answerCommit()
+      expect(t.c.state).toBe('saved')
+      expect(t.c.versionLost).toBe(0)
+    })
+
+    it('is said anew when that fails too, and a dismissal is only of the one that was shown', async () => {
+      const t = await missed()
+      void t.c.retryVersion()
+      await t.settle()
+      await t.answerPut()
+      t.edit({ title: 'ABC' })
+      t.last('commit').reject(fault())
+      await t.settle()
+      expect(t.c.versionLost).toBe(2)
+      t.c.dismissVersion(1)
+      expect(t.c.versionLost).toBe(2)
+      t.c.dismissVersion(2)
+      expect(t.c.versionLost).toBe(0)
+    })
+
+    it('is not said any more once a version is made otherwise', async () => {
+      const t = await missed()
+      void t.c.commit()
+      await t.settle()
+      await t.answerPut()
+      expect(t.c.versionLost).toBe(1)
+      await t.answerCommit()
+      expect(t.c.versionLost).toBe(0)
+    })
+  })
+
   it.each(['typed on', 'looked at', 'online again'])(
     'a clock set back an hour makes no wait longer (%s)',
     async (what) => {
@@ -779,24 +1018,23 @@ describe('after a failure that another try can change', () => {
     expect(notSafe(t.c.getSnapshot())).toBe(false)
   })
 
+  it('leaving is not asked about any more once a try has got through, also with text typed since', async () => {
+    const t = setup()
+    await failing(t)
+    await vi.advanceTimersByTimeAsync(1000)
+    t.last('get').resolve(page())
+    await t.settle()
+    t.edit({ title: 'AB' })
+    expect(notSafe(t.c.getSnapshot())).toBe(true)
+    await t.answerPut()
+    expect(t.c.state).toBe('dirty')
+    expect(notSafe(t.c.getSnapshot())).toBe(false)
+  })
+
   it('leaving is not asked about by one who is signed out', async () => {
     const t = setup()
     await failing(t, new ApiError(401, 'unauthenticated', ''))
     expect(notSafe(t.c.getSnapshot())).toBe(false)
-  })
-
-  it('a proxy’s fault is one of the server’s: looking at the tab again and again makes no tries', async () => {
-    const t = setup()
-    await failing(t, Object.assign(lost(), { answered: 503, waits: 60 }))
-    for (let i = 0; i < 6; i++) {
-      t.c.noticeHidden()
-      await vi.advanceTimersByTimeAsync(1000)
-      t.c.noticeVisible()
-      await vi.advanceTimersByTimeAsync(1000)
-    }
-    expect(t.calls).toHaveLength(1)
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(t.calls).toHaveLength(2)
   })
 
   it('two tabs on one page: each at its own time, and the second does not write over the first', async () => {
@@ -877,6 +1115,22 @@ describe('what is told of a merge', () => {
     const theirs = {
       ...page({ rev: 'zhou', body: '林和周\n' }),
       committed: { version: 'v1', rev: 'm1', textRev: 'mine', merged: true as const },
+    }
+    t.last('commit').reject(new ApiError(409, 'conflict', '', theirs, undefined, null))
+    await t.settle()
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'zhou', own: ['m1'] })
+  })
+
+  it('is told also when the server saved the draft with nothing to merge, and somebody saved after it', async () => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ version: 'v1' })
+    void t.c.commit()
+    const { meta } = t.puts()[0].input
+    const theirs = {
+      ...page({ rev: 'zhou', meta, body: '* 一\n* 二\n\n周\n' }),
+      committed: { version: 'v1', rev: 'm1', textRev: 'm1' },
     }
     t.last('commit').reject(new ApiError(409, 'conflict', '', theirs, undefined, null))
     await t.settle()
