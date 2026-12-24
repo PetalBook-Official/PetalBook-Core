@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
 import { typedIn } from '@/lib/typedIn'
 
+export { typedIn as typing }
+
 // A keyboard on the screen is up for a field: it is what covers a part of the page (lib/windowEdges). That the page is
 // lower than it was tells nothing: so is a window made lower with a mouse, or on a tablet with a keyboard of its own.
 export const keyboardUp = (): boolean => typedIn() && document.documentElement.hasAttribute('data-keyboard')
