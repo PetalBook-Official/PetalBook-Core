@@ -1,0 +1,201 @@
+/* The app's notices (components/ui/sonner): the look of what floats here (bars.css: the ground, the hair line and two
+   shadows), one line a capsule, one with more in it with 18 px corners. Sonner places, stacks, times and announces them; it gives
+   them none of its own look (`unstyled`). Its style sheet comes after ours, hence the weight of these selectors. */
+
+html body [data-sonner-toaster] {
+    font-family: inherit;
+}
+
+/* ---- where ----
+   A wide window: at the bottom right, clear of the safe area, the round corners, the keyboard, a floating bar
+   (ui/floating-bar) and what is said about the connection. */
+@media (width >= 48rem) {
+    html[data-floating-bar] {
+        --toast-over-bar: 4.5rem;
+    }
+    html:has(.pb-connection [data-connection]) {
+        --toast-over-connection: 3.5rem;
+    }
+    html body [data-sonner-toaster][data-y-position="bottom"] {
+        right: calc(24px + max(var(--safe-right), var(--corner)));
+        bottom: calc(
+            max(24px, var(--safe-bottom) + 10px, var(--corner), var(--keyboard) + 10px) + var(--toast-over-bar, 0px) +
+                var(--toast-over-connection, 0px)
+        );
+    }
+}
+/* A phone: under the top bar, as wide as the screen less 16 px at each side. */
+@media (width < 48rem) {
+    html body [data-sonner-toaster][data-y-position="top"] {
+        top: calc(var(--view-top) + var(--topbar-h) + 10px + var(--toast-under-tools, 0px));
+        left: calc(16px + var(--safe-left));
+        right: calc(16px + var(--safe-right));
+        width: auto;
+        transform: none;
+    }
+    /* A narrow window with a mouse has the editor's tools under the top bar. */
+    html:has([data-editor-shell] .bar-clear:not(.invisible)) {
+        --toast-under-tools: 3rem;
+    }
+}
+
+/* ---- the capsule ---- */
+html body [data-sonner-toaster] [data-sonner-toast] {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    left: 0;
+    right: 0;
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto;
+    min-height: 2.5rem;
+    padding: 9px 16px;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--popover-foreground);
+    background: color-mix(in oklab, var(--bar-ground) 94%, transparent);
+    backdrop-filter: blur(12px);
+    box-shadow: var(--bar-shadow);
+    /* Unseen: for the system's colors to draw. */
+    border: 1px solid transparent;
+    /* Half of the height of one line, so that is a capsule. */
+    border-radius: 20px;
+}
+html body [data-sonner-toaster] [data-sonner-toast]:has([data-description], [data-cancel]) {
+    border-radius: 18px;
+}
+@media (width >= 48rem) {
+    html body [data-sonner-toaster] [data-sonner-toast] {
+        margin-inline: auto 0;
+    }
+}
+html body [data-sonner-toaster] [data-sonner-toast]:focus-visible {
+    box-shadow:
+        0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent),
+        var(--bar-shadow);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-icon] {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1rem;
+    height: 1rem;
+    color: var(--muted-foreground);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type="success"] [data-icon] {
+    color: var(--success);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type="warning"] [data-icon] {
+    color: var(--warning);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type="error"] [data-icon] {
+    color: var(--destructive);
+}
+
+[data-sonner-toaster] [data-sonner-toast] [data-content] {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-title] {
+    font-weight: 500;
+}
+html body [data-sonner-toaster] [data-sonner-toast] [data-description] {
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    color: var(--muted-foreground);
+}
+
+/* ---- what can be pressed: words, not boxes ---- */
+[data-sonner-toaster] [data-sonner-toast] [data-button] {
+    flex: none;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--primary);
+    cursor: pointer;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-cancel] {
+    font-weight: 500;
+    color: var(--muted-foreground);
+}
+/* 16 px between two, so that the box of one does not reach the other. */
+[data-sonner-toaster] [data-sonner-toast] [data-button] + [data-button] {
+    margin-left: 6px;
+}
+/* With two, the text has its row and they the next, at its end. */
+html body [data-sonner-toaster] [data-sonner-toast]:has([data-cancel]) {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto auto;
+    row-gap: 10px;
+}
+[data-sonner-toaster] [data-sonner-toast]:has([data-cancel]) [data-icon] {
+    grid-area: 1 / 1;
+}
+[data-sonner-toaster] [data-sonner-toast]:has([data-cancel]) [data-content] {
+    grid-area: 1 / 2 / 2 / 5;
+}
+[data-sonner-toaster] [data-sonner-toast]:has([data-cancel]):not(:has([data-icon])) [data-content] {
+    grid-column-start: 1;
+}
+html body [data-sonner-toaster] [data-sonner-toast]:has([data-cancel]) [data-close-button][data-close-button] {
+    grid-area: 1 / 5;
+}
+[data-sonner-toaster] [data-sonner-toast]:has([data-cancel]) [data-cancel] {
+    grid-area: 2 / 3;
+}
+[data-sonner-toaster] [data-sonner-toast]:has([data-cancel]) [data-action] {
+    grid-area: 2 / 4;
+}
+html body [data-sonner-toaster] [data-sonner-toast] [data-close-button][data-close-button] {
+    order: 1;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0 -4px 0 10px;
+    padding: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button] svg {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+[data-sonner-toaster] [data-sonner-toast] :is([data-button], [data-close-button]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+/* ---- motion ----
+   Sonner's own takes 400 ms; for a person who asked for less motion it has none, and these are not for them. */
+@media (prefers-reduced-motion: no-preference) {
+    html body [data-sonner-toaster] {
+        transition: transform var(--transition-duration-base) var(--ease-move);
+    }
+    html body [data-sonner-toaster] [data-sonner-toast],
+    html body [data-sonner-toaster] [data-sonner-toast][data-removed="true"][data-front="false"] {
+        transition:
+            transform var(--transition-duration-base) var(--ease-enter),
+            opacity var(--transition-duration-base) ease-out,
+            height var(--transition-duration-base) ease-out;
+    }
+    html body [data-sonner-toaster] [data-sonner-toast][data-swiping="true"] {
+        transition: none;
+    }
+    html body [data-sonner-toaster] [data-sonner-toast] > * {
+        transition: opacity var(--transition-duration-base) ease-out;
+    }
+}
