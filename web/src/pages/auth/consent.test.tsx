@@ -201,7 +201,8 @@ describe('the consent page', () => {
     for (const code of document.querySelectorAll('[data-slot="consent-client"] code'))
       expect(code.className).toMatch(/break-all/)
     expect(document.querySelector('[data-slot="consent-client"] dd.font-medium')!.className).toMatch(/break-words/)
-    for (const b of [button(oa.consent.allow)!, button(oa.consent.deny)!]) expect(b.className).not.toMatch(/w-full/)
+    for (const b of [button(oa.consent.allow)!, button(oa.consent.deny)!])
+      expect(b.className).not.toMatch(/(?:^|\s)w-full/)
   })
 
   describe('with organizations', () => {

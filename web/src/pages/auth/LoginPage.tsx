@@ -30,6 +30,7 @@ import {
   SSO_BUTTON,
   TILE,
   TILE_MARK,
+  TILE_TEXT,
   TileGrid,
   TileSpinner,
   WaysIn,
@@ -722,13 +723,13 @@ function LoginForm({
           disabled={finding || waiting || (codeCaptcha && captcha.missing)}
         >
           {finding ? <TileSpinner /> : <Mail aria-hidden="true" className={TILE_MARK} />}
-          <span className="min-w-0 truncate">{finding ? ts.emailCode.sending : ts.login.codeSignIn}</span>
+          <span className={TILE_TEXT}>{finding ? ts.emailCode.sending : ts.login.codeSignIn}</span>
         </button>
       )}
       {step === 'sso' && optional && (
         <button type="button" className={TILE} onClick={toPassword}>
           <RectangleEllipsis aria-hidden="true" className={TILE_MARK} />
-          <span className="min-w-0 truncate">{ts.login.passwordSignIn}</span>
+          <span className={TILE_TEXT}>{ts.login.passwordSignIn}</span>
         </button>
       )}
       {optional && sso}
@@ -818,7 +819,7 @@ function LoginForm({
                 required
               />
               <CaptchaField captcha={captcha} disabled={busy} />
-              <Button type="submit" className="h-10" busy={busy} disabled={waiting || !pass || captcha.missing}>
+              <Button type="submit" className="min-h-10" busy={busy} disabled={waiting || !pass || captcha.missing}>
                 {busy ? t.login.submitting : t.login.submit}
               </Button>
             </form>
@@ -841,7 +842,7 @@ function LoginForm({
         {m.type === 'email' && (
           <Button
             type="button"
-            className="h-10"
+            className="min-h-10"
             busy={finding}
             disabled={waiting}
             onClick={() => {
@@ -861,7 +862,7 @@ function LoginForm({
             className={providerButtonClass(provider.icon)}
           >
             {going.pressed ? <Spinner /> : <ProviderIcon icon={provider.icon} color />}
-            <span className="min-w-0 truncate">{ts.ended.continueWith(provider.name)}</span>
+            <span className={TILE_TEXT}>{ts.ended.continueWith(provider.name)}</span>
           </a>
         )}
         <button type="button" className={LINK} onClick={onOther}>
@@ -885,7 +886,7 @@ function LoginForm({
       </FormNotice>
       {/* For the site's own providers: an organization's single sign-on has its button on its step. */}
       <Reveal open={!!(ssoError && error && showButtons && !back && !found)} className="self-start">
-        <Button type="button" variant="outline" className="h-10" onClick={retry}>
+        <Button type="button" variant="outline" className="min-h-10" onClick={retry}>
           {ts.login.ssoRetry}
         </Button>
       </Reveal>
@@ -939,7 +940,7 @@ function LoginForm({
               <Button
                 type="submit"
                 data-carry="submit"
-                className="h-10"
+                className="min-h-10"
                 busy={finding}
                 disabled={waiting || !username.trim() || captcha.missing}
               >
@@ -1069,7 +1070,7 @@ function LoginForm({
               <Button
                 type="submit"
                 data-carry="submit"
-                className="h-10"
+                className="min-h-10"
                 busy={busy}
                 disabled={waiting || !username || !pass || captcha.missing}
               >
@@ -1187,7 +1188,7 @@ function SignupStep({
         checked={accept}
         onChange={setAccept}
       />
-      <Button type="submit" data-carry="submit" className="h-10" busy={busy}>
+      <Button type="submit" data-carry="submit" className="min-h-10" busy={busy}>
         {busy ? s.submitting : s.submit}
       </Button>
     </form>

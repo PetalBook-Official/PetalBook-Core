@@ -172,6 +172,10 @@ type ErrorBody struct {
 	// ETA is the seconds a restore is estimated to need (restoring).
 	ETA       int    `json:"eta,omitempty"`
 	ErrorCode string `json:"errorCode,omitempty"`
+	// State is the state an announcement is in (announcement_state), and
+	// Problems what keeps one from being sent (announcement_problems).
+	State    string `json:"state,omitempty"`
+	Problems any    `json:"problems,omitempty"`
 	// Request is the request's number (RequestNumberHeader), set by WriteJSON.
 	Request string `json:"request,omitempty"`
 }

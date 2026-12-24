@@ -337,7 +337,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
   const panel = useId()
   const a = tp.advanced
   return (
-    <section aria-labelledby={`${panel}-h`} className="grid min-w-0 gap-3" data-slot="storage-advanced">
+    <section aria-labelledby={`${panel}-h`} className="grid min-w-0 grid-cols-1 gap-3" data-slot="storage-advanced">
       <h3 id={`${panel}-h`} className="text-sm font-semibold">
         <button
           type="button"
@@ -347,7 +347,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
             setOpen((x) => !x)
             setDrawn(true)
           }}
-          className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${CARD_EDGE}`}
+          className={`flex min-h-11 w-full flex-wrap items-center justify-between gap-x-2 rounded-lg border px-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${CARD_EDGE}`}
         >
           <span>{a.title}</span>
           <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">

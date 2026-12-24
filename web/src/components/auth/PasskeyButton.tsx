@@ -3,7 +3,7 @@ import { KeyRound } from 'lucide-react'
 import { api, ApiError } from '@/api/client'
 import type { SignInAnswer } from '@/api/types'
 import { Button } from '@/components/ui/button'
-import { TILE, TILE_MARK, TileSpinner } from './ProviderButtons'
+import { TILE, TILE_MARK, TILE_TEXT, TileSpinner } from './ProviderButtons'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure } from '@/lib/webauthn'
 import { t } from '@/i18n'
@@ -84,20 +84,20 @@ export function PasskeyButton({
         onClick={() => void go()}
       >
         {busy ? <TileSpinner /> : <KeyRound aria-hidden="true" className={TILE_MARK} />}
-        <span className="min-w-0 truncate">{busy ? ts.login.passkeyWorking : full}</span>
+        <span className={TILE_TEXT}>{busy ? ts.login.passkeyWorking : full}</span>
       </button>
     )
   return (
     <Button
       type="button"
       variant="outline"
-      className="h-10 w-full min-w-0 gap-2"
+      className="min-h-10 w-full min-w-0 gap-2"
       busy={busy}
       disabled={disabled}
       onClick={() => void go()}
     >
       <KeyRound aria-hidden="true" />
-      <span className="truncate">{busy ? ts.login.passkeyWorking : full}</span>
+      <span className={TILE_TEXT}>{busy ? ts.login.passkeyWorking : full}</span>
     </Button>
   )
 }
