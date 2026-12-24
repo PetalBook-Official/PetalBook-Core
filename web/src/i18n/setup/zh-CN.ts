@@ -43,10 +43,9 @@ export const setupZhCN = {
   },
   // A space's remote repository (the sync settings of a space).
   remote: {
-    title: '设置空间的远程仓库',
-    intro: '让这个空间的文件同步到一个 Git 仓库。按步骤操作；如果已有地址和凭据，可使用「高级」直接填写。',
+    title: '连接自己的仓库',
     repo: {
-      title: '准备一个空仓库',
+      title: '准备一个仓库',
       body: '在你的 Git 平台（GitHub、GitLab、Gitea 或自建服务器）上新建一个仓库，用于存放这个空间的文件。仓库可以为空，也可以已有内容。',
       github: '在 GitHub 上新建仓库',
     },
