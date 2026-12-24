@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,11 +54,23 @@ type world struct {
 	kimsApp  *app
 	changed  func()
 	freeDisk func() (int64, error)
+	sent     *sent
+}
+
+// sent counts the requests that leave the device. The server sees one that was
+// cut off only later, or not at all.
+type sent struct{ n, open atomic.Int64 }
+
+func (s *sent) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.n.Add(1)
+	s.open.Add(1)
+	defer s.open.Add(-1)
+	return http.DefaultTransport.RoundTrip(r)
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{srv: copiestest.New(t), dir: t.TempDir()}
+	w := &world{srv: copiestest.New(t), dir: t.TempDir(), sent: &sent{}}
 	w.bo = w.srv.AddSpace("SPACE00001", "Work", "bo", false)
 	w.kim = w.srv.AddSpace("SPACE00002", "Hers", "kim", false)
 	w.page = page.NewID(time.Now())
@@ -97,7 +111,7 @@ func (w *world) open(t *testing.T, person string) *Engine {
 }
 
 func (w *world) tryOpen(dir, person string) (*Engine, error) {
-	o := Options{Dir: dir, Origin: w.srv.URL, Person: person, Name: person, Host: w.boApp, Device: "phone", Changed: w.changed, FreeDisk: w.freeDisk,
+	o := Options{Dir: dir, Origin: w.srv.URL, Person: person, Name: person, Host: w.boApp, Device: "phone", Changed: w.changed, FreeDisk: w.freeDisk, Transport: w.sent,
 		Client: copies.Client{Platform: "ios", Version: "0.1.0", OS: "26.1", Bridge: 1, Engine: "0.3.0"}}
 	if person == "kim" {
 		o.Host = w.kimsApp
@@ -465,7 +479,10 @@ func TestInTheBackground(t *testing.T) {
 	if err := e.Pause(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	w.srv.Reset()
+	if n := w.sent.open.Load(); n != 0 {
+		t.Errorf("%d requests are open", n)
+	}
+	before := w.sent.n.Load()
 	if s := e.State(); s.Reason != ReasonPaused || s.Spaces[0].State != copies.StateOK {
 		t.Errorf("%+v", s)
 	}
@@ -475,9 +492,10 @@ func TestInTheBackground(t *testing.T) {
 	if code, _ := get(t, e, "/api/spaces/"+id+"/tree"); code != 200 {
 		t.Errorf("%d", code)
 	}
-	if n := w.srv.Count(""); n != 0 {
+	if n := w.sent.n.Load() - before; n != 0 {
 		t.Errorf("%d requests", n)
 	}
+	w.srv.Reset()
 	e.Event(InFront)
 	until(t, e, "asking", func(s State) bool { return s.Reason == "" && w.srv.Count(copiestest.Heads) > 0 })
 	e.Event(InBackground)
