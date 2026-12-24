@@ -54,7 +54,7 @@ type Repository interface {
 	Versions
 	AcceptTip(ctx context.Context, branch, lastGood, commit string) (string, error)
 	AheadBehind(ctx context.Context, branch string) (ahead, behind int, err error)
-	BlobsIn(ctx context.Context, tip string, want map[string][]string) (map[string]map[string]string, error)
+	BlobsIn(ctx context.Context, want map[string][]string) (map[string]map[string]string, error)
 	Busy(ctx context.Context) (string, error)
 	CatCheckedOut(ctx context.Context, id, path string, w io.Writer) error
 	CheckedIn(ctx context.Context, paths []string) (map[string]string, error)

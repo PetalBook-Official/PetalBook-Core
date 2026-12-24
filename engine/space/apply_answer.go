@@ -12,6 +12,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/merge"
@@ -124,9 +125,11 @@ func (a *answer) pages(ctx context.Context, files []*applyFile, pl *applyPlan, r
 			may[i] = []string{f.from}
 		default:
 			may[i] = []string{f.Path}
+			paths = append(paths, f.from, conflictFilePath(f.Path, f.blob))
 		}
 		paths = append(paths, may[i]...)
 	}
+	paths = slices.DeleteFunc(paths, func(p string) bool { return p == "" })
 	in, err := blobsAt(ctx, a.repo, a.commit, paths)
 	if err != nil {
 		return err
@@ -182,7 +185,8 @@ func (a *answer) pages(ctx context.Context, files []*applyFile, pl *applyPlan, r
 		}
 	}
 	res.Files = make([]AppliedFile, len(files))
-	lost := map[string]int{} // pages that are nowhere yet
+	lost := map[string]int{}   // pages that are nowhere yet
+	given := map[string]bool{} // paths that other files of the change have
 	for i, f := range files {
 		r := &res.Files[i]
 		*r = AppliedFile{Page: f.Page, Path: f.Path, Deleted: true}
@@ -192,14 +196,9 @@ func (a *answer) pages(ctx context.Context, files []*applyFile, pl *applyPlan, r
 				at = p
 			}
 		}
-		if !f.page && pl == nil && !f.Delete && in[at] != f.blob {
-			// The device's copy, next to the file others changed as well.
-			for _, c := range raw {
-				if c.NewID == f.blob && path.Ext(c.New) == path.Ext(f.Path) && (at == "" || path.Dir(c.New) == path.Dir(f.Path)) {
-					at, in[c.New] = c.New, c.NewID
-					break
-				}
-			}
+		if !f.page && pl == nil && !f.Delete {
+			at = besides(f, at, raw, in, given)
+			given[at] = true
 		}
 		if _, said := places[f.Page]; at == "" && f.page && f.Page != "" && !said {
 			at = wrote[f.Page]
@@ -232,6 +231,47 @@ func (a *answer) pages(ctx context.Context, files []*applyFile, pl *applyPlan, r
 		a.copies(files, wrote, in, res)
 	}
 	return nil
+}
+
+// besides is where a repeated change that made the commit left f, which is no
+// page: at, or a name next to that when there is something else at it. raw is what
+// the commit changed, and given are the names earlier files of the change have.
+func besides(f *applyFile, at string, raw []gitstore.RawChange, in map[string]string, given map[string]bool) string {
+	text := f.blob
+	if f.was == f.blob {
+		// The device changed nothing in it: what the others had there was kept,
+		// or moved to where the device wants it.
+		if f.from == f.Path {
+			return at
+		}
+		for _, c := range raw {
+			if c.Old == f.from && !zeroID(c.OldID) {
+				text = c.OldID
+			}
+		}
+	} else if p := conflictFilePath(f.Path, f.blob); in[at] != text && in[p] == text {
+		return p // made now, or by an earlier change that sent the same
+	}
+	if in[at] == text {
+		return at
+	}
+	stem := strings.TrimSuffix(path.Base(f.Path), path.Ext(f.Path))
+	found := ""
+	for _, c := range raw {
+		if c.NewID != text || given[c.New] || path.Ext(c.New) != path.Ext(f.Path) || at != "" && path.Dir(c.New) != path.Dir(f.Path) {
+			continue
+		}
+		if like := strings.HasPrefix(path.Base(c.New), stem); like || found == "" {
+			found, in[c.New] = c.New, c.NewID
+			if like {
+				break // the name it asked for, with a number
+			}
+		}
+	}
+	if found != "" {
+		return found
+	}
+	return at
 }
 
 // search looks for pages in all of the commit: those a repeated change found
@@ -276,9 +316,21 @@ func (a *answer) copies(files []*applyFile, wrote, in map[string]string, res *Ap
 	if len(res.FileConflicts) > 0 {
 		return
 	}
+	has := map[string]bool{}
+	for _, r := range res.Files {
+		has[r.Path] = has[r.Path] || !r.Deleted
+	}
 	for i, f := range files {
-		if r := res.Files[i]; !f.page && !f.Delete && !r.Deleted && r.Path != f.Path {
-			res.FileConflicts = append(res.FileConflicts, FileConflict{Path: f.Path, CopyPath: r.Path})
+		r := res.Files[i]
+		if f.page || f.Delete || r.Deleted {
+			continue
+		}
+		p := f.Path
+		if f.from != "" && in[f.from] != "" && !has[f.from] {
+			p = f.from // the device moved it, and the one others changed stayed
+		}
+		if r.Path != p {
+			res.FileConflicts = append(res.FileConflicts, FileConflict{Path: p, CopyPath: r.Path})
 		}
 	}
 }

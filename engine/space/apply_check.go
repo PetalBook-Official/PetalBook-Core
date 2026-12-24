@@ -201,27 +201,6 @@ func inHistory(ctx context.Context, repo gitstore.Repository, tip string, commit
 	return repo.InHistory(ctx, tip, commits)
 }
 
-// blobsOfCommits is blobsAt for the files of several commits, all of which are there.
-func blobsOfCommits(ctx context.Context, repo gitstore.Repository, want map[string][]string) (map[string]map[string]string, error) {
-	const few = 3
-	if len(want) > few {
-		tip, err := repo.FindCommit(ctx, "HEAD")
-		if err != nil {
-			return nil, err
-		}
-		return repo.BlobsIn(ctx, tip, want)
-	}
-	out := make(map[string]map[string]string, len(want))
-	for c, paths := range want {
-		at, err := blobsAt(ctx, repo, c, paths)
-		if err != nil {
-			return nil, err
-		}
-		out[c] = at
-	}
-	return out, nil
-}
-
 // baseCommits are the commits the files come from, each once.
 func baseCommits(files []*applyFile) []string {
 	var out []string
@@ -267,7 +246,7 @@ func (s *Space) checkBases(ctx context.Context, repo gitstore.Repository, c *app
 			ofChanges = append(ofChanges, f.Base.Commit)
 		}
 	}
-	had, err := blobsOfCommits(ctx, repo, paths)
+	had, err := repo.BlobsIn(ctx, paths)
 	if err != nil {
 		return err
 	}
@@ -354,10 +333,52 @@ func blobsAt(ctx context.Context, repo gitstore.Repository, commit string, paths
 }
 
 // needBases is an apply that found, under the lock, that it needs the text the
-// base had of files that changed.
-type needBases struct{ ids []string }
+// base had of files that changed (ids), or what earlier changes left at the paths
+// where pages are now (at, by commit). Both are read without the lock, for as
+// long as somebody waits for the answer.
+type needBases struct {
+	ids []string
+	at  map[string][]string
+}
 
-func (e *needBases) Error() string { return "the text of the base has to be read first" }
+func (e *needBases) Error() string { return "the base has to be read first" }
+
+// readPlaces notes in c.places what these commits have at these paths, "" for
+// nothing.
+func (c *applyChange) readPlaces(ctx context.Context, repo gitstore.Repository, at map[string][]string) error {
+	if len(at) == 0 {
+		return nil
+	}
+	got, err := repo.BlobsIn(ctx, at)
+	if err != nil {
+		return err
+	}
+	for commit, paths := range at {
+		if c.places[commit] == nil {
+			c.places[commit] = map[string]string{}
+		}
+		for _, p := range paths {
+			c.places[commit][p] = got[commit][p]
+		}
+	}
+	return nil
+}
+
+// placesOfChanges reads, of the pages that come from an earlier change and are
+// elsewhere now, what that change left there. Where they are is asked again under
+// the lock (mergePages).
+func (s *Space) placesOfChanges(ctx context.Context, repo gitstore.Repository, c *applyChange) error {
+	at := map[string][]string{}
+	for _, f := range c.files {
+		if !f.page || f.Base == nil || f.Base.Change == "" {
+			continue
+		}
+		if p, ok := s.idx.PathByID(f.Page); ok && p != f.from {
+			at[f.Base.Commit] = append(at[f.Base.Commit], p)
+		}
+	}
+	return c.readPlaces(ctx, repo, at)
+}
 
 // loadBases reads the text the base had of the pages that are not that now, and
 // checks that each was the page it is said to have been: with another's text

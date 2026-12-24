@@ -242,6 +242,9 @@ type applyChange struct {
 	// bad the files whose base is in it and not what the change says.
 	outside map[string]bool
 	bad     map[*applyFile]bool
+	// places is what commits of earlier changes have at paths, "" for nothing:
+	// those that were looked up.
+	places map[string]map[string]string
 }
 
 // errLookAgain: the head moved, and has now a base it did not have.
@@ -252,9 +255,9 @@ var errLookAgain = errors.New("the bases have to be looked at again")
 // Cost: a few git processes, however many commits and changes the files come
 // from; what the files of the change cost; one listing of each folder that
 // gets a new file and of those above it (and of each folder of the change where
-// the file system may know a name under another spelling: dirNames.spelled); a
-// listing of the tree of each commit that more than a few files come from; and
-// a look through the messages of the commits after a base, or of all when every
+// the file system may know a name under another spelling: dirNames.spelled); the
+// folders of these files in each commit they come from, those that differ; and a
+// look through the messages of the commits after a base, or of all when every
 // file is new.
 func (s *Space) Apply(ctx context.Context, by Author, change string, files []ApplyFile) (*ApplyResult, error) {
 	if s.evicted || s.cm == nil {
@@ -272,7 +275,7 @@ func (s *Space) Apply(ctx context.Context, by Author, change string, files []App
 	if err != nil {
 		return nil, err
 	}
-	c := &applyChange{id: change, files: fs, digest: digestOf(fs)}
+	c := &applyChange{id: change, files: fs, digest: digestOf(fs), places: map[string]map[string]string{}}
 	bases := map[string][]byte{}
 	if err := s.beforeApply(ctx, repo, c, bases); err != nil {
 		return nil, err
@@ -282,11 +285,14 @@ func (s *Space) Apply(ctx context.Context, by Author, change string, files []App
 		var pl *applyPlan
 		res, err := mutateIn(ctx, s, by, func(tx *txn) (res *ApplyResult, err error) {
 			made = tx
-			res, pl, err = s.applyLocked(tx, c, bases)
+			res, pl, err = s.applyLocked(ctx, tx, c, bases)
 			return res, err
 		})
 		var need *needBases
 		if errors.As(err, &need) {
+			if err := c.readPlaces(ctx, repo, need.at); err != nil {
+				return nil, err
+			}
 			if err := s.readBases(ctx, repo, need.ids, bases); err != nil {
 				return nil, err
 			}
@@ -340,7 +346,7 @@ func (s *Space) beforeApply(ctx context.Context, repo gitstore.Repository, c *ap
 		return err
 	}
 	s.refreshApplied(c.files)
-	return nil
+	return s.placesOfChanges(ctx, repo, c)
 }
 
 // refreshApplied has the index find the pages of a change that were moved by
@@ -411,9 +417,13 @@ func findApplied(ctx context.Context, repo gitstore.Repository, change, since, t
 }
 
 // applyLocked is one attempt of an apply, under the space lock. The plan it
-// returns is nil when nothing was done.
-func (s *Space) applyLocked(tx *txn, c *applyChange, bases map[string][]byte) (*ApplyResult, *applyPlan, error) {
+// returns is nil when nothing was done. Until something is written it ends with
+// asked, the context of the request; from there on it is made, whoever waits.
+func (s *Space) applyLocked(asked context.Context, tx *txn, c *applyChange, bases map[string][]byte) (*ApplyResult, *applyPlan, error) {
 	ctx := s.ctx
+	if err := asked.Err(); err != nil {
+		return nil, nil, err
+	}
 	repo, err := s.cm.git.git()
 	if err != nil {
 		return nil, nil, err
@@ -476,8 +486,11 @@ func (s *Space) applyLocked(tx *txn, c *applyChange, bases map[string][]byte) (*
 		return res, nil, nil
 	}
 	pl := s.newApplyPlan(c.files, bases)
-	pl.change = c.id
+	pl.change, pl.places = c.id, c.places
 	if err := pl.make(); err != nil {
+		return nil, nil, err
+	}
+	if err := asked.Err(); err != nil {
 		return nil, nil, err
 	}
 	if !tx.remote {
@@ -567,7 +580,8 @@ type applyPlan struct {
 	s      *Space
 	files  []*applyFile
 	bases  map[string][]byte
-	change string // the id of the change, "" for the finish of a late one
+	change string                       // the id of the change, "" for the finish of a late one
+	places map[string]map[string]string // applyChange.places
 	// late: the change was accepted already, so a file whose place is blocked
 	// is not refused but gets another.
 	late bool
@@ -783,17 +797,14 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 		if place[f] = at; at != "" {
 			involved[at] = true
 			if f.Base != nil && f.Base.Change != "" && at != f.from {
-				elsewhere[f.Base.Commit] = append(elsewhere[f.Base.Commit], at)
+				if _, known := pl.places[f.Base.Commit][at]; !known {
+					elsewhere[f.Base.Commit] = append(elsewhere[f.Base.Commit], at)
+				}
 			}
 		}
 	}
-	repo, err := s.cm.git.git()
-	if err != nil {
-		return nil, nil, err
-	}
-	had, err := blobsOfCommits(s.ctx, repo, elsewhere)
-	if err != nil {
-		return nil, nil, err
+	if len(elsewhere) > 0 {
+		return nil, nil, &needBases{at: elsewhere}
 	}
 	for _, f := range pl.files {
 		if !f.page {
@@ -816,7 +827,7 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 					return nil, nil, refuseApply(ErrApplyPage, f.Path)
 				}
 				if at != from {
-					id := had[f.Base.Commit][at]
+					id := pl.places[f.Base.Commit][at]
 					data, ok := pl.bases[id]
 					if id == pl.now[at].blob {
 						data, ok = pl.now[at].data, true
@@ -868,7 +879,7 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 		}
 	}
 	if len(need) > 0 {
-		return nil, nil, &needBases{need}
+		return nil, nil, &needBases{ids: need}
 	}
 	if len(bp)+len(tp) == 0 {
 		return nil, involved, nil

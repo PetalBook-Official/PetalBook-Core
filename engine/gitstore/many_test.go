@@ -63,7 +63,7 @@ func TestManyCommitsAreAsLikeOne(t *testing.T) {
 	for _, c := range all {
 		want[c] = paths
 	}
-	got, err := r.BlobsIn(ctx, tip, want)
+	got, err := r.BlobsIn(ctx, want)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +88,70 @@ func TestManyCommitsAreAsLikeOne(t *testing.T) {
 	}
 	if _, err := r.InHistory(ctx, tip, []string{"--all"}); err == nil {
 		t.Error("an option passed for a commit")
+	}
+}
+
+// Files in many commits, where folders come, go and turn into files, are found
+// also in a partial clone, which has none of their contents.
+func TestFilesOfManyCommitsInAPartialClone(t *testing.T) {
+	r, dir := manyRepo(t)
+	ctx := context.Background()
+	deep := "one/two/three four/ü.md"
+	line := "a\nb/x.md"
+	paths := []string{"top.md", deep, "one/other.md", "one", "one/two", line, "one/two/three four/no.md", "no/no.md"}
+	var all []string
+	for i := range 6 {
+		os.RemoveAll(filepath.Join(dir, "one"))
+		files := map[string]string{"top.md": fmt.Sprint(i / 2), line: fmt.Sprint(i)}
+		if i == 3 {
+			files["one"] = "a file"
+		} else {
+			files[deep], files["one/other.md"] = "the same", fmt.Sprint(i%2)
+		}
+		for p, text := range files {
+			os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
+			if err := os.WriteFile(filepath.Join(dir, p), []byte(text), 0o644); err != nil {
+				t.Skip(err) // Windows has no such name
+			}
+		}
+		sh(t, dir, "add", "-A")
+		sh(t, dir, "commit", "-q", "--allow-empty", "-m", fmt.Sprint(i))
+		all = append(all, sh(t, dir, "rev-parse", "HEAD"))
+	}
+	want, is := map[string][]string{}, map[string]map[string]string{}
+	for i, c := range all {
+		want[c], is[c] = paths, map[string]string{"top.md": BlobID([]byte(fmt.Sprint(i / 2))), line: BlobID([]byte(fmt.Sprint(i)))}
+		if i == 3 {
+			is[c]["one"] = BlobID([]byte("a file"))
+		} else {
+			is[c][deep], is[c]["one/other.md"] = BlobID([]byte("the same")), BlobID([]byte(fmt.Sprint(i%2)))
+		}
+	}
+	sh(t, dir, "config", "uploadpack.allowFilter", "true")
+	part := filepath.Join(t.TempDir(), "part")
+	sh(t, dir, "clone", "-q", "--bare", "--filter=blob:none", "file://"+filepath.ToSlash(dir), part)
+	pr := New(Options{Dir: part})
+	if missing, err := pr.MissingBlobs(ctx, []string{BlobID([]byte("the same"))}); err != nil || len(missing) != 1 {
+		t.Fatalf("the clone has the contents: %v %v", missing, err)
+	}
+	for name, repo := range map[string]*Repo{"full": r, "partial": pr} {
+		got, err := repo.BlobsIn(ctx, want)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		for i, c := range all {
+			if !maps.Equal(got[c], is[c]) {
+				t.Errorf("%s, commit %d: %q, not %q", name, i, got[c], is[c])
+			}
+		}
+	}
+	if got, err := r.BlobsIn(ctx, map[string][]string{all[0]: {"no/no.md"}, strings.Repeat("ab", 20): {"no/no.md"}}); err == nil {
+		t.Errorf("a commit that is not there: %v", got)
+	}
+	gone, stop := context.WithCancel(ctx)
+	stop()
+	if _, err := r.BlobsIn(gone, want); err == nil {
+		t.Error("asked by nobody, and answered")
 	}
 }
 

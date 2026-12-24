@@ -1547,7 +1547,7 @@ func TestTimingApply(t *testing.T) {
 			}
 			in := time.Now()
 			res, err := mutateIn(ctx, s, deviceBo, func(tx *txn) (*ApplyResult, error) {
-				res, _, err := s.applyLocked(tx, c, bases)
+				res, _, err := s.applyLocked(context.Background(), tx, c, bases)
 				return res, err
 			})
 			locked = append(locked, time.Since(in))

@@ -2,10 +2,13 @@ package gitstore
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -79,85 +82,168 @@ func (r *Repo) InHistory(ctx context.Context, tip string, commits []string) (map
 }
 
 // BlobsIn is the blob id of files in commits: want are the paths by commit. A
-// file that a commit does not have is left out. tip is a commit near them, for
-// which all of the tree is listed; of the others only what differs from it is
-// read. No contents are needed, so a partial clone answers too.
-func (r *Repo) BlobsIn(ctx context.Context, tip string, want map[string][]string) (map[string]map[string]string, error) {
+// file that a commit does not have is left out; a commit that is not there is an
+// error.
+//
+// It looks at the folders of these files and at nothing else, and reads a folder
+// that is the same in many commits once: one git process finds the folders, one
+// reads them. Asking for "<commit>:<path>" would not do: in a partial clone Git
+// says of a file whose contents it does not have the same as of one that never was.
+func (r *Repo) BlobsIn(ctx context.Context, want map[string][]string) (map[string]map[string]string, error) {
+	type folder struct{ commit, dir string }
 	out := make(map[string]map[string]string, len(want))
-	if len(want) == 0 {
-		return out, nil
-	}
-	asked := map[string]bool{}
-	var pairs strings.Builder
+	names := map[folder][]string{}
+	var folders []folder // in the order they are asked in; dir "" is there for each commit
+	var in strings.Builder
 	for c, paths := range want {
-		if err := commitIDs([]string{c, tip}); err != nil {
+		if err := commitIDs([]string{c}); err != nil {
 			return nil, err
 		}
 		out[c] = make(map[string]string, len(paths))
-		for _, p := range paths {
-			asked[p] = true
+		add := func(dir string) folder {
+			f := folder{c, dir}
+			if _, ok := names[f]; !ok {
+				names[f] = nil
+				folders = append(folders, f)
+				in.WriteString(c + ":" + dir + "\n")
+			}
+			return f
 		}
-		pairs.WriteString(c + " " + tip + "\n")
+		add("")
+		for _, p := range paths {
+			if !validTreePath(p) {
+				return nil, fmt.Errorf("not a usable path: %q", p)
+			}
+			dir, name := path.Split(p)
+			if strings.Contains(dir, "\n") { // not to be asked in a line
+				id, err := r.BlobIDAt(ctx, c, p)
+				if err == nil {
+					out[c][p] = id
+				} else if !errors.Is(err, ErrNoSuchFile) {
+					return nil, err
+				} else if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			f := add(strings.TrimSuffix(dir, "/"))
+			names[f] = append(names[f], name)
+		}
 	}
-	es, err := r.ListTreeUnder(ctx, tip, ".")
+	if len(folders) == 0 {
+		return out, nil
+	}
+
+	isAt := map[string][]folder{} // which folders a tree is
+	var trees []string
+	n := 0
+	err := r.stream(ctx, Cmd{Args: []string{"cat-file", "--batch-check"}, Stdin: []byte(in.String())}, func(br *bufio.Reader) error {
+		for ; ; n++ {
+			line, err := br.ReadString('\n')
+			if err != nil {
+				return nil
+			}
+			if n == len(folders) {
+				return fmt.Errorf("unexpected cat-file output %q", line)
+			}
+			at := folders[n]
+			f := strings.Fields(line)
+			if len(f) != 3 || !commitRe.MatchString(f[0]) || f[1] != "tree" {
+				if at.dir == "" {
+					return fmt.Errorf("commit %s cannot be read", at.commit)
+				}
+				continue // missing, or a file
+			}
+			if len(names[at]) == 0 {
+				continue
+			}
+			if isAt[f[0]] == nil {
+				trees = append(trees, f[0])
+			}
+			isAt[f[0]] = append(isAt[f[0]], at)
+		}
+	})
 	if err != nil {
 		return nil, err
 	}
-	at := map[string]string{}
-	for _, e := range es {
-		if asked[e.Path] {
-			at[e.Path] = e.ID
-		}
+	if n != len(folders) {
+		return nil, errors.New("cat-file did not answer everything")
 	}
-	for c, paths := range want {
-		for _, p := range paths {
-			if id := at[p]; id != "" {
-				out[c][p] = id
-			}
-		}
+	if len(trees) == 0 {
+		return out, nil
 	}
-	mine := make(map[string]map[string]bool, len(want))
-	for c, paths := range want {
-		mine[c] = make(map[string]bool, len(paths))
-		for _, p := range paths {
-			mine[c][p] = true
-		}
-	}
-	// "<commit> <tip>" compares the commit with tip as if that were its parent:
-	// the new side is the commit's. Each begins with its id.
-	commit := ""
-	err = r.stream(ctx, Cmd{Args: []string{"diff-tree", "--stdin", "-r", "-z", "--no-renames"}, Stdin: []byte(pairs.String())}, func(br *bufio.Reader) error {
-		for {
-			tok, err := br.ReadString(0)
+
+	read := 0
+	err = r.stream(ctx, Cmd{Args: []string{"cat-file", "--batch"}, Stdin: []byte(strings.Join(trees, "\n") + "\n")}, func(br *bufio.Reader) error {
+		for ; read < len(trees); read++ {
+			id := trees[read]
+			line, err := br.ReadString('\n')
 			if err != nil {
 				return nil
 			}
-			tok = strings.TrimSuffix(tok, "\x00")
-			if id, rest, ok := strings.Cut(tok, "\n"); ok && commitRe.MatchString(id) {
-				commit, tok = id, rest
-			} else if commitRe.MatchString(tok) {
-				commit = tok
-				continue
+			size, ok := strings.CutPrefix(line, id+" tree ")
+			left, err := strconv.Atoi(strings.TrimSuffix(size, "\n"))
+			if !ok || err != nil {
+				return fmt.Errorf("unexpected cat-file output %q", line)
 			}
-			f := strings.Fields(strings.TrimPrefix(tok, ":"))
-			if !strings.HasPrefix(tok, ":") || len(f) != 5 || out[commit] == nil {
-				return fmt.Errorf("unexpected diff-tree output %q", tok)
+			asked := map[string][]folder{}
+			for _, f := range isAt[id] {
+				for _, name := range names[f] {
+					asked[name] = append(asked[name], f)
+				}
 			}
-			p, err := br.ReadString(0)
-			if err != nil {
-				return nil
+			if err := readTree(br, left, len(id)/2, func(mode, name, oid []byte) {
+				fs := asked[string(name)]
+				if len(fs) == 0 || string(mode) == "40000" || string(mode) == "160000" {
+					return
+				}
+				blob := hex.EncodeToString(oid)
+				for _, f := range fs {
+					out[f.commit][path.Join(f.dir, string(name))] = blob
+				}
+			}); err != nil {
+				return fmt.Errorf("tree %s: %w", id, err)
 			}
-			if p = strings.TrimSuffix(p, "\x00"); !mine[commit][p] {
-				continue
-			}
-			if f[4] == "D" {
-				delete(out[commit], p)
-			} else {
-				out[commit][p] = f[3]
+			if _, err := br.Discard(1); err != nil { // the line end after it
+				return err
 			}
 		}
+		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	if read != len(trees) {
+		return nil, errors.New("cat-file did not answer everything")
+	}
+	return out, nil
+}
+
+// readTree reads the size bytes of a tree as Git keeps it: for each entry
+// "<mode> <name>", a zero byte and the idLen bytes of the id. What entry gets is
+// good until it returns.
+func readTree(br *bufio.Reader, size, idLen int, entry func(mode, name, id []byte)) error {
+	var buf []byte
+	for size > 0 {
+		// A name may be longer than any file system allows; the buffer holds 64 KiB.
+		head, err := br.ReadSlice(0)
+		if err != nil {
+			return err
+		}
+		buf = append(buf[:0], head[:len(head)-1]...) // Peek may move what head points at
+		head = buf
+		id, err := br.Peek(idLen)
+		if err != nil {
+			return err
+		}
+		mode, name, ok := bytes.Cut(head, []byte(" "))
+		if size -= len(head) + 1 + idLen; !ok || size < 0 {
+			return errors.New("not a tree")
+		}
+		entry(mode, name, id)
+		br.Discard(idLen)
+	}
+	return nil
 }
 
 // Trailers is the value of the trailer key of each of the commits, "" for one
