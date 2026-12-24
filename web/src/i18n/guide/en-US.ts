@@ -13,7 +13,7 @@ export const guideEn: GuideMessages = {
   copyOf: (what: string) => `Copy “${what}”`,
   copied: 'Copied',
   copyFailed: 'Could not copy: select it and copy it yourself.',
-  newTab: '(opens in a new tab)',
+  newTab: '(opens in a new page)',
   newTabInApp: '(opens outside the app)',
   test: 'Test the connection',
   testing: 'Testing…',

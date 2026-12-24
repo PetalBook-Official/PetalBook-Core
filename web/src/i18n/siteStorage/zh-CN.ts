@@ -50,6 +50,7 @@ export const siteStorageZhCN = {
     byHand: '此仓库需要在 GitHub 上手动删除。',
     open: '在 GitHub 上打开',
     noAddress: '无法得知其地址：它所用的 GitHub 连接已不在本服务器上。',
+    plainAddress: '此地址不是有效的 https 地址，因此仅以文字显示。',
     repositoryId: 'GitHub 仓库 ID',
     space: '空间 ID',
     waiting: '等待删除始于',

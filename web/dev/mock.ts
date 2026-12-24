@@ -217,7 +217,7 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
 //                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
 //   MOCK_TO_DELETE=<n>  the site has a storage organization, and n of its repositories wait to be deleted on GitHub, with
-//                    every reason in turn, and a few that failed creations left (存储与同步 → 站点存储组织)
+//                    every reason in turn, and a few that failed creations left (存储与同步 → 站点存储组织); 0: none waits
 //   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Spaces, Public traffic); otherwise a few have
 //   MOCK_USAGE=empty|off|many  the usage overview (Administration, Users, Usage) has counted nothing yet, or is switched off;
 //                    otherwise it has two months of made-up counts
@@ -564,8 +564,8 @@ function seedAccounts(d: FixtureData) {
     }
   }
 
-  const toDelete = Number(process.env.MOCK_TO_DELETE ?? 0)
-  if (toDelete > 0) {
+  const toDelete = Number(process.env.MOCK_TO_DELETE ?? -1)
+  if (toDelete >= 0) {
     const created = new Date(Date.now() - 86_400_000).toISOString()
     d.admin.siteStorage.target = siteTarget('petalbook-store', 5001, {
       spaces: 42,

@@ -13,9 +13,9 @@ export function TargetLeftovers({ targets }: { targets: ({ leftovers?: TargetLef
   return (
     <SettingsSection title={tst.leftovers} description={tst.leftoversHelp}>
       {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={tst.leftoversSearch} />}
-      <ul className="grid grid-cols-1 gap-2" data-slot="target-leftovers">
+      <ul className="grid grid-cols-1 gap-3" data-slot="target-leftovers">
         {list.shown.map((l) => (
-          <li key={l.fullName} className={`min-w-0 rounded-md border p-3 text-sm ${CARD_EDGE}`}>
+          <li key={l.fullName} className={`min-w-0 rounded-md bg-muted/40 p-3 text-sm ${CARD_EDGE}`}>
             <span className="min-w-0 font-medium break-all">{l.fullName}</span>
             <span className="ml-2 text-xs text-muted-foreground">{tst.leftoverRole[l.role] ?? ''}</span>
             <p className="mt-1 text-xs text-muted-foreground">{l.byHand ? tst.leftoverByHand : tst.leftoverAgain}</p>

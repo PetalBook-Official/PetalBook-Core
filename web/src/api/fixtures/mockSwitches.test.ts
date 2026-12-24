@@ -107,6 +107,14 @@ describe('MOCK_TO_DELETE', () => {
     expect(new Set(toDelete.map((r) => r.reason)).size).toBe(11)
     expect(toDelete.some((r) => r.emptiedAt)).toBe(true)
   })
+
+  it('has the storage organization and none that waits for 0', () => {
+    const fx = mock({ MOCK_TO_DELETE: '0' })
+    fx.handle('POST', '/api/login', JSON.stringify({ username: 'admin', password: 'petalbook-admin' }))
+    const body = get(fx, '/api/admin/storage/site-target').body as { target: unknown; toDelete: unknown[] }
+    expect(body.target).not.toBeNull()
+    expect(body.toDelete).toEqual([])
+  })
 })
 
 describe('the routes that ask to verify again', () => {

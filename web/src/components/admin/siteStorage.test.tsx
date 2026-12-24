@@ -185,9 +185,10 @@ describe("the site's storage organization part", () => {
       expect(link.getAttribute('href')).toBe('https://github.com/petalbook-store/notes-1')
       expect(link.target).toBe('_blank')
       expect(link.rel).toContain('noopener')
-      // Its name says which one, and where it opens.
+      // Its name says which one, and that it opens elsewhere, without a word of tabs.
       expect(link.textContent).toContain('petalbook-store/notes-1')
       expect(link.textContent).toContain(tgd.newTab)
+      expect(link.textContent).not.toMatch(/\btab\b|标签页/i)
       for (const s of [w.byHand, w.states.content, w.why.purged, w.reasons[''], absoluteTime('2099-12-24T09:00:00Z')])
         expect(row(1).textContent).toContain(s)
       expect(row(1).textContent).toMatch(new RegExp(`${w.repositoryId}\\s*1(?!\\d)`))
@@ -231,6 +232,37 @@ describe("the site's storage organization part", () => {
       expect(row(1).textContent).toContain(w.nextRound)
       expect(row(1).querySelector('a')).toBeNull()
       expect(row(1).textContent).toContain(w.noAddress)
+    })
+
+    it.each([
+      ['http', 'http://github.com/petalbook-store/notes-1'],
+      ['javascript', 'javascript:alert(1)'],
+      ['data', 'data:text/html,x'],
+      ['protocol-relative', '//github.com/petalbook-store/notes-1'],
+      ['with a name and password', 'https://github.com@example.com/notes-1'],
+      ['with a space', 'https://github.com/petalbook-store/notes 1'],
+      ['no host', 'https://'],
+      ['no slashes', 'https:github.com/petalbook-store/notes-1'],
+      ['no address', 'petalbook-store/notes-1/'],
+    ])('show an address that is not a proper https one as text: %s', async (_, url) => {
+      await list([repo(1, { url })])
+      expect(row(1).querySelector('a')).toBeNull()
+      expect(row(1).querySelector('[data-slot="plain-address"]')!.textContent).toBe(url)
+      expect(row(1).textContent).toContain(w.plainAddress)
+    })
+
+    it.each([1, 3])('are each shown when there are %i, with no search', async (n) => {
+      await list(reposToDelete(n, Date.now()))
+      expect(rows()).toHaveLength(n)
+      expect(text()).toContain(w.count(n, n === 1 ? 0 : 1))
+      expect(document.querySelector(`input[aria-label="${w.search}"]`)).toBeNull()
+      expect(button(t.longList.showMore(20))).toBeUndefined()
+    })
+
+    it('have no line around or between them', async () => {
+      await list([repo(1), repo(2)])
+      expect(slot('to-delete')!.className).not.toMatch(/divide|border/)
+      for (const r of rows()) expect(r.className).not.toMatch(/border/)
     })
 
     it('are drawn ten of a hundred, those with content first and then the oldest, and any is found', async () => {

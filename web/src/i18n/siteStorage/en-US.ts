@@ -58,6 +58,7 @@ export const siteStorageEn: SiteStorageMessages = {
     byHand: 'This repository needs to be deleted by hand on GitHub.',
     open: 'Open on GitHub',
     noAddress: 'Its address is not known, because its GitHub connection is no longer set up on this server.',
+    plainAddress: 'This is not a valid https address, so it is shown as text only.',
     repositoryId: 'GitHub repository ID',
     space: 'Space ID',
     waiting: 'Waiting since',

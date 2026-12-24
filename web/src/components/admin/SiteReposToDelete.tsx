@@ -11,6 +11,7 @@ import { tgd } from '@/i18n/guide'
 import { tss } from '@/i18n/siteStorage'
 import { tst } from '@/i18n/storageTarget'
 import { CARD_EDGE } from '@/lib/density'
+import { inShell } from '@/lib/shell'
 import { absoluteTime } from '@/lib/time'
 
 const w = tss.toDelete
@@ -31,6 +32,17 @@ const nextLookOf = (r: SiteStorageToDelete) =>
 
 const textOf = (r: SiteStorageToDelete) =>
   [r.repository, r.repositoryId, r.space, w.states[stateOf(r)], w.why[r.why] ?? ''].join(' ')
+
+// Only a whole https address without a name or password in it is made a link, whatever the server held.
+function isHttps(address: string): boolean {
+  if (!/^https:\/\/[^/?#\s]\S*$/i.test(address)) return false
+  try {
+    const u = new URL(address)
+    return u.protocol === 'https:' && u.username === '' && u.password === ''
+  } catch {
+    return false
+  }
+}
 
 // The repositories of the site's organization that the server should have deleted and could not (docs/api.md,
 // "Deleting"): an administrator deletes each on GitHub. The id is shown beside the name, which is as of the last look:
@@ -76,7 +88,7 @@ export function SiteReposToDelete({
             </div>
           )}
           {check && <FormNotice>{check.error}</FormNotice>}
-          <ul className="grid grid-cols-1 gap-2" data-slot="to-delete">
+          <ul className="grid grid-cols-1 gap-3" data-slot="to-delete">
             {list.shown.map((r) => (
               <Repo key={`${r.target}:${r.repositoryId}`} r={r} />
             ))}
@@ -99,7 +111,7 @@ function Repo({ r }: { r: SiteStorageToDelete }) {
   ]
   return (
     <li
-      className={`grid min-w-0 gap-2 rounded-md border p-3 text-sm ${CARD_EDGE}`}
+      className={`grid min-w-0 gap-2 rounded-md bg-muted/40 p-3 text-sm ${CARD_EDGE}`}
       data-repository={r.repositoryId}
       data-state={state}
     >
@@ -123,7 +135,7 @@ function Repo({ r }: { r: SiteStorageToDelete }) {
           </div>
         ))}
       </dl>
-      {r.url ? (
+      {isHttps(r.url) ? (
         <div>
           <Button
             variant="outline"
@@ -135,9 +147,16 @@ function Repo({ r }: { r: SiteStorageToDelete }) {
             {w.open}
             <span className="sr-only">
               {' '}
-              {r.repository} {tgd.newTab}
+              {r.repository} {inShell() ? tgd.newTabInApp : tgd.newTab}
             </span>
           </Button>
+        </div>
+      ) : r.url ? (
+        <div className="grid gap-1 text-xs text-muted-foreground">
+          <p className="break-all" data-slot="plain-address">
+            {r.url}
+          </p>
+          <p>{w.plainAddress}</p>
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">{w.noAddress}</p>

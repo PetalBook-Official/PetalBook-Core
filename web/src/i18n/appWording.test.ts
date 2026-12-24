@@ -57,7 +57,6 @@ const allowed: Record<string, string> = {
   'signin.passkeys.unsupported': twin,
   'signin.terms.opensNew': twin,
   'reverify.passkeyUnsupported': twin,
-  'guide.newTab': twin,
   // Only where window.print is missing outside a phone app: a desktop app's window prints.
   'app.exporting.unavailable': 'no app shows it: an app either prints or has its own text',
   'admin.daily.languagesHelp': own,
