@@ -6,8 +6,10 @@ import { Copy, MoreHorizontal, Trash2, X } from 'lucide-react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
-import { exits, makeGhost } from '@/components/ui/exitGhost'
+import { exits, hideSecrets, makeGhost } from '@/components/ui/exitGhost'
+import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
+import { midway, movesOf } from '@/lib/rise'
 import { useLayer } from '@/lib/layers'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
@@ -49,10 +51,15 @@ type Pickers = Parameters<typeof useEditTools>[1]['pickers']
 // the block's actions end), so what goes down is a picture of it: a copy of the sheet as it stood just before the
 // change, put in its place, slid away and removed. Nothing in the copy can be pressed or is read out.
 class SheetExit extends Component<{ open: boolean; sheet: () => HTMLElement | null; children: ReactNode }> {
+  moves: (ghost: HTMLElement) => void = () => {}
   getSnapshotBeforeUpdate(prev: { open: boolean }): HTMLElement | null {
     const el = this.props.sheet()
     if (!prev.open || this.props.open || !el?.parentElement) return null
     const ghost = el.cloneNode(true) as HTMLElement
+    hideSecrets(ghost)
+    // It may still be on its way up.
+    Object.assign(ghost.style, midway(el))
+    this.moves = movesOf(el)
     const from = el.querySelectorAll<HTMLElement>(SHEET_SCROLLERS)
     ghost.querySelectorAll<HTMLElement>(SHEET_SCROLLERS).forEach((g, i) => {
       g.dataset.scrollTop = String(from[i]?.scrollTop ?? 0)
@@ -67,15 +74,20 @@ class SheetExit extends Component<{ open: boolean; sheet: () => HTMLElement | nu
     ghost.setAttribute('aria-hidden', 'true')
     ghost.inert = true
     for (const el of [ghost, ...ghost.querySelectorAll('[id]')]) el.removeAttribute('id')
-    ghost.classList.remove('pb-bar-sheet-up', 'hidden')
-    ghost.classList.add('pb-bar-sheet-down', 'pointer-events-none')
+    ghost.classList.remove('hidden')
+    ghost.classList.add('pointer-events-none')
     parent.appendChild(ghost)
+    this.moves(ghost)
+    // One frame where it was, and from there down (sheets.css).
+    void ghost.offsetWidth
+    Object.assign(ghost.style, { translate: '', opacity: '' })
+    ghost.setAttribute('data-ending-style', '')
     // Let go of by a finger that had moved it: from where it was.
     exits.get(this.props.sheet()!)?.(ghost)
     ghost.querySelectorAll<HTMLElement>('[data-scroll-top]').forEach((g) => (g.scrollTop = Number(g.dataset.scrollTop)))
     const done = () => ghost.remove()
-    ghost.addEventListener('animationend', done)
-    // (Where no animation runs, or its end is never told.)
+    ghost.addEventListener('transitionend', (e) => e.target === ghost && done())
+    // (Where nothing moves, or its end is never told.)
     setTimeout(done, 400)
   }
   render() {
@@ -145,7 +157,7 @@ function useBarMotion(row: React.RefObject<HTMLElement | null>) {
     const el = row.current
     const moves = () => !latest.current && motionOk()
     if (!el) return
-    if (moves()) flow(el, { translate: '0 100%' }, { ms: MS.slow })
+    if (moves()) flow(el, { translate: '0 100%' }, { ms: MS.rise, ease: EASE.move })
     return () => {
       const { top, left, width, height } = el.getBoundingClientRect()
       if (!moves() || height === 0) return
@@ -159,7 +171,7 @@ function useBarMotion(row: React.RefObject<HTMLElement | null>) {
       })
       document.body.append(ghost)
       const down = [{ translate: '0 0' }, { translate: '0 100%' }]
-      flow(ghost, down, { ms: MS.fast, ease: EASE.leave, keep: true }).onfinish = () => ghost.remove()
+      flow(ghost, down, { ms: MS.sink, ease: EASE.move, keep: true }).onfinish = () => ghost.remove()
     }
   }, [row])
 }
@@ -209,12 +221,14 @@ export function KeyboardBar({
   const closeBlock = () => handle.set({ menu: null })
   // The phone's back closes the block's sheet. Not the `/` menu's: it comes and goes with what is typed.
   const parts = useLayer(blockOpen, closeBlock)
+  const height = useSheetHeight()
   const sheetRef = useCallback(
     (el: HTMLDivElement | null) => {
       sheet.current = el
+      height(el)
       parts.take('popup', el)
     },
-    [parts],
+    [parts, height],
   )
   const closeSheet = () => {
     if (slashOpen) slash.dismiss()
@@ -293,13 +307,13 @@ export function KeyboardBar({
           data-keyboard-list
           data-back-way="down"
           className={cn(
-            'absolute inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--vvh,100dvh)-max(3.5rem,var(--safe-top)+0.5rem))] flex-col overflow-hidden rounded-t-2xl border-t bg-background pb-(--view-under) text-foreground shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.12)]',
-            // (A display that changes starts the animation again each time it opens.)
+            'pb-rise absolute inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--vvh,100dvh)-max(3.5rem,var(--safe-top)+0.5rem))] flex-col overflow-hidden rounded-t-2xl border-t bg-background pb-(--view-under) text-foreground shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.12)]',
             sideInsets,
-            sheetOpen ? 'pb-bar-sheet-up' : 'hidden',
+            // (It comes up each time it is displayed.)
+            !sheetOpen && 'hidden',
           )}
         >
-          <div className="flex shrink-0 items-center gap-2 pr-1 pl-4">
+          <div className="flex shrink-0 items-center gap-2 pr-1.5 pl-(--press-side)">
             <div className="min-w-0 flex-1 truncate text-sm font-medium">
               {blockOpen ? t.keyboardBar.panel : t.slash.label}
             </div>
@@ -485,7 +499,7 @@ const pressed = 'transition-[background-color,scale] duration-fast active:scale-
 function Tiles({ editor, label, tiles, onDone }: { editor: Editor; label: string; tiles: Tile[]; onDone: () => void }) {
   if (tiles.length === 0) return null
   return (
-    <div role="group" aria-label={label}>
+    <div role="group" aria-label={label} className="-mx-2">
       <div aria-hidden className="px-2 pt-3 pb-1 text-xs text-muted-foreground">
         {label}
       </div>
@@ -569,10 +583,10 @@ function BlockSheet({
       role="group"
       aria-label={t.keyboardBar.panel}
       data-sheet-scroll
-      className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-2"
+      className="min-h-0 overflow-y-auto overscroll-contain px-(--press-side) pt-0.5 pb-3"
       onMouseDown={(e) => e.preventDefault()}
     >
-      <div className="flex gap-2">
+      <div className="flex gap-(--press-gap)">
         <button
           type="button"
           {...keepFocus(editor)}
