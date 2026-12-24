@@ -738,6 +738,31 @@ always on `publicUrl` itself: an invitation (an organization's host answers `404
 the console makes them for any) and the MCP endpoint (its `resource` is on `--public-url`, whichever host it is asked
 on). A browser on the server uses the address of its page.
 
+## Interface updates for the apps
+
+Two addresses outside `/api`, asked by an app's own process, not by the web app.
+What the files are, who signs them and what an app does with them is in
+[`design/apps.md`](design/apps.md) §10.
+
+| Address | Answer |
+|---|---|
+| `GET /app/ui/{platform}.list` | The signature and the list of the platform (`ios`, `android`, `desktop`), byte for byte as they were signed. `application/octet-stream`, `Cache-Control: public, max-age=60, no-transform` |
+| `GET /app/ui/{platform}/{version}.zip` | An archive that the present list names, and no other. `application/zip`, `Cache-Control: public, max-age=31536000, immutable, no-transform` |
+
+- **No session:** no cookie is read or set, and there is no redirect. `HEAD`, `ETag`
+  with `If-None-Match`, and `Range` with `If-Range` work for both.
+- **The answer is the same for every app.** `PetalBook-Client` chooses nothing: the list
+  names an interface for each line of app versions, and the app takes the newest one that
+  is for its own version. The bridge is not named in the list, as an app version has one.
+- **Nothing on offer** is `404 not_found`, never cached, and the message says which:
+  "This server offers no interface updates." (the server has none), "… for this
+  platform." (no list, or none that holds), "This interface is not on offer." (an archive
+  that the list does not name). An app keeps the interface it has. The reason a list is
+  not offered is in the server's log only.
+- Other methods get `405 invalid`, and more than 600 requests a minute from one
+  address `429 rate_limited` with `Retry-After`.
+- The single-user server and the engine never have any: `404`.
+
 ## Session
 
 ### User
