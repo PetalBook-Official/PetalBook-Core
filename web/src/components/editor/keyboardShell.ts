@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
+import { scrollerOf, viewOf } from '@/lib/keepPlace'
 import { toolbarOf } from './toolbarOf'
 
 // While the page is written in with the keyboard on the screen, wherever the editing bar is (barPlace.ts), the
@@ -206,6 +207,61 @@ const reveals = new WeakMap<Editor, () => void>()
 // Brings the line with the cursor into view, a frame from now, while the page is in its shell (useCaretInView).
 export const revealCaret = (editor: Editor) => reveals.get(editor)?.()
 
+// Without the shell (a computer) the bars at the top of the page, or of its pane, lie over the line as well when the
+// cursor goes up to one above the view. The same margins as in the shell; the scroll padding is there only while the
+// text has the focus, for it is the whole page's.
+function useCaretBelowBars(editor: Editor, on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    const room = () => {
+      const scroller = scrollerOf(editor.view.dom)
+      const under = viewOf(scroller).top - Math.max(0, scroller?.getBoundingClientRect().top ?? 0)
+      return under > 0 ? under + 8 : 0
+    }
+    editor.view.setProps({
+      scrollThreshold: {
+        get top() {
+          return room()
+        },
+        bottom: 0,
+        left: 0,
+        right: 0,
+      },
+      scrollMargin: {
+        get top() {
+          return room() || 5
+        },
+        bottom: 5,
+        left: 5,
+        right: 5,
+      },
+    })
+    let padded: HTMLElement | null = null
+    const unpad = () => {
+      if (padded) padded.style.scrollPaddingTop = ''
+      padded = null
+    }
+    // (Again with each move: the page may scroll in another box by then, and the bars have another height.)
+    const pad = () => {
+      const box = editor.isFocused ? (scrollerOf(editor.view.dom) ?? document.documentElement) : null
+      if (box !== padded) unpad()
+      padded = box
+      if (box) box.style.scrollPaddingTop = `${room()}px`
+    }
+    editor.on('focus', pad)
+    editor.on('blur', unpad)
+    editor.on('selectionUpdate', pad)
+    pad()
+    return () => {
+      editor.off('focus', pad)
+      editor.off('blur', unpad)
+      editor.off('selectionUpdate', pad)
+      unpad()
+      if (!editor.isDestroyed) editor.view.setProps({ scrollMargin: 5, scrollThreshold: 0 })
+    }
+  }, [editor, on])
+}
+
 // The line with the cursor stays in view while the page is in its shell. The format bar at the top of the page lies
 // over the start of the scroller, so whatever scrolls the line into view is told to stop below it: the editor's own
 // scrolling (typing, a block's move) by its scroll margin and threshold, and the browser's (an arrow key, a jump of its
@@ -213,6 +269,7 @@ export const revealCaret = (editor: Editor) => reveals.get(editor)?.()
 // when the scroller gets shorter (the keyboard opening, the shell taking the page in, the phone turning) or a sheet
 // comes up over the end of the page, the line is scrolled back into what is left. Never on a scroll.
 export function useCaretInView(editor: Editor, on: boolean) {
+  useCaretBelowBars(editor, !on)
   useEffect(() => {
     if (!on) return
     let frame = 0

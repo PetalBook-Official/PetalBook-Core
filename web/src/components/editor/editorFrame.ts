@@ -12,6 +12,8 @@ export type EditorFrame =
       onExpand: (opts?: { openHistory?: boolean }) => void
       // Another page of the space, in the same panel.
       onOpenPage: (id: string) => void
+      // The page made of the text of one that is gone, in its place.
+      onPutBack?: (id: string) => void
       // The listing's previous and next page, when the panel has them.
       step?: { prev: boolean; next: boolean; go: (dir: -1 | 1) => void }
       // Tells the panel the page's title as it is typed (the panel is named by it).
