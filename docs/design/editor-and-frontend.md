@@ -383,6 +383,23 @@ keyboard stays, and the bar goes down behind it by itself.
 A field that takes the focus is scrolled clear of the format bar at the top as well as of
 the keyboard: on a phone on its side that bar would lie over the title.
 
+A list that a field opens stands whole between the bars at the top and the keyboard, and
+goes with the keyboard as that changes its height:
+
+- **The tags, the sources, the choice of an organization** (`lib/listRoom.ts`). The field says
+  how high its list is (`data-list-room`), and is scrolled so far up that both fit. The list
+  opens above the field where only there is room for three rows, and scrolls inside. Where
+  three rows of 44 px do not fit, as on a phone on its side, its rows are 32 px high
+  (`data-tight`). On a page without the editor the bar at the top goes for as long, where
+  less than 300 px are left.
+- **At the cursor** (`[[`, and `/` on a tablet; `atCursor.ts`). Below the line or above it, clear of the bars. Where
+  neither side has three rows, the line is scrolled to the top and the list reaches down to
+  the keyboard, over the bar above it, as that bar's sheets do.
+- **A popover with a field** (the language of a block of code; `ui/floatingGap.ts`) is moved into
+  what is in view, over its button or the bars if need be: the field is in the popover.
+- **The search in a menu.** On a phone the menu is a sheet, which has the height for itself: the
+  line about the page at its end goes, and in a low window the name at its top.
+
 While a transform moves the text (`data-text-moving` on the shell) the cursor is not
 drawn, which the system would go on drawing where the text was.
 
@@ -439,8 +456,15 @@ window changes size (turned, split, folded) the bar moves; the text, the cursor
 and the focus stay, menus of the bar that goes close, and the link box stays.
 
 Where the keyboard leaves less than 300 px, as on a phone held sideways, the top bar
-goes away while the text is typed, and is back when the keyboard is gone. The text
-stays where it is on the screen. "Not saved", a failed save and a conflict are then
+goes away while the page is written in, and the format bar at the top with it. They slide
+and fade out as the keyboard comes and back in as it goes, in its time and curve
+(`--keyboard-ms`, `--keyboard-ease` and `--keyboard-delay` on the root, `windowEdges.ts`;
+the transitions are in `index.css` and `bars.css`); with less motion they are there or not.
+The text stays where it is on the screen, and nothing is scrolled for it: the scroller gets
+the room that the top bar had, and keeps as much free at the start of the page. On the way
+back the bars are shown (`data-bars-back`) before the page is laid out without the keyboard,
+at the place they have then. (The panes of the source fill the height and have no such room:
+they are scrolled by it.) "Not saved", a failed save and a conflict are then
 said in a small mark at the top right corner (below the format bar where that is
 at the top); the connection is said at the bottom as
 always.

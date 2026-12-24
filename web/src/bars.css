@@ -102,12 +102,15 @@ html[data-palette="gruvbox"].dark {
         content: none;
     }
 
-    /* Typing on a phone held sideways: the bar slides out of the top, and back in when the keyboard goes. It takes no room
-       meanwhile, and nothing in it can be reached. */
-    [data-editor-shell] > header {
-        transition:
-            translate var(--transition-duration-base) var(--ease-move),
-            visibility var(--transition-duration-base);
+    /* Typing on a phone held sideways: the bars slide out of the top as the keyboard comes, and back in as it goes, in its
+       time and curve (--keyboard-ms, lib/windowEdges). Nothing in them can be reached meanwhile. The scroller has the
+       height of the top bar, and that bar's room is at the start of what scrolls (--low-room): the words stay where they
+       stand. (`data-bars-back`: the keyboard is going, and the page still laid out for it; editor/keyboardShell.) */
+    [data-editor-shell] {
+        --low-room: calc(var(--topbar-h) - var(--app-top));
+    }
+    [data-slot="peek"] [data-editor-shell] {
+        --low-room: calc(3.5rem + var(--bar-raise) - var(--app-top));
     }
     [data-editor-shell][data-low] {
         padding-top: var(--app-top);
@@ -115,13 +118,25 @@ html[data-palette="gruvbox"].dark {
     [data-editor-shell][data-low] > header {
         position: absolute;
         inset: 0 0 auto;
+    }
+    [data-editor-shell][data-low]:not([data-bars-back]) > header {
         translate: 0 -100%;
+        opacity: 0;
         visibility: hidden;
     }
-    @media (prefers-reduced-motion: reduce) {
-        [data-editor-shell] > header {
-            transition: none;
-        }
+    [data-editor-shell][data-low]:not(:has([data-full-height])) > [data-keyboard-scroller]::before {
+        content: "";
+        display: block;
+        flex: none;
+        height: var(--low-room);
+    }
+    /* The format bar stands where it will be under the top bar, and goes and comes with it. */
+    [data-editor-shell][data-low]:not(:has([data-full-height])) .bar-strip.sticky[data-away] {
+        --bar-goes: calc(-100% - var(--low-room));
+        top: var(--low-room);
+    }
+    [data-editor-shell][data-bars-back] > [data-slot="low-status"] {
+        opacity: 0;
     }
 
     /* ---- what floats ---- */

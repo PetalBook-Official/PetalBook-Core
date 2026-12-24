@@ -2,7 +2,8 @@
 // (edges.css): what a shell says the page must keep clear, and what a phone's keyboard leaves in view. A browser says
 // the first by env() in the stylesheet, and nothing is set here for it.
 import { useLayoutEffect, useSyncExternalStore } from 'react'
-import { keyboardTold, onKeyboardMove } from './keyboardMove'
+import { keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
+import { listRoomOf } from './listRoom'
 import { onInsets, onKeyboardFrame, shareStatusBar, sharesStatusBar, type Insets } from './shell'
 
 const root = () => document.documentElement
@@ -84,6 +85,17 @@ let covered = 0
 // How many dialogs, sheets and the like lie over the page.
 let layers = 0
 
+// How the keyboard moves, for what goes with it by the stylesheet (bars.css): set before anything hears of it that would be
+// laid out anew, or the movement would begin with the times of the one before.
+function moves() {
+  const { at, ms, ease } = keyboardMove()
+  const { style } = root()
+  if (!Number.isFinite(at)) return
+  style.setProperty('--keyboard-ms', `${ms}ms`)
+  style.setProperty('--keyboard-ease', ease)
+  style.setProperty('--keyboard-delay', `${Math.round(at - performance.now())}ms`)
+}
+
 function look() {
   const vv = window.visualViewport
   // What is fixed to the window goes down with its bottom when a browser hides its own bar; <html> alone does not.
@@ -93,6 +105,7 @@ function look() {
   const now = hidden > KEYBOARD_MIN ? Math.round(hidden) : 0
   const changed = now !== covered
   covered = now
+  if (changed) moves()
   root().toggleAttribute('data-keyboard', now > 0)
   set('--keyboard', now || null)
   set('--view-h', now ? Math.round(page - hidden) : null)
@@ -121,7 +134,9 @@ function showField(field: Element) {
   if (!layer) return
   for (let box = field.parentElement; box && layer.contains(box); box = box.parentElement) {
     if (box.scrollHeight <= box.clientHeight || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue
-    const at = field.getBoundingClientRect()
+    const r = field.getBoundingClientRect()
+    // With the list it opens (lib/listRoom).
+    const at = { top: r.top, bottom: r.bottom + listRoomOf(field), height: r.height + listRoomOf(field) }
     const top = box.getBoundingClientRect().top + box.clientTop
     const bottom = top + box.clientHeight
     const tall = at.height + 2 * FIELD_GAP > box.clientHeight
@@ -236,7 +251,8 @@ export function installWindowEdges(): () => void {
     take(null, false)
     told = null
     covered = 0
-    for (const name of ['--keyboard', '--view-h', '--view-top']) set(name, null)
+    for (const name of ['--keyboard', '--view-h', '--view-top', '--keyboard-ms', '--keyboard-ease', '--keyboard-delay'])
+      set(name, null)
     root().removeAttribute('data-keyboard')
     release()
   }

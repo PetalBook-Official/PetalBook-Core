@@ -479,6 +479,25 @@ html[data-pointed]
             /* What is only text stands in the middle of that height; a flex row says so itself. */
             align-content: center;
         }
+        /* A list that is typed for with the keyboard up, where that leaves no room for three such rows (`data-tight`:
+           lib/listRoom, editor/atCursor; a menu or a popover in a low window): 32 px, so that there are three. (The
+           attributes said again and again: more than the rule above.) */
+        [data-tight][data-tight] [role="option"][role="option"][role="option"] {
+            min-height: 32px !important;
+            padding-block: 0 !important;
+        }
+        [data-tight][role="listbox"],
+        [data-tight] [role="listbox"] {
+            padding-block: 2px !important;
+        }
+        @media (height < 30rem) {
+            html[data-keyboard]
+                :is([data-slot="action-menu"], [data-slot="popover-content"])
+                [role="option"][role="option"][role="option"] {
+                min-height: 32px !important;
+                padding-block: 0 !important;
+            }
+        }
         /* A field is 36 px, like the default button, chip and select beside it. An input or a select is a replaced element
            and cannot carry an ::after, so its tap area is the field itself. */
         :is(
@@ -2018,6 +2037,43 @@ html[data-scoped],
 html[data-announcing] {
     --viewas-h: calc(2.75rem + var(--safe-top));
     --app-top: var(--viewas-h);
+}
+/* The format bar while its tools are above the keyboard, or of no use: out of sight, and its room is kept, or the text under
+   it would jump. */
+[data-editor-shell] > header,
+[data-editor-shell] [data-keyboard-scroller] .bar-strip.sticky {
+    transition-property: translate, opacity, visibility;
+    transition-duration: var(--keyboard-ms, var(--transition-duration-base));
+    transition-delay: var(--keyboard-delay, 0ms);
+    transition-timing-function: var(--keyboard-ease, var(--ease-move));
+}
+[data-editor-shell]:not([data-bars-back]) .bar-strip.sticky[data-away] {
+    translate: 0 var(--bar-goes, -100%);
+    opacity: 0;
+    visibility: hidden;
+}
+/* A field with a list on another page, where the keyboard leaves little height: its bar goes for the list (lib/listRoom). */
+main .bar-strip.sticky:not([data-editor-shell] *) {
+    transition-property: translate, opacity, visibility;
+    transition-duration: var(--transition-duration-base);
+    transition-timing-function: var(--ease-move);
+}
+html[data-list-low] main .bar-strip.sticky:not([data-editor-shell] *) {
+    translate: 0 -100%;
+    opacity: 0;
+    visibility: hidden;
+}
+/* A popover goes where the keyboard leaves room for it (ui/floatingGap), with the keyboard. */
+html[data-keyboard] [data-side]:has(> [data-slot="popover-content"]) {
+    transition: translate var(--keyboard-ms, 0ms) var(--keyboard-ease, ease);
+}
+@media (prefers-reduced-motion: reduce) {
+    html[data-keyboard] [data-side]:has(> [data-slot="popover-content"]),
+    main .bar-strip.sticky:not([data-editor-shell] *),
+    [data-editor-shell] > header,
+    [data-editor-shell] [data-keyboard-scroller] .bar-strip.sticky {
+        transition: none;
+    }
 }
 /* While the bar above a phone's keyboard is up, the editor's page is laid out inside what the keyboard leaves and
    scrolls in a scroller of its own (components/editor/keyboardShell.ts): the document itself does not scroll. */

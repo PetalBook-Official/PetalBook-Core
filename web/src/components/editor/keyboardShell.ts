@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/core'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import { scrollerOf, viewOf } from '@/lib/keepPlace'
 import { KEYBOARD_MS, KEYBOARD_REST_MS, keyboardMove, keyboardTold, onKeyboardMove } from '@/lib/keyboardMove'
+import { glide, listRoomOf, revealsFields } from '@/lib/listRoom'
 import { flow, motionOk } from '@/lib/motion'
 import { typedIn } from '@/lib/typedIn'
 import { toolbarOf } from './toolbarOf'
@@ -35,11 +36,19 @@ import { toolbarOf } from './toolbarOf'
 // be written, the page is left): the attributes go, and the document is scrolled to show what the scroller showed.
 // Where there is no visual viewport there is no keyboard, and nothing is done.
 //
+// Where the keyboard leaves little height (`low`) the bars at the top go as it comes: the page's, and the format bar where
+// nothing it does is wanted. They slide out of the top and back in with the keyboard, by the stylesheet (bars.css). The
+// room of the top bar stays in the scroller, above the page, so that the words stand where they stood and nothing has to be
+// scrolled. On the way back the bars are there again (`data-bars-back`) before the page is laid out without the keyboard, in
+// the place they will have then, so none of the steps to that layout is seen.
+//
 // The shell is placed across the room the page has in the flow (its parent), or, given a `host` (the panel of a side
 // peek), across that. How far down it begins (`--kb-top`) is the stylesheet's: a panel's bar has nothing of the window's
 // top in it, so its shell starts under that (edges.css).
 
 export const SHELL_ATTR = 'data-keyboard-shell'
+// The keyboard is on its way down, or down: the bars at the top come back.
+const BARS_BACK_ATTR = 'data-bars-back'
 // While the text goes with the keyboard by a transform: the system's cursor would not (index.css hides it).
 const TEXT_MOVING_ATTR = 'data-text-moving'
 
@@ -93,7 +102,11 @@ const sourceAt = (at: Element | null) => (at?.closest('.ProseMirror') ? null : (
 function writtenIn(box: Element): { top: number; bottom: number } | null {
   const at = document.activeElement
   if (at && box.contains(at)) {
-    if (at.matches('input, textarea, select')) return at.getBoundingClientRect()
+    if (at.matches('input, textarea, select')) {
+      // With the list it opens.
+      const { top, bottom } = at.getBoundingClientRect()
+      return { top, bottom: bottom + listRoomOf(at) }
+    }
     // (The source draws its cursor itself, and some browsers' selection says nothing of it.)
     const source = sourceAt(at)
     if (source) return source.querySelector('.cm-cursor-primary')?.getBoundingClientRect() ?? null
@@ -110,6 +123,8 @@ function textOf(box: Element): HTMLElement[] {
     return bar && el.contains(bar) ? textOf(el) : [el]
   })
 }
+// Whether a bar covers what is under it: not one that is on its way out.
+const overlies = (bar: Element) => !bar.closest('[data-away]') && getComputedStyle(bar).visibility !== 'hidden'
 const shiftOf = (el: HTMLElement | undefined) =>
   el ? parseFloat(getComputedStyle(el).translate.split(' ')[1] ?? '') || 0 : 0
 
@@ -140,18 +155,27 @@ export function useKeyboardShell(
   useLayoutEffect(() => {
     stays.current = barStays
   }, [barStays])
-  const moved = useRef(0)
-  // The bar going or coming back while the shell is on moves the scroller by its height, and not the text in it. (Before
-  // the effect below, which as it turns the shell on finds the bar as it is by then.)
+  // The room of the top bar comes into the scroller as that bar goes, and leaves it as it is back (bars.css): the browser
+  // would take that for something new above the text, and scroll by it. Until the page has been laid out without the room.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    if (!low || !scroller) return
+    scroller.style.overflowAnchor = 'none'
+    return () =>
+      void requestAnimationFrame(() => requestAnimationFrame(() => scroller.style.removeProperty('overflow-anchor')))
+  }, [low, scrollerRef])
+  // The panes of the source fill the height, and keep no room of the top bar (bars.css): they are scrolled by it. (Before the
+  // effect below, which as it turns the shell on finds the bar as it is by then.)
   useLayoutEffect(() => {
     const shell = shellRef.current
-    const scroller = scrollerRef.current
     const bar = shell?.querySelector<HTMLElement>(':scope > header')
-    if (!bar || !scroller || !shell?.hasAttribute(SHELL_ATTR)) return
-    if (low) moved.current = bar.offsetHeight - (parseFloat(getComputedStyle(shell).paddingTop) || 0)
-    scroller.scrollTop += low ? -moved.current : moved.current
-    if (!low) moved.current = 0
-  }, [low, shellRef, scrollerRef])
+    const pane = sourceAt(document.activeElement)?.querySelector<HTMLElement>('.cm-scroller')
+    if (!low || !bar || !shell || !pane || !shell.contains(pane)) return
+    const was = pane.scrollTop
+    pane.scrollTop -= bar.offsetHeight - (parseFloat(getComputedStyle(shell).paddingTop) || 0)
+    const by = was - pane.scrollTop
+    return () => void (pane.scrollTop += by)
+  }, [low, shellRef])
   useLayoutEffect(() => {
     const shell = shellRef.current
     const scroller = scrollerRef.current
@@ -229,6 +253,15 @@ export function useKeyboardShell(
     }
     const isUp = () => full() - height > KEYBOARD_MIN
     const inPlace = () => isUp() || !!stays.current?.()
+    const barsBack = () => shell.toggleAttribute(BARS_BACK_ATTR, !isUp())
+    // The stylesheet's transitions of the bars at the top begin with the next frame: by the keyboard's clock where that is
+    // known, as in `run` below.
+    const onTime = () => {
+      if (!motion.told || !motionOk()) return
+      const bars = shell.querySelectorAll(':scope > header, [data-keyboard-scroller] .bar-strip.sticky')
+      for (const a of [...bars].flatMap((bar) => bar.getAnimations?.() ?? []))
+        if ('transitionProperty' in a) a.startTime = motion.at - Number(a.effect?.getTiming().delay ?? 0)
+    }
     // The upper edge of the bar as it was painted last. (At rest it is noted: the bar is another height without the
     // keyboard, where it reaches the window's end, and may have been given that already.)
     let stood = end
@@ -264,7 +297,7 @@ export function useKeyboardShell(
       // (Of what is taller than the room, its beginning.)
       const over = box.querySelector<HTMLElement>('.bar-strip.sticky')
       const top = box.getBoundingClientRect().top
-      const free = over && getComputedStyle(over).visibility !== 'hidden' ? over.getBoundingClientRect().bottom : top
+      const free = over && overlies(over) ? over.getBoundingClientRect().bottom : top
       const most = at.top - shift - Math.max(top, free) - 8
       return most < 0 ? Math.max(most, Math.min(0, below)) : Math.max(0, Math.min(below, most))
     }
@@ -313,6 +346,7 @@ export function useKeyboardShell(
       motion = first && !opens && news.ms > 0 ? { ms: KEYBOARD_MS, ease: news.ease, at: performance.now() } : news
       began = news.at
       height = next
+      barsBack()
       end = Math.max(end, next)
       const left = motion.at + motion.ms - performance.now()
       if (left <= 0 || (first && !isUp())) {
@@ -324,6 +358,7 @@ export function useKeyboardShell(
       clearTimeout(resting)
       stopRunning()
       shell.setAttribute('data-moving', '')
+      onTime()
       const row = slot?.offsetHeight ?? 0
       const target = inPlace() ? height - row : height
       pad(box, end - target)
@@ -452,6 +487,7 @@ export function useKeyboardShell(
       if (turned || (Math.abs(next - height) < 2 && next !== height && !moving())) {
         // Another window, or nothing one can see: no movement.
         height = next
+        barsBack()
         settle()
       } else if (next !== height || (moving() && at !== began && (ms === 0 || keyboardTold() !== null))) go(next)
       place()
@@ -496,10 +532,11 @@ export function useKeyboardShell(
       const box = textBox()
       const by = document.activeElement?.matches('input, textarea') ? covered(box) : 0
       if (by === 0) return
-      if (motionOk()) box.scrollTo({ top: box.scrollTop + by, behavior: 'smooth' })
-      else box.scrollTop += by
+      glide(box, by)
     }
     shell.addEventListener('focusin', toField)
+    // (And once more as its list is there: before that a short page may have had nowhere to be scrolled to.)
+    const unreveal = revealsFields(scroller, toField)
     document.addEventListener('selectionchange', elsewhere)
     return () => {
       sized?.disconnect()
@@ -515,12 +552,14 @@ export function useKeyboardShell(
       window.removeEventListener('resize', onResize)
       shell.removeEventListener('focusout', ahead)
       shell.removeEventListener('focusin', toField)
+      unreveal()
       document.removeEventListener('selectionchange', elsewhere)
       const shown = scroller.getBoundingClientRect().top - scroller.scrollTop
       stopRunning()
       pad(null, 0)
       shell.removeAttribute('data-moving')
       shell.removeAttribute(TEXT_MOVING_ATTR)
+      shell.removeAttribute(BARS_BACK_ATTR)
       shell.style.removeProperty('--kb-more')
       shell.removeAttribute(SHELL_ATTR)
       root.removeAttribute(SHELL_ATTR)
@@ -619,7 +658,7 @@ export function useCaretInView(editor: Editor, on: boolean) {
     // The height of the scroller's start that the bar covers: none where it is not there or is out of sight.
     const covered = () => {
       const toolbar = toolbarOf(editor)
-      if (!scroller || !toolbar || getComputedStyle(toolbar).visibility === 'hidden') return 0
+      if (!scroller || !toolbar || !overlies(toolbar)) return 0
       return Math.max(0, toolbar.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top)
     }
     const room = () => {

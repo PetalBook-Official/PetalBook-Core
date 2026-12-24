@@ -286,7 +286,10 @@ function look(root: HTMLElement, depth: number): Shot {
 // same kind, which `join` names) goes on from its height. It is a flex column: the height is moved by an empty last item
 // that shrinks to nothing (or grows from less than nothing), so the surface always has the height of its content, and
 // a message or a captcha that opens meanwhile has its room.
-export class Steps extends Component<{ step?: string; depth?: number; join?: string } & ComponentProps<'div'>> {
+// `shift` is for one whose steps are pages of their own, all alike in shape: they travel that far instead of a little.
+export class Steps extends Component<
+  { step?: string; depth?: number; join?: string; shift?: number } & ComponentProps<'div'>
+> {
   private root = createRef<HTMLDivElement>()
   private running: Animation[] = []
   private ghosts: HTMLElement | null = null
@@ -344,7 +347,8 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
     layer.setAttribute('inert', '')
     layer.setAttribute('aria-hidden', 'true')
     layer.style.cssText = 'position:absolute;inset:0;margin:0;pointer-events:none'
-    const side = dir * SHIFT
+    const far = this.props.shift
+    const side = dir * (far ?? SHIFT)
 
     const leave = (p: Part, to: Keyframe, how: { ms: number; ease: string }) => {
       const ghost = makeGhost(p.node)
@@ -382,7 +386,11 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
       if (!from) {
         starts.push(() =>
           this.running.push(
-            flow(p.node, { opacity: 0, transform: `translateX(${side}px)` }, { ms: MS.fast, delay: 75 }),
+            flow(
+              p.node,
+              { opacity: 0, transform: `translateX(${side}px)` },
+              far ? { ms: MS.slow, ease: EASE.move } : { ms: MS.fast, delay: 75 },
+            ),
           ),
         )
         continue
@@ -411,7 +419,13 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
     // Still in the page, though cut up another way: it has not left.
     for (const p of old)
       if (!root.contains(p.node))
-        starts.push(leave(p, { transform: `translateX(${-side}px)` }, { ms: MS.fast, ease: 'ease-out' }))
+        starts.push(
+          leave(
+            p,
+            { transform: `translateX(${-side}px)` },
+            { ms: far ? MS.base : MS.fast, ease: far ? EASE.move : 'ease-out' },
+          ),
+        )
 
     if (layer.childElementCount) {
       root.append(layer)
@@ -456,8 +470,8 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
   }
 
   render() {
-    const { step: _step, depth: _depth, join: _join, className, ...props } = this.props
-    void [_step, _depth, _join]
+    const { step: _step, depth: _depth, join: _join, shift: _shift, className, ...props } = this.props
+    void [_step, _depth, _join, _shift]
     return <div ref={this.root} {...props} className={cn('relative *:shrink-0', className)} />
   }
 }

@@ -1,6 +1,8 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { ListRoom } from '@/components/ui/list-room'
 import { Rows } from '@/components/ui/motion'
+import { LIST_GAP, listPlace, useListRoom } from '@/lib/listRoom'
 
 // One suggestion: a value, how many pages use it (when it is a used one), and whether it is a preset.
 export interface Suggestion {
@@ -8,6 +10,11 @@ export interface Suggestion {
   pages?: number
   preset?: boolean
 }
+
+// As high as the list gets, a row of it to a finger, and what is around the rows.
+const MOST = 240
+const ROW = 44
+const AROUND = 8
 
 // Chips plus an input with a list of suggestions below it: the one control for tags and for sources.
 //
@@ -18,7 +25,7 @@ export interface Suggestion {
 //   Backspace        in the empty box takes off the last chip
 //   Escape           closes the list
 //
-// The list sits under the input, as wide as the row on a phone.
+// The list sits under the input, as wide as the row on a phone; over it where there is more room (lib/listRoom).
 export function ChipInput({
   values,
   onChange,
@@ -48,6 +55,7 @@ export function ChipInput({
   const [active, setActive] = useState(-1)
   const listId = useId()
   const field = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLUListElement>(null)
 
   const matches = useMemo(() => {
     const q = text.trim().toLowerCase()
@@ -57,6 +65,10 @@ export function ChipInput({
     const rest: Suggestion[] = presets.filter((p) => !seen.has(p) && fits(p)).map((p) => ({ value: p, preset: true }))
     return [...first, ...rest].slice(0, maxSuggestions)
   }, [used, presets, values, text, maxSuggestions])
+
+  const showList = focused && open && matches.length > 0
+  useListRoom(field, list, showList, MOST)
+  const listRoom = matches.length > 0 ? LIST_GAP + Math.min(MOST, matches.length * ROW + AROUND) : 0
 
   const commit = (raw: string) => {
     const v = raw.replace(/[,，\r\n]+/g, ' ').trim()
@@ -116,7 +128,6 @@ export function ChipInput({
     )
   }
 
-  const showList = focused && open && matches.length > 0
   return (
     <div className="relative">
       <Rows as="div" className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
@@ -137,6 +148,7 @@ export function ChipInput({
         ))}
         <input
           ref={field}
+          data-list-room={listRoom || undefined}
           role="combobox"
           aria-expanded={showList}
           aria-controls={listId}
@@ -170,10 +182,11 @@ export function ChipInput({
       </Rows>
       {showList && (
         <ul
+          ref={list}
           id={listId}
           role="listbox"
           onBlur={(e) => e.relatedTarget !== field.current && leave()}
-          className="absolute top-full left-0 z-40 mt-1 max-h-60 w-full overflow-auto rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10 sm:left-5 sm:w-64"
+          className={`${listPlace} max-h-60 w-full overflow-auto rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10 sm:left-5 sm:w-64`}
         >
           {matches.map((m, i) => (
             <li
@@ -196,6 +209,7 @@ export function ChipInput({
           ))}
         </ul>
       )}
+      {showList && <ListRoom px={listRoom} />}
     </div>
   )
 }
