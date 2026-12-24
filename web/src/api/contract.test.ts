@@ -1609,6 +1609,7 @@ function suite(target: Target) {
         const words = (r: { status: number; json: any }) => [r.status, r.json?.error]
         const MEMBERS = { who: 'members', access: '' }
         const READ = { who: 'organization', access: 'read' }
+        const LEVELS = ['read', 'edit']
         const EDIT = { who: 'organization', access: 'edit' }
         // The choices: members only, those that a limit on editing leaves, and all of them.
         const ONLY = { who: 'members', access: [''] }
@@ -1799,12 +1800,21 @@ function suite(target: Target) {
                 organization: { id: org, name: 'Shared' },
                 general: MEMBERS,
                 inEffect: MEMBERS,
-                choices: [ONLY, ...['organization', 'signedIn', 'anyone'].map((who) => ({ who, access: ['read'] }))],
+                choices: [
+                  ONLY,
+                  ...['organization', 'signedIn', 'anyone'].map((who) => ({
+                    who,
+                    access: who === 'anyone' ? ['read'] : LEVELS,
+                  })),
+                ],
                 reason: null,
                 takenDown: false,
                 link: null,
                 site: { offered: false, on: false, url: '', slug: '' },
                 space: { members: 1, general: MEMBERS },
+                people: [],
+                invited: [],
+                adding: { access: LEVELS, outside: LEVELS, mail: false, registration: expect.any(Boolean), max: 100 },
                 can: { people: true, link: true },
                 narrowOnly: false,
               })
@@ -1902,6 +1912,124 @@ function suite(target: Target) {
               expect(words(refused)).toEqual([409, 'setting_restricted'])
               expect(refused.json.current.general).toEqual(MEMBERS)
               expect(words(await call(mate, 'GET', shared))).toEqual([404, 'not_found'])
+            }),
+          60_000,
+        )
+
+        // docs/api.md, "People added by name", "Inviting an address" and "Editing a page that is shared".
+        it(
+          'has a page edited by a colleague added by name and by a person with the link, and addresses invited to it',
+          () =>
+            withOrg(async ({ owner, mate }) => {
+              const { id: sp } = await ownedSpace({ browser: owner }, 'Closed space')
+              const mk = async (title: string, body: string) =>
+                (await call(owner, 'POST', `/api/spaces/${sp}/pages`, { folder: 'Hidden', meta: { title }, body })).json
+                  .id as string
+              const other = await mk('Other', 'not for them')
+              const id = await mk('Plan', `See [the other](/p/${other}).`)
+              const at = `/api/spaces/${sp}/pages/${id}/sharing`
+              const shared = `/api/shared/${sp}/${id}`
+              const me = async (b: Browser) => (await call(b, 'GET', '/api/session')).json.user
+              const colleague = await me(mate)
+              const outsider = await me(admin)
+
+              // Who is found: a colleague by a part of the name, everybody else by the whole username.
+              const find = async (q: string) =>
+                (await call(owner, 'GET', `${at}/find?q=${encodeURIComponent(q)}`)).json.people
+              expect(await find(colleague.username.slice(0, 6))).toContainEqual(
+                expect.objectContaining({ id: colleague.id, outside: false }),
+              )
+              expect(await find(`@${outsider.username}`)).toMatchObject([{ id: outsider.id, email: '', outside: true }])
+              expect(words(await call(mate, 'GET', `${at}/find?q=x`))).toEqual([404, 'not_found'])
+
+              // Added, changed and removed.
+              const add = (people: object[], access = 'edit') => call(owner, 'POST', `${at}/people`, { people, access })
+              expect(words(await add([]))).toEqual([400, 'invalid'])
+              const nobody = await add([{ id: colleague.id }, { id: '0000000000' }])
+              expect([...words(nobody), nobody.json.index]).toEqual([404, 'user_not_found', 1])
+              const added = await add([{ id: colleague.id }, { username: outsider.username }], 'read')
+              expect(added.status, JSON.stringify(added.json)).toBe(200)
+              expect(added.json.people).toHaveLength(2)
+              expect((await call(admin, 'GET', shared)).json).toMatchObject({ access: 'read', space: null })
+              const person = `${at}/people/${outsider.id}`
+              expect((await call(owner, 'PATCH', person, { access: 'edit' })).json.people).toContainEqual(
+                expect.objectContaining({ id: outsider.id, access: 'edit', inEffect: 'edit', outside: true }),
+              )
+              expect(words(await call(owner, 'PATCH', `${at}/people/0000000000`, { access: 'edit' }))).toEqual([
+                404,
+                'user_not_found',
+              ])
+
+              // Edited from outside: saved, with what is hidden put back; kept as a draft; committed; with a file.
+              const page = (await call(admin, 'GET', shared)).json
+              expect(page).toMatchObject({ access: 'edit', editTitle: true, storeAfter: 2 })
+              const saved = await call(admin, 'PUT', shared, {
+                baseRev: page.rev,
+                title: 'Their plan',
+                body: `${page.body}\nMore.\n`,
+              })
+              expect(saved.status, JSON.stringify(saved.json)).toBe(200)
+              const own = (await call(owner, 'GET', `/api/spaces/${sp}/pages/${id}`)).json
+              expect(own.meta.title).toBe('Their plan')
+              expect(own.body).toContain(other)
+              expect(own.body).toContain('More.')
+              expect(
+                words(await call(admin, 'PUT', shared, { baseRev: saved.json.rev, body: '[x](hidden:AAAAAAAAAAAA)' })),
+              ).toEqual([409, 'share_reference'])
+              const draft = (body: string, prev = '') =>
+                call(admin, 'PUT', `${shared}/draft`, { prev, baseRev: saved.json.rev, body })
+              const kept = await draft('A draft.\n')
+              expect(kept.json).toMatchObject({ baseRev: saved.json.rev, stale: false })
+              expect((await call(admin, 'GET', shared)).json.draft).toMatchObject({ body: 'A draft.\n' })
+              const crossed = await draft('Another.\n')
+              expect(words(crossed)).toEqual([409, 'conflict'])
+              expect(crossed.json.draft).toMatchObject({ title: 'Their plan', body: 'A draft.\n' })
+              const gone = `${shared}/draft?version=${kept.json.version}`
+              expect((await call(admin, 'DELETE', gone)).status).toBe(204)
+              const again = await draft('A second draft.\n')
+              const done = await call(admin, 'POST', `${shared}/commit`, { version: again.json.version })
+              expect(done.json).toMatchObject({ body: 'A second draft.\n', textRev: expect.any(String) })
+              const up = await call(admin, 'POST', `${shared}/assets?name=a.txt`, 'words', {
+                ...JSON_HEADERS,
+                'Content-Type': 'application/octet-stream',
+              })
+              expect(up.json).toMatchObject({ path: expect.stringMatching(/^\/assets\//), size: 5 })
+
+              // Reading only, and then nothing, at the next request.
+              await call(owner, 'PATCH', person, { access: 'read' })
+              expect(words(await call(admin, 'PUT', shared, { baseRev: done.json.rev, body: 'x' }))).toEqual([
+                403,
+                'no_permission',
+              ])
+              const items = (await call(admin, 'GET', '/api/shared')).json
+              expect(items).toMatchObject({
+                items: [{ page: id, access: 'read', by: expect.any(String) }],
+                invited: [],
+              })
+              expect((await call(owner, 'DELETE', person)).json.people).toHaveLength(1)
+              expect(words(await call(admin, 'GET', shared))).toEqual([404, 'not_found'])
+
+              // An address is invited, and the answer does not say whether it has an account.
+              const invited = (await add([{ email: 'nobody@example.test' }], 'read')).json.invited
+              expect(invited).toMatchObject([{ email: 'nobody@example.test', access: 'read', state: 'waiting' }])
+              const one = `${at}/invited/${invited[0].id}`
+              expect((await call(owner, 'PATCH', one, { access: 'edit' })).json.invited[0].access).toBe('edit')
+              expect(words(await call(owner, 'POST', `${one}/resend`))).toEqual([409, 'mail_not_configured'])
+              expect((await call(owner, 'DELETE', one)).json.invited).toEqual([])
+              expect(words(await call(admin, 'POST', `${shared}/accept`))).toEqual([404, 'not_found'])
+              expect((await call(admin, 'DELETE', `${shared}/accept`)).status).toBe(204)
+
+              // Editing by the organization's step and by the link.
+              const edit = { who: 'signedIn', access: 'edit' }
+              const opened = await call(owner, 'PUT', at, edit)
+              expect(opened.json).toMatchObject({ general: edit, inEffect: edit })
+              const [, link, key] = /\/l\/([0-9A-Z]{10})#([\w-]{22})$/.exec(opened.json.link.url)!
+              expect((await call(admin, 'POST', `/api/links/${link}/open`, { key })).json.access).toBe('edit')
+              const byLink = (await call(admin, 'GET', shared)).json
+              expect(byLink).toMatchObject({ access: 'edit', editTitle: false, storeAfter: 6 })
+              expect(
+                words(await call(admin, 'PUT', shared, { baseRev: byLink.rev, title: 'Mine', body: byLink.body })),
+              ).toEqual([403, 'no_permission'])
             }),
           60_000,
         )

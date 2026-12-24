@@ -136,7 +136,7 @@ function seedPageSharing(d: FixtureData) {
   )
   share(other, trip, 'anyone', PAGE_LINKS.anyone)
   const notes = page(other, 5, '团队须知', '有账号的人凭链接可以查看。\n', 8)
-  share(other, notes, 'signedIn', PAGE_LINKS.account)
+  share(other, notes, 'signedIn', PAGE_LINKS.account).access = 'edit'
   const old = page(other, 6, '旧的通知', '已经过期。\n', 90)
   share(other, old, 'anyone', PAGE_LINKS.dead, -24)
 
@@ -154,6 +154,64 @@ function seedPageSharing(d: FixtureData) {
     const link = `01FLDEMOM${String(i).padStart(5, '0')}`
     share(other, p, 'anyone', { id: link, key: `k${link}` })
     opened(p, link, 3 + i * 7)
+  }
+
+  // By name: a page with a few people and two invitations, one with a hundred, one of somebody else's that the
+  // administrator edits, and an invitation to an address of theirs.
+  const by = people[0]!.id
+  const mail = (i: number) => Object.assign(people[i]!, { email: `reader${i}@example.org`, emailVerified: true })
+  people.forEach((_, i) => i % 3 !== 2 && mail(i))
+  const waits = (n: number, email: string, access: 'read' | 'edit', days: number) => ({
+    id: `01FVDEMO${String(n).padStart(4, '0')}`,
+    email,
+    access,
+    at: now - hour,
+    sent: 1,
+    expires: now + days * 24 * hour,
+    by,
+  })
+  const named = (count: number) =>
+    people.slice(0, count).map((u, i) => ({
+      user: u.id,
+      access: i % 2 ? ('read' as const) : ('edit' as const),
+      at: now - i * hour,
+      by: me,
+    }))
+  own.pageSharing![plan]!.people = named(3)
+  own.pageSharing![plan]!.invited = [
+    waits(1, 'margaret.oconnor-whitfield@engineering.example.org', 'edit', 29),
+    waits(2, 'sam@example.org', 'read', -1),
+  ]
+  const crowd = page(own, 7, '全员通知', '请大家阅读。\n', 12)
+  own.pageSharing![crowd] = { who: 'members', link: null, openers: [], people: named(100) }
+  const draft = page(
+    other,
+    8,
+    '春季活动方案',
+    [
+      '请在下面直接修改，改动会自动保存。',
+      '## 时间',
+      '四月的第二个周六，上午九点开始。',
+      '## 分工',
+      `场地由小组负责，名单见 [联系表](${id(6)}.md)。`,
+      '- 场地布置\n- 物资采购\n- 现场引导',
+      '| 项目 | 负责人 |\n| --- | --- |\n| 场地 | 陈嘉 |\n| 物资 | 李雯 |',
+    ].join('\n\n'),
+    1,
+  )
+  other.pageSharing![draft] = {
+    who: 'members',
+    link: null,
+    openers: [],
+    people: [{ user: me, access: 'edit', at: now, by }],
+  }
+  Object.assign(d.auth.users[0]!, { email: d.auth.users[0]!.email || 'admin@example.org', emailVerified: true })
+  const asked = page(other, 9, '预算草案', '草案正文。\n', 1)
+  other.pageSharing![asked] = {
+    who: 'members',
+    link: null,
+    openers: [],
+    invited: [waits(3, d.auth.users[0]!.email!, 'edit', 30)],
   }
 }
 

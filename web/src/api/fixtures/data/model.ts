@@ -33,7 +33,7 @@ import { createArea, type AreaData } from './area.ts'
 import type { SharingAccess } from './sharing.ts'
 import { createDrop, type DropStore } from './drop.ts'
 import { createTodos, type TodoStore } from './todos.ts'
-import type { GeneralWho, MyExport } from '../../types.ts'
+import type { GeneralWho, PageLevel, MyExport } from '../../types.ts'
 import { DEMO_EMPTY_FOLDERS, DEMO_NAME, DEMO_PAGES, DEMO_TAG_COLORS } from './demo.ts'
 import { DEMO_SINGLE_USER, DEMO_ADMIN, SETUP_TOKEN, type UserRec } from './people.ts'
 import type { ReverifyRec } from '../routes/reverify.ts'
@@ -277,6 +277,20 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
 // How one page is open, and who opened it by its link. The signed-in person is an opener like the others.
 export interface PageSharingRec {
   who: GeneralWho
+  // What is given at `who`, where that can be more than reading.
+  access?: PageLevel
+  // The people added by name and the addresses invited, the last one first.
+  people?: { user: string; access: PageLevel; at: number; by: string }[]
+  invited?: {
+    id: string
+    email: string
+    access: PageLevel
+    at: number
+    sent: number
+    expires: number
+    by: string
+    declined?: boolean
+  }[]
   link: { id: string; key: string; ends: number | null } | null
   // `link` is the one the person came by: with another one they open it again.
   openers: { user: string; at: number; link: string; blocked: boolean }[]

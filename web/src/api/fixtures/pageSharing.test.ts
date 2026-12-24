@@ -109,3 +109,42 @@ describe('a page by its link', () => {
     expect(fx.call('DELETE', `${P}/me`).status).toBe(404)
   })
 })
+
+describe('a page edited with an account', () => {
+  const me = () => fx.data.auth.signedIn!
+  const P = () => `/api/shared/${theirs.info.id}/${PLAN}`
+  const named = (access: 'read' | 'edit') => [{ user: me(), access, at: 0, by: me() }]
+  beforeEach(() => {
+    theirs.pageSharing = { [PLAN]: { who: 'members', link: null, openers: [], people: named('edit') } }
+  })
+
+  it('is saved with what the hidden links stand for, and refused with one that is not of the page', () => {
+    const p = theirs.pages.find((x) => x.id === PLAN)!
+    p.body = `See [the other](/p/${OTHER} "x")`
+    const seen = fx.call('GET', P()).body as SharedPage
+    expect(seen).toMatchObject({ access: 'edit', editTitle: true })
+    const saved = fx.call('PUT', P(), { baseRev: seen.rev, title: 'Named', body: `New. ${seen.body}` })
+    expect([saved.status, p.body, p.meta.title]).toEqual([200, `New. See [the other](/p/${OTHER} "x")`, 'Named'])
+    const wrong = fx.call('PUT', P(), { baseRev: saved.body.rev, body: '[x](hidden:nothing)' })
+    expect([wrong.status, wrong.body.error]).toEqual([409, 'share_reference'])
+  })
+
+  it('is stopped by the setting and by a change of the access at the next request', () => {
+    const rev = (fx.call('GET', P()).body as SharedPage).rev
+    site('sharing.maxEdit').value = 'organization'
+    expect(fx.call('PUT', P(), { baseRev: rev, body: 'x' }).status).toBe(403)
+    site('sharing.maxEdit').value = 'signedIn'
+    theirs.pageSharing![PLAN].people = named('read')
+    expect(fx.call('PUT', P(), { baseRev: rev, body: 'x' }).status).toBe(403)
+    theirs.pageSharing![PLAN].people = []
+    expect(fx.call('PUT', P(), { baseRev: rev, body: 'x' }).status).toBe(404)
+  })
+
+  it('people are added by address without a word on whether it has an account', () => {
+    const add = (people: object[]) => fx.call('POST', `${at()}/people`, { people, access: 'read' })
+    const one = add([{ email: 'nobody@example.org' }])
+    expect(one.status).toBeLessThan(300)
+    expect(fx.call('GET', at()).body.invited).toMatchObject([{ email: 'nobody@example.org', state: 'waiting' }])
+    expect(add([{ id: 'nobody' }]).body).toMatchObject({ error: 'user_not_found', index: 0 })
+  })
+})
