@@ -1196,7 +1196,11 @@
            "string"
           ],
           {
-           "kind": "string",
+           "attachmentCacheBytes?": "number",
+           "attachmentCacheDays?": "number",
+           "attachmentCacheMaxFileBytes?": "number",
+           "attachmentCacheMode?": "string",
+           "kind?": "string",
            "sources?": {
             "": [
              {
@@ -1255,6 +1259,7 @@
        "string",
        {
         "bytes": "null",
+        "fileBytes?": "null|number",
         "pages": "null|number",
         "spaces": "null|number"
        }
@@ -1423,7 +1428,11 @@
            "string"
           ],
           {
-           "kind": "string",
+           "attachmentCacheBytes?": "number",
+           "attachmentCacheDays?": "number",
+           "attachmentCacheMaxFileBytes?": "number",
+           "attachmentCacheMode?": "string",
+           "kind?": "string",
            "sources?": {
             "": [
              {
@@ -2600,6 +2609,10 @@
         "string"
        ],
        {
+        "attachmentCacheBytes?": "number",
+        "attachmentCacheDays?": "number",
+        "attachmentCacheMaxFileBytes?": "number",
+        "attachmentCacheMode?": "string",
         "forgot?": {
          "failures": "number",
          "on": "boolean",
@@ -3896,12 +3909,7 @@
   ],
   "enabled": "boolean",
   "from": "string",
-  "since": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
+  "since": "null|string",
   "to": "string",
   "today": "string",
   "versions": [
@@ -7664,7 +7672,7 @@
    "passkeyRequired": "boolean",
    "quota": {
     "bytes": "null",
-    "fileBytes": "null",
+    "fileBytes": "null|number",
     "pages": "null|number",
     "spaces": "null|number"
    },
@@ -10745,7 +10753,11 @@
       "string"
      ],
      {
-      "kind": "string",
+      "attachmentCacheBytes?": "number",
+      "attachmentCacheDays?": "number",
+      "attachmentCacheMaxFileBytes?": "number",
+      "attachmentCacheMode?": "string",
+      "kind?": "string",
       "sources?": {
        "": [
         {
