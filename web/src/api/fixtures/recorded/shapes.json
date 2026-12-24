@@ -4405,12 +4405,14 @@
     "id": "string",
     "kind": "string",
     "payload": {
+     "access?": "string",
      "action?": "boolean",
      "actions?": [
       "string"
      ],
      "admin?": "boolean",
      "by?": "string",
+     "byUsername?": "string",
      "bytes?": "number",
      "category?": "string",
      "contact?": "string",
@@ -4419,11 +4421,13 @@
      "expires?": "string",
      "export?": "string",
      "format?": "string",
+     "invited?": "boolean",
      "kind?": "string",
      "limit?": "number",
      "name?": "string",
      "note?": "string",
      "overturned?": "boolean",
+     "page?": "string",
      "quota?": "string",
      "reason?": "string",
      "role?": "string",
@@ -12007,6 +12011,11 @@
  "PUT /api/shared/{}/{} 200": {
   "access": "string",
   "body": "string",
+  "committed?": {
+   "rev": "string",
+   "textRev": "string",
+   "version": "string"
+  },
   "cover": "string",
   "editTitle": "boolean",
   "guest": "boolean",
@@ -13036,6 +13045,15 @@
  },
  "PUT /api/spaces/{}/pages/{}/publish 400": {
   "current?": {
+   "adding?": {
+    "access": [],
+    "mail": "boolean",
+    "max": "number",
+    "outside": [
+     "string"
+    ],
+    "registration": "boolean"
+   },
    "can": {
     "link": "boolean",
     "people": "boolean"
@@ -13056,9 +13074,11 @@
     "access": "string",
     "who": "string"
    },
+   "invited?": [],
    "link": "null",
    "narrowOnly": "boolean",
    "organization": "null",
+   "people?": [],
    "reason": "null",
    "site": {
     "offered": "boolean",
@@ -13081,6 +13101,15 @@
  },
  "PUT /api/spaces/{}/pages/{}/publish 409": {
   "current?": {
+   "adding?": {
+    "access": [],
+    "mail": "boolean",
+    "max": "number",
+    "outside": [
+     "string"
+    ],
+    "registration": "boolean"
+   },
    "can": {
     "link": "boolean",
     "people": "boolean"
@@ -13101,6 +13130,7 @@
     "access": "string",
     "who": "string"
    },
+   "invited?": [],
    "link": {
     "$or": [
      "null",
@@ -13113,6 +13143,7 @@
    },
    "narrowOnly": "boolean",
    "organization": "null",
+   "people?": [],
    "reason": "null",
    "site": {
     "offered": "boolean",
