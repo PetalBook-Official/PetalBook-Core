@@ -27,6 +27,9 @@ function saved(document: DocJSON): string {
   return written
 }
 
+// Writes a document whose text may gain a backslash, and checks that this happens only once.
+const settled = (document: DocJSON): string => saved(fromMarkdown(toMarkdown(document)))
+
 describe('an email address that Markdown takes only without angle brackets', () => {
   const long = `a@${'x'.repeat(64)}.com`
   const mail = (address: string, ...marks: string[]): DocJSON => ({
@@ -98,9 +101,8 @@ describe('a display formula with line breaks at the start of a line', () => {
       .join('\n')
 
   it.each([
-    ['text', `so\n    $$${tex}$$\n\nafter`],
     ['text, and an empty formula', 'n\n    $$\n    $$\n\nafter'],
-    ['a hard break', `so\\\n    $$${tex}$$ x\n\nafter`],
+    ['a hard break', 'so\\\n    $$\n    a$$ x\n\nafter'],
   ])('keeps the indent that makes it part of the line before (%s)', (_, text) => {
     for (const source of [
       text,
@@ -110,6 +112,10 @@ describe('a display formula with line breaks at the start of a line', () => {
       `x[^1]\n\n${within('[^1]: ', '    ', text)}`,
     ])
       expect(saved(fromMarkdown(source))).toBe(`${source}\n`)
+  })
+
+  it('needs no indent where text follows its first dollar signs', () => {
+    expect(saved(fromMarkdown(`so\n    $$${tex}$$\n\nafter`))).toBe(`so\n$$${tex}$$\n\nafter\n`)
   })
 
   // A formula first in a paragraph, a list item, a quote and a note: what is written, and what is read.
@@ -130,21 +136,19 @@ describe('a display formula with line breaks at the start of a line', () => {
   }
 
   it.each([
-    [
-      'an aligned formula',
-      '\\begin{aligned}\n    a &= b \\\\\n    c &= d\n\\end{aligned}',
-      '\\begin{aligned} a &= b \\\\ c &= d \\end{aligned}',
-    ],
-    ['an escaped percent sign', '5\\%\n+ b', '5\\% + b'],
-    ['a percent sign in an address', '\\url{a%b}\nc', '\\url{a%b} c'],
-    ['a backslash at the end of a line', 'a\\\n  b', 'a\\ b'],
+    ['an aligned formula', '\n\\begin{aligned}\n    a &= b\n\\end{aligned}', ' \\begin{aligned} a &= b \\end{aligned}'],
+    ['an escaped percent sign', '\n5\\%\n+ b', ' 5\\% + b'],
+    ['a percent sign in an address', '\n\\url{a%b}\nc', ' \\url{a%b} c'],
+    ['a backslash at the end of a line', '\na\\\n  b', ' a\\ b'],
+    ['a line of a list', 'a\n- b', 'a - b'],
     ['nothing in it', '\n    ', ' '],
-  ])('is one line where it comes first (%s)', (_, value, joined) => {
+  ])('is one line where it comes first and would open a block or end the paragraph (%s)', (_, value, joined) => {
     first(value, `$$${joined}$$`, joined)
   })
 
   it('keeps its lines behind an empty link where it comes first and has a comment', () => {
-    for (const value of ['a % why\n  b', 'a \\\\% why\nb']) first(value, `[]()$$${value}$$`, value)
+    for (const value of ['\na % why\n  b', '\na \\\\% why\nb']) first(value, `[]()$$${value}$$`, value)
+    first('a % why\n  b', '$$a % why\n  b$$', 'a % why\n  b')
   })
 
   it('is one line where a heading begins with it', () => {
@@ -350,4 +354,133 @@ describe('a paragraph that begins with a tag which opens an HTML block', () => {
     // The box of a task stands before it.
     expect(saved(doc(task(first, p('z'))))).toBe(`- [ ] <${tag}>q\n\n  z\n`)
   })
+})
+
+describe('two dollar signs with text after them', () => {
+  const aligned = '$$\\begin{aligned}\na &= b \\\\\nc &= d\n\\end{aligned}$$'
+  const after = '\n\n## Next\n\nMore.'
+  const within = (first: string, rest: string, text: string) =>
+    text
+      .split('\n')
+      .map((line, i) => (i === 0 ? first + line : line ? rest + line : rest.trimEnd()))
+      .join('\n')
+  const everywhere = (text: string) => [
+    text,
+    within('- ', '  ', text),
+    within('1. ', '   ', text),
+    within('- [ ] ', '  ', text),
+    within('> ', '> ', text),
+    within('- > ', '  > ', text),
+    `x[^1]\n\n${within('[^1]: ', '    ', text)}`,
+  ]
+
+  it('are a formula of the paragraph where others close it there, and nothing after it is taken in', () => {
+    for (const formula of [aligned, `So:\n${aligned}`, `${aligned} as said`, '$$a\n= b$$', '$$ a\nb $$'])
+      for (const text of everywhere(formula + after)) {
+        const document = fromMarkdown(text)
+        expect(JSON.stringify(document), text).toContain('"mathInline"')
+        expect(JSON.stringify(document), text).not.toContain('"mathBlock"')
+        expect(JSON.stringify(document), text).toContain('"heading"')
+        expect(saved(document)).toBe(`${text}\n`)
+      }
+  })
+
+  it('are text where nothing closes them, and hide nothing', () => {
+    for (const text of ['$$ a night', '$$$ a night', '$$\\begin{x}\na\n\nb\\end{x}$$', '$$ a night\n\n$$\nx\n$$'])
+      for (const whole of everywhere(text + after)) {
+        const document = fromMarkdown(whole)
+        expect(JSON.stringify(document), whole).toContain('"heading"')
+        expect(settled(document).replaceAll('\\$', '$')).toBe(`${whole}\n`)
+      }
+  })
+
+  it('open a block where a line of dollar signs closes it, as before', () => {
+    for (const block of ['$$\\begin{x}\na\n\\end{x}\n$$', '$$$x\na $$ b\n\nc\n$$$', '$$\na\n\nb\n$$'])
+      // The box of a task stands before the dollar signs, which so open no block.
+      for (const text of everywhere(block + after).filter((t) => !t.startsWith('- [ ]'))) {
+        const document = fromMarkdown(text)
+        expect(JSON.stringify(document), text).toContain('"mathBlock"')
+        expect(saved(document)).toBe(`${text}\n`)
+      }
+    // An empty line in a formula that has a text after its two dollar signs needs three.
+    const block: DocJSON = { type: 'mathBlock', attrs: { value: 'a\n\nb', meta: 'x' } }
+    expect(saved(doc(block, p('z')))).toBe('$$$x\na\n\nb\n$$$\n\nz\n')
+  })
+
+  it('are not closed by a line outside their quote or list item', () => {
+    for (const text of ['> $$a\n$$\nb\n$$\n\nz', '- $$a\n$$\nb\n$$\n\nz']) {
+      const document = fromMarkdown(text)
+      expect(document.content!.map((n) => n.type).slice(1)).toEqual(['mathBlock', 'paragraph'])
+      expect(JSON.stringify(document.content![0])).toContain('$$a')
+      expect(settled(document).replaceAll('\\$', '$')).toBe(`${text.replace('$$a\n', '$$$$a\n\n')}\n`)
+    }
+  })
+
+  it('stand on one line where a line of the formula would end the paragraph', () => {
+    const math = (value: string): DocJSON => ({ type: 'mathInline', attrs: { value, display: true } })
+    for (const line of ['- b', '+ b', '# b', '> b', '1. b', '===', '---', '<b', '```'])
+      expect(saved(fromMarkdown(toMarkdown(doc(p(math(`a\n${line}`)), p('z')))))).toBe(`$$a ${line}$$\n\nz\n`)
+  })
+
+  it('are found at once in a long page', () => {
+    const start = performance.now()
+    fromMarkdown('$$a\n\n'.repeat(3000))
+    fromMarkdown('$$$a\n\n'.repeat(3000))
+    fromMarkdown('$$a\n'.repeat(3000))
+    expect(performance.now() - start).toBeLessThan(20_000)
+  })
+})
+
+describe('an address with dollar signs', () => {
+  const url = 'https://h.com/odata/Items?$filter=a&$top=5'
+  const link = (text: string, href: string): DocJSON => ({
+    type: 'text',
+    text,
+    marks: [{ type: 'link', attrs: { href, title: null } }],
+  })
+  it('is written whole when it is its own text', () => {
+    for (const address of [url, 'https://h.com/?$a=1'])
+      for (const [before, after] of [
+        ['API: ', ' ok'],
+        ['- ', ''],
+        ['# ', ''],
+        ['| a |\n| --- |\n| ', ' |'],
+      ])
+        expect(saved(fromMarkdown(before + address + after))).toContain(`<${address}>`)
+  })
+  it('does not close a formula with a dollar sign of the text', () => {
+    const text = (node: DocJSON): string => (node.text ?? '') + (node.content ?? []).map(text).join('')
+    const long = link(url, url)
+    for (const [content, written] of [
+      [
+        [link('www.h.com?$a=1&$b', 'http://www.h.com?$a=1&$b'), ' ok'],
+        '[www.h.com?$a=1&$b](http://www.h.com?$a=1&$b) ok',
+      ],
+      [[link('www.h.com?$a=1', 'http://www.h.com?$a=1'), ' ok'], '[www.h.com?$a=1](http://www.h.com?$a=1) ok'],
+      [['costs $5 ', link('q', 'https://x?$a'), ' ok'], 'costs $5 [q](https://x?$a) ok'],
+      [['costs $5 ', long, ' or 6$'], `costs $5 <${url}> or 6$`],
+      [[link('q $5', 'u?$a'), link('r', 'v?$b')], '[q $5](u?$a)[r](v?$b)'],
+    ] as [Child[], string][]) {
+      const once = settled(doc(p(...content)))
+      expect(once.replaceAll('\\$', '$')).toBe(`${written}\n`)
+      expect(text(fromMarkdown(once))).toBe(text(doc(p(...content))))
+    }
+    expect(saved(fromMarkdown(`[q](${url}) ok`))).toBe(`[q](${url}) ok\n`)
+  })
+})
+
+it('a dollar sign before a line break opens no formula with a later one', () => {
+  expect(settled(doc(p('5 $', { type: 'hardBreak' }, 'or 6$')))).toBe('5 \\$\\\nor 6$\n')
+})
+
+it('a line of blanks in the code of a note does not grow', () => {
+  const text = 'x[^1]\n\n[^1]: ```\n    a\n    \n    b\n    ```'
+  expect(saved(fromMarkdown(text))).toBe(`${text.replace('\n    \n', '\n\n')}\n`)
+  const deeper = 'x[^1]\n\n[^1]: ```\n    a\n      \n    b\n    ```'
+  expect(saved(fromMarkdown(deeper))).toBe(`${deeper}\n`)
+})
+
+it('what follows a nested list that begins an item keeps its empty line', () => {
+  for (const text of ['- - a\n  - b\n\n  | h |\n  | --- |\n  | c |', '- - a\n\n  z', '- 1. a\n\n  > z', '- - a\n- b'])
+    expect(saved(fromMarkdown(text))).toBe(`${text}\n`)
 })

@@ -33,11 +33,18 @@ function inlineToMdast(nodes: DocJSON[] = []): MdNode[] {
     rest: n.text?.includes('$')
       ? nodes
           .slice(i + 1)
-          .map(roughly)
-          .join('')
+          .map((next, j) => linkEnd(nodes[i + j], next) + roughly(next))
+          .join('') + linkEnd(nodes[nodes.length - 1])
       : '',
   }))
   return writeAddresses(nest(items))
+}
+
+// What is written after a node where a link ends: its address could close a formula that opens in its text.
+function linkEnd(node: DocJSON, next?: DocJSON): string {
+  const link = node.marks?.find((m) => m.type === 'link')
+  if (!link || next?.marks?.some((m) => sameMark(m, link))) return ''
+  return `](${link.attrs!.href}${link.attrs!.title ? ` "${link.attrs!.title}"` : ''})`
 }
 
 // About what a node is written as, as far as dollar signs go.
@@ -50,7 +57,7 @@ function roughly(node: DocJSON): string {
   }
   if (node.type === 'footnoteRef') return `[^${node.attrs!.id}]`
   if (node.type === 'rawInline') return node.attrs!.value
-  return node.type === 'hardBreak' ? '\n' : 'x'
+  return node.type === 'hardBreak' ? '\\\n' : 'x'
 }
 
 function nest(items: Item[]): MdNode[] {
@@ -81,7 +88,13 @@ function nest(items: Item[]): MdNode[] {
 }
 
 function wrap(mark: Mark, children: MdNode[]): MdNode[] {
-  if (mark.type === 'link') return [{ type: 'link', url: mark.attrs!.href, title: mark.attrs!.title ?? null, children }]
+  if (mark.type === 'link') {
+    const { href: url, title = null } = mark.attrs!
+    // A link that shows its address is written as `<address>`, where a dollar sign is only a character.
+    const text = children.map((c) => (c.type === 'escapedDollar' ? '$' : c.type === 'text' ? c.value : '\n')).join('')
+    const whole = children.length > 1 && !title && text === url && /^[a-z][a-z+.-]+:[^\0- <>\x7f]*$/i.test(url)
+    return [{ type: 'link', url, title, children: whole ? [{ type: 'text', value: text }] : children }]
+  }
   const type = WRAPPING[mark.type]
   if (!type) return children
   // Markdown cannot open or close emphasis next to whitespace. Whitespace at
@@ -243,8 +256,8 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
       }
       case 'heading': {
         // Only the first two levels have a form that holds more than one line.
-        const join = node.attrs!.level > 2 ? joinFormulas : joinFirstFormula
-        const children = join(trimTrailingBreaks(inlineToMdast(node.content)))
+        const content = trimTrailingBreaks(inlineToMdast(node.content))
+        const children = node.attrs!.level > 2 ? joinFormulas(content) : joinFirstFormula(content, true)
         out.push({ type: 'heading', depth: node.attrs!.level, children: markDollars(children) })
         break
       }
@@ -256,7 +269,8 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
           return {
             type: 'listItem',
             checked: node.type === 'taskList' ? Boolean(item.attrs?.checked) : null,
-            spread: children.filter((c) => c.type !== 'list').length > 1,
+            // Without an empty line, what follows a list would belong to its last item.
+            spread: children.some((c, i) => i > 0 && c.type !== 'list'),
             children,
           }
         })

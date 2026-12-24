@@ -11,6 +11,9 @@
 //   - `\$` is a dollar sign, and is kept as `\$` (the escapedDollar node), so
 //     "\$5 and \$6" and "$5 and $6" both come back as they were written.
 // A `$$` formula may hold anything but `$$`.
+// Two dollar signs with a text after them open a block only when a line of
+// dollar signs closes it in the same paragraph, and three or more only when such
+// a line follows at all; else they would take in the rest of the page.
 
 import { math } from 'micromark-extension-math'
 import type { Code, Construct, Extension, State, TokenizeContext, Effects } from 'micromark-util-types'
@@ -171,12 +174,58 @@ const mathText: Construct = {
 }
 const escapedDollar: Construct = { name: 'escapedDollar', tokenize: tokenizeEscapedDollar }
 
-// The block form is the library's fenced one: `$$` on a line of its own.
-const flow = math().flow
+// A line that holds nothing but dollar signs, in whatever quotes.
+const FENCE = /^[ \t>]*(\${2,})[ \t]*$/
 
-export const mathSyntax: Extension = {
-  flow,
-  text: { [DOLLAR]: mathText, [BACKSLASH]: escapedDollar },
+// What stands before the dollar signs of a line: how many quotes, and how far in after the last of them.
+const place = (before: string) => ({
+  quotes: before.split('>').length - 1,
+  indent: before.length - before.lastIndexOf('>') - 1,
+})
+
+// Whether the dollar signs at `lines[at][from]`, which start a line of a block, open a block formula. `prefix` is how
+// far they are indented in the list item, quote or note they stand in. The reader gives a construct one line at a
+// time and cannot take back what it took for a formula, so this looks ahead in the source. `lastFence` is the last
+// line of three dollar signs or more.
+function opensBlock(lines: string[], at: number, from: number, prefix: number, lastFence: () => number): boolean {
+  const [, fence, text] = /^(\$*)(.*)$/.exec(lines[at].slice(from))!
+  if (fence.length > 2) return lastFence() > at
+  if (!text.trim()) return true
+  // The first line of a note begins after its label, the others after four spaces.
+  const start = place(lines[at].slice(0, from - prefix).replace(/\[\^[^\]]*\]:[ \t]*/, '    '))
+  for (let i = at + 1; i < lines.length && !/^[ \t>]*$/.test(lines[i]); i++) {
+    if (!lines[i].includes('$$')) continue
+    if (!FENCE.test(lines[i])) return false
+    const end = place(lines[i].slice(0, lines[i].indexOf('$')))
+    // The space after the mark of a quote may be left out.
+    const inside = end.indent - start.indent + (start.quotes ? 1 : 0)
+    return end.quotes === start.quotes && inside >= 0 && end.indent - start.indent < 4
+  }
+  return false
+}
+
+// The block form is the library's fenced one: `$$` on a line of its own.
+const mathFlow = math().flow![DOLLAR] as Construct
+
+// The syntax for reading `source`.
+export function mathSyntax(source: string): Extension {
+  let lines: string[] | undefined
+  let last: number | undefined
+  const split = () => (lines ??= source.split(/\r\n|\r|\n/))
+  const lastFence = () => (last ??= split().findLastIndex((line) => FENCE.exec(line)?.[1].startsWith('$$$')))
+  const flow: Construct = {
+    ...mathFlow,
+    tokenize(this: TokenizeContext, effects: Effects, ok: State, nok: State) {
+      const start = mathFlow.tokenize.call(this, effects, ok, nok)
+      return (code) => {
+        const { line, column } = this.now()
+        const tail = this.events[this.events.length - 1]?.[1]
+        const prefix = tail?.type === 'linePrefix' ? tail.end.column - tail.start.column : 0
+        return opensBlock(split(), line - 1, column - 1, prefix, lastFence) ? start(code) : nok(code)
+      }
+    },
+  }
+  return { flow: { [DOLLAR]: flow }, text: { [DOLLAR]: mathText, [BACKSLASH]: escapedDollar } }
 }
 
 // ---- mdast -----------------------------------------------------------------
@@ -290,6 +339,18 @@ function lastIndent(value: string, shift: number): number {
   return column - shift
 }
 
+// Whether `$$value$$` at the start of a line would open a block formula: when its first line is empty, or when the next
+// one with two dollar signs holds nothing else.
+function takesMore(value: string): boolean {
+  const [first, ...rest] = `${value}$$`.split(/\r\n|\r|\n/)
+  if (!rest.length || first.includes('$')) return false
+  return !first.trim() || FENCE.test(rest.find((line) => line.includes('$$'))!)
+}
+
+// A line that would end the paragraph it stands in: a list, a quote, a heading, a rule, a table, code or HTML.
+const ENDS_PARAGRAPH =
+  /[\r\n] {0,3}(?:(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|[>`~<]|#{1,6}(?:[ \t]|$)|=+[ \t]*$|[-*_|:][-*_|: \t]*$|\[\^)/m
+
 // A `$$` formula with line breaks, so written that neither its first nor its last line opens a block formula, which
 // would take all that follows into it.
 function severalLines(node: MdNode, parent: MdNode, info: any): string {
@@ -298,7 +359,7 @@ function severalLines(node: MdNode, parent: MdNode, info: any): string {
   if (!node.dollarAfter && lastIndent(value, info.lineShift) < 4) value = `${value.slice(0, lastLine(value))}    `
   const out = `$$${value}$$`
   const lineStart = !node.afterBox && (info.before === '' || /[\r\n]$/.test(info.before))
-  if (!lineStart || /^[^\r\n]*\$/.test(value)) return out
+  if (!lineStart || !takesMore(value)) return out
   // The start: four spaces again after a line of the paragraph. As its first line that would be code, so there an
   // empty link, which leaves nothing in the page, stands before a formula that `joinFirstFormula` left as it is.
   const previous = parent?.children?.[parent.children.indexOf(node) - 1]
@@ -309,12 +370,13 @@ function severalLines(node: MdNode, parent: MdNode, info: any): string {
 // A formula with its line breaks, and the indent after each, made one space.
 const joined = (value: string) => value.replace(/(?:\r\n?|\n)[ \t]*/g, ' ')
 
-// A formula with line breaks that is the first thing in its paragraph is written on one line, where its closing dollar
-// signs keep it from opening a block formula. A line break and the indent after it are one space in TeX. A formula
+// A formula with line breaks that is the first thing in its paragraph is written on one line where it would open a block
+// formula or one of its lines would end the paragraph, and always in a heading (`always`). A line break and the indent after it are one space in TeX. A formula
 // with a TeX comment, which would take in the lines after it, stays as it is, and so does one that opens no block.
-export function joinFirstFormula(children: MdNode[]): MdNode[] {
+export function joinFirstFormula(children: MdNode[], always = false): MdNode[] {
   const [first, next, ...rest] = children
   if (first?.type !== 'inlineMath' || !/^[^$\r\n]*[\r\n]/.test(first.value)) return children
+  if (!always && !takesMore(first.value) && !ENDS_PARAGRAPH.test(first.value)) return children
   const display = first.display || (next?.type === 'text' && /^[0-9]/.test(next.value))
   const lines: string = first.value.replace(/\r\n?/g, '\n')
   const comment = texOnOneLine(lines) !== lines.replace(/\n/g, ' ')
@@ -358,7 +420,9 @@ escapedDollarHandler.peek = () => '\\'
 function mathBlock(node: MdNode, _parent: unknown, state: any, info: any): string {
   const raw: string = node.value ?? ''
   const tracker = state.createTracker(info)
-  const sequence = '$'.repeat(Math.max(longestRun(raw, '$') + 1, 2))
+  // Two dollar signs with a text after them open a block only up to an empty line.
+  const least = node.meta && /^[ \t]*$/m.test(raw) ? 3 : 2
+  const sequence = '$'.repeat(Math.max(longestRun(raw, '$') + 1, least))
   const exit = state.enter('mathFlow')
   let out = tracker.move(sequence)
   if (node.meta) {

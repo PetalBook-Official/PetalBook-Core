@@ -104,6 +104,24 @@ func TestABarInAFormulaOfATable(t *testing.T) {
 	}
 }
 
+// A formula that begins and ends within a line of its text is part of the
+// paragraph, and the page goes on after it (as in the editor).
+func TestAFormulaWithTextAfterItsDollarSignsHidesNothing(t *testing.T) {
+	const tex = "$$\\begin{aligned}\na &= b\n\\end{aligned}$$"
+	const want = "<span class=\"math inline\">\\begin{aligned}\na &amp;= b\n\\end{aligned}</span>"
+	for _, in := range []string{
+		tex + "\n\n## Next\n\nMore.",
+		"So:\n" + tex + "\n\n## Next\n\nMore.",
+		"- $$\\begin{aligned}\n  a &= b\n  \\end{aligned}$$\n\n## Next\n\nMore.",
+		"> $$\\begin{aligned}\n> a &= b\n> \\end{aligned}$$\n\n## Next\n\nMore.",
+	} {
+		r := Body(in, opts())
+		if !strings.Contains(r.HTML, want) || !strings.Contains(r.HTML, "Next</h2>") || !strings.Contains(r.HTML, "<p>More.</p>") {
+			t.Errorf("%q: %s", in, r.HTML)
+		}
+	}
+}
+
 // The editor fences a formula that holds dollar signs with more of them, and
 // what follows the opening ones is kept but not drawn.
 func TestABlockFormulaWithALongerFence(t *testing.T) {
