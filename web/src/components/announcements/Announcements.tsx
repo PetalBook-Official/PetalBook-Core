@@ -5,16 +5,19 @@ import { useTenant } from '@/components/layout/TenantProvider'
 import { viewAsId } from '@/lib/viewAs'
 import { AnnouncementBar } from './AnnouncementBar'
 import { AnnouncementDialog } from './AnnouncementDialog'
+import { useDraftsLeaveQuestion } from './leaveDrafts'
 
 export function Announcements() {
   const session = useSession().data
   const { emergency } = useTenant()
+  const draftsQuestion = useDraftsLeaveQuestion()
   const signedIn = session?.mode === 'accounts' && !!session.user && viewAsId() === null && emergency === null
   if (!signedIn) return null
   return (
     <>
       <AnnouncementBar enabled={!session.user!.scoped} />
       <AnnouncementDialog />
+      {draftsQuestion}
     </>
   )
 }

@@ -346,6 +346,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     history: false,
     state: 'ready',
     warnings: [],
+    missing: 0,
     bytes: 0,
     created: at,
     expires: at,

@@ -16,11 +16,10 @@ import {
   type AnnouncementKind,
   type AnnouncementText,
 } from '@/api/announcements'
+import { leaveDrafts } from '@/components/announcements/leaveDrafts'
 import { barOf, daysOfKind } from '@/components/announcements/levels'
 import { tan } from '@/i18n/announcements'
-import { tt } from '@/i18n/tenants'
 import { onForget } from '@/lib/kept'
-import { onMayLeave } from '@/lib/leaving'
 
 export const SAVE_PAUSE = 800
 // A save that did not arrive is tried again after these; the last one repeats.
@@ -236,10 +235,10 @@ const unsavedNow = () => [...held.values()].filter((s) => s.dirty)
 
 // Closing the app and signing out ask first while something is not saved. Moving to another page does not: the changes
 // are kept, and saved from there.
-let agreed = false
+leaveDrafts.count = () => unsavedNow().length
 const closing = (e: BeforeUnloadEvent) => {
   const unsaved = unsavedNow()
-  if (!unsaved.length || agreed) return
+  if (!unsaved.length || leaveDrafts.agreed) return
   for (const s of unsaved) void s.flush(true)
   e.preventDefault()
 }
@@ -250,22 +249,14 @@ function guard() {
     unguard?.()
     unguard = undefined
   } else if (!unguard) {
-    agreed = false
+    leaveDrafts.agreed = false
     window.addEventListener('beforeunload', closing)
     window.addEventListener('online', retryAll)
     const offBack = connection.onBack(retryAll)
-    const offLeave = onMayLeave(
-      () => {
-        const n = unsavedNow().length
-        return n === 0 || (agreed = window.confirm(tt.settings.leaveUnsaved(n)))
-      },
-      () => (agreed = false),
-    )
     unguard = () => {
       window.removeEventListener('beforeunload', closing)
       window.removeEventListener('online', retryAll)
       offBack()
-      offLeave()
     }
   }
 }

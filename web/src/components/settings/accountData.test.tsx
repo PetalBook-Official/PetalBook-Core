@@ -40,6 +40,7 @@ const made = (state: MyExport['state'], over: Partial<MyExport> = {}): MyExport 
   expires: state === 'queued' || state === 'running' ? '' : iso(Date.now() + 3 * DAY - 3_600_000),
   error: '',
   warnings: [],
+  missing: 0,
   ...over,
 })
 

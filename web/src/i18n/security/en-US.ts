@@ -206,7 +206,7 @@ export const securityEn: SecurityMessages = {
       "Social sign-in is a button on every sign-in page (personal accounts); single sign-on is an organization's. It cannot change once created.",
     classFixed: 'The class cannot change once created.',
     pickTitle: 'Add a sign-in method',
-    discardEdits: 'Discard what was entered for this sign-in method? It has not been saved.',
+    discardEdits: { title: 'Discard what was entered for this sign-in method?', text: 'It has not been saved.' },
     pickHelp: 'A template fills in the addresses and scopes; you give only the client.',
     moreTemplates: 'More templates',
     regions: { global: 'General' } as Record<string, string>,

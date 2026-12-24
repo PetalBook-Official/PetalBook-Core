@@ -847,11 +847,7 @@ export function HomeSkeleton() {
   return (
     <Busy slot="home" className={HOME_COLUMN}>
       <div className="grid gap-4">
-        <div>
-          {/* The space's name over the greeting, on a phone. */}
-          <Line line="h-4 md:hidden" bar="h-3" w="w-24" />
-          <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
-        </div>
+        <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
       </div>
       {/* The note box: its title, the field of 80 px and the line under it. */}
       <div className="grid gap-2">

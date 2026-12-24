@@ -5,7 +5,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/engine/gitstore"
@@ -85,6 +87,10 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		retry := "60"
 		if nc.Fetching {
 			retry = "5"
+		}
+		if nc.RetryAfter > 0 {
+			// Whole seconds, rounded up.
+			retry = strconv.FormatInt(int64((nc.RetryAfter-1)/time.Second)+1, 10)
 		}
 		w.Header().Set("Retry-After", retry)
 		f := nc.Fetching

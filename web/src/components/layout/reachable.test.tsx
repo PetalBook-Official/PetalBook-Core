@@ -48,6 +48,11 @@ describe('on a phone', () => {
     app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/`, { data: scene })
     await barShown()
     await settle(() => links('[data-slot="home-places"]').some((h) => h.endsWith('/folders')), 'the places')
+    const have = links('[data-slot="home-places"]')
+    // Home's bar has the space's capsule where the drawer's button is on other pages.
+    await app.close()
+    app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/recent`, { data: scene })
+    await settle(() => document.querySelector(`[aria-label="${t.nav.toggleSidebar}"]`) !== null, 'the toggle')
     await click(byLabel(t.nav.toggleSidebar))
     await settle(() => document.querySelector('[data-mobile="true"] [role="tree"]') !== null, 'the drawer')
     await settle(() => links('[data-mobile="true"]').some((h) => h.endsWith('/tags')), 'its tags')
@@ -61,7 +66,6 @@ describe('on a phone', () => {
     // Home itself, the space's own home is the bar's first entry, and an import is on "Me".
     const inside = new RegExp(`^${base}/(f/.+|t/.+|p/.+|import.*)$`)
     const wanted = links('[data-mobile="true"]').filter((h) => !inside.test(h) && h !== `${base}/`)
-    const have = links('[data-slot="home-places"]')
     expect(wanted.length).toBeGreaterThan(5)
     expect(wanted.filter((h) => !have.includes(h))).toEqual([])
   })

@@ -7,11 +7,14 @@ import { announcement, sentAnnouncement, type AnnouncementRec } from '@/api/fixt
 import { reverifyData } from '@/api/fixtures/routes/reverify'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { AnnouncementConditions } from '@/api/announcements'
+import { Announcements } from '@/components/announcements/Announcements'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tan } from '@/i18n/announcements'
+import { tt } from '@/i18n/tenants'
 import { forgetKept } from '@/lib/kept'
 import { mayLeave } from '@/lib/leaving'
 import { click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 import { AdminGate } from '../AdminGate'
 
 beforeAll(installDomShims)
@@ -31,6 +34,8 @@ const routes = (
       <Route path="/admin/*" element={<AdminGate />} />
       <Route path="*" element={<div>elsewhere</div>} />
     </Routes>
+    {/* What asks about unsaved drafts stands above every page (App). */}
+    <Announcements />
   </SidebarProvider>
 )
 
@@ -344,17 +349,20 @@ describe('a draft that could not be saved', () => {
     await open('/admin/announcements/an_D', [draft()])
     await opened()
     const line = cut()
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const q = { title: tt.settings.leaveUnsaved.title(1) }
     try {
       await type(title(), '重要的一句')
       await leave()
-      expect(mayLeave()).toBe(false)
-      expect(ask).toHaveBeenCalledTimes(1)
+      // The app's own question, answered "keep editing".
+      let may: Promise<boolean>
+      await act(async () => void (may = mayLeave()))
+      await answer(q, 'keep')
+      expect(await may!).toBe(false)
       await act(async () => forgetKept())
       line.down = false
       await back()
       expect(asksOnClose()).toBe(false)
-      expect(mayLeave()).toBe(true)
+      expect(await mayLeave()).toBe(true)
       expect(words()).toBe('周六维护')
     } finally {
       line.end()
@@ -365,7 +373,6 @@ describe('a draft that could not be saved', () => {
     await open('/admin/announcements/an_D', [draft()])
     await opened()
     const line = cut()
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     try {
       await type(title(), '周日维护')
       await settle(() => state() === 'failed', 'the message')
@@ -376,8 +383,8 @@ describe('a draft that could not be saved', () => {
       await click(button(tan.editor.removeConfirm, $('[role="alertdialog"]')!))
       await settle(() => $('[data-slot="announcements-panel"]') !== null, 'the list')
       expect(asksOnClose()).toBe(false)
-      expect(mayLeave()).toBe(true)
-      expect(ask).not.toHaveBeenCalled()
+      expect(await mayLeave()).toBe(true)
+      expect(question()).toBeNull()
       expect(toasts().map((x) => x.textContent)).toEqual([tan.editor.removed])
     } finally {
       line.end()

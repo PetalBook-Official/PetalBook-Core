@@ -240,7 +240,11 @@ export function describeNotification(n: NotificationItem): Described {
     case 'export_ready':
       return {
         title: p.format === 'account' ? p2.accountDataReady.title : p2.exportReady.title(str(p.name)),
-        body: p2.exportReady.body(formatBytes(num(p.bytes)), str(p.expires) ? shortDate(new Date(str(p.expires))) : ''),
+        body: p2.exportReady.body(
+          formatBytes(num(p.bytes)),
+          str(p.expires) ? shortDate(new Date(str(p.expires))) : '',
+          num(p.missing),
+        ),
         to: exportTarget(p),
       }
     case 'export_failed':

@@ -42,7 +42,7 @@ export const groupsZhCN = {
     save: '保存',
     saving: '正在保存…',
     saved: '已保存',
-    discardEdits: '名称和说明的修改尚未保存，确定要放弃吗？',
+    discardEdits: { title: '放弃对名称和说明的修改？', text: '这些修改尚未保存。' },
     details: '基本信息',
     peopleTitle: '成员',
     spacesTitle: '所在的空间',
