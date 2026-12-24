@@ -129,7 +129,7 @@ export function ExportChoices({
   const picked = state.kind === 'idle' ? null : state.format
   return (
     <div className="flex flex-col" data-slot="export-choices">
-      <ul aria-label={label} className="flex flex-col gap-2">
+      <ul aria-label={label} className="flex flex-col gap-(--press-gap)">
         {options.map((o) => (
           <Choice
             key={o.format}

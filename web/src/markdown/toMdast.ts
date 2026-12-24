@@ -1,7 +1,9 @@
 // editor document (ProseMirror JSON) -> mdast.
 
 import type { DocJSON, MdNode } from './types'
-import { mathSpanEnd, texOnOneLine } from './math'
+import { joinFirstFormula, joinFormulas, markDollars, mathSpanEnd, texOnOneLine } from './math'
+import { writeAddresses } from './addresses'
+import { ended, opensToTheEnd } from './openHtml'
 
 // An empty paragraph has no Markdown form of its own; a line holding only this
 // HTML tag stands for it, and fromMdast.ts turns it back.
@@ -31,11 +33,18 @@ function inlineToMdast(nodes: DocJSON[] = []): MdNode[] {
     rest: n.text?.includes('$')
       ? nodes
           .slice(i + 1)
-          .map(roughly)
-          .join('')
+          .map((next, j) => linkEnd(nodes[i + j], next) + roughly(next))
+          .join('') + linkEnd(nodes[nodes.length - 1])
       : '',
   }))
-  return nest(items)
+  return writeAddresses(nest(items))
+}
+
+// What is written after a node where a link ends: its address could close a formula that opens in its text.
+function linkEnd(node: DocJSON, next?: DocJSON): string {
+  const link = node.marks?.find((m) => m.type === 'link')
+  if (!link || next?.marks?.some((m) => sameMark(m, link))) return ''
+  return `](${link.attrs!.href}${link.attrs!.title ? ` "${link.attrs!.title}"` : ''})`
 }
 
 // About what a node is written as, as far as dollar signs go.
@@ -48,7 +57,7 @@ function roughly(node: DocJSON): string {
   }
   if (node.type === 'footnoteRef') return `[^${node.attrs!.id}]`
   if (node.type === 'rawInline') return node.attrs!.value
-  return node.type === 'hardBreak' ? '\n' : 'x'
+  return node.type === 'hardBreak' ? '\\\n' : 'x'
 }
 
 function nest(items: Item[]): MdNode[] {
@@ -79,7 +88,13 @@ function nest(items: Item[]): MdNode[] {
 }
 
 function wrap(mark: Mark, children: MdNode[]): MdNode[] {
-  if (mark.type === 'link') return [{ type: 'link', url: mark.attrs!.href, title: mark.attrs!.title ?? null, children }]
+  if (mark.type === 'link') {
+    const { href: url, title = null } = mark.attrs!
+    // A link that shows its address is written as `<address>`, where a dollar sign is only a character.
+    const text = children.map((c) => (c.type === 'escapedDollar' ? '$' : c.type === 'text' ? c.value : '\n')).join('')
+    const whole = children.length > 1 && !title && text === url && /^[a-z][a-z+.-]+:[^\0- <>\x7f]*$/i.test(url)
+    return [{ type: 'link', url, title, children: whole ? [{ type: 'text', value: text }] : children }]
+  }
   const type = WRAPPING[mark.type]
   if (!type) return children
   // Markdown cannot open or close emphasis next to whitespace. Whitespace at
@@ -216,13 +231,21 @@ function keepReferences(children: MdNode[]): MdNode[] {
   })
 }
 
-export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false } = {}): MdNode[] {
+export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = false } = {}): MdNode[] {
   const out: MdNode[] = []
   for (const [index, node] of nodes.entries()) {
     switch (node.type) {
       case 'paragraph': {
-        const children = keepReferences(trimTrailingBreaks(inlineToMdast(node.content)))
-        if (children.length) out.push({ type: 'paragraph', children })
+        let children = keepReferences(trimTrailingBreaks(inlineToMdast(node.content)))
+        // The box of a task is written before its first paragraph, which so does not start the line (see math.ts).
+        if (!inTask || index > 0) {
+          children = joinFirstFormula(children)
+          // A tag that would open an HTML block here: an empty link, which leaves nothing in the page, keeps it in
+          // the paragraph.
+          if (children[0]?.type === 'html' && opensToTheEnd(children[0].value))
+            children.unshift({ type: 'link', url: '', children: [] })
+        } else if (children[0]?.type === 'inlineMath') children[0].afterBox = true
+        if (children.length) out.push({ type: 'paragraph', children: markDollars(children) })
         // The editor requires a list item to start with a paragraph. When
         // that paragraph is empty and a non-paragraph follows, the item really
         // starts with that block ("- > quote"); alone, it is an empty item.
@@ -231,22 +254,23 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false } = {}): M
           out.push({ type: 'html', value: EMPTY_PARAGRAPH })
         break
       }
-      case 'heading':
-        out.push({
-          type: 'heading',
-          depth: node.attrs!.level,
-          children: trimTrailingBreaks(inlineToMdast(node.content)),
-        })
+      case 'heading': {
+        // Only the first two levels have a form that holds more than one line.
+        const content = trimTrailingBreaks(inlineToMdast(node.content))
+        const children = node.attrs!.level > 2 ? joinFormulas(content) : joinFirstFormula(content, true)
+        out.push({ type: 'heading', depth: node.attrs!.level, children: markDollars(children) })
         break
+      }
       case 'bulletList':
       case 'orderedList':
       case 'taskList': {
         const items = (node.content ?? []).map((item) => {
-          const children = blocksToMdast(item.content, { inItem: true })
+          const children = blocksToMdast(item.content, { inItem: true, inTask: node.type === 'taskList' })
           return {
             type: 'listItem',
             checked: node.type === 'taskList' ? Boolean(item.attrs?.checked) : null,
-            spread: children.filter((c) => c.type !== 'list').length > 1,
+            // Without an empty line, what follows a list would belong to its last item.
+            spread: children.some((c, i) => i > 0 && c.type !== 'list'),
             children,
           }
         })
@@ -299,7 +323,10 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false } = {}): M
         throw new Error(`no Markdown form for block node "${node.type}"`)
     }
   }
-  return out
+  // The last block may stay open: nothing follows it.
+  return out.map((node, i) =>
+    node.type === 'html' && i < out.length - 1 ? { ...node, value: ended(node.value) } : node,
+  )
 }
 
 // A node of a cell as one line of a row can hold it, at any depth (inside a link or bold too).

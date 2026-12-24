@@ -58,10 +58,10 @@ export function TenantPicker({
         failed={found.isError}
         onQuery={setTyped}
         onOpenChange={setOpen}
-        onSelect={(id) => {
+        onSelect={async (id) => {
           const chosen = options.find((o) => o.id === id)
           if (id === value) return
-          if (draft && !draft.mayLeave()) return
+          if (draft && !(await draft.mayLeave())) return
           // What was typed in this tenant's rows is given up, not kept for when it is picked again.
           draft?.forget('tenant:')
           onPick(id, chosen?.label ?? '')

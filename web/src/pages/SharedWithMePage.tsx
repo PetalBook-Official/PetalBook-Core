@@ -90,7 +90,6 @@ export default function SharedWithMePage() {
             {(items.length >= MANY || q !== '') && (
               <Input
                 type="search"
-                data-ghost-text=""
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={words.search}

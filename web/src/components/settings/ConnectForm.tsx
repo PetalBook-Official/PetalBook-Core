@@ -308,7 +308,7 @@ export function ConnectForm({
         {(githubOffered ? (['ssh', 'token', 'github'] as const) : (['ssh', 'token'] as const)).map((k) => (
           <label
             key={k}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''}`}
+            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm keys:has-[:focus-visible]:ring-3 keys:has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''}`}
           >
             <Radio
               name={`credential-${space}`}
@@ -394,7 +394,7 @@ export function ConnectForm({
               {(['app', 'user'] as const).map((v) => (
                 <label
                   key={v}
-                  className={`${CHECK_LABEL} cursor-pointer gap-x-2 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${via === v ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
+                  className={`${CHECK_LABEL} cursor-pointer gap-x-2 rounded-lg border px-3 py-2 text-sm keys:has-[:focus-visible]:ring-3 keys:has-[:focus-visible]:ring-ring/50 ${via === v ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
                 >
                   <Radio name={`via-${space}`} className={CHECK_LINE} checked={via === v} onChange={() => setVia(v)} />
                   <span className="min-w-0">

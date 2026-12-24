@@ -4,10 +4,11 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
-import { useBlocker, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { toast } from 'sonner'
 import { api, ApiError, onSignedOut } from '@/api/client'
+import { connection } from '@/api/exchange'
 import type { SharedPage } from '@/api/types'
 import { AutoTextarea } from '@/components/editor/AutoTextarea'
 import { useBarPlace } from '@/components/editor/barPlace'
@@ -16,16 +17,19 @@ import { ConflictDialog } from '@/components/editor/ConflictDialog'
 import { EditorTools } from '@/components/editor/EditorTools'
 import { EditorToolbar } from '@/components/editor/EditorToolbar'
 import { setEditableQuietly } from '@/components/editor/editable'
-import { useKeyboardShell } from '@/components/editor/keyboardShell'
+import { useEditBarHeight, useKeyboardShell } from '@/components/editor/keyboardShell'
+import { useMergeNews } from '@/components/editor/mergeNews'
 import { createPageExtensions } from '@/components/editor/pageExtensions'
-import { leaveMessage, unsent, useRestored, useSaveEvents } from '@/components/editor/pageSaving'
-import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
+import { useRestored, useSaveEvents, useSaveNotices } from '@/components/editor/pageSaving'
+import { SaveIndicator, SaveNews, useSaidAway } from '@/components/editor/SaveIndicator'
 import { TableControls } from '@/components/editor/table/TableControls'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
 import { useFilePickers } from '@/components/editor/useFilePickers'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { BarStrip } from '@/components/layout/BarStrip'
 import { editorStrip, editorToolbarColumn } from '@/components/layout/frames'
+import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
+import { isSettingsHop } from '@/components/settings/useSettings'
 import { LostBar } from '@/components/sharing/LostBar'
 import { Reveal } from '@/components/ui/motion'
 import { planRestore, type Content } from '@/editor/draftRestore'
@@ -39,11 +43,10 @@ import {
 } from '@/editor/draftStore'
 import { LateBound } from '@/editor/lateBound'
 import { LiveDraft } from '@/editor/liveDraft'
-import { fieldsOf, SaveController, type ConflictInfo, type Fields } from '@/editor/saveController'
+import { fieldsOf, notSafe, SaveController, type ConflictInfo, type Fields, type Merge } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
 import { useTouchPhone } from '@/hooks/use-mobile'
 import { useLowView } from '@/hooks/use-visual-viewport'
-import { isAsking, onMayLeave } from '@/lib/leaving'
 import { rescueText } from '@/lib/rescuedText'
 import type { Under } from '@/lib/scrolledUnder'
 import { shortDate } from '@/lib/time'
@@ -71,6 +74,25 @@ class Now {
   readonly mayTitle = () => this.title
   readonly href = (address: string, title?: string | null) => sharedHref(this.at, address, title) ?? ''
 }
+
+// Who made the changes that came into the text is not told to somebody who has the page alone.
+const NO_NAMES = {
+  history: () => Promise.resolve({ items: [] }),
+  spaces: () => Promise.reject(new Error('the space is not known here')),
+  session: () => Promise.reject(new Error('the space is not known here')),
+}
+
+// What is asked before the page is left with text that has not reached the server.
+const leaving = (c: SaveController) => ({
+  title: tps.editing.leaveTitle,
+  text:
+    !c.keptHere && c.hasUnsaved()
+      ? tps.editing.leaveNotKept
+      : c.state === 'conflict'
+        ? tps.editing.leaveConflict
+        : tps.editing.leaveUnsaved,
+  discard: tps.editing.leave,
+})
 
 const underPage: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: true })
 
@@ -135,6 +157,8 @@ export default function SharedEditor({
   const [conflict, setConflict] = useState<ConflictInfo | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [reload] = useState(() => new LateBound<[ReturnType<typeof asPage>]>())
+  const [mergeShown] = useState(() => new LateBound<[Merge]>())
+  const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
   const [controller] = useState(
     () =>
       new SaveController({
@@ -147,6 +171,9 @@ export default function SharedEditor({
             ? restore.token
             : undefined,
         onExternalChange: reload.call,
+        onMerge: mergeShown.call,
+        onSavedOn: savedOnMerge.call,
+        reachable: () => connection.state() !== 'away',
         read: live.read,
         api: sharedDrafts(space, now.mayTitle),
         normalizeBody: (md) => docToMarkdown(markdownToDoc(md)),
@@ -162,6 +189,7 @@ export default function SharedEditor({
       }),
   )
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  useSaveNotices(controller, snapshot, id)
   const refused = snapshot.state === 'error' && snapshot.error instanceof ApiError ? snapshot.error : null
   // Reading is left, or nothing.
   const stopped = refused !== null && (refused.status === 403 || refused.status === 404)
@@ -184,13 +212,6 @@ export default function SharedEditor({
     if (may && !could.current) void controller.retry()
     could.current = may
   }, [may, controller])
-  // Past the budget the text waits its turn.
-  useEffect(() => {
-    if (refused?.code !== 'link_limit') return
-    const later = setTimeout(() => void controller.retry(), Math.max(5, refused.retryAfter ?? 30) * 1000)
-    return () => clearTimeout(later)
-  }, [refused, controller])
-
   const words = useRef<() => string>(() => '')
   const agreed = useRef(false)
   const title = useRef(fields.title)
@@ -272,7 +293,6 @@ export default function SharedEditor({
         live.bodyChanged()
         if (plan.kind === 'conflict') controller.enterConflict(plan.info, false)
       }
-      if (fresh.merged || fresh.draft?.merged || fresh.committed?.merged) toast(t.editor.merged, { id: 'merged' })
     })
     const key = savedMarkerKey(ref)
     const onStorage = (e: StorageEvent) => {
@@ -298,22 +318,6 @@ export default function SharedEditor({
     setConflict(null)
   }
 
-  // --- leaving ---
-  useEffect(
-    () =>
-      onMayLeave(
-        () => !unsent(controller) || (agreed.current = window.confirm(leaveMessage(controller, false))),
-        () => (agreed.current = false),
-      ),
-    [controller],
-  )
-  const blocker = useBlocker(() => isAsking() && !stopped && unsent(controller))
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    if (window.confirm(leaveMessage(controller, false))) blocker.proceed()
-    else blocker.reset()
-  }, [blocker, controller])
-
   // --- the tools, as on a page of a space ---
   const touchPhone = useTouchPhone()
   const { place: barPlace, shell } = useBarPlace(editor, !readOnly)
@@ -323,14 +327,31 @@ export default function SharedEditor({
   const shellRef = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
+  useEditBarHeight(barSlot)
   useKeyboardShell(shellRef, scroller, shell, low)
-  const { shown, retrying, ask } = useAskedRetry(snapshot)
+  const { shown, retrying, trying, ask } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
+  const saidAway = useSaidAway()
+  const {
+    show: showMerge,
+    savedOn,
+    ...merged
+  } = useMergeNews(readOnly || saidAway || shown.state === 'error' || shown.state === 'conflict', space, NO_NAMES)
+  useEffect(() => {
+    mergeShown.bind(showMerge)
+    savedOnMerge.bind(savedOn)
+    return () => {
+      mergeShown.bind(null)
+      savedOnMerge.bind(null)
+    }
+  }, [mergeShown, showMerge, savedOnMerge, savedOn])
   const saveState = {
     snapshot: shown,
     draftSafe: !controller.hasUnsaved(),
     kept: controller.keptHere,
     savedAt: controller.savedAt,
     retrying,
+    trying,
+    merge: merged.news,
   }
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
   const name = fields.title.trim() || tps.reader.untitled
@@ -348,6 +369,13 @@ export default function SharedEditor({
   return (
     <StatusSlot value={setStatusSlot}>
       {pickers.inputs}
+      {/* (What a refusal left stands over the page, to be copied: LostBar.) */}
+      <LeaveQuestion
+        asks={!stopped && notSafe(snapshot)}
+        lost={() => (notSafe(controller.getSnapshot()) ? leaving(controller) : null)}
+        leaves={(from, to) => !stopped && !isSettingsHop(from, to)}
+        agreed={agreed}
+      />
       <div
         ref={shellRef}
         data-editor-shell
@@ -365,6 +393,7 @@ export default function SharedEditor({
                 void controller.retry()
               }}
               onOpenConflict={() => setConflictOpen(true)}
+              onReading={merged.onReading}
             />,
             statusSlot,
           )}

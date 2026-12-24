@@ -152,7 +152,7 @@ describe('the Usage page', () => {
     await click(button(tu.admin.editLimitsFor('名 p03')))
     await settle(() => dlg()?.querySelector('[data-slot="own-limits"]') !== null, 'the form')
     const fields = [...dlg().querySelectorAll<HTMLInputElement>('input')]
-    expect(fields.map((f) => f.value)).toEqual(['', '', ''])
+    expect(fields.map((f) => f.value)).toEqual(['', '', '', ''])
     await type(fields[0], '40')
     await type(fields[1], '1.5')
     await click(button(tu.own.save, dlg()))
@@ -260,13 +260,13 @@ describe('limits on a user, and the usage of a tenant', () => {
         sessions: [],
         links: [],
         passkeys: [],
-        quota: { spaces: 7, bytes: exact, pages: null },
+        quota: { spaces: 7, bytes: exact, pages: null, fileBytes: null },
       }
       return `/admin/user/${amy.id}`
     })
     await settle(() => document.querySelector('[data-slot="own-limits"]') !== null, 'the limits form')
     const fields = [...document.querySelectorAll<HTMLInputElement>('[data-slot="own-limits"] input')]
-    expect(fields.map((f) => f.value)).toEqual(['7', '1.15', ''])
+    expect(fields.map((f) => f.value)).toEqual(['7', '1.15', '', ''])
     await type(fields[2], '5000')
     await savePage()
     await settle(() => saveBar() === null, 'saved')

@@ -5,6 +5,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { AppPages } from '@/components/layout/AppPages'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { question } from '@/testing/question'
 import { AdminGate } from './AdminGate'
 
 // Personal settings open over an administration page and close back to it: the page is not left, so its guard for
@@ -58,13 +59,12 @@ describe('the guard of an administration settings page', () => {
     })
     await settle(() => document.querySelector('#security-limit-maxFailures') !== null, 'the security form')
     await type(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!, '12')
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(document.querySelector('[data-testid="open"]'))
     await settle(() => document.querySelector('[data-testid="close"]') !== null, 'the dialog')
     expect(locationText()).toBe('/settings/preferences')
     await click(document.querySelector('[data-testid="close"]'))
     await settle(() => locationText() === '/admin/security', 'closed')
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
     expect(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!.value).toBe('12')
   })
 })

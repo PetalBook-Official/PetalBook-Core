@@ -21,6 +21,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -83,6 +84,9 @@ type Request struct {
 	// so that it never takes the machine. An error (the context's, say) stops
 	// the export.
 	Pace func(ctx context.Context) error
+	// Retry is how attachments that have to be fetched are asked for; nil: as
+	// suits an export that somebody waits for.
+	Retry *space.Retry
 }
 
 // Limits are what a host allows to be streamed; a zero field is no limit. The
@@ -111,6 +115,16 @@ type Export struct {
 	Filename string
 	lim      Limits
 	run      func(ctx context.Context, w io.Writer) error
+	x        *exporter
+}
+
+// Missing are the attachments that Write could not include, each as "<path of
+// the page>: <path of the attachment>".
+func (e *Export) Missing() []string {
+	if e.x == nil {
+		return nil
+	}
+	return append(slices.Clip(e.x.missing), e.x.tooLarge...)
 }
 
 // capMargin is how many bytes more than the limit a stream may carry (the zip's
@@ -176,6 +190,16 @@ type exporter struct {
 	// rend is what the renderer found in each page (by path): made once for an
 	// export, kept with its plan, never written while a stream runs.
 	rend map[string]*rendered
+	// u is what the pages were found to use, read by the stream.
+	u *used
+	// The attachments that are not in the export (missing.go).
+	retry             *space.Retry
+	missing, tooLarge []string
+	// grown is the size of the export with the files whose size was not known.
+	grown int64
+	// How many sizes were asked for, and for how long.
+	asked    int
+	askedFor time.Duration
 }
 
 // Prepare decides what the request makes. It reads the pages it exports (to
@@ -187,7 +211,19 @@ func Prepare(ctx context.Context, sp *space.Space, req Request, lim Limits) (*Ex
 	if strings.TrimSpace(req.Name) == "" {
 		req.Name = "export"
 	}
-	x := &exporter{sp: sp, req: req, lim: lim, rend: map[string]*rendered{}}
+	x := &exporter{sp: sp, req: req, lim: lim, rend: map[string]*rendered{}, retry: req.Retry}
+	if x.retry == nil {
+		x.retry = defaultRetry()
+	}
+	ex, err := x.prepare(ctx)
+	if ex != nil {
+		ex.x, x.grown = x, ex.Bytes
+	}
+	return ex, err
+}
+
+func (x *exporter) prepare(ctx context.Context) (*Export, error) {
+	req := x.req
 	if req.Page != "" {
 		switch req.Format {
 		case Markdown:
@@ -212,17 +248,18 @@ func (x *exporter) pace(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (x *exporter) over(files int, bytes int64, remote bool) bool {
+// over reports whether an export is beyond the limits; fetched counts its
+// attachments that are not files of the space itself.
+func (x *exporter) over(files int, bytes int64, fetched int) bool {
 	if x.lim.MaxFiles > 0 && files > x.lim.MaxFiles {
 		return true
 	}
 	if x.lim.MaxBytes > 0 && bytes > x.lim.MaxBytes {
 		return true
 	}
-	// An attachment that is not in the space's own files is fetched from the
-	// attachment repository: not something a request does for a stranger's
-	// download.
-	return remote && (x.lim.MaxFiles > 0 || x.lim.MaxBytes > 0)
+	// Each of these may have to be fetched, one after the other: a request does
+	// that for some, not for thousands.
+	return fetched > maxFetched && (x.lim.MaxFiles > 0 || x.lim.MaxBytes > 0)
 }
 
 // pageEntry is the page with this id.
@@ -338,7 +375,7 @@ func (x *exporter) readPage(rel string) ([]byte, error) {
 }
 
 // assetInfo says whether the attachment at rel can be exported, how large it
-// is and whether it is a file of the space itself.
+// is (-1 when that is not known) and whether it is a file of the space itself.
 func (x *exporter) assetInfo(rel string) (size int64, local, ok bool) {
 	fi, err := os.Lstat(filepath.Join(x.sp.Root(), filepath.FromSlash(rel)))
 	if err == nil {
@@ -350,7 +387,11 @@ func (x *exporter) assetInfo(rel string) (size int64, local, ok bool) {
 	if b := x.sp.Assets(); b != nil {
 		if below, found := strings.CutPrefix(rel, space.AssetsDir+"/"); found {
 			if info, found := b.Lookup(below); found {
-				return max(info.Size, 0), false, true
+				return info.Size, false, true
+			}
+			// It may be there all the same: opening it finds out.
+			if u, may := b.(space.AssetUnknowner); may && u.Unknown(below) {
+				return -1, false, true
 			}
 		}
 	}
@@ -361,14 +402,22 @@ func (x *exporter) assetInfo(rel string) (size int64, local, ok bool) {
 type used struct {
 	assets []string
 	size   map[string]int64
-	remote bool
+	page   map[string]string // the first page that uses each
+	// fetched counts those that are not files of the space itself, and unsized
+	// has those whose size is not known (0 in size).
+	fetched int
+	unsized map[string]bool
 	// math says a page has a formula.
 	math bool
 	// pages is the size of the page files.
 	pages int64
 }
 
-func (u *used) note(x *exporter, rel string) {
+func newUsed() *used {
+	return &used{size: map[string]int64{}, page: map[string]string{}, unsized: map[string]bool{}}
+}
+
+func (u *used) note(ctx context.Context, x *exporter, page, rel string) {
 	if _, seen := u.size[rel]; seen {
 		return
 	}
@@ -377,11 +426,17 @@ func (u *used) note(x *exporter, rel string) {
 		u.size[rel] = -1
 		return
 	}
-	u.size[rel] = size
-	u.assets = append(u.assets, rel)
 	if !local {
-		u.remote = true
+		u.fetched++
+		if size < 0 {
+			size = x.askSize(ctx, rel)
+		}
 	}
+	if size < 0 {
+		size, u.unsized[rel] = 0, true
+	}
+	u.size[rel], u.page[rel] = size, page
+	u.assets = append(u.assets, rel)
 }
 
 func (u *used) bytes() int64 {
@@ -398,7 +453,7 @@ func (u *used) bytes() int64 {
 // soon as the export is over the limits (over): what is left is a job, and a
 // job reads nothing here.
 func (x *exporter) measure(ctx context.Context, es []entry) (u *used, over bool, err error) {
-	u = &used{size: map[string]int64{}}
+	u = newUsed()
 	for _, e := range es {
 		if err := x.pace(ctx); err != nil {
 			return nil, false, err
@@ -417,9 +472,9 @@ func (x *exporter) measure(ctx context.Context, es []entry) (u *used, over bool,
 		refs := x.refsOf(e.path, raw, true)
 		u.math = u.math || refs.math
 		for _, rel := range refs.assets {
-			u.note(x, rel)
+			u.note(ctx, x, e.path, rel)
 		}
-		if x.over(len(es)+len(u.assets), u.bytes(), u.remote) {
+		if x.over(len(es)+len(u.assets), u.bytes(), u.fetched) {
 			return u, true, nil
 		}
 	}
@@ -461,7 +516,7 @@ func (x *exporter) prepareTree(ctx context.Context) (*Export, error) {
 	ex := &Export{Filename: x.topName(folder) + suffix + ".zip", lim: x.lim}
 	ex.Type = typeZip
 	ex.Files = total
-	if x.over(total, 0, false) {
+	if x.over(total, 0, 0) {
 		ex.Mode = ModeJob
 		return ex, nil
 	}
@@ -475,7 +530,7 @@ func (x *exporter) prepareTree(ctx context.Context) (*Export, error) {
 		fmt.Fprintf(h, "%s\x00%d\x00%d\n", es[i].path, size, mtime)
 	}
 	ex.Bytes = pages
-	if x.over(total, pages, false) {
+	if x.over(total, pages, 0) {
 		ex.Mode = ModeJob
 		return ex, nil
 	}
@@ -493,6 +548,7 @@ func (x *exporter) prepareTree(ctx context.Context) (*Export, error) {
 	}
 	x.rend = m.rend
 	u := m.u
+	x.u = u
 	ex.Files, ex.Bytes = len(es)+len(u.assets), u.bytes()
 	if x.req.Format == Site && u.math {
 		n, size := mathFiles()
@@ -500,7 +556,7 @@ func (x *exporter) prepareTree(ctx context.Context) (*Export, error) {
 		ex.Bytes += size
 	}
 	ex.Mode = ModeStream
-	if m.over || x.over(ex.Files, ex.Bytes, u.remote) {
+	if m.over || x.over(ex.Files, ex.Bytes, u.fetched) {
 		ex.Mode = ModeJob
 		return ex, nil
 	}

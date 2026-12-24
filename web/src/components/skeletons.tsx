@@ -693,7 +693,10 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
   return (
     <Busy slot="admin-frame" className="flex min-h-dvh w-full min-w-0 flex-col bg-background">
       {wide && start && (
-        <div className="fixed top-0 left-[max(0.75rem,var(--row-l))] z-30 flex h-14 items-center pb-px" {...row}>
+        <div
+          className="fixed top-0 left-[max(var(--bar-side),var(--row-l))] z-30 flex h-[calc(3.5rem+var(--bar-raise))] items-center pb-px"
+          {...row}
+        >
           <AdminWindowButtons menu />
         </div>
       )}
@@ -844,11 +847,7 @@ export function HomeSkeleton() {
   return (
     <Busy slot="home" className={HOME_COLUMN}>
       <div className="grid gap-4">
-        <div>
-          {/* The space's name over the greeting, on a phone. */}
-          <Line line="h-4 md:hidden" bar="h-3" w="w-24" />
-          <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
-        </div>
+        <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
       </div>
       {/* The note box: its title, the field of 80 px and the line under it. */}
       <div className="grid gap-2">
@@ -877,7 +876,7 @@ export function TopBarSkeleton() {
       <div
         data-skeleton="topbar"
         data-stands="all"
-        className="bar-strip flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
+        className="bar-strip flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(var(--bar-side),calc(var(--row-l,0px)-var(--bar-l,0px)))]"
         {...row}
       >
         <WindowButtons where="topbar" />

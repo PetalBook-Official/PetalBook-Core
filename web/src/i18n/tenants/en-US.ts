@@ -445,8 +445,10 @@ export const tenantsEn: TenantsMessages = {
     savedCount: (n: number) => (n === 1 ? 'Saved 1 setting' : `Saved ${n} settings`),
     savedSome: (saved: number, attention: number) => `${saved} saved, ${attention} need attention`,
     skippedAfter: 'Not sent: it depends on a change on this page that was not saved. Fix that one and save again.',
-    leaveUnsaved: (n: number) =>
-      n === 1 ? 'You have 1 unsaved change. Leave and lose it?' : `You have ${n} unsaved changes. Leave and lose them?`,
+    leaveUnsaved: {
+      title: (n: number) => (n === 1 ? 'Discard 1 unsaved change?' : `Discard ${n} unsaved changes?`),
+      text: 'Unsaved changes are lost when you leave.',
+    },
     lockedValue: (what: string) => `Locked by the site: ${what}`,
     errors: {
       setting_locked: 'A higher level has locked this setting; lift the lock there first.',
@@ -699,7 +701,7 @@ export const tenantsEn: TenantsMessages = {
       'quota.bytesPerPerson': "How much disk a person's spaces may take; empty is no limit. Going over only warns.",
       'quota.pagesPerPerson': "How many pages a person's spaces hold in all; empty is no limit. Going over only warns.",
       'files.maxBytes':
-        "The largest a single write may be: every page, attachment and file of an import counts, images too. The site's value is --max-upload and cannot be changed here; an organization may set any value up to it. Over it, saving is refused and what you wrote stays where it is.",
+        'The largest a single write may be: every page, attachment and file of an import counts, images too; at most 256 MB. Organizations and users follow the level above by default and may have a smaller value. Over it, saving is refused and what you wrote stays where it is.',
       'domains.joinRole':
         "The role given to a person who joins by the domain of their address, at once or when an administrator approves the request. Only roles that are not the administrator's are offered.",
       'signin.mode':

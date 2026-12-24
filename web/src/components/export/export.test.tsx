@@ -54,6 +54,7 @@ const rec = (owner: string, state: MyExport['state']): MyExport & { owner: strin
   expires: '2026-12-08T08:00:00Z',
   error: '',
   warnings: [],
+  missing: 0,
 })
 const background = () => q<HTMLButtonElement>('[data-export-background]')
 // The one button that makes the job: there is no second question.

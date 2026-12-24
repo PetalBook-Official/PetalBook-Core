@@ -368,3 +368,17 @@ export function useCaretInView(editor: Editor, on: boolean) {
     }
   }, [editor, on])
 }
+
+// What floats at the bottom of the window (a message, the label of the connection) keeps above the bar there.
+export function useEditBarHeight(bar: HTMLElement | null) {
+  useEffect(() => {
+    if (!bar) return
+    const root = document.documentElement
+    const seen = new ResizeObserver(() => root.style.setProperty('--edit-bar', `${bar.offsetHeight}px`))
+    seen.observe(bar)
+    return () => {
+      seen.disconnect()
+      root.style.removeProperty('--edit-bar')
+    }
+  }, [bar])
+}

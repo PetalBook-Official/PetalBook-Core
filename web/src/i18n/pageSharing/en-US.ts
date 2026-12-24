@@ -240,6 +240,14 @@ export const pageSharingEn: PageSharingMessages = {
     reference:
       'The text refers to something that is not in this page and cannot be saved. Remove the link or file you pasted.',
     titleFixed: 'Only people added by name can change the title',
+    leaveTitle: 'Leave this page?',
+    leaveConflict:
+      'The conflict is not resolved. Your text is kept, and you can choose the next time you open the page.',
+    leaveNotKept:
+      'The latest changes could not be saved, and could not be kept on this device. If you leave, the text is shown for you to copy.',
+    leaveUnsaved:
+      'The latest changes have not reached the server. They are kept on this device and used the next time you open this page here.',
+    leave: 'Leave',
   },
 
   // "Shared with me".

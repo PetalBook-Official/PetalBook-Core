@@ -128,7 +128,6 @@ export function PickList({
           id="add-people-search"
           autoFocus
           type="search"
-          data-ghost-text=""
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}

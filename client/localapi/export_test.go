@@ -430,3 +430,37 @@ func TestThePlanOfAJobSaysHowLongTheFileIsKept(t *testing.T) {
 		t.Errorf("a host that keeps none: %v", p)
 	}
 }
+
+// The time an export takes for its files is not the reader's: only a slow
+// reader is cut.
+func TestTheRateOfADownloadIsTheReaders(t *testing.T) {
+	t.Parallel()
+	w := httptest.NewRecorder()
+	g := &guardWriter{w: w, rc: http.NewResponseController(w), g: exportGuard{Grace: 20 * time.Millisecond, MinRate: 1 << 30}}
+	for range 2 {
+		time.Sleep(50 * time.Millisecond) // an attachment is fetched
+		if _, err := g.Write([]byte("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestTheRefusalOfALargeExportSaysWhy(t *testing.T) {
+	t.Parallel()
+	lim := export.Limits{MaxFiles: 10, MaxBytes: 100}
+	for _, c := range []struct {
+		req          export.Request
+		files        int
+		bytes        int64
+		want, wanted string
+	}{
+		{export.Request{}, 11, 1, "too large", "Prepare it in the background"},
+		{export.Request{Page: "P"}, 2, 101, "too large", "Export the folder of the page"},
+		{export.Request{Page: "P"}, 2, 10, "outside the server", "Export the folder of the page"},
+	} {
+		got := tooLargeText(c.req, &export.Export{Plan: export.Plan{Files: c.files, Bytes: c.bytes}}, lim)
+		if !strings.Contains(got, c.want) || !strings.Contains(got, c.wanted) {
+			t.Errorf("%+v: %s", c, got)
+		}
+	}
+}

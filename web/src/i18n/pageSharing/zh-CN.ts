@@ -225,6 +225,11 @@ export const pageSharingZhCN = {
     limit: '短时间内更改过多。文本已保留，稍后将自动保存。',
     reference: '文本引用了此页面以外的内容，无法保存。请移除刚粘贴的链接或文件。',
     titleFixed: '仅按姓名添加的用户可以更改标题',
+    leaveTitle: '离开此页面？',
+    leaveConflict: '冲突尚未解决。你的文字已保留，下次打开此页面时可以选择保留哪一份。',
+    leaveNotKept: '最新的修改未能保存，也无法保留在此设备上。离开后，这些文字将显示出来供你复制。',
+    leaveUnsaved: '最新的修改尚未发送到服务器。它们保留在此设备上，在这台设备上再次打开此页面时可继续使用。',
+    leave: '离开',
   },
 
   // "Shared with me".

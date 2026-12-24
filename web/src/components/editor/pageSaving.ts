@@ -1,5 +1,5 @@
 // What the editor of a page does around its saves, wherever the page is edited: the events that store what was typed,
-// the question before it is left, and what becomes of a draft that was found.
+// what is said of text and versions that are not kept, and what becomes of a draft that was found.
 
 import { useEffect, useRef, type RefObject } from 'react'
 import { toast } from 'sonner'
@@ -8,23 +8,9 @@ import { connection } from '@/api/exchange'
 import type { RestorePlan } from '@/editor/draftRestore'
 import type { DraftStore, StoredDraft } from '@/editor/draftStore'
 import type { LiveDraft } from '@/editor/liveDraft'
-import type { SaveController } from '@/editor/saveController'
+import type { SaveController, SaveSnapshot } from '@/editor/saveController'
 import { inPlace } from '@/lib/place'
 import { t } from '@/i18n'
-
-// A conflict is open, or text never reached the server: leaving asks first. (Signed out: the sign-in page takes over, and
-// the browser keeps the text.)
-export function unsent(c: SaveController): boolean {
-  const s = c.getSnapshot()
-  return s.state === 'conflict' || (s.state === 'error' && !isUnauthenticated(s.error))
-}
-
-// What that question says. `lost`: source text that does not read and could not be stored.
-export function leaveMessage(c: SaveController, lost: boolean): string {
-  if (lost) return t.modes.leaveBroken
-  if (!c.keptHere && c.hasUnsaved()) return t.editor.leaveNotKept
-  return c.state === 'conflict' ? t.editor.leaveConflict : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
-}
 
 // Leaving the editor commits what was typed, which can take a moment. A slow
 // one gets a notice that does not block anything (the list refreshes by itself
@@ -69,9 +55,12 @@ export function useSaveEvents(
   })
   useEffect(() => {
     controller.attach()
+    if (document.visibilityState === 'hidden') controller.noticeHidden()
     const onHidden = () => {
-      if (document.visibilityState === 'hidden') controller.flushKeepalive()
-      else controller.noticeVisible() // back in view: retry a failed step, or see what changed elsewhere
+      if (document.visibilityState === 'hidden') {
+        controller.noticeHidden()
+        controller.flushKeepalive()
+      } else controller.noticeVisible() // back in view: retry a failed step, or see what changed elsewhere
     }
     const onPageHide = () => controller.flushKeepalive()
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -103,6 +92,9 @@ export function useSaveEvents(
       clearTimeout(late)
       late = setTimeout(onOnline, serverWasAway ? Math.random() * 5_000 : 0)
     })
+    const offAway = connection.subscribe(() => {
+      if (connection.state() === 'away') controller.noticeAway()
+    })
     window.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('visibilitychange', onHidden)
@@ -111,11 +103,46 @@ export function useSaveEvents(
       window.removeEventListener('online', onOnline)
       clearTimeout(late)
       offBack()
+      offAway()
       window.removeEventListener('keydown', onKeyDown)
       const done = controller.detach()
       watchLeave(done, controller, id, controller.keptHere ? null : now.current.rescue())
     }
   }, [controller, id, agreed])
+}
+
+// What is lost, or could be, as messages of their own.
+export function useSaveNotices(controller: SaveController, snapshot: SaveSnapshot, id: string) {
+  // Said in full once: where the bar is narrow its status is an icon alone.
+  const nowhere = snapshot.state === 'error' && !controller.keptHere && controller.hasUnsaved()
+  const nowhereToast = `nowhere-${id}`
+  useEffect(() => {
+    if (!nowhere) return
+    toast.error(t.editor.save.notKept, { id: nowhereToast, description: t.editor.save.notKeptHint, duration: 12_000 })
+    return () => void toast.dismiss(nowhereToast)
+  }, [nowhere, nowhereToast])
+  // A version that was asked for and is not made is said until it is, or until the person puts it away. (Not beside the
+  // question of a conflict, which comes first.)
+  const versionLost = snapshot.state === 'conflict' ? 0 : controller.versionLost
+  useEffect(() => {
+    if (!versionLost) return
+    const said = `version-${id}-${versionLost}`
+    // (It is told of every end of the message, also of the one below.)
+    let away = false
+    toast.error(t.editor.save.versionLost, {
+      id: said,
+      duration: Infinity,
+      closeButton: true,
+      action: { label: t.editor.save.retry, onClick: () => void controller.retryVersion() },
+      onDismiss: () => {
+        if (!away) controller.dismissVersion(versionLost)
+      },
+    })
+    return () => {
+      away = true
+      toast.dismiss(said)
+    }
+  }, [controller, versionLost, id])
 }
 
 // Once, on open: show the draft that was found, or raise the conflict it implies.

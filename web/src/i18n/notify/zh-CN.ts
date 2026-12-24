@@ -221,7 +221,8 @@ export const notifyZhCN = {
     },
     exportReady: {
       title: (name: string) => `你导出的「${name}」已就绪`,
-      body: (size: string, until: string) => (until ? `${size}，保留到 ${until}。` : `${size}。`),
+      body: (size: string, until: string, missing: number) =>
+        `${until ? `${size}，保留到 ${until}。` : `${size}。`}${missing > 0 ? `有 ${missing} 个附件未能包含在内。` : ''}`,
     },
     exportFailed: {
       title: (name: string) => `你导出的「${name}」生成失败`,

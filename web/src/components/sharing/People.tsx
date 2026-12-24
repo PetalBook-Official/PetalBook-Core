@@ -259,7 +259,6 @@ export function LongList({
       {searchable && (
         <input
           type="search"
-          data-ghost-text=""
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
