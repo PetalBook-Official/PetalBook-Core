@@ -198,16 +198,33 @@ dollar signs back as it was, byte for byte; the round-trip tests are in
 - Block form: `$$` on a line, the lines of the formula, `$$` on a line. Two
   dollar signs at the start of a line in ordinary text are written escaped, and
   text the editor holds that would read as a formula is written with its
-  opening dollar sign escaped.
+  opening dollar sign escaped. A formula that holds two dollar signs has a
+  longer fence, from three.
+- Two dollar signs with a text after them (`$$\begin{aligned}`) open a formula of
+  the paragraph when others close it there. They open a block only up to a line
+  of dollar signs in the same paragraph, and a fence of three or more opens one
+  only when such a line follows; what nothing closes is text. So no formula takes
+  in the rest of a page.
+- In a table cell a bar is written with a backslash before it, which belongs to
+  the table and not to the formula or the code: `$\\|x\\|$` in a cell is the norm
+  `\|x\|`. A bar with a backslash before it never ends a cell, however many there
+  are (`web/src/markdown/tableBars.ts`), as on GitHub and on the published page.
 - The editor draws a formula with KaTeX (bundled, loaded when the first formula is
   shown, no network) and opens its source on a click or Enter; a formula that does
   not draw shows its source and the reason. KaTeX runs with `trust` off.
 - The server does not draw: `PlainText` (excerpts, the text searched) leaves
   formulas as written, and the anchor of a heading with a formula is made from
   the formula's source on both sides.
-- Not done: the server side does not read formulas as nodes (a link written
-  inside a formula is still found as a link), and no other renderer (public
-  publishing) exists yet.
+- The published page and the HTML export read formulas by the same rules
+  (`engine/publish/math.go`), with one exception: two dollar signs with a text
+  after them never open a block there, so where a line of dollar signs alone
+  closes them, that line opens the block.
+- The published page reads blocks up to 100 deep (a list and its item are two),
+  2000 marks of bold, italics or strikethrough and 100 open brackets in a
+  paragraph, and 2000 footnotes in a page (`engine/publish/limits.go`); what is
+  beyond is shown as text.
+- Not done: the engine's search for links does not read formulas as nodes (a link
+  written inside a formula is still found as a link).
 
 ## 8. Frontend
 
@@ -310,8 +327,8 @@ capture at the bottom.
 Notifications and Me have no top bar here: the bar at the bottom says which of them
 is open, and they begin under the system's status. Their name is a heading for
 screen readers only. "Mark all as read" is a button at the end of the row of
-filters. Home's title is its greeting, with the name of the space in a small line
-over it; once that has scrolled away the name is in the bar, as a list's is.
+filters. Home's title is its greeting; which space it is, the capsule at the start
+of the bar says, and switches from there (apps.md §7.6).
 
 While editing with the on-screen keyboard up (the editor has the focus and the
 visible height is more than 120 px less than the window's), the editor's page is
@@ -447,6 +464,32 @@ and Move down in the bar do the same work. The empty line says "Type / or tap
 +". From the first phase it is made an installable PWA (installable only;
 the web keeps no offline copies: offline use is for the native apps, see
 the server's phase 4 milestone document).
+
+**Putting the keyboard away** (`lib/keyboardAway.ts`) is the same for every field,
+and holds only for touches while a field has the focus and the on-screen keyboard is
+up; with a mouse or a hardware keyboard nothing changes. The keyboard is known by what it
+covers of the page (`data-keyboard`, `windowEdges.ts`), not by the page being lower than
+it was, which a window made lower is too. The bar at the bottom of a phone goes away for
+a field by the same sign, or while the editor is laid out for a keyboard.
+
+- A tap on an empty place puts it away and does nothing else: a dialog, a sheet or a
+  popover stays open, and the next tap closes it. What can be pressed acts with the
+  first tap. It is known by its element, its role or its pointer cursor; anything else
+  that takes a tap says so with `data-pressable`.
+- Dragging the page or a list up or down puts it away. In the text of a page and in its
+  source scrolling keeps it. A field that scrolls itself keeps it as well. Suggestions
+  that are scrolled take the focus from their field, so they stay open, with what was
+  typed.
+- The field only loses the focus, as with the system's Done: a composition ends with
+  what it shows, and nothing is sent.
+- A field of several lines (`components/ui/multi-line.tsx`, in every `Textarea`) has the
+  editor's "Hide keyboard" button in its corner while the keyboard is up. On a touch
+  screen its text keeps that room free at all times, so no line breaks anew.
+
+A shell has nothing to do for this. On iOS `keyboardDismissMode` stays at `.none`: the
+web view's scroll view knows neither the boxes that scroll inside the page nor the
+editor, which keeps its keyboard. A shell adds no tap recognizer of its own. Back on
+Android puts the keyboard away and leaves the focus; a tap is an ordinary one then.
 
 ### 8.7 History and diff highlighting
 

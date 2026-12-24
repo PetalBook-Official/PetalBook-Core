@@ -48,6 +48,10 @@ type Options struct {
 	// uploaded file and an import, in bytes; the defaults above when 0.
 	MaxBody, MaxUpload, MaxImport int64
 	Logger                        *slog.Logger
+	// LongWrite, when set, gives the writer a file is sent through, so that
+	// a host with a write timeout can allow a long download its time. The
+	// writer it returns must Unwrap to the one given. Nil: the writer as it is.
+	LongWrite func(http.ResponseWriter) http.ResponseWriter
 }
 
 // Handlers are the handlers of the routes single-user mode answers, and the
@@ -174,9 +178,6 @@ func (h *Handlers) fail(w http.ResponseWriter, err error) {
 // caller's spaces (none for a visitor who is not signed in).
 func (h *Handlers) Meta(c *Call) {
 	list := []Space{}
-	// maxUpload is the largest file for the caller (the host's own limit for a
-	// caller who is not signed in).
-	maxUpload := h.opt.MaxUpload
 	if c.UserID != "" {
 		l, err := h.host.Spaces(c)
 		if err != nil {
@@ -186,14 +187,14 @@ func (h *Handlers) Meta(c *Call) {
 		if l != nil {
 			list = l
 		}
-		maxUpload = h.host.FileLimit(c)
 	}
 	WriteJSON(c.W, http.StatusOK, struct {
-		Version   string  `json:"version"`
+		Version string `json:"version"`
+		// MaxUpload is the largest file for the caller, signed in or not.
 		MaxUpload int64   `json:"maxUpload"`
 		MaxImport int64   `json:"maxImport"`
 		Spaces    []Space `json:"spaces"`
-	}{h.opt.Version, maxUpload, h.opt.MaxImport, list})
+	}{h.opt.Version, h.host.FileLimit(c), h.opt.MaxImport, list})
 }
 
 // Session is GET /api/session: who is asking, as the host knows them.

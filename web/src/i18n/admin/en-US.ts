@@ -177,7 +177,7 @@ export const adminEn: AdminMessages = {
       down: (name: string) => `Move ${name} down`,
       remove: (name: string) => `Remove ${name}`,
     },
-    discardInput: 'The text entered here has not been saved. Discard it?',
+    discardInput: { title: 'Discard what was entered here?', text: 'It has not been saved.' },
     linesTitle: 'Lines',
     linesHelp:
       'Enter one text per line, separating the text from its source with a Tab; or use Markdown, separating texts with ---. Saving replaces the lines this language already has.',

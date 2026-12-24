@@ -227,7 +227,13 @@ export const notifyEn: NotifyMessages = {
     },
     exportReady: {
       title: (name: string) => `Your export of “${name}” is ready`,
-      body: (size: string, until: string) => (until ? `${size}. Kept until ${until}.` : `${size}.`),
+      body: (size: string, until: string, missing: number) =>
+        (until ? `${size}. Kept until ${until}.` : `${size}.`) +
+        (missing === 0
+          ? ''
+          : missing === 1
+            ? ' 1 attachment could not be included.'
+            : ` ${missing} attachments could not be included.`),
     },
     exportFailed: {
       title: (name: string) => `Your export of “${name}” could not be generated`,

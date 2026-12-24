@@ -23,6 +23,7 @@ import {
   chooseChip,
   press,
 } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { makeProvider } from '@/api/fixtures/data/admin'
 import type { FixtureServer } from '@/api/fixtures/server'
@@ -539,35 +540,29 @@ describe('the sign-in providers', () => {
   const labelOf = (label: string) => [...form().querySelectorAll('label')].find((l) => words(l) === label)!
 
   it('asks before closing a form with something entered, and not an untouched one', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const gone = () => settle(() => q('[role="dialog"]') === null, 'closed')
-    try {
-      await openProviders({ providers: [company] })
-      await settle(() => listed().length === 1, 'the list')
-      const escape = () => press(q('[data-slot="provider-form"] input')!, 'Escape')
-      await openCustom()
-      await escape()
-      await gone()
-      await click(buttonWith(tsec.providers.add))
-      await settle(() => q('[data-slot="template-picker"]') !== null, 'the templates')
-      await click(q('[data-slot="template-picker"] [data-template="custom"]')!)
-      await goPlain()
-      expect(ask).not.toHaveBeenCalled()
-      await type(inputIn(tsec.providers.name), 'Campus')
-      await escape()
-      expect(ask).toHaveBeenLastCalledWith(tsec.providers.discardEdits)
-      expect(inputIn(tsec.providers.name).value).toBe('Campus')
-      // Back to the templates loses it as much.
-      ask.mockClear()
-      await click(buttonWith(tsec.providers.back))
-      expect(ask).toHaveBeenCalledWith(tsec.providers.discardEdits)
-      expect(inputIn(tsec.providers.name).value).toBe('Campus')
-      ask.mockReturnValue(true)
-      await click([...form().querySelectorAll('button')].find((b) => b.textContent === tsec.providers.cancel))
-      await gone()
-    } finally {
-      ask.mockRestore()
-    }
+    await openProviders({ providers: [company] })
+    await settle(() => listed().length === 1, 'the list')
+    const escape = () => press(q('[data-slot="provider-form"] input')!, 'Escape')
+    await openCustom()
+    await escape()
+    await gone()
+    await click(buttonWith(tsec.providers.add))
+    await settle(() => q('[data-slot="template-picker"]') !== null, 'the templates')
+    await click(q('[data-slot="template-picker"] [data-template="custom"]')!)
+    await goPlain()
+    expect(question()).toBeNull()
+    await type(inputIn(tsec.providers.name), 'Campus')
+    await escape()
+    await answer(tsec.providers.discardEdits, 'keep')
+    expect(inputIn(tsec.providers.name).value).toBe('Campus')
+    // Back to the templates loses it as much.
+    await click(buttonWith(tsec.providers.back))
+    await answer(tsec.providers.discardEdits, 'keep')
+    expect(inputIn(tsec.providers.name).value).toBe('Campus')
+    await click([...form().querySelectorAll('button')].find((b) => b.textContent === tsec.providers.cancel))
+    await answer(tsec.providers.discardEdits, 'discard')
+    await gone()
   })
 
   it('lists the providers with their status and how many people use them', async () => {
