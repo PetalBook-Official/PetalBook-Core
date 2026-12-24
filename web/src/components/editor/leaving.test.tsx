@@ -17,6 +17,7 @@ beforeAll(installDomShims)
 
 let app: PhoneApp | undefined
 let net: ReturnType<typeof badWire>
+let page = ''
 beforeEach(() => {
   localStorage.clear()
   forgetPlaces()
@@ -25,6 +26,11 @@ beforeEach(() => {
 afterEach(async () => {
   vi.restoreAllMocks()
   await act(async () => void (await new Promise((r) => setTimeout(r, 250))))
+  // What is still unsent goes to this test's server: an editor that is closed goes on trying, and the next test has the
+  // same page.
+  net.clear()
+  const { flushAllSaves, waitForSaves } = await import('@/editor/saveController')
+  await act(async () => void (await Promise.all([flushAllSaves(), app && waitForSaves(app.space, page)])))
   await app?.close()
   app = undefined
   window.history.replaceState(null, '', '/')
@@ -44,13 +50,14 @@ async function away(typed: boolean) {
   await settle(() => document.querySelector('main a[href*="/p/"]') !== null, 'the list')
   await click(document.querySelector('main a[href*="/p/"]'))
   await settle(() => title() !== null, 'the page')
+  page = at().split('/').at(-1)!
   net = badWire(globalThis.fetch)
   globalThis.fetch = net.wire
   net.fault(/./, { kind: 'reset' })
   if (!typed) return
   const before = icon()
   await type(title(), '断网时写的')
-  await settle(() => icon() !== before && net.writes().length > 0, 'the failed save', 8000)
+  await settle(() => icon() !== before && net.writes().length > 0, 'the failed save', 400)
   await act(async () => void (await new Promise((r) => setTimeout(r, 300))))
 }
 // This device has no room for what is typed.
@@ -76,7 +83,7 @@ describe('leaving a page while the server cannot be reached', () => {
     expect(question()).toBeNull()
     expect(drafts()).toHaveLength(1)
     expect(localStorage.getItem(drafts()[0]!)).toContain('断网时写的')
-    await settle(() => said().includes(t.editor.leaveFailed), 'where the text is', 8000)
+    await settle(() => said().includes(t.editor.leaveFailed), 'where the text is', 400)
   })
 
   it('the text is there, and goes to the server, when the page is opened again with a connection', async () => {
@@ -85,9 +92,9 @@ describe('leaving a page while the server cannot be reached', () => {
     await arrived()
     net.clear()
     await click(document.querySelector('main a[href*="/p/"]'))
-    await settle(() => title()?.value === '断网时写的', 'the page with its text', 15_000)
+    await settle(() => title()?.value === '断网时写的', 'the page with its text', 750)
     const stored = () => net.asked.some((a) => a.method === 'PUT' && a.body?.includes('断网时写的'))
-    await settle(stored, 'the save', 8000)
+    await settle(stored, 'the save', 400)
     expect(question()).toBeNull()
   }, 30_000)
 
@@ -107,17 +114,17 @@ describe('leaving a page while the server cannot be reached', () => {
     async (_, go) => {
       full()
       await away(true)
-      const page = at()
+      const here = at()
       await go()
       await asked(t.editor.leaveNotKept)
       expect(question()!.textContent).toContain(t.editor.leaveNotKept.text)
       await answer(t.editor.leaveNotKept, 'keep')
-      expect(at()).toBe(page)
+      expect(at()).toBe(here)
       expect(title().value).toBe('断网时写的')
       await go()
       await answer(t.editor.leaveNotKept, 'discard')
       await arrived()
-      await settle(() => document.body.textContent!.includes('断网时写的'), 'the text to copy', 8000)
+      await settle(() => document.body.textContent!.includes('断网时写的'), 'the text to copy', 400)
     },
     30_000,
   )
@@ -129,7 +136,7 @@ describe('leaving a page while the server cannot be reached', () => {
     await asked(t.editor.leaveNotKept)
     net.clear()
     await act(async () => void window.dispatchEvent(new Event('online')))
-    await settle(() => document.querySelector('[data-question]') === null, 'the question to go', 15_000)
+    await settle(() => document.querySelector('[data-question]') === null, 'the question to go', 750)
     expect(title().value).toBe('断网时写的')
     await back()
     await arrived()
@@ -161,7 +168,7 @@ describe('leaving a page while the server cannot be reached', () => {
       expect(asks()).toBe(false)
       await native()
       await arrived()
-      await settle(() => answers().length > 0, 'the answer', 8000)
+      await settle(() => answers().length > 0, 'the answer', 400)
       expect(answers()).toEqual(['arrived'])
       expect(question()).toBeNull()
     })
