@@ -599,8 +599,9 @@ and [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-
   universal `.app` in a `.dmg`, signed with Developer ID and notarized. Linux:
   AppImage and `.deb`; packaging by electron-builder (Electron Forge is the
   alternative; chosen in S1).
-- Updates by `electron-updater` from a static feed with `stable` and `beta`
-  channels; how each update's integrity is checked is §11.
+- Updates by an updater of our own from a static, signed list (§7.9; the
+  reasons are in PetalBook-Desktop, `docs/updates.md`); how each update's
+  integrity is checked is §11.
 - Electron fuses set at packaging: `RunAsNode` off, the Node inspector
   arguments off, the asar integrity check and "only load the app from asar" on
   (exact names **to verify** against the pinned version).
@@ -2014,12 +2015,11 @@ holds one interface for each line of app versions that is still supported:
   version is refused (§10).
 - **Auto-update integrity.** Unlike Tauri, Electron has no update signature
   apart from the systems' code signing: macOS checks the update's code
-  signature; on Windows `electron-updater` checks the installer's publisher;
-  for a Linux AppImage there is only the feed's hash over https (exact checks
-  **to verify**). The feed is https only and a downgrade is refused. Whether to
-  add our own signature over the feed, checked by the shell before applying
-  any update, is decided in S3; such a key lives only in the release
-  environment's secrets, with an offline backup.
+  signature, and a Linux AppImage has no check at all. So the list of releases
+  carries a signature of our own (Ed25519). The app has the public key built in
+  and compares every package with the list before anything runs; an older list
+  is refused. The private key lives only in the release environment's secrets,
+  with an offline backup.
 - **Linux sandbox.** Chromium's sandbox on Linux needs unprivileged user
   namespaces or a setuid helper; some distributions restrict the former. The
   app must not ship with the sandbox off to get around it (**to verify** how
@@ -2168,9 +2168,6 @@ Facts this design relies on that could not be checked from documentation:
   signing identity.
 - `safeStorage` on each system, and how to tell a real Linux backend from the
   fallback on the pinned version.
-- `electron-updater`: which checks it makes on each system (code signature,
-  publisher, hash), AppImage and `.deb` behavior, and whether a signature of
-  our own over the feed is practical.
 - The Chromium sandbox on a distribution that restricts unprivileged user
   namespaces, for the AppImage and the `.deb`.
 - The current Electron version to pin, its fuse names, the installer sizes and
