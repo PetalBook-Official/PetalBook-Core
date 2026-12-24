@@ -266,7 +266,7 @@ export function useKeyboardShell(
       const pane = at && (at.closest<HTMLElement>('.cm-scroller') ?? scrollerOf(at))
       return pane && scroller.contains(pane) ? pane : scroller
     }
-    let padded: { box: HTMLElement; own: number } | null = null
+    let padded: { box: HTMLElement; own: number; px: number } | null = null
     // What a box keeps free below its text by itself. (The page's own box keeps nothing in the shell: its classes say so.)
     const freeBelow = (box: HTMLElement) =>
       padded?.box === box
@@ -282,14 +282,21 @@ export function useKeyboardShell(
         padded = null
       }
       if (!box || px <= 0) return
-      padded ??= { box, own }
+      padded ??= { box, own, px }
+      padded.px = px
       box.style.paddingBottom = `${padded.own + px}px`
     }
+    // How far a box can be scrolled without what is added below its text.
+    const natural = (box: HTMLElement) => box.scrollHeight - box.clientHeight - (padded?.box === box ? padded.px : 0)
     // The shell's height: to `end`, and the bar's row under that where it is not in its place.
-    const layOut = (more: number) => {
+    // `goes`: the height of a bar that goes for good. It lies below the shell's end and is no part of its height: as it is
+    // taken away, which may be before the shell is or after, the box of the text stays as tall as it is. (Were it to grow by
+    // that much for a moment, a text at its end would be scrolled back by it in one step.)
+    const layOut = (more: number, goes = 0) => {
       root.style.setProperty('--vvh', `${height}px`)
       if (more) shell.style.setProperty('--kb-more', `${more}px`)
       else shell.style.removeProperty('--kb-more')
+      if (slot) slot.style.marginBottom = goes ? `${-goes}px` : ''
     }
     let drawn = 0
     const stopRunning = () => {
@@ -313,6 +320,16 @@ export function useKeyboardShell(
     // keyboard, where it reaches the window's end, and may have been given that already.)
     let stood = end
     const barTop = () => (moving() && slot?.offsetHeight ? slot.getBoundingClientRect().top : stood)
+    // The way down, from the place the text had. One at its end stops as far before the end as the bar was high (`row`), where
+    // that goes with the keyboard. `stayed`: it was to stay as the keyboard began to go.
+    let way: { start: number; row: number; stayed: boolean } | null = null
+    // With less motion the text stands still until the keyboard is down, and goes there then in one step.
+    let held: HTMLElement | null = null
+    const endOfWay = (box: HTMLElement) => Math.min(way?.start ?? Infinity, natural(box) - (way?.row ?? 0))
+    const letGo = () => {
+      if (held) held.scrollTop = Math.min(held.scrollTop, endOfWay(held))
+      held = way = null
+    }
     // Everything in its final place, with no transform.
     const rest = () => {
       clearTimeout(resting)
@@ -326,7 +343,10 @@ export function useKeyboardShell(
       end = height
       // (A bar that went down behind the keyboard stays there until it is taken away with the shell.)
       const there = inPlace()
-      layOut(there ? 0 : bar)
+      if (way && !there) layOut(0, bar)
+      else layOut(there ? 0 : bar)
+      // (Before the room below the text goes: with it the end of the text is known without the browser's own scrolling.)
+      letGo()
       pad(null, 0)
       stood = there ? height - bar : height
       shell.removeAttribute('data-moving')
@@ -417,9 +437,18 @@ export function useKeyboardShell(
       stopRunning()
       shell.setAttribute('data-moving', '')
       if (carries) shell.setAttribute(TEXT_MOVING_ATTR, '')
-      const target = inPlace() ? height - row : height
-      pad(box, end - target, own)
-      layOut(end - height + row)
+      const there = inPlace()
+      const target = there ? height - row : height
+      if (isUp()) way = held = null
+      // (With less motion a browser's page has one step as it is: the shell goes as the writing ends.)
+      else if (row && (moves || shell.hasAttribute('data-own-scroll')))
+        way ??= { start: scrolled, row: 0, stayed: there }
+      if (way && !way.stayed) way.row = Math.max(way.row, row)
+      // (Room enough for the text to stand where it is.)
+      const holds = !!way && !moves && !source
+      pad(box, holds ? Math.max(end - from, padded?.px ?? 0) : end - target, own)
+      if (way && !there) layOut(end - height, row)
+      else layOut(end - height + row)
       if (slot && row) editBar(row)
 
       if (!isUp()) onTime()
@@ -428,7 +457,7 @@ export function useKeyboardShell(
       resting = setTimeout(settle, left + KEYBOARD_REST_MS)
 
       if (slot && row) {
-        const to = (inPlace() ? target : end) - end
+        const to = target - end
         if (moves) run(slot, from - end, to)
         else slot.style.translate = `0 ${to}px`
       }
@@ -441,6 +470,8 @@ export function useKeyboardShell(
         if (!carries) return
         textOf(box).forEach((el) => run(el, carried, 0))
       }
+      if (holds) held = box
+      else if (way && !there) box.scrollTop = Math.min(box.scrollTop, endOfWay(box))
       const led = box.scrollTop - before
       if (source && moves) {
         shell.removeAttribute(TEXT_MOVING_ATTR)
@@ -497,6 +528,39 @@ export function useKeyboardShell(
       drawn = requestAnimationFrame(look)
     }
 
+    // The system may take the focus away only when the keyboard is on its way down: a bar that was to stay goes after all, and
+    // the text goes the rest of the way with the keyboard, by the room that was kept for the bar.
+    const goesAfterAll = () => {
+      if (!way?.stayed || !moving() || isUp() || inPlace()) return
+      const box = textBox()
+      const to = endOfWay(box)
+      const by = to - box.scrollTop
+      layOut(end - height, slot?.offsetHeight ?? 0)
+      if (held || by > -0.5) return
+      box.scrollTop = to
+      if (sourceAt(document.activeElement)) return
+      shell.setAttribute(TEXT_MOVING_ATTR, '')
+      const { at, ms, ease, told } = motion
+      const from = (px: number): Keyframe[] =>
+        [`0 ${px}px`, '0 0'].map((translate) => ({ translate, composite: 'add' }))
+      for (const el of textOf(box)) {
+        const a = flow(el, from(by), { ms, ease, keep: true })
+        if (told) a.startTime = at
+        else a.currentTime = Math.max(0, performance.now() - at)
+        // From where it is seen now, on what is left of the keyboard's curve.
+        const effect = a.effect as KeyframeEffect
+        const gone = effect.getComputedTiming().progress ?? 1
+        if (gone < 0.99) effect.setKeyframes(from(by / (1 - gone)))
+        // (As good as down: until the last layout.)
+        else {
+          a.startTime = null
+          a.currentTime = 0
+          effect.updateTiming({ duration: Math.max(0, at + ms + KEYBOARD_REST_MS - performance.now()) })
+          a.play()
+        }
+        running.push(a)
+      }
+    }
     // Where nothing that is typed in has the focus any more the keyboard is about to go, and the visual viewport says so only when it is on
     // its way. So the room behind it is laid out before, with the bar where it stands: nobody sees that. It is taken back
     // if the keyboard stays.
@@ -504,6 +568,7 @@ export function useKeyboardShell(
       // (Not where the app or the window loses the focus as a whole: the page keeps its own.)
       // Nor for the bars' own buttons, which give it back.
       const to = e.relatedTarget
+      if (way) queueMicrotask(goesAfterAll)
       const bars = to instanceof Element && to.closest('[data-editor-bar], [data-editor-toolbar]')
       if (typedIn(to) || bars || moving() || !isUp() || typedIn()) return
       const box = textBox()
@@ -649,6 +714,7 @@ export function useKeyboardShell(
       shell.removeEventListener('focusin', toField)
       unreveal()
       document.removeEventListener('selectionchange', elsewhere)
+      letGo()
       const shown = scroller.getBoundingClientRect().top - scroller.scrollTop
       stopRunning()
       pad(null, 0)
@@ -656,6 +722,7 @@ export function useKeyboardShell(
       shell.removeAttribute(TEXT_MOVING_ATTR)
       shell.removeAttribute(BARS_BACK_ATTR)
       shell.style.removeProperty('--kb-more')
+      if (slot) slot.style.marginBottom = ''
       shell.removeAttribute(SHELL_ATTR)
       root.removeAttribute(SHELL_ATTR)
       root.style.removeProperty('--vvh')
