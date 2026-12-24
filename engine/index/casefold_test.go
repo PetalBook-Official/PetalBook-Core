@@ -96,3 +96,30 @@ func TestTwoNamesThatDifferInCaseAreTwoFilesWhereCaseCounts(t *testing.T) {
 		t.Fatalf("rebuild: %+v", st)
 	}
 }
+
+// The same while a rebuild is under way that has still to read the old name.
+func TestARenameByCaseDuringARebuildLeavesNoRowUnderTheOldName(t *testing.T) {
+	t.Parallel()
+	m := bigSource(20)
+	m.put("z.md", pageFile("6GJ5486MEM", "z", "", nil, "", "body\n"))
+	src := foldSource{m}
+	x := slicedIndex(t)
+	syncAll(t, x, src, false)
+	done := false
+	x.sliceHook = func() {
+		if done {
+			return
+		}
+		done = true
+		m.files["Z.md"] = m.files["z.md"]
+		delete(m.files, "z.md")
+		if _, err := x.Put("Z.md", m.files["Z.md"].data, m.files["Z.md"].mtime); err != nil {
+			t.Fatal(err)
+		}
+	}
+	syncAll(t, x, src, true)
+	if p := pathOf(t, x, "6GJ5486MEM"); p != "Z.md" {
+		t.Fatalf("the page is at %s", p)
+	}
+	sameAsFresh(t, "after the rebuild", x, src, func(*Index) {})
+}

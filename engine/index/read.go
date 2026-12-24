@@ -10,6 +10,7 @@ import (
 //
 //	read:          a connection of db, then gate (shared), then aux tokens
 //	write:         wmu, then the connection of wdb
+//	sync:          a slot (a big one), then syncing, then wmu as a write, for a slice at a time
 //	checkpointer:  wmu, then gate (alone), then the connection of wdb
 //
 // A read waits for a connection while it holds nothing, so all the reads that
