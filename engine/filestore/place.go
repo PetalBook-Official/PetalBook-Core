@@ -435,15 +435,50 @@ func (s *Store) unused(p string, k key, had []row) bool {
 			return false
 		}
 	}
-	return true
+	_, blocked := s.stranger(p)
+	return !blocked
+}
+
+// stranger is a file on the disk that is in the way of one at p, "" for none:
+// there, or where a folder above it has to be. blocked says that p cannot be had,
+// because of a folder with something in it, or of a file that may be of a page
+// whose record cannot be read. Ask only where the space has nothing.
+func (s *Store) stranger(p string) (file string, blocked bool) {
+	switch fi, err := os.Lstat(s.abs(p)); {
+	case gone(err):
+		above(p, func(d string) {
+			if fi, err := os.Lstat(s.abs(d)); err == nil && !fi.IsDir() {
+				file = d
+			}
+		})
+	case err != nil:
+		return "", true
+	case fi.IsDir():
+		return "", os.Remove(s.abs(p)) != nil
+	default:
+		file = p
+	}
+	return file, file != "" && len(s.held) > 0
 }
 
 // undelete takes back deletions that are not sent: the record goes, and the
 // file is there again as the server had it, which PutRight sees to after a stop
-// in between. Hold mu.
+// in between. A file nobody knows that is there goes out of the way first: with
+// the record gone, it would be taken for this one, damaged. Hold mu.
 func (s *Store) undelete(ctx context.Context, rs []row) error {
 	for _, r := range rs {
 		was := s.halfway.Swap(true)
+		if r.here {
+			if p, _ := s.stranger(r.side.Path); p != "" {
+				s.opt.Log("a file of the space that nobody made was moved aside", "path", p)
+				if err := s.keepAside(s.abs(p), p); err != nil {
+					return err
+				}
+			}
+			if err := s.step("stranger moved"); err != nil {
+				return err
+			}
+		}
 		if err := os.Remove(s.recordPath(r.key)); err != nil && !gone(err) {
 			return err
 		}

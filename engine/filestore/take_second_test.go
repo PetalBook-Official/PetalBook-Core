@@ -2,8 +2,11 @@ package filestore
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"petalbook.app/core/engine/gitstore"
@@ -111,6 +114,91 @@ func TestThePageComesWhereASecondFileWas(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// What another program put where a second file was deleted is kept: a file goes
+// aside when the page comes there, also when the app is stopped just then; a
+// folder with something in it stays, and the page waits for its place while the
+// rest of the set is placed.
+func TestThePageComesWhereSomethingUnknownIs(t *testing.T) {
+	t.Parallel()
+	const first, second = "Alder.md", "Wood/Deep/Alder.md"
+	was, now := pageText(idA, "Alder", "theirs\n"), pageText(idA, "Alder", "theirs\nand more\n")
+	birch := pageText(idB, "Birch", "two\n")
+	for _, c := range []struct {
+		name, there string
+		stop        string
+		folder      bool
+	}{
+		{name: "a file", there: second},
+		{name: "a file, and a stop before the deletion is undone", there: second, stop: "stranger moved"},
+		{name: "a file, and a stop after it", there: second, stop: "deletion undone"},
+		{name: "a file where its folder was", there: "Wood/Deep"},
+		{name: "a folder", there: second + "/x.txt", folder: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := copied(t)
+			d.receive(commit(2), commit(1), has(second, was))
+			d.takeIn()
+			if err := d.drop(second); err != nil {
+				t.Fatal(err)
+			}
+			if c.there == "Wood/Deep" {
+				if err := os.RemoveAll(filepath.Join(d.root(), "Wood", "Deep")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			d.put(c.there, "of nobody\n")
+			d.receive(commit(3), commit(2), goneFrom(first), has(second, now), has("Birch.md", birch))
+			if c.stop != "" {
+				stopped := errors.New("stopped")
+				d.fail = func(step string) error {
+					if step == c.stop {
+						return stopped
+					}
+					return nil
+				}
+				if _, err := d.st.Place(context.Background(), nil); !errors.Is(err, stopped) {
+					t.Fatal(err)
+				}
+				d.fail = nil
+				d.close()
+				d.open()
+			}
+			for i := 0; ; i++ {
+				p, err := d.st.Place(context.Background(), nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if p.Done {
+					break
+				}
+				if i > 20 {
+					t.Fatal("the set is never placed")
+				}
+			}
+			files := d.files()
+			if files["Birch.md"] != birch {
+				t.Error("the rest of the set is not there")
+			}
+			if c.folder {
+				if files[c.there] != "of nobody\n" || d.unsent() != second || d.waiting() != second {
+					t.Errorf("%v, not sent %q, waiting %q", files, d.unsent(), d.waiting())
+				}
+				return
+			}
+			d.close()
+			d.open()
+			d.is(with(seeds, first, "", "Birch.md", birch, second, now))
+			if kept := slices.Collect(maps.Values(filesIn(t, filepath.Join(d.dir, "kept")))); !slices.Equal(kept, []string{"of nobody\n"}) {
+				t.Errorf("kept aside: %q", kept)
+			}
+			if d.unsent() != "" || d.waiting() != "" {
+				t.Errorf("not sent %q, waiting %q", d.unsent(), d.waiting())
+			}
+		})
 	}
 }
 
