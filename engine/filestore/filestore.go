@@ -70,6 +70,11 @@ type Options struct {
 	fold func(string) string
 	// batch, a test's, is how many files are placed at a time (batchFiles).
 	batch int
+	// held, a test's, is told of each hold of the lock while a set is planned and
+	// placed, how many lines of the database it went through; and planned is called
+	// between two of them while it is planned.
+	held    func(lines int)
+	planned func()
 }
 
 // Store keeps one space. It is safe for concurrent use; what changes the files
@@ -99,12 +104,20 @@ type Store struct {
 	// cannot be read.
 	sent   map[string][]key
 	wayBad bool
-	// gen is another number whenever recs or held are others.
-	gen int
+	// tables is another number when what the server has was changed by something
+	// other than Place.
+	tables int
+	// lines are counted for a test (Options.held).
+	lines atomic.Int64
 
 	fold      func(string) string // what the disk takes for one name is equal
 	receiving atomic.Bool
-	placing   *placing // the plan of Place, nil when it is to be made anew
+	placing   *placing // what Place is carrying out, nil when it has to begin
+	// plans is held while a plan is made, and planned is that plan, for the next
+	// Place; outdated counts those that could not be used.
+	plans    sync.Mutex
+	planned  *placing
+	outdated int
 	// halfway: a batch may be placed in part.
 	halfway atomic.Bool
 	// righted: PutRight has been through the folder once.
@@ -123,8 +136,6 @@ func New(o Options) *Store {
 	}
 	return &Store{opt: o}
 }
-
-var _ gitstore.Taker = (*Store)(nil)
 
 // PhoneIndex are the limits for space.Options.Index on a phone. With 10,000
 // pages they take the peak of a rebuild from 105 MB to 45, and it from 1.8 s to
@@ -315,6 +326,7 @@ func (s *Store) view(ctx context.Context, dir string) ([]row, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.lines.Add(int64(len(rs)))
 	out := rs[:0]
 	for _, r := range rs {
 		if s.recs[r.key] == nil {

@@ -91,17 +91,29 @@ func (i *item) unchanged() bool {
 type placing struct {
 	set   comingSet // Commit is "" when only what waited is tried
 	todo  [][]*item // what has to be in one batch together
-	names *names    // of the files here, but for changes since gen
-	gen   int
-	loose bool
-	limit int  // files of the last batch, at most
-	idle  bool // nothing is to be done
-	// flushed are the files of a first copy that are on the disk and that no
-	// change has touched since (Store.forget), and flush, when it is listed, are
-	// those that are to follow.
-	flushed map[key]bool
-	flush   []row
-	listed  bool
+	names *names    // of the files here, but for what before says
+	// before are the records that changed since, as they were, nil for none.
+	before map[key]*record
+	loose  bool
+	limit  int  // files of the last batch, at most
+	idle   bool // nothing is to be done
+	over   bool // all is placed, and texts nobody needs any more go (sweep)
+	swept  string
+
+	// Until it has begun (plan.go).
+	ready  bool
+	err    error
+	tables int   // Store.tables, as the plan has it
+	first  bool  // there was nothing here
+	undo   []row // the deletions it takes back
+
+	// The files of a first copy are put on the disk by path: flushed is the last
+	// line of the database that was. again are the keys of those that are to follow
+	// whatever their path is, since they have, or had, a record; nil before the
+	// first part.
+	flushed row
+	listed  bool // there is no line after it
+	again   map[key]bool
 }
 
 // Place is gitstore.Taker's.
@@ -117,6 +129,7 @@ func (s *Store) Place(ctx context.Context, leave func(page string) bool, took ti
 	if s.db == nil || s.Unsound() {
 		return p, errUnsound
 	}
+	defer s.hold()()
 	defer func() {
 		if err != nil {
 			s.placing = nil
@@ -126,115 +139,33 @@ func (s *Store) Place(ctx context.Context, leave func(page string) bool, took ti
 		}
 	}()
 	if s.placing == nil {
-		if s.placing, err = s.planSet(ctx); err != nil {
+		pl, err := s.planFor(ctx)
+		if err != nil || pl == nil {
 			return p, err
+		}
+		s.placing = pl
+		if err := s.begin(ctx, pl); err != nil {
+			return p, err
+		}
+	} else if s.placing.over {
+		// Something newer may be there to place, for a caller that begins, or in
+		// another set: what the texts were is seen to after that.
+		set, err := getComing(ctx, s.db)
+		if err != nil {
+			return p, err
+		}
+		if took == 0 || set.Commit != "" {
+			s.placing = nil
+			return p, nil
 		}
 	}
 	return s.batch(ctx, leave, took)
 }
 
-// planSet puts together what is to be done. Hold mu.
-func (s *Store) planSet(ctx context.Context) (*placing, error) {
-	pl := &placing{}
-	set, err := getComing(ctx, s.db)
-	if err != nil {
-		return nil, err
-	}
-	var files []File
-	if set.Whole {
-		pl.set = set
-		if files, err = allComing(ctx, s.db); err != nil {
-			return nil, err
-		}
-	}
-	all, err := rows(ctx, s.db, ``)
-	if err != nil {
-		return nil, err
-	}
-	waiting, err := allTheirs(ctx, s.db)
-	if err != nil {
-		return nil, err
-	}
-	s.folds() // finds out
-	loose, err := getState(ctx, s.db, stateLoose)
-	if err != nil {
-		return nil, err
-	}
-	pl.loose = loose != ""
-	known := lastKnown(all, waiting)
-	if set.Whole {
-		left, err := s.secondsLeft(ctx, files, all, waiting)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, left...)
-	}
-	seconds := map[key]string{} // of what waited, which page each is a second file of
-	for k, t := range waiting {
-		if k.page() == "" && !t.gone && isPage(t.side.Path) {
-			data, _, err := getText(ctx, s.db, t.side.Blob)
-			if err != nil {
-				return nil, err
-			}
-			seconds[k] = page.Parse(data).Meta().ID()
-		}
-	}
-	items, undo := s.items(files, all, waiting, seconds, set.Whole && set.Since == "" && !set.Begun)
-	if err := s.sizes(ctx, items); err != nil {
-		return nil, err
-	}
-	if set.Whole && !set.Begun {
-		if err := s.needTexts(ctx, items); err != nil {
-			return nil, err
-		}
-		set.Begun = true
-		listed := make(map[string]bool, len(files))
-		for _, f := range files {
-			listed[f.Path] = true
-		}
-		pl.loose = len(all) == 0 && len(s.recs) == 0 && len(s.held) == 0
-		if err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-			// Every place the set does not name is empty, and is in it as such from
-			// now on: after a stop part of the set is not here any more to tell,
-			// neither of a page that is gone nor of one that moved.
-			for k, p := range known {
-				if set.Since != "" || listed[p] {
-					continue
-				}
-				if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO coming (name, page, mode, size, blob, deleted, part) VALUES (?, ?, '', 0, '', 1, ?)`,
-					p, k.page(), set.Parts); err != nil {
-					return err
-				}
-			}
-			if pl.loose {
-				if err := setState(ctx, tx, stateLoose, "1"); err != nil {
-					return err
-				}
-			}
-			return setComing(ctx, tx, set)
-		}); err != nil {
-			return nil, err
-		}
-		pl.set = set
-		if err := s.step("set begun"); err != nil {
-			return nil, err
-		}
-	}
-	if err := s.undelete(ctx, undo); err != nil {
-		return nil, err
-	}
-	pl.todo = together(s.fold, items, all)
-	pl.idle = set.Commit == "" && len(items) == 0
-	if !set.Whole {
-		pl.idle = len(items) == 0
-	}
-	return pl, nil
-}
-
 // secondsLeft are the second files that are the page now: its own place has gone
 // with the set, which has no word about them because they did not change. They
 // are listed as if it had. One with an edit that is not sent stays what it is.
-func (s *Store) secondsLeft(ctx context.Context, files []File, had []row, waiting map[key]theirs) (out []File, err error) {
+func secondsLeft(is unsent, files []File, had []row, waiting map[key]theirs, text func(blob string) ([]byte, bool, error)) (out []File, err error) {
 	sides := make(map[key]side, len(had)) // as the server had them last
 	for _, r := range had {
 		sides[r.key] = r.side
@@ -268,12 +199,12 @@ func (s *Store) secondsLeft(ctx context.Context, files []File, had []row, waitin
 			if len(gone) == 0 {
 				return out, nil
 			}
-			sd, rec := sides[k], s.recs[k]
-			if k.page() != "" || !isPage(sd.Path) || named[sd.Path] || s.held[k.fileName()] != nil ||
+			sd, rec := sides[k], is.recs[k]
+			if k.page() != "" || !isPage(sd.Path) || named[sd.Path] || is.held[k.fileName()] != nil ||
 				(rec != nil) != deleted || deleted && !rec.To.none() {
 				continue
 			}
-			data, ok, err := getText(ctx, s.db, sd.Blob)
+			data, ok, err := text(sd.Blob)
 			if err != nil {
 				return nil, err
 			}
@@ -304,7 +235,7 @@ func lastKnown(had []row, waiting map[key]theirs) map[key]string {
 
 // items finds out which file each line is about. all says that what no line
 // names is gone.
-func (s *Store) items(files []File, had []row, waiting map[key]theirs, seconds map[key]string, all bool) (out []*item, undo []row) {
+func (s *Store) items(is unsent, files []File, had []row, waiting map[key]theirs, seconds map[key]string, all bool) (out []*item, undo []row) {
 	was := make(map[key]row, len(had))
 	for _, r := range had {
 		was[r.key] = r
@@ -368,10 +299,10 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, seconds m
 		switch old, ok := at[f.Path]; {
 		case f.Page == "" || !isPage(f.Path):
 			pk = fk
-		case (!ok || old == fk) && s.recs[fk] != nil && s.recs[fk].To.none() && !s.onItsWay(fk) && s.unused(f.Path, fk, had):
+		case (!ok || old == fk) && is.recs[fk] != nil && is.recs[fk].To.none() && !is.onItsWay(fk) && s.unused(is, f.Path, fk, had):
 			deleted = append(deleted, f)
 			continue
-		case ok && old == fk && (s.recs[fk] != nil || s.held[fk.fileName()] != nil):
+		case ok && old == fk && (is.recs[fk] != nil || is.held[fk.fileName()] != nil):
 			pk = fk // it is known by its path, and not sent
 		case items[pk] != nil:
 			pk = fk // a second one with this id
@@ -418,7 +349,7 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, seconds m
 		}
 	}
 	for k, t := range waiting {
-		if items[k] == nil && s.recs[k] == nil && s.held[k.fileName()] == nil {
+		if items[k] == nil && is.recs[k] == nil && is.held[k.fileName()] == nil {
 			r, has := was[k]
 			i := &item{key: k, old: r, has: has, next: t.side, gone: t.gone, second: seconds[k]}
 			i.here = !t.gone && inFolder(t.side.Path, t.side.Mode, t.side.Blob)
@@ -443,24 +374,39 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, seconds m
 
 // unused says that nothing has taken the place of the file of k since it was
 // deleted: another file there, in other capitals, or a folder.
-func (s *Store) unused(p string, k key, had []row) bool {
+func (s *Store) unused(is unsent, p string, k key, had []row) bool {
 	p = s.fold(p)
 	meets := func(o string) bool {
 		o = s.fold(o)
 		return o == p || strings.HasPrefix(o, p+"/") || strings.HasPrefix(p, o+"/")
 	}
-	for o := range s.at {
+	for o := range is.at {
 		if meets(o) {
 			return false
 		}
 	}
 	for _, r := range had {
-		if r.here && r.key != k && s.recs[r.key] == nil && meets(r.side.Path) {
+		if r.here && r.key != k && is.recs[r.key] == nil && meets(r.side.Path) {
 			return false
 		}
 	}
-	_, blocked := s.stranger(p)
-	return !blocked
+	// As stranger has it, but nothing is removed: the space's lock is not held.
+	file := false
+	switch fi, err := os.Lstat(s.abs(p)); {
+	case gone(err):
+		above(p, func(d string) {
+			fi, err := os.Lstat(s.abs(d))
+			file = file || err == nil && !fi.IsDir()
+		})
+	case err != nil:
+		return false
+	case fi.IsDir():
+		es, err := os.ReadDir(s.abs(p))
+		return err == nil && len(es) == 0
+	default:
+		file = true
+	}
+	return !file || len(is.held) == 0
 }
 
 // stranger is a file on the disk that is in the way of one at p, "" for none:
@@ -533,50 +479,28 @@ func (s *Store) undelete(ctx context.Context, rs []row) error {
 	return nil
 }
 
-// sizes has every item that is to be a file say how long its text is: a file that
-// was only listed may have come without that.
-func (s *Store) sizes(ctx context.Context, items []*item) error {
-	for _, i := range items {
-		if i.gone || !i.here {
-			continue
-		}
-		if i.has && i.old.side.Blob == i.next.Blob && i.old.side.Size >= 0 {
-			i.next.Size = i.old.side.Size
-			continue
-		}
-		size, ok, err := textSize(ctx, s.db, i.next.Blob)
-		if err != nil {
-			return err
-		} else if ok {
-			i.next.Size = size
-		}
-	}
-	return nil
-}
-
 // needTexts makes sure that every text that is to be a file is in the database.
-func (s *Store) needTexts(ctx context.Context, items []*item) error {
+// lacks are those that are not.
+func (s *Store) needTexts(ctx context.Context, items []*item, lacks map[string]bool, look looker) error {
 	var need NeedTextError
 	for _, i := range items {
-		if i.gone || !i.here || i.unchanged() && !isPage(i.next.Path) {
+		if i.gone || !i.here || !lacks[i.next.Blob] || i.unchanged() && !isPage(i.next.Path) {
 			continue
 		}
-		if _, ok, err := textSize(ctx, s.db, i.next.Blob); err != nil {
-			return err
-		} else if ok {
-			continue
-		}
-		data, ok, err := s.byID(ctx, i.next.Blob)
-		if err != nil {
-			return err
-		} else if ok {
-			if err := putText(ctx, s.db, i.next.Blob, data); err != nil {
-				return err
+		var data []byte
+		var ok bool
+		if err := look(func() (err error) {
+			s.lines.Add(1)
+			if data, ok, err = s.byID(ctx, i.next.Blob); ok && err == nil {
+				err = putText(ctx, s.db, i.next.Blob, data)
 			}
-			i.next.Size = int64(len(data))
-			continue
+			return err
+		}); err != nil {
+			return err
 		}
-		if id := i.key.page(); id != "" {
+		if ok {
+			i.next.Size = int64(len(data))
+		} else if id := i.key.page(); id != "" {
 			need.Pages = append(need.Pages, id)
 		} else {
 			need.Paths = append(need.Paths, i.next.Path)
@@ -673,16 +597,9 @@ func together(fold func(string) string, items []*item, had []row) [][]*item {
 // batch does the next part of the plan. Hold mu.
 func (s *Store) batch(ctx context.Context, leave func(string) bool, took time.Duration) (p gitstore.Placed, err error) {
 	pl := s.placing
-	if pl.names == nil || pl.gen != s.gen {
-		pl.names, pl.gen, pl.listed = newNames(s.fold), s.gen, false
-		now, err := s.view(ctx, "")
-		if err != nil {
+	if len(pl.todo) > 0 {
+		if err := s.bringUp(ctx, pl); err != nil {
 			return p, err
-		}
-		for _, r := range now {
-			if r.here {
-				pl.names.add(r.side.Path)
-			}
 		}
 	}
 	switch {
@@ -695,7 +612,7 @@ func (s *Store) batch(ctx context.Context, leave func(string) bool, took time.Du
 	}
 	var items []*item
 	size := int64(0)
-	for files := 0; len(pl.todo) > 0; pl.todo = pl.todo[1:] {
+	for files := 0; len(pl.todo) > 0; {
 		n, bytes := 0, int64(0)
 		for _, i := range pl.todo[0] {
 			if i.touches() && !i.unchanged() {
@@ -710,6 +627,7 @@ func (s *Store) batch(ctx context.Context, leave func(string) bool, took time.Du
 		size += bytes
 		s.settle(pl.names, pl.todo[0], leave)
 		items = append(items, pl.todo[0]...)
+		pl.todo[0], pl.todo = nil, pl.todo[1:] // its memory is free after the batch
 	}
 	if len(items) > 0 {
 		if p.Changed, err = s.makeBatch(ctx, pl, items); err != nil {
@@ -719,13 +637,22 @@ func (s *Store) batch(ctx context.Context, leave func(string) bool, took time.Du
 	if len(pl.todo) > 0 {
 		return p, nil
 	}
-	if pl.loose && !pl.idle {
-		if done, err := s.flushSome(ctx, pl); err != nil || !done {
+	pl.todo, pl.names, pl.before = nil, nil, nil
+	if !pl.idle && !pl.over {
+		if pl.loose {
+			if done, err := s.flushSome(ctx, pl); err != nil || !done {
+				return p, err
+			}
+		}
+		if err := s.finishSet(ctx, pl); err != nil {
 			return p, err
 		}
+		pl.over = true
 	}
-	if err := s.finishSet(ctx, pl); err != nil {
-		return p, err
+	if pl.over {
+		if done, err := s.sweep(ctx, pl); err != nil || !done {
+			return p, err
+		}
 	}
 	s.placing = nil
 	p.Done = true
@@ -1125,9 +1052,6 @@ func (s *Store) noteBatch(ctx context.Context, tx *sql.Tx, pl *placing, items []
 // finishSet ends a set whose files are all placed: the copy is complete at its
 // commit. Hold mu.
 func (s *Store) finishSet(ctx context.Context, pl *placing) error {
-	if pl.idle {
-		return nil
-	}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if pl.set.Commit != "" {
 			if err := setState(ctx, tx, stateTip, pl.set.Commit); err != nil {
@@ -1146,10 +1070,7 @@ func (s *Store) finishSet(ctx context.Context, pl *placing) error {
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM was WHERE at < ?`, s.opt.Now().Add(-keepReplaced).Unix()); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM text WHERE blob NOT IN (SELECT blob FROM file UNION SELECT blob FROM theirs UNION SELECT blob FROM was UNION SELECT blob FROM coming)`)
+		_, err := tx.ExecContext(ctx, `DELETE FROM was WHERE at < ?`, s.opt.Now().Add(-keepReplaced).Unix())
 		return err
 	})
 	if err != nil {
@@ -1158,42 +1079,84 @@ func (s *Store) finishSet(ctx context.Context, pl *placing) error {
 	return s.step("set over")
 }
 
+// sweep removes the next texts that nothing refers to any more. They are looked
+// through in parts, by their ids; what is left after a stop goes the next time. done
+// says that there are no more. Hold mu.
+func (s *Store) sweep(ctx context.Context, pl *placing) (done bool, err error) {
+	last := ""
+	err = s.db.QueryRowContext(ctx, `SELECT blob FROM text WHERE blob > ? ORDER BY blob LIMIT 1 OFFSET ?`, pl.swept, planLines-1).Scan(&last)
+	if errors.Is(err, sql.ErrNoRows) {
+		last, done = "g", true // after every id
+	} else if err != nil {
+		return false, scanned(err)
+	}
+	s.lines.Add(planLines)
+	_, err = s.db.ExecContext(ctx, `DELETE FROM text WHERE blob > ?1 AND blob <= ?2 AND blob NOT IN (
+		SELECT blob FROM file WHERE blob > ?1 AND blob <= ?2 UNION ALL SELECT blob FROM was WHERE blob > ?1 AND blob <= ?2
+		UNION ALL SELECT blob FROM theirs UNION ALL SELECT blob FROM coming)`, pl.swept, last)
+	pl.swept = last
+	return done, err
+}
+
 // flushSome puts the next files of a first copy on the disk, with their folders,
 // at most as many as a batch has. done says that all of them are there, also those
 // that came or moved since the first of them was. Hold mu.
 func (s *Store) flushSome(ctx context.Context, pl *placing) (done bool, err error) {
+	if pl.again == nil {
+		pl.again = make(map[key]bool, len(s.recs))
+		for k := range s.recs {
+			pl.again[k] = true
+		}
+	}
+	var ps []string
 	if !pl.listed {
-		all, err := s.view(ctx, "")
+		rs, err := rows(ctx, s.db, `WHERE (path, key) > (?, ?) ORDER BY path, key LIMIT ?`, pl.flushed.side.Path, pl.flushed.key, pl.limit)
 		if err != nil {
 			return false, err
 		}
-		pl.flush = slices.DeleteFunc(all, func(r row) bool { return !r.here || pl.flushed[r.key] })
-		pl.listed = true
+		s.lines.Add(int64(len(rs)))
+		for _, r := range rs {
+			if r.here && s.recs[r.key] == nil { // else it is, or was, among again
+				ps = append(ps, r.side.Path)
+			}
+			pl.flushed = r
+		}
+		pl.listed = len(rs) < pl.limit
 	}
-	if pl.flushed == nil {
-		pl.flushed = map[key]bool{}
+	for k := range pl.again {
+		if len(ps) >= pl.limit {
+			break
+		}
+		delete(pl.again, k)
+		if rec := s.recs[k]; rec != nil {
+			if !rec.To.none() {
+				ps = append(ps, rec.To.Path)
+			}
+			continue
+		}
+		s.lines.Add(1)
+		if r, ok, err := oneRow(ctx, s.db, `key = ?`, k); err != nil {
+			return false, err
+		} else if ok && r.here {
+			ps = append(ps, r.side.Path)
+		}
 	}
-	part := pl.flush[:min(pl.limit, len(pl.flush))]
-	ps := make([]string, len(part))
-	there := make([]bool, len(part))
-	todo := make(chan int)
-	errs := make([]error, min(noteWorkers, len(part)))
+	todo := make(chan string)
+	errs := make([]error, min(noteWorkers, len(ps)))
 	var wg sync.WaitGroup
 	for w := range errs {
 		wg.Go(func() {
-			for n := range todo {
+			for p := range todo {
 				if errs[w] == nil {
-					err := osfile.WriteOut(s.abs(part[n].side.Path))
-					if there[n] = err == nil; !gone(err) {
+					if err := osfile.WriteOut(s.abs(p)); !gone(err) {
 						errs[w] = err
 					}
 				}
 			}
 		})
 	}
-	for n, r := range part {
-		ps[n] = r.side.Path
-		todo <- n
+	for _, p := range ps {
+		todo <- p
 	}
 	close(todo)
 	wg.Wait()
@@ -1203,11 +1166,5 @@ func (s *Store) flushSome(ctx context.Context, pl *placing) (done bool, err erro
 	if err := s.settled(ps); err != nil {
 		return false, err
 	}
-	for n, r := range part {
-		if there[n] {
-			pl.flushed[r.key] = true
-		}
-	}
-	pl.flush = pl.flush[len(part):]
-	return len(pl.flush) == 0, s.step("copy flushed")
+	return pl.listed && len(pl.again) == 0, s.step("copy flushed")
 }
