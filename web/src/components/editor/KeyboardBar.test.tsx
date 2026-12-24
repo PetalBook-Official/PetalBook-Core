@@ -134,7 +134,7 @@ async function up(md: string) {
   // The look for the cursor the bar takes as it comes up is over before a test stands in for what is measured.
   await frame()
   // The bar has come up, and the page is laid out for good.
-  await settle(() => !shell()?.hasAttribute('data-moving'), 'the movement over')
+  await settle(() => !q('[data-moving]'), 'the movement over')
   return v
 }
 const selectIn = (n: number, offset = 2) =>
