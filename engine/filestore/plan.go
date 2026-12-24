@@ -268,6 +268,11 @@ func (s *Store) planSet(ctx context.Context, pl *placing, is unsent, look looker
 	}
 	every := set.Whole && set.Since == "" && !set.Begun
 	items, undo := s.items(is, files, had, waiting, seconds, every)
+	for _, i := range items {
+		if i.here && !i.gone && i.has && i.old.side.Blob == i.next.Blob && i.old.side.Size >= 0 {
+			i.next.Size = i.old.side.Size // also of one whose text only the folder has
+		}
+	}
 	pl.undo, pl.first = undo, len(had) == 0
 	if set.Whole && !set.Begun {
 		if err := s.needTexts(ctx, items, lacks, look); err != nil {

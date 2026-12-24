@@ -360,3 +360,26 @@ func TestAPlanThatCannotBeMade(t *testing.T) {
 	d.takeIn()
 	d.is(with(seeds, "Birch.md", "", "New/Elm.md", string(f.Text)))
 }
+
+// Of a file whose content only the folder has, the size that is known stays when
+// the server lists it without one.
+func TestAKnownSizeStays(t *testing.T) {
+	t.Parallel()
+	d := newDevice(t)
+	const settings = ".petalbook/space.yml"
+	d.put(settings, "name: ours\n")
+	d.open()
+	ctx := context.Background()
+	f := has(settings, "name: ours\n")
+	if _, err := d.st.db.ExecContext(ctx, `DELETE FROM text WHERE blob = ?`, f.Blob); err != nil {
+		t.Fatal(err)
+	}
+	size := f.Size
+	f.Text, f.Size = nil, -1
+	d.receive(commit(1), "", f)
+	d.takeIn()
+	r, ok, err := oneRow(ctx, d.st.db, `path = ?`, settings)
+	if err != nil || !ok || r.side.Size != size || r.side.Commit != commit(1) {
+		t.Fatalf("%+v %v %v", r, ok, err)
+	}
+}
