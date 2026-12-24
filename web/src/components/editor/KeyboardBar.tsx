@@ -579,7 +579,7 @@ function BlockSheet({
       role="group"
       aria-label={t.keyboardBar.panel}
       data-sheet-scroll
-      className="min-h-0 overflow-y-auto overscroll-contain px-(--press-side) pb-3"
+      className="min-h-0 overflow-y-auto overscroll-contain px-(--press-side) pt-0.5 pb-3"
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="flex gap-(--press-gap)">
