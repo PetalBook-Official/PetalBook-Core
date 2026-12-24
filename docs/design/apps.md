@@ -971,7 +971,7 @@ Calls (web to shell):
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
 | `account.reauthenticate` | `{provider, tenant?}`: slugs | As `signin.external` | The page goes to the provider, as today |
-| `account.signOut` | none | none, once signed out; rejects when not | `POST /api/logout` as today |
+| `account.signOut` | none | none, once this device holds nothing of the person any more, without a network too; rejects when that failed | `POST /api/logout` as today |
 | `app.readyToQuit` | none | none | Not needed |
 | `app.facts` (not built; `app.state` is the event) | none | The facts for `firstView` (§6.8) | Not needed |
 | `app.ready` | none, after the first screen (§10) | none | Not needed |
@@ -1033,7 +1033,9 @@ an app". A shell that lists `signin.finish` does all of this:
 - `account.reauthenticate` with `tenant` proves the organization's single sign-on, without it
   the same person signs in again, up to and with `finish` and a new session. The page repeats what it was
   asked to verify for.
-- `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. While the page is in
+- `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
+  it signs out all the same: the refresh token is kept, marked for revocation and used for nothing
+  else, until the server has heard of it (`native-sign-in.md` §12.6). While the page is in
   a sign-in that is not finished it ends that alone, and a device that was signed in before stays so.
 
 Mobile only (a desktop shell does not list them; the web does not depend on
