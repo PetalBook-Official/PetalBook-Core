@@ -1799,14 +1799,18 @@ holds one interface for each line of app versions that is still supported:
   them nothing is offered, and the server says so (docs/api.md, "Interface updates for the
   apps"). At start and then every 15 seconds the server checks each list by the apps'
   rules: the signature, the platform, every field, the `serial`, and the size and hash of
-  every archive. The key, `serial` and hash of the last list offered are kept in the state
-  database, so an older list, the same `serial` on another list, or the first key after the
-  reserve is refused after a restart too. One wrong offer refuses the whole list. A file
-  that is no good list leaves the one before on offer while the server runs, as it may be an
-  upload under way; a good newer list whose archives are not there whole ends the offer, as
-  the one before may hold just what was withdrawn. Only archives of the list on offer can
-  be fetched. An app checks everything again: these checks keep mistakes from reaching
+  every archive. The key, `serial` and hash of the last good list seen are kept in the
+  state database, whether or not its archives were there, so an older list, the same
+  `serial` on another list, or the first key after the reserve is refused after a restart
+  too. One wrong offer refuses the whole list. A file that is no good list leaves the one
+  before on offer while the server runs, as it may be an upload under way; a good newer
+  list whose archives are not there whole ends the offer, as the one before may hold just
+  what was withdrawn, and that one is not offered again. Only archives of the list on offer
+  can be fetched. An app checks everything again: these checks keep mistakes from reaching
   it, and are not what protects it.
+- **Not built yet: the lowest interface version** (point 6 above), neither in the server
+  nor in the apps. Until then a withdrawal stops new downloads only: an app that already
+  uses the interface keeps it until it gets a higher one.
 - An address in the list is always `/app/ui/<platform>/<version>.zip`.
 - An interface is offered only to versions it was tested with. `before` is left out for
   the newest line only.
@@ -1832,7 +1836,7 @@ holds one interface for each line of app versions that is still supported:
   changes incompatibly) and `clients`:
   `{"desktop": {"min": "0.4.0", "latest": "0.5.2"}}`, read from the site's
   settings, so raising the minimum needs no deploy. It also gains the lowest
-  interface version.
+  interface version, which is not built yet.
 - **From version 1 on, the server only adds to its API** for apps at or above the
   minimum. Core's contract tests then run from the oldest supported version before a
   release; this is not a new CI job.
