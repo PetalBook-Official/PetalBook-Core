@@ -198,16 +198,28 @@ dollar signs back as it was, byte for byte; the round-trip tests are in
 - Block form: `$$` on a line, the lines of the formula, `$$` on a line. Two
   dollar signs at the start of a line in ordinary text are written escaped, and
   text the editor holds that would read as a formula is written with its
-  opening dollar sign escaped.
+  opening dollar sign escaped. A formula that holds two dollar signs has a
+  longer fence, from three.
+- In a table cell a bar is written with a backslash before it, which belongs to
+  the table and not to the formula or the code: `$\\|x\\|$` in a cell is the norm
+  `\|x\|`. A bar with a backslash before it never ends a cell, however many there
+  are (`web/src/markdown/tableBars.ts`), as on GitHub and on the published page.
 - The editor draws a formula with KaTeX (bundled, loaded when the first formula is
   shown, no network) and opens its source on a click or Enter; a formula that does
   not draw shows its source and the reason. KaTeX runs with `trust` off.
 - The server does not draw: `PlainText` (excerpts, the text searched) leaves
   formulas as written, and the anchor of a heading with a formula is made from
   the formula's source on both sides.
-- Not done: the server side does not read formulas as nodes (a link written
-  inside a formula is still found as a link), and no other renderer (public
-  publishing) exists yet.
+- The published page and the HTML export read formulas by the same rules
+  (`engine/publish/math.go`), with two exceptions, so that no text of a page is
+  hidden: a fence of three or more that nothing closes is text, and two dollar
+  signs with a text after them open a formula of the paragraph, not a block.
+- The published page reads blocks up to 100 deep (a list and its item are two),
+  2000 marks of bold, italics or strikethrough and 100 open brackets in a
+  paragraph, and 2000 footnotes in a page (`engine/publish/limits.go`); what is
+  beyond is shown as text.
+- Not done: the engine's search for links does not read formulas as nodes (a link
+  written inside a formula is still found as a link).
 
 ## 8. Frontend
 
