@@ -67,15 +67,22 @@ func release(root string) {
 // what is not sent, and closes the engine. The server is told if it answers
 // within a few seconds, so Host still gives a token until SignOut returns. It
 // needs no network. After an error the rest is deleted by the next Open of any
-// account, or by Forget.
+// account, or by Forget. Until it returns the account cannot be opened (ErrOpen),
+// and a second SignOut is ErrClosed.
 func (e *Engine) SignOut(ctx context.Context) error {
 	e.mu.Lock()
-	closed := e.closed
-	e.mu.Unlock()
-	if closed {
+	if e.closed || e.signingOut {
+		e.mu.Unlock()
 		return ErrClosed
 	}
+	e.signingOut = true
+	e.claims++
+	e.mu.Unlock()
+	defer e.letGo()
 	if err := mark(e.root); err != nil {
+		e.mu.Lock()
+		e.signingOut = false
+		e.mu.Unlock()
 		return err
 	}
 	step("marked")

@@ -41,9 +41,10 @@ type Host interface {
 	// Token is the access token to send now. fresh says that the one before was
 	// refused, and asks for another. ErrNotNow says that it cannot be read yet,
 	// and nothing is concluded from that. *Ended says that the server refused
-	// the sign-in for good, with its words about the copies. Any other error is
-	// no token now, and it is asked for again later. The engine keeps a token in
-	// memory only.
+	// this person's sign-in for good, with its words about the copies, which are
+	// acted on: the engine cannot tell whose they are. Any other error is no token
+	// now, and it is asked for again later. The engine keeps a token in memory
+	// only.
 	Token(ctx context.Context, fresh bool) (string, error)
 }
 
@@ -83,7 +84,8 @@ type Options struct {
 	// says when nil).
 	FreeDisk func() (int64, error)
 	// Changed is told that State is another now, at most twice a second and never
-	// within a call of the app's.
+	// within a call of the app's. It may call the engine, Close and SignOut too:
+	// they do not wait for it, so one call may still run when they return.
 	Changed func()
 	Logger  *slog.Logger
 }
@@ -99,14 +101,16 @@ type Engine struct {
 	api     *localapi.Local
 	sign    *signIn
 
-	stop  context.Context // ends the requests of Handle
-	end   context.CancelFunc
-	news  chan struct{} // something changed
-	quiet chan struct{} // closed when tell has ended
+	stop context.Context // ends the requests of Handle
+	end  context.CancelFunc
+	news chan struct{} // something changed
 
-	mu     sync.Mutex
-	closed bool
-	paused bool
+	mu         sync.Mutex
+	closed     bool
+	signingOut bool
+	// claims are those who need that nobody else opens the folder: the open
+	// engine, and a sign-out until all is deleted.
+	claims int
 	busy   sync.WaitGroup // requests of Handle
 	over   chan struct{}  // closed when Close is done
 	err    error          // of Close
@@ -139,7 +143,7 @@ func Open(ctx context.Context, o Options) (_ *Engine, err error) {
 		return nil, err
 	}
 	o.Dir = dir
-	e := &Engine{opt: o, account: id, root: filepath.Join(dir, id), news: make(chan struct{}, 1), quiet: make(chan struct{}), over: make(chan struct{})}
+	e := &Engine{opt: o, account: id, root: filepath.Join(dir, id), news: make(chan struct{}, 1), claims: 1, over: make(chan struct{})}
 	if !claim(e.root) {
 		return nil, ErrOpen
 	}
@@ -264,6 +268,11 @@ func (c *signIn) Token(ctx context.Context, fresh bool) (string, error) {
 		case errors.As(err, &ended) && !fresh:
 			fresh = true // it may only have run out
 			continue
+		case errors.As(err, &ended):
+			// It may be another person's: what is to become of the copies then is not
+			// said of these. When it is this person's, the app hears it as it asks for
+			// the next token.
+			return "", &Ended{Code: ended.Code, Msg: ended.Msg}
 		case errors.As(err, &refused):
 			// That is about this question, not about any space.
 			return "", errors.New("the server does not say whose sign-in this is: " + refused.Code)
@@ -388,15 +397,12 @@ func (e *Engine) State() State {
 	e.sign.mu.Lock()
 	locked, other := e.sign.locked, e.sign.other != ""
 	e.sign.mu.Unlock()
-	e.mu.Lock()
-	paused := e.paused
-	e.mu.Unlock()
 	switch {
 	case other:
 		out.Reason = ReasonOtherPerson
 	case locked:
 		out.Reason = ReasonLocked
-	case paused:
+	case e.copies.Paused():
 		out.Reason = ReasonPaused
 	}
 	ms := func(t time.Time) int64 {
@@ -433,14 +439,13 @@ func (e *Engine) changed() {
 
 // tell has the app told of changes, one call at a time.
 func (e *Engine) tell() {
-	defer close(e.quiet)
 	for {
 		select {
 		case <-e.stop.Done():
 			return
 		case <-e.news:
 		}
-		if e.opt.Changed != nil {
+		if e.opt.Changed != nil && e.stop.Err() == nil {
 			e.opt.Changed()
 		}
 		select {
@@ -465,6 +470,10 @@ const (
 	NetworkBack
 	// Unlocked: the device was unlocked for the first time since it started.
 	Unlocked
+	// SignedInAgain: the person signed in anew, so that Token gives the tokens of
+	// another sign-in from now on. After Open, and after an *Ended, it needs no
+	// word.
+	SignedInAgain
 )
 
 // Event tells the engine something. It does not wait.
@@ -481,29 +490,33 @@ func (e *Engine) Event(ev Event) {
 		e.copies.Hint(copies.NetworkBack)
 	case Unlocked:
 		e.copies.Hint(copies.WindowSwitched)
+	case SignedInAgain:
+		if err := e.copies.SignedInAgain(context.Background(), e.account); err != nil {
+			e.opt.Logger.Error("a new sign-in could not be noted; the next start does it", "error", err)
+		}
 	}
 }
 
 // Pause ends what is asked of the server and written to the copies, and lets
 // nothing begin until Resume. When it returns nil all of that is over, and the
 // system may stop the app. What is here can be read meanwhile.
-func (e *Engine) Pause(ctx context.Context) error {
-	e.mu.Lock()
-	e.paused = true
-	e.mu.Unlock()
-	return e.copies.Pause(ctx)
-}
+func (e *Engine) Pause(ctx context.Context) error { return e.copies.Pause(ctx) }
 
-// Resume goes on after a Pause.
+// Resume goes on after a Pause, but not once a sign-out has begun.
 func (e *Engine) Resume() {
 	e.mu.Lock()
-	closed := e.closed
-	if !closed {
-		e.paused = false
-	}
-	e.mu.Unlock()
-	if !closed {
+	defer e.mu.Unlock()
+	if !e.closed && !e.signingOut {
 		e.copies.Resume()
+	}
+}
+
+// letGo gives up a claim on the folder, which is free after the last one.
+func (e *Engine) letGo() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.claims--; e.claims == 0 {
+		release(e.root)
 	}
 }
 
@@ -523,11 +536,10 @@ func (e *Engine) Close(ctx context.Context) error {
 	e.mu.Unlock()
 	e.end()
 	e.busy.Wait()
-	<-e.quiet
 	e.api.Close()
 	e.copies.Close(ctx)
 	e.err = errors.Join(e.mgr.CloseAll(ctx), e.state.Close())
-	release(e.root)
+	e.letGo()
 	close(e.over)
 	return e.err
 }
