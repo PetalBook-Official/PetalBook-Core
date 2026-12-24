@@ -65,10 +65,14 @@ export function codeGate(codeAt: CodeAt, go: (by: number) => void) {
 
   const canBeRead = async (code: ReadCode): Promise<boolean> => {
     if (navigator.onLine === false) {
-      // The browser may still keep the file, and refuses at once what it does not.
+      // A hint only: the server is asked all the same. The browser may still keep the file, and refuses at once what it
+      // does not.
       const reached = connection.sure()
-      await Promise.race([code.quietly(), reached.then((ok) => ok || new Promise((r) => setTimeout(r, gatePace.kept)))])
-      return code.ready() !== null || connection.state() === 'good'
+      const kept = code.quietly().then(() => code.ready() !== null)
+      return new Promise((known) => {
+        void kept.then((ok) => ok && known(true))
+        void reached.then((ok) => (ok ? known(true) : setTimeout(() => known(code.ready() !== null), gatePace.kept)))
+      })
     }
     if (connection.state() !== 'away') return connection.sure()
     // Said at once; asked all the same, so that it is known soon when it is over.

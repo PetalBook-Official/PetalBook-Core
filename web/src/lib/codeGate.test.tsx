@@ -204,6 +204,22 @@ describe('a page whose code cannot be read', () => {
     await until(() => expect(text()).toContain('the home page'))
   })
 
+  it('is gone to when the browser says it is offline and the server answers, also with the file of an old build gone', async () => {
+    installStaleChunkHandler()
+    await boot()
+    await wait(1100)
+    online(false)
+    answer = async () => {
+      await new Promise((r) => setTimeout(r, 100))
+      return pong()
+    }
+    read = () => Promise.reject(gone())
+    await act(async () => void router.navigate('/home'))
+    await until(() => expect(reload).toHaveBeenCalledTimes(1))
+    expect(window.location.pathname).toBe('/home')
+    expect(text()).not.toContain(tcn.unread.body)
+  })
+
   it('in an app the code is in the package: nothing is asked and nothing is held', async () => {
     vi.stubGlobal('petalbookShell', { bridge: 1, platform: 'ios', calls: [], events: [], call: vi.fn(), on: vi.fn() })
     await boot()
