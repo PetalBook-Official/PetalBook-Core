@@ -109,8 +109,8 @@ const DEFS: SiteSetting[] = [
     key: 'sharing.maxOpen',
     kind: 'choice',
     layers: ['site', 'tenant'],
-    choices: ['organization', 'members'],
-    site: { value: 'organization', lower: { mode: 'tighten' } },
+    choices: ['anyone', 'signedIn', 'organization', 'members'],
+    site: { value: 'anyone', lower: { mode: 'tighten' } },
   },
   {
     key: 'sharing.maxEdit',
@@ -219,6 +219,13 @@ const DEFS: SiteSetting[] = [
     layers: ['site', 'tenant'],
     choices: ['allow', 'refuse'],
     site: { value: 'allow', lower: { mode: 'allow' } },
+  },
+  {
+    key: 'storage.moveCooldownHours',
+    kind: 'limit',
+    layers: ['site'],
+    serverWide: "how often spaces move is for the site's administrators, who bear what a move costs the platform",
+    site: { value: 24, lower: { mode: 'allow' } },
   },
   {
     key: 'outbound.perMinute',

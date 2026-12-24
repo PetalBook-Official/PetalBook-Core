@@ -7,6 +7,8 @@ import type { Plugin } from 'vite'
 import { downloadsShell } from './downloadsShell.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
+import { CONNECT_SCENES, sceneOfConnect } from '../src/api/fixtures/data/connect.ts'
+import { MOVE_SCENES, sceneOfMove } from '../src/api/fixtures/data/moves.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
 import { seedTraffic } from '../src/api/fixtures/data/traffic.ts'
 import { seedUsage, seedUsageVersions } from '../src/api/fixtures/data/usage.ts'
@@ -27,6 +29,7 @@ import {
   sharedSpace,
   type FixtureData,
   type FixtureOptions,
+  type PageSharingRec,
   type SpaceData,
 } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
@@ -39,7 +42,7 @@ import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { exportLimits } from '../src/api/fixtures/routes/exports.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
-import type { ApprovalExport, ReverifyMethod } from '../src/api/types.ts'
+import type { ApprovalExport, OwnLevel, ReverifyMethod } from '../src/api/types.ts'
 
 // The body as bytes: an uploaded file must reach the server unchanged. JSON requests read the same bytes as text.
 // It rejects after 30 seconds without a byte, or 2 minutes in all, as the server gives up on one.
@@ -67,6 +70,93 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
       reject(e)
     })
   })
+}
+
+// MOCK_PAGE_SHARING (see above). The keys are written here, so that the log can print each address.
+const PAGE_LINKS = {
+  anyone: { id: '01FLDEMOANYONE', key: 'demoAnyoneKey000000000' },
+  account: { id: '01FLDEMOSIGNIN', key: 'demoSignInKey000000000' },
+  dead: { id: '01FLDEMOENDED0', key: 'demoEndedKey0000000000' },
+}
+function seedPageSharing(d: FixtureData) {
+  const now = Date.now()
+  const hour = 3_600_000
+  const me = d.auth.users[0]!.id
+  const id = (n: number) => `01FPSHARE${String(n).padStart(4, '0')}`
+  const page = (s: SpaceData, n: number, title: string, body: string, ago: number, cover = '') => {
+    s.pages.push({
+      id: id(n),
+      folder: '',
+      file: `${title}.md`,
+      meta: { id: id(n), title, created: '2026-11-20', ...(cover ? { cover } : {}) },
+      body,
+      updated: now - ago * hour,
+    })
+    return id(n)
+  }
+  const share = (s: SpaceData, p: string, who: 'signedIn' | 'anyone', link: { id: string; key: string }, ends = 0) => {
+    s.pageSharing ??= {}
+    const rec: PageSharingRec = { who, link: { ...link, ends: ends ? now + ends * hour : null }, openers: [] }
+    s.pageSharing[p] = rec
+    return rec
+  }
+  const names = ['王小明', 'Sam Ortiz', '陈嘉', 'Margaret Alexandra O’Connor-Whitfield', '李雯', 'Priya Natarajan']
+  const people = Array.from({ length: 100 }, (_, i) =>
+    addPerson(d, `reader${i}`, { name: names[i] ?? `${names[i % names.length]} ${i + 1}` }),
+  )
+
+  // The administrator's own pages: one anyone opens with its link, a hundred people behind it, one of them blocked.
+  const own = d.spaces[0]!
+  const plan = page(own, 1, '发布计划', '## 目标\n\n在一月前发布。\n\n- 写好说明\n- 通知大家\n', 5)
+  share(own, plan, 'anyone', { id: '01FLDEMOOWN000', key: 'demoOwnKey000000000000' }, 24 * 30).openers.push(
+    ...people.map((u, i) => ({ user: u.id, at: now - i * 2 * hour, link: '01FLDEMOOWN000', blocked: i === 3 })),
+  )
+  const ended = page(own, 2, '周末徒步', '带上水和雨衣。\n', 30)
+  share(own, ended, 'signedIn', { id: '01FLDEMOOWN001', key: 'demoOwnKey100000000000' }, -48)
+
+  // Somebody else's space, none of which the administrator is a member of.
+  const other = emptySpace({ id: '01FDEMOOTHER', name: '别人的空间', role: '', directRole: '', permissions: [] })
+  d.spaces.push(other)
+  const agenda = page(other, 3, '报名须知', '每个人带一份午餐。\n\n集合地点在北门。\n', 2)
+  share(other, agenda, 'anyone', { id: '01FLDEMOAGENDA', key: 'demoAgendaKey000000000' })
+  const trip = page(
+    other,
+    4,
+    '秋季出游安排',
+    [
+      '十月的最后一个周六出发，全程一天。下面是路线和要带的东西。',
+      '## 路线',
+      '早上八点在北门集合，先去水库，下午沿山路返回。',
+      `报名前请看 [报名须知](${id(3)}.md)，费用见 [预算表](../财务/01FPSHARE9999.md)。`,
+      '## 要带的东西',
+      '- 雨衣\n- 水\n- 轻便的鞋',
+      '路线图见 [这里](https://example.com/map)。[跳到路线](#路线)',
+      '![集合地点](assets/north-gate.png)',
+    ].join('\n\n'),
+    3,
+    '/assets/hill.jpg',
+  )
+  share(other, trip, 'anyone', PAGE_LINKS.anyone)
+  const notes = page(other, 5, '团队须知', '有账号的人凭链接可以查看。\n', 8)
+  share(other, notes, 'signedIn', PAGE_LINKS.account)
+  const old = page(other, 6, '旧的通知', '已经过期。\n', 90)
+  share(other, old, 'anyone', PAGE_LINKS.dead, -24)
+
+  // "Shared with me": the pages the administrator opened, a hundred of them, some with long titles.
+  const opened = (p: string, link: string, ago: number) =>
+    other.pageSharing![p]!.openers.push({ user: me, at: now - ago * hour, link, blocked: false })
+  opened(trip, PAGE_LINKS.anyone.id, 1)
+  opened(agenda, '01FLDEMOAGENDA', 2)
+  for (let i = 0; i < 100; i++) {
+    const title =
+      i % 9 === 4
+        ? `二〇二七年度跨部门协作流程与各阶段负责人名单（第 ${i + 1} 版，含附件说明与历史记录）`
+        : `会议纪要 ${i + 1}`
+    const p = page(other, 100 + i, title, '纪要正文。\n', 100 + i)
+    const link = `01FLDEMOM${String(i).padStart(5, '0')}`
+    share(other, p, 'anyone', { id: link, key: `k${link}` })
+    opened(p, link, 3 + i * 7)
+  }
 }
 
 // MOCK_SHARING (see above).
@@ -167,6 +257,9 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    "notes", so a search of every space has several groups and goes on ("Search more spaces")
 //   MOCK_MANY_FOLDERS=1  the first space has 40 more folders (the first with 15 subfolders, a few with accents in the name):
 //                    the sidebar lists twelve and "All folders", a page with a search
+//   MOCK_CONNECT=1   a space for each state of a connection to a repository (data/connect.ts, CONNECT_SCENES) and of a
+//                    storage move (data/moves.ts, MOVE_SCENES), named by it; each stays as it is, but for a retry. An
+//                    address with "slow", "unreached", "expired" or "denied" in it plays the case as it runs
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
 //   MOCK_DISABLED=1  the administrator's account is disabled: signing in gives the restricted session, and the app its one
 //                    page (Download my account data, Sign out)
@@ -192,6 +285,9 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    "Acme 手册" open for reading; "Acme 草稿" is not open. `limited`: Acme lets nobody edit by it, so
 //                    the one chosen for editing is not in effect; `forced`: Acme opens every space for reading;
 //                    `many`: a hundred members, a hundred people to add and a hundred open spaces
+//   MOCK_PAGE_SHARING=1  pages shared on their own (docs/api.md, "Sharing one page, and links"): the first space's "发布计划" is
+//                    open by a link a hundred people opened, its "周末徒步" had a link that ended; a hundred and two pages of
+//                    somebody else's space are in "Shared with me". The log prints the links to open as a stranger
 //   MOCK_MANY_ORGS=1 with MOCK_ORGS: the administrator is in eight more organizations (ten, with the personal home eleven
 //                    places: the switcher has a search box past eight), one of them with a long name. The log prints
 //                    links to a space of Acme, Northwind (which asks for a verification) and the home: opened while the
@@ -209,7 +305,8 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    the mock runs: curl -X PUT -H 'content-type: application/json' -d '{"band":"critical"}' <origin>/api/_mock/pressure
 //   MOCK_MOVES=1     with MOCK_ORGS: Acme stores new spaces at its own storage target, and three of its spaces are still on the
 //                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
-//                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
+//                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved;
+//                    MOCK_MOVES=many: a hundred spaces, all of them on their way (some done, two failed, two uploading)
 //   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Spaces, Public traffic); otherwise a few have
 //   MOCK_USAGE=empty|off|many  the usage overview (Administration, Users, Usage) has counted nothing yet, or is switched off;
 //                    otherwise it has two months of made-up counts
@@ -277,6 +374,21 @@ function seedAttachments(d: FixtureData) {
     commit: '3f2a9c0d1b7e4a5f6c8d9e0a1b2c3d4e5f60718a',
   })
   space.attachmentKeeps = { 'assets/01FX00000B/diagram-a1b2c3d4.svg': 'referenced' }
+}
+
+// MOCK_MOVES=many (see above): a hundred spaces of the organization in the middle of moving all of them.
+function seedManyMoves(d: FixtureData, tenant: string) {
+  const kinds = ['会议记录', '产品手册', '研究笔记', '客户支持', '设计规范']
+  for (let i = 0; i < 100; i++) {
+    const name =
+      i === 13
+        ? '市场部 2026 年度品牌活动策划、供应商往来与复盘资料汇总（含历史版本与附件）'
+        : `${kinds[i % kinds.length]} ${i + 1}`
+    const s = sharedSpace(d, 'owner', name)
+    s.tenant = tenant
+    const scene = i < 12 ? 'moved' : i < 14 ? 'failed' : i < 16 ? 'uploading' : i < 17 ? 'waiting' : 'queued'
+    sceneOfMove(d, s.info.id, scene, Date.now())
+  }
 }
 
 export function optionsFromEnv(): FixtureOptions {
@@ -438,6 +550,7 @@ function seedAccounts(d: FixtureData) {
   // The drop area has a few items (MOCK_DROP=empty: none).
   if (process.env.MOCK_DROP !== 'empty') seedDrop(d.drop, d.auth.users[0]!.id, Date.now())
   if (process.env.MOCK_EXPORTS === 'jobs') seedExports(d)
+  if (process.env.MOCK_PAGE_SHARING === '1') seedPageSharing(d)
   // Public sites and what they sent; with MOCK_ORGS one of them is Acme's (but not with MOCK_MOVES, which counts
   // Acme's spaces).
   const acme = process.env.MOCK_ORGS === '1' && !process.env.MOCK_MOVES ? '01TNACMEXX' : undefined
@@ -556,6 +669,18 @@ function seedAccounts(d: FixtureData) {
     }
   }
 
+  // MOCK_OWN_LEVEL=off|suggest|new|all and MOCK_COOLDOWN=<hours>: what the settings say to a person who stores a space.
+  const level = process.env.MOCK_OWN_LEVEL as OwnLevel | undefined
+  const cooldown = process.env.MOCK_COOLDOWN
+  if (level || cooldown)
+    d.admin.storageRules = { ...(level ? { level } : {}), ...(cooldown ? { cooldownHours: Number(cooldown) } : {}) }
+
+  if (process.env.MOCK_CONNECT === '1') {
+    d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: true }
+    for (const scene of CONNECT_SCENES)
+      sceneOfConnect(d, sharedSpace(d, 'owner', `connect ${scene}`).info.id, scene, Date.now())
+    for (const scene of MOVE_SCENES) sceneOfMove(d, sharedSpace(d, 'owner', `move ${scene}`).info.id, scene, Date.now())
+  }
   const remote = process.env.MOCK_REMOTE
   if (remote) {
     if (!(REMOTE_STATES as readonly string[]).includes(remote))
@@ -686,9 +811,10 @@ function seedAccounts(d: FixtureData) {
         ]
       if (slug === 'acme' || slug === 'northwind') deepLinks[slug] = own.info.id
       if (slug === 'acme' && process.env.MOCK_SHARING) seedSharing(d, id, own, process.env.MOCK_SHARING)
-      if (slug === 'acme' && (process.env.MOCK_MOVES === '1' || process.env.MOCK_MOVES === 'unusable')) {
-        d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: process.env.MOCK_MOVES === '1' }
+      if (slug === 'acme' && ['1', 'unusable', 'many'].includes(process.env.MOCK_MOVES ?? '')) {
+        d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: process.env.MOCK_MOVES !== 'unusable' }
         for (const extra of ['Acme 研究笔记', 'Acme 会议记录']) sharedSpace(d, 'owner', extra).tenant = id
+        if (process.env.MOCK_MOVES === 'many') seedManyMoves(d, id)
       }
       // Acme has custom roles (the Roles page): two of its own and two of its spaces, one held by a member of its space.
       if (slug === 'acme') {
@@ -1058,6 +1184,9 @@ export function mockApi(): Plugin {
           console.log(
             `[mock] sign in as ${MOCK_ADMIN.username} / ${MOCK_ADMIN.password}; invite link: ${origin}/invite#${INVITE_TOKEN}`,
           )
+          if (process.env.MOCK_PAGE_SHARING === '1')
+            for (const [who, link] of Object.entries(PAGE_LINKS))
+              console.log(`[mock] a page's link (${who}): ${origin}/l/${link.id}#${link.key}`)
           if (process.env.MOCK_OAUTH === '1') console.log(`[mock] consent page: ${origin}/oauth/consent?req=dev`)
           if (process.env.MOCK_ORGS === '1')
             console.log(

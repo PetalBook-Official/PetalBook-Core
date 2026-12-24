@@ -31,6 +31,9 @@ type Call struct {
 	// Host is the host's own value for the request (the server's call); the
 	// handlers never read it, only the host's methods do.
 	Host any
+	// Deleted are the pages the handler deleted, for the host to read once it
+	// returned, also from a change that failed part way.
+	Deleted []string
 }
 
 // Opened is the space of a space route, as its host opened it for the caller.

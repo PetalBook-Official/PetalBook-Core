@@ -106,11 +106,14 @@ function AddPeopleInner({
   // Not while the rows are being applied or a link is being made: the answer holds what is shown only once.
   const onTheWay = () => (csv.busy && csv.answer !== null) || !!extra?.busy?.current
   // A CSV that was not applied, or a link that is shown only this once, is asked about before it goes.
+  const question = () => {
+    const links = (applied && csv.answer!.results.some((r) => r.token)) || !!extra?.holds?.current
+    return links ? tp.discardLinks : unapplied ? tp.discardCsv : ''
+  }
   const close = () => {
     if (onTheWay()) return
-    const links = (applied && csv.answer!.results.some((r) => r.token)) || !!extra?.holds?.current
-    const question = links ? tp.discardLinks : unapplied ? tp.discardCsv : ''
-    if (question && !window.confirm(question)) return
+    const ask = question()
+    if (ask && !window.confirm(ask)) return
     onOpenChange(false)
   }
   // "Done" says the person is done with the links; a CSV left on another tab is still asked about.
@@ -166,7 +169,7 @@ function AddPeopleInner({
   return (
     <ResponsiveDialog
       open={open}
-      asks
+      asks={() => onTheWay() || question() !== ''}
       onOpenChange={(o) => !o && close()}
       title={title}
       description={description}

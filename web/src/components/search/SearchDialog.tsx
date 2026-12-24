@@ -30,6 +30,7 @@ import { ROW_FOUND, ROW_ICON, ROW_ONE } from '@/lib/listRow'
 import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
+import { LayerPartsContext, useLayerPart } from '@/lib/backing'
 import { useLayer } from '@/lib/layers'
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -87,7 +88,7 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
   // Its results are of the space it was opened in, and open there: it goes when another is shown.
   const [open, setOpen, close] = useSpaceState<true>()
   const show = useCallback(() => setOpen(true), [setOpen])
-  useLayer(open !== null, close)
+  const parts = useLayer(open !== null, close)
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       // The editor takes ⌘K for its link box: a handled key is not the search's too.
@@ -108,9 +109,11 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
       {/* Mounted only while open: its state (text, filters) starts fresh each time and nothing is asked before then. */}
       {/* The tags' colors once for all its results' chips. */}
       {open && (
-        <TagColorsScope>
-          <SearchDialog onClose={close} />
-        </TagColorsScope>
+        <LayerPartsContext.Provider value={parts}>
+          <TagColorsScope>
+            <SearchDialog onClose={close} />
+          </TagColorsScope>
+        </LayerPartsContext.Provider>
       )}
     </Ctx.Provider>
   )
@@ -128,7 +131,7 @@ const CLOSE = `size-[min(2.75rem,max(12vw,44px))] rounded-full bg-(--bar-ground)
 const optionId = (id: string) => `search-option-${id}`
 
 export function SearchDialog({ onClose }: { onClose: () => void }) {
-  const ghost = useExitGhost()
+  const popup = useLayerPart('popup', useExitGhost())
   const navigate = useNavigate()
   const urls = useUrls()
   const space = useSpaceId()
@@ -247,7 +250,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
         <DialogOverlay page />
         <DialogPrimitive.Popup
           data-slot="search-dialog"
-          ref={ghost}
+          ref={popup}
           data-search-dialog=""
           data-layer="window"
           initialFocus={input}
@@ -260,6 +263,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               <Search className="size-4 shrink-0 text-muted-foreground" />
               <input
                 ref={input}
+                data-ghost-text=""
                 type="text"
                 role="combobox"
                 aria-expanded="true"

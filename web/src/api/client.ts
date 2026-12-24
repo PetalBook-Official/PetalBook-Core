@@ -4,7 +4,7 @@ import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
 import { featureName } from '@/i18n/featureNames'
 import { formatBytes } from '@/lib/bytes'
-import { shortDate } from '@/lib/time'
+import { momentText, shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
@@ -77,6 +77,7 @@ import type {
   BatchAnswer,
   AssetsPlace,
   AssetsRemote,
+  ConnectAnswer,
   ConnectAssetsInput,
   ConnectRemoteInput,
   AuthProviders,
@@ -160,7 +161,16 @@ import type {
   OpenSpaceList,
   GeneralAccess,
   SpaceSharing,
+  OpenedLink,
+  PageOpeners,
+  PageSharing,
+  PageSharingChange,
+  SharedList,
+  SharedPage,
+  SharedPageState,
+  SharedRedirect,
   SpaceInfo,
+  SpaceMove,
   RoleRef,
   SpaceRoleChoice,
   Appearance,
@@ -311,6 +321,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     wait: retryAfter ? t.auth.wait(retryAfter) : undefined,
     eta: code === 'restoring' ? count(b.eta) : undefined,
     date: str(b.nextAt) ? shortDate(new Date(str(b.nextAt)!)) : undefined,
+    when: str(b.retryAt) ? momentText(str(b.retryAt)!) : undefined,
   }
 }
 
@@ -1127,6 +1138,7 @@ export function listParamsToQuery(p: ListParams): string {
 }
 
 export const enc = encodeURIComponent
+const pageSharingPath = (space: string, page: string) => `/spaces/${enc(space)}/pages/${enc(page)}/sharing`
 
 export function groupsParamsToQuery(p: GroupsParams): string {
   const q = new URLSearchParams()
@@ -1145,6 +1157,13 @@ const scopeQuery = (s: ViewScope) => ('folder' in s ? `folder=${enc(s.folder)}` 
 export function fileUrl(space: string, path: string): string {
   const segments = path.split('/').filter((s) => s !== '')
   return `${API_BASE}/spaces/${enc(space)}/files/${segments.map(enc).join('/')}`
+}
+
+// Where a file of a page shared on its own is (docs/api.md, "Sharing one page, and links"): `path` is what the page's
+// text or cover says, under `files/`.
+export function sharedFileUrl(space: string, page: string, path: string): string {
+  const segments = path.split('/').filter((s) => s !== '')
+  return `${API_BASE}/shared/${enc(space)}/${enc(page)}/files/${segments.map(enc).join('/')}`
 }
 
 // Where an export of the space is downloaded from (docs/api.md, "Exports and downloads"): the address of a plain link
@@ -1359,7 +1378,14 @@ export function spaceApi(space: string, tenant?: string) {
     getRemote: (signal?: AbortSignal) => request<Remote>(base('/remote'), { signal }),
     remoteKey: (rotate = false) =>
       request<RemoteKey>(base('/remote/key'), { method: 'POST', body: rotate ? { rotate: true } : {} }),
-    connectRemote: (input: ConnectRemoteInput) => request<Remote>(base('/remote'), { method: 'PUT', body: input }),
+    // 200 with the remote when it is connected within a few seconds, else 202 with the job that goes on with it.
+    connectRemote: (input: ConnectRemoteInput) =>
+      request<ConnectAnswer>(base('/remote'), { method: 'PUT', body: input }),
+    // The latest connection of the space: for who started it and who manages the space; 404 no_connect when there is none.
+    connectJob: (signal?: AbortSignal) => request<{ job: Job }>(base('/remote/job'), { signal }),
+    // The connection that failed, once more, by who started it: answers as connecting does; 409 credential_needed when
+    // its token is no longer kept.
+    retryConnect: () => request<ConnectAnswer>(base('/remote/job/retry'), { method: 'POST' }),
     disconnectRemote: () => request<void>(base('/remote'), { method: 'DELETE' }),
     syncRemote: () => request<Remote>(base('/remote/sync'), { method: 'POST' }),
     // Moves the space to another storage mode (docs/api.md, "When the mode changes"): its owners, its organization's
@@ -1367,8 +1393,8 @@ export function spaceApi(space: string, tenant?: string) {
     moveStorage: (mode: StorageMode) =>
       request<StorageMoveAnswer>(base('/storage/move'), { method: 'POST', body: { mode } }),
     // The latest move of the space, for those who may move it (its owners cannot read the administration's jobs);
-    // 404 no_move when there is none since the server started.
-    storageMove: (signal?: AbortSignal) => request<{ job: Job }>(base('/storage/move'), { signal }),
+    // 404 no_move when there is none.
+    storageMove: (signal?: AbortSignal) => request<SpaceMove>(base('/storage/move'), { signal }),
     // The attachment repository (docs/api.md, "Server storage"); 404 when the space has none.
     getAssetsRemote: (signal?: AbortSignal) => request<AssetsRemote>(base('/remote/assets'), { signal }),
     connectAssets: (input: ConnectAssetsInput) =>
@@ -1916,6 +1942,42 @@ export const api = {
   sharing: (id: string, signal?: AbortSignal) => request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { signal }),
   setSharing: (id: string, general: GeneralAccess) =>
     request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { method: 'PUT', body: general }),
+  // One page and its link (docs/api.md, "Sharing one page, and links").
+  pageSharing: (space: string, page: string, signal?: AbortSignal) =>
+    request<PageSharing>(pageSharingPath(space, page), { signal }),
+  setPageSharing: (space: string, page: string, change: PageSharingChange) =>
+    request<PageSharing>(pageSharingPath(space, page), { method: 'PUT', body: change }),
+  // `ends` is an RFC 3339 moment, or null for no end.
+  setPageLinkEnds: (space: string, page: string, ends: string | null) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/link`, { method: 'PATCH', body: { ends } }),
+  renewPageLink: (space: string, page: string) =>
+    request<PageSharing>(`${pageSharingPath(space, page)}/link/renew`, { method: 'POST' }),
+  pageOpeners: (space: string, page: string, cursor = '', signal?: AbortSignal) =>
+    request<PageOpeners>(`${pageSharingPath(space, page)}/opened${cursor ? `?cursor=${enc(cursor)}` : ''}`, {
+      signal,
+    }),
+  blockPageOpener: (space: string, page: string, user: string) =>
+    request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'PUT' }),
+  unblockPageOpener: (space: string, page: string, user: string) =>
+    request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'DELETE' }),
+  // The key goes into the body of this one request and nowhere else.
+  // Quiet, these three: a refusal is about this link or this page, which its own page says, and nothing about the
+  // session or an organization of the app behind it. Nor are they made for an organization.
+  openLink: (link: string, key: string) =>
+    request<OpenedLink>(`/links/${enc(link)}/open`, { method: 'POST', body: { key }, quiet: true, tenant: null }),
+  sharedPage: (space: string, page: string, signal?: AbortSignal) =>
+    request<SharedPage | SharedRedirect>(`/shared/${enc(space)}/${enc(page)}`, { signal, quiet: true, tenant: null }),
+  sharedPageState: (space: string, page: string, signal?: AbortSignal) =>
+    request<SharedPageState | SharedRedirect>(`/shared/${enc(space)}/${enc(page)}/state`, {
+      signal,
+      quiet: true,
+      tenant: null,
+      background: true,
+    }),
+  sharedPages: (cursor = '', signal?: AbortSignal) =>
+    request<SharedList>(`/shared${cursor ? `?cursor=${enc(cursor)}` : ''}`, { signal }),
+  leaveSharedPage: (space: string, page: string) =>
+    request<void>(`/shared/${enc(space)}/${enc(page)}/me`, { method: 'DELETE' }),
   renameSpace: (id: string, name: string) =>
     request<SpaceInfo>(`/spaces/${enc(id)}`, { method: 'PATCH', body: { name } }),
   // Either field or both; the server refuses a body with neither.

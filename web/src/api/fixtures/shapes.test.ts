@@ -11,7 +11,7 @@ import { addNotification, addToken, approveApp, withAuthorizationServer } from '
 import { seedDrop } from './data/drop'
 import { seedTodos } from './data/todos'
 import { githubInstallations, githubProvider, githubProviderMore, leaveRepository } from './data/connections'
-import { addGroup, addPerson, openedSpace } from './data/scenes'
+import { addGroup, addPerson, foreignSpace, openedSpace } from './data/scenes'
 import { DEMO_MEMBER } from './data/people'
 import { match } from './kit'
 import { EMAIL_CODE } from './routes/auth'
@@ -79,10 +79,36 @@ AHEAD.push(
   /^GET \/api\/users\/\{\}\/sessions 200: \$\.sessions\[\d+\]\.client[\w.]*: a new key$/,
   /\/feedback[\w/{}-]* 200: [$.\w[\]]*diagnostics\.client[\w.]*: a new key$/,
 )
+// Where a job is, when its last run began, and why it failed (docs/api.md, "Jobs").
+AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|retryable): a new key$/)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'
 const OPEN_SPACE = '01FSOPEN01'
+
+const SHARED_SPACE = '01FSHARED1'
+const SHARED_PAGE = '01FPSHARE1'
+// A page of somebody else's space that olive opened by its link; the space's manager is the signed-in person for the
+// first calls (the fixture has one caller), and nobody's of it when they open the link themselves.
+function sharedPageScene(fx: FixtureServer): () => undefined {
+  return () => {
+    const s = foreignSpace(fx)
+    Object.assign(s.info, { id: SHARED_SPACE, role: 'owner', permissions: ['read', 'members', 'manage'] })
+    const olive = fx.data.auth.users.find((u) => u.username === 'olive')!
+    s.pages.push({
+      id: SHARED_PAGE,
+      folder: '',
+      file: 'Shared.md',
+      meta: { title: 'Shared' },
+      body: '![](/assets/a.png)',
+      updated: 0,
+    })
+    const link = { id: '01FLSHARE1', key: 'k', ends: null }
+    const openers = [{ user: olive.id, at: 0, link: link.id, blocked: false }]
+    s.pageSharing = { [SHARED_PAGE]: { who: 'anyone', link, openers } }
+    return undefined
+  }
+}
 
 // The body is made when the call is, since an earlier call changes the rev.
 type Call = [method: string, path: string, body?: unknown | (() => unknown)]
@@ -249,6 +275,28 @@ function probes(fx: FixtureServer): Call[] {
         auth.currentTenant = undefined
       },
     ],
+    // One page and its link: the person's own page, and one of somebody else's that they opened (SHARED_*).
+    ['PUT', `${P}/sharing`, { who: 'anyone', access: 'read' }],
+    ['GET', `${P}/sharing`],
+    ['PATCH', `${P}/sharing/link`, { ends: '2030-01-01T00:00:00Z' }],
+    ['POST', `${P}/sharing/link/renew`],
+    ['GET', `/api/spaces/${SHARED_SPACE}/pages/${SHARED_PAGE}/sharing/opened`, sharedPageScene(fx)],
+    ['PUT', `/api/spaces/${SHARED_SPACE}/pages/${SHARED_PAGE}/sharing/blocked/${olive.id}`],
+    ['DELETE', `/api/spaces/${SHARED_SPACE}/pages/${SHARED_PAGE}/sharing/blocked/${olive.id}`],
+    [
+      'POST',
+      '/api/links/01FLSHARE1/open',
+      () => {
+        const shared = fx.data.spaces.find((s) => s.info.id === SHARED_SPACE)!
+        Object.assign(shared.info, { role: '', permissions: [] })
+        return { key: 'k' }
+      },
+    ],
+    ['GET', '/api/shared'],
+    ['GET', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}`],
+    ['GET', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}/state`],
+    ['GET', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}/files/assets/a.png`],
+    ['DELETE', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}/me`],
     ['PUT', '/api/spaces/default/pin'],
     ['DELETE', '/api/spaces/default/pin'],
     ['POST', '/api/spaces/default/folders', { path: '新文件夹' }],

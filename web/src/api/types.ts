@@ -76,8 +76,8 @@ export interface SpaceInfo {
 // --- sharing (docs/api.md, "Sharing: a space open to its organization") -------------------------------------------------
 
 // Who may open a space beside the people with a role in it, and what they may do there: '' with `members` (nobody
-// else), 'read' or 'edit' with every other. Later steps (people who have a link) are further values of `who`.
-export type GeneralWho = 'members' | 'organization'
+// else), 'read' or 'edit' with every other. The last two steps are those of a page only, for people who have its link.
+export type GeneralWho = 'members' | 'organization' | 'signedIn' | 'anyone'
 export type GeneralLevel = '' | 'read' | 'edit'
 export interface GeneralAccess {
   who: GeneralWho
@@ -111,6 +111,102 @@ export interface SpaceSharing {
   // An administrator who is not a member: only what is narrower than `general` can be saved.
   narrowOnly: boolean
 }
+
+// --- sharing one page (docs/api.md, "Sharing one page, and links") ----------------------------------------------------
+
+// GET and PUT /api/spaces/{space}/pages/{id}/sharing, and what the routes of its link answer.
+export interface PageSharing {
+  // null for a page of a personal space and of the personal home: it has no step `organization`.
+  organization: { id: string; name: string } | null
+  // The choice stored for the page, and what counts now.
+  general: GeneralAccess
+  inEffect: GeneralAccess
+  choices: GeneralChoice[]
+  reason: SharingReason | null
+  // An administrator took the space's publishing down: no link opens until it is lifted.
+  takenDown: boolean
+  link: SharingLink | null
+  // The space's public site, a switch of the step `anyone`; `url` and `slug` while the page is on it.
+  site: { offered: boolean; on: boolean; url: string; slug: string }
+  // Who has the page through its space.
+  space: { members: number; general: GeneralAccess }
+  // `people`: may choose `members` and `organization`. `link`: may choose and leave the link steps, and use the link's
+  // own routes.
+  can: { people: boolean; link: boolean }
+  // An administrator who is not a member: only what is narrower than `general` can be saved.
+  narrowOnly: boolean
+}
+export interface SharingLink {
+  // With the key after the `#`; '' for who may not change the link.
+  url: string
+  ends: string | null
+  // How many people with an account opened the page by it (at most 1,000).
+  opened: number
+}
+// The body of the PUT. `site` left out leaves the site as it is; `slug` only with `site: true`.
+export interface PageSharingChange extends GeneralAccess {
+  site?: boolean
+  slug?: string
+}
+// GET …/sharing/opened: who opened the page by its link, and who is blocked, newest first.
+export interface PageOpener {
+  id: string
+  username: string
+  name: string
+  at: string
+  blocked: boolean
+}
+export interface PageOpeners {
+  people: PageOpener[]
+  next: string
+}
+// POST /api/links/{link}/open. `guest`: read without an account, by a pass the browser keeps.
+export interface OpenedLink {
+  kind: 'page'
+  space: string
+  page: string
+  access: 'read'
+  guest: boolean
+}
+// GET /api/shared/{space}/{id}: a page for a reader who has only that page. `body` names nothing of the space: a link to
+// a page is `hidden:{code}`, with the page's id as its title when it is in `openLinks`; files are under `files/`.
+export interface SharedPage {
+  id: string
+  // null for everybody who does not stand in the space's organization.
+  space: { id: string; name: string } | null
+  title: string
+  body: string
+  cover: string
+  updated: string
+  rev: string
+  access: 'read'
+  guest: boolean
+  openLinks: string[]
+}
+export interface SharedPageState {
+  rev: string
+  access: 'read'
+  // Seconds until the next question.
+  pollAfter: number
+}
+// What both answer to a person who can read the space: the page's address in the app.
+export interface SharedRedirect {
+  redirect: string
+}
+// GET /api/shared: the pages the person opened by a link and can read now.
+export interface SharedItem {
+  kind: 'page'
+  space: string
+  page: string
+  title: string
+  at: string
+  access: 'read'
+}
+export interface SharedList {
+  items: SharedItem[]
+  next: string
+}
+
 // One space of GET /api/spaces/open; `access` is the caller's own, `listed` says it is in their list already.
 export interface OpenSpace {
   id: string
@@ -982,6 +1078,8 @@ export interface AssetMove {
   bytes: number
   bytesDone: number
   error: string
+  // Why it failed.
+  code?: ErrorCode
 }
 // The attachment repository of a space: a Remote, and the move.
 export interface AssetsRemote extends Remote {
@@ -1604,6 +1702,22 @@ export type ErrorCode =
   | 'last_owner'
   | 'personal_space'
   | 'busy'
+  | 'move_cooldown'
+  | 'no_connect'
+  | 'no_move'
+  | 'credential_needed'
+  | 'remote_unavailable'
+  | 'stalled'
+  | 'remote_refused'
+  | 'connection_refused'
+  | 'connection_not_allowed'
+  | 'both_have_content'
+  | 'attachments_differ'
+  | 'may_follow_either'
+  | 'saved_here_only'
+  | 'remote_changed'
+  | 'space_changed'
+  | 'space_gone'
   | 'remote_required'
   | 'partial_unsupported'
   | 'no_storage_target'
@@ -2374,6 +2488,9 @@ export interface MembershipRemovalPlan {
   // The plan of leaving: the organization's own sign-in is the only way the person signs in. Its link stays after they
   // leave but no longer signs them in, so they set a password or a passkey first. False otherwise.
   onlyWayIn: boolean
+  // Pages of the organization's spaces they opened by a link, at most 50 of `count`, so that the links can be replaced.
+  // In the plan of a removal `title` is '' for a page the administrator cannot read.
+  openedByLink: { count: number; pages: { space: string; spaceName: string; page: string; title: string }[] }
   // Asked under an emergency proof, which reads nothing of spaces: the spaces the person only leaves are not named
   // (a removal that hands on or recycles spaces is refused to it, 403 emergency_scope).
   spacesWithheld?: boolean
@@ -3826,6 +3943,9 @@ export interface MySettings {
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
 }
+// How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in
+// one place, `suggest` leaves the choice to each person, `new` and `all` ask for one.
+export type OwnLevel = 'off' | 'suggest' | 'new' | 'all'
 // What GET /api/settings says of a setting that a space or a person can change.
 export interface MySetting {
   key: string
@@ -4058,8 +4178,8 @@ export interface ConfirmResult {
   bytes: number
   // The people (ids) whose shared spaces have nobody to inherit them, with those spaces.
   needsHeir: { user: string; spaces: PlanSpace[] }[]
-  // Why something cannot be done: `user` or `space` is an id.
-  blockers: { user?: string; space?: string; reason: string; message?: string }[]
+  // Why something cannot be done: `user` or `space` is an id; `retryAt` is when a `move_cooldown` ends.
+  blockers: { user?: string; space?: string; reason: string; message?: string; retryAt?: string }[]
 }
 // A background action: one shape for every kind (docs/api.md, "Jobs"). `total` and `done` count the items (the spaces of
 // an export), `bytesDone` the bytes written; `subject` is what a recycle job works on; `action` is a bulk job's;
@@ -4076,6 +4196,10 @@ export type JobKind =
   | 'storage.rebuild'
   | 'tenant.move'
   | 'tenant.merge'
+  | 'remote.connect'
+// What a `remote.connect` and a `storage.move` job are doing, in the order of the steps.
+export type ConnectStep = 'check' | 'history' | 'upload' | 'confirm' | 'switch'
+export type MoveStep = 'history' | 'create' | 'attachments' | 'upload' | 'switch' | 'verify'
 export interface Job {
   id: string
   kind: JobKind
@@ -4094,6 +4218,24 @@ export interface Job {
   updated: string
   expires: string | null
   madeBy: { id: string; username: string }
+  // Of a connection and of a move: the step it is at. When its last run began, and, while it waits for a time, when it
+  // goes on.
+  step?: ConnectStep | MoveStep
+  started?: string
+  notBefore?: string
+  // Of a connection or a move that failed: why. Of a connection, whether it can be tried again as it is.
+  code?: ErrorCode
+  retryable?: boolean
+  // Of a connection, for those who manage the space's remote: the repository it is for. Never with a password or token.
+  address?: string
+  branch?: string
+}
+// What connecting answers: the remote when it was done within a few seconds, else the job that goes on with it.
+export type ConnectAnswer = Remote | { job: Job }
+// The latest move of a space; `retryAt` is when it may be moved again, while an earlier move holds that back.
+export interface SpaceMove {
+  job: Job
+  retryAt?: string
 }
 export interface JobList {
   items: Job[]
@@ -4736,7 +4878,8 @@ export interface TenantMergePlan {
   target: { id: string; name: string }
   members: { total: number; alsoInTarget: number; raised: number }
   groups: { total: number; renamed: number }
-  spaces: { total: number; bytes: number; pages: number }
+  // `open`: for how many of them the merge ends a stored general access. Absent from a server that does not say.
+  spaces: { total: number; bytes: number; pages: number; open?: number }
   invitations: number
   requests: number
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }

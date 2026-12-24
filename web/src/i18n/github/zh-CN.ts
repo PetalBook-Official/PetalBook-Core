@@ -151,7 +151,7 @@ export const githubZhCN: GitHubMessages = {
     viaAppOf: (account: string) => `GitHub App（${account}）`,
     viaTenantOf: (account: string) => `组织在 ${account} 的仓库`,
     viaSiteOf: (account: string) => `站点存储组织 ${account} 中的仓库`,
-    atTargetNote: '这个空间创建在组织的存储位置上，其仓库不能更换或断开。删除空间不会影响这个仓库。',
+    atTargetNote: '这个仓库由存放位置创建，不能单独更换或断开。删除空间不会影响这个仓库。',
     viaUserOf: (username: string, login: string) => `${username} 的 GitHub 连接${login ? `（${login}）` : ''}`,
     reconnect: '重新连接 GitHub',
     accountLinks: '打开已连接的账号',

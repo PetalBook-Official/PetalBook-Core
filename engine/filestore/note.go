@@ -59,9 +59,14 @@ func (s *Store) withTexts(k key) (*record, error) {
 	is := s.recs[k]
 	for try := 0; ; try++ {
 		found := false
+		var busy error
 		for _, name := range []string{k.fileName(), k.fileName() + prevExt} {
 			r, err := s.recordIn(name)
 			if gone(err) {
+				continue
+			} else if osfile.InUse(err) {
+				// On Windows a file that is being removed cannot be opened.
+				busy = err
 				continue
 			} else if err != nil {
 				return nil, err
@@ -71,7 +76,10 @@ func (s *Store) withTexts(k key) (*record, error) {
 			}
 			found = true
 		}
-		if found || try == 100 {
+		if try == 100 && busy != nil {
+			return nil, busy
+		}
+		if try == 100 || found && busy == nil {
 			return nil, errMoved
 		}
 		time.Sleep(time.Millisecond)
@@ -197,12 +205,12 @@ func (s *Store) recordIn(name string) (*record, error) {
 }
 
 // lookAtRecords is loadRecords for a look: nothing is changed. The open space may
-// be writing them, so a file that is gone since the folder was read has it read
-// again. Hold mu.
+// be writing them, so a file that is gone since the folder was read, or that is
+// being removed, has it read again. Hold mu.
 func (s *Store) lookAtRecords() error {
 	for try := 0; ; try++ {
 		err := s.lookOnce()
-		if !gone(err) || try == 100 {
+		if !gone(err) && !osfile.InUse(err) || try == 100 {
 			return err
 		}
 		if _, derr := os.Stat(s.opt.Unsent); gone(derr) {

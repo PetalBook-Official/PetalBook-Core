@@ -59,7 +59,7 @@ export function AuditPurgeDialog({ onClose }: { onClose: () => void }) {
     })
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
+    <Dialog open busy={running} onOpenChange={(o) => !o && !running && onClose()}>
       <DialogContent data-slot="audit-purge-dialog">
         <DialogHeader>
           <DialogTitle>{tp.title}</DialogTitle>

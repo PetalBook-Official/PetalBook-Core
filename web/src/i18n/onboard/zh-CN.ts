@@ -78,7 +78,7 @@ export const onboardZhCN = {
     },
     repo: {
       title: '选择一个仓库，或由 PetalBook 新建一个',
-      what: '点击「打开同步设置」，再点击「连接仓库」：选择一个已有的空仓库，或由 PetalBook 在你的账号下新建一个。',
+      what: '点击「打开同步设置」，再点击「更改」并选择「自己的仓库」：选择一个已有的空仓库，或由 PetalBook 在你的账号下新建一个。',
       authorize: '在平台的授权页面上，只需授予 PetalBook 对这一个仓库的读写权限（内容），无需授予所有仓库的权限。',
       action: '打开同步设置',
     },

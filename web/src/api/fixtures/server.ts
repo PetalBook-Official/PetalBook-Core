@@ -30,6 +30,7 @@ import { todoRoutes } from './routes/todos.ts'
 import { groupAdminRoutes } from './routes/groupAdmin.ts'
 import { avatarRoutes } from './routes/avatars.ts'
 import { settleMoves } from './data/moves.ts'
+import { settleConnects } from './data/connect.ts'
 import { settleTenantRuns } from './data/tenantMoves.ts'
 import { settleAvatars } from './data/avatars.ts'
 import { settleRebuilds } from './data/siteStorage.ts'
@@ -50,6 +51,7 @@ import { localSpaceRoutes } from './routes/localSpaces.ts'
 import { homeRoutes } from './routes/home.ts'
 import { termsRefusal, termsRoutes } from './routes/terms.ts'
 import { sharingRoutes } from './routes/sharing.ts'
+import { pageSharingRoutes } from './routes/pageSharing.ts'
 import { safeguardRoutes } from './routes/safeguards.ts'
 import { sessionRoutes } from './routes/sessions.ts'
 import { usageRoutes } from './routes/usage.ts'
@@ -133,6 +135,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...sessionRoutes,
     ...usageRoutes,
     ...sharingRoutes,
+    ...pageSharingRoutes,
   ]
 
   function answer(
@@ -144,6 +147,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   ): Reply {
     method = method.toUpperCase()
     settleMoves(data, now())
+    settleConnects(data, now())
     settleTenantRuns(data, now())
     settleSafeguards(data, now())
     settleAvatars(data)
