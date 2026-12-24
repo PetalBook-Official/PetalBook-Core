@@ -601,6 +601,8 @@ func (h localHost) FileLimit(*Call) int64 { return h.l.opt.MaxUpload }
 // Opened: the engine keeps no audit.
 func (h localHost) Opened(*Call, Read) {}
 
+func (h localHost) Account(*Call, string) (string, bool) { return "", false }
+
 // ExportAllowed: the engine's one person may export what they have, as they
 // like.
 func (h localHost) ExportAllowed(*Call) (export.Limits, error) { return export.Limits{}, nil }

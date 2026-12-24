@@ -874,7 +874,7 @@ func (s *Service) applyUnder(ctx context.Context, sp *space.Space, d *userstate.
 		if textRev == "" {
 			textRev = p.Rev
 		}
-		s.applied.set(appliedKey(d.SpaceID, d.PageID, d.UserID), Committed{Version: d.Version, Rev: p.Rev, TextRev: textRev, Merged: p.Merged}, s.now())
+		s.applied.set(appliedKey(d.SpaceID, d.PageID, d.UserID), Committed{Version: d.Version, Rev: p.Rev, TextRev: textRev, Merged: p.Merged, MergedFrom: p.MergedFrom}, s.now())
 	}
 	s.forget(d)
 	return p, nil

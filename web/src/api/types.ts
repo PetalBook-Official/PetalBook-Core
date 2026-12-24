@@ -253,7 +253,25 @@ export interface PageDraft {
   textRev?: string
 }
 
-export interface CommittedDraft {
+// Someone whose changes a merge brought into the text (docs/api.md, "Who made the merged changes"). `name` is the one
+// the history shows; `id` is there for an account of this server.
+export interface MergedPerson {
+  id?: string
+  name: string
+  at: string
+}
+
+// With `merged`: whose changes came in. Each key is left out when there is nothing for it.
+export interface MergeAttribution {
+  // The others, each once, newest first, at most 5; `mergedMore` counts the rest.
+  mergedBy?: MergedPerson[]
+  mergedMore?: number
+  // The person's own changes made elsewhere are among them.
+  mergedSelf?: true
+  mergedAt?: string
+}
+
+export interface CommittedDraft extends MergeAttribution {
   version: string
   rev: string
   textRev: string
@@ -261,7 +279,7 @@ export interface CommittedDraft {
   merged?: true
 }
 
-export interface Page {
+export interface Page extends MergeAttribution {
   id: string
   path: string
   folder: string

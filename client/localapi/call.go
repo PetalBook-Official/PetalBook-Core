@@ -90,6 +90,10 @@ type Host interface {
 	// Room says whether the caller's space may grow by extra bytes: an error
 	// when a quota would be crossed, nil when there is room.
 	Room(c *Call, extra int64) error
+	// Account is the account an author address in a commit names, when it is
+	// one that exists: for whose changes a merge brought in. The engine has no
+	// accounts.
+	Account(c *Call, email string) (id string, ok bool)
 	// Opened notes that the caller opened or downloaded something, for the
 	// audit of reads and of views: nothing in the engine, which has no audit.
 	Opened(c *Call, what Read)

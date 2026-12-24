@@ -1429,6 +1429,34 @@ function suite(target: Target) {
           expect(spaces.find((s) => s.id === made.json.id)).toMatchObject({ name: 'Good', inbox: 'Keep' })
         })
 
+        it('a merged save names the member whose changes came in, never by address', async () => {
+          const a = await newMember(uniq('mg1'))
+          const b = await newMember(uniq('mg2'))
+          const sp = await call(a.browser, 'POST', '/api/spaces', { name: 'Merged' })
+          const base = `/api/spaces/${sp.json.id}`
+          const added = await call(a.browser, 'POST', `${base}/members`, { username: b.user.username, role: 'editor' })
+          expect(added.status, JSON.stringify(added.json)).toBe(201)
+          const made = await call(a.browser, 'POST', `${base}/pages`, { meta: { title: '合并' }, body: '一\n\n二\n' })
+          const p = made.json as Page
+          const url = `${base}/pages/${p.id}`
+          // The text both started from has to be in the history.
+          for (let i = 0; (await call(a.browser, 'GET', `${url}/history`)).json.items.length === 0; i++) {
+            expect(i).toBeLessThan(150)
+            await new Promise((r) => setTimeout(r, 200))
+          }
+          const save = (who: Browser, body: string) =>
+            call(who, 'PUT', url, { baseRev: p.rev, meta: p.meta, body })
+          expect((await save(b.browser, '一，他\n\n二\n')).status).toBe(200)
+          const saved = await save(a.browser, '一\n\n二，我\n')
+          expect(saved.json).toMatchObject({
+            merged: true,
+            mergedBy: [{ id: b.user.id, name: b.user.name, at: expect.any(String) }],
+            mergedAt: expect.any(String),
+          })
+          expect('mergedSelf' in saved.json).toBe(false)
+          expect(JSON.stringify(saved.json)).not.toContain('@users.petalbook')
+        })
+
         it('a space says its organization to its members, and is a space that does not exist to anyone else', async () => {
           const m = await newMember(uniq('tn1'))
           const sp = await call(m.browser, 'POST', '/api/spaces', { name: 'Where' })
@@ -5659,6 +5687,10 @@ function suite(target: Target) {
       expect('merged' in theirs).toBe(false)
       const saved = await S.savePage(p.id, { baseRev: p.rev, meta: p.meta, body: '一\n\n二\n\n三，我\n' })
       expect(saved).toMatchObject({ body: '一，他\n\n二\n\n三，我\n', merged: true })
+      // Both saves are the caller's own: said by the flag, not by their name.
+      expect(saved).toMatchObject({ mergedSelf: true, mergedAt: expect.any(String) })
+      expect(saved.mergedBy).toBeUndefined()
+      expect('mergedSelf' in theirs).toBe(false)
       expect(saved.textRev).not.toBe(saved.rev)
       // Typed on the text that was sent.
       const d = await S.putDraft(p.id, {

@@ -48,6 +48,9 @@ type Page struct {
 	// base, and what was saved was merged with that (mergesave.go). TextRev is
 	// then a base a later save can be merged from again.
 	Merged bool
+	// MergedFrom says whose changes a merge brought in (mergedfrom.go); nil
+	// when Merged is not set or that is not known.
+	MergedFrom *MergedFrom
 	// LastEditor is who last changed the page in Git and when, as the index
 	// has it (no git call); nil when no commit of it is known, such as a page
 	// that is not committed yet.
@@ -626,7 +629,7 @@ func (s *Space) Save(by Author, id, baseRev string, meta page.Meta, body string)
 		} else if n >= mergeTriesMost || n >= mergeTries && time.Since(began) > mergeQuick {
 			return nil, &ConflictError{Current: need.current}
 		}
-		if with, err = s.prepareMerge(id, baseRev, meta, body); err != nil {
+		if with, err = s.prepareMerge(by, id, baseRev, meta, body); err != nil {
 			return nil, err
 		}
 	}
@@ -751,15 +754,21 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, with *pre
 			if err := s.mb.keep(id, merged.sent); err != nil {
 				s.log.Warn("could not keep the text of a merged save; what is typed on it may have to be chosen", "error", err)
 			}
+			// A save on that text has what this one was merged with.
+			s.mb.anchor(id, textRev, page.Rev(newData), page.Rev(data))
 		}
 	}
 	isMerged := merged != nil && textRev != page.Rev(newData)
+	var from *MergedFrom
+	if isMerged {
+		from = with.from
+	}
 
 	wantRename := old.Title() != newMeta.Title()
 	if bytes.Equal(newData, data) && !wantRename {
 		s.rb.addNew(textSteps...)
 		p := s.pageFrom(rel, data, mtime)
-		p.TextRev, p.Merged = textRev, isMerged
+		p.TextRev, p.Merged, p.MergedFrom = textRev, isMerged, from
 		return p, nil
 	}
 	abs, err := s.abs(rel)
@@ -817,7 +826,7 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, with *pre
 	}
 	p, err := s.afterWrite(tx, newRel, newData, rel)
 	if p != nil {
-		p.TextRev, p.Merged = textRev, isMerged
+		p.TextRev, p.Merged, p.MergedFrom = textRev, isMerged, from
 	}
 	return p, err
 }

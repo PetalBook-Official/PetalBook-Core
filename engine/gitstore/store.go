@@ -45,6 +45,7 @@ type Versions interface {
 	FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cursor, error)
 	LastEdits(ctx context.Context, rng string, want func(path string) bool, enough func(found int) bool) (edits map[string]Edit, tip string, err error)
 	Predecessor(ctx context.Context, commit string, candidate func(path string) bool, accept func(path string, head []byte) bool) (parent, path string, err error)
+	Recent(ctx context.Context, n int) ([]RecentCommit, error)
 	Removals(ctx context.Context, dir, marker string) ([]Removal, error)
 }
 

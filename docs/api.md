@@ -6045,6 +6045,47 @@ by one person within a few seconds are one commit, so a version in between is
 not. The `textRev` of a merged save, or of a draft shown merged, is known for a
 day, for the last 20 such texts of a page, while the page exists. The server never waits for a remote to find one.
 
+##### Who made the merged changes
+
+An answer with `"merged": true` to a `PUT` or a commit, and `committed` with
+it, also say whose changes came into the text:
+
+```json
+{"merged": true,
+ "mergedBy": [{"id": "01JD3K8Q7Z", "name": "Li Wen", "at": "2026-11-21T08:30:00Z"},
+              {"name": "Ann Outside", "at": "2026-11-21T08:12:00Z"}],
+ "mergedMore": 2, "mergedSelf": true, "mergedAt": "2026-11-21T08:31:10Z"}
+```
+
+- `mergedBy`: the others who changed this page after the version the save was
+  based on, each person once, newest first, at most 5; `at` is the time of
+  their newest such change. `mergedMore` is how many more people there are.
+- `name` is the name on the commit, the one `GET …/history` shows, never an
+  e-mail address: an account that was renamed or deleted since, or an
+  organization's rules about its member list, change nothing here that they do
+  not change in the history. A commit made with Git outside PetalBook has its
+  author's name.
+- `id` is the account of this server that made the change, when the commit's
+  address names one that is not deleted. A space that follows or synchronizes
+  with a repository has no `id` at all: whoever can push there can write any id
+  into a commit ("The author of a commit").
+- `mergedSelf` is `true` when the caller's own changes, made elsewhere (another
+  device, a token, MCP), are among them. They are not listed in `mergedBy`.
+- `mergedAt` is the time of the newest of all these changes, the caller's own
+  included.
+
+Every one of these keys is left out when there is nothing for it. All of them
+are left out when the server cannot tell: the version the save was based on is
+not among the last 200 commits of the space (or, for a text that was never
+committed, the server restarted since it was made). A change that is not
+committed yet counts. `GET …/pages/{id}` shows them in `committed` only, so an
+API token and a view as a person never get them there; a draft shown merged
+(`draft.merged`) has none.
+
+The cost is one `git log` of at most 200 commits for a save that has to be
+merged, made while other pages can be saved, and for a space with accounts one
+read of each person's row. Nothing is added to any other save.
+
 The rules of a save (sizes, header values) are applied to the merged page.
 A file that one person took out of the page stays out: the text of the other,
 who still had it, brings it back only where they changed that same paragraph,
@@ -6335,14 +6376,16 @@ with `"draft": null`, and `GET …/pages/{id}` when the caller has no draft,
 carry `committed`:
 
 ```json
-{"version": "p81c…", "rev": "3b18e5…", "textRev": "57ad…", "merged": true}
+{"version": "p81c…", "rev": "3b18e5…", "textRev": "57ad…", "merged": true,
+ "mergedBy": [{"name": "Li Wen", "at": "2026-11-21T08:30:00Z"}], "mergedAt": "2026-11-21T08:30:00Z"}
 ```
 
 It is the last draft of the caller's on that page that the server applied (by
 itself after the idle time, or on a commit): its `version`, the `rev` of the
 file it made, and the `textRev` of the answer to a commit ("Typing during a
 save"; `rev` when nothing was rewritten or merged; `merged` is left out when it
-was no merge). A client whose last stored draft was that
+was no merge; with it `mergedBy` and its
+companions, "Who made the merged changes"). A client whose last stored draft was that
 `version` knows that its own text was written to the file: it takes the answer as that of
 its own commit, and text typed since goes out with `baseRev = textRev`. That
 holds whatever `current.rev` is, also when it is the rev the client has known all

@@ -3,7 +3,9 @@ package localapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"petalbook.app/core/client/drafts"
@@ -22,7 +24,79 @@ func ToDraftResp(d *drafts.Draft) *DraftResp {
 	return &DraftResp{Version: d.Version, BaseRev: d.BaseRev, Meta: d.Meta, Body: d.Body, Updated: RFC3339(d.Updated), Stale: d.Stale, Merged: d.Merged, TextRev: d.TextRev}
 }
 
-// ToCommittedResp is a draft the server applied, as the API shows it.
+// mergedShown is the most people a merge names.
+const mergedShown = 5
+
+// attribution is from as the caller is told it. What is named is what the
+// page's history names: the commit's author name. The host says which account
+// an address is, for the id and to know the caller's own.
+func (h *Handlers) attribution(c *Call, from *space.MergedFrom) (a MergeAttribution) {
+	if from == nil {
+		return a
+	}
+	a.MergedSelf = from.Self
+	if !from.At.IsZero() {
+		a.MergedAt = RFC3339(from.At)
+	}
+	seen := map[string]bool{}
+	for _, ch := range from.Changes {
+		id, ok := h.host.Account(c, ch.Email)
+		key := strings.ToLower(ch.Email)
+		if ok {
+			if id == c.UserID {
+				a.MergedSelf = true
+				continue
+			}
+			key = id
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if len(a.MergedBy) == mergedShown {
+			a.MergedMore++
+			continue
+		}
+		p := MergedPerson{Name: ch.Name, At: RFC3339(ch.At)}
+		if ok && !from.Outside {
+			p.ID = id
+		}
+		a.MergedBy = append(a.MergedBy, p)
+	}
+	return a
+}
+
+// saved is ToSaved for the caller.
+func (h *Handlers) saved(c *Call, p *space.Page) PageResp {
+	r := ToSaved(p)
+	r.MergeAttribution = h.attribution(c, p.MergedFrom)
+	return h.withPublic(c, r)
+}
+
+// committedResp is ToCommittedResp with whose changes its merge brought in.
+func (h *Handlers) committedResp(c *Call, d *drafts.Committed) *CommittedResp {
+	r := ToCommittedResp(d)
+	if r != nil {
+		r.MergeAttribution = h.attribution(c, d.MergedFrom)
+	}
+	return r
+}
+
+// failDraft is fail for a request whose refusal may say what the server
+// applied, which names people to this caller.
+func (h *Handlers) failDraft(c *Call, err error) {
+	var dc *drafts.Conflict
+	if errors.As(err, &dc) && dc.Committed != nil {
+		body := draftConflict(dc)
+		body.Committed = h.committedResp(c, dc.Committed)
+		WriteJSON(c.W, http.StatusConflict, body)
+		return
+	}
+	h.fail(c.W, err)
+}
+
+// ToCommittedResp is a draft the server applied, as the API shows it, without
+// who it was merged with.
 func ToCommittedResp(c *drafts.Committed) *CommittedResp {
 	if c == nil {
 		return nil
@@ -73,7 +147,7 @@ func (h *Handlers) GetPage(c *Call) {
 	if d != nil {
 		out.Draft = ToDraftResp(d)
 	} else {
-		out.Committed = ToCommittedResp(h.drafts.Committed(c.Space.ID, id, c.UserID))
+		out.Committed = h.committedResp(c, h.drafts.Committed(c.Space.ID, id, c.UserID))
 	}
 	WriteJSON(c.W, http.StatusOK, out)
 }
@@ -126,7 +200,7 @@ func (h *Handlers) SavePage(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	WriteJSON(c.W, http.StatusOK, h.withPublic(c, ToSaved(p)))
+	WriteJSON(c.W, http.StatusOK, h.saved(c, p))
 }
 
 // PatchProps is PATCH …/pages/{id}/props: it changes properties of a page's
@@ -323,7 +397,7 @@ func (h *Handlers) PutDraft(c *Call) {
 		Prev: req.Prev, BaseRev: req.BaseRev, Meta: *req.Meta, Body: *req.Body, Mark: req.Mark, Chosen: req.Chosen,
 	})
 	if err != nil {
-		h.fail(c.W, err)
+		h.failDraft(c, err)
 		return
 	}
 	WriteJSON(c.W, http.StatusOK, struct {
@@ -345,7 +419,7 @@ func (h *Handlers) DeleteDraft(c *Call) {
 	}
 	q := c.R.URL.Query()
 	if err := h.drafts.Delete(c.R.Context(), c.Space.Space, c.Space.ID, id, c.UserID, q.Get("version"), q.Get("rev")); err != nil {
-		h.fail(c.W, err)
+		h.failDraft(c, err)
 		return
 	}
 	c.W.WriteHeader(http.StatusNoContent)
@@ -372,10 +446,10 @@ func (h *Handlers) CommitDraft(c *Call) {
 	}
 	p, err := h.drafts.Commit(c.R.Context(), c.Space.Space, c.Space.ID, c.UserID, id, req.Version)
 	if err != nil {
-		h.fail(c.W, err)
+		h.failDraft(c, err)
 		return
 	}
-	WriteJSON(c.W, http.StatusOK, h.withPublic(c, ToSaved(p)))
+	WriteJSON(c.W, http.StatusOK, h.saved(c, p))
 }
 
 // FixCheck is POST …/checks/fix: one of the two fixes of the check page, made

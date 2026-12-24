@@ -11462,6 +11462,8 @@
    "name": "string"
   },
   "merged?": "boolean",
+  "mergedAt?": "string",
+  "mergedSelf?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -12080,6 +12082,15 @@
    "name": "string"
   },
   "merged?": "boolean",
+  "mergedAt?": "string",
+  "mergedBy?": [
+   {
+    "at": "string",
+    "id": "string",
+    "name": "string"
+   }
+  ],
+  "mergedSelf?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",

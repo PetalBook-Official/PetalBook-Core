@@ -19,6 +19,16 @@ type BadQuery string
 
 func (e BadQuery) Error() string { return string(e) }
 
+// draftConflict is the body of a draft's 409.
+func draftConflict(dc *drafts.Conflict) DraftConflictBody {
+	var draft *DraftResp
+	if dc.Draft != nil {
+		draft = ToDraftResp(dc.Draft)
+	}
+	return DraftConflictBody{Error: "conflict", Message: "The draft on the server is not the one you meant; here is what there is.",
+		Draft: draft, Current: ToPage(dc.Current), Committed: ToCommittedResp(dc.Committed)}
+}
+
 // Fail answers err: the errors of the engine packages and of this one, each
 // with its status and code, and anything else as a 500 that is logged. A host
 // answers its own error types first (Host.Fail) and hands the rest here.
@@ -58,12 +68,7 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 	)
 	switch {
 	case errors.As(err, &dc):
-		var draft *DraftResp
-		if dc.Draft != nil {
-			draft = ToDraftResp(dc.Draft)
-		}
-		WriteJSON(w, http.StatusConflict, DraftConflictBody{Error: "conflict",
-			Message: "The draft on the server is not the one you meant; here is what there is.", Draft: draft, Current: ToPage(dc.Current), Committed: ToCommittedResp(dc.Committed)})
+		WriteJSON(w, http.StatusConflict, draftConflict(dc))
 	case errors.As(err, &itl):
 		what, reason := "The image is larger than "+SizeText(itl.Limit)+", the most an image may be.", "bytes"
 		if itl.Pixels {
