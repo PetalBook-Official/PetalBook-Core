@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -82,6 +83,11 @@ func TestByItself(t *testing.T) {
 			}
 		}
 	}
+	// Only the page: elsewhere a file may be half written, which Windows lets nobody read.
+	holds := func(root, line string) bool {
+		b, _ := os.ReadFile(filepath.Join(root, "Page.md"))
+		return strings.Contains(string(b), line)
+	}
 	if err := d.svc.ChoosePersonal(t.Context(), d.connect(srv, srv.Token("bo")), true); err != nil {
 		t.Fatal(err)
 	}
@@ -89,11 +95,11 @@ func TestByItself(t *testing.T) {
 	id := d.svc.List()[0].ID
 	d.edit(id, page, add("typed here\n"))
 	d.in(id, func(dev *space.Space) { dev.Flush() })
-	until("sending", func() bool { return strings.Contains(files(t, sp.Root)["Page.md"], "typed here") })
+	until("sending", func() bool { return holds(sp.Root, "typed here") })
 	until("settling", func() bool { return d.status(id).State == copies.StateOK && !d.svc.Pending(id) })
 	edit(t, sp.Sp(), page, add("written there\n"))
 	d.svc.Hint(copies.WindowSwitched)
-	until("receiving", func() bool { return strings.Contains(files(t, d.svc.Root(id))["Page.md"], "written there") })
+	until("receiving", func() bool { return holds(d.svc.Root(id), "written there") })
 	// Closing sends what is left.
 	d.edit(id, page, add("at the end\n"))
 	d.close()

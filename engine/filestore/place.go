@@ -38,7 +38,7 @@ import (
 // again each time something is placed.
 
 const (
-	batchFiles = 200  // of the folder, in one batch
+	batchFiles = 40   // of the folder, in one batch: a save waits for one
 	looseFiles = 2000 // of a first copy, which nobody uses yet
 	batchLines = 5000 // of files that are only listed, or are as they were
 )
