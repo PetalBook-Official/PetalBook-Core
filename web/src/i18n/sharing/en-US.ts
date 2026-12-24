@@ -52,9 +52,6 @@ export const sharingEn: SharingMessages = {
   // `now` is what counts in place of the choice kept: one of these sentences.
   limitedBySite: (now) => `In effect now: ${lowerFirst(now)}. Limited by the site’s administrator.`,
   limitedByOrganization: (now) => `In effect now: ${lowerFirst(now)}. Limited by the organization’s administrator.`,
-  // In the dialog of a page: the access is that of the whole space.
-  spaceAccess: (space) => `General access to the space “${space}”`,
-  allPages: 'Applies to all pages of the space.',
   // A choice that cannot be picked, as the settings are.
   notAllowedBySite: 'Not allowed by the site’s administrator.',
   notAllowedByOrganization: 'Not allowed by the organization’s administrator.',
@@ -111,7 +108,7 @@ export const sharingEn: SharingMessages = {
   openTo: (org) => `Open to ${org}`,
 
   // The console: the card of the three settings, and the questions before one of them opens something.
-  cardNote: 'How far spaces may be opened to their organization, and what a new space starts with.',
+  cardNote: 'How far pages and spaces may be shared, and what a new space starts with.',
   forceTitle: (org) => `Open every space of ${org}?`,
   forceTitleSite: 'Open every space of every organization?',
   forceEditTitle: (org) => `Let everyone in ${org} edit every space?`,
