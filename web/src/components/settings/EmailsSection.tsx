@@ -28,6 +28,7 @@ import { tm } from '@/i18n/mail'
 import { SettingsSection } from './SettingsParts'
 import { ROW_LIST } from '@/lib/listRow'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { SkeletonInline } from '@/components/ui/skeleton'
 
 // What an address is: primary, and verified, not verified or only marked by an administrator. Shared by the person's
 // own list and an administrator's read-only view of it.
@@ -139,7 +140,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
       // Without mail nothing is sent: the help says so. With no address either, the line below says it all.
       description={
         waiting ? (
-          <Unread>{tm.emails.help}</Unread>
+          <SkeletonInline className="box-decoration-clone">{tm.emails.help}</SkeletonInline>
         ) : noMail ? (
           emails.length ? (
             tm.emails.helpNoMail
@@ -151,7 +152,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
     >
       {emails.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          {waiting ? <Unread>{tm.emails.none}</Unread> : noMail ? tm.emails.noneNoMail : tm.emails.none}
+          {waiting ? <SkeletonInline>{tm.emails.none}</SkeletonInline> : noMail ? tm.emails.noneNoMail : tm.emails.none}
         </p>
       )}
       {emails.length > 0 && (
@@ -264,12 +265,12 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
       </Reveal>
       {waiting && (
         // The button's own size, so that nothing moves when it comes.
-        <span aria-hidden="true" data-skeleton="" className="inline-flex animate-pulse self-start rounded-lg bg-muted">
+        <SkeletonInline className="inline-flex self-start rounded-lg">
           <span className={cn(buttonVariants({ variant: 'outline' }), 'invisible')}>
             <Plus />
             {tm.emails.add}
           </span>
-        </span>
+        </SkeletonInline>
       )}
       {unknown && providers.isError && (
         <ErrorState
@@ -305,19 +306,6 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
         </AlertDialogContent>
       </AlertDialog>
     </SettingsSection>
-  )
-}
-
-// Words that cannot be said yet: their room, drawn as bars.
-function Unread({ children }: { children: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-skeleton=""
-      className="animate-pulse rounded bg-muted box-decoration-clone text-transparent select-none"
-    >
-      {children}
-    </span>
   )
 }
 

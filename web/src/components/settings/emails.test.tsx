@@ -128,9 +128,10 @@ describe('while the server has not said whether it sends mail', () => {
       () => Infinity,
       () => shown() && section() !== null,
     )
-    expect(section()!.querySelector('[data-skeleton]')).not.toBeNull()
+    expect(section()!.querySelector('[data-slot="skeleton"]')).not.toBeNull()
     // Nothing in it can be read or pressed.
-    for (const el of section()!.querySelectorAll('[data-skeleton]')) expect(el.closest('[aria-hidden]')).not.toBeNull()
+    for (const el of section()!.querySelectorAll('[data-slot="skeleton"]'))
+      expect(el.closest('[aria-hidden]')).not.toBeNull()
   }, 10_000)
 })
 
