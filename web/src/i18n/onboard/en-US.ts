@@ -82,7 +82,7 @@ export const onboardEn: OnboardMessages = {
     },
     repo: {
       title: 'Choose a repository, or let PetalBook create one',
-      what: 'Press Open sync settings, then Connect a repository: choose an empty repository you have, or let PetalBook create a new one under your account.',
+      what: 'Press Open sync settings, then Change and Your own repository: choose an empty repository you have, or let PetalBook create a new one under your account.',
       authorize:
         'On the platform’s authorization page, give PetalBook read and write access (contents) to this one repository only; it does not need all of them.',
       action: 'Open sync settings',

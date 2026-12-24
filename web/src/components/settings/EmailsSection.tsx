@@ -6,6 +6,7 @@ import { api, ApiError } from '@/api/client'
 import { applyUser, keys, useAuthProviders } from '@/api/hooks'
 import type { AccountEmail, AccountInfo } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
+import { ErrorState } from '@/components/common'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import {
   AlertDialog,
@@ -18,14 +19,16 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { lang, t } from '@/i18n'
+import { cn } from '@/lib/utils'
 import { tm } from '@/i18n/mail'
 import { SettingsSection } from './SettingsParts'
-import { CARD_EDGE } from '@/lib/density'
+import { ROW_LIST } from '@/lib/listRow'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { SkeletonInline } from '@/components/ui/skeleton-inline'
 
 // What an address is: primary, and verified, not verified or only marked by an administrator. Shared by the person's
 // own list and an administrator's read-only view of it.
@@ -55,13 +58,9 @@ export function EmailBadges({ e }: { e: AccountEmail }) {
 // An administrator's view of a person's addresses: the same list, nothing to change.
 export function EmailList({ emails }: { emails: AccountEmail[] }) {
   return (
-    <Rows className="divide-y divide-border/60 rounded-lg border" aria-label={tm.emails.title} data-slot="email-list">
+    <Rows className={`${ROW_LIST} empty:hidden`} aria-label={tm.emails.title} data-slot="email-list">
       {emails.map((e) => (
-        <li
-          key={e.email}
-          className={`flex min-w-0 flex-wrap items-center gap-2 px-3 py-2.5 ${CARD_EDGE}`}
-          data-email={e.email}
-        >
+        <li key={e.email} className="flex min-h-9 min-w-0 flex-wrap items-center gap-2 py-1" data-email={e.email}>
           <span className="min-w-0 text-sm break-all">{e.email}</span>
           <EmailBadges e={e} />
         </li>
@@ -85,7 +84,14 @@ const errorText = (err: unknown) => {
 export function EmailsSection({ account }: { account: AccountInfo }) {
   const qc = useQueryClient()
   const mobile = useIsMobile()
-  const mailOn = useAuthProviders(true).data?.forgot === true
+  // Whether the server can send a link: not known until it has answered. Until then what depends on it keeps a
+  // placeholder, and if it cannot be had, says so in its place.
+  const providers = useAuthProviders(true)
+  const mail = providers.data?.forgot
+  const unknown = providers.data === undefined
+  const waiting = unknown && !providers.isError
+  const mailOn = mail === true
+  const noMail = mail === false
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<AccountEmail | null>(null)
   const [busy, setBusy] = useState('')
@@ -128,102 +134,124 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
   }
 
   return (
-    <SettingsSection title={tm.emails.title} id="emails-heading" description={tm.emails.help}>
-      <Rows className="divide-y divide-border/60 rounded-lg border" aria-label={tm.emails.title} data-slot="email-list">
-        {emails.map((e) => {
-          const pending = e.pending === true
-          const canVerify = mailOn && !pending && (!e.verified || e.markedByAdmin === true)
-          const canPrimary = !pending && !e.primary && e.verified && e.markedByAdmin !== true
-          const canRemove = !e.primary
-          const any = canVerify || canPrimary || canRemove
-          return (
-            <li
-              key={e.email}
-              className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
-              data-email={e.email}
-            >
-              <div className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-2">
-                <span className="min-w-0 text-sm font-medium break-all">{e.email}</span>
-                <EmailBadges e={e} />
-              </div>
-              {any && mobile && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    aria-label={tm.emails.actionsFor(e.email)}
-                    disabled={busy !== ''}
-                    className="inline-flex size-8 pointer-coarse:size-9 touch-hit shrink-0 items-center justify-center rounded-lg border text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
-                  >
-                    <Ellipsis aria-hidden="true" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-44">
+    <SettingsSection
+      title={tm.emails.title}
+      id="emails-heading"
+      // Without mail nothing is sent: the help says so. With no address either, the line below says it all.
+      description={
+        waiting ? (
+          <SkeletonInline className="box-decoration-clone">{tm.emails.help}</SkeletonInline>
+        ) : noMail ? (
+          emails.length ? (
+            tm.emails.helpNoMail
+          ) : undefined
+        ) : mailOn ? (
+          tm.emails.help
+        ) : undefined
+      }
+    >
+      {emails.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          {waiting ? <SkeletonInline>{tm.emails.none}</SkeletonInline> : noMail ? tm.emails.noneNoMail : tm.emails.none}
+        </p>
+      )}
+      {emails.length > 0 && (
+        <Rows className={`${ROW_LIST} empty:hidden`} aria-label={tm.emails.title} data-slot="email-list">
+          {emails.map((e) => {
+            const pending = e.pending === true
+            const canVerify = mailOn && !pending && (!e.verified || e.markedByAdmin === true)
+            const canPrimary = !pending && !e.primary && e.verified && e.markedByAdmin !== true
+            const canRemove = !e.primary
+            const any = canVerify || canPrimary || canRemove
+            return (
+              <li
+                key={e.email}
+                className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-4 gap-y-2 py-1"
+                data-email={e.email}
+              >
+                <div className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-2">
+                  <span className="min-w-0 text-sm font-medium break-all">{e.email}</span>
+                  <EmailBadges e={e} />
+                </div>
+                {any && mobile && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      aria-label={tm.emails.actionsFor(e.email)}
+                      disabled={busy !== ''}
+                      className="inline-flex size-8 pointer-coarse:size-9 touch-hit shrink-0 items-center justify-center rounded-lg border text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+                    >
+                      <Ellipsis aria-hidden="true" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="min-w-44">
+                      {canVerify && (
+                        <DropdownMenuItem className="min-h-10" onClick={() => void verify(e)}>
+                          <MailCheck />
+                          {tm.emails.verify}
+                        </DropdownMenuItem>
+                      )}
+                      {canPrimary && (
+                        <DropdownMenuItem className="min-h-10" onClick={() => void makePrimary(e)}>
+                          <Star />
+                          {tm.emails.makePrimary}
+                        </DropdownMenuItem>
+                      )}
+                      {canRemove && (
+                        <DropdownMenuItem className="min-h-10 text-destructive" onClick={() => setRemoving(e)}>
+                          <Trash2 />
+                          {tm.emails.remove}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+                {any && !mobile && (
+                  <div className="flex flex-wrap gap-2">
                     {canVerify && (
-                      <DropdownMenuItem className="min-h-10" onClick={() => void verify(e)}>
-                        <MailCheck />
-                        {tm.emails.verify}
-                      </DropdownMenuItem>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy !== ''}
+                        aria-label={t.fmt.labeled(tm.emails.verify, e.email)}
+                        onClick={() => void verify(e)}
+                      >
+                        <MailCheck aria-hidden="true" />
+                        {busy === `verify:${e.email}` ? tm.emails.sending : tm.emails.verify}
+                      </Button>
                     )}
                     {canPrimary && (
-                      <DropdownMenuItem className="min-h-10" onClick={() => void makePrimary(e)}>
-                        <Star />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy !== ''}
+                        aria-label={t.fmt.labeled(tm.emails.makePrimary, e.email)}
+                        onClick={() => void makePrimary(e)}
+                      >
+                        <Star aria-hidden="true" />
                         {tm.emails.makePrimary}
-                      </DropdownMenuItem>
+                      </Button>
                     )}
                     {canRemove && (
-                      <DropdownMenuItem className="min-h-10 text-destructive" onClick={() => setRemoving(e)}>
-                        <Trash2 />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy !== ''}
+                        aria-label={t.fmt.labeled(tm.emails.remove, e.email)}
+                        onClick={() => setRemoving(e)}
+                      >
+                        <Trash2 aria-hidden="true" />
                         {tm.emails.remove}
-                      </DropdownMenuItem>
+                      </Button>
                     )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              {any && !mobile && (
-                <div className="flex flex-wrap gap-2">
-                  {canVerify && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busy !== ''}
-                      aria-label={t.fmt.labeled(tm.emails.verify, e.email)}
-                      onClick={() => void verify(e)}
-                    >
-                      <MailCheck aria-hidden="true" />
-                      {busy === `verify:${e.email}` ? tm.emails.sending : tm.emails.verify}
-                    </Button>
-                  )}
-                  {canPrimary && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busy !== ''}
-                      aria-label={t.fmt.labeled(tm.emails.makePrimary, e.email)}
-                      onClick={() => void makePrimary(e)}
-                    >
-                      <Star aria-hidden="true" />
-                      {tm.emails.makePrimary}
-                    </Button>
-                  )}
-                  {canRemove && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busy !== ''}
-                      aria-label={t.fmt.labeled(tm.emails.remove, e.email)}
-                      onClick={() => setRemoving(e)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                      {tm.emails.remove}
-                    </Button>
-                  )}
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </Rows>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </Rows>
+      )}
       <Reveal open={mailOn && emails.some((e) => e.primary && isAppleRelay(e.email))}>
         <p className="text-sm text-muted-foreground" data-slot="relay-hint">
           {tm.emails.relayHelp}
@@ -233,8 +261,24 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
         <p className="text-xs text-muted-foreground">{tm.emails.pendingHelp}</p>
       </Reveal>
       <Reveal open={emails.some((e) => e.markedByAdmin)}>
-        <p className="text-xs text-muted-foreground">{tm.emails.markedHelp}</p>
+        <p className="text-xs text-muted-foreground">{noMail ? tm.emails.markedHelpNoMail : tm.emails.markedHelp}</p>
       </Reveal>
+      {waiting && (
+        // The button's own size, so that nothing moves when it comes.
+        <SkeletonInline className="inline-flex self-start rounded-lg">
+          <span className={cn(buttonVariants({ variant: 'outline' }), 'invisible')}>
+            <Plus />
+            {tm.emails.add}
+          </span>
+        </SkeletonInline>
+      )}
+      {unknown && providers.isError && (
+        <ErrorState
+          message={providers.error.message}
+          error={providers.error}
+          onRetry={() => void providers.refetch()}
+        />
+      )}
       {mailOn && (
         <div className="pb-fade">
           <Button type="button" variant="outline" onClick={() => setAdding(true)}>

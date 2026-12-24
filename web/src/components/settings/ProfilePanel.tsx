@@ -277,7 +277,7 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
           </Button>
         )}
       </div>
-      <Reveal open={!user.emailVerified}>
+      <Reveal open={!user.emailVerified && mailOn}>
         <p className="text-xs text-muted-foreground">{tm.account.help}</p>
       </Reveal>
       <Reveal open={!!message}>{message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}</Reveal>

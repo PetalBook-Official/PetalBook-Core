@@ -373,6 +373,8 @@ describe('app.ready', () => {
     await start('/settings/profile')
     await until(() => has(`${dialog} nav a`) && codeHere(), 'the settings')
     expect(document.querySelector('#root main')?.textContent?.trim() || '').toBe('')
+    // A placeholder that was seen stays for 300 ms (ui/page-gate).
+    await step(300)
     await painted()
     expect(reports()).toHaveLength(1)
   })
