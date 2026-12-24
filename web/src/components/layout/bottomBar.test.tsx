@@ -119,6 +119,27 @@ describe('where the bar is', () => {
     expect(document.documentElement.dataset.bottomBar).toBeUndefined()
   })
 
+  it('is away on a page that covers its list, and there again when Back leads to the list', async () => {
+    const list = (fx: FixtureServer) => `${home(fx)}recent`
+    app = await openApp((fx) => `${list(fx)}?peek=${fx.data.spaces[0].pages[0].id}`, { width: 1280 })
+    await settle(() => document.querySelector('[data-slot="peek"]') !== null, 'the page beside the list')
+    expect(bar()).toBeNull()
+    await act(async () => setWidth(375))
+    await barShown()
+    expect(bar()!.dataset.state).toBe('away')
+    // The settings over it: still that page under them.
+    await act(async () => {
+      window.history.pushState({}, '', '/settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(bar()!.dataset.state).toBe('away')
+    await act(async () => {
+      window.history.pushState({}, '', list(app!.fx))
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle(() => bar()!.dataset.state === 'shown', 'the bar on the list')
+  })
+
   it('is not on the pages around the app', async () => {
     app = await openApp((fx) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}/print`)
     await settle(() => document.querySelector('[data-slot="print-bar"]') !== null, 'the print view')

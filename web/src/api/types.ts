@@ -76,8 +76,8 @@ export interface SpaceInfo {
 // --- sharing (docs/api.md, "Sharing: a space open to its organization") -------------------------------------------------
 
 // Who may open a space beside the people with a role in it, and what they may do there: '' with `members` (nobody
-// else), 'read' or 'edit' with every other. Later steps (people who have a link) are further values of `who`.
-export type GeneralWho = 'members' | 'organization'
+// else), 'read' or 'edit' with every other. The last two steps are those of a page only, for people who have its link.
+export type GeneralWho = 'members' | 'organization' | 'signedIn' | 'anyone'
 export type GeneralLevel = '' | 'read' | 'edit'
 export interface GeneralAccess {
   who: GeneralWho
@@ -111,6 +111,102 @@ export interface SpaceSharing {
   // An administrator who is not a member: only what is narrower than `general` can be saved.
   narrowOnly: boolean
 }
+
+// --- sharing one page (docs/api.md, "Sharing one page, and links") ----------------------------------------------------
+
+// GET and PUT /api/spaces/{space}/pages/{id}/sharing, and what the routes of its link answer.
+export interface PageSharing {
+  // null for a page of a personal space and of the personal home: it has no step `organization`.
+  organization: { id: string; name: string } | null
+  // The choice stored for the page, and what counts now.
+  general: GeneralAccess
+  inEffect: GeneralAccess
+  choices: GeneralChoice[]
+  reason: SharingReason | null
+  // An administrator took the space's publishing down: no link opens until it is lifted.
+  takenDown: boolean
+  link: SharingLink | null
+  // The space's public site, a switch of the step `anyone`; `url` and `slug` while the page is on it.
+  site: { offered: boolean; on: boolean; url: string; slug: string }
+  // Who has the page through its space.
+  space: { members: number; general: GeneralAccess }
+  // `people`: may choose `members` and `organization`. `link`: may choose and leave the link steps, and use the link's
+  // own routes.
+  can: { people: boolean; link: boolean }
+  // An administrator who is not a member: only what is narrower than `general` can be saved.
+  narrowOnly: boolean
+}
+export interface SharingLink {
+  // With the key after the `#`; '' for who may not change the link.
+  url: string
+  ends: string | null
+  // How many people with an account opened the page by it (at most 1,000).
+  opened: number
+}
+// The body of the PUT. `site` left out leaves the site as it is; `slug` only with `site: true`.
+export interface PageSharingChange extends GeneralAccess {
+  site?: boolean
+  slug?: string
+}
+// GET …/sharing/opened: who opened the page by its link, and who is blocked, newest first.
+export interface PageOpener {
+  id: string
+  username: string
+  name: string
+  at: string
+  blocked: boolean
+}
+export interface PageOpeners {
+  people: PageOpener[]
+  next: string
+}
+// POST /api/links/{link}/open. `guest`: read without an account, by a pass the browser keeps.
+export interface OpenedLink {
+  kind: 'page'
+  space: string
+  page: string
+  access: 'read'
+  guest: boolean
+}
+// GET /api/shared/{space}/{id}: a page for a reader who has only that page. `body` names nothing of the space: a link to
+// a page is `hidden:{code}`, with the page's id as its title when it is in `openLinks`; files are under `files/`.
+export interface SharedPage {
+  id: string
+  // null for everybody who does not stand in the space's organization.
+  space: { id: string; name: string } | null
+  title: string
+  body: string
+  cover: string
+  updated: string
+  rev: string
+  access: 'read'
+  guest: boolean
+  openLinks: string[]
+}
+export interface SharedPageState {
+  rev: string
+  access: 'read'
+  // Seconds until the next question.
+  pollAfter: number
+}
+// What both answer to a person who can read the space: the page's address in the app.
+export interface SharedRedirect {
+  redirect: string
+}
+// GET /api/shared: the pages the person opened by a link and can read now.
+export interface SharedItem {
+  kind: 'page'
+  space: string
+  page: string
+  title: string
+  at: string
+  access: 'read'
+}
+export interface SharedList {
+  items: SharedItem[]
+  next: string
+}
+
 // One space of GET /api/spaces/open; `access` is the caller's own, `listed` says it is in their list already.
 export interface OpenSpace {
   id: string
@@ -2374,6 +2470,9 @@ export interface MembershipRemovalPlan {
   // The plan of leaving: the organization's own sign-in is the only way the person signs in. Its link stays after they
   // leave but no longer signs them in, so they set a password or a passkey first. False otherwise.
   onlyWayIn: boolean
+  // Pages of the organization's spaces they opened by a link, at most 50 of `count`, so that the links can be replaced.
+  // In the plan of a removal `title` is '' for a page the administrator cannot read.
+  openedByLink: { count: number; pages: { space: string; spaceName: string; page: string; title: string }[] }
   // Asked under an emergency proof, which reads nothing of spaces: the spaces the person only leaves are not named
   // (a removal that hands on or recycles spaces is refused to it, 403 emergency_scope).
   spacesWithheld?: boolean

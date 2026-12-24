@@ -874,6 +874,36 @@
           "sensitive": false
         },
         {
+          "name": "link_created",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "link_end_changed",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "link_ended",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "link_person_blocked",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "link_person_unblocked",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "link_renewed",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "mail_not_sent",
           "site": false,
           "sensitive": false
@@ -900,6 +930,11 @@
         },
         {
           "name": "members_batch",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "page_sharing_changed",
           "site": false,
           "sensitive": false
         },

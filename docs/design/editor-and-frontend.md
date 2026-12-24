@@ -482,6 +482,39 @@ every width and size of text.
   where even that does not fit no path is drawn, only Back, and a screen reader
   still has it.
 
+- **The search on a phone** (under 768 px, touched or not) has the same shapes. The
+  field is a capsule of 44 px, 8 px from the top and 12 px from the side, with 14 px
+  inside at its ends. The ground of the capsules is the dialog's own with a little of
+  the text's color (`--dialog-capsule`): in several dark themes the muted ground is the
+  dialog's. The button that closes is a circle of 44 px
+  beside it, 8 px away, as Back is. The choice between this space and all spaces is
+  round, frame and chosen part, and the filters and the sort are capsules of 32 px with
+  no border. No line lies under any of them. With large text the field grows and the
+  choice takes a second line.
+- **A filter of the search that is on** has the ground of what is chosen in a bar
+  (`--bar-pill`) and icons in the theme's color, at every width. Its value and the
+  button that clears it are one chip.
+- **The keys of the search** (move, open, close) are said at its bottom where a mouse is
+  the first input. On a touch screen that bar is not there, and the way to all the
+  results ends the list.
+- **The administration on a phone** has one button at the top left: on a page opened
+  from a list (a person, an organization, a plan) it is Back, to that list, and
+  everywhere else it opens the sections. Back is a step in the history where the list
+  is right before the page and its tabs, so the list is as far down as it was; else the
+  list takes the page's place. Where the list is, is noted for the page's entry in the
+  history and kept for the tab, so a trip to a space or a reload does not lose it. A
+  second press while the first is on its way does nothing. From 768 px on, and in a window with Back and Forward of
+  its own, the way back is a row over the page.
+
+- **A list of the administration** (people, the members of an organization,
+  organizations, plans) keeps what it shows in its entry of the history, so Back and a
+  reload find it as it was left. The filters and the order are in the address, where a
+  value that does not exist is as if it were not there. The words of the search and the
+  cursors of the pages are in the entry's state, together, and never in the address:
+  words may be a name or an email, and the server's cursor for an order by name has the
+  name of the last row. So a copied link opens the first page, with no words. A change
+  replaces the entry: nothing typed or chosen is a step in the history.
+
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's
   color for it.

@@ -334,7 +334,12 @@ export const tenantsEn: TenantsMessages = {
         after: 'Tell them once it starts',
         before: 'Ask them first',
       },
-      'sharing.maxOpen': { organization: 'Everyone in the organization', members: 'Members of the space only' },
+      'sharing.maxOpen': {
+        anyone: 'Anyone with the link',
+        signedIn: 'Anyone signed in, with the link',
+        organization: 'Everyone in the organization',
+        members: 'Members of the space only',
+      },
       'sharing.maxEdit': { organization: 'Everyone in the organization', members: 'Members of the space only' },
       'sharing.spaceDefault': {
         organizationEdit: 'Everyone in the organization can edit',
@@ -578,7 +583,7 @@ export const tenantsEn: TenantsMessages = {
       'language.default': 'Default language',
       'publishing.site': 'Spaces may publish pages as a site',
       'publishing.githubPages': 'Spaces may publish through GitHub Pages',
-      'sharing.maxOpen': 'Who spaces may be opened to',
+      'sharing.maxOpen': 'Who spaces and pages may be opened to',
       'sharing.maxEdit': 'Who may be allowed to edit',
       'sharing.spaceDefault': 'General access of a new space',
       'exports.members': 'Who may download pages, folders and spaces as files',
@@ -646,7 +651,7 @@ export const tenantsEn: TenantsMessages = {
       'admin.viewAs.approval':
         'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organization approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
       'sharing.maxOpen':
-        'The widest general access a space may have. With members of the space only, every space is closed to the rest of its organization at once; what was chosen is kept and takes effect again when the limit is loosened. Members of a space are not affected. An organization can only tighten what the site sets.',
+        'The widest general access a page may have; a space can be opened to its organization at most. Public pages need anyone with the link. A tighter limit closes links, public pages and open spaces at once; what was chosen is kept and takes effect again when the limit is loosened. Members of a space are not affected. An organization can only tighten what the site sets.',
       'sharing.maxEdit':
         'Whether a space may let everyone in its organization edit. With members of the space only, access that was set to editing counts as reading. Members of a space are not affected. An organization can only tighten what the site sets.',
       'sharing.spaceDefault':

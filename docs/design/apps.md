@@ -952,7 +952,7 @@ Calls (web to shell):
 
 | Name | Payload | Result | Without it (browser, or a shell that lacks it) |
 |---|---|---|---|
-| `shell.info` | none | `{app, engine?, bridge, os, channel}` | Nothing shown |
+| `shell.info` | none | `{app, build?, engine?, bridge, os, channel}`: `build` names the build of that version, `channel` is `development`, `test` or `release` | Nothing shown: in Settings, About, no version of the app (and none of the build without `build`) |
 | `link.openExternal` | `{url}`: http, https or mailto only | none | `window.open(url, '_blank', 'noopener')` |
 | `window.open` | `{path}`: a path of this place | none | `window.open(path, '_blank', 'noopener')` |
 | `nav.changed` | `{path, title}` | none | `document.title` only |
