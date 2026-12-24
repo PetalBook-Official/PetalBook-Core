@@ -210,11 +210,16 @@ another person's use of the same browser. When such texts alone fill the storage
 a new copy is refused; the editor then says that the text is on the open page
 only, and shows it to copy if the page is left before the server has it.
 
-This holds for one tab at a time. The browser keeps one copy per page, so when
-two tabs type on the same page the copy is that of the tab that wrote last. The
-other tab still has its own text, and the server gets it as a draft, or refuses
-it with the question which of the two to keep. It is lost only when that tab is
-closed before it has reached the server.
+**Two tabs on one page.** A page has one copy of its own, that of the tab that
+wrote last. A tab that finds there an unsent text whose edits its own does not
+contain (by the marks) first puts it beside the page's copy, under a key of its
+own; without room for that the new copy is refused. So a text that was left in
+one tab is not lost when another goes on typing. Each tab has one text stored at
+most, and the one put aside goes when that tab writes again or the server has it.
+When the page is opened and its own copy is none or is on the server, the latest
+text put aside is taken for the copy, with the rules above: a text that met a
+conflict is asked about again. The others, or all of them while the page's own
+copy is unsent, are shown to copy or to discard.
 
 **Leaving a page.** Text that is on this device holds nobody back: a page left
 inside the app asks nothing, whether its save failed, waits for the server or met
@@ -238,8 +243,8 @@ are a day old, one request each, removes those the server has, and shows those
 left over to copy or to discard. A text that cannot be checked is left for the
 next start and does not hold up the others. A page opens without a draft whose
 format it cannot read and offers its words at once; typing there puts that draft
-under a key of its own first, and without room for it the new copy is refused. They are never shown to anybody else. The texts
-of a person who does not come back to this browser stay in it.
+under a key of its own first, in the same way. They are never shown to anybody
+else. The texts of a person who does not come back to this browser stay in it.
 
 **Searching drafts.** A person's search also finds what only their own draft
 says (`docs/api.md`, "Drafts: in search"). The drafts are matched when the

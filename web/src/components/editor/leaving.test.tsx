@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act } from 'react'
 import { forgetPlaces } from '@/lib/navPlaces'
 import type { FixtureServer } from '@/api/fixtures/server'
+import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { badWire } from '@/testing/badWire'
 import { installFakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, settle, type } from '@/testing/harness'
@@ -105,6 +106,96 @@ describe('leaving a page while the server cannot be reached', () => {
     expect(question()).toBeNull()
     expect(drafts()).toHaveLength(0)
   })
+
+  // Another window on the same page: an editor of its own, on the storage and the server of this one.
+  async function otherWindow() {
+    const { SaveController, fieldsOf } = await import('@/editor/saveController')
+    const { draftRefFor, draftStoreFor } = await import('@/editor/draftStore')
+    const { spaceApi } = await import('@/api/client')
+    const client = spaceApi(app!.space)
+    const now = await client.getPage(page)
+    const ref = draftRefFor(
+      app!.fx.data.auth.users.find((u) => u.username === MOCK_ADMIN.username)!.id,
+      app!.space,
+      page,
+    )
+    const fields = fieldsOf(now.meta)
+    const c = new SaveController({
+      scope: app!.space,
+      page: now,
+      draft: now.draft,
+      read: () => ({ ...fields }),
+      readDraft: () => ({ fields: { ...fields } }),
+      drafts: draftStoreFor(ref),
+      api: {
+        putDraft: (id, input, opts) => client.putDraft(id, input, opts),
+        deleteDraft: (id, version, rev) => client.deleteDraft(id, version, rev),
+        commit: (id, version) => client.commitPage(id, version),
+        getPage: (id) => client.getPage(id),
+      },
+    })
+    c.attach()
+    return {
+      type(text: string) {
+        fields.title = text
+        c.markDirty()
+        c.persistNow()
+      },
+      save: () => act(async () => void (await c.flush())),
+      leave: () => act(async () => void (await c.detach())),
+    }
+  }
+  const choosing = () => {
+    const { keepMine, draftKeepMine, olderKeepMine } = t.conflict
+    return [...document.querySelectorAll('button')].some((b) =>
+      [keepMine, draftKeepMine, olderKeepMine].includes(b.textContent!),
+    )
+  }
+  const stored = () => drafts().map((k) => localStorage.getItem(k)!)
+  const reopen = async () => {
+    await click(document.querySelector(`main a[href$="/p/${page}"]`))
+    await settle(() => title() !== null, 'the page again', 750)
+  }
+
+  it('a text left in a conflict is still there to choose after another window has written its own', async () => {
+    await away(false)
+    net.clear()
+    const other = await otherWindow()
+    other.type('另一个窗口写的')
+    await other.save()
+    await type(title(), '这个窗口写的')
+    await settle(choosing, 'the conflict', 750)
+    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await back()
+    await arrived()
+    expect(question()).toBeNull()
+    other.type('另一个窗口又写的')
+    expect(stored().some((x) => x.includes('这个窗口写的'))).toBe(true)
+    await other.save()
+    await other.leave()
+    await reopen()
+    await settle(choosing, 'the choice', 750)
+    expect(title().value).toBe('这个窗口写的')
+  }, 30_000)
+
+  it('a text left without a connection is still there after another window has written its own', async () => {
+    await away(true)
+    // (It was opened before the server went away.)
+    net.clear()
+    const other = await otherWindow()
+    net.fault(/./, { kind: 'reset' })
+    await back()
+    await arrived()
+    expect(question()).toBeNull()
+    other.type('另一个窗口写的')
+    expect(stored().some((x) => x.includes('断网时写的'))).toBe(true)
+    net.clear()
+    await other.save()
+    await other.leave()
+    await reopen()
+    await settle(choosing, 'the choice', 750)
+    expect(title().value).toBe('断网时写的')
+  }, 30_000)
 
   it.each([
     ['the button', back],

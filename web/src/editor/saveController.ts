@@ -969,7 +969,7 @@ export class SaveController {
         !this.hasUnsaved() && !this.uncertain && this.serverDraft && !this.stale
           ? { confirmed: this.serverDraft.version }
           : {}
-      const stored = drafts.write({
+      const next = {
         baseRev: this.lineageRev(),
         fields,
         header: this.baseHeader(),
@@ -981,7 +981,8 @@ export class SaveController {
         sent: this.knownOurs(),
         mark: formatMark(this.mark()),
         ...confirmed,
-      } satisfies DraftContent)
+      } satisfies DraftContent
+      const stored = drafts.write(next, this.olderToken ?? this.draftToken)
       if (stored) this.olderToken = undefined
       else this.olderToken ??= this.draftToken
       this.draftToken = token
@@ -1770,9 +1771,11 @@ export class SaveController {
       this.frozen = undefined
       if (where === 'file') this.clearLocal()
       else {
-        // Unless another tab has written a copy of its own under the same key.
+        // Unless another tab has written a copy of its own under the same key: then the one of this text, which that
+        // tab put aside, goes.
         const stored = this.opts.drafts?.tokenOf()
         if (stored == null || stored === this.draftToken || stored === this.olderToken) this.persistNow(true)
+        else this.clearLocal()
       }
     } else if (!this.detached) {
       // More was typed meanwhile: the local draft is rewritten on top of what

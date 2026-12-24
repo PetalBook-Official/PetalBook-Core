@@ -46,12 +46,12 @@ import { planRestore, type Content } from '@/editor/draftRestore'
 import {
   draftRefFor,
   draftStoreFor,
-  loadDraft,
+  draftsToOpen,
   parseSavedMarker,
   savedMarkerKey,
   type StoredDraft,
 } from '@/editor/draftStore'
-import { offer } from '@/editor/keptDrafts'
+import { offer, offerOthers } from '@/editor/keptDrafts'
 import { keepHere, losesText } from '@/editor/leaveRule'
 import { LateBound } from '@/editor/lateBound'
 import { LiveDraft } from '@/editor/liveDraft'
@@ -358,7 +358,7 @@ export function EditorSession({
   const [ref] = useState(() => draftRefFor(userId, space, initial.id))
   const [drafts] = useState(() => draftStoreFor(ref))
   const [typingKept] = useState(
-    () => erase && !canWrite && quota !== null && (initial.draft != null || loadDraft(ref) != null),
+    () => erase && !canWrite && quota !== null && (initial.draft != null || draftsToOpen(ref).local !== null),
   )
   const [openedWritable] = useState(canWrite)
   const write = canWrite || (erase && quota !== null && (typingKept || openedWritable))
@@ -372,7 +372,7 @@ export function EditorSession({
     versionsRef.current = versions
   })
   // What this browser kept is the text of someone who could write; it is not offered back.
-  const [local] = useState(() => (write ? loadDraft(ref) : null))
+  const [{ local, others }] = useState(() => (write ? draftsToOpen(ref) : { local: null, others: [] }))
   const [{ restore, unreadable }] = useState(() => {
     const plan = (draft: StoredDraft | null) =>
       planRestore(write ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
@@ -597,6 +597,7 @@ export function EditorSession({
     drafts.hold(unreadable.token)
     offer(unreadable)
   }, [unreadable, drafts])
+  useEffect(() => offerOthers(initial, others), [initial, others])
 
   // Once, on open: show the draft that was found, or raise the conflict it implies.
   useEffect(() => {
