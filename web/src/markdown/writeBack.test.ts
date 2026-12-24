@@ -334,6 +334,12 @@ describe('an HTML block without its end mark', () => {
   })
 })
 
+it('a formula with a long run of spaces is written at once', () => {
+  const value = `a${' '.repeat(300_000)}\n b\n`
+  const formula: DocJSON = { type: 'mathInline', attrs: { value, display: true } }
+  expect(toMarkdown(doc(p('x ', formula, ' y')))).toBe(`x $$${value}    $$ y\n`)
+})
+
 describe('a paragraph that begins with a tag which opens an HTML block', () => {
   it.each(['pre', 'script', 'style', 'textarea'])('stays a paragraph (%s)', (tag) => {
     const first = p({ type: 'rawInline', attrs: { value: `<${tag}>` } }, 'q')

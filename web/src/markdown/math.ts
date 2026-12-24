@@ -15,6 +15,7 @@
 import { math } from 'micromark-extension-math'
 import type { Code, Construct, Extension, State, TokenizeContext, Effects } from 'micromark-util-types'
 import type { MdNode } from './types'
+import { escapeBars, unescapeBars } from './tableBars'
 
 const DOLLAR = 36
 const BACKSLASH = 92
@@ -226,7 +227,7 @@ export const mathFromMarkdown = {
       const node = this.stack[this.stack.length - 1]
       let value = raw.slice(size, raw.length - size)
       // A pipe inside a table cell is written `\|`; the cell holds the pipe.
-      if (this.stack.some((n: MdNode) => n.type === 'tableCell')) value = value.replace(/\\\|/g, '|')
+      if (this.stack.some((n: MdNode) => n.type === 'tableCell')) value = unescapeBars(value)
       node.value = value
       node.display = display
       this.exit(token)
@@ -343,7 +344,7 @@ function inlineMath(node: MdNode, parent: MdNode, state: any, info: any): string
   if (form !== null) {
     const out = !form ? `$${value}$` : /[\r\n]/.test(value) ? severalLines(node, parent, info) : `$$${value}$$`
     // A cell is one line of a row, which a bare pipe would end.
-    return state.stack.includes('tableCell') ? out.replace(/\|/g, '\\|') : out
+    return state.stack.includes('tableCell') ? escapeBars(out) : out
   }
   return state.safe(`$${value}$`, info).replace(/\$/g, '\\$')
 }

@@ -3,6 +3,7 @@
 // not standard CommonMark.
 
 import { unified, type Processor } from 'unified'
+import type { Extension } from 'micromark-util-types'
 import remarkParse from 'remark-parse'
 import remarkStringify from 'remark-stringify'
 import remarkGfm from 'remark-gfm'
@@ -12,6 +13,7 @@ import { gfmFootnoteToMarkdown } from 'mdast-util-gfm-footnote'
 import { gfmTableToMarkdown } from 'mdast-util-gfm-table'
 import { gfmTaskListItemToMarkdown } from 'mdast-util-gfm-task-list-item'
 import { mathSyntax, mathFromMarkdown, mathToMarkdown } from './math'
+import { codeInCells, codeInCellsToMarkdown, wrapTables } from './tableBars'
 
 // The unified plugin API hands plugins a Processor as `this`; the data bag it
 // exposes is typed per extension, so the extension lists are reached untyped.
@@ -28,9 +30,18 @@ function remarkMath(this: Processor) {
   toMarkdownExtensions(this).push(mathToMarkdown)
 }
 
+// See tableBars.ts.
+function remarkTableBars(this: Processor) {
+  const data = this.data() as { micromarkExtensions?: Extension[]; fromMarkdownExtensions?: unknown[] }
+  data.micromarkExtensions = wrapTables(data.micromarkExtensions ?? [])
+  ;(data.fromMarkdownExtensions ??= []).push(codeInCells)
+  toMarkdownExtensions(this).push(codeInCellsToMarkdown)
+}
+
 export const parser = unified()
   .use(remarkParse)
   .use(remarkGfm, { singleTilde: false })
+  .use(remarkTableBars)
   .use(remarkCjkFriendly)
   .use(remarkCjkFriendlyStrike, { singleTilde: false })
   .use(remarkMath)
@@ -49,6 +60,7 @@ export const blockParser = unified()
 
 export const printer = unified()
   .use(remarkGfm, { singleTilde: false, tablePipeAlign: false })
+  .use(remarkTableBars)
   .use(remarkCjkFriendly)
   .use(remarkCjkFriendlyStrike, { singleTilde: false })
   .use(remarkMath)
