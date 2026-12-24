@@ -1473,13 +1473,20 @@ and it lists `update.state`, `update.check`, `update.restart` and
 - Nothing while it looks or downloads. At `ready`: a card at the foot of the
   sidebar (on a narrow window, on "Me"), and a dot on the button that leads to it
   while it is out of sight. It can be put off until the next start.
-- A restart first sends unsent text, then waits for uploads, imports, exports and
-  saves that are under way, and names them. A window that is closed with such work
-  refuses (`beforeunload`), so the app's own question covers the other windows.
-- The page's scroll place is noted and taken up again; the app brings back the
-  windows and their pages.
+- A restart first sends the editor's unsent text, then waits for uploads,
+  imports, exports and saves that are under way, repeats included, and names
+  them. Text typed into another field that nothing keeps is asked about before
+  the app is restarted. A window that is closed with such work, or with such
+  text while a version is ready, refuses (`beforeunload`), so the app's own
+  question covers the other windows.
+- The app restarts only from the window in front: a restart it denies to a
+  window behind waits there and is asked for again when the window is back.
+- The page's scroll place is noted when the window really closes (not when the
+  app only asks whether it may) and taken up again, unless the address names a
+  heading; the app brings back the windows and their pages.
 - Settings > About shows the version, the last look, a button to look again and
-  what the state says.
+  what the state says. A version that is known stays offered when a later look
+  fails, with the reason under it.
 - The first start of a newer version says so once.
 - The state may carry `news`, an https address of what is new in `next`. The
   app's list has no such field yet, so no link is shown today.

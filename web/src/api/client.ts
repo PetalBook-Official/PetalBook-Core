@@ -20,7 +20,7 @@ import {
 import { currentTenantId, keepMadeFor, runInTenant, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 import { tcn } from '@/i18n/connection'
 
-import { connection, exchange, Lost, REQUEST_NUMBER_HEADER, type Answer } from './exchange'
+import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
 import { REQUEST_HEADER, writeIds } from './writeIds'
 
@@ -861,6 +861,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     if (id) writeIds.made(place, id)
     return noAnswer('unknown', retry)
   }
+  const release = holdWork(barePath, { method, kind, background: opts.background })
   try {
     // The same write was sent before without an answer, and the server that knows what became of it is gone: the person
     // looks first. Pressed after that, it is a new one.
@@ -941,6 +942,8 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   } catch (e) {
     if (e instanceof ApiError) e.madeFor = tenant
     throw e
+  } finally {
+    release()
   }
 }
 

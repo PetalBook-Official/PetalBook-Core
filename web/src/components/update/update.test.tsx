@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { tup } from '@/i18n/update'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { bootApp } from '@/testing/shellApp'
+import type { PetalbookShell } from '@/lib/shell'
 
 // The desktop app's own updates, in the whole app with a stand-in shell (docs/design/apps.md §7.9).
 
@@ -152,6 +153,155 @@ describe('the card', () => {
   })
 })
 
+// Typed as a person does: React hears the value's own setter and the input event.
+const type = (el: Element | null, value: string) =>
+  act(async () => {
+    const field = el as HTMLTextAreaElement
+    field.focus()
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+const closing = () => {
+  const e = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(e)
+  return e.defaultPrevented
+}
+// A fetch whose `/api/slow…` requests are answered by hand.
+const held = () => {
+  const real = globalThis.fetch
+  const sent: { answer: () => void; lose: () => void }[] = []
+  globalThis.fetch = ((url: string, init?: RequestInit) =>
+    String(url).startsWith('/api/slow')
+      ? new Promise<Response>((ok, no) =>
+          sent.push({
+            answer: () => ok(new Response(null, { status: 204, headers: { 'PetalBook-API': '1' } })),
+            lose: () => no(new TypeError('gone')),
+          }),
+        )
+      : real(url, init)) as typeof fetch
+  return sent
+}
+
+describe('a restart the app refuses', () => {
+  it('is asked for again when the window is in front again', async () => {
+    await boot({ shell: shell(ready(), { events: ['update.changed', 'app.focus'] }) })
+    await settle(() => card() !== null, 'the card')
+    const stand = (window as unknown as { petalbookShell: PetalbookShell }).petalbookShell
+    const call = stand.call
+    let front = false
+    stand.call = (name, payload) => {
+      const answer = call(name, payload)
+      return name === 'update.restart' && !front ? Promise.reject({ code: 'denied', message: 'not in front' }) : answer
+    }
+    await act(async () => app!.fake!.emit('app.focus', { focused: false }))
+    await click($('[data-slot="update-restart"]'))
+    await settle(() => made('update.restart') === 1, 'the first try')
+    await settle(() => $('[data-slot="update-front"]') !== null, 'the wait for the window')
+    expect($('[data-slot="update-front"]')!.textContent).toContain(tup.front)
+    front = true
+    await act(async () => app!.fake!.emit('app.focus', { focused: true }))
+    await settle(() => made('update.restart') === 2, 'the second try')
+  })
+})
+
+describe('text that was typed and not sent', () => {
+  const onDrop = async () => {
+    await boot({ shell: shell(ready()), path: '/drop' })
+    await settle(() => card() !== null && $('main textarea') !== null, 'the drop box')
+    await type($('main textarea'), 'UNSENT WORDS')
+  }
+
+  it('is named before a restart, which then waits for a yes', async () => {
+    await onDrop()
+    expect(closing()).toBe(true)
+    await click($('[data-slot="update-restart"]'))
+    await settle(() => $('[data-slot="update-unsent"]') !== null, 'the question')
+    expect($('[data-slot="update-unsent"]')!.textContent).toContain(tup.unsent)
+    expect(made('update.restart')).toBe(0)
+    await click($('[data-slot="update-anyway"]'))
+    await settle(() => made('update.restart') === 1, 'the restart')
+    // The app closes the window now: the page does not hold it open.
+    expect(closing()).toBe(false)
+  })
+
+  it('stays when the person goes back to it', async () => {
+    await onDrop()
+    await click($('[data-slot="update-restart"]'))
+    await settle(() => $('[data-slot="update-unsent"]') !== null, 'the question')
+    await click($('[data-slot="update-back"]'))
+    await settle(() => $('[data-slot="update-restart"]') !== null, 'the button')
+    expect(made('update.restart')).toBe(0)
+    expect(($('main textarea') as HTMLTextAreaElement).value).toBe('UNSENT WORDS')
+  })
+
+  it('is not asked about once the field is empty again', async () => {
+    await onDrop()
+    await type($('main textarea'), '')
+    expect(closing()).toBe(false)
+    await click($('[data-slot="update-restart"]'))
+    await settle(() => made('update.restart') === 1, 'the restart')
+  })
+})
+
+describe('a request between an attempt and its repeat', () => {
+  it('is still work under way', async () => {
+    await boot({ shell: shell(ready()) })
+    await settle(() => card() !== null, 'the card')
+    const sent = held()
+    const { request } = await import('@/api/client')
+    const { workUnderWay } = await import('@/api/exchange')
+    const { connection } = await import('@/api/exchange')
+    let back!: (reached: boolean) => void
+    vi.spyOn(connection, 'decided').mockImplementation(() => new Promise<boolean>((r) => (back = r)))
+    const change = request('/slow/import', { method: 'POST' }).catch(() => {})
+    await settle(() => sent.length === 1, 'the request')
+    await act(async () => sent[0].lose())
+    await settle(() => back !== undefined, 'the wait for the server')
+    expect(workUnderWay()).toEqual(['import'])
+    await act(async () => {
+      back(false)
+      await change
+    })
+    expect(workUnderWay()).toEqual([])
+  })
+})
+
+describe('the place noted', () => {
+  it('is not noted when the page is only asked whether it may close', async () => {
+    await boot({ shell: shell(ready()), path: '/settings/about' })
+    await settle(() => card() !== null || about() !== null, 'the updates')
+    vi.stubGlobal('scrollY', 800)
+    closing()
+    expect(localStorage.getItem('pb.update.place:/settings/about')).toBeNull()
+  })
+
+  it('is noted when the window really closes', async () => {
+    const added = vi.spyOn(window, 'addEventListener')
+    await boot({ shell: shell(ready()), path: '/settings/about' })
+    await settle(() => about() !== null, 'the updates')
+    vi.stubGlobal('scrollY', 800)
+    for (const [name, listener] of added.mock.calls)
+      if (name === 'beforeunload' && String(listener).includes('isTrusted'))
+        (listener as (e: object) => void)({ isTrusted: true, preventDefault: () => {} })
+    expect(localStorage.getItem('pb.update.place:/settings/about')).toContain('800')
+  })
+
+  it('does not pull a link to a heading away', async () => {
+    const scrolled = vi.fn()
+    vi.stubGlobal('scrollTo', scrolled)
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 5000 })
+    localStorage.setItem('pb.update.place:/', JSON.stringify({ y: 700, at: Date.now() }))
+    window.history.pushState({}, '', '/#heading')
+    const { restorePlace } = await import('@/lib/appUpdate')
+    const stop = restorePlace()
+    await new Promise((r) => setTimeout(r, 250))
+    stop()
+    expect(scrolled).not.toHaveBeenCalled()
+    window.history.pushState({}, '', '/')
+    delete (document.documentElement as { scrollHeight?: number }).scrollHeight
+  })
+})
+
 describe('after the restart', () => {
   it('says once that the app is updated, with what is new', async () => {
     localStorage.setItem('pb.update.seen', '1.0.0')
@@ -250,6 +400,16 @@ describe('Settings, About', () => {
     await open(state({ step: 'available', next: '1.1.0', metered: true }))
     await click($('[data-slot="update-download"]'))
     await settle(() => made('update.download') === 1, 'the download')
+  })
+
+  it.each([
+    ['on a metered network', { metered: true }, 'update-download'],
+    ['in an app that only tells', { mode: 'tell' }, 'update-check'],
+  ])('keeps a known version when a later look fails, %s', async (_name, more, button) => {
+    await open(state({ step: 'available', next: '1.1.0', problem: 'offline', ...more }))
+    expect(about()!.textContent).toContain(tup.available('1.1.0').slice(0, 9))
+    expect(about()!.textContent).toContain(tup.problems.offline)
+    expect($(`[data-slot="${button}"]`)).not.toBeNull()
   })
 
   it('names the version that did not start', async () => {

@@ -7,7 +7,8 @@ import { toast } from 'sonner'
 import { workUnderWay, type Work } from '@/api/exchange'
 import { flushAllSaves } from '@/editor/saveController'
 import { tup } from '@/i18n/update'
-import { hasUpdates, onUpdateChanged, restartToUpdate, shellNow, updateCall } from './shell'
+import { hasUpdates, onAppFocus, onUpdateChanged, restartToUpdate, shellNow, updateCall } from './shell'
+import { watchTyping, type Typed } from './typedText'
 
 export interface UpdateState {
   mode: 'self' | 'tell'
@@ -52,7 +53,9 @@ export function updateStateOf(payload: unknown): UpdateState | null {
   }
 }
 
-export type RestartPhase = { at: 'idle' | 'restarting' } | { at: 'waiting'; work: Work[] }
+// `unsent`: text that was typed may be lost, and the person is asked. `front`: the app restarts only from the window in
+// front, and this one is not.
+export type RestartPhase = { at: 'idle' | 'restarting' | 'unsent' | 'front' } | { at: 'waiting'; work: Work[] }
 
 export interface Update {
   state: UpdateState | null
@@ -158,6 +161,8 @@ export function restorePlace(): () => void {
     // None.
   }
   const y = typeof place?.y === 'number' ? place.y : 0
+  // A link to a heading says where to go itself.
+  if (window.location.hash) return () => {}
   if (!(y > 0) || !(Date.now() - Number(place?.at) <= PLACE_MS)) {
     write(local, key, null)
     return () => {}
@@ -203,6 +208,18 @@ export function installAppUpdate(): () => void {
   now = none
   laterFor = read(session, LATER)
   const stopPlace = restorePlace()
+  typing = watchTyping()
+  // What the app last said of this window; before that, what the page itself knows.
+  appFocused = null
+  const offFocus = onAppFocus((focused) => {
+    appFocused = focused
+    if (focused) wake()
+  })
+  const focused = () => {
+    appFocused = true
+    wake()
+  }
+  window.addEventListener('focus', focused)
   const off = onUpdateChanged(take)
   let told = false
   const offFirst = onUpdateChanged(() => (told = true))
@@ -224,8 +241,10 @@ export function installAppUpdate(): () => void {
   // A window that is closed, for a restart or otherwise, waits for what is on its way: the app asks again for a few
   // seconds, and then the person. (An editor's unsent text does the same by itself.)
   const leaving = (e: BeforeUnloadEvent) => {
-    if (now.state?.step === 'ready') notePlace()
-    if (workUnderWay().every((w) => w === 'save')) return
+    const waits = now.state?.step === 'ready'
+    // A desktop app also asks the page, by an event of its own, whether it holds anything unsent: that is no restart.
+    if (waits && e.isTrusted) notePlace()
+    if (workUnderWay().every((w) => w === 'save') && !(waits && unsentTyped())) return
     e.preventDefault()
     e.returnValue = ''
   }
@@ -236,9 +255,14 @@ export function installAppUpdate(): () => void {
     offFirst?.()
     stopPlace()
     window.removeEventListener('beforeunload', leaving)
+    offFocus?.()
+    window.removeEventListener('focus', focused)
+    typing?.stop()
+    typing = null
     others?.close()
     channel = null
     attempt++
+    wake()
     now = none
   }
 }
@@ -275,36 +299,72 @@ export const downloadUpdate = async () => {
 let attempt = 0
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
+let typing: ReturnType<typeof watchTyping> | null = null
+// The typed text the person said a restart may discard.
+let agreed: Typed | null = null
+const unsentTyped = () => [...(typing?.unsent() ?? [])].some(([field, text]) => agreed?.get(field) !== text)
+
+let appFocused: boolean | null = null
+const inFront = () => appFocused ?? document.hasFocus()
+
+// A restart that stands still until the person answers, comes back to the window, or calls it off.
+let wake: () => void = () => {}
+const paused = () => new Promise<void>((done) => (wake = done))
+
 export function cancelRestart() {
   attempt++
+  agreed = null
   change({ restart: { at: 'idle' } })
+  wake()
 }
 
-// Unsent text is sent first, what is on its way is waited for and named, and then the app is asked to restart. It asks
-// about downloads and about text it could not send itself.
+export function restartAnyway() {
+  agreed = typing?.unsent() ?? null
+  wake()
+}
+
+// Unsent text is sent first, what is on its way is waited for and named, what the page cannot send itself is asked
+// about, and then the app is asked to restart. It asks about downloads and about other windows itself.
 export async function restart() {
   if (now.restart.at !== 'idle') return
   const mine = ++attempt
-  change({ restart: { at: 'restarting' } })
-  await Promise.race([flushAllSaves().catch(() => {}), sleep(WAIT.save)])
-  // Quiet twice in a row: several files go up one after another.
-  for (let quiet = 0; quiet < 2 && mine === attempt;) {
-    const work = workUnderWay()
-    quiet = work.length === 0 ? quiet + 1 : 0
-    if (work.length > 0) change({ restart: { at: 'waiting', work } })
-    if (quiet < 2) await sleep(WAIT.poll)
-  }
-  if (mine !== attempt) return
-  change({ restart: { at: 'restarting' } })
-  notePlace()
-  try {
-    await restartToUpdate()
-  } catch {
-    if (mine !== attempt) return
-    toast.error(tup.restartFailed, { id: 'app-restart' })
+  const off = () => mine !== attempt
+  agreed = null
+  while (!off()) {
+    change({ restart: { at: 'restarting' } })
+    await Promise.race([flushAllSaves().catch(() => {}), sleep(WAIT.save)])
+    // Quiet twice in a row: several files go up one after another.
+    for (let quiet = 0; quiet < 2 && !off();) {
+      const work = workUnderWay()
+      quiet = work.length === 0 ? quiet + 1 : 0
+      if (work.length > 0) change({ restart: { at: 'waiting', work } })
+      if (quiet < 2) await sleep(WAIT.poll)
+    }
+    if (off()) return
+    if (unsentTyped()) {
+      change({ restart: { at: 'unsent' } })
+      await paused()
+      continue
+    }
+    change({ restart: { at: 'restarting' } })
+    notePlace()
+    try {
+      await restartToUpdate()
+    } catch (e) {
+      if (off()) return
+      // Not in front: the person is elsewhere. It is asked for again when they are back.
+      if ((e as { code?: unknown } | null)?.code === 'denied' && !inFront()) {
+        change({ restart: { at: 'front' } })
+        await paused()
+        continue
+      }
+      toast.error(tup.restartFailed, { id: 'app-restart' })
+      return change({ restart: { at: 'idle' } })
+    }
+    // Still here: a window was kept open, and the restart is off.
+    await sleep(WAIT.refused)
+    if (off()) return
+    agreed = null
     return change({ restart: { at: 'idle' } })
   }
-  // Still here: a window was kept open, and the restart is off.
-  await sleep(WAIT.refused)
-  if (mine === attempt) change({ restart: { at: 'idle' } })
 }

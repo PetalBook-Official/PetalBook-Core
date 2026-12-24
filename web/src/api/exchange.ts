@@ -57,15 +57,24 @@ const running = new Set<Run>()
 
 // What a change on its way is, for whoever has to name what is waited for (a restart of the app, lib/appUpdate).
 export type Work = 'save' | 'upload' | 'import' | 'export'
-function workOf(url: string, o: Outgoing): Work | null {
+function workOf(url: string, o: Pick<Outgoing, 'method' | 'kind' | 'background'>): Work | null {
   if (o.background || o.kind === 'read' || o.kind === 'signIn' || o.kind === 'signOut') return null
   if (o.kind === 'upload') return 'upload'
   const path = url.split('?')[0]
   if (/\/import$/.test(path)) return 'import'
   return /\/(export|exports)$/.test(path) ? 'export' : 'save'
 }
+// Work that is under way from its start to its end, over the attempts it takes and the waits between them.
+const held = new Set<{ work: Work }>()
+export function holdWork(url: string, o: Parameters<typeof workOf>[1]): () => void {
+  const work = workOf(url, o)
+  if (!work) return () => {}
+  const hold = { work }
+  held.add(hold)
+  return () => void held.delete(hold)
+}
 export function workUnderWay(): Work[] {
-  const work = new Set<Work>()
+  const work = new Set<Work>([...held].map((h) => h.work))
   for (const run of running) if (run.work) work.add(run.work)
   return [...work]
 }

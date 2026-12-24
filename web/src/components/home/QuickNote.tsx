@@ -51,6 +51,7 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
       }}
     >
       <Textarea
+        data-kept
         value={text}
         readOnly={create.isPending}
         onChange={(e) => change(e.target.value)}

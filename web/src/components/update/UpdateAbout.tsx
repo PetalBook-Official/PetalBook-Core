@@ -14,7 +14,8 @@ function viewOf(s: UpdateState, looking: boolean): View {
   if (s.step === 'ready') return 'ready'
   if (looking || s.step === 'checking') return 'checking'
   if (s.step === 'downloading') return 'downloading'
-  if (s.problem) return 'problem'
+  // A version that is known stays offered when a later look fails.
+  if (s.problem && s.step !== 'available') return 'problem'
   if (s.step === 'available') return s.mode === 'tell' ? 'tell' : s.metered ? 'metered' : 'available'
   return s.checkedAt === null ? 'never' : 'latest'
 }
@@ -47,13 +48,15 @@ export function UpdateAbout() {
   const { state, looking } = useUpdate()
   if (!state) return null
   const view = viewOf(state, looking)
-  const byHand = view === 'tell' || view === 'problem'
+  const lookFailed = view !== 'problem' && (state.step === 'available' && view !== 'checking' ? state.problem : null)
+  const byHand = view === 'tell' || view === 'problem' || !!lookFailed
   return (
     <section data-slot="about-update" data-view={view} className="flex flex-col items-start gap-2">
       <Swap on={view} className="flex flex-col gap-1">
         <p role="status" className="text-sm">
           {words(view, state)}
         </p>
+        {lookFailed && <p className="text-xs/4 text-muted-foreground">{tup.problems[lookFailed]}</p>}
         {state.returnedFrom && <p className="text-xs/4 text-muted-foreground">{tup.returned(state.returnedFrom)}</p>}
         {state.checkedAt !== null && (
           <p data-slot="update-checked" className="text-xs/4 text-muted-foreground tabular-nums">
