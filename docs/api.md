@@ -47,8 +47,8 @@ The web app talks to the server only through this API.
   own: `token_invalid`, `token_expired`, `token_revoked`,
   `token_owner_disabled` (401), `token_scope`, `feature_off` and
   `tenant_sso_required` (403); see "API tokens". Apps on devices add
-  `app_refused`, `copy_removed` (403), `device_limit`, `signin_expired` and
-  `signin_unfinished` (409); see "Offline copies: the routes of a device" and
+  `app_refused`, `app_session_scope`, `copy_removed` (403), `device_limit`,
+  `signin_expired`, `signin_failed` and `signin_unfinished` (409); see "Offline copies: the routes of a device" and
   "The sign-in of an app, and the copies an organization sees".
 - **Cross-site requests.** These rules keep other web sites from using a
   browser to change pages, and in loopback-only mode from reading them. They
@@ -2117,7 +2117,9 @@ The provider's callback returns to `return` (default `/settings`), or to
 the site's). `409 already_linked` when the person has an account linked at that
 provider already, one per provider per person: to switch, unlink first (the
 callback says the same when another tab got there first). `404 not_found` for an
-unknown, disabled or organization-owned provider. `POST /api/auth/{kind}/{slug}/start`
+unknown, disabled or organization-owned provider. In the page of an app `signin` answers
+`{"link": "…", "provider": "<slug>"}` in place of `url`: a ticket for the app, good once and
+for 10 minutes (see "A provider, in an app"). `POST /api/auth/{kind}/{slug}/start`
 with `{"intent": "link"}` starts the same attempt, and asks for a session
 verified in the last ten minutes as this route does (`403 reverify_required`).
 
@@ -13299,21 +13301,28 @@ them.
 
 Accounts mode with `--public-url` only. The design is in
 [native-sign-in.md](design/milestones/native-sign-in.md); what of it is not built yet is
-at its beginning. An app signs a person in with the web's own routes and turns that into
-the sign-in of a device, which it renews with a refresh token of its own.
+at its beginning. An app signs a person in with the web's own routes, or through a provider
+in a sheet of the system, and turns that into the sign-in of a device, which it renews with
+a refresh token of its own. From that it makes the session of its page. What the page and
+the app say to each other is in [apps.md §7.2](design/apps.md#72-calls-and-events-version-1).
+
+**An app never lets its page send a request to `/api/app/` or `/oauth/`.** Those are the
+app's own, with credentials the page does not see.
 
 | Route | |
 |---|---|
-| `POST /api/app/signin` | No credential. `{"client", "os", "deviceName", "device"}`: `client` is `desktop` (`os` `windows`, `macos` or `linux`), `ios` (`ios`) or `android` (`android`); `deviceName` at most 80 characters, without one the name of the platform; `device` the id the app had before, if any. Answers `{"secret", "attempt", "expires"}`. The secret begins with `pbs_`, holds for 30 minutes and is not shown to the page |
+| `POST /api/app/signin` | No credential, or the access token of the device (see "Again, on a device that is signed in"). `{"client", "os", "deviceName", "device"}`: `client` is `desktop` (`os` `windows`, `macos` or `linux`), `ios` (`ios`) or `android` (`android`); `deviceName` at most 80 characters, without one the name of the platform; `device` the id the app had before, if any. Answers `{"secret", "attempt", "expires"}`. The secret begins with `pbs_`, holds for 30 minutes and is not shown to the page. `attempt` names the sign-in in an address and is no secret |
+| `POST /api/app/signin/code` | With the secret. `{"code", "verifier"}`: the end of a sign-in through a provider (see below). `204` with the session of the sign-in |
 | `POST /api/app/signin/finish` | With the secret and the session of the sign-in. Answers `{"device": {"id", "name"}, "access_token", "token_type", "expires_in", "refresh_token"}`, and that session has ended. Sent again within a minute with the same session it answers the same |
 
 - **`PetalBook-Signin`** is the header that carries the secret, on every request of the
   page that signs in. The session made this way reaches only what a sign-in still needs
   (the session, the terms, a new password, a passkey, signing out) and `finish`, and no
-  other session can be finished. On any route it is `409 signin_expired` when the secret
+  other session can be finished. `GET /api/session` says `"client": "signin"` in it. On any route it is `409 signin_expired` when the secret
   is unknown, too old or used.
 - **`finish`** refuses with `409 signin_unfinished` and `needs`: `password` (a new one has
-  to be set), `passkey` (one has to be registered) or `terms` (to be agreed to). It is
+  to be set), `passkey` (one has to be registered) or `terms` (to be agreed to; with `layer`,
+  `termsUrl`, `privacyUrl` and `version`, as `403 terms_required` has them). It is
   asked again after that, at most 10 times. `409 device_limit`: the person is signed in on
   20 devices, or added 10 in 24 hours. `401 unauthenticated`: nobody signed in yet.
 - **`403 app_refused`**: `apps.access` or `apps.platforms` of the site keeps this app out.
@@ -13322,8 +13331,74 @@ the sign-in of a device, which it renews with a refresh token of its own.
   which nobody signed in makes room.
 - `404 not_found`: the server has no public address, so apps cannot sign in to it.
 
-**The access token** holds for 10 minutes. It is taken on the routes of a device (above)
-and on `GET /api/session`, which answers as for an API token, with `token` `null`; any
+**A provider, in an app** (a social sign-in, or an organization's single sign-on). The app
+opens this address in the sheet of the system, not in the page:
+
+```
+<origin>/oauth/authorize?response_type=code
+  &client_id=<origin>/oauth/clients/{ios|android}
+  &redirect_uri=<origin>/app/callback/{ios|android}
+  &code_challenge=<S256 of the verifier>&code_challenge_method=S256
+  &resource=<origin>/api/app&state=<16 to 256 characters>
+  &attempt=<attempt>&provider=<slug>[&login_hint=<address>][&invite=<token>]
+```
+
+- It goes straight on to the provider and ends at `redirect_uri`, with `code`, `state` and
+  `iss` (which is `<origin>`), or with `error`, `state` and `iss`. `error` is a code of the
+  sign-in page ("Sign-in error codes"). The app takes an answer only with the `state` it made.
+- Whoever is signed in where the sheet is shown has no part in it and stays so.
+- A `client_id`, `redirect_uri`, `code_challenge`, `resource`, `state` or `attempt` that is not
+  right gets a page that says so (`400`), and never a redirect.
+- One provider at a time: a new address for an attempt makes the one before void. A provider
+  has 10 minutes to answer. An answer to an attempt that is over, or that the server no longer
+  knows, ends with `error=expired`, in the second case without `state`: while its sheet
+  is open, an app takes that for a sign-in that ended.
+- A provider of an organization with an address of its own is asked from there: the first
+  answer is then a redirect to the same path on that host.
+- The code is good once and for a minute. `POST /api/app/signin/code` refuses with
+  `409 signin_expired` (the code or the verifier is wrong, used or too old: start again), or with
+  `409 signin_failed` and `code`, a sign-in error code such as `different_account`,
+  `identity_in_use`, `join_waiting` or `not_allowed`. Accounts are looked up, made and linked in
+  this request, not before.
+
+**The page's session** is made with `POST /api/app/session`, the access token and
+`Content-Type: application/json`: `204` with the session cookie, which the app puts into the
+cookies of its page. It holds for 24 hours at most, and ends with the device.
+`GET /api/session` says `"client": "app"` in it.
+
+- It is as proved as the sign-in it comes from, with the times of that: a new session is not
+  a new verification. What the person proves in the page (an organization's passkey, a password
+  asked again) is kept for the sessions after it. An emergency sign-in is not.
+- A device has two such sessions at most, a third ends the oldest. 30 requests a minute.
+- **Administration is not for apps**: `403 app_session_scope`, on every route that needs a right
+  in the site or in an organization. A space is open to its members alone.
+- `401 token_*` and `403 app_refused` as on every route of a device.
+
+**Again, on a device that is signed in**: `POST /api/app/signin` with the access token.
+
+| Body, besides the usual | The attempt is for | After the code |
+|---|---|---|
+| nothing | The same person signing in again on this device, with any method | `finish`, which gives new tokens for the same device. Another person is refused: `403 forbidden` from `finish`, `different_account` from a provider |
+| `"tenant"`: slug or id | Proving the single sign-on of an organization the person is in | Nothing more: the proof counts for the device and its page at once. `404 not_found` for another organization |
+| `"link"`: the ticket of a link | Linking a provider to the account | Nothing more. `409 signin_expired` when the ticket is used or too old |
+
+For the last two `POST /api/app/signin/code` gives no session, and there is no `finish`. The
+platform has to be the device's own (`403 token_scope`).
+
+**What ties an app to the server**, for the phone's system. All of it is `404` until
+`serve` is told the app (`--apple-app-id TEAMID.bundle.id`, `--android-app
+package:sha256[,sha256]`, both with an `https` `--public-url`), and on an organization's own
+address; without it that platform signs in without providers.
+
+| Address | |
+|---|---|
+| `GET /.well-known/apple-app-site-association` | `applinks` for `/app/callback/ios`, and `webcredentials` for passkeys and saved passwords |
+| `GET /.well-known/assetlinks.json` | `handle_all_urls` and `get_login_creds` for the package and its certificates. Passkeys made in that app are taken (`android:apk-key-hash:…`) |
+| `GET /oauth/clients/{ios\|android}` | The client's metadata document |
+| `GET /app/callback/{ios\|android}` | Only seen when the system did not give the address to the app: a page that says to open PetalBook |
+
+**The access token** holds for 10 minutes. It is taken on the routes of a device (above),
+on `POST /api/app/signin` and `POST /api/app/session`, and on `GET /api/session`, which answers as for an API token, with `token` `null`; any
 other route, `/mcp` included, refuses it. It is judged as an API token is
 (`token_expired`, `token_revoked`, `token_owner_disabled`), and `403 app_refused` when the
 site keeps the app out. An organization's rules count for its spaces alone.

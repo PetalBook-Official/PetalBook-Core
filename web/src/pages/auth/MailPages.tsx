@@ -125,7 +125,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
   const [accept, setAccept] = useState(false)
   const [busy, setBusy] = useState(false)
   const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
-  const going = useGoing()
+  const going = useGoing(undefined, setError)
   const [fields, setFields] = useState<Record<string, string>>({})
   const [sent, setSent] = useState('')
   // Where an address of an organization that requires its single sign-on signs in instead (409 sso_required).
@@ -247,7 +247,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
                 { other: '1', ...(tenant ? { tenant } : {}) },
                 { address: email, sso },
               )
-              going.follow(e, 'sso', { ...sso, org: true })
+              going.follow(e, 'sso', { ...sso, org: true }, { provider: sso.slug, address: email })
             }}
             className={buttonVariants({ variant: 'outline', className: 'min-h-10 w-full min-w-0' })}
           >

@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { Mail, RectangleEllipsis } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,6 +32,7 @@ import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
 import { goingFrame, useGoing } from '@/components/auth/going'
 import { GoingCancel } from '@/components/auth/GoingTo'
+import { signInFailure } from '@/components/auth/signInFailure'
 import { PasskeyButton } from '@/components/auth/PasskeyButton'
 import {
   ProviderLinks,
@@ -67,9 +77,8 @@ import { tm } from '@/i18n/mail'
 import { canUsePasskeys } from '@/lib/shell'
 import { useAuthTenant } from './authTenant'
 
-// The sentence for a `?sso_error=` code. Own keys only: a code like `constructor` is not a message.
-export const ssoErrorMessage = (code: string | null): string =>
-  code ? (Object.hasOwn(ts.ssoErrors, code) ? ts.ssoErrors[code] : ts.ssoErrors.unknown) : ''
+// The sentence for a `?sso_error=` code.
+export const ssoErrorMessage = (code: string | null): string => (code ? signInFailure(code) : '')
 
 // A text link or button of this page: 40px high at least, for a finger on a phone or tablet.
 const LINK =
@@ -261,7 +270,8 @@ function LoginForm({
     [navigate, ret, other, tenantParam],
   )
   // On the way to a provider. A page that sent the person on by itself shows its form when they come back to it.
-  const going = useGoing(redirecting ? toLocal : undefined)
+  const said = useRef<(m: string) => void>(() => undefined)
+  const going = useGoing(redirecting ? toLocal : undefined, (m) => said.current(m))
   useReadAhead()
   // `sso_first` folds the form behind a link; `sso_redirect` has it only on `?local=1`.
   const formByDefault = mode === 'dual' || mode === 'local_only' || (mode === 'sso_redirect' && local) || local
@@ -269,12 +279,14 @@ function LoginForm({
   const [openedByClick, setOpenedByClick] = useState(!!back)
   const formOpen = formByDefault || openedByClick
 
+  const goOn = useEffectEvent(() => {
+    const [p] = list
+    setPendingMethod({ type: 'sso', kind: p.kind, slug: p.slug, name: p.name }, pageOf(params))
+    going.go(p, { provider: p.slug }, providerStartUrl(p.kind, p.slug, ret))
+  })
   useEffect(() => {
-    if (redirecting) {
-      setPendingMethod({ type: 'sso', kind: list[0].kind, slug: list[0].slug, name: list[0].name }, pageOf(params))
-      window.location.assign(providerStartUrl(list[0].kind, list[0].slug, ret))
-    }
-  }, [redirecting, list, ret, params])
+    if (redirecting) goOn()
+  }, [redirecting])
 
   const [username, setUsername] = useState(back?.address ?? returning?.username ?? '')
   const [pass, setPass] = useState('')
@@ -282,6 +294,7 @@ function LoginForm({
   // What the page says; while another try is on its way the last message stays, dimmed (`hold`), until the answer.
   const notice = useNotice(ssoErrorMessage(ssoError))
   const { text: error, attempt, say: setError, hold, settle } = notice
+  useEffect(() => void (said.current = setError))
   // Set when the password was right and the account must use a passkey.
   const [passkeyOnly, setPasskeyOnly] = useState(false)
   // When the server says to wait, until when (ms since the epoch), and what time it is now.
@@ -410,8 +423,11 @@ function LoginForm({
     if (!sso.enforced) return
     setError('')
     noteRoute(sso, address, params)
-    going.go({ ...sso, name: ssoName(sso) || sso.name, org: true })
-    window.location.assign(providerStartUrl(sso.kind, sso.slug, ret, address))
+    going.go(
+      { ...sso, name: ssoName(sso) || sso.name, org: true },
+      { provider: sso.slug, address },
+      providerStartUrl(sso.kind, sso.slug, ret, address),
+    )
   }
 
   // Sends a code to the address (the answer is the same whether an account has it): the code step, with the wait
@@ -675,9 +691,9 @@ function LoginForm({
     )
   const note = (p: { kind: Parameters<typeof providerStartUrl>[0]; slug: string; name: string }) =>
     setPendingMethod({ type: 'sso', kind: p.kind, slug: p.slug, name: p.name }, pageOf(params))
-  const pick = (p: PublicProvider, e: MouseEvent, key: string) => {
+  const pick = (p: PublicProvider, e: MouseEvent, key: string, address?: string) => {
     note(p)
-    going.follow(e, key, p)
+    going.follow(e, key, p, { provider: p.slug, ...(address ? { address } : {}) })
   }
   // Once an organization is known by the address, its own single sign-on is not in the list a second time.
   const others = showButtons ? list.filter((p) => !(found && p.kind === found.kind && p.slug === found.slug)) : []
@@ -691,7 +707,12 @@ function LoginForm({
         href={providerStartUrl(found.kind, found.slug, ret, username.trim())}
         onClick={(e) => {
           noteRoute(found, username.trim(), params)
-          going.follow(e, 'found', { ...found, name: ssoName(found) || found.name, org: true })
+          going.follow(
+            e,
+            'found',
+            { ...found, name: ssoName(found) || found.name, org: true },
+            { provider: found.slug, address: username.trim() },
+          )
         }}
         className={row ? TILE : SSO_BUTTON}
         {...(row
@@ -770,7 +791,7 @@ function LoginForm({
     // One provider: go straight to it again. Otherwise the message is cleared and the person picks.
     if (list.length === 1 && showButtons) {
       note(list[0])
-      window.location.assign(providerStartUrl(list[0].kind, list[0].slug, ret))
+      going.go(list[0], { provider: list[0].slug }, providerStartUrl(list[0].kind, list[0].slug, ret))
     } else {
       setError('')
       navigate(loginHref(ret, other, tenantParam), { replace: true })
@@ -858,7 +879,7 @@ function LoginForm({
         {m.type === 'sso' && provider && (
           <a
             href={providerStartUrl(provider.kind, provider.slug, ret, returning.email)}
-            onClick={(e) => pick(provider, e, 'returning')}
+            onClick={(e) => pick(provider, e, 'returning', returning.email)}
             className={providerButtonClass(provider.icon)}
           >
             {going.pressed ? <Spinner /> : <ProviderIcon icon={provider.icon} color />}

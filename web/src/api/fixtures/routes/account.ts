@@ -235,6 +235,7 @@ export const accountRoutes: Route[] = [
       }
       if (c.data.area.account.links.some((l) => l.providerId === c.params.provider))
         throw new Refusal(409, 'already_linked', 'already linked at this provider')
+      if (c.data.auth.client === 'app') return { link: 'ticket-1', provider: c.params.provider }
       return { url: `/api/auth/oidc/${c.params.provider}/callback?link=1` }
     },
   ],

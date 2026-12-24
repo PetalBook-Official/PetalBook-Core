@@ -7,13 +7,14 @@ code and against [server-spaces-offline.md](server-spaces-offline.md), for the
 owner's decision that an app signs in inside its own window. The server's
 sign-in with the web's own methods is built: `signin` and `finish` (§4.2), the
 refresh and `/oauth/revoke`, the settings of §7.1 and the endings of §6.3 that need
-neither a wipe nor a provider. Not built yet:
+no wipe. Built for phones too: a provider or single sign-on inside an app (§4.3),
+proving an organization's sign-in and signing in again (§5.5), linking a provider for
+sign-in from an app, `POST /api/app/session` (§9.5), the files of §9.1, and the web's side of
+the calls (apps.md §7.2). Not built yet:
 
-- signing in through a provider or single sign-on inside an app, and proving an
-  organization's sign-in later (§4.3, §5.5); until then an organization that requires
-  its single sign-on is closed to apps, and heads says `disabled` for its spaces;
-- `POST /api/app/session` and the window's session (§9.5), and all of the desktop
-  shell's side (§12);
+- the way through the browser on desktop (the loopback address, §4.3, and its last page,
+  §9.2), connecting repositories from an app, and Apple's own sheet and notices (A8);
+- all of the desktop shell's side (§12);
 - the person's list of devices (§6.2, §9.7), also at the limit of 20: until then a
   person signs out in the app, or everywhere;
 - removing a device's data and its receipt (§6.4), and the routes of §9.6;
@@ -288,6 +289,7 @@ passkeys where the system offers the app none.
    server goes straight to the provider. For a passkey it shows its own passkey
    page instead.
 2. The browser's own PetalBook session is neither used nor changed.
+   An invitation goes along as `invite`.
 3. The way back:
 
    | | Opens | Returns by | Last page |
@@ -312,10 +314,16 @@ verify**) or `ASWebAuthenticationSession` through a small native module.
 **Verifying for an organization** uses the same path, started with the app's token.
 The proof is added to the existing sign-in (§5.5).
 
-**Linking a provider or repositories** opens Settings in the browser at first. Its
-own slice (LK1) comes after offline use. There, linking completes only when the app
-that asked presents the code; otherwise a stranger's link could attach someone's
-Google account to the stranger's account.
+**Linking a provider** for sign-in uses the same path. The page, in a session that is
+fresh enough, gets a ticket (`POST /api/account/links/{provider}/start`) and gives it to
+the app, which begins the attempt with it. Linking completes only when the app that asked
+presents the code; otherwise a stranger's link could attach someone's Google account to the
+stranger's account. **Connecting repositories** opens Settings in the browser until it has
+a slice of its own.
+
+**Where the account is looked up.** The callback of the provider only keeps the answer. The
+account is found, made, linked or refused when the app presents the code
+(`POST /api/app/signin/code`), so an address opened by somebody else changes nothing.
 
 **Google** forbids embedded windows for its sign-in; this path complies (§8.2).
 **Apple:** §8.1.1, item 5.
@@ -1211,12 +1219,13 @@ and answers every origin, like `/oauth/token`.
     missing, the platform's name is used ("Windows computer"). `os` is one of the
     client's systems.
   - With an app access token it starts a verification for one organization
-    (`tenant`) instead (§5.5).
+    (`tenant`), a link (`link`), or without either a new sign-in of the same person
+    on the device (§5.5).
   - `403 app_refused` when `apps.access` or `apps.platforms` of the site forbids
     it, with the audit row `app_access_refused`. `426 client_too_old` (with
     `download`) when `PetalBook-Client` is below the minimum (apps.md §10).
 - `POST /api/app/signin/code`: the secret, the code and the PKCE verifier; makes the
-  unfinished session.
+  unfinished session. `409 signin_failed` has the reason in `code`.
 - `POST /api/app/signin/finish`: the secret and the unfinished session; `200` with
   device and tokens. Repeated within 60 seconds: the same answer.
   `409 signin_unfinished` names what is still needed.
@@ -1292,6 +1301,7 @@ They go into `web/src/i18n/errorCodes.json`, with copy in both languages:
 | Code | Status | Meaning |
 |---|---|---|
 | `app_session_scope` | 403 | An app session asked for administration |
+| `signin_failed` | 409 | A provider's sign-in did not work; `code` says why |
 | `app_refused` | 403 | The organization (with `tenant`) or the site does not allow apps, or this platform |
 | `device_limit` | 409 | 20 active devices; the answer lists them |
 | `signin_unfinished` | 409 | The sign-in still needs a step, which the answer names |
@@ -1522,7 +1532,7 @@ the request.
 
 - Renewal does not reload the page, so typing in the editor is not lost.
 - **The page never sees a token.** The cookie is HttpOnly. The bridge's
-  `account.*` calls return only `{ok}`. The preload exposes nothing about the
+  `account.*` calls return only how they ended (apps.md §7.2). The preload exposes nothing about the
   credential. The access token stays in the main process and the engine.
 - `account.changed` tells the web when the account signs in, fails to renew,
   or signs out.

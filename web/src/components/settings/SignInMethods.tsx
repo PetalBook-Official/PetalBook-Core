@@ -7,6 +7,8 @@ import { useOutside } from '@/components/settings/useSettings'
 import type { AccountInfo, AccountMethod, Passkey, PublicProvider } from '@/api/types'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { FormMessage } from '@/components/auth/Field'
+import { signInFailure } from '@/components/auth/signInFailure'
+import { externalSignIn } from '@/lib/shell'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -81,14 +83,23 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
   const linked = new Set(methods.filter((m) => m.type === 'identity').map((m) => m.providerSlug))
   const linkable = publicProviders.filter((p) => !linked.has(p.slug))
 
+  // The one whose sheet is over the app.
+  const [linking, setLinking] = useState('')
   const link = async (p: PublicProvider) => {
     setError('')
     try {
-      const { url } = await api.startLink(p.slug, '/settings')
-      outside.leave(url)
+      const start = await api.startLink(p.slug, '/settings')
+      if (!('link' in start)) return outside.leave(start.url)
+      setLinking(p.slug)
+      const answer = await externalSignIn({ provider: start.provider, link: start.link })
+      if (answer.result === 'signedIn') {
+        void qc.invalidateQueries({ queryKey: keys.account })
+        void qc.invalidateQueries({ queryKey: keys.accountLinks })
+      } else if (answer.result === 'failed') setError(signInFailure(answer.code))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.auth.failed)
     }
+    setLinking('')
   }
 
   const unlink = async () => {
@@ -310,6 +321,8 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
                   type="button"
                   variant="outline"
                   className="max-w-full min-w-0 justify-self-start gap-2"
+                  busy={linking === p.slug}
+                  disabled={linking !== ''}
                   onClick={() => void link(p)}
                 >
                   <ProviderIcon icon={p.icon} />

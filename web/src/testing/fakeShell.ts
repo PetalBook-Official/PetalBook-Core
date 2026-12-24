@@ -23,7 +23,7 @@ export function installFakeShell(
     controls?: Controls
     bridge?: number
     reject?: boolean
-    // What a call answers with, by its name (none: nothing).
+    // What a call answers with, by its name (none: nothing). A function is asked at each call, with the payload.
     answers?: Record<string, unknown>
     platform?: 'desktop' | 'ios' | 'android'
     // What the page keeps clear once it has asked for the whole window (`statusbar.share`), as a phone's app sends it.
@@ -76,7 +76,10 @@ export function installFakeShell(
       if (options.reject) return Promise.reject({ code: 'failed', message: 'no' })
       if (name === 'statusbar.share' && options.insets) emit('insets', options.insets)
       if (name === 'menu.popup') return new Promise<void>((done) => menus.push(done))
-      return Promise.resolve(options.answers?.[name])
+      const answer = options.answers?.[name]
+      return typeof answer === 'function'
+        ? Promise.resolve().then(() => (answer as (p: unknown) => unknown)(payload))
+        : Promise.resolve(answer)
     },
     on: (name: string, handler: (p: unknown) => void) => {
       const set = listeners.get(name) ?? new Set()

@@ -30,6 +30,7 @@ import { spaceUrls } from '@/lib/urls'
 import { api, ApiError, setTermsNeeded, spaceApi } from './client'
 import { clearPendingMethod } from '@/lib/lastAccount'
 import { signOutTo } from '@/lib/auth'
+import { finishesSignIn } from '@/lib/shell'
 import { levelOf } from '@/lib/ownLevel'
 import { parseTagColor } from '../lib/tagColors.ts'
 import { can, permissionsOf, type SpacePermissions } from '../lib/permissions.ts'
@@ -760,7 +761,16 @@ export function applySignIn(qc: QueryClient, answer: SignInAnswer) {
     hold: answer.hold,
     restricted: answer.restricted === true,
     setup: false,
+    // In an app it is the session of a sign-in, which is finished next (components/auth/FinishSignIn).
+    client: finishesSignIn() ? 'signin' : undefined,
   })
+}
+
+// After a sign-in in an app's sheet: what was noted of the provider on the way there stays, as when a browser comes back
+// from one.
+export function applyAppSignIn(qc: QueryClient, session: SessionInfo) {
+  signOutTo(null)
+  startOverEverywhere(qc).setQueryData<SessionInfo>(keys.session, session)
 }
 
 // --- space data ----------------------------------------------------------------

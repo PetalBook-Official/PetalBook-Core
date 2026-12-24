@@ -6,6 +6,7 @@ import { api, ApiError } from '@/api/client'
 import { reverifyData, type ReverifyRec } from '@/api/fixtures/routes/reverify'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/reverify'
+import { ts } from '@/i18n/signin'
 import { click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
 import { expectCompactHit } from '@/testing/touch'
 import { reverifyLeave } from './ReverifyDialog'
@@ -276,5 +277,46 @@ describe('a passkey in a phone app', () => {
     await open({ methods: ['passkey'] })
     expect(button(tr.passkey)).toBeUndefined()
     expect(dialog()!.textContent).toContain(tr.passkeyUnsupportedInApp)
+  })
+})
+
+describe('signing in again in an app that opens the system’s sheet', () => {
+  const company = { slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }
+  let shell: ReturnType<typeof installFakeShell>
+  let answer: () => unknown
+  beforeEach(
+    () =>
+      void (shell = installFakeShell({
+        platform: 'ios',
+        calls: ['account.reauthenticate'],
+        answers: { 'account.reauthenticate': () => answer() },
+      })),
+  )
+  afterEach(() => shell.remove())
+
+  it('goes on where the person was, and never leaves the page', async () => {
+    const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
+    await open({ methods: ['signin'], signin: [company] })
+    expect(dialog()!.textContent).toContain(tr.signInHelpInApp)
+    answer = () => {
+      m!.fx.data.auth.reverify!.stale = false
+      return { result: 'signedIn' }
+    }
+    await click(button(tr.signInWith('Company SSO')))
+    await settle(() => outcome() === 'done', 'the action')
+    expect(shell.calls).toEqual([{ name: 'account.reauthenticate', payload: { provider: 'company' } }])
+    expect(to).not.toHaveBeenCalled()
+  })
+
+  it('a closed sheet says nothing, and another person’s account is said', async () => {
+    await open({ methods: ['signin'], signin: [company] })
+    answer = () => ({ result: 'canceled' })
+    await click(button(tr.signInWith('Company SSO')))
+    await settle(() => !button(tr.signInWith('Company SSO'))!.disabled, 'the button again')
+    expect(dialog()!.querySelector('[role="alert"]')).toBeNull()
+    answer = () => ({ result: 'failed', code: 'different_account' })
+    await click(button(tr.signInWith('Company SSO')))
+    await settle(() => dialog()!.textContent!.includes(ts.ssoErrors.different_account), 'the message')
+    expect(outcome()).toBe('')
   })
 })

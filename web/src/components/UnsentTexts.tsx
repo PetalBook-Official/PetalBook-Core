@@ -2,10 +2,11 @@ import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { connection } from '@/api/exchange'
 import { invalidateDraftLabels, useSession } from '@/api/hooks'
-import { onUnsent, unsentToSend, watchUnsent } from '@/editor/unsentTexts'
+import { onUnsent, unsentCount, unsentToSend, watchUnsent } from '@/editor/unsentTexts'
 import { clientOfTenant } from '@/lib/tenantClient'
 import { currentTenantId } from '@/lib/currentTenant'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
+import { saysUnsent, setUnsent } from '@/lib/shell'
 import { viewAsId } from '@/lib/viewAs'
 
 // While somebody is signed in: which of their texts on this device the server does not have (the marks in the lists),
@@ -16,7 +17,7 @@ export function UnsentTexts() {
   const user = session?.user?.id
   const owner = user ?? (session?.mode === 'single' ? 'local' : undefined)
   // A session that is held reaches nothing yet.
-  const ready = !!owner && !session?.hold && !session?.restricted
+  const ready = !!owner && !session?.hold && !session?.restricted && session?.client !== 'signin'
   useEffect(() => {
     if (!ready || viewAsId() !== null) return
     let stop: (() => void) | undefined
@@ -42,6 +43,16 @@ export function UnsentTexts() {
     }
     const off = [watchUnsent(owner), onUnsent(begin), connection.onBack(begin)]
     begin()
+    // An app is told how many, as it asks before it takes them away.
+    if (saysUnsent()) {
+      let said = -1
+      const say = () => {
+        const count = unsentCount()
+        if (count !== said) setUnsent((said = count))
+      }
+      off.push(onUnsent(say))
+      say()
+    }
     return () => {
       over = true
       off.forEach((fn) => fn())

@@ -50,6 +50,10 @@ export const apiErrorsEn: ApiErrorTexts = {
   device_limit:
     'The limit of devices or offline copies has been reached. Sign out on a device or remove offline copies that are no longer needed, then try again.',
   signin_expired: 'This sign-in has expired. Start again.',
+  join_waiting:
+    'You have asked to join this organization. You can sign in once its administrators have approved the request.',
+  signin_failed: 'The sign-in did not work. Try again.',
+  app_session_scope: 'This cannot be done in the app. Use PetalBook on the web instead.',
   signin_unfinished: 'The sign-in is not complete. Complete the remaining steps first.',
 
   // Files and sizes.

@@ -125,6 +125,8 @@ export const signinZhCN = {
     setup_invalid: '设置令牌不对，或者已经有管理员了。',
     rate_limited: '请求过于频繁，请稍后再试。',
     join_pending: '你已经申请加入这个组织了。请等待该组织的管理员处理，或在等待页面撤回申请。',
+    join_waiting: '你已申请加入该组织，管理员批准后即可登录。',
+    different_account: '这是另一个账号的登录方式。请使用此处正在使用的账号登录。',
     join_limit: '这个组织待处理的申请过多，或你今天提交的申请过于频繁。请稍后再试。',
     sso_required: '你的组织要求通过其单点登录进入，请使用该方式登录。',
     saml_destination: 'SAML 回应没有目的地址，或目的地址不是这个服务器。',
@@ -209,6 +211,15 @@ export const signinZhCN = {
     signedInAs: (name: string) => `当前登录：${name}`,
     signOut: '退出登录',
     signingOut: '正在退出…',
+  },
+  // The last step of a sign-in in an app.
+  finish: {
+    title: '正在登录……',
+    help: '请稍候。',
+    failedTitle: '登录未能完成',
+    failed: '登录过程中出现问题，请重试。',
+    retry: '重试',
+    startAgain: '重新开始',
   },
   held: {
     passwordTitle: '设置新密码',

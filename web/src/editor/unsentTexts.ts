@@ -140,6 +140,9 @@ export const onUnsent = (fn: () => void): (() => void) => {
 export const unsentMark = (space: string, page: string): Unsent | undefined =>
   owner === null || marks.size === 0 ? undefined : marks.get(draftRef(owner, space, page))
 
+// How many texts of the person are on this device alone.
+export const unsentCount = (): number => marks.size
+
 // The texts to send. Not one put aside, nor one of a page that is shared on its own: its editor alone saves that.
 export const unsentToSend = (): string[] =>
   [...texts.keys()].filter((ref) => {
