@@ -46,6 +46,7 @@ func (f *fixture) draft(p *space.Page) *Draft {
 // the draft again. What somebody took out of the page in between does not come
 // back with it, neither by the sweep nor in what is shown, and a commit asks.
 func TestADraftAppliedBeforeACrashIsNotMergedAgain(t *testing.T) {
+	t.Parallel()
 	const with = "One.\n\nTwo.\n\nThree.\n\nFour, by me.\n"
 	for name, c := range map[string]struct{ before, after string }{
 		"the page was at the draft's base":   {"", "One.\n\nTwo.\n\nThree, by Bo.\n"},
@@ -119,6 +120,7 @@ func TestADraftAppliedBeforeACrashIsNotMergedAgain(t *testing.T) {
 // When nobody wrote after the crash the file says all the draft says: it goes,
 // and nothing is asked.
 func TestADraftAppliedBeforeACrashGoes(t *testing.T) {
+	t.Parallel()
 	for _, before := range []string{"", "One, by Bo.\n\nTwo.\n\nThree.\n"} {
 		eachState(t, func(t *testing.T, st DB) {
 			f := newFixture(t, st, Config{})
@@ -143,6 +145,7 @@ func TestADraftAppliedBeforeACrashGoes(t *testing.T) {
 
 // A draft whose save failed was not applied: it is tried again as before.
 func TestADraftThatCouldNotBeAppliedIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("N", threeParagraphs)

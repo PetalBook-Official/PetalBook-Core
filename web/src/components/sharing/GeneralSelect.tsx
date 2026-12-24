@@ -18,16 +18,16 @@ import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
 import { LEVELS, startAt, STEPS, stepOf } from './general'
 
-interface Choice {
+export interface Choice {
   value: string
-  icon: LucideIcon
+  icon?: LucideIcon
   name: string
-  about: string
+  about?: string
   // Why it cannot be picked; undefined: it can.
   why?: string
 }
 
-function ChoiceMenu({
+export function ChoiceMenu({
   slot,
   label,
   value,
@@ -37,6 +37,8 @@ function ChoiceMenu({
   describedBy,
   align,
   marked = false,
+  text,
+  textClass = '',
   onChange,
 }: {
   slot: string
@@ -50,6 +52,9 @@ function ChoiceMenu({
   align: 'start' | 'end'
   // The field shows the icon of the choice, as its list does.
   marked?: boolean
+  // What the field says where that is none of the choices.
+  text?: string
+  textClass?: string
   onChange: (value: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -61,7 +66,7 @@ function ChoiceMenu({
       <DropdownMenuTrigger
         data-slot={slot}
         data-return={slot}
-        aria-label={t.fmt.labeled(label, now?.name ?? '')}
+        aria-label={t.fmt.labeled(label, text ?? now?.name ?? '')}
         aria-describedby={describedBy}
         aria-busy={busy || undefined}
         className={`flex min-h-9 touch-hit-y w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-2.5 py-1.5 text-left text-sm outline-none transition-[color,background-color,border-color,opacity] hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted/50 dark:bg-input/30 ${busy ? 'opacity-70' : ''}`}
@@ -69,8 +74,8 @@ function ChoiceMenu({
         {Icon && (
           <Icon key={`${value}-icon`} aria-hidden="true" className="pb-fade size-4 shrink-0 text-muted-foreground" />
         )}
-        <span key={value} className="pb-fade min-w-0 flex-1 break-words">
-          {now?.name}
+        <span key={text ?? value} className={`pb-fade min-w-0 flex-1 break-words ${textClass}`}>
+          {text ?? now?.name}
         </span>
         {spin ? (
           <Spinner className="size-4 shrink-0" />
@@ -92,13 +97,15 @@ function ChoiceMenu({
               // The reason is read and seen at full strength; the choice alone is dimmed.
               className="min-h-9 items-start gap-2 py-2 data-disabled:opacity-100"
             >
-              <c.icon
-                aria-hidden="true"
-                className={`mt-0.5 text-muted-foreground ${c.why === undefined ? '' : 'opacity-50'}`}
-              />
+              {c.icon && (
+                <c.icon
+                  aria-hidden="true"
+                  className={`mt-0.5 text-muted-foreground ${c.why === undefined ? '' : 'opacity-50'}`}
+                />
+              )}
               <span className="min-w-0 flex-1 break-words">
                 <span className={c.why === undefined ? '' : 'opacity-50'}>{c.name}</span>
-                <span className="block text-xs text-muted-foreground">{c.why ?? c.about}</span>
+                {(c.why ?? c.about) && <span className="block text-xs text-muted-foreground">{c.why ?? c.about}</span>}
               </span>
             </DropdownMenuRadioItem>
           ))}

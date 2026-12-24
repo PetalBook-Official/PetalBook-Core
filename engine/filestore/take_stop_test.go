@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,31 @@ type taken struct {
 	before func(t *testing.T, d *device)
 	files  []File
 	want   map[string]string
+	// undone is a file that was deleted before the set, whose deletion ends with
+	// it, and its text.
+	undone, text string
+	more         map[string]string // what the server had before beside seeds
+}
+
+var (
+	secondText = pageText(idA, "Alder", "theirs\n")
+	secondFile = map[string]string{"Wood/Alder.md": secondText}
+)
+
+// secondDeleted deletes the second file with the id of a page.
+func secondDeleted(t *testing.T, d *device) {
+	if err := d.drop("Wood/Alder.md"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// server is what the server has after the set.
+func (c taken) server() map[string]string { return server(c.had(), c.files) }
+
+func (c taken) had() map[string]string {
+	had := maps.Clone(seeds)
+	maps.Copy(had, c.more)
+	return had
 }
 
 // kind is how a set comes: what differs or every file, and how many files are
@@ -30,7 +56,7 @@ type kind struct {
 
 func (k kind) part(c taken) Part {
 	if k.whole {
-		return Part{Commit: commit(2), Read: reading(allOf(server(seeds, c.files)), "")}
+		return Part{Commit: commit(2), Read: reading(allOf(c.server()), "")}
 	}
 	return Part{Commit: commit(2), Since: commit(1), Read: reading(c.files, "")}
 }
@@ -67,6 +93,10 @@ var taking = []taken{
 		want: with(seeds, "Alder.md", "", "Alder.md/Elm.md", pageText(idE, "Elm", "elm\n"))},
 	{name: "beside an edited page", before: edited, files: []File{has("Alder.md", pageText(idA, "Alder", "two\n")), has("Birch.md", pageText(idB, "Birch", "two\n"))},
 		want: with(seeds, "Alder.md", pageText(idA, "Alder", "mine\n"), "Birch.md", pageText(idB, "Birch", "two\n"))},
+	{name: "the page where a second file was deleted", before: secondDeleted, files: []File{goneFrom("Alder.md"), has("Wood/Alder.md", pageText(idA, "Alder", "two\n"))},
+		want: with(seeds, "Alder.md", "", "Wood/Alder.md", pageText(idA, "Alder", "two\n")), undone: "Wood/Alder.md", text: secondText, more: secondFile},
+	{name: "the page gone where a second file was deleted", before: secondDeleted, files: []File{goneFrom("Alder.md")},
+		want: with(seeds, "Alder.md", "", "Wood/Alder.md", secondText), undone: "Wood/Alder.md", text: secondText, more: secondFile},
 }
 
 // A stop at any moment of a set that comes, of the process or of the power,
@@ -84,11 +114,15 @@ func TestAStopWhileTakingIn(t *testing.T) {
 			more = append(more, func(o *Options) { o.fold = page.NameKey })
 		}
 		more = append(more, func(o *Options) { o.batch = k.batch })
-		d := copied(t, more...)
+		d := copiedOf(t, c.had(), more...)
 		if c.before != nil {
 			c.before(t, d)
 		}
 		before, unsent := d.files(), d.unsent()
+		after, back := unsent, before // back: with the deletion undone, and no more
+		if c.undone != "" {
+			after, back = "", with(before, c.undone, c.text)
+		}
 		r := d.record()
 		k.receive(d, c)
 		d.takeIn()
@@ -98,7 +132,7 @@ func TestAStopWhileTakingIn(t *testing.T) {
 		for _, p := range stops[len(stops)-1].files.unflushed() {
 			t.Errorf("taken in, and not on the disk: %s", p)
 		}
-		all := allOf(server(seeds, c.files))
+		all := allOf(c.server())
 		n := 0
 		for i, s := range stops {
 			for _, cu := range s.files.cuts(false) {
@@ -112,13 +146,13 @@ func TestAStopWhileTakingIn(t *testing.T) {
 					t.Fatalf("%s: %v", where, err)
 				}
 				files := p.files()
-				if was, is := same(before, files), same(c.want, files); was != nil && is != nil && !cu.noDB && (k.batch == 0 || !eachOfOne(files, before, c.want)) {
+				if was, is := same(before, files), same(c.want, files); was != nil && is != nil && same(back, files) != nil && !cu.noDB && (k.batch == 0 || !eachOfOne(files, back, c.want)) {
 					t.Fatalf("%s: neither before nor after: %v; %v", where, was, is)
 				}
 				if err := same(files, p.listed()); err != nil {
 					t.Fatalf("%s: in the store: %v", where, err)
 				}
-				if got := p.unsent(); got != unsent {
+				if got := p.unsent(); got != unsent && got != after {
 					t.Fatalf("%s: not sent: %q, not %q", where, got, unsent)
 				}
 				p.finish(all, c.files)
@@ -126,7 +160,7 @@ func TestAStopWhileTakingIn(t *testing.T) {
 					t.Fatalf("%s: when it was ended: %v", where, err)
 				}
 				p.is(c.want)
-				if got := p.unsent(); got != unsent {
+				if got := p.unsent(); got != after {
 					t.Fatalf("%s: not sent at the end: %q", where, got)
 				}
 				if es, _ := os.ReadDir(filepath.Join(p.dir, "kept")); len(es) > 0 && !cu.noDB {
@@ -176,7 +210,7 @@ func TestAFailureWhileTakingIn(t *testing.T) {
 	t.Parallel()
 	eachTaking(t, func(t *testing.T, c taken, k kind) {
 		for n := 0; ; n++ {
-			d := copied(t, func(o *Options) {
+			d := copiedOf(t, c.had(), func(o *Options) {
 				o.batch = k.batch
 				if c.folds {
 					o.fold = page.NameKey
@@ -186,6 +220,9 @@ func TestAFailureWhileTakingIn(t *testing.T) {
 				c.before(t, d)
 			}
 			unsent := d.unsent()
+			if c.undone != "" {
+				unsent = ""
+			}
 			at, step := 0, ""
 			d.fail = func(name string) error {
 				if at++; at == n+1 {
@@ -209,7 +246,7 @@ func TestAFailureWhileTakingIn(t *testing.T) {
 				t.Fatalf("after %s: %v", step, err)
 			}
 			mustUpdate(t, d, idD, "dogwood\n")
-			d.finish(allOf(server(seeds, c.files)), c.files)
+			d.finish(allOf(c.server()), c.files)
 			d.is(c.want)
 			if got := d.unsent(); got != unsent {
 				t.Fatalf("after %s: not sent: %q", step, got)

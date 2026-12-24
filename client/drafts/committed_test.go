@@ -29,6 +29,7 @@ func (f *fixture) swept(p *space.Page, body string) (string, *space.Page) {
 }
 
 func TestASweptDraftIsReportedAsCommittedToItsWriter(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -63,6 +64,7 @@ func TestASweptDraftIsReportedAsCommittedToItsWriter(t *testing.T) {
 }
 
 func TestTheCommittedRecordCarriesTheMarkOfTheDraft(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -82,6 +84,7 @@ func TestTheCommittedRecordCarriesTheMarkOfTheDraft(t *testing.T) {
 }
 
 func TestTheCommittedRecordCarriesTextRevWhenTheSweepRewroteLinks(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		tg := f.page("目标", "x\n")
@@ -104,6 +107,7 @@ func TestTheCommittedRecordCarriesTextRevWhenTheSweepRewroteLinks(t *testing.T) 
 // Someone saved the page after the server applied the draft: the editor still learns what became of its own text, and
 // what is typed goes on from there.
 func TestTheCommittedRecordStaysWhenTheFileMovesOn(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -125,6 +129,7 @@ func TestTheCommittedRecordStaysWhenTheFileMovesOn(t *testing.T) {
 }
 
 func TestTheCommittedRecordIsOnlyForTheDraftsOwnUser(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -141,6 +146,7 @@ func TestTheCommittedRecordIsOnlyForTheDraftsOwnUser(t *testing.T) {
 }
 
 func TestANewStoreForgetsTheCommittedRecord(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -159,6 +165,7 @@ func TestANewStoreForgetsTheCommittedRecord(t *testing.T) {
 }
 
 func TestTheCommittedRecordsAreBounded(t *testing.T) {
+	t.Parallel()
 	a := newApplied(3, time.Hour)
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	for i := 0; i < 10; i++ {

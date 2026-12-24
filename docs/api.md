@@ -184,6 +184,8 @@ every request:
   says that it is not known yet.
 - The whole header is at most 200 bytes. The parts in the parentheses come in
   any order, each at most once; a part the server does not know is ignored.
+- The engine of an app says `engine <version>` in place of `web <build>`, with
+  every request it makes itself.
 
 A header that is missing, given twice, too long or malformed reads as unknown:
 it is never an error and never written down as it was sent. **It is used for
@@ -3095,15 +3097,16 @@ strictest:
 
 | Key | Values | Layers | Default | Rule for the layers below |
 |---|---|---|---|---|
-| `sharing.maxOpen` | `organization`, `members` | site, organization | `organization` | `tighten` |
+| `sharing.maxOpen` | `anyone`, `signedIn`, `organization`, `members` | site, organization | `anyone` | `tighten` |
 | `sharing.maxEdit` | `organization`, `members` | site, organization | `organization` | `tighten` |
 | `sharing.spaceDefault` | `organizationEdit`, `organizationRead`, `members` | site, organization, space | `members` | `allow` |
 
 They are three consecutive keys of the registry in this order, right after `publishing.githubPages`. Later versions add
-values for single pages and links; a client shows a value it does not know by its name.
+values for editing; a client shows a value it does not know by its name.
 
-- **Limits.** The value of `sharing.maxOpen` and `sharing.maxEdit` is the limit itself. `maxOpen: members` closes every
-  space to its organization. `maxEdit: members` makes "edit" count as "read"; it closes nothing. Neither touches the
+- **Limits.** The value of `sharing.maxOpen` and `sharing.maxEdit` is the limit itself. `maxOpen` is the widest step of a
+  page ("Sharing one page, and links"); a space goes to `organization` at most, so for spaces every value but `members`
+  is the same. `maxOpen: members` closes every space and every page to the organization. `maxEdit: members` makes "edit" count as "read"; it closes nothing. Neither touches the
   members of a space.
 - **Default.** `sharing.spaceDefault`, as far as the limits allow it, is copied into a shared space of an organization
   when it is made. Changing it never opens or closes a space that exists. The space layer is the space's own choice.
@@ -3113,7 +3116,8 @@ values for single pages and links; a client shows a value it does not know by it
   its own choice. `members` is always allowed, also when a `restrict` rule does not name it.
 - Limits are applied when access is asked, never written into spaces: tightening stops access at the next request and
   loosening makes the earlier choices count again.
-- Personal spaces and the personal home are outside all of it, locked or not.
+- Personal spaces and the personal home cannot be opened as spaces, so the rules for spaces do not touch them. Their pages
+  follow the site's `sharing.maxOpen`.
 
 ### Audit
 
@@ -3127,6 +3131,245 @@ a setting is `setting_changed`, as for every key.
 |---|---|---|
 | `no_organization` | 409 | opening a space that belongs to no organization |
 | `list_limit` | 409 | adding a space past 1,000 (`current: {"max": 1000}`) |
+
+## Sharing one page, and links
+
+Accounts mode; single-user mode and the local engine answer `404` to every route of this section. Beside
+the people of its space, one page can be open to more people, **to read**. This is the page's **general
+access**, a pair as a space's:
+
+| `who` | `access` | Who else can read the page |
+|---|---|---|
+| `"members"` | `""` | nobody: the people of the space only |
+| `"organization"` | `"read"` | everyone in the space's organization, by the page's address |
+| `"signedIn"` | `"read"` | and everyone with an account of this server who has the **link** |
+| `"anyone"` | `"read"` | and everyone who has the link, signed in or not |
+
+They are in this order, from the narrowest to the widest; a wider one includes the narrower. The last two are the
+**link steps**. Later versions add `"edit"` and named people; today `"edit"` is `400 invalid`. A client shows a `who` or
+an `access` it does not know by its name and leaves it alone.
+
+Pages of a personal space and of the personal home can be shared too; they have no organization, so the step
+`organization` does not exist for them (`409 no_organization`) and everybody but the people of the space is an outsider.
+
+### Who can read a shared page
+
+| Person | What opens the page for them |
+|---|---|
+| Can read the space (a member, through a group, or the space is open to them) | the space. The routes under `/api/shared` answer `{"redirect": "/s/{space}/p/{id}"}` |
+| Stands in the space's organization (an active membership) | any step but `members`, by the page's address or by the link. Without the link the organization's own verification is asked first (`403 tenant_sso_required` and the others, with `tenant`); who opened the page by the link is not asked |
+| Suspended in the space's organization | nothing while signed in |
+| Any other person with an account | a link step, once they opened the page by its link |
+| Not signed in | `anyone`, with the link |
+
+- **A session that is not full** (held for a password or a passkey, of a disabled account, of a person who has not
+  agreed to the terms in force, or made by another organization's single sign-on) counts as not signed in.
+- An API token, an OAuth grant, MCP and a view as a person reach nothing through a page's sharing.
+- An administrator who is not a member gets nothing by it that another person would not get.
+- A page in the recycle bin, of a disabled space or of a disabled organization is open to nobody. A restore brings the
+  sharing and the link back, still under the settings.
+- **Every change acts at the next request**, for those who came by the link too: a new link, an end, a block, a narrower
+  access, a tightened setting, a takedown, leaving the organization, a deleted page.
+- A deleted page loses its sharing and its link before the deletion is answered; a page that comes back is for members.
+- A page that a pull or a change outside the server removed keeps its sharing if it returns within 30 days.
+- A space that moves to another organization loses the links, the general access of its pages and the record of who
+  opened them, in the move's transaction.
+- A copy of a page, and a conflict copy, is not shared.
+
+### The link
+
+`https://{app}/l/{link}#{key}`: `link` is 10 characters like a page id, `key` 22 characters of base64url (16 random
+bytes). A page has at most one.
+
+- Choosing a link step makes it. Going between the two link steps keeps it. Leaving them deletes it, and a later one is
+  new: the old one never opens again.
+- **The key is sent once**, in the body of `POST /api/links/{link}/open`. No route takes it in a path, a query or a
+  header, no answer but those to who may change the link has it, and it is in no log and no audit row. The server keeps
+  its SHA-256, and the key itself sealed with the server's secret key to show the link again.
+- A client leaves out everything after the `#` when it says where the person is: in `return=`, in feedback, in reports,
+  in titles and in what it keeps of places visited.
+- `ends` is a moment, or `null` for none. After it the link opens nothing until it gets another end.
+- **Every link that does not open has one answer**, `404 not_found`: unknown, a wrong key, ended, stopped by a setting
+  or a takedown, its page or its space gone or disabled, and blocked for this person.
+- `GET /l/{link}` is the web app's page, the same for every `link`, with `Referrer-Policy: no-referrer`,
+  `X-Robots-Tag: noindex, nofollow, noarchive` and `Cache-Control: no-store`. On an organization's own host it answers
+  `302` to the app's address, and the host of `--publish-url` answers `404`.
+
+### `GET /api/spaces/{space}/pages/{id}/sharing`
+
+Needs `read`; also answered to an administrator who is not a member and has no view, like a space's sharing.
+`403 token_scope` for a token. An evicted space is not restored.
+
+```json
+{"organization": {"id": "01JD2M4T8W", "name": "Acme"},
+ "general": {"who": "anyone", "access": "read"}, "inEffect": {"who": "anyone", "access": "read"},
+ "choices": [{"who": "members", "access": [""]}, {"who": "organization", "access": ["read"]},
+             {"who": "signedIn", "access": ["read"]}, {"who": "anyone", "access": ["read"]}],
+ "reason": null, "takenDown": false,
+ "link": {"url": "https://notes.example.com/l/01JF6Q2R9T#pX3v…", "ends": null, "opened": 14},
+ "site": {"offered": true, "on": false, "url": "", "slug": ""},
+ "space": {"members": 12, "general": {"who": "members", "access": ""}},
+ "can": {"people": true, "link": true}, "narrowOnly": false}
+```
+
+| Field | Meaning |
+|---|---|
+| `organization` | the space's organization, `null` when it has none: then `organization` is not among the `choices` |
+| `general` | the choice stored for the page. A page that is on the public site is at least `anyone` |
+| `inEffect` | what counts now, under the settings and a takedown |
+| `choices` | the steps the settings leave, narrowest first; `members` is always one |
+| `reason` | the setting that leaves out a step, as in a space's sharing (`key` is `sharing.maxOpen`, `mode` `tighten`), or `null` |
+| `takenDown` | an administrator took the space's publishing down: the link steps count as `organization` (`members` without one) until it is lifted |
+| `link` | `null` when there is none. `url` is `""` for who may not change the link. `ends` as above; the link can be past it. `opened`: how many people with an account opened the page by it, at most 1,000 |
+| `site` | the space's public site ("One choice with the public site"). `offered`: the page can be put on it, or is on it. `url` and `slug` while it is on |
+| `space` | who has the page through its space: the number of members (groups are not counted out), and the space's general access in effect |
+| `can` | `people`: the caller has `members` here and may choose `members` and `organization`. `link`: the caller has `manage` too, and is a member: they may choose and leave the link steps and use the routes of the link |
+| `narrowOnly` | the caller is an administrator who is not a member: only what is narrower than `general` can be saved |
+
+### `PUT /api/spaces/{space}/pages/{id}/sharing`
+
+`{"who": "anyone", "access": "read", "site": true, "slug": "intro"}`; `site` and `slug` are optional. Needs `members` and
+a session; `200` with what `GET` answers. The checks, in this order:
+
+1. `400 invalid`: not one of the four pairs; `site: true` with another `who` than `anyone`; a `slug` without
+   `site: true`, or one that cannot be an address. `404 not_found`: no such page in the last commit.
+2. `409 no_organization`: `organization` for a page whose space has none.
+3. What is stored given again, with nothing to change at the site: `200`, nothing written, no audit row.
+4. `403 takeover_required`: an administrator who is not a member would widen it. They may narrow from every step.
+5. `403 no_permission`: choosing or leaving a link step, or changing the site, without `manage`.
+6. `409 setting_restricted`: the step is not among the `choices`.
+7. The refusals of `PUT …/publish` for the site: `publishing_off`, `slug_taken`, `publish_too_large`, and
+   `507 quota_exceeded` while the space is read only over a quota.
+
+From 4 on, a refusal has `current`: what `GET` answers now.
+
+**Order inside a change.** Wider: the access and the link first, then the commit that publishes; if that fails, the access
+is again what it was and a link it made is gone. Narrower: the access first, then the commit that takes the page off the
+site, so access by the link ends even when the commit fails; the answer is then the error, with a `current` that has
+`site.on: true`. The same request again finishes it.
+
+### One choice with the public site
+
+A page is on the space's public site or its GitHub Pages while `publish: true` is in its header ("Public pages"). That is
+the switch `site` here, not a second access:
+
+- `site: true` needs `anyone`. `site: false`, or any other `who`, takes the page off the site. Left out with `anyone`, the
+  site stays as it is.
+- `PUT …/pages/{id}/publish` does the same change: `publish: true` also opens the page to `anyone` and makes the link;
+  `publish: false` takes it off the site and leaves the access.
+- What is taken off the site another way (a pull, a restore from the bin, the space's own switch) stays open by its link.
+- The public site and GitHub Pages need `sharing.maxOpen: anyone` beside their own settings. While it is stricter,
+  `publish: true` is `409 setting_restricted`. What GitHub Pages lost to a setting is pushed again within about a minute
+  once the setting allows it.
+- An administrator's takedown stops the links of the space's pages too, and lifting it brings them back.
+
+### The routes of the link
+
+All need `manage` and a session. An administrator who is not a member may use those that only take access away; for the
+others they get `403 takeover_required`.
+
+| Route | Does |
+|---|---|
+| `PATCH …/pages/{id}/sharing/link` `{"ends": "2027-02-01T07:59:59Z"}` | the end, or `null` for none. `400 invalid` for a moment that is past or more than ten years away, or a body without `ends`. The app sends the end of the chosen day where the person is. An administrator who is not a member can only bring it forward. `200` as `GET …/sharing` |
+| `POST …/pages/{id}/sharing/link/renew` | a new link with the same end (none, when that is past). The old one, and everybody who came by it, is out at the next request. Not for an administrator who is not a member. `200` as `GET …/sharing` |
+| `GET …/pages/{id}/sharing/opened?cursor=` | who opened the page by its link, and who is blocked, newest first, 50 at a time: `{"people": [{"id", "username", "name", "at", "blocked"}], "next": ""}`. Never an e-mail address |
+| `PUT …/pages/{id}/sharing/blocked/{user}` | blocks a person who opened it: this link and every later link of the page is `404` for their account. What they have as a member or through the organization stays. `204`; `404 user_not_found` for a person who is not in the list |
+| `DELETE …/pages/{id}/sharing/blocked/{user}` | ends the block: they open the link again. Not for an administrator who is not a member. `204`, also when there was none |
+
+`404 not_found` for the first two when the page has no link.
+
+### `POST /api/links/{link}/open`
+
+`{"key": "pX3v…"}`. Anyone, signed in or not; a token is `403 token_scope`, a view as a person `403 view_as_read_only`.
+
+```json
+{"kind": "page", "space": "01JD3K8Q7Z", "page": "01JE5N7P3W", "access": "read", "guest": false}
+```
+
+- **With a full session** the server notes that the person opened the page by this link. From then on the page's address
+  works for them, until the link is another one. The people who manage the page see their name. A person who can read the
+  space, or the page through its organization, is not noted.
+- **Without one**, at `anyone`: `guest: true`, and a **pass**: the cookie `pb_guest` for the path
+  `/api/shared/{space}/{page}`, `HttpOnly`, `SameSite=Strict`, `Secure` over https, for 12 hours. It has no name and
+  nothing of the person. Each request asks again whether the link still opens. Two pages in two tabs have two passes.
+- The right key at `signedIn` without a session: `401 sign_in_required`. With a session that is not full: the refusal
+  that says what is due (`password_change_required`, `passkey_required`, `terms_required` …), as on every other route.
+- `404 not_found` otherwise. `400 invalid` for a body without a `key`.
+- At most 120 a minute for one address, right or wrong (`429 rate_limited`, `Retry-After`).
+
+### `GET /api/shared/{space}/{id}`
+
+The page, for a person or a pass that may read it; everything else is `404 not_found`.
+
+```json
+{"id": "01JE5N7P3W", "space": null, "title": "Plan", "body": "…", "cover": "/assets/01JE5N7P3W/sea.jpg",
+ "updated": "2026-12-23T09:12:44Z", "rev": "9f2c…", "access": "read", "guest": true, "openLinks": []}
+```
+
+- It is the last commit, with its title, text, cover (`""` for none) and date. Nothing else of the header, not who edited
+  it, not its folder, and no draft. `rev` is the page's.
+- `space` is `{"id", "name"}` for a person who stands in its organization, with a session that has passed the
+  organization's own verification, and `null` for everybody else.
+- `title` is `""` for a page without one; a client shows its own words for that.
+- `body` is the page's Markdown with every destination that names something of the space replaced; the words stay:
+  - **a link to a page** gets the destination `hidden:{code}`. When the reader can open that page, the link keeps the
+    page's id as its title and the id is in `openLinks`; otherwise it has no id, and a client shows the words as text. At
+    most 200 links are looked up; the others are hidden;
+  - **a file** under `assets/` is `/assets/…`; any other file of the space is `/_/{code}/{name}`. Both are used as they
+    are under `files/`. Any other address (a folder, one of the app, a file that is gone) is `hidden:{code}` too. `cover` has the same form, or is an `http(s)` address;
+  - an absolute address of the app, on its own host or an organization's, is hidden like the relative one, except a link to
+    a page (`/l/…`) and a public page (`/p/…`). Where it is only written out, it becomes a link with the host as its text,
+    `[https://notes.example.com/…](hidden:{code})`; in the text of another link, in a title and in HTML only that text is left;
+  - an address outside the space stays. Comments are emptied, and code is words: it stays as it is.
+  A `code` is the same for the same target in every answer of the space, and tells nothing of it.
+- A person who can read the space gets `{"redirect": "/s/{space}/p/{id}"}` and nothing else.
+
+| Route | Answer |
+|---|---|
+| `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter"}`: whether the page changed, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
+| `GET /api/shared/{space}/{id}/files/{path}` | a file that the text or the cover of the last commit uses, with the headers of "Files". Every other path is `404`, also that of a file that exists |
+| `DELETE /api/shared/{space}/{id}/me` | takes the page out of the caller's "Shared with me" and ends what the link gave them; the link opens it again. Needs a session. `204`; for a blocked person `404` |
+| `GET /api/shared?cursor=` | needs a session: the pages the caller opened by a link and can read now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access"}], "next": ""}`. `at` is when they opened it, `title` the last known one. A page of the list can have fewer than 50 items, or none, and still have a `next` |
+
+Every answer is `Cache-Control: no-store` (files: `private, no-cache`) with `Referrer-Policy: no-referrer` and
+`X-Robots-Tag: noindex, nofollow, noarchive`. Requests without a full session are limited for each address, IPv6 by its
+/64: 600 a minute, and 8 files at a time (`429 rate_limited`, `Retry-After`).
+
+### Leaving the organization
+
+The transaction that ends a membership (leaving, removal, an identity provider's) also deletes the record of what the
+person opened by a link in that organization's spaces, but not a block. The address of those pages stops working for them
+at once; a link they still have works as for any outsider. The plan of a removal
+(`GET …/members/{id}/removal`) and of leaving (`GET /api/account/tenants/{tenant}/leave`) has `openedByLink`:
+`{"count": 3, "pages": [{"space", "spaceName", "page", "title"}]}`, at most 50 pages, the last opened first, so that the
+links can be replaced. In the plan of a removal `title` is `""` when the caller cannot read the space; the plan of
+leaving has the titles, since the person leaving has read them.
+
+### Cost
+
+Whether a person or a pass may read a page is answered from memory once it was asked: no query. An invented link costs one
+read by its id. A page load inside a space asks nothing of this section.
+
+### Audit
+
+Category `admin`, not sensitive, in the space's organization, each with `space`, `page` and `via` (`member`, or `admin`
+for an administrator who is not a member):
+
+| Kind | When | And |
+|---|---|---|
+| `page_sharing_changed` | the general access or the site switch changed | `from`, `to` (pairs), `site` (boolean) |
+| `link_created`, `link_ended` | a link step was chosen, or left | `link` |
+| `link_renewed` | a new link | `link`, `old` |
+| `link_end_changed` | its end | `link`, `ends` |
+| `link_person_blocked`, `link_person_unblocked` | | `link` (`""` without one), `user` |
+
+`link` is the link's id, never its key. `page_published` and `page_unpublished` are written as before.
+
+### Error codes
+
+| Code | Status | When |
+|---|---|---|
+| `sign_in_required` | 401 | the link is right and needs an account |
 
 ## Members
 
@@ -3741,6 +3984,9 @@ These rows join those of "Audit log":
 | `groups_claim_truncated` | more values than read, or more groups than a person may be in | `provider`, `limit` (`values`, `group_limit`) |
 | `space_group_added`, `space_group_changed`, `space_group_removed` | a group became a member of a space, changed role, or left | `space`, `group`, `role` (old and new for a change) |
 | `space_sharing_changed` | a space was opened to its organization, closed, or changed between reading and editing (see "Sharing: a space open to its organization") | `space`, `from`, `to` (pairs `{who, access}`), `via` (`member`, `admin`) |
+| `page_sharing_changed` | who can read one page beside its space changed, or its place on the public site through the sharing (see "Sharing one page, and links") | `space`, `page`, `from`, `to`, `site`, `via` |
+| `link_created`, `link_ended`, `link_renewed`, `link_end_changed` | the link of a page was made, deleted, replaced, or got another end | `space`, `page`, `link`, `via`; `old` (renewed), `ends` (end changed) |
+| `link_person_blocked`, `link_person_unblocked` | a person was kept from the links of a page, or let in again | `space`, `page`, `link`, `user`, `via` |
 
 `user` is the person a sync or a membership change is about; `actor` the one who
 acted (`null` for a sync).
@@ -5200,7 +5446,9 @@ so that nothing can open it:
   nowhere else;
 - it has no draft, in the state database, of anyone's (a draft is safe there,
   but an eviction never sits between a person and what they were typing);
-- it is not pinned, and it was not used for `minIdleHours`.
+- it is not pinned, and it was not used for `minIdleHours`;
+- it has no public page, and no page that `anyone` can open by a link that was
+  opened in the last 30 days: strangers must not make the server restore spaces.
 
 When any of these fails, the space stays and is tried again at the next
 round. A space is evicted when it has not been used for `evictAfterDays`,
@@ -11533,7 +11781,9 @@ attachments by relative path).
 - Settings (layered, site and tenant may set the default for the layers below
   or lock it): `publishing.site` (Bool, S, T, Sp, default `false`: pages may be
   served by this server) and `publishing.githubPages` (Bool, S, T, Sp, default
-  `false`). Both off at the site: nothing below is offered.
+  `false`). Both off at the site: nothing below is offered. Both also need
+  `sharing.maxOpen: anyone` ("Sharing one page, and links"): while it is stricter,
+  neither target serves, pushes or is offered.
 - **Who**: those who `manage` a space turn publishing on for it, choose its
   settings and mark pages public (`publish.page` permission key, given to the
   `manage` role); editors see which pages are public but cannot change it.
@@ -11821,7 +12071,8 @@ Counting only: nothing is limited or refused because of it.
 ### Routes
 
 - `PUT /api/spaces/{space}/pages/{id}/publish` `{"publish": true, "slug":
-  "intro"?}` (needs `publish.page`): sets the header fields in a commit by the
+  "intro"?}` (needs `publish.page`; accounts mode: it is also the page's general access,
+  see "One choice with the public site"): sets the header fields in a commit by the
   caller and answers `{"publish": true, "slug": "intro", "url": "https://…"}`
   (`slug` is the one in effect, `-2` and the like included, and the page is
   rendered before the answer); turning a page off answers `{"publish": false,
@@ -11894,6 +12145,236 @@ Counting only: nothing is limited or refused because of it.
 A reader's request is one file read (plus one attachment read). Rendering
 happens once per commit of a public page, in the background after the commit,
 not in the request that saved it. The publish store holds HTML only.
+
+## Offline copies: the routes of a device
+
+What an app that keeps a copy of a space asks a server for. The credential is an
+API token or an app's sign-in; the routes that list, register and remove copies,
+and what a refused credential means for them, are in
+[server-spaces-offline.md §5.2](design/milestones/server-spaces-offline.md#52-routes).
+Core's test server (`client/copies/copiestest`) answers them as written here, and
+the contract tests (`client/copies/contract_test.go`) hold for both.
+
+**Who.** All of them need `read` on the space, `apply` also `write`, checked with
+every request.
+
+| Refusal | When |
+|---|---|
+| `404 not_found` | The space is not there, or the person may not know of it |
+| `403 no_permission` | `apply` without `write` |
+| `403 feature_off` | `features.offline` is off. `apply` is still taken |
+| `403 space_disabled` | The space, its organization or the membership is suspended |
+| `403 copy_removed` | An administrator asked for the removal of the copy |
+| `503 restoring` | The space is being brought back; with `Retry-After` |
+| `503 unavailable` | It cannot be read or written now (the provider does not answer, for example). Nothing was written |
+| `426 client_too_old` | The app is below the lowest version that is supported. Nothing on the device is touched, and what is unsent goes after the update |
+
+### `POST /api/app/copies/heads`
+
+`{"spaces": [{"id", "unsent"}]}`, at most 100, answers
+`{"spaces": [{"id", "tip", "role", "state", "reason"}]}`. `tip` is the commit
+`changes` would answer with, or `null` when it is not known, which is no change.
+The states are in the design; a client that does not know one deletes nothing and
+says that the app has to be updated.
+
+`reason` comes with `unshared` only, and says how the access was lost:
+
+| `reason` | Meaning | The copy |
+|---|---|---|
+| `membership` | The organization of the space ended the person's membership | Goes at this contact; unsent changes can be exported first |
+| `space` | This space alone was lost, whoever took it away | Readable for 30 days |
+| none, or another word | The server cannot say | As `space` |
+
+A server says `membership` only when it knows it: it is the word that deletes.
+
+### `GET /api/app/spaces/{space}/changes`
+
+What changed in a space, for a device without Git. The commit it has is the
+cursor; the server keeps nothing about the device.
+
+| Parameter | Meaning |
+|---|---|
+| `since` | The commit the device has. Without it, everything is listed |
+| `at` | Compare with this commit in place of the latest: the later parts of a long answer |
+| `after` | The last path of the part before |
+| `contents` | `all` (as without it) or `none`: paths and ids, no text |
+| `ask` | Commits, separated by commas, at most 1,000: which of them are in the history? |
+| `change` | The id of an `apply`: which commit holds it? |
+| `also` | Page ids, separated by commas, at most 1,000, that are listed whether they differ or not |
+
+The answer is `application/x-petalbook-changes`: lines of JSON, each ended by a
+line feed, with the bytes of a text right after the line that announces it.
+
+```
+{"tip":"9c41…","follows":true,"files":3,"bytes":812,"asked":["77aa…"],"change":"9c41…"}
+{"path":"Old.md","page":"01JD3K8Q7Y","deleted":true}
+{"path":"Tang/暮雪.md","mode":"100644","blob":"3b18…","size":812,"page":"01JD3K8Q7Z","text":true}
+…812 bytes…{"path":"assets/01JD3K8Q7Z/photo.jpg","mode":"100644","blob":"77aa…","size":48211}
+{"end":true,"files":3,"bytes":812}
+```
+
+- **The first line.** `follows` says whether `since` is in the history of `tip`.
+  When it is not, nothing is listed: the server went back to an older state, and
+  the device compares ids (`contents=none` without `since`). `files` and `bytes`
+  are what is listed after `after`, in this part and in those to come. `asked` are
+  those of `ask` that are in the history; `change` is left out when no commit
+  there holds the change.
+- **A file.** `mode` and `blob` are Git's: `blob` is the SHA-1 of
+  `blob <size>`, a zero byte and the content. `size` is left out for 0 and is -1
+  when the server does not hold the file at hand. `page` is the id of a page; a
+  page that is gone has the id it had. A move is two lines, a page gone from one
+  path and there at another. `mode` and `blob` are missing where `deleted`.
+- **`text: true`**: `size` bytes follow, and then the next line. It is said for
+  pages and for the settings under `.petalbook/`. Attachments, other files,
+  symbolic links (`120000`) and other repositories (`160000`) are only listed.
+- **`also` lists every file with such an id**, when more than one has it.
+- **A page of `also` that the space does not have** is
+  `{"path":"","page":"…","deleted":true}`, in the first part.
+- **A file whose name is not UTF-8** is left out.
+- **Names that `apply` does not take are listed.** A space can have a page
+  `What?.md`, `Re: x.md` or `a\b.md`, made on a computer that allows such a name.
+  Every change to it is `400 invalid`, so a device shows it as read-only.
+- **Parts.** The files come in the order of the bytes of their paths, and a part
+  holds at most 32 MiB of text; a larger file has a part of its own. When there is
+  more, the last line has `after`. The device asks again with that `after`, with
+  `at` = the `tip` of the first part, and the same `since` and `also`.
+- **Deletions wait for the last part.** A page that moved is gone in one part and
+  there again in a later one. A device takes nothing away before it has all the
+  parts; a page that is at another path in them was moved.
+- **A deletion is of exactly that spelling.** Where `foo.md` became `Foo.md`, the new
+  name is listed first and the old one is `deleted` after it. On a disk that does not
+  tell capitals apart, deleting the second would remove the first.
+- **The last line** says `end`, and what this part held. **An answer without it was
+  cut off**, whatever the status: the device takes nothing for complete that was
+  not.
+- **What is given out.** `tip` is a commit that stays: never one that waits for
+  the provider of the space to accept it, and never one made while the space is
+  being connected. `since`, `at`, `ask` and `change` are looked for only in the
+  history of that commit; about any other the answer is the same whether it exists
+  or not.
+
+Refusals: `400 invalid` (a parameter that cannot be one), `409 at_unknown` (`at`
+is not in the history any more: begin again without it).
+
+### `POST /api/app/spaces/{space}/apply`
+
+What a device wrote, as one change: one commit, or nothing.
+
+```json
+{"form": 1, "change": "01JG…", "files": [
+  {"page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "content": "---\nid: 01JD3K8Q7Z\n…",
+   "base": {"commit": "9c41…", "path": "Tang/暮雪.md", "blob": "3b18…"}},
+  {"page": "01JD3K8Q80", "path": "Moved/Page.md",
+   "base": {"commit": "77aa…", "path": "Page.md", "blob": "5e02…"}},
+  {"page": "01JD3K8Q81", "path": "Next.md", "content": "…",
+   "base": {"change": "01JF…", "path": "Next.md", "content": "…"}},
+  {"page": "01JD3K8Q82", "path": "New.md", "content": "…"},
+  {"path": "assets/01JD3K8Q82/photo.jpg", "sha256": "…"},
+  {"page": "01JD3K8Q83", "path": "Old.md", "deleted": true, "base": {"commit": "9c41…", "path": "Old.md", "blob": "0c5d…"}}]}
+```
+
+- `form` is the number of this form, 1. It goes up when the form changes, and a
+  server goes on reading every form a released app sends. One it does not know is
+  `400 form_unknown`.
+- `change` is an id the device makes: 1 to 64 of `A-Z a-z 0-9 _ -`.
+- **A file** is a page by its id, or another file, which has no `page`. It has its
+  text (`content`), or the staged bytes of an attachment (`sha256`, sent before
+  with `PUT /api/app/blobs/{sha256}`), or is `deleted`. With none of them its
+  content is what it was, and only its place changes.
+- **`base` is what the device had**, of each file by itself: `commit`, the `path`
+  there and its `blob`. The files of one change may be from different commits. When
+  the device wrote on what it had sent and was not answered yet, the base is that
+  change: `change`, the `path` it was sent with, and the `content`. A file without
+  a base is new. A page the server has already, sent without a base, is merged with
+  what is there, never put over it.
+- **`path` is a wish.** When something else has the name, also in other capitals,
+  the page gets the next free one ("Beta 2.md"). No page is ever replaced or
+  removed because of its name.
+- At most 10,000 files and 64 MiB of text. The texts of bases count, and so does the
+  text of a page that is sent without one because only its place changed. From how
+  many commits the files come has no limit of its own and hardly costs time. The
+  change is made whole, and other saves in the space wait while its files are
+  written, about a second for each 1,000 pages.
+- **An attachment**, under `assets/`, is never put over another: other bytes at a path
+  that is taken are `409 conflict` with `path`. Some spaces keep their attachments
+  outside the repository. For the device the difference is this: `changes` does not
+  list them (they are asked for by their paths, with `files`), and a deletion leaves
+  the attachment where it is, for the cleanup of what no page shows, and is answered
+  with `deleted: false`.
+
+**What the server does.** Where nobody changed a file since its base, it is taken as
+it is. Where somebody did, the two are merged with the server's as ours; what
+cannot be combined stays as the server has it, and the device's version becomes a
+page of its own with `conflict_of`. `publish` and `slug` are not taken from a
+device, and leaving them out is no refusal. **Nor is a rule about content that became
+stricter**: old apps go on sending what they could write.
+
+The answer:
+
+```json
+{"commit": "b7c0…", "written": 3, "conflicts": [],
+ "files": [{"page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "blob": "91fe…", "deleted": false, "content": "…"}]}
+```
+
+- `files` has every file that was sent, in the same order, as it is in `commit`:
+  its path and blob, or `deleted`. `content` comes only where the text there is
+  not the one that was sent. A page is the device's base from then on, at `commit`.
+- **A path holds one file on the device too.** Two files can have one page id, and a
+  device knows the second by its path. When the answer, or what the device compares
+  after `base_unknown`, puts the page at the path of such a second file, that file
+  **is** the page from then on: the device drops what it noted of it as a second one,
+  also a deletion that is not sent yet. It is the same when the page's own file is
+  gone and a second one is left, which `changes` does not list when it is as before.
+- **A deletion of a page names the page.** One without `page` is of a second file with
+  the id of a page. Where its path is the last file with that id, the server does
+  not carry it out: the answer has `deleted: false` with the `path` and the `blob`
+  that stay, as for a file others changed. That is no conflict and no refusal, and
+  the rest of the change is made.
+- `conflicts` are the versions kept beside the pages, `written` how many files the
+  commit changed.
+- A `change` stands for one set of files. **The same one with other files is `409 conflict`**, and
+  nothing is written; the order of the files, and a content that is the base's sent or
+  left out, make no difference. The commit is looked for from the first base on: a
+  change that comes from later commits than the one that had its id is written as a
+  change of its own.
+- **The same change sent again gets the same answer and writes nothing**, also when
+  others changed, moved or deleted the pages since, and also when it wrote nothing
+  the first time, and when several files have the id of a page. (`conflicts` then names only copies that commit made.) A server
+  that keeps its answers uses one only while its commit is in the history: put back
+  to an older state, it has to make the change again.
+
+Refusals, all with nothing written:
+
+| | |
+|---|---|
+| `409 base_unknown` | `files` names every file, as `{"page", "path"}`, whose base the server cannot use: the commit is not in the history any more, or did not have that blob at that path; the change is not there. The device compares ids and says what these come from now. The other files are not judged |
+| `400 invalid` | `path` says which file: a name no system can store, a path under `.petalbook/`, a page whose text has another id, two files that are one, a base that is not said in full, a folder where a file is |
+| `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
+| `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
+| `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |
+
+**What a server does itself for attachments kept apart.** `Space.Apply` refuses them
+(`ErrApplyAssets`), so the server takes them out of the request:
+
+1. It checks **all** of them before it stores one: the path with
+   `space.ValidAssetPath` (under `assets/`, no `..`, no empty segment, none that
+   begins with a dot, no backslash or control character), or `400 invalid` with
+   `path`; and that no other bytes are at that path, or `409 conflict` with `path`.
+2. It stores them, and then has the pages applied. A page never shows an attachment
+   that is not there. When the pages are refused, the attachments stay: sent again they
+   are found, and otherwise the cleanup takes them.
+3. It answers for them in `files`, each at its place among the others.
+
+A change of such attachments alone makes no commit, so `changes` does not find it. Sent
+again it stores the same bytes once more, which changes nothing.
+
+### Reserved for later versions
+
+Not built, and kept free so that the first released app can meet them:
+`PetalBook-Page-Format`, the header with the newest page format the running
+interface can write, sent with every request that writes text; `petalbook_format`
+and `petalbook_kind` in the header of a page. `apply` never refuses because of
+them.
 
 ## Usage by platform and version
 
@@ -19789,6 +20270,7 @@ changes the account.
   else `heir`; nothing is handed to anyone the person leaving or the
   administrator removing did not name), `leave`, `revoke` (their tokens and
   OAuth grants bound to the tenant, and their group memberships there: counts),
+  `openedByLink` (pages they opened by a link, "Sharing one page, and links"),
   `needsHeir` (spaces with no one named to take them, each `{"id", "name",
   "suggested"}` where `suggested` is `{"id", "username"}` of the earliest direct
   editor who may take it over, or `null`: the dialog offers it chosen, and the

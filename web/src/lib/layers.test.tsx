@@ -1224,6 +1224,27 @@ describe('a shell that goes back itself', () => {
         ),
     )
 
+  it('is told that Back works at an address of a heading, an entry the browser made, and it does', async () => {
+    inShell({ calls: ['nav.layers', 'nav.back.state'] })
+    await boot()
+    const { idx } = window.history.state as { idx: number }
+    const keys = new Set<unknown>()
+    for (const [n, hash] of ['#a', '#b', '#a'].entries()) {
+      await act(async () => void (window.location.hash = hash))
+      await still()
+      expect(window.history.state).toMatchObject({ idx: idx + n + 1, key: expect.any(String) })
+      keys.add((window.history.state as { key: string }).key)
+      expect(shell!.calls.findLast((c) => c.name === 'nav.back.state')!.payload).toMatchObject({ does: 'shell' })
+    }
+    expect(keys.size).toBe(3)
+    await navBack()
+    expect(window.location.hash).toBe('#b')
+    await navBack()
+    await navBack()
+    expect(window.location.hash).toBe('')
+    expect(at()).toBe('two')
+  })
+
   it('is told at load, when a layer opens and when the last one closes, and at no other time', async () => {
     await start()
     expect(told()).toEqual([false])

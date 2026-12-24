@@ -45,7 +45,7 @@ export function ReportDialog({
   // Closing is refused while it sends: opened again it would offer the same report to be sent a second time.
   const sending = useRef(false)
   return (
-    <Dialog open asks onOpenChange={(o) => !o && !sending.current && onClose()}>
+    <Dialog open asks={() => sending.current} onOpenChange={(o) => !o && !sending.current && onClose()}>
       <DialogContent sheet className="sm:max-w-md" data-slot="report-dialog">
         <Form key={current} target={target} subject={subject} sending={sending} onClose={onClose} />
       </DialogContent>

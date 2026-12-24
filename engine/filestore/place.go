@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"sync"
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -31,7 +33,8 @@ import (
 //
 // A file is left alone, and the server's version put into the table theirs, when
 // what is here of it is not sent, when the caller says so (a draft), or when its
-// new place is taken. That is so for the page as a whole, by its id. It is tried
+// new place is taken. That is so for the page as a whole, by its id, with the
+// second files that have it. It is tried
 // again each time something is placed.
 
 const (
@@ -49,6 +52,8 @@ type item struct {
 	gone bool
 	here bool // to be in the folder
 	from string
+	// second is the id of the page this is a second file of.
+	second string
 	// known is where the server had it last, when that is another place again.
 	known string
 	// waits: it is left alone; blocked: for its name only.
@@ -134,7 +139,24 @@ func (s *Store) planSet(ctx context.Context) (*placing, error) {
 	}
 	pl.loose = loose != ""
 	known := lastKnown(all, waiting)
-	items := s.items(files, all, waiting, set.Whole && set.Since == "" && !set.Begun)
+	if set.Whole {
+		left, err := s.secondsLeft(ctx, files, all, waiting)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, left...)
+	}
+	seconds := map[key]string{} // of what waited, which page each is a second file of
+	for k, t := range waiting {
+		if k.page() == "" && !t.gone && isPage(t.side.Path) {
+			data, _, err := getText(ctx, s.db, t.side.Blob)
+			if err != nil {
+				return nil, err
+			}
+			seconds[k] = page.Parse(data).Meta().ID()
+		}
+	}
+	items, undo := s.items(files, all, waiting, seconds, set.Whole && set.Since == "" && !set.Begun)
 	if err := s.sizes(ctx, items); err != nil {
 		return nil, err
 	}
@@ -175,12 +197,70 @@ func (s *Store) planSet(ctx context.Context) (*placing, error) {
 			return nil, err
 		}
 	}
+	if err := s.undelete(ctx, undo); err != nil {
+		return nil, err
+	}
 	pl.todo = together(s.fold, items, all)
 	pl.idle = set.Commit == "" && len(items) == 0
 	if !set.Whole {
 		pl.idle = len(items) == 0
 	}
 	return pl, nil
+}
+
+// secondsLeft are the second files that are the page now: its own place has gone
+// with the set, which has no word about them because they did not change. They
+// are listed as if it had. One with an edit that is not sent stays what it is.
+func (s *Store) secondsLeft(ctx context.Context, files []File, had []row, waiting map[key]theirs) (out []File, err error) {
+	sides := make(map[key]side, len(had)) // as the server had them last
+	for _, r := range had {
+		sides[r.key] = r.side
+	}
+	for k, t := range waiting {
+		if sides[k] = t.side; t.gone {
+			delete(sides, k)
+		}
+	}
+	pageAt := map[string]string{} // the page that was at a path
+	for k, sd := range sides {
+		if id := k.page(); id != "" {
+			pageAt[sd.Path] = id
+		}
+	}
+	named, gone := map[string]bool{}, map[string]bool{}
+	for _, f := range files {
+		named[f.Path] = true
+		if id := pageAt[f.Path]; f.Deleted || id != f.Page {
+			gone[id] = true
+		}
+	}
+	for _, f := range files {
+		if !f.Deleted || f.Path == "" {
+			delete(gone, f.Page) // it is elsewhere, or nowhere
+		}
+	}
+	delete(gone, "")
+	for _, deleted := range []bool{false, true} { // rather one that is still here
+		for _, k := range slices.Sorted(maps.Keys(sides)) {
+			if len(gone) == 0 {
+				return out, nil
+			}
+			sd, rec := sides[k], s.recs[k]
+			if k.page() != "" || !isPage(sd.Path) || named[sd.Path] || s.held[k.fileName()] != nil ||
+				(rec != nil) != deleted || deleted && !rec.To.none() {
+				continue
+			}
+			data, ok, err := getText(ctx, s.db, sd.Blob)
+			if err != nil {
+				return nil, err
+			}
+			if id := page.Parse(data).Meta().ID(); ok && gone[id] {
+				delete(gone, id)
+				out = append(out, File{Path: sd.Path, Page: id, Mode: sd.Mode, Blob: sd.Blob, Size: sd.Size})
+			}
+		}
+	}
+	return out, nil
 }
 
 // lastKnown is where the server had each file last, as far as is known here.
@@ -201,15 +281,15 @@ func lastKnown(had []row, waiting map[key]theirs) map[key]string {
 
 // items finds out which file each line is about. all says that what no line
 // names is gone.
-func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool) []*item {
+func (s *Store) items(files []File, had []row, waiting map[key]theirs, seconds map[key]string, all bool) (out []*item, undo []row) {
 	was := make(map[key]row, len(had))
 	for _, r := range had {
 		was[r.key] = r
 	}
 	known := lastKnown(had, waiting)
 	at := make(map[string]key, len(known))
-	for k, p := range known {
-		at[p] = k
+	for _, k := range slices.Sorted(maps.Keys(known)) {
+		at[known[k]] = k // of a page and a second file, the page, which comes later
 	}
 	listed, gone := map[string]string{}, map[string]bool{}
 	for _, f := range files {
@@ -223,6 +303,9 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 	put := func(k key, f File) {
 		r, has := was[k]
 		i := &item{key: k, old: r, has: has, from: f.Path, gone: f.Deleted, known: known[k]}
+		if k.page() == "" {
+			i.second = f.Page
+		}
 		if f.Path == "" {
 			i.from = nowhere + f.Page
 		}
@@ -247,22 +330,43 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 			rest = append(rest, f)
 		}
 	}
+	// left says that no page with this id is any more where the server had one.
+	left := func(k key, path string) bool {
+		p, ok := known[k]
+		if !ok || p == path {
+			return true
+		}
+		who, there := listed[p]
+		return gone[p] || there && who != k.page() || all && !there
+	}
+	var deleted []File // second files, here, and that is not sent; the database may have lost them
 	for _, f := range rest {
 		pk, fk := pageKey(f.Page), fileKey(f.Path)
 		switch old, ok := at[f.Path]; {
 		case f.Page == "" || !isPage(f.Path):
 			pk = fk
+		case (!ok || old == fk) && s.recs[fk] != nil && s.recs[fk].To.none() && !s.onItsWay(fk) && s.unused(f.Path, fk, had):
+			deleted = append(deleted, f)
+			continue
 		case ok && old == fk && (s.recs[fk] != nil || s.held[fk.fileName()] != nil):
 			pk = fk // it is known by its path, and not sent
 		case items[pk] != nil:
 			pk = fk // a second one with this id
-		default:
-			if p, ok := known[pk]; ok && p != f.Path {
-				who, there := listed[p]
-				if left := gone[p] || there && who != f.Page || all && !there; !left {
-					pk = fk
-				}
-			}
+		case !left(pk, f.Path):
+			pk = fk
+		}
+		put(pk, f)
+	}
+	for _, f := range deleted {
+		// A path holds one file: with the page there, the second one that was
+		// there is no more, and its deletion would be of the page.
+		pk, fk := pageKey(f.Page), fileKey(f.Path)
+		if items[pk] != nil || !left(pk, f.Path) {
+			pk = fk
+		} else {
+			r := was[fk]
+			r.key = fk
+			undo = append(undo, r)
 		}
 		put(pk, f)
 	}
@@ -283,8 +387,9 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 		if items[k] != nil {
 			continue
 		}
-		if _, other := listed[p]; other || all {
-			// Another one is there now, or nothing.
+		if _, other := listed[p]; other || gone[p] || all {
+			// Another one is there now, or nothing. More than one can be known at a
+			// path: a page may wait for that of a second file that is still here.
 			put(k, File{Deleted: true})
 			items[k].from = ""
 		}
@@ -292,12 +397,12 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 	for k, t := range waiting {
 		if items[k] == nil && s.recs[k] == nil && s.held[k.fileName()] == nil {
 			r, has := was[k]
-			i := &item{key: k, old: r, has: has, next: t.side, gone: t.gone}
+			i := &item{key: k, old: r, has: has, next: t.side, gone: t.gone, second: seconds[k]}
 			i.here = !t.gone && inFolder(t.side.Path, t.side.Mode, t.side.Blob)
 			items[k] = i
 		}
 	}
-	out := make([]*item, 0, len(items))
+	out = make([]*item, 0, len(items))
 	for _, i := range items {
 		if i.gone && !i.has && waiting[i.key].side.Path == "" {
 			continue
@@ -310,7 +415,99 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 		}
 		return strings.Compare(string(a.key), string(b.key))
 	})
-	return out
+	return out, undo
+}
+
+// unused says that nothing has taken the place of the file of k since it was
+// deleted: another file there, in other capitals, or a folder.
+func (s *Store) unused(p string, k key, had []row) bool {
+	p = s.fold(p)
+	meets := func(o string) bool {
+		o = s.fold(o)
+		return o == p || strings.HasPrefix(o, p+"/") || strings.HasPrefix(p, o+"/")
+	}
+	for o := range s.at {
+		if meets(o) {
+			return false
+		}
+	}
+	for _, r := range had {
+		if r.here && r.key != k && s.recs[r.key] == nil && meets(r.side.Path) {
+			return false
+		}
+	}
+	_, blocked := s.stranger(p)
+	return !blocked
+}
+
+// stranger is a file on the disk that is in the way of one at p, "" for none:
+// there, or where a folder above it has to be. blocked says that p cannot be had,
+// because of a folder with something in it, or of a file that may be of a page
+// whose record cannot be read. Ask only where the space has nothing.
+func (s *Store) stranger(p string) (file string, blocked bool) {
+	switch fi, err := os.Lstat(s.abs(p)); {
+	case gone(err):
+		above(p, func(d string) {
+			if fi, err := os.Lstat(s.abs(d)); err == nil && !fi.IsDir() {
+				file = d
+			}
+		})
+	case err != nil:
+		return "", true
+	case fi.IsDir():
+		return "", os.Remove(s.abs(p)) != nil
+	default:
+		file = p
+	}
+	return file, file != "" && len(s.held) > 0
+}
+
+// undelete takes back deletions that are not sent: the record goes, and the
+// file is there again as the server had it, which PutRight sees to after a stop
+// in between. A file nobody knows that is there goes out of the way first: with
+// the record gone, it would be taken for this one, damaged. Hold mu.
+func (s *Store) undelete(ctx context.Context, rs []row) error {
+	for _, r := range rs {
+		was := s.halfway.Swap(true)
+		if r.here {
+			if p, _ := s.stranger(r.side.Path); p != "" {
+				s.opt.Log("a file of the space that nobody made was moved aside", "path", p)
+				if err := s.keepAside(s.abs(p), p); err != nil {
+					return err
+				}
+			}
+			if err := s.step("stranger moved"); err != nil {
+				return err
+			}
+		}
+		if err := os.Remove(s.recordPath(r.key)); err != nil && !gone(err) {
+			return err
+		}
+		s.forget(r.key)
+		if err := osfile.SyncDir(s.opt.Unsent); err != nil {
+			return err
+		}
+		if err := s.step("deletion undone"); err != nil {
+			return err
+		}
+		if r.here {
+			if data, ok, err := getText(ctx, s.db, r.side.Blob); err != nil {
+				return err
+			} else if ok {
+				if err := s.place(r.side, data); err != nil {
+					return err
+				}
+				if err := s.settled([]string{r.side.Path}); err != nil {
+					return err
+				}
+			}
+		}
+		if err := s.step("file back"); err != nil {
+			return err
+		}
+		s.halfway.Store(was)
+	}
+	return nil
 }
 
 // sizes has every item that is to be a file say how long its text is: a file that
@@ -507,9 +704,14 @@ func (s *Store) batch(ctx context.Context, leave func(string) bool) (p gitstore.
 // they are after the others. Hold mu.
 func (s *Store) settle(ns *names, items []*item, leave func(string) bool) {
 	for _, i := range items {
-		id := i.key.page()
+		alone := func(k key) bool {
+			id := k.page()
+			return s.recs[k] != nil || s.held[k.fileName()] != nil || id != "" && leave != nil && leave(id)
+		}
 		i.blocked = false
-		i.waits = s.recs[i.key] != nil || s.held[i.key.fileName()] != nil || id != "" && leave != nil && leave(id)
+		// A second file does not come beside a page that is left alone: that page
+		// may be this file at the server.
+		i.waits = alone(i.key) || i.second != "" && !i.gone && alone(pageKey(i.second))
 		i.aside = ""
 		if !i.waits && !i.gone && i.here && !canBeHere(i.next.Path) {
 			i.waits, i.blocked = true, true
