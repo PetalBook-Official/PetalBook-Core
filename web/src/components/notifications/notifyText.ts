@@ -4,6 +4,7 @@ import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, shortDate } from '@/lib/time'
 import { adminPath, spaceUrls } from '@/lib/urls'
 import { whenText } from '@/lib/todoTime'
+import { exportErrorText } from '@/i18n/myExports'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { tp } from '@/i18n/publish'
@@ -249,7 +250,7 @@ export function describeNotification(n: NotificationItem): Described {
     case 'export_failed':
       return {
         title: p.format === 'account' ? p2.accountDataFailed.title : p2.exportFailed.title(str(p.name)),
-        body: str(p.error),
+        body: exportErrorText(str(p.error), str(p.errorCode)),
         to: exportTarget(p),
       }
     // Reports for the administrators who handle them: `count` is how many opened in the hour the notification stands for.

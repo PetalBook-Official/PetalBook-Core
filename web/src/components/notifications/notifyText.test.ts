@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatBytes } from '@/lib/bytes'
 import { tmo } from '@/i18n/moderation'
+import { tmx } from '@/i18n/myExports'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { describeNotification } from './notifyText'
@@ -223,6 +224,8 @@ describe('the notices of an export made in the background', () => {
     })
     expect(d.title).toBe(tn.items.exportFailed.title('Notes'))
     expect(d.body).toBe('the room is <b>full</b>')
+    const known = note('export_failed', { name: 'Notes', error: 'no room', errorCode: 'exports_full' })
+    expect(describeNotification(known).body).toBe(tmx.errors.exports_full)
     expect(d.to).toBe('/settings/import#my-exports-heading')
   })
 

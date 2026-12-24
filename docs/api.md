@@ -7193,7 +7193,7 @@ may now), the single one `<export>`:
 
 ```json
 {"id": "01JE…", "state": "ready", "kind": "space", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",
- "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "warnings": [], "missing": 0}
+ "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "errorCode": "", "warnings": [], "lacks": [], "missing": 0}
 ```
 
 - `kind` is `space` (an export of a space) or `account` (the person's account data: see "Download my account data"). For
@@ -7205,7 +7205,45 @@ may now), the single one `<export>`:
   the job, not from the request, so a job that waits long is not swept. `open` says whether the person can still read that space. `warnings` lists
   what the export could not include, a line for each attachment (at most 100, and then a line that says how many more there
   are; `NOT-INCLUDED.txt` in the zip has them all), and `missing` is how many attachments that is, `0` for an export that
-  has everything.
+  has everything. `errorCode` and `lacks` say the same as `error` and `warnings` for a program (next).
+
+#### Why an export failed or lacks something
+
+`error` and `warnings` are English sentences. An export of a person and one of the administration have a code beside
+each, so that the web says it in the language of the page. A client that does not know a code, or gets none, shows the
+sentence; a server may leave both fields out.
+
+`errorCode`, `""` unless the `state` is `failed`; the payload of the `export_failed` notice has it too:
+
+| `errorCode` | The export failed because |
+|---|---|
+| `exports_full` | exports take all the room they may, on the server or of the person |
+| `no_pages` | there is no page to export in the folder |
+| `not_found` | the space or the folder is gone |
+| `export_forbidden` | the one who asked may no longer export the space |
+| `space_disabled` | the space is disabled |
+| `canceled` | it was canceled |
+| `interrupted` | the server stopped before it was made, and it is not tried again |
+| `failed` | of anything else; the cause is in the server's log |
+
+`lacks` has one object for each line of `warnings`, in the same order: `{"code": "bucket", "space": "Notes", "path":
+"assets/01JD…/film.mp4"}`. `space` is the name of the space, in an export of the administration; `path` is absent for a
+line that is not about one file. A line without a code of its own has `{"code": ""}`, as the lines of an export of a
+person, which are only the paths of the page and of the attachment.
+
+| `code` | Why |
+|---|---|
+| `unreadable` | the file could not be read |
+| `bucket`, `repository` | the attachment bucket, or the attachment repository, could not provide the file |
+| `name` | its name cannot be used in an archive |
+| `recycled_bucket` | the file is in the bucket, which is not read for a space in the recycle bin |
+| `recycled_repository` | the attachments are in the attachment repository, which is not read for a space in the recycle bin (no `path`) |
+| `bucket_list`, `repository_list` | the list of the files there could not be read, or not in full (no `path`) |
+| `no_files` | the files of a space in the recycle bin were not on the server when it was deleted (no `path`) |
+| `more` | the last line of many: `count` is how many more there are |
+
+`NOT-INCLUDED.txt` in the archive of the administration has the paths under each reason, in English and Chinese.
+`engine/export` has the codes, the English line (`Lack.Line`) and that text (`LackList`).
 
 #### `GET /api/exports/{id}/download`
 
@@ -7373,7 +7411,7 @@ without the words about verifying again), and **Sign out**.
   partial file are removed). It is the same export: no second `export_created` is written, and the second factor is not
   asked again.
 - **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`, with `missing` when it is not 0) when it
-  is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
+  is ready and `export_failed` (`{"export", "space", "name", "error", "errorCode"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
   many and `admin` is `true`; for a person's account data `format` is `account` and `space` and `name` are empty), with
   rows of the same names in the audit log (`data`). The web links a person's to **My exports** (Settings, Import & export), one about account data to that part of Settings, Profile, and the administration's to
@@ -9483,7 +9521,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
 | `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` and, when attachments could not be included, `"missing"`, how many (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
-| `export_failed` | an export made in the background could not be made; to the person who asked; `ref` is the export; written with the `export_failed` audit row | `{"export", "space", "name", "error"}` |
+| `export_failed` | an export made in the background could not be made; to the person who asked; `ref` is the export; written with the `export_failed` audit row | `{"export", "space", "name", "error", "errorCode"}` (see "Why an export failed or lacks something") |
 | `report_received` | a report opened for the organization or the site (see "Reports and content rules"); to its enabled built-in administrators who may read it, at most one an hour for each with the count of what opened meanwhile, `child_safety` at once; `ref` is the organization's id or `site` | `{"to": "organisation" \| "site", "count"}` |
 | `report_closed` | a report the person sent was closed; `ref` is their entry | `{"kind", "title", "action": bool}` (whether anything was done, never what) |
 | `moderation_notice` | an administrator took action on something of the person's by closing a report, or withdrew the decision (`overturned: true`); to the owners of the space (`ref` the space), or to the person an action is about (`ref` the person) | `{"actions", "kind", "title", "category", "note", "contact", "overturned": bool, "username"?}` (`contact` is `legal.contact` of who handled it, `""` for none; `username` the new one after `clear_profile`) |
@@ -15968,7 +16006,7 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
 **As built.** An export's `state` is `queued` (waiting for its turn), `running`,
 `ready` or `failed` (with `error`); a ready export lists in `warnings` what it
 could not include (at most 100 lines, and then one that says how many more there
-are), `missing` is how many attachments that is, and the zip has the whole list as
+are; `errorCode` and `lacks` are as in "Why an export failed or lacks something"), `missing` is how many attachments that is, and the zip has the whole list as
 `NOT-INCLUDED.txt` in the space's folder. An attachment that is not on the server is
 waited for as long as it needs and asked for a few times before it is left out.
 An export that is ready is told to whoever asked for it (`export_ready`) only when

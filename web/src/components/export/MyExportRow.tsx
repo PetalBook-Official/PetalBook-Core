@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
-import { tmx } from '@/i18n/myExports'
+import { exportErrorText, tmx } from '@/i18n/myExports'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
 
@@ -105,10 +105,10 @@ export function MyExportRow({
         {!account && !item.space.open && <p className="mt-1 text-xs text-muted-foreground">{tmx.spaceGone}</p>}
         <Reveal open={item.state === 'failed' && item.error !== ''}>
           <p className="mt-1 text-xs text-destructive [overflow-wrap:anywhere]" data-slot="reason">
-            {tmx.reason(item.error)}
+            {tmx.reason(exportErrorText(item.error, item.errorCode))}
           </p>
         </Reveal>
-        <ExportLacks missing={item.missing} warnings={item.warnings} slot="warnings" />
+        <ExportLacks missing={item.missing} warnings={item.warnings} lacks={item.lacks} slot="warnings" />
       </div>
       <StatusDot key={item.state} tone={TONE[item.state]} className="pb-fade shrink-0 text-xs">
         {tmx.state[item.state] ?? item.state}

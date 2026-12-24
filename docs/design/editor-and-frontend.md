@@ -221,8 +221,12 @@ dollar signs back as it was, byte for byte; the round-trip tests are in
   closes them, that line opens the block.
 - The published page reads blocks up to 100 deep (a list and its item are two),
   2000 marks of bold, italics or strikethrough and 100 open brackets in a
-  paragraph, and 2000 footnotes in a page (`engine/publish/limits.go`); what is
-  beyond is shown as text.
+  paragraph, 2000 footnotes in a page, 5000 definitions of links in a row and
+  tables whose short rows are filled up with about 200,000 cells
+  (`internal/mdparse`); what is beyond is shown as text. The engine reads the
+  links and headings of a page with the same parser. A page given to somebody
+  who does not have its space is given empty when it is beyond a limit that can
+  hide the address of a link.
 - Not done: the engine's search for links does not read formulas as nodes (a link
   written inside a formula is still found as a link).
 
