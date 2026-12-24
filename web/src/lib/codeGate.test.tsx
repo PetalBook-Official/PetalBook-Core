@@ -85,8 +85,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', () => answer())
 })
 afterEach(async () => {
+  await act(async () => void toast.dismiss())
+  // A message that closes has a timer of 200 ms, which outlives the page.
+  await wait(250)
   await act(async () => {
-    toast.dismiss()
     root.unmount()
     router.dispose()
     connection.heard('one', 10)

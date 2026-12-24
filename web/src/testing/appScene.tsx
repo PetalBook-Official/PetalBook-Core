@@ -34,6 +34,8 @@ export function holdAnswer(match: Held['match'], until: Promise<unknown>) {
 }
 
 export async function closeApp() {
+  // A message on its way out has a timer of its own, which would outlive the page.
+  if (document.querySelector('[data-sonner-toast][data-removed="true"]')) await wait(250)
   if (root) await act(async () => root!.unmount())
   host?.remove()
   document.body.innerHTML = ''
