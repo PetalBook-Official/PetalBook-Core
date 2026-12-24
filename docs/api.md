@@ -12213,6 +12213,9 @@ line feed, with the bytes of a text right after the line that announces it.
 - **Deletions wait for the last part.** A page that moved is gone in one part and
   there again in a later one. A device takes nothing away before it has all the
   parts; a page that is at another path in them was moved.
+- **A path that another page has now is one line**, with the new page and nothing about
+  the one that was there. A device that has the old page at that path takes it for gone,
+  unless the parts have it at another path.
 - **A deletion is of exactly that spelling.** Where `foo.md` became `Foo.md`, the new
   name is listed first and the old one is `deleted` after it. On a disk that does not
   tell capitals apart, deleting the second would remove the first.

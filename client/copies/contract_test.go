@@ -191,6 +191,26 @@ func TestContractAPhoneFromItsFirstCopy(t *testing.T) {
 	}
 }
 
+// A path that another page has now is one line, of that page: nothing says that the
+// other one is gone, and a device has to see it.
+func TestContractAPathThatAnotherPageTook(t *testing.T) {
+	t.Parallel()
+	d, sp := newPhone(t)
+	text := func(id string) string { return "---\nid: " + id + "\ntitle: T\n---\n" + id + "\n" }
+	_, a := d.apply(sp, "chg-1", obj{"page": "AAAAAAAAA1", "path": "T.md", "content": text("AAAAAAAAA1")})
+	blob := a["files"].([]any)[0].(obj)["blob"]
+	if code, b := d.apply(sp, "chg-2", obj{"page": "AAAAAAAAA1", "path": "T.md", "deleted": true, "base": obj{"commit": a["commit"], "path": "T.md", "blob": blob}}); code != 200 {
+		t.Fatal(code, b)
+	}
+	if code, b := d.apply(sp, "chg-3", obj{"page": "AAAAAAAAA2", "path": "T.md", "content": text("AAAAAAAAA2")}); code != 200 {
+		t.Fatal(code, b)
+	}
+	_, l := d.changes(sp, fmt.Sprint("since=", a["commit"]))
+	if len(l.files) != 1 || l.files["T.md"]["page"] != "AAAAAAAAA2" || l.files["T.md"]["deleted"] != nil {
+		t.Errorf("%v", l.files)
+	}
+}
+
 // The server was put back to an older state: it says so, and a change whose
 // commit went with it is not said to be there, not even by the record of its
 // answer.
