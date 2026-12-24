@@ -5,8 +5,7 @@ import { SHELL_ATTR } from '@/components/editor/keyboardShell'
 const KEYBOARD_MIN = 120
 const NOT_TYPED = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
 
-function typing(): boolean {
-  const el = document.activeElement
+export function typing(el: Element | null = document.activeElement): el is HTMLElement {
   if (!(el instanceof HTMLElement)) return false
   if (el instanceof HTMLInputElement) return !NOT_TYPED.test(el.type) && !el.readOnly
   if (el instanceof HTMLTextAreaElement) return !el.readOnly
@@ -19,7 +18,11 @@ const tallest = new Map<number, number>()
 // Whether a phone's keyboard is on the screen: the editor says so (keyboardShell), or a field has the focus and the part
 // in view is much shorter than it has been at this width. A pinch zoom makes it shorter too, and is not a keyboard.
 export function keyboardOpen(): boolean {
-  if (document.documentElement.hasAttribute(SHELL_ATTR)) return true
+  return document.documentElement.hasAttribute(SHELL_ATTR) || keyboardOverField()
+}
+
+// The second of the two alone. (The editor's word stands with a keyboard of the phone's own too.)
+export function keyboardOverField(): boolean {
   const vv = window.visualViewport
   if (!vv || vv.scale > 1.01) return false
   const most = Math.max(tallest.get(window.innerWidth) ?? 0, vv.height)

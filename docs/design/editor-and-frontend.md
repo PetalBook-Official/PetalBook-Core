@@ -367,6 +367,29 @@ and Move down in the bar do the same work. The empty line says "Type / or tap
 the web keeps no offline copies: offline use is for the native apps, see
 the server's phase 4 milestone document).
 
+**Putting the keyboard away** (`lib/keyboardAway.ts`) is the same for every field,
+and holds only for touches while a field has the focus and the on-screen keyboard is
+up; with a mouse or a hardware keyboard nothing changes.
+
+- A tap on an empty place puts it away and does nothing else: a dialog, a sheet or a
+  popover stays open, and the next tap closes it. What can be pressed acts with the
+  first tap. It is known by its element, its role or its pointer cursor; anything else
+  that takes a tap says so with `data-pressable`.
+- Dragging the page or a list up or down puts it away. In the text of a page and in its
+  source scrolling keeps it. A field that scrolls itself keeps it as well. Suggestions
+  that are scrolled take the focus from their field, so they stay open, with what was
+  typed.
+- The field only loses the focus, as with the system's Done: a composition ends with
+  what it shows, and nothing is sent.
+- A field of several lines (`components/ui/multi-line.tsx`, in every `Textarea`) has the
+  editor's "Hide keyboard" button in its corner while the keyboard is up. On a touch
+  screen its text keeps that room free at all times, so no line breaks anew.
+
+A shell has nothing to do for this. On iOS `keyboardDismissMode` stays at `.none`: the
+web view's scroll view knows neither the boxes that scroll inside the page nor the
+editor, which keeps its keyboard. A shell adds no tap recognizer of its own. Back on
+Android puts the keyboard away and leaves the focus; a tap is an ordinary one then.
+
 ### 8.7 History and diff highlighting
 
 The goal is an experience like Google Docs version history: someone who does not

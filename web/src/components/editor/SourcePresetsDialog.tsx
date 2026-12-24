@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useSetSourcePresets, useSpaceId } from '@/api/hooks'
 import { useTenant } from '@/components/layout/TenantProvider'
+import { MultiLine, multiLineRoom } from '@/components/ui/multi-line'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -54,13 +55,15 @@ export function SourcePresetsDialog({
           <DialogTitle>{t.sources.presetsTitle}</DialogTitle>
           <DialogDescription>{t.sources.presetsHelp}</DialogDescription>
         </DialogHeader>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={8}
-          aria-label={t.sources.presetsTitle}
-          className="rounded-lg border bg-transparent p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        />
+        <MultiLine>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={8}
+            aria-label={t.sources.presetsTitle}
+            className={`${multiLineRoom} block w-full rounded-lg border bg-transparent p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50`}
+          />
+        </MultiLine>
         <Reveal open={!!error}>
           <p role="alert" className="text-sm text-destructive">
             {error}

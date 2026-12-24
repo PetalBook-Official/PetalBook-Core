@@ -3,6 +3,7 @@
 // person makes and may replace the text from outside (which is not reported
 // back as a change).
 
+import { MultiLine } from '@/components/ui/multi-line'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { Annotation, Compartment, EditorState, StateEffect, StateField } from '@codemirror/state'
 import {
@@ -204,5 +205,9 @@ export default function SourceEditor({
     [],
   )
 
-  return <div ref={host} className={className} />
+  return (
+    <MultiLine over className={className}>
+      <div ref={host} className="h-full" />
+    </MultiLine>
+  )
 }
