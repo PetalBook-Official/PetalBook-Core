@@ -1,4 +1,5 @@
 import type { DocJSON } from './types'
+import { withoutLastLines } from './openHtml'
 
 // Things an editor document can hold that Markdown cannot, and that nobody can
 // see: spaces and line breaks at the very end of a paragraph, heading or table
@@ -6,11 +7,16 @@ import type { DocJSON } from './types'
 // rests). It also applies two structural rules of Markdown: a table has exactly
 // one header row, and a heading is a single line (a line break in it becomes a
 // space). They are dropped on save, so compare documents after this step.
+// The empty lines at the end of an unfinished HTML block that ends a list item or a note go too (see openHtml.ts).
 // Full-width spaces are left alone: they are visible indentation in Chinese.
 export function normalizeDoc(json: DocJSON): DocJSON {
-  const visit = (node: DocJSON): DocJSON => {
+  const visit = (node: DocJSON, inside = false): DocJSON => {
     if (node.type === 'codeBlock' || !node.content) return node
-    let content = node.content.map(visit)
+    inside ||= node.type === 'listItem' || node.type === 'taskItem' || node.type === 'footnoteDef'
+    let content = node.content.map((child) => visit(child, inside))
+    const end = content[content.length - 1]
+    if (inside && end?.type === 'rawBlock')
+      content[content.length - 1] = { ...end, attrs: { ...end.attrs, value: withoutLastLines(end.attrs!.value) } }
     // A Markdown heading is a single line.
     if (node.type === 'heading') {
       content = content.map((child) =>

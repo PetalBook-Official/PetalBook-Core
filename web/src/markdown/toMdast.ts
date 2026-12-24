@@ -3,6 +3,7 @@
 import type { DocJSON, MdNode } from './types'
 import { joinFirstFormula, joinFormulas, markDollars, mathSpanEnd, texOnOneLine } from './math'
 import { writeAddresses } from './addresses'
+import { ended, opensToTheEnd } from './openHtml'
 
 // An empty paragraph has no Markdown form of its own; a line holding only this
 // HTML tag stands for it, and fromMdast.ts turns it back.
@@ -217,30 +218,6 @@ function keepReferences(children: MdNode[]): MdNode[] {
   })
 }
 
-// The HTML blocks that a blank line does not end: how each starts, what ends it, and what is added for that. (The
-// tags end each other, as Markdown has it.)
-const OPEN_ENDED: [start: RegExp, end: RegExp, mark: (value: string, start: RegExpMatchArray) => string][] = [
-  [
-    /^ {0,3}<(script|pre|style|textarea)(?=[\s>]|$)/i,
-    /<\/(?:script|pre|style|textarea)>/i,
-    (value, [, tag]) => `${value.includes('>') ? '' : '>'}</${tag}>`,
-  ],
-  [/^ {0,3}<!--/, /-->/, (value) => (/\s$/.test(value) ? '-->' : ' -->')],
-  [/^ {0,3}<\?/, /\?>/, (value) => (/\s$/.test(value) ? '?>' : ' ?>')],
-  [/^ {0,3}<![A-Za-z]/, />/, () => '>'],
-  [/^ {0,3}<!\[CDATA\[/, /\]\]>/, () => ']]>'],
-]
-
-// An HTML block with its end mark. Without one it goes on to the end of what it stands in, and would take the blocks
-// after it into itself. Nothing but the mark could part them; all that the person wrote stays as it is.
-function ended(html: string): string {
-  for (const [start, end, mark] of OPEN_ENDED) {
-    const match = html.match(start)
-    if (match) return end.test(html) ? html : html + mark(html, match)
-  }
-  return html
-}
-
 export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = false } = {}): MdNode[] {
   const out: MdNode[] = []
   for (const [index, node] of nodes.entries()) {
@@ -248,8 +225,13 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
       case 'paragraph': {
         let children = keepReferences(trimTrailingBreaks(inlineToMdast(node.content)))
         // The box of a task is written before its first paragraph, which so does not start the line (see math.ts).
-        if (!inTask || index > 0) children = joinFirstFormula(children)
-        else if (children[0]?.type === 'inlineMath') children[0].afterBox = true
+        if (!inTask || index > 0) {
+          children = joinFirstFormula(children)
+          // A tag that would open an HTML block here: an empty link, which leaves nothing in the page, keeps it in
+          // the paragraph.
+          if (children[0]?.type === 'html' && opensToTheEnd(children[0].value))
+            children.unshift({ type: 'link', url: '', children: [] })
+        } else if (children[0]?.type === 'inlineMath') children[0].afterBox = true
         if (children.length) out.push({ type: 'paragraph', children: markDollars(children) })
         // The editor requires a list item to start with a paragraph. When
         // that paragraph is empty and a non-paragraph follows, the item really

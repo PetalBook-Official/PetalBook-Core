@@ -302,4 +302,46 @@ describe('an HTML block without its end mark', () => {
     for (const html of ['<div>\na', '<details>', '<b>', '<pre>a</pre> b', '<!-->', '<?>', '<pre-x>'])
       expect(saved(doc(raw(html), p('z')))).toBe(`${html}\n\nz\n`)
   })
+
+  it('does not grow when it comes last in a list item, a task, a quote or a note', () => {
+    for (const [text, written] of [
+      ['- <!-- a\n- b', '- <!-- a\n- b\n'],
+      ['- <!-- a\n\nz', '- <!-- a\n\nz\n'],
+      ['1. x\n\n   <pre>\n   q\n2. b', '1. x\n\n   <pre>\n   q\n\n2. b\n'],
+      ['- [ ] x\n\n  <!-- a\n- [ ] b', '- [ ] x\n\n  <!-- a\n\n- [ ] b\n'],
+      ['x[^1]\n\n[^1]: <!-- n\n\nz', 'x[^1]\n\n[^1]: <!-- n\n\nz\n'],
+      ['- > <!-- a\n- b', '- > <!-- a\n- b\n'],
+      ['> <!-- a\n\nz', '> <!-- a\n\nz\n'],
+    ])
+      expect(saved(fromMarkdown(text))).toBe(written)
+    // What a page held before, with the lines that had been added.
+    const grown = doc(ul(li(p('i'), raw('<pre>\n a \n\n \n\n')), li(p('j'))))
+    expect(saved(grown)).toBe('- i\n\n  <pre>\n   a \n\n- j\n')
+  })
+
+  it('has the brackets of its end in pairs, as the reader takes them', () => {
+    for (const [open, closed] of [
+      ['<![CDATA[a]', '<![CDATA[a] ]]>'],
+      ['<![CDATA[x[0]', '<![CDATA[x[0] ]]>'],
+      ['<![CDATA[a]]]>', '<![CDATA[a]]]>]]>'],
+      ['<![CDATA[a]\n]]>', '<![CDATA[a]\n]]>'],
+    ]) {
+      const written = toMarkdown(doc(raw(open), p('z'), p('y')))
+      expect(written).toBe(`${closed}\n\nz\n\ny\n`)
+      expect(saved(fromMarkdown(written))).toBe(written)
+      expect(fromMarkdown(written).content).toHaveLength(3)
+    }
+  })
+})
+
+describe('a paragraph that begins with a tag which opens an HTML block', () => {
+  it.each(['pre', 'script', 'style', 'textarea'])('stays a paragraph (%s)', (tag) => {
+    const first = p({ type: 'rawInline', attrs: { value: `<${tag}>` } }, 'q')
+    expect(saved(doc(first, p('z')))).toBe(`[]()<${tag}>q\n\nz\n`)
+    expect(saved(doc(ul(li(first, p('z')))))).toBe(`- []()<${tag}>q\n\n  z\n`)
+    expect(saved(doc(quote(first), p('z')))).toBe(`> []()<${tag}>q\n\nz\n`)
+    expect(saved(doc(p('x', noteRef), note(first, p('z'))))).toBe(`x[^1]\n\n[^1]: []()<${tag}>q\n\n    z\n`)
+    // The box of a task stands before it.
+    expect(saved(doc(task(first, p('z'))))).toBe(`- [ ] <${tag}>q\n\n  z\n`)
+  })
 })
