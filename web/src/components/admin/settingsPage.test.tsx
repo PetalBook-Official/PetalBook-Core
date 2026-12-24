@@ -9,6 +9,7 @@ import { tdom } from '@/i18n/domains'
 import { tc } from '@/i18n/console'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 import { addTenant, setSite, setting, tenancyOn } from '@/testing/adminScene'
 import { openGroup, openHelp, pickRule, pressSave, ruleRadios, saveBar, savePage } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
@@ -30,6 +31,7 @@ afterEach(async () => {
 })
 
 const ts = tt.settings
+const LEAVE = { title: ts.leaveUnsaved.title(1) }
 function BackButton() {
   const go = useNavigate()
   return (
@@ -306,13 +308,12 @@ describe('leaving with changes', () => {
   it('asks before going elsewhere in the app, and stays if the answer is no', async () => {
     await openRouted()
     await click(approvalSwitch())
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(leave())
-    expect(ask).toHaveBeenCalledWith(ts.leaveUnsaved(1))
+    await answer(LEAVE, 'keep')
     expect(locationText()).toBe('/admin/settings/people')
     expect(saveBar()).not.toBeNull()
-    ask.mockReturnValue(true)
     await click(leave())
+    await answer(LEAVE, 'discard')
     await settle(() => locationText() === '/elsewhere', 'gone')
   })
 
@@ -322,24 +323,22 @@ describe('leaving with changes', () => {
       [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label] a')].find(
         (a) => a.getAttribute('href') === `/admin/settings/${id}`,
       )!
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(approvalSwitch())
     await click(to('limits'))
-    expect(ask).toHaveBeenCalledWith(ts.leaveUnsaved(1))
+    await answer(LEAVE, 'keep')
     expect(locationText()).toBe('/admin/settings/people')
     expect(saveBar()).not.toBeNull()
-    ask.mockReturnValue(true)
     await click(to('limits'))
+    await answer(LEAVE, 'discard')
     await settle(() => locationText() === '/admin/settings/limits', 'the limits tab')
     expect(saveBar()).toBeNull()
   })
 
   it('does not ask when nothing is changed', async () => {
     await openRouted()
-    const ask = vi.spyOn(window, 'confirm')
     await click(leave())
     await settle(() => locationText() === '/elsewhere', 'gone')
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
   })
 
   it('asks the browser before the tab is closed, only while something is changed', async () => {
@@ -519,13 +518,12 @@ describe("the settings on a tenant's own page", () => {
     await ready('registration.approval')
     await click(followSwitch())
     expect(saveBar()!.textContent).toContain(ts.unsaved(1))
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(stripLink('features'))
-    expect(ask).toHaveBeenCalledWith(ts.leaveUnsaved(1))
+    await answer(LEAVE, 'keep')
     expect(locationText()).toContain('group=people')
     expect(saveBar()).not.toBeNull()
-    ask.mockReturnValue(true)
     await click(stripLink('features'))
+    await answer(LEAVE, 'discard')
     await ready('features.tokens')
     expect(locationText()).toContain('group=features')
     // What was changed is given up, not kept out of sight.
@@ -545,15 +543,14 @@ describe("the settings on a tenant's own page", () => {
     await click(stripLink('people'))
     await ready('registration.approval')
     await click(followSwitch())
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     // Back is the one entry before the page (the strip replaced, it did not add): it asks, and stays on no.
     await click(document.querySelector('[data-slot="back"]'))
-    expect(ask).toHaveBeenCalledTimes(1)
+    await answer(LEAVE, 'keep')
     expect(locationText()).toContain('group=people')
     expect(saveBar()).not.toBeNull()
     // Yes: back is the entry before the page, not one of the strip's clicks.
-    ask.mockReturnValue(true)
     await click(document.querySelector('[data-slot="back"]'))
+    await answer(LEAVE, 'discard')
     await settle(() => locationText().includes('group=features'), 'the entry before')
   })
 

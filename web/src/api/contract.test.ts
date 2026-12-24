@@ -3297,8 +3297,8 @@ function suite(target: Target) {
           // Found on the first page unless the server has more than 200 people with more bytes than this one.
           if (mine) {
             expect(mine.spaces).toBe(1)
-            expect(Object.keys(mine.limits).sort()).toEqual(['bytes', 'pages', 'spaces'])
-            expect(mine.own).toEqual({ spaces: null, bytes: null, pages: null })
+            expect(Object.keys(mine.limits).sort()).toEqual(['bytes', 'fileBytes', 'pages', 'spaces'])
+            expect(mine.own).toEqual({ spaces: null, bytes: null, pages: null, fileBytes: null })
             expect(mine.over).toEqual([])
           }
           expect(typeof list.json.next).toBe('string')
@@ -3326,7 +3326,7 @@ function suite(target: Target) {
           }
           const set = await call(admin, 'PATCH', path, { quota: { spaces: 1 } })
           expect(set.status).toBe(200)
-          expect((set.json.user as User).quota).toEqual({ spaces: 1, bytes: null, pages: null })
+          expect((set.json.user as User).quota).toEqual({ spaces: 1, bytes: null, pages: null, fileBytes: null })
           try {
             // The personal space is the one they may have.
             const refused = await call(m.browser, 'POST', '/api/spaces', { name: 'One too many' })
@@ -3339,7 +3339,7 @@ function suite(target: Target) {
             ]).toEqual([403, 'quota_exceeded', 'spaces', 1, 1])
             expect((await call(m.browser, 'GET', '/api/account/usage')).json.spaces).toEqual({ used: 1, limit: 1 })
             const raised = await call(admin, 'PATCH', path, { quota: { spaces: 3, pages: 100000 } })
-            expect((raised.json.user as User).quota).toEqual({ spaces: 3, bytes: null, pages: 100000 })
+            expect((raised.json.user as User).quota).toEqual({ spaces: 3, bytes: null, pages: 100000, fileBytes: null })
             expect((await call(m.browser, 'POST', '/api/spaces', { name: 'Allowed now' })).status).toBe(201)
             // 0 is no limit; null follows the tenant and the site again.
             expect((await call(admin, 'PATCH', path, { quota: { spaces: 0 } })).status).toBe(200)
@@ -3349,12 +3349,17 @@ function suite(target: Target) {
             })
           } finally {
             const cleared = await call(admin, 'PATCH', path, { quota: { spaces: null, bytes: null, pages: null } })
-            expect((cleared.json.user as User).quota).toEqual({ spaces: null, bytes: null, pages: null })
+            expect((cleared.json.user as User).quota).toEqual({
+              spaces: null,
+              bytes: null,
+              pages: null,
+              fileBytes: null,
+            })
           }
           const listed = ((await call(admin, 'GET', `/api/users?q=${m.user.username}`)).json.users as User[]).find(
             (x) => x.id === m.user.id,
           )
-          expect(listed?.quota).toEqual({ spaces: null, bytes: null, pages: null })
+          expect(listed?.quota).toEqual({ spaces: null, bytes: null, pages: null, fileBytes: null })
         })
 
         it('the quotas are layered settings with a person layer, checked like the others; a tenant says what it uses', async () => {
@@ -4482,6 +4487,64 @@ function suite(target: Target) {
           ] as const) {
             const r = await putSite(admin, key, value)
             expect([r.status, r.json.error], key).toEqual([400, 'invalid'])
+          }
+        })
+
+        it('keeps the attachment cache to what the site says, a field at a time', async () => {
+          const before = await siteValue(admin, 'storage.advanced')
+          const cap = 16 * 1024 ** 2
+          const put = await putSite(admin, 'storage.advanced', {
+            attachmentCacheMode: 'all',
+            attachmentCacheBytes: cap,
+          })
+          expect([put.status, put.json?.error]).toEqual([200, undefined])
+          await putSite(admin, 'storage.advanced', { attachmentCacheDays: 30, attachmentCacheMaxFileBytes: 1024 ** 2 })
+          expect(await siteValue(admin, 'storage.advanced')).toMatchObject({
+            attachmentCacheMode: 'all',
+            attachmentCacheBytes: cap,
+            attachmentCacheDays: 30,
+            attachmentCacheMaxFileBytes: 1024 ** 2,
+          })
+          for (const bad of [
+            { attachmentCacheMode: 'some' },
+            { attachmentCacheBytes: cap - 1 },
+            { attachmentCacheDays: 0 },
+            { attachmentCacheMaxFileBytes: -1 },
+          ]) {
+            const r = await putSite(admin, 'storage.advanced', bad)
+            expect([r.status, r.json.error], JSON.stringify(bad)).toEqual([400, 'invalid'])
+          }
+          const fields = Object.keys(before ?? {}).length > 0 ? before : {}
+          await putSite(admin, 'storage.advanced', {
+            attachmentCacheMode: null,
+            attachmentCacheBytes: null,
+            attachmentCacheDays: null,
+            attachmentCacheMaxFileBytes: null,
+            ...fields,
+          })
+        })
+
+        it("lets the largest file be set for the site and for one person, who answers to the site's", async () => {
+          const was = await siteValue(admin, 'files.maxBytes')
+          const m = await newMember(uniq('file'))
+          const limit = async () => (await call(m.browser, 'GET', '/api/meta')).json.maxUpload
+          const own = (fileBytes: number | null) =>
+            call(admin, 'PATCH', `/api/users/${m.user.id}`, { quota: { fileBytes } })
+          try {
+            expect((await putSite(admin, 'files.maxBytes', 20 * 1024 ** 2)).status).toBe(200)
+            expect(await limit()).toBe(20 * 1024 ** 2)
+            const set = await own(3000)
+            expect(set.status).toBe(200)
+            expect(set.json.user.quota.fileBytes).toBe(3000)
+            expect(await limit()).toBe(3000)
+            const over = await own(21 * 1024 ** 2)
+            expect([over.status, over.json.error]).toEqual([409, 'setting_restricted'])
+            expect((await own(0)).status).toBe(400)
+            await own(null)
+            expect(await limit()).toBe(20 * 1024 ** 2)
+            expect((await putSite(admin, 'files.maxBytes', 256 * 1024 ** 2 + 1)).status).toBe(400)
+          } finally {
+            await putSite(admin, 'files.maxBytes', was)
           }
         })
 

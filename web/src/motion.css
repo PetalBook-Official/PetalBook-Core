@@ -8,8 +8,11 @@
     --transition-duration-fast: 150ms;
     /* Arriving, moving, height, steps. */
     --transition-duration-base: 200ms;
-    /* Sheets and large surfaces only. */
+    /* Drawers and large surfaces only. */
     --transition-duration-slow: 250ms;
+    /* A sheet comes up from the bottom of the window, and goes back down (sheets.css). For nothing else. */
+    --transition-duration-rise: 320ms;
+    --transition-duration-sink: 250ms;
     --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-leave: cubic-bezier(0.4, 0, 1, 1);
     --ease-move: cubic-bezier(0.32, 0.72, 0, 1);

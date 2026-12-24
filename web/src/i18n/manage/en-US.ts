@@ -398,7 +398,6 @@ export const manageEn = {
     downloadFor: (id: string) => `Download export ${id}`,
     delete: 'Delete',
     deleteFor: (id: string) => `Delete export ${id}`,
-    warnings: 'Could not be included',
     madeBy: (who: string, when: string) => `Started by ${who}, ${when}`,
     detail: {
       started: (when: string) => `Started ${when}`,

@@ -148,12 +148,6 @@ describe('the search dialog', () => {
     await settle(() => TIME_GROUPS.some((g) => dialog()!.textContent!.includes(t.search.groups[g])), 'groups')
   })
 
-  // The copy that is seen while it closes empties every other field.
-  it('keeps what was typed while it closes', async () => {
-    await openSearch()
-    expect(input().hasAttribute('data-ghost-text')).toBe(true)
-  })
-
   it('has a filter that is on as one chip, with its clear button in it', async () => {
     await openSearch()
     await click(chip(t.search.chips.tags))

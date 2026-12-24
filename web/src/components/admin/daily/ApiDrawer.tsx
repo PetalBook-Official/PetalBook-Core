@@ -7,6 +7,7 @@ import type { DailyApi, DailyScopeData, DailyTryResult, KnownLanguage } from '@/
 import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { Input } from '@/components/ui/input'
 import { OptionalMark, RequiredMark } from '@/components/ui/field-mark'
 import { Label } from '@/components/ui/label'
@@ -97,12 +98,14 @@ export function ApiDrawer({
 }) {
   // Whether the form differs from what it opened with, kept by the editor; closing it then asks first.
   const dirtyRef = useRef(false)
-  const close = () => {
-    if (dirtyRef.current && !window.confirm(d.discardInput)) return
+  const { ask, question } = useQuestion()
+  const close = async () => {
+    if (dirtyRef.current && !(await ask(d.discardInput))) return
     onClose()
   }
   return (
-    <Sheet open asks onOpenChange={(o) => !o && close()}>
+    <Sheet open asks onOpenChange={(o) => !o && void close()}>
+      {question}
       <SheetContent
         side="right"
         data-slot="api-drawer"
@@ -121,7 +124,7 @@ export function ApiDrawer({
           known={data.knownLanguages}
           dirtyRef={dirtyRef}
           onClose={onClose}
-          onCancel={close}
+          onCancel={() => void close()}
         />
       </SheetContent>
     </Sheet>

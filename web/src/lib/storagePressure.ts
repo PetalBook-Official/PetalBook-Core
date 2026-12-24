@@ -2,7 +2,7 @@
 // `storage.advanced`, the ranges a value may have, and how what is typed becomes the partial document the server takes
 // (docs/api.md, "Settings: storage.siteBudget, storage.advanced"). Nothing here talks to the server.
 
-import type { PressureBand, PresetName, StorageAdvancedDoc, StoragePressure } from '@/api/types'
+import type { AttachmentCacheMode, PressureBand, PresetName, StorageAdvancedDoc, StoragePressure } from '@/api/types'
 
 export const MIB = 1024 ** 2
 export const GIB = 1024 ** 3
@@ -45,14 +45,13 @@ export const PRESETS: Record<
 export const PRESET_NAMES = Object.keys(PRESETS) as PresetName[]
 
 // One field of the advanced section: what it is called in the document, its unit in bytes (1 for a count), the range, and
-// whether null is a value of its own (not "the preset's"): reserve, cache cap and active days are `null` by default.
+// whether null is a value of its own (not "the preset's"): reserve and active days are `null` by default.
 export type FieldKey =
   | 'bandElevated'
   | 'bandHigh'
   | 'bandCritical'
   | 'hysteresis'
   | 'reserve'
-  | 'attachmentCache'
   | 'evictDays'
   | 'evictDaysElevated'
   | 'archiveDays'
@@ -76,7 +75,6 @@ export const FIELDS: readonly FieldSpec[] = [
   { key: 'bandCritical', unit: 1, min: 50, max: 99 },
   { key: 'hysteresis', unit: 1, min: 1, max: 30 },
   { key: 'reserve', unit: GIB, min: 0, emptyIsNull: true },
-  { key: 'attachmentCache', unit: MIB, min: 64, emptyIsNull: true },
   { key: 'evictDays', unit: 1, min: 1, max: 365 },
   { key: 'evictDaysElevated', unit: 1, min: 1, max: 365 },
   // 0 means never by time.
@@ -101,7 +99,6 @@ export function presetValues(preset: PresetName): Values {
     bandCritical: p.bands.critical,
     hysteresis: 10,
     reserve: null,
-    attachmentCache: null,
     evictDays: p.evictDays,
     evictDaysElevated: p.evictDaysElevated,
     archiveDays: p.archiveDays,
@@ -122,7 +119,6 @@ export function storedValues(doc: StorageAdvancedDoc): Values {
     bandCritical: n(doc.bands?.critical),
     hysteresis: n(doc.hysteresis),
     reserve: n(doc.reserveBytes),
-    attachmentCache: n(doc.attachmentCacheBytes),
     evictDays: n(doc.evictDays),
     evictDaysElevated: n(doc.evictDaysElevated),
     archiveDays: n(doc.archiveDays),
@@ -231,7 +227,6 @@ export function patchOf(
   }
   put('hysteresis', 'hysteresis')
   put('reserveBytes', 'reserve')
-  put('attachmentCacheBytes', 'attachmentCache')
   put('evictDays', 'evictDays')
   put('evictDaysElevated', 'evictDaysElevated')
   put('archiveDays', 'archiveDays')
@@ -245,6 +240,49 @@ export function patchOf(
   if (Object.keys(prefetch).length > 0) out.prefetch = prefetch
   return { ok: true, patch: out }
 }
+
+// --- the attachment cache ---
+
+// What the site's administrator says of the cache of attachments (docs/api.md, "The attachment cache"); a value the
+// document does not have is its default. It has a section of its own, not a field of the advanced form.
+export interface CacheRule {
+  mode: AttachmentCacheMode
+  maxFile: number
+  days: number
+  // null: automatic, a tenth of the budget.
+  cap: number | null
+}
+export const CACHE_MODES: readonly AttachmentCacheMode[] = ['small', 'all', 'none']
+export const MIN_CACHE = 16 * MIB
+export const CACHE_SIZES: readonly number[] = [GIB, 256 * MIB, 64 * MIB, MIN_CACHE]
+export const CACHE_DAYS = { min: 1, max: 365 }
+
+export const cacheRuleOf = (doc: StorageAdvancedDoc): CacheRule => ({
+  mode: doc.attachmentCacheMode ?? 'small',
+  maxFile: doc.attachmentCacheMaxFileBytes ?? 5 * MIB,
+  days: doc.attachmentCacheDays ?? 7,
+  cap: doc.attachmentCacheBytes ?? null,
+})
+const CACHE_FIELDS = {
+  mode: 'attachmentCacheMode',
+  maxFile: 'attachmentCacheMaxFileBytes',
+  days: 'attachmentCacheDays',
+  cap: 'attachmentCacheBytes',
+} as const satisfies Record<keyof CacheRule, keyof StorageAdvancedDoc>
+
+// The partial document that makes `now` of `was`.
+export function cachePatch(was: CacheRule, now: CacheRule): StorageAdvancedDoc {
+  const keys = (Object.keys(CACHE_FIELDS) as (keyof CacheRule)[]).filter((k) => was[k] !== now[k])
+  return Object.fromEntries(keys.map((k) => [CACHE_FIELDS[k], now[k]]))
+}
+// The document without the cache's fields: what the advanced form is about.
+export function withoutCache(doc: StorageAdvancedDoc): StorageAdvancedDoc {
+  const out = { ...doc }
+  for (const k of Object.values(CACHE_FIELDS)) delete out[k]
+  return out
+}
+// The largest file that is kept under "small files only", for a cache of `cap` bytes.
+export const keptUpTo = (maxFile: number, cap: number): number => Math.min(maxFile, Math.floor(cap / 8))
 
 // --- the budget ---
 

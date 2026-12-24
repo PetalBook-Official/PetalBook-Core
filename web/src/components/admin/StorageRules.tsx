@@ -247,7 +247,8 @@ function StorageForm({ data }: { data: AdminStorage }) {
               value={hosts}
               onChange={(e) => set({ hosts: e.target.value })}
               disabled={data.hosts.fromFlag || saving}
-              className="w-full max-w-md font-mono text-xs"
+              wrapperClassName="max-w-md"
+              className="font-mono text-xs"
               autoComplete="off"
               spellCheck={false}
             />

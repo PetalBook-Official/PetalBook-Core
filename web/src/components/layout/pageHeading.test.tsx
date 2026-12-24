@@ -10,7 +10,8 @@ import { PageHeading } from './PageHeading'
 
 // A list on a phone has its name over the list, and in the capsule of the bar once that has scrolled away
 // (docs/design/apps.md §7.6). Home's big title is its greeting, with the space's
-// name over it; nothing stands in the middle of the bar.
+// name in a capsule at the start of the bar
+// (spaceCapsule.test); nothing stands in the middle of the bar.
 
 beforeAll(installDomShims)
 
@@ -85,28 +86,29 @@ describe('the name of a list on a phone', () => {
 
 describe('home on a phone', () => {
   const line = () => document.querySelector<HTMLElement>('[data-slot="home"] [data-slot="space-name"]')
+  const space = () => document.querySelector<HTMLElement>('header [data-slot="space-capsule"]')
 
-  it('has the greeting for its title, the space’s name over it and in the capsule', async () => {
+  it('has the greeting for its title and the space’s name in the bar alone, at its start', async () => {
     let name = ''
     app = await openApp((fx) => {
       name = fx.data.spaces[0].info.name
       return `${base(fx)}/`
     })
-    await settle(() => line() !== null && capsule() !== null, 'the name')
-    expect(line()!.textContent).toBe(name)
-    expect(capsule()!.textContent).toBe(name)
+    await settle(() => space() !== null, 'the name')
+    expect(line()).toBeNull()
+    expect(space()!.textContent).toContain(name)
+    expect(capsule()).toBeNull()
     expect(centered()).toBe(false)
     const titles = document.querySelectorAll('h1')
     expect(titles).toHaveLength(1)
     expect(titles[0]!.getAttribute('data-slot')).toBe('greeting')
-    expect(line()!.compareDocumentPosition(titles[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('has neither from 768 px, where the sidebar says which space it is', async () => {
     app = await openApp((fx) => `${base(fx)}/`, { width: 768 })
     await settle(() => document.querySelector('header h1') !== null, 'the title')
     expect(line()).toBeNull()
-    expect(capsule()).toBeNull()
+    expect(space()).toBeNull()
   })
 })
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
@@ -9,6 +9,7 @@ import { tsec } from '@/i18n/security'
 import { tt } from '@/i18n/tenants'
 import { tu } from '@/i18n/usage'
 import { byLabel, click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { answer } from '@/testing/question'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { addPerson } from '@/testing/adminScene'
 import { saveBar, savePage } from '@/testing/settingsPage'
@@ -106,18 +107,15 @@ describe("a person's profile", () => {
         (a) => a.textContent?.trim() === tc.person.tabs.security,
       )!
     const here = locationText()
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(tab())
-    expect(ask).toHaveBeenCalledWith(tt.settings.leaveUnsaved(1))
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
     expect(locationText()).toBe(here)
     expect(saveBar()).not.toBeNull()
-    ask.mockReturnValue(true)
     await click(tab())
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'discard')
     await settle(() => locationText().endsWith('/security'), 'the security tab')
     await settle(() => saveBar() === null, 'the old tab to go')
-    expect(ask).toHaveBeenCalledTimes(2)
     expect(patches()).toHaveLength(0)
-    ask.mockRestore()
   })
 
   it('counts every change in one bar, sends nothing until Save, and then one request for each changed field', async () => {

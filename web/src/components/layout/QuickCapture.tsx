@@ -24,6 +24,7 @@ import { canWrite } from '@/lib/permissions'
 import { FormMessage } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import {
   Dialog,
   DialogContent,
@@ -92,8 +93,10 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
   const setPictures = useCallback((p: boolean) => {
     pictures.current = p
   }, [])
-  const close = () => {
-    if (busy.current || (pictures.current && !window.confirm(t.capture.discardImages))) return
+  // (In another space the box goes, and the question with it.)
+  const { ask, question } = useQuestion(open && available && form !== null)
+  const close = async () => {
+    if (busy.current || (pictures.current && !(await ask(t.capture.discardImages)))) return
     setOpen(false)
   }
   useEffect(() => {
@@ -116,16 +119,17 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
       <Dialog
         open={open && available && form !== null}
         asks={() => busy.current || pictures.current}
-        onOpenChange={(o) => (o ? setOpen(true) : close())}
+        onOpenChange={(o) => (o ? setOpen(true) : void close())}
         onOpenChangeComplete={(o) => !o && dropForm()}
       >
+        {question}
         {form !== null && space && (
           <CaptureForm
             key={form}
             opener={opener}
             space={space.id}
             inbox={space.inbox}
-            onClose={close}
+            onClose={() => void close()}
             // A save that ends late does not close a box opened since.
             onDone={() => openings.current === form && setOpen(false)}
             onBusy={setBusy}
@@ -398,8 +402,6 @@ function CaptureForm({
         <Textarea
           ref={field}
           autoFocus
-          // Stays drawn while a change of space closes the box (ui/exitGhost).
-          data-ghost-text=""
           value={text}
           // Not while it is being saved: what is typed then would be in neither
           // the page nor the kept text.

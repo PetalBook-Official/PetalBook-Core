@@ -149,7 +149,7 @@ function AddFilter({
   return (
     <form
       aria-label={tp.filter.add}
-      className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2 pb-fade"
+      className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 pb-fade"
       onSubmit={(e) => {
         e.preventDefault()
         if (filter) onAdd(filter)

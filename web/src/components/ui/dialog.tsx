@@ -7,6 +7,7 @@ import { XIcon } from 'lucide-react'
 import { t } from '@/i18n'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
+import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { useLayerEdges } from '@/lib/windowEdges'
 import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot, type Asks } from '@/lib/layers'
@@ -29,7 +30,13 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
 
 // `page`: on a phone what it lies under takes the whole screen as a page does (the settings, the search), so a bar at
 // the side of the screen stays (layout/BottomBar).
-function DialogOverlay({ className, page, ...props }: DialogPrimitive.Backdrop.Props & { page?: boolean }) {
+// `sheet`: on a phone what lies on it is a sheet, and it fades along with that.
+function DialogOverlay({
+  className,
+  page,
+  sheet,
+  ...props
+}: DialogPrimitive.Backdrop.Props & { page?: boolean; sheet?: boolean }) {
   useLayerEdges()
   const scrim = useLayerPart('scrim', useExitGhost())
   return (
@@ -40,6 +47,7 @@ function DialogOverlay({ className, page, ...props }: DialogPrimitive.Backdrop.P
       forceRender
       className={cn(
         'fixed inset-0 isolate z-50 bg-black/10 duration-base ease-out data-closed:duration-fast supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0',
+        sheet && 'max-sm:pb-rise-ground',
         className,
       )}
       {...props}
@@ -69,22 +77,22 @@ function DialogContent({
   full?: boolean
 }) {
   const ghost = useExitGhost()
-  const popup = useLayerPart('popup', ref ?? ghost)
+  const popup = useLayerPart('popup', useSheetHeight(ref ?? ghost))
+  const rises = sheet || scroll
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay sheet={rises} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         ref={popup}
         className={cn(
           'group/depth @container/dialog fixed z-50 grid grid-cols-[minmax(0,1fr)] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-base ease-enter data-closed:duration-fast data-closed:ease-out outline-none data-nested-dialog-open:brightness-75 sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-closed:zoom-out-95',
-          (sheet || scroll) &&
-            'max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:data-open:slide-in-from-bottom-8 max-sm:data-open:zoom-in-100 max-sm:data-closed:slide-out-to-bottom-8 max-sm:data-closed:zoom-out-100',
+          rises && 'max-sm:pb-rise max-sm:max-w-none max-sm:rounded-b-none',
           full && 'max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none',
           scroll && 'flex flex-col overflow-hidden overflow-y-hidden',
           className,
         )}
-        data-sheet={sheet || scroll ? '' : undefined}
+        data-sheet={rises ? '' : undefined}
         data-full={full ? '' : undefined}
         {...props}
         // What it is, whatever `data-slot` the caller gives it: where it stands and what it keeps clear of (edges.css).
@@ -98,7 +106,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
+            render={<Button variant="ghost" className="absolute top-2 right-(--press-side)" size="icon-sm" />}
           >
             <XIcon />
             <span className="sr-only">{t.common.close}</span>
@@ -135,7 +143,10 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
-      className={cn('dialog-foot -mx-4 -mb-4 shrink-0 rounded-b-xl border-t bg-muted/50 p-4 phone:py-3', className)}
+      className={cn(
+        'dialog-foot -mx-4 -mb-4 shrink-0 rounded-b-xl border-t bg-muted/50 px-(--foot-side) pt-4 pb-(--foot-under) phone:pt-3',
+        className,
+      )}
       {...props}
     >
       {children}
