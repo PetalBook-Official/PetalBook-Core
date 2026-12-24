@@ -48,6 +48,7 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
   'components/search/AllSpaces.tsx': { nothing: 'the footer, which fades in with `pb-fade`' },
   'components/search/FilterChips.tsx': { words: 'its lists follow what is typed' },
   'components/skeletons.tsx': { words: 'for a screen reader alone' },
+  'components/ui/skeleton-inline.tsx': { pulse: 'the bar itself, in a line' },
   'components/ui/skeleton.tsx': { pulse: 'the bar itself' },
 }
 

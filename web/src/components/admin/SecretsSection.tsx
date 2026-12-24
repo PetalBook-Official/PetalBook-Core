@@ -201,7 +201,7 @@ function ReplaceForm({ tenant, secret, onClose }: { tenant?: string; secret: Sec
         />
       </div>
       <FormNotice>{error}</FormNotice>
-      <DialogFooter className="gap-2">
+      <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {ts.cancel}
         </Button>

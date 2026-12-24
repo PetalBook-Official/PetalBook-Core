@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { gapFrom, TriggerContext, useEdgeRoom, useTriggerPlace, useTriggerRef, useUnderBar } from './floatingGap'
 import { ChevronRightIcon, CheckIcon } from 'lucide-react'
 import { useLayerPart } from '@/lib/backing'
+import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { useLayerRoot } from '@/lib/layers'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
@@ -34,7 +35,7 @@ function DropdownMenuContent({
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding'>) {
-  const popup = useLayerPart('popup', ref)
+  const popup = useLayerPart('popup', useSheetHeight(ref))
   const edges = useEdgeRoom()
   const place = React.useContext(TriggerContext)
   // A submenu has no trigger in the bar.
@@ -55,6 +56,8 @@ function DropdownMenuContent({
           ref={popup}
           className={cn(
             'z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(8rem,var(--anchor-width))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-fast ease-enter data-closed:ease-out outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95',
+            // Short of room under the top bar it is a sheet (ui/floatingGap).
+            'in-data-bar-sheet:pb-rise',
             className,
           )}
           {...props}

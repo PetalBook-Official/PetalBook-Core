@@ -9,7 +9,9 @@ import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
+import { tm } from '@/i18n/moves'
 import { tsg } from '@/i18n/setup'
+import { ts as tst } from '@/i18n/storage'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { tp } from '@/i18n/people'
@@ -228,12 +230,14 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(JSON.parse(m!.requests.find((r) => r.method === 'PATCH')!.body!)).toEqual({ name: '新名字' })
   })
 
-  it('sync: the remote repository, as before', async () => {
+  it('sync: where the space is stored, and its attachments', async () => {
     await open('/settings/sync')
-    await settle(() => panelText().includes(t.remote.intro), 'sync')
+    await settle(() => panelText().includes(tm.card.now.server), 'sync')
     expect(heading()).toBe(t.settingsUi.sections.sync)
-    expect(panelText()).toContain(t.remote.intro)
-    expect(dialog()!.textContent).toContain(tsg.remote.title)
+    expect(panelText()).toContain(tm.card.title)
+    expect(panelText()).toContain(tst.assets.title)
+    // The guide is behind the button.
+    expect(dialog()!.textContent).not.toContain(tsg.remote.repo.title)
   })
 
   it('import: the way to the import page', async () => {

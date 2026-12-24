@@ -166,7 +166,7 @@ export const githubEn = {
     viaTenantOf: (account: string) => `Your organization’s repository on ${account}`,
     viaSiteOf: (account: string) => `A repository in the site’s storage organization, ${account}`,
     atTargetNote:
-      'This space was created at your organization’s storage and stays there: its repository cannot be changed or disconnected. Deleting the space leaves the repository as it is.',
+      'This repository was created by the storage location and cannot be changed or disconnected by itself. Deleting the space leaves the repository as it is.',
     viaUserOf: (username: string, login: string) => `GitHub connection of ${username}${login ? ` (${login})` : ''}`,
     reconnect: 'Connect GitHub again',
     accountLinks: 'Open connected accounts',

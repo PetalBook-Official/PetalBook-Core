@@ -69,7 +69,6 @@ export function OpenSpaces({ org }: { org: string }) {
     <>
       <input
         type="search"
-        data-ghost-text=""
         value={search}
         maxLength={80}
         onChange={(e) => setSearch(e.target.value)}

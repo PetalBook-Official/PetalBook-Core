@@ -267,7 +267,10 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
         {notice.text}
       </FormNotice>
       {/* In reach however many are found and chosen. */}
-      <div className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-4 dialog-foot">
+      <div
+        data-slot="share-dialog-footer"
+        className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under) dialog-foot"
+      >
         <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}
         </Button>
@@ -395,7 +398,10 @@ export function Footer({
   }
   const Icon = copied ? Check : Copy
   return (
-    <div className="sticky -bottom-4 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-4 pt-3 pb-4">
+    <div
+      data-slot="share-dialog-footer"
+      className="sticky -bottom-4 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under)"
+    >
       <FormNotice className="mb-3">{failed ? tsh.copyFailed : ''}</FormNotice>
       <div className="dialog-foot">
         {url !== null && (

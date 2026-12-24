@@ -348,6 +348,7 @@ function FreshToken({ created, onDone }: { created: CreatedToken; onDone: () => 
           className="w-full min-w-0 flex-1 basis-56 font-mono text-xs"
           readOnly
           value={created.secret}
+          data-secret=""
           aria-label={created.token.name}
           onFocus={(e) => e.currentTarget.select()}
         />
