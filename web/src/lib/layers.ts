@@ -342,6 +342,8 @@ function settle() {
   // Not held up by the history: a layer the shell closes has no step.
   tell()
   if (!win || moving || waiting.length > 0) return
+  // (The router counts the first page only once this is set up.)
+  pageIdx ??= stateNow().idx
   for (const l of layers) l.page ??= pageKey
   const want = count(layers)
   if (steps > want) {
@@ -451,6 +453,13 @@ function gestureOver() {
 }
 
 function onPop(e: Event) {
+  // An entry the browser made (a part of the page, by its address): it gets a key before the router reads it. Without one
+  // all of them would be the same to the router, and one that is new the same as one that is come back to.
+  // It is the one after the page that was on, so that back from it is known to be a page as well.
+  if (win && win.history.state == null) {
+    const next = pageIdx === undefined ? {} : { idx: pageIdx + 1 }
+    win.history.replaceState({ ...next, key: Math.random().toString(36).slice(2, 10) }, '')
+  }
   const debt = owed.get(keyOf(stateNow()))
   if (debt) {
     const at = stateNow()

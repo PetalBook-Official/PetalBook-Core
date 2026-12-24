@@ -101,15 +101,12 @@ export function returnTo(ret: AdminReturn, root: string) {
   memory.going = { to: ret.to, y: ret.y, root: ret.to === root ? null : root }
 }
 
+const keyNow = () => (window.history.state as { key?: string } | null)?.key
 const isPlace = (id: string): id is NavPlace => id === 'home' || id === 'notifications' || id === 'me'
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // How long a page may still grow once its content is there.
 const RESTORE_MS = 1000
-// What a hand does is followed by its scroll within this time.
-const HAND_MS = 1000
-// A finger that is laid down moves a little: this much is a scroll.
-const SLOP = 8
 
 // A scroll is being put back: what the window is scrolled to meanwhile is not the person's.
 let restoring: { end: () => void } | null = null
@@ -128,38 +125,54 @@ function waits(page: Element, short: boolean): boolean {
   })
 }
 
-// Scrolls to `y`, again each time the page grows, until a second after its content is there; where the person scrolls
-// it ends, and so it does in a window of another width, where `y` is another place (lib/keepPlace). `there` is told
-// once, when the content is there and stands where it is to stand. Without `y` nothing is scrolled. `where` is what the
-// content is in: the settings, which are not at once there, for one. Returns what stops it.
+// Scrolls to `y`, again each time the page grows, until a second after its content is there; where somebody scrolls it
+// ends, and so it does in a window of another width, where `y` is another place (lib/keepPlace). `there` is told once,
+// when the content is there and stands where it is to stand. Without `y` nothing is scrolled. `where` is what the content
+// is in: the settings, which are not at once there, for one. `ended` is told where the time was up. Returns what stops it.
+//
+// Who scrolled is not guessed from keys, presses or time: find in page, a selection dragged to the edge or a script may
+// scroll whenever they like. The browser moves a page by itself in two ways, and is kept from both meanwhile: it anchors
+// nothing, and the page gets no shorter before this has looked. So a page that is not where it was put was scrolled.
 export function restoreScroll(
   y: number | undefined,
   there?: () => void,
   where: () => Element | null = main,
+  ended?: () => void,
 ): () => void {
   const me = { end }
   // (A scrollbar that comes with the page's length changes the one, a page too wide for a moment the other.)
-  const root = document.documentElement
+  const { documentElement: root, body } = document
   const [page, screen] = [root.clientWidth, window.innerWidth]
   let over = y === undefined
   let gone = false
-  let put = 0
-  let tall = 0
+  let put: number | null = null
   let again: ReturnType<typeof setTimeout> | undefined
   let limit: ReturnType<typeof setTimeout> | undefined
   if (!over) restoring = me
 
+  const scrolled = () => {
+    // Under the picture of a shell nobody does: what a finger moves there is put back.
+    if (put === null || underPicture() || Math.abs(window.scrollY - put) <= 1) return false
+    // (A window that got higher leaves less to scroll, and the page at its end.)
+    const most = root.scrollHeight - window.innerHeight
+    return !(put > most && window.scrollY >= most - 1)
+  }
   const go = () => {
-    if (over) return
     // Another width; or a phone's keyboard, under which the page scrolls in a box of its own.
     if ((root.clientWidth !== page && window.innerWidth !== screen) || root.hasAttribute(SHELL_ATTR)) return end()
-    window.scrollTo({ top: y, behavior: 'instant' })
+    if (scrolled()) return end()
+    root.style.minHeight = ''
+    const { scrollHeight } = root
+    // (Not where it is there already: it would stop a scroll that is just beginning.)
+    if (Math.abs(window.scrollY - y!) > 0.5) window.scrollTo({ top: y, behavior: 'instant' })
     put = window.scrollY
-    tall = root.scrollHeight
+    root.style.minHeight = `${scrollHeight}px`
   }
   const look = () => {
     if (gone) return
-    go()
+    if (!over) go()
+    // (It has ended, and looked.)
+    if (gone) return
     const short = !over && Math.abs(window.scrollY - y!) > 1
     const page = where()
     clearTimeout(again)
@@ -169,17 +182,27 @@ export function restoreScroll(
       limit = undefined
       return
     }
-    if (!over) limit ??= setTimeout(end, RESTORE_MS)
+    if (!over)
+      limit ??= setTimeout(() => {
+        end()
+        ended?.()
+      }, RESTORE_MS)
     if (!short) say()
+  }
+  function free() {
+    over = true
+    clearTimeout(limit)
+    if (restoring !== me) return
+    restoring = null
+    root.style.minHeight = ''
+    body.style.overflowAnchor = ''
+    window.removeEventListener('scroll', onScroll, true)
+    window.removeEventListener('input', end, true)
   }
   // Nothing more is put back. Whether the content is there is still looked for.
   function end() {
     if (over) return
-    over = true
-    clearTimeout(limit)
-    if (restoring === me) restoring = null
-    hands.forEach((e) => window.removeEventListener(e, onHand, true))
-    window.removeEventListener('scroll', onScroll, true)
+    free()
     look()
   }
   function say() {
@@ -192,75 +215,26 @@ export function restoreScroll(
   }
   function stop() {
     if (gone) return
-    gone = over = true
-    if (restoring === me) restoring = null
+    gone = true
+    free()
     sized?.disconnect()
     off()
-    clearTimeout(limit)
     clearTimeout(again)
-    hands.forEach((e) => window.removeEventListener(e, onHand, true))
-    window.removeEventListener('scroll', onScroll, true)
-  }
-
-  // A hand on the page is not yet a scroll: a tap, or a page that is too short to scroll, changes nothing.
-  // A press scrolls only where the app answers it so (an edge that is dragged to, a jump).
-  let hand = -Infinity
-  let press = -Infinity
-  let from: number | null = null
-  // The browser scrolls with the finger that is down, and may tell none of its moves any more (Chromium).
-  let pans = false
-  const hands = [
-    'touchstart',
-    'touchmove',
-    'touchend',
-    'touchcancel',
-    'pointercancel',
-    'wheel',
-    'keydown',
-    'pointerdown',
-  ] as const
-  function onHand(e: Event) {
-    const now = (e as TouchEvent).touches?.[0]?.clientY ?? null
-    if (e.type === 'pointercancel') return void (pans = true)
-    if (e.type.startsWith('touch') && e.type !== 'touchmove') {
-      // It is lifted, and the page goes on for a moment. (A finger the system has taken is canceled.)
-      if (pans && e.type === 'touchend' && !underPicture()) hand = performance.now()
-      pans = false
-      if (e.type !== 'touchstart') return
-    }
-    // Under the picture of a shell a finger does nothing; what it goes on to do once that is gone counts from there.
-    if (e.type === 'touchstart' || (e.type === 'touchmove' && underPicture())) return void (from = now)
-    if (underPicture()) return
-    if (e.type === 'touchmove') {
-      // (It may have come down before this began.)
-      from ??= now
-      if (from === null || now === null || Math.abs(now - from) < SLOP) return
-    }
-    // (On the root itself: the scrollbar.)
-    if (e.type === 'pointerdown' && e.target !== root) return void (press = performance.now())
-    // What is written moves the page by itself.
-    if (e.type === 'keydown' && (e.target as Element | null)?.closest?.('input, textarea, [contenteditable]'))
-      return end()
-    hand = performance.now()
   }
   function onScroll() {
-    if (Math.abs(window.scrollY - put) <= 1) return
-    const now = performance.now()
-    if (pans && !underPicture()) hand = now
-    // Where the page has another length the browser may have moved it, and not the press.
-    if (now - hand > HAND_MS && (now - press > HAND_MS || root.scrollHeight !== tall)) return
-    // The page got shorter, and the browser went to its end.
-    if (window.scrollY < put && window.scrollY >= root.scrollHeight - window.innerHeight - 1) return
-    end()
+    if (underPicture()) go()
+    else if (scrolled()) end()
   }
   const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(look)
   const off = onLanded(look)
   if (!over) {
-    hands.forEach((e) => window.addEventListener(e, onHand, { capture: true, passive: true }))
+    body.style.overflowAnchor = 'none'
     // Before what notes the person's scroll hears of it.
     window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    // What is written moves the page as well, and is not to be moved.
+    window.addEventListener('input', end, true)
   }
-  sized?.observe(document.body)
+  sized?.observe(body)
   look()
   return stop
 }
@@ -317,15 +291,14 @@ export function useNavPlaces({
   const navigate = useNavigate()
   const { key, pathname } = location
   const addr = pathname + location.search + location.hash
-  // Whose the noted scroll is. The entries the router did not make (the first; a part of the page asked for by hand in
-  // the address bar) all have the one key.
-  const entry = key === 'default' ? `${key} ${addr}` : key
   // A move that takes a page's place and is to start at its top (Back with nothing before it, BackButton).
   const top = type === 'REPLACE' && (location.state as { top?: boolean } | null)?.top === true
   const active = activeEntry(pathname)
 
   // The entry of the history on the screen; null while the settings lie over it, or before its page is.
   const here = useRef<string | null>(null)
+  // What the browser called it then: a scroll that comes when it has gone on already is not this one's.
+  const named = useRef<string | undefined>(undefined)
   // The page under the settings, and the last page there was.
   const last = useRef<{ addr: string; pathname: string; key: string } | null>(null)
   const covered = useRef(false)
@@ -349,7 +322,7 @@ export function useNavPlaces({
     let said = false
     const say = () => {
       // (Another back may be on its way already: the page it leads to answers for both.)
-      const at = (window.history.state as { key?: string } | null)?.key ?? 'default'
+      const at = keyNow() ?? 'default'
       if (said || shown.current.key !== key || onItsWay() || at !== key) return
       said = true
       tell()
@@ -370,6 +343,7 @@ export function useNavPlaces({
     else if (memory.space !== space && memory.space !== '') memory.places.clear()
     memory.person = who
     memory.space = space
+    named.current = keyNow()
     const other = shown.current.key !== key
     shown.current = { key, whose }
     if (other) {
@@ -388,19 +362,19 @@ export function useNavPlaces({
     const first = last.current === null
     const before = last.current
     const moved = before?.pathname !== pathname
-    const same = here.current === entry
+    const same = here.current === key
     covered.current = false
-    here.current = entry
-    last.current = { addr, pathname, key: entry }
+    here.current = key
+    last.current = { addr, pathname, key }
     // A document is not a place to come back to: it has no bar, so a press could only lead there and Back out again.
-    if (places && isPlace(active) && !isDocumentPath(pathname)) memory.places.set(active, { to: addr, key: entry })
+    if (places && isPlace(active) && !isDocumentPath(pathname)) memory.places.set(active, { to: addr, key })
     if (before && !isAdminPath(before.pathname) && isAdminPath(pathname))
       keepReturn({ to: before.addr, y: memory.scrolls.get(before.key) ?? 0, person, tenant })
     const want = memory.going?.to === addr ? memory.going : null
     memory.going = null
     // The page held under the settings is as it was; the first one is the browser's to place.
     if (uncovered || first || same) {
-      if (!memory.scrolls.has(entry)) memory.scrolls.set(entry, window.scrollY)
+      if (!memory.scrolls.has(key)) memory.scrolls.set(key, window.scrollY)
       tell()
       // Another way of asking for the same page, or a tree that was made anew.
       if (backAwaited() && (first || other)) {
@@ -411,12 +385,12 @@ export function useNavPlaces({
     }
     stop.current?.()
     stop.current = null
-    returned.current = want?.root ? { key: entry, root: want.root } : null
+    returned.current = want?.root ? { key, root: want.root } : null
     const y = want
       ? want.y
       : type === 'POP'
         ? // One this document has not shown yet opens at its top, or where its address says.
-          (memory.scrolls.get(entry) ?? (location.hash ? undefined : 0))
+          (memory.scrolls.get(key) ?? (location.hash ? undefined : 0))
         : (type === 'PUSH' || top) && moved && !location.hash
           ? 0
           : undefined
@@ -424,41 +398,32 @@ export function useNavPlaces({
     const keep = type === 'POP' || (want !== null && want.y > 0)
     if (y !== undefined && !keep) window.scrollTo({ top: y, behavior: 'instant' })
     // Its place, though it may never be scrolled.
-    if (!memory.scrolls.has(entry)) memory.scrolls.set(entry, y ?? window.scrollY)
+    if (!memory.scrolls.has(key)) memory.scrolls.set(key, y ?? window.scrollY)
     tell(y)
-    stop.current = restoreScroll(keep ? y : undefined, arrived)
-  }, [
-    places,
-    person,
-    tenant,
-    space,
-    whose,
-    addr,
-    key,
-    entry,
-    pathname,
-    location.hash,
-    top,
-    active,
-    type,
-    tell,
-    arrived,
-  ])
+    stop.current = restoreScroll(keep ? y : undefined, arrived, main, () => {
+      // It may have stayed too short for its place: where it stands now is where it is left.
+      memory.scrolls.set(key, window.scrollY)
+      tell()
+    })
+  }, [places, person, tenant, space, whose, addr, key, pathname, location.hash, top, active, type, tell, arrived])
 
   // Once the commit that drew the secret is done (it may have changed the page too), and before it is painted.
   useLayoutEffect(() => onPrivate(() => queueMicrotask(() => tell())), [tell])
 
   // The app goes from the page: what was a page of it is no longer the person's to be seen.
-  useEffect(
-    () => () => tellPage((window.history.state as { key?: string } | null)?.key ?? 'default', 0, `gone ${scopes}`),
-    [],
-  )
+  useEffect(() => () => tellPage(keyNow() ?? 'default', 0, `gone ${scopes}`), [])
 
   useEffect(() => {
     // The browser would scroll the page that is still on the screen; it does so again for a reload.
     window.history.scrollRestoration = 'manual'
     const onScroll = () => {
-      if (here.current === null || isRestoring() || document.documentElement.hasAttribute(SHELL_ATTR)) return
+      if (
+        here.current === null ||
+        named.current !== keyNow() ||
+        isRestoring() ||
+        document.documentElement.hasAttribute(SHELL_ATTR)
+      )
+        return
       memory.scrolls.set(here.current, window.scrollY)
       clearTimeout(rest.current)
       rest.current = setTimeout(tell, REST_MS)

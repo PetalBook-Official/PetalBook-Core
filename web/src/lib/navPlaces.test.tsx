@@ -19,6 +19,7 @@ import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { backAsked, backDone, backLeft, forgetBack, underPicture } from './pageBack'
 import { stepTo } from './pageMotion'
 import type { NavPage } from './shell'
+import { throughLayers } from './layers'
 import { LEFT_MS, usePrivate } from './privateEntry'
 
 // Where a press on the phone's bar goes, and what is on the screen then. The window's scroll is made up: jsdom has none.
@@ -82,6 +83,7 @@ beforeEach(async () => {
   forgetBack()
   forgetAdminReturn()
   Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y })
+  vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(9000)
   window.scrollTo = ((o: { top: number; behavior?: string }) => {
     scrolls(o)
     y = o.top
@@ -315,10 +317,27 @@ describe('into the administration and back', () => {
 })
 
 describe('putting a scroll back', () => {
+  // The page has another length: the browser leaves it at its end where it stood further down.
+  const isLong = (height: number) => {
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(height)
+    y = Math.min(y, height - window.innerHeight)
+    window.scrollTo = ((o: { top: number }) =>
+      void (y = Math.min(o.top, height - window.innerHeight))) as typeof scrollTo
+  }
+
   it('goes on while the page grows, until a second is over', () => {
     vi.useFakeTimers()
+    isLong(968)
     restoreScroll(800)
-    y = 200
+    expect(y).toBe(200)
+    isLong(3000)
+    resized()
+    expect(y).toBe(800)
+    // It got shorter, and long again.
+    isLong(900)
+    window.dispatchEvent(new Event('scroll'))
+    resized()
+    isLong(3000)
     resized()
     expect(y).toBe(800)
     vi.advanceTimersByTime(1000)
@@ -332,7 +351,9 @@ describe('putting a scroll back', () => {
     restoreScroll(800)
     // Only a scrollbar.
     width.mockReturnValue(396)
-    y = 10
+    isLong(900)
+    resized()
+    isLong(3000)
     resized()
     expect(y).toBe(800)
     vi.stubGlobal('innerWidth', 914)
@@ -346,12 +367,15 @@ describe('putting a scroll back', () => {
   const finger = (type: string, clientY: number) =>
     window.dispatchEvent(Object.assign(new Event(type), { touches: [{ clientY }] }))
 
-  it('is not ended by a finger that only lies on the page', () => {
+  it('is not ended by a tap, a finger that lies on the page or a key, where nothing scrolls', () => {
+    isLong(968)
     restoreScroll(800)
     finger('touchstart', 300)
     finger('touchmove', 303)
-    y = 10
-    window.dispatchEvent(new Event('scroll'))
+    finger('touchend', 303)
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }))
+    isLong(3000)
     resized()
     expect(y).toBe(800)
   })
@@ -369,16 +393,14 @@ describe('putting a scroll back', () => {
   })
 
   it('ends when a press scrolls the page, and not for one that scrolls nothing', () => {
-    let tall = 5000
-    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockImplementation(() => tall)
     const press = () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     restoreScroll(800)
     press()
+    // The page got shorter, and the browser moved it: not the press.
+    isLong(1408)
+    window.dispatchEvent(new Event('scroll'))
     resized()
-    expect(y).toBe(800)
-    // The page got another length, and the browser moved it: not the press.
-    tall = 4000
-    scrollBy(640)
+    isLong(5000)
     resized()
     expect(y).toBe(800)
     press()
@@ -398,10 +420,48 @@ describe('putting a scroll back', () => {
     expect(y).toBe(890)
   })
 
+  // Find in page, a selection that is dragged to the edge, a script: nothing says how long after what the page scrolls.
+  it.each([
+    ['a key', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }))],
+    ['a pointer that is held', () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))],
+    ['nothing that is told', () => {}],
+  ])('ends for a scroll that comes late, after %s', (_, hand) => {
+    vi.useFakeTimers()
+    const wait = document.body.appendChild(document.createElement('p'))
+    wait.dataset.placeholder = ''
+    wait.getBoundingClientRect = () => ({ top: 0, bottom: 20 }) as DOMRect
+    restoreScroll(800)
+    hand()
+    vi.advanceTimersByTime(2500)
+    scrollBy(1300)
+    wait.remove()
+    resized()
+    expect(y).toBe(1300)
+  })
+
+  it('ends for a scroll the page is not told of before it grows', () => {
+    restoreScroll(800)
+    y = 700
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(9500)
+    resized()
+    expect(y).toBe(700)
+  })
+
+  it('lets the browser not move the page meanwhile, and lets it again afterwards', () => {
+    const { documentElement: html, body } = document
+    const stop = restoreScroll(800)
+    expect([html.style.minHeight, body.style.overflowAnchor]).toEqual(['9000px', 'none'])
+    scrollBy(700)
+    expect([html.style.minHeight, body.style.overflowAnchor]).toEqual(['', ''])
+    stop()
+    restoreScroll(800)()
+    expect([html.style.minHeight, body.style.overflowAnchor]).toEqual(['', ''])
+  })
+
   it('ends when something is written', () => {
     restoreScroll(800)
     const field = document.body.appendChild(document.createElement('input'))
-    field.dispatchEvent(new Event('keydown', { bubbles: true }))
+    field.dispatchEvent(new Event('input', { bubbles: true }))
     y = 10
     resized()
     expect(y).toBe(10)
@@ -499,6 +559,7 @@ describe('an address that is given another part of the page by hand', () => {
   it('is left where the browser went, not taken for a page that is come back to', async () => {
     await act(async () => root.unmount())
     window.history.replaceState(null, '', '/s/a/')
+    throughLayers(window)
     const browser = createBrowserRouter([{ element: <Shell />, children: [{ path: '*', element: <p>page</p> }] }])
     root = createRoot(document.createElement('div'))
     await act(async () => root.render(<RouterProvider router={browser} />))
@@ -511,6 +572,43 @@ describe('an address that is given another part of the page by hand', () => {
     expect(browser.state.location.hash).toBe('#part')
     resized()
     expect(y).toBe(900)
+    browser.dispose()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('goes there again when it was there before, and each is come back to where it was left', async () => {
+    await act(async () => root.unmount())
+    window.history.replaceState(null, '', '/s/a/')
+    throughLayers(window)
+    const browser = createBrowserRouter([{ element: <Shell />, children: [{ path: '*', element: <p>page</p> }] }])
+    root = createRoot(document.createElement('div'))
+    await act(async () => root.render(<RouterProvider router={browser} />))
+    await act(async () => void (await browser.navigate('/s/a/p/doc')))
+    scrollBy(500)
+    const part = (hash: string, top: number) =>
+      act(async () => {
+        window.location.hash = hash
+        // The browser goes there at once, and the router hears of it later.
+        scrollBy(top)
+        await new Promise((r) => setTimeout(r, 20))
+        resized()
+      })
+    await part('a', 1000)
+    scrollBy(1700)
+    await part('b', 2000)
+    await part('a', 1000)
+    expect(y).toBe(1000)
+    const back = () =>
+      act(async () => {
+        window.history.back()
+        await new Promise((r) => setTimeout(r, 30))
+      })
+    await back()
+    expect(y).toBe(2000)
+    await back()
+    expect(y).toBe(1700)
+    await back()
+    expect(y).toBe(500)
     browser.dispose()
     window.history.replaceState(null, '', '/')
   })
@@ -692,6 +790,7 @@ describe('a shell that keeps pictures of pages', () => {
     // What it did under the picture was not a scroll of the person's.
     resized()
     expect(y).toBe(3000)
+    window.history.replaceState(null, '')
     finger('touchmove', 495)
     finger('touchmove', 200)
     scrollBy(3375)
@@ -717,17 +816,6 @@ describe('a shell that keeps pictures of pages', () => {
     scrollBy(3375)
     resized()
     expect(y).toBe(3375)
-  })
-
-  it('goes on putting the page back when the finger was taken by the system', async () => {
-    await start(all)
-    restoreScroll(3000)
-    finger('touchstart', 600)
-    window.dispatchEvent(new Event('pointercancel'))
-    window.dispatchEvent(new Event('touchcancel'))
-    scrollBy(2000)
-    resized()
-    expect(y).toBe(3000)
   })
 
   it('is not listened to by a hand while its picture lies over the page', async () => {

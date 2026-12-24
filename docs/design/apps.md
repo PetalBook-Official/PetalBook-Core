@@ -1297,7 +1297,9 @@ In an app the shell draws it natively; in a browser the web draws it
     `began` holds here too. The shell never goes back by itself.
   - **`nav.page {key, scroll, scope, private?}`** is sent when another entry of the history is on
     the screen, the settings' too, and 150 ms after its scroll has come to rest.
-    - `key` names the entry. The same page opened twice has two.
+    - `key` names the entry. The same page opened twice has two, and so has a page that was
+      gone on in by the address of a heading. Back from there is a step like any other:
+      `nav.back.state` says so, and it has its answer.
     - `scroll` is how far the window is scrolled, in whole CSS pixels. For a page that is
       come back to it is the place it is being put back to; if the page has become too
       short for that, the real place follows.
