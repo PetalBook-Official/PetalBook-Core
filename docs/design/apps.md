@@ -1006,7 +1006,7 @@ them on desktop):
 | `nav.back.state` | call | `{does: 'none' \| 'web' \| 'shell', asks}`; at load and on every change (§7.6) | For a shell that goes back from page to page with its own gesture too: what back would do now, and whether a question comes first |
 | `nav.page` | call | `{key, index, scroll, scope, private?}`; on every other entry and when its scroll has come to rest (§7.6) | Which entry of the history is on the screen, how far it is scrolled, and whose it is, for a shell that keeps pictures of pages |
 | `nav.back.done` | call | `{result: 'arrived' \| 'stayed' \| 'asking'}` ; once for each `nav.back` that was for a page (§7.6) | What became of a `nav.back` that was for a page |
-| `nav.back.gone` | event | none; once each time the shell has taken away its picture, or the plain ground in place of one (§7.6) | The page scrolls and moves by itself again at once |
+| `nav.back.gone` | event | none; when the shell's last picture, or the plain ground in place of one, is off the page (§7.6) | The page scrolls and moves by itself again at once |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
@@ -1355,6 +1355,15 @@ In an app the shell draws it natively; in a browser the web draws it
       or when its time was up. From then on the page scrolls and moves by itself. The web
       holds the page still until it comes, for 4 s after the last `nav.back` at most. After
       `stayed` and `asking` it does not wait for it.
+    - It carries no mark, so it is only ever about the last picture. If another `nav.back`
+      was sent before it, the one for the earlier picture is not sent: it is sent once,
+      when the last picture is off.
+    - In the background the page's timers stop and the shell's may not, so the two times of
+      4 s can drift apart. When the shell comes to the front again, its picture is gone and
+      the event was not delivered, it sends it once more, unless another `nav.back` was
+      sent since. One too many does no harm: with no back on its way nothing happens, and a
+      page that is waited for still comes to its place and is answered once. It only ends
+      the hold of a picture that is still there.
     - For a shell that does not list it the time ends with the answer, or after the 4 s.
     - Neither ends the wait for the answer: it still comes.
 

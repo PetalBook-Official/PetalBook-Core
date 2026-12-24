@@ -1263,6 +1263,22 @@ describe('a shell that goes back itself', () => {
     }
   })
 
+  it('goes back once for each back, also where the picture is said to be gone too often', async () => {
+    inShell({ calls: ['nav.layers', 'nav.back.state', 'nav.back.done'], events: ['nav.back', 'nav.back.gone'] })
+    await boot()
+    shell!.emit('nav.back.gone')
+    await still()
+    expect(at()).toBe('two')
+    await act(async () => {
+      shell!.emit('nav.back', { began: Date.now() })
+      shell!.emit('nav.back.gone')
+      shell!.emit('nav.back.gone')
+    })
+    await still()
+    expect(at()).toBe('one')
+    expect(underPicture()).toBe(false)
+  })
+
   describe('two backs, of which the second comes before the page has taken the first', () => {
     const calls = ['nav.layers', 'nav.back.state', 'nav.back.done']
     const both = (between?: () => void) =>
