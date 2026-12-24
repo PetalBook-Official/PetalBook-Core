@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import type { Editor } from '@tiptap/core'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { revealCaret, SHELL_ATTR, useCaretInView, useKeyboardShell } from './keyboardShell'
 
 // Where the keyboard shell is placed: across the room the page has in the flow (its parent), or, for an editor in a
@@ -461,5 +463,396 @@ describe('the line with the cursor', () => {
 
   it('is not moved while the page is not laid out for the keyboard', async () => {
     expect(await caret(390, false)).toBe(500)
+  })
+})
+
+// The page is laid out twice for each movement of the keyboard, at its beginning and its end, and what is seen of it is not
+// cut before the end. (Nothing is animated here: that is measured in a browser, scripts/keyboard-frames.js.)
+describe('the page while the keyboard moves', () => {
+  const root = document.documentElement
+  let shellApp: FakeShell | null = null
+  const vv = () => window.visualViewport as unknown as { height: number }
+  const px = (name: string) => shell().style.getPropertyValue(name)
+  const shell = () => document.querySelector<HTMLElement>('[data-testid="shell"]')!
+  const box = () => document.querySelector<HTMLElement>('[data-testid="box"]')!
+  const slot = () => document.querySelector<HTMLElement>('[data-bar-slot]')!
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const resize = (height: number) =>
+    act(async () => {
+      vv().height = height
+      listeners.forEach((f) => f())
+    })
+  const say = (height: number) =>
+    act(async () => shellApp!.emit('keyboard', { height, duration: 383, curve: 'system' }))
+
+  function Moving({ own, on }: { own: boolean; on: boolean }) {
+    const ref = useRef<HTMLDivElement>(null)
+    const scroller = useRef<HTMLDivElement>(null)
+    const keyboard = useKeyboardOpen()
+    useKeyboardShell(ref, scroller, on && keyboard, false)
+    return (
+      <div ref={ref} data-testid="shell">
+        <div ref={scroller} data-testid="box" style={own ? { overflowY: 'auto' } : undefined}>
+          <input />
+        </div>
+        <div
+          data-bar-slot
+          ref={(el) => {
+            if (el) Object.defineProperty(el, 'offsetHeight', { configurable: true, value: 48 })
+          }}
+        />
+      </div>
+    )
+  }
+  async function open(events: string[] | null, own = false, on = true) {
+    if (events) shellApp = installFakeShell({ platform: 'ios', events })
+    const el = document.body.appendChild(document.createElement('div'))
+    const reactRoot = createRoot(el)
+    await act(async () => reactRoot.render(<Moving own={own} on={on} />))
+    unmount = () => act(() => reactRoot.unmount())
+    return () => act(async () => reactRoot.render(<Moving own={own} on />))
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 812 })
+    vi.stubGlobal('innerHeight', 812)
+    vv().height = 812
+  })
+  afterEach(() => {
+    unmount?.()
+    unmount = undefined
+    shellApp?.remove()
+    shellApp = null
+    vv().height = 400
+    Reflect.deleteProperty(root, 'clientHeight')
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+  // As tall as the window with the bar's row under that; the text can be scrolled no further than it will be.
+  const uncut = () => {
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+    expect(px('--kb-more')).toBe(`${336 + 48}px`)
+    expect(box().style.paddingBottom).toBe(`${336 + 48}px`)
+    expect(shell().hasAttribute('data-moving')).toBe(true)
+  }
+  const final = () => {
+    expect([px('--kb-more'), box().style.paddingBottom, slot().style.translate]).toEqual(['', '', ''])
+    expect(shell().hasAttribute('data-moving')).toBe(false)
+  }
+
+  it('goes on under the keyboard as it rises, and is cut when it is up: by the visual viewport', async () => {
+    await open(null)
+    await resize(476)
+    uncut()
+    await wait(249)
+    uncut()
+    await wait(100)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+  })
+
+  it('does so from the message on, and the resize that follows changes nothing', async () => {
+    await open(['keyboard'])
+    await say(336)
+    uncut()
+    await wait(80)
+    await resize(476)
+    uncut()
+    await wait(302)
+    uncut()
+    await wait(150)
+    final()
+    await wait(1000)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+  })
+
+  it('does so too where the page hears that it is written in only when the keyboard is on its way', async () => {
+    const write = await open(['keyboard'], false, false)
+    await say(336)
+    await wait(100)
+    await write()
+    uncut()
+    await wait(282)
+    uncut()
+    await wait(150)
+    final()
+  })
+
+  it('ends right where a message never gets its resize, and where a resize comes with no message', async () => {
+    await open(['keyboard'])
+    await say(336)
+    await wait(3000)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+    // The system's own way down, not told.
+    await resize(812)
+    await wait(3000)
+    expect(shell().hasAttribute(SHELL_ATTR)).toBe(false)
+    expect(root.style.getPropertyValue('--vvh')).toBe('')
+    await resize(476)
+    await wait(3000)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+  })
+
+  it('ends right where the keyboard turns back on its way up', async () => {
+    await open(['keyboard'])
+    await say(336)
+    await wait(100)
+    await say(0)
+    await resize(476)
+    await resize(812)
+    await wait(3000)
+    expect(shell().hasAttribute(SHELL_ATTR)).toBe(false)
+    expect(box().style.paddingBottom).toBe('')
+    expect(root.style.getPropertyValue('--vvh')).toBe('')
+  })
+
+  it('follows a keyboard that gets higher and lower', async () => {
+    await open(['keyboard'])
+    await say(336)
+    await wait(1000)
+    await say(380)
+    // Down to where it was cut until the higher keyboard is there.
+    expect(px('--kb-more')).toBe(`${44 + 48}px`)
+    await wait(1000)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('432px')
+    await say(336)
+    await wait(1000)
+    final()
+    expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+  })
+
+  it('goes at once where the field is left for nothing, before the message', async () => {
+    await open(['keyboard'])
+    await say(336)
+    await resize(476)
+    await wait(1000)
+    final()
+    document.querySelector('input')!.focus()
+    await act(async () => document.querySelector('input')!.blur())
+    // Nothing of the keyboard's is told yet, and the page is laid out for the whole window.
+    expect(root.style.getPropertyValue('--vvh')).toBe('812px')
+    expect(shell().hasAttribute('data-moving')).toBe(true)
+    await wait(30)
+    await say(0)
+    await resize(812)
+    await wait(3000)
+    expect(shell().hasAttribute(SHELL_ATTR)).toBe(false)
+  })
+
+  it('goes at once too where the page itself takes the focus', async () => {
+    await open(['keyboard'])
+    await say(336)
+    await resize(476)
+    await wait(1000)
+    document.querySelector('input')!.focus()
+    const main = document.body.appendChild(document.createElement('main'))
+    main.tabIndex = -1
+    await act(async () => main.focus())
+    expect(root.style.getPropertyValue('--vvh')).toBe('812px')
+    expect(shell().hasAttribute('data-moving')).toBe(true)
+  })
+
+  it('scrolls a field clear of the format bar at the top, as the keyboard comes and from field to field', async () => {
+    await open(['keyboard'], true)
+    const bar = document.createElement('div')
+    bar.className = 'bar-strip sticky'
+    bar.getBoundingClientRect = () => new DOMRect(0, 0, 800, 45)
+    box().prepend(bar)
+    const input = document.querySelector('input')!
+    // Its place in the text, and how high it is.
+    let [y, high] = [334, 43]
+    input.getBoundingClientRect = () => new DOMRect(0, y - box().scrollTop, 300, high)
+    const top = () => input.getBoundingClientRect().top
+    box().scrollTop = 300
+    input.focus()
+    expect(top()).toBe(34)
+    await say(336)
+    expect(top()).toBe(45 + 8)
+    await wait(1000)
+    expect(top()).toBe(45 + 8)
+    // Another field, with the keyboard at rest.
+    input.blur()
+    y = 310
+    input.focus()
+    expect(top()).toBe(45 + 8)
+    // Taller than the room, with its end in sight: that stays.
+    input.blur()
+    ;[y, high] = [box().scrollTop - 200, 620]
+    input.focus()
+    expect(top()).toBe(-200)
+    // A bar that is out of sight covers nothing.
+    input.blur()
+    bar.style.visibility = 'hidden'
+    ;[y, high] = [box().scrollTop + 20, 43]
+    input.focus()
+    expect(top()).toBe(20)
+  })
+
+  it('says when a transform moves the text, whose cursor is not drawn meanwhile, and not where the text stands', async () => {
+    const said = () => shell().hasAttribute('data-text-moving')
+    const had = Element.prototype.animate
+    const media = window.matchMedia
+    window.matchMedia ??= (() => ({ matches: false })) as unknown as typeof window.matchMedia
+    exitGhostSwitch.off = false
+    Element.prototype.animate = function () {
+      return { cancel() {}, currentTime: 0, effect: { target: this } } as unknown as Animation
+    }
+    try {
+      await open(['keyboard'])
+      const input = document.querySelector('input')!
+      let top = 700
+      input.getBoundingClientRect = () => new DOMRect(0, top - box().scrollTop, 300, 24)
+      input.focus()
+      await say(336)
+      expect(box().scrollTop).toBeGreaterThan(0)
+      expect(said()).toBe(true)
+      await wait(1000)
+      expect(said()).toBe(false)
+      await say(0)
+      await wait(3000)
+      top = 100
+      box().scrollTop = 0
+      await say(336)
+      expect(shell().hasAttribute('data-moving')).toBe(true)
+      expect(said()).toBe(false)
+    } finally {
+      Element.prototype.animate = had
+      window.matchMedia = media
+      exitGhostSwitch.off = true
+    }
+  })
+
+  it('lays out the room behind the keyboard as the focus goes, and takes it back if the keyboard stays', async () => {
+    await open(null)
+    await resize(476)
+    await wait(1000)
+    final()
+    document.querySelector('input')!.focus()
+    await act(async () => document.querySelector('input')!.blur())
+    uncut()
+    // The bar stands where it stood.
+    expect(slot().style.translate).toMatch(/^0(px)? -384px$/)
+    await wait(1000)
+    final()
+  })
+
+  it('keeps the place of a page that scrolls in this box all along, and scrolls no document', async () => {
+    await open(['keyboard'], true)
+    box().scrollTop = 740
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+    await say(336)
+    expect(box().scrollTop).toBe(740)
+    await wait(1000)
+    await say(0)
+    await wait(1000)
+    expect(shell().hasAttribute(SHELL_ATTR)).toBe(false)
+    expect(box().scrollTop).toBe(740)
+    expect(scrollTo.mock.calls.every(([x, y]) => (x as unknown as number) === 0 && y === 0)).toBe(true)
+    scrollTo.mockRestore()
+  })
+
+  // A box whose text has an end, and a browser that lays the page out when a script asks for a size: what the box can be
+  // scrolled to is that of this moment.
+  describe('near the end of the text', () => {
+    const TEXT = 6000
+    let at = 0
+    const layOut = () => {
+      const el = box()
+      const vvh = root.style.getPropertyValue('--vvh')
+      const inShell = shell().hasAttribute(SHELL_ATTR)
+      // Without a height it is as high as its text.
+      const high = !inShell ? 812 : vvh ? parseFloat(vvh) + (parseFloat(px('--kb-more')) || 0) - 48 : TEXT
+      const most = TEXT + (parseFloat(el.style.paddingBottom) || 0) - high
+      at = Math.max(0, Math.min(at, most))
+      return high
+    }
+    const line = { top: 0, bottom: 0 }
+    async function atEnd(events: string[] | null) {
+      await open(events, true)
+      const el = box()
+      Object.defineProperty(el, 'scrollTop', { get: () => (layOut(), at), set: (y: number) => ((at = y), layOut()) })
+      Object.defineProperty(slot(), 'offsetHeight', { configurable: true, get: () => (layOut(), 48) })
+      el.getBoundingClientRect = () => new DOMRect(0, 0, 375, layOut())
+      // The last field of the page, 20 px above its end.
+      const input = document.querySelector('input')!
+      input.getBoundingClientRect = () => {
+        layOut()
+        Object.assign(line, { top: TEXT - 40 - at, bottom: TEXT - 20 - at })
+        return new DOMRect(0, line.top, 100, 20)
+      }
+      input.focus()
+      el.scrollTop = 1e6
+      return input
+    }
+
+    it.each([[['keyboard']], [null]])('the line that is written in stands above the bar (%s)', async (events) => {
+      const input = await atEnd(events)
+      expect(input.getBoundingClientRect().bottom).toBe(812 - 20)
+      if (events) await say(336)
+      else await resize(476)
+      // From the beginning, so that nothing is left to do when the movement ends.
+      expect(input.getBoundingClientRect().bottom).toBe(476 - 48 - 8)
+      const there = at
+      await wait(1000)
+      final()
+      expect(at).toBe(there)
+      expect(input.getBoundingClientRect().bottom).toBe(476 - 48 - 8)
+    })
+
+    it('and so it does where the keyboard is there without a movement', async () => {
+      const input = await atEnd(['keyboard'])
+      await act(async () => shellApp!.emit('keyboard', { height: 336, duration: 0, curve: 'system' }))
+      final()
+      expect(input.getBoundingClientRect().bottom).toBe(476 - 48 - 8)
+    })
+
+    it('a place the person has scrolled to is kept as the keyboard goes', async () => {
+      await atEnd(['keyboard'])
+      await say(336)
+      await wait(1000)
+      box().scrollTop = 1000
+      await say(0)
+      await wait(1000)
+      expect(at).toBe(1000)
+    })
+  })
+
+  it('stands still while the app is away and as it comes back, whatever the system does with the keyboard', async () => {
+    await open(['keyboard'], true)
+    document.querySelector('input')!.focus()
+    await say(336)
+    await wait(1000)
+    const see = (state: string) =>
+      act(async () => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+    const same = () => {
+      expect(shell().hasAttribute(SHELL_ATTR)).toBe(true)
+      expect(root.style.getPropertyValue('--vvh')).toBe('476px')
+      final()
+    }
+    // The page as a whole loses the focus, and the field keeps its own.
+    await act(async () => document.querySelector('input')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+    same()
+    await see('hidden')
+    await say(0)
+    await resize(812)
+    await wait(3000)
+    same()
+    await see('visible')
+    same()
+    await wait(60)
+    await say(336)
+    same()
+    await resize(476)
+    await wait(3000)
+    same()
+    Reflect.deleteProperty(document, 'visibilityState')
   })
 })

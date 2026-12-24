@@ -125,6 +125,7 @@ import { useLowView } from '@/hooks/use-visual-viewport'
 import { useBarPlace } from '@/components/editor/barPlace'
 import { useFilePickers } from '@/components/editor/useFilePickers'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
+import { ownScroller, useFieldShell, useOwnScroll, useScrollsItself } from '@/components/editor/ownScroll'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
 import { CoverBanner } from '@/components/editor/CoverBanner'
@@ -690,7 +691,7 @@ export function EditorSession({
   // and whether the page is laid out inside what the keyboard leaves. A narrow touch window has no format bar at the top
   // at all. (Not for a page that has just become read-only, before the editor is told so.)
   const touchPhone = useTouchPhone()
-  const { place, shell } = useBarPlace(editor, !readOnly)
+  const { place, shell: writing, stays: barStays } = useBarPlace(editor, !readOnly)
   // One pair of file inputs for both bars, kept while either comes and goes.
   const pickers = useFilePickers(editor)
   const keyboardBar = place === 'keyboard'
@@ -909,6 +910,12 @@ export function EditorSession({
   // scroller the page scrolls in then, and the shell's last row, which the bar is drawn in.
   const shellRef = useRef<HTMLDivElement>(null)
   const pageScroller = useRef<HTMLDivElement>(null)
+  // In a phone app the page scrolls in its own box all along, not only over the keyboard, and is laid out so for its other
+  // fields too (ownScroll.ts).
+  const ownScroll = useScrollsItself(!inPeek && !readOnly) && !historyOpen
+  useOwnScroll(pageScroller, ownScroll)
+  const field = useFieldShell(shellRef, ownScroll)
+  const shell = writing || field
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   // What floats at the bottom of the window (a message, the label of the connection) keeps above the bar there.
   useEffect(() => {
@@ -924,14 +931,16 @@ export function EditorSession({
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
   const low = useLowView() && shell
-  useKeyboardShell(shellRef, pageScroller, shell, low, peek?.frameRef)
-  // In a peek the page scrolls in the panel, not the window: what is placed against the text (the bubble over a
-  // selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself while on).
+  useKeyboardShell(shellRef, pageScroller, shell, low, peek?.frameRef, barStays)
+  // In an app, and in a peek, whose panel scrolls, it is not the window that does: what is placed against the text (the
+  // bubble over a selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself
+  // while on).
+  const inBox = inPeek || ownScroll
   useEffect(() => {
     const el = pageScroller.current
-    if (!inPeek || shell || !el) return
+    if (!inBox || shell || !el) return
     return forwardScroll(el)
-  }, [inPeek, shell])
+  }, [inBox, shell])
   const sourceRef = useRef<SourceHandle>(null)
   // Side by side on a screen too narrow for it shows one side: the one the person was last in, or the source while its
   // text has a problem that only the source view can fix.
@@ -1412,7 +1421,8 @@ export function EditorSession({
         ref={shellRef}
         data-editor-shell
         data-low={low || undefined}
-        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
+        data-own-scroll={ownScroll || undefined}
+        className={`group/shell flex flex-col ${ownScroll ? 'h-dvh flex-none print:h-auto' : 'flex-1'} ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top)+var(--kb-more,0px))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
       >
         {!readOnly && <SaveNews {...saveState} />}
         {/* What the bar says that must not go unseen: that the text is not saved yet, or that nothing gets through. */}
@@ -1568,7 +1578,7 @@ export function EditorSession({
           tabIndex={peek ? 0 : undefined}
           role={peek ? 'region' : undefined}
           aria-label={peek ? t.peek.page : undefined}
-          className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
+          className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} ${ownScroll ? ownScroller(mode === 'rich') : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
         >
           {historyOpen && (
             <HistoryMode
@@ -1668,7 +1678,7 @@ export function EditorSession({
                     onScroll={onSourceScroll}
                     problemLine={sv.problem?.line ?? null}
                     label={t.modes.sourceLabel}
-                    className="pointer-coarse:isolate h-full"
+                    className="pointer-coarse:isolate min-h-0 flex-1"
                     readOnly={readOnly}
                   />
                 </div>
@@ -1696,11 +1706,11 @@ export function EditorSession({
                 {formatBar && (
                   <BarStrip
                     ref={setToolbar}
-                    under={mode === 'split' ? underPane : peek ? underPanel : underPage}
-                    className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
+                    under={mode === 'split' ? underPane : inBox ? underPanel : underPage}
+                    className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || inBox ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
-                      <EditorToolbar editor={editor} pickers={pickers} held={shell} away={keyboardBar} />
+                      <EditorToolbar editor={editor} pickers={pickers} held={writing} away={keyboardBar} />
                     </div>
                   </BarStrip>
                 )}
@@ -1830,7 +1840,7 @@ export function EditorSession({
                       <EditorContent editor={editor} className="relative" />
                       {!readOnly && (
                         <>
-                          <SelectionBubble editor={editor} bar={shell} />
+                          <SelectionBubble editor={editor} bar={writing} />
                           <PageLinkPicker
                             editor={editor}
                             space={space}
@@ -1843,7 +1853,7 @@ export function EditorSession({
                           <EditorTools
                             editor={editor}
                             bar={keyboardBar ? barSlot : null}
-                            shell={shell}
+                            shell={writing}
                             pickers={pickers}
                           />
                         </>
@@ -1856,7 +1866,11 @@ export function EditorSession({
           </div>
         </div>
         {/* The bar above the keyboard, and what opens over it, in the flow at the end of the shell. */}
-        <div ref={setBarSlot} className="shrink-0 empty:hidden" />
+        <div
+          ref={setBarSlot}
+          data-bar-slot
+          className="shrink-0 empty:hidden group-data-[moving]/shell:relative group-data-[moving]/shell:z-40"
+        />
       </div>
 
       {backlinksPresence.mounted && (
