@@ -163,9 +163,9 @@ jobs:
           make lint SECRETS_RANGE="$range"
 
   # All the Go tests under the race detector. The tests need no web build:
-  # internal/webdist/dist holds only a placeholder. The Go tests in two groups
-  # that take about as long each: engine/space alone, and every other package
-  # (so a new one is never missed).
+  # internal/webdist/dist holds only a placeholder. The Go tests in three groups,
+  # each on a runner of its own: engine/space alone, the other stores, and every
+  # other package (so a new one is never missed).
   go:
     name: go (${{ matrix.group }})
     needs: changes
@@ -177,7 +177,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [space, rest]
+        group: [space, stores, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -190,9 +190,12 @@ jobs:
           GROUP: ${{ matrix.group }}
         run: |
           set -euo pipefail
+          stores="./engine/filestore ./engine/gitstore ./engine/index"
+          # shellcheck disable=SC2086 # the package list is split on purpose
           case "$GROUP" in
             space) pkgs=./engine/space/... ;;
-            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | tr '\n' ' ') ;;
+            stores) pkgs=$(go list $stores | tr '\n' ' ') ;;
+            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | grep -vxF "$(go list $stores)" | tr '\n' ' ') ;;
           esac
           make test PKGS="$pkgs" TESTFLAGS=-count=1
 
