@@ -772,7 +772,7 @@ export function EditorSession({
     [ref, controller],
   )
   // (Source text that could not be set aside is known only by trying to: then the question comes all the same.)
-  useAsksToLeave(snapshot.state === 'conflict' || (snapshot.state === 'error' && !isUnauthenticated(snapshot.error)))
+  useAsksToLeave(losesText(controller))
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     if (!isAsking()) return false
     // Settings opens over this page and closes back to it: the page is not left.

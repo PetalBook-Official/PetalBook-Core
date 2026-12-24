@@ -4,6 +4,7 @@ import { act } from 'react'
 import { forgetPlaces } from '@/lib/navPlaces'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { badWire } from '@/testing/badWire'
+import { installFakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 import { openApp, type PhoneApp } from '@/testing/phoneApp'
 import { t } from '@/i18n'
@@ -56,6 +57,14 @@ async function away(typed: boolean) {
   await settle(() => icon() !== before && net.writes().length > 0, 'the failed save', 8000)
   await act(async () => void (await new Promise((r) => setTimeout(r, 300))))
 }
+// This device has no room for what is typed.
+function full() {
+  const set = Storage.prototype.setItem
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+    if (k.startsWith('pb.draft.')) throw new Error('full')
+    set.call(this, k, v)
+  })
+}
 const back = () => click(document.querySelector('[data-slot="bar-back"]'))
 const swipe = () => act(async () => window.history.back())
 const arrived = () => settle(() => at().endsWith('/recent') && title() === null, 'the list')
@@ -98,11 +107,7 @@ describe('leaving a page while the server cannot be reached', () => {
     ['the button', back],
     ['the swipe', swipe],
   ])('%s asks when this device could not keep it, and a no says why', async (_, go) => {
-    const set = Storage.prototype.setItem
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
-      if (k.startsWith('pb.draft.')) throw new Error('full')
-      set.call(this, k, v)
-    })
+    full()
     await away(true)
     const page = at()
     const { toast } = await import('sonner')
@@ -114,5 +119,46 @@ describe('leaving a page while the server cannot be reached', () => {
     expect(ask.mock.calls).toEqual([[t.editor.leaveNotKept]])
     expect(at()).toBe(page)
     expect(title().value).toBe('断网时写的')
+  })
+
+  // The phone's app draws the swipe itself, and waits to hear what became of it (docs/design/apps.md, 7.6).
+  describe('in a shell that goes back from page to page', () => {
+    let shell: ReturnType<typeof installFakeShell>
+    beforeEach(() => {
+      shell = installFakeShell({
+        platform: 'ios',
+        calls: ['nav.layers', 'nav.back.state', 'nav.back.done', 'nav.page'],
+        events: ['nav.back'],
+      })
+    })
+    afterEach(() => shell.remove())
+    const answers = () =>
+      shell.calls.filter((c) => c.name === 'nav.back.done').map((c) => (c.payload as { result: string }).result)
+    const asks = () =>
+      (shell.calls.filter((c) => c.name === 'nav.back.state').at(-1)?.payload as { asks?: boolean } | undefined)?.asks
+    const native = () => act(async () => shell.emit('nav.back', { began: Date.now() }))
+
+    it.each([
+      ['with text that is on this device', true],
+      ['with nothing typed', false],
+    ])('%s the page is left, and the shell hears that the other one arrived', async (_, typed) => {
+      await away(typed)
+      expect(asks()).toBe(false)
+      await native()
+      await arrived()
+      await settle(() => answers().length > 0, 'the answer', 8000)
+      expect(answers()).toEqual(['arrived'])
+      expect(ask).not.toHaveBeenCalled()
+    })
+
+    it('with text that this device could not keep it hears that there is a question', async () => {
+      full()
+      await away(true)
+      expect(asks()).toBe(true)
+      await native()
+      await settle(() => ask.mock.calls.length > 0, 'the question')
+      expect(answers()).toEqual(['asking'])
+      expect(title().value).toBe('断网时写的')
+    })
   })
 })
