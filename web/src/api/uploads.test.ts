@@ -60,9 +60,10 @@ describe('the ways to the server', () => {
   it('are these only', () => {
     expect(sources.length).toBeGreaterThan(100)
     expect(using(/\bnew XMLHttpRequest\b|\bsendBeacon\b/)).toEqual(['./exchange.ts'])
-    // The others only ask (GET); the licenses are a file of the build, not the API.
+    // The others only ask (GET, or HEAD for why a picture failed); the licenses are a file of the build, not the API.
     expect(using(/(?<![.\w])(?:(?:window|globalThis|self)\.)?fetch\(/).sort()).toEqual([
       '../components/licenses/OpenSourceLicenses.tsx',
+      '../lib/brokenPicture.ts',
       '../lib/mcpEndpoint.ts',
       './exchange.ts',
     ])
