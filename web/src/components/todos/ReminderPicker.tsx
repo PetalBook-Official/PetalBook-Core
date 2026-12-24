@@ -231,7 +231,7 @@ export function ReminderPicker({ open, onOpenChange, anchor, ...body }: Reminder
       <PopoverContent
         align="end"
         anchor={anchor}
-        className="max-h-[min(32rem,calc(100dvh-4rem))] w-[min(20rem,calc(100vw-1.5rem))] gap-0 overflow-y-auto p-0"
+        className="max-h-[min(32rem,var(--available-height))] w-80 gap-0 overflow-y-auto rounded-lg p-0"
       >
         <PopoverTitle className="px-4 pt-3 pb-1">{ttd.picker.title}</PopoverTitle>
         {open && <PickerBody {...body} />}

@@ -153,7 +153,7 @@ export function AdminLayout({
       {lead && (
         <div
           data-slot="admin-lead"
-          className="fixed top-0 left-[max(0.75rem,var(--row-l))] z-30 flex h-14 items-center pb-px"
+          className="fixed top-0 left-[max(var(--bar-side),var(--row-l))] z-30 flex h-[calc(3.5rem+var(--bar-raise))] items-center pb-px"
           {...titleRow}
         >
           <AdminWindowButtons menu />
