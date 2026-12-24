@@ -3047,6 +3047,8 @@ limit that came in between.
 - **`GET /api/admin/spaces`**, and every other answer with that object, gains `openTo`, as in the Space.
 - **The dry run of `POST /api/admin/spaces/{space}/move-tenant`** gains `general`: the stored choice that the move
   ends (members only: there is nothing to end).
+- **The dry run of `POST /api/admin/tenants/{id}/merge-into`** gains `spaces.open`: for how many of the spaces that
+  would move the merge ends a stored general access (0: there is nothing to end).
 
 ### The settings
 
@@ -4091,7 +4093,7 @@ already has a token keeps it. For a connection it is `{"type": "connection", "pr
 or `{"type": "connection", "provider": "github", "via": "user"}` (see "The GitHub
 provider", "Switching an existing space to GitHub"). On a space that already follows a remote, `PUT` replaces
 its address and credential: this is how a space moves from a deploy key or a
-token to the App, or back. The server connects before answering:
+token to the App, or back. What connecting does:
 
 - the remote has no such branch (a new, empty repository): the space's
   history is pushed to it;
@@ -4106,6 +4108,54 @@ token to the App, or back. The server connects before answering:
 remote cannot be reached or refuses the credential (nothing is changed, and
 `message` says which).
 
+**When it takes longer than ten seconds** the answer is `202` with `{"job": …}`
+instead (see "Jobs"), of kind `remote.connect`. The work goes on without the
+client and after a restart of the server; how it ends is in the job, and an
+error that came in time is answered as above. Single-user mode has no jobs: it
+always answers with the remote or the error. Eight connections run at once on
+the server; the others wait as `queued`. While a connection is queued or running,
+the space's remote and its attachment repository cannot be changed, its
+attachments cannot be moved, and the space cannot be moved to another storage
+place or taken to another organization (by itself or in a merge): `409 busy`. The
+same holds the other way round while a move is queued or running.
+
+- `step` is where it is: `check` (the repository and the credential are looked
+  at), `history` (old versions that are not on the server are fetched),
+  `upload`, `confirm` (everything is asked again) and `switch`. Steps with
+  nothing to do are left out.
+- `done` and `total` count the pieces of the upload, `bytesDone` and
+  `bytesTotal` the bytes of the files in them before compression, so less
+  goes over the network. They are `0` until they are known. The history goes in
+  pieces of about 64 MB; one larger commit is a piece of its own. A piece that
+  arrived is not sent again, and a total never falls.
+- A rate limit of the platform is waited out, a minute at least: the job is
+  `queued` and `notBefore` says when it goes on. A repository that cannot be
+  reached is tried again after 30 seconds, then after two minutes; three runs in
+  a row that get nowhere end the job (`stalled`). The very first run does not
+  wait when nothing was sent yet: it fails at once, so that whoever asked is
+  told.
+- A job that failed has a `code`, and `retryable: true` when it may be tried
+  again. `failed` and `error` hold a sentence of the server's, never what Git or
+  the platform said:
+
+  | `code` | `retryable` | What happened |
+  |---|---|---|
+  | `remote_unavailable` | yes | the repository could not be reached |
+  | `stalled` | yes | several runs made no progress |
+  | `history_incomplete` | yes | old versions of files could not be fetched |
+  | `internal` | yes | the server could not do it |
+  | `remote_refused` | no | the repository refused the credential or the push |
+  | `connection_refused` | no | the platform refused the connection |
+  | `connection_not_allowed` | no | a rule of the server refuses it |
+  | `both_have_content` | no | the space and the repository both have content of their own |
+  | `remote_changed` | no | somebody else wrote to the repository meanwhile; nothing there is overwritten |
+  | `space_changed` | no | the space or its remote changed while it was being connected |
+  | `repo_in_use` | no | another space uses the repository |
+  | `forbidden` | no | the person who asked may no longer connect the space |
+  | `space_gone` | no | the space was deleted or disabled |
+
+- Deleting or disabling the space cancels its connection (`cancelled`).
+
 A space whose old versions are not all on the server (a partial clone) is made
 whole from the repository it still follows before anything is pushed to an empty
 one. When that cannot be done the answer is `409 history_incomplete`: `message`
@@ -4116,10 +4166,32 @@ asked again, and the new repository must hold what was pushed: if somebody else
 wrote to it meanwhile, the answer is `409 conflict` and nothing there is
 overwritten.
 
+### `GET /api/spaces/{space}/remote/job`
+
+The space's latest connection, `200` with `{"job": …}`: for the person who
+started it and for the members who manage the space; `404 not_found` for anyone
+else. `404 no_connect` when there is none (a job is kept 30 days after it ended).
+Connections that were answered at once are among them.
+
+### `POST /api/spaces/{space}/remote/job/retry`
+
+Starts the space's latest connection again with what was given then, when it
+failed and is `retryable`. No body. It is for the person who started it, who must
+still manage the space as a member (`403 no_permission` otherwise). It answers as
+`PUT …/remote`: `200` with the remote, `202` with a new job, or the error.
+
+- `409 conflict`: the connection did not fail, cannot be tried again, or the
+  repository at that address is another one now.
+- `409 credential_needed`: the token is no longer kept; connect again with
+  `PUT …/remote`. A token is kept, encrypted, only while the job runs and after a
+  failure that can be tried again, for seven days from when the connection was
+  started; `DELETE …/remote` forgets it at once. The other credentials need no
+  token.
+
 ### `DELETE /api/spaces/{space}/remote`
 
 `204`. The space becomes local, with everything it has; the credential is
-deleted. Nothing is changed on the remote. A `connection` credential has no secret
+deleted. `409 busy` while the space is being connected or moved. Nothing is changed on the remote. A `connection` credential has no secret
 of its own: the App and the user's GitHub authorization stay as they are.
 
 From milestone 3.1: `409 remote_required` while the storage policy requires a
@@ -5657,7 +5729,8 @@ background, and `move` says how far it is:
 ```
 
 `direction` is `in` here and `back` for `…/move-back`; `state` is `copying`,
-`switching`, `done` or `failed`.
+`switching`, `done` or `failed`. One that failed has a `code` too, one of those of
+a move of the space (see "When the mode changes").
 
 1. **Copying.** The files of `assets/` at the current commit are committed to
    the attachment repository and pushed, in commits of at most 500 MB
@@ -5683,6 +5756,13 @@ for its turn with the tenant's other storage work (one at a time per
 organization, two on the server; `copying` while it waits), and a stop of the
 server, or a crash, leaves it to go on at the next start. `503 unavailable`
 while the server is stopping: nothing is added.
+
+`409 busy` while the space itself is being connected to a repository or moved to
+another storage place, or waits for that. After a move of the attachments that
+ended well, in either direction, the next one is `409 move_cooldown` with
+`retryAt` and `Retry-After` until the cooldown is over (see "Cooldown" under "When
+the mode changes"). It is counted apart from the moves of the space, and a move by
+an administrator who does not own the space neither waits nor counts.
 
 #### `DELETE /api/spaces/{space}/remote/assets`
 
@@ -5715,7 +5795,8 @@ attachments (`failed`, `error` says why); commits already pushed to the space
 stay, and the next `POST …/move-back` goes on from them (a file already in
 `assets/` with the same content is not committed again). The same one-at-a-
 time rule as `…/move` (`409 conflict`), the same job kind (`assets.move`, with
-`direction`) and turn, and `503 unavailable` while the server is stopping.
+`direction`) and turn, `503 unavailable` while the server is stopping, and the
+same `409 busy` and `409 move_cooldown`.
 `409 conflict` when the space has no attachment repository, and when the
 policy locks attachments to a repository (`storage.assets` locked to
 `repository`; `current: {"setting": "storage.assets"}`). Like `…/move`, it is
@@ -11488,7 +11569,8 @@ whole organizations, and the safeguards of administrators' views.
   once never both pass. The dry run
   answers `200` with `source`, `target` (`{id, name}`), `members`
   (`{total, alsoInTarget, raised}`), `groups` (`{total, renamed}`), `spaces`
-  (`{total, bytes, pages}`), `invitations` and `requests` (what will end),
+  (`{total, bytes, pages, open}`: `bytes` and `pages` as last measured, `open` how many of them have a stored general
+  access that the merge ends, 0 for none), `invitations` and `requests` (what will end),
   `quota` (as above, against the target's totals) and `notCarried`
   (`{settings: [keys], providers: [{id, name}], domains, hosts, roles,
   storageTargets}`): the source's settings, sign-in providers, email domains,
@@ -11518,6 +11600,9 @@ whole organizations, and the safeguards of administrators' views.
   or put in a merge of its own meanwhile (two merges accepted before either ran:
   the one that runs first goes on), the job ends `failed` without changing more,
   and a source that an earlier run of it had switched off is switched on again.
+  The target's totals are looked at again too, before the merge changes anything: over one, the job ends `failed` with
+  the reason the request would have been refused with. A merge that has begun is not stopped by them when it is taken
+  up again.
 - **The recycle bin** holds the source as an item of kind `tenant` (see "Recycle
   item": `space` and `user` are null, `name` is the organization's name,
   `restorable` is false: its people and spaces are in the target now, so a restore
@@ -12006,6 +12091,17 @@ Counting only: nothing is limited or refused because of it.
   history**: pushes are never forced, so earlier commits keep it. If the
   space's settings do not agree with the target the server holds (a pull rewrote
   them), the site is emptied until they do.
+- **What is withdrawn during a push.** A push looks at the pages and the settings
+  again when it takes the target and once more just before the branch moves: a
+  page, an attachment or a setting withdrawn by then does not go out, and the site
+  is built again. Known limits:
+  - What is withdrawn after that last look, and before GitHub has moved the
+    branch, goes out once. The next push removes it; it stays in the branch's
+    history.
+  - What was uploaded before the last look is on no branch, but whoever knows its
+    id may be able to read it until GitHub cleans up.
+  - A site whose attachments are larger than the server's cache takes long to
+    push when the remote they come from is slow.
 - **GitHub's own Pages setting** is turned on for the branch through the API
   when the credential used may (`Pages: write` for the App, administrator
   access for a person); an App made before that permission existed needs it
@@ -15712,7 +15808,10 @@ or `interrupted`, and `failed` when the job broke (a panic, which the server
 survives, or progress that could not be written after a few tries; `failed` names
 the item it was on); `GET /api/admin/jobs/{id}` is the tenant's, and while the job runs it is answered from memory (progress is written at most once a second or every 100 items). Each item is done
 with the rights the administrator who started the job has at that moment (one who
-is no longer an administrator gets `403 forbidden` for the items left). A job
+is no longer an administrator gets `403 forbidden` for the items left).
+`move_storage` only queues: each space gets a `storage.move` job of its own, and the
+bulk job is `done` when they are queued, not when the spaces have moved; `failed`
+lists the spaces that were refused then. A job
 waits in the queue of each tenant it works on (a site administrator's job on one
 tenant is that tenant's turn, not their own tenant's) and its row is that
 tenant's; a job a site administrator started is the site's: a tenant
@@ -15831,8 +15930,10 @@ than one tenant (only a site administrator can make one).
 Every background action is a row of `jobs`, run by one runner (`internal/jobs`):
 a bulk action (`bulk`), an export (`export`) and the actions of the recycle bin
 (`recycle.move`, `recycle.restore`, `recycle.purge`) and a purge of the audit
-log by hand (`audit.purge`, site administrators only). One shape answers for each
-kind:
+log by hand (`audit.purge`, site administrators only), the move of a space to
+another storage place (`storage.move`, see "When the mode changes") and the
+connection of a space to a repository (`remote.connect`, see `PUT
+/api/spaces/{space}/remote`). One shape answers for each kind:
 
 ```json
 {"id": "01JDJB…", "kind": "export", "subject": "", "state": "running",
@@ -15843,13 +15944,28 @@ kind:
 
 `state` is `queued`, `running`, `done`, `failed` (it broke: `error` says how),
 `interrupted` (the server stopped and the kind does not take it up again) or
-`cancelled` (reserved: no endpoint cancels a job yet). `subject` is what the job
-works on (a recycle item); `action` is added to a `bulk` job. `total` and `done`
+`cancelled` (what it worked on went away, as a space that was deleted or disabled;
+no endpoint cancels a job). `subject` is what the job
+works on (a recycle item, a space); `action` is added to a `bulk` job. `total` and `done`
 count the items (the spaces of an export), `bytesDone` the bytes written;
 `expires` is when an export's file goes (`null` for any other job). For a job of kind
 `export` the counts (`total`, `done`, `bytesTotal`, and `bytesDone` until it is `done`) are
 filled for site administrators only and `0` for anyone else, as is `updated` (the creation time) while it is queued or running, on both routes below; its `state` is
 told to everyone (see "Exports"). A `done` export's `bytesDone` is its final size.
+
+A job may have more, each left out when there is nothing to say: `step`, where a
+`remote.connect` or `storage.move` job is; `started`, when its last run began (a
+job that waited and went on has a later one than `created`); `notBefore`, when a
+`queued` job goes on, if the job itself was told to wait; and, when it `failed`,
+the `code` of a `remote.connect`, a `storage.move` or an `assets.move`, and the
+`retryable` of a `remote.connect`. A client shows a step it does not know as work
+going on.
+
+`address` and `branch` say which repository a `remote.connect` is for. They are in
+the answers of the space's own routes (`PUT …/remote`, `…/remote/job` and its
+retry), and only for a caller who manages the space's remote; the two routes below
+never have them. An address holds no password or token; an SSH address keeps its
+login name (`git@…`).
 
 - Both routes admit a caller with any one of `tenant.bulk.run`,
   `tenant.data.export` and `tenant.recycle.read` (`403 forbidden` naming
@@ -15864,16 +15980,20 @@ told to everyone (see "Exports"). A `done` export's `bytesDone` is its final siz
   scoped like every administration list (a site administrator sees all, narrowed
   by `tenant`; a tenant administrator their tenant's, never the site's). Which
   kinds the caller sees follows their keys: `bulk` with `tenant.bulk.run`,
-  `export` with `tenant.data.export`, `recycle.*` with `tenant.recycle.read`.
+  `export` with `tenant.data.export`, `recycle.*` with `tenant.recycle.read`,
+  `storage.move` with `tenant.bulk.run`, `remote.connect` with `tenant.spaces.manage` (which
+  does not admit to these routes by itself). The connection of a personal space is
+  listed for site administrators only.
   `next` is the cursor of the following page.
 - Slots: a tenant runs at most `jobs.perTenant` (default 1) bulk actions and,
-  apart from them, as many moves of attachments; the server runs at
+  apart from them, as many moves of spaces and of attachments; the server runs at
   most `jobs.maxRunning` (default 2) of all of them together. Exports are not
-  among them: they run in lanes of their own, behind these (see "Large exports as jobs"). A recycle action
+  among them: they run in lanes of their own, behind these (see "Large exports as jobs"). Nor are
+  connections, of which the server runs eight at once. A recycle action
   takes none but holds its item (one job at a time per item).
   After a restart a running `bulk` job reads `interrupted`; an `export` is queued
-  again (three tries at most, then `failed`); a move or a purge is taken up
-  again, a restore is undone (the item is at rest again).
+  again (three tries at most, then `failed`); a move (of a space too), a connection
+  or a purge is taken up again, a restore is undone (the item is at rest again).
 - A job that ended is kept 30 days after its last change; an export is kept for
   its days (`exports.days`), and its file with it.
 
@@ -17073,7 +17193,8 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `outbound.perMinute`, `outbound.tenantPerMinute` | limit, 1 or more, default 600 and 120 | S! (the cap counts the requests made for every tenant's configuration together) |
 | `storage.assets` | choice `space` < `repository` | S, T, Sp (the owner's request when the space is made) |
 | `storage.assets.ownStorageExempt`, `storage.pinnedBytes` | boolean, limit | S + rule |
-| `storage.target.createsPerHour` | limit, 0 or more, default 20 (a burst of 5): the repositories a tenant's spaces make at its storage target in an hour | S + rule |
+| `storage.target.createsPerHour` | limit, 0 to 100000, default 100 (a burst of 20): the repositories made in an hour through one installation at a storage target; for the site's own installation the site's value applies, and a rule for one tenant holds for that tenant's own storage target only | S + rule |
+| `storage.moveCooldownHours` | limit, 0 (off) to 720, default 24: the hours before a space may be moved again after a move that ended well | S! (what a move costs the platform is the site's to bear) |
 | `storage.remotes.require`, `.scope`, `.graceDays`, `storage.localSpaces.maxBytes` | text, choice, limits | S, T (the site's lock: a tenant may only tighten) |
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
@@ -18508,13 +18629,25 @@ ones that spaces are still on:
     without finishing (a crash) is listed the same way after ten minutes; one
     that a running creation or move holds is not. A repository that was there
     already is never touched.
-  - **The cap.** The organization may make `storage.target.createsPerHour`
-    repositories an hour (a limit; 20 by default; a rule for one tenant may
-    replace it), with a burst of 5: each repository takes one, so a space with
+  - **The cap.** `storage.target.createsPerHour` repositories may be made an hour
+    (a limit; 100 by default; a rule for one tenant may
+    replace it), with a burst of 20 (or the cap, when that is less), counted for each
+    installation: organizations
+    whose spaces go to the site's own installation share one count, and the site's
+    value applies there: a rule for one tenant holds for that tenant's own storage
+    target only. It is kept in
+    memory, so a restart gives back up to one burst. When GitHub itself says that
+    there were too many, nothing more is made through that installation until the
+    time it gives, a minute at least. Each repository takes one, so a space with
     its attachment repository takes two, taken together before anything is made
     (a cap of 1 an hour gives up a default attachment repository, and refuses a
     space whose attachment repository is locked). Over it, `429 rate_limited` with
-    `Retry-After`, and nothing is made. Each call to GitHub also spends one
+    `Retry-After`, and nothing is made; a move waits instead. A move of
+    a space takes its repositories one at a time; one that is part of moving or
+    merging an organization takes all it needs before anything is made, and fails
+    at once when the cap can never give them. Both leave a part of the burst (a
+    quarter, 5 at most) to people who make spaces. A changed cap holds at once for
+    the moves that wait. Each call to GitHub also spends one
     request of the tenant's outbound share (`rate.outboundPerMinute`).
   - **A failure** to make the repository at the target is `502
     storage_target_error` with `reason` (the code the platform's refusal had);
@@ -18800,8 +18933,9 @@ removes a mode, or the tenant changes its target:
   spaces whose mode or target is not the effective one; one query over the index
   `(tenant_id, storage_mode, storage_target, id)`.
 - `POST /api/spaces/{space}/storage/move` with `{"mode": "tenant" | "site" | "server" | "own"}`
-  (the space's owners, the tenant's administrators, site administrators). `202`
-  with a job (`GET /api/admin/jobs/{id}`, 3.5):
+  (the space's owners, the tenant's administrators, site administrators; a personal
+  space only its owner and site administrators). `202`
+  with a job of kind `storage.move` (`GET /api/admin/jobs/{id}`, 3.5):
   - to `tenant`: the whole history is fetched (an evicted or partial space is
     restored first, 3.1), the repositories are made at the target, every branch
     and the attachment repository are pushed, then the space's remote is
@@ -18816,13 +18950,70 @@ removes a mode, or the tenant changes its target:
   - The old remote repositories are never touched, except a repository in the
     site's organization, which is deleted `recycle.days` after the move.
   - `GET /api/spaces/{space}/storage/move` (the same people): the space's
-    latest move since the server started, `{"job": …}` as above, so its owners,
-    who cannot read the administration's jobs, can follow it and see why it
-    failed; `404 no_move` when there is none. One move per space, one per
-    tenant at a time and two on the server; a move survives nothing (after a
-    restart it reads `interrupted` and the space is still on its old remote).
-    Several spaces at once: 3.5's bulk with `action: "move_storage"` and a
-    confirmation.
+    latest move, `{"job": …}` as above, so its owners, who cannot read the
+    administration's jobs, can follow it; `404 no_move` when it has not been moved
+    (a job is kept 30 days after it ended). While a cooldown runs it has `retryAt`
+    too.
+  - `total` is always 5 and `done` how many parts are behind it. `step` is, to a
+    target, `history`, `create` (the repositories), `attachments`, `upload`,
+    `switch` and `verify`; to the server, `history`, `attachments`, `switch` and
+    `verify`. `bytesDone` and `bytesTotal` are those of the upload, `0` until they
+    are known.
+  - **It goes on after a restart**, from where it was. A limit of the platform is
+    waited out, a minute at least, and is not counted; a platform that cannot be
+    reached is tried again after 30 seconds, then after two minutes, and three
+    runs in a row that get nowhere end the move. Meanwhile the job is `queued` with
+    `notBefore`. One that the cap on new repositories holds back may be `queued`
+    without it: before it has begun or, with `step` `create`, between the content
+    repository and the attachment repository, which are made one at a time. A cap
+    that can never be met fails at once.
+  - One move per space, one per tenant at a time and two on the server
+    (`jobs.perTenant`, `jobs.maxRunning`). The moves of each person take turns
+    with those of the others. While it is queued or running, another
+    move, a connection, `DELETE …/remote` and taking the space to another
+    organization (by itself or in a merge) are `409 busy`. Deleting or disabling the
+    space cancels a move that waits.
+  - A move that failed has a `code`, and in `error` one plain sentence of the
+    server's, never what Git or the platform said. It has no `retryable`. The codes
+    are those of a connection (see `PUT /api/spaces/{space}/remote`), and:
+
+    | `code` | What happened |
+    |---|---|
+    | `attachments_differ` | an attachment is not the same in both places, or has a name the space would not give it |
+    | `remote_changed` | the new repository holds commits that the space does not have, which may be the space's own later edits; they are kept, and in that case `error` names the repository |
+    | `conflict` | it cannot be moved there as things are now |
+    | `quota_exceeded`, `space_full` | there is no room for it |
+    | `rate_limited` | the cap on new repositories can never be met |
+    | `move_cooldown` | an earlier move holds it back |
+    | `no_storage_target`, `no_site_storage` | the organization's storage target, or the site's storage organization, is there no more |
+    | a setting's own code, such as `setting_restricted` | the rules no longer allow that place |
+    | `may_follow_either` | the space could not be put back on its old remote |
+    | `saved_here_only` | the space, on its way to the server, could not be connected to its repository again |
+
+    The space is still where it was, except after the last two. Until the server is
+    started again, the space may follow either repository after `may_follow_either`,
+    and after `saved_here_only` it is saved on this server only and nothing is sent
+    to its repository. Nothing is lost, and an administrator has to start the server
+    again. Repositories the move made are deleted when nothing was pushed to them,
+    and else listed in the target's `leftovers`.
+  - Whether the person who asked may still move the space is looked at when a run
+    begins and again before the switch. The move ends as `forbidden` when they are
+    disabled, deleted or without the right, or when the organization is disabled and
+    they are not a site administrator. A move of the attachments whose switch has
+    landed finishes all the same.
+  - **Cooldown.** After a move that ended well the space may be moved again after
+    `storage.moveCooldownHours` (24 by default; 0 for none). Until then the answer
+    is `409 move_cooldown` with `retryAt` (RFC 3339) and `Retry-After`. Moves of
+    the notes and of the attachments are counted apart; one that failed or was
+    cancelled does not count. A move that an administrator makes of a space they do
+    not own neither waits nor counts. The plan of a bulk `move_storage` (`POST
+    /api/admin/confirm`) names a space the caller owns that has to wait among its
+    `blockers`, with `reason: "move_cooldown"` and `retryAt`. `{"mode": "own"}` moves nothing and has none.
+  - A storage target at which a waiting move has repositories cannot be removed
+    (`409 conflict`); setting another one keeps the old, as for one with spaces.
+  - Several spaces at once: 3.5's bulk with `action: "move_storage"` and a
+    confirmation. Each space is a job of its own (see "Confirmations and bulk
+    actions").
 
 ### Signing in by email address
 
@@ -19735,7 +19926,10 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the repository id its host gave it, through any provider on that host, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
 | `no_storage_target` | 409 | making a space in `tenant` mode when the organization has no usable storage target |
 | `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organization |
-| `no_move` | 404 | following a space's move when it has had none since the server started |
+| `no_move` | 404 | following a space's move when it has not been moved |
+| `move_cooldown` | 409 | moving a space, or its attachments, again before `storage.moveCooldownHours` have passed; with `retryAt` and `Retry-After` |
+| `no_connect` | 404 | following, or trying again, a space's connection when it has none |
+| `credential_needed` | 409 | trying a connection again whose token is no longer kept |
 | `storage_target_error` | 502 | the storage target could not make a space's repository (the name was taken twice, the platform refused); with `reason` |
 | `rate_limited` | 429 | as today, also a domain check within its cooldown, with `Retry-After` |
 | `domain_claimed` | 409 | another tenant holds the verified claim |

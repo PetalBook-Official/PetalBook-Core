@@ -44,6 +44,21 @@ export const absoluteTime = (iso: string) => {
   return Number.isNaN(d.getTime()) ? '' : dateAndTime.format(d)
 }
 
+// A moment close by, as short as it can be told: "14:05" today, "12/24/2026, 14:05" on another day.
+const dayAndTime = new Intl.DateTimeFormat(lang, {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+export function momentText(iso: string, now: number = Date.now()): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toDateString() === new Date(now).toDateString() ? clockTime(d) : dayAndTime.format(d)
+}
+
 // A moment in the viewer's own time with the name of the zone, as "2026年11月25日 14:48 (America/Los_Angeles)".
 export const zonedTime = (iso: string) => {
   const d = new Date(iso)

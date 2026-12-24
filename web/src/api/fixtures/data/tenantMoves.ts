@@ -129,7 +129,12 @@ export function mergePlan(d: FixtureData, source: Tenant, target: Tenant): Tenan
     target: { id: target.id, name: target.name },
     members: { total: mine.length, alsoInTarget: both.length, raised: raised.length },
     groups: { total: 0, renamed: 0 },
-    spaces: { total: spaces.length, bytes: 0, pages: spaces.reduce((n, s) => n + s.pages.length, 0) },
+    spaces: {
+      total: spaces.length,
+      bytes: 0,
+      pages: spaces.reduce((n, s) => n + s.pages.length, 0),
+      open: spaces.filter((s) => (s.access ?? 'none') !== 'none').length,
+    },
     invitations: d.admin.invites.filter((i) => i.tenant === source.id).length,
     requests: (d.admin.joinRequests[source.id] ?? []).filter((r) => r.state === 'pending').length,
     quota,

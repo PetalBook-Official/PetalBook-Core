@@ -628,3 +628,163 @@ it('a section that opens onto a placeholder hands over in it as well', async () 
   )
   expect(names()).toEqual(['answer'])
 })
+
+describe('a page that is opened', () => {
+  const come = { from: '24px 0', still: false }
+  function Pages({ page, ready }: { page: string; ready?: boolean }) {
+    const root = useOpening<HTMLDivElement>(page, undefined, () => come)
+    return (
+      <div ref={root}>
+        <header data-stands="frame" key={`bar ${page}`}>
+          <p id="tools">tools</p>
+        </header>
+        {page === 'late' && !ready ? (
+          <Skeleton key="s" />
+        ) : (
+          <section id={page} key={page}>
+            {page === 'fixed' && <div id="over" className="fixed" style={{ position: 'fixed' }} />}
+            {page === 'fixed' && <p id="text">text</p>}
+          </section>
+        )}
+      </div>
+    )
+  }
+  const travels = () =>
+    played.filter((p) => p.frames[0].translate === '24px 0').map((p) => p.el.id || p.el.dataset.slot)
+  beforeEach(() => Object.assign(come, { from: '24px 0', still: false }))
+
+  it('travels, and what is in the bar only fades', async () => {
+    await show(<Pages page="one" />)
+    expect(played).toEqual([])
+    await show(<Pages page="two" />)
+    expect(names()).toEqual(['tools', 'two'])
+    expect(travels()).toEqual(['two'])
+    expect(played.find((p) => p.el.id === 'two')!.frames[0]).toEqual({ opacity: 0, translate: '24px 0' })
+  })
+
+  it('leaves in its place what is fixed to the window', async () => {
+    await show(<Pages page="one" />)
+    await show(<Pages page="fixed" />)
+    expect(travels()).toEqual(['text'])
+    expect(names()).toContain('over')
+  })
+
+  it('that waits: its content travels, and goes on with its placeholder where that was seen', async () => {
+    const at = vi.spyOn(performance, 'now')
+    for (const [ms, frames] of [
+      // Before the placeholder shows it is the page that comes.
+      [100, [[{ opacity: 0, translate: '24px 0' }, 0]]],
+      // While that is on its way the content is where it is, and only fades.
+      [
+        210,
+        [
+          [{ opacity: 0 }, 0],
+          [{ translate: '24px 0' }, 60],
+        ],
+      ],
+      [400, [[{ opacity: 0 }, 0]]],
+    ] as const) {
+      at.mockReturnValue(10_000)
+      await show(<Pages page="one" />)
+      played = []
+      await show(<Pages page="late" />)
+      expect(travels()).toEqual(['skeleton'])
+      at.mockReturnValue(10_000 + ms)
+      // (It waits for 150 ms first.)
+      const wait = played.find((p) => p.el.dataset.slot === 'skeleton')!.motion
+      wait.currentTime = ms
+      if (ms >= 350) wait.playState = 'finished'
+      await show(<Pages page="late" ready />)
+      expect(played.filter((p) => p.el.id === 'late').map((p) => [p.frames[0], p.motion.currentTime])).toEqual(frames)
+    }
+  })
+
+  it('travels when it came before its placeholder was seen, however long it took to draw', async () => {
+    const at = vi.spyOn(performance, 'now').mockReturnValue(10_000)
+    await show(<Pages page="one" />)
+    played = []
+    await show(<Pages page="late" />)
+    // The motion's clock stands still while the page is drawn.
+    played.find((p) => p.el.dataset.slot === 'skeleton')!.motion.currentTime = 100
+    at.mockReturnValue(10_300)
+    await show(<Pages page="late" ready />)
+    expect(played.filter((p) => p.el.id === 'late').map((p) => [p.frames[0], p.motion.currentTime])).toEqual([
+      [{ opacity: 0, translate: '24px 0' }, 0],
+    ])
+  })
+
+  it('has no part of the way of the page before it', async () => {
+    const at = vi.spyOn(performance, 'now')
+    for (const still of [true, false]) {
+      at.mockReturnValue(10_000)
+      Object.assign(come, { from: '24px 0', still: false })
+      await show(<Pages page="one" />)
+      await show(<Pages page="late" />)
+      at.mockReturnValue(10_400)
+      await show(<Pages page="late" ready />)
+      // The next is level, or was drawn by the browser.
+      Object.assign(come, { from: undefined, still })
+      await show(<Pages page="one" />)
+      played = []
+      at.mockReturnValue(20_000)
+      await show(<Pages page="late" />)
+      at.mockReturnValue(20_100)
+      await show(<Pages page="late" ready />)
+      expect(travels()).toEqual([])
+    }
+  })
+
+  it('travels the first time too, when its code is read', async () => {
+    function Coded({ page, ready }: { page: string; ready?: boolean }) {
+      const root = useOpening<HTMLDivElement>(page, undefined, () => come)
+      return <div ref={root}>{ready ? <section id="read" /> : <CodeWait key={page} shape={<Skeleton />} />}</div>
+    }
+    const at = vi.spyOn(performance, 'now').mockReturnValue(10_000)
+    await show(<Coded page="one" ready />)
+    await show(<Coded page="two" />)
+    expect(travels()).toEqual(['skeleton'])
+    at.mockReturnValue(10_050)
+    await show(<Coded page="two" ready />)
+    expect(travels()).toEqual(['skeleton', 'read'])
+  })
+
+  it('takes along what stands in the page, and what comes while it is on its way, in step', async () => {
+    function List({ page, rows }: { page: string; rows?: boolean }) {
+      const root = useOpening<HTMLDivElement>(page, undefined, () => come)
+      return (
+        <div ref={root}>
+          <header data-stands="frame" key={`bar ${page}`}>
+            <p id="back" data-stands="all" />
+          </header>
+          <div key={page}>
+            <h1 id="name">{page}</h1>
+            <div id="views" data-stands="all" />
+            {rows ? <ul id="rows" /> : <Skeleton />}
+          </div>
+        </div>
+      )
+    }
+    await show(<List page="one" rows />)
+    await show(<List page="two" />)
+    expect(travels()).toEqual(['name', 'views', 'skeleton'])
+    // What stood does not fade as well.
+    expect(played.filter((p) => p.frames[0].opacity === 0).map((p) => p.el.id)).toEqual(['name'])
+    played.find((p) => p.el.id === 'name')!.motion.currentTime = 80
+    await show(<List page="two" rows />)
+    const rows = played.filter((p) => p.el.id === 'rows')
+    expect(rows.map((p) => [p.frames[0], p.motion.currentTime])).toEqual([
+      [{ opacity: 0 }, 0],
+      [{ translate: '24px 0' }, 80],
+    ])
+  })
+
+  it('has no motion where the browser has drawn it, nor with less motion', async () => {
+    await show(<Pages page="one" />)
+    come.still = true
+    await show(<Pages page="two" />)
+    come.still = false
+    less = true
+    await show(<Pages page="one" />)
+    expect(played).toEqual([])
+  })
+})

@@ -14,6 +14,7 @@ import { useServerOrigin } from '@/lib/publicAddress'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
 import { CARD_EDGE } from '@/lib/density'
+import { usePrivate } from '@/lib/privateEntry'
 import { Reveal } from '@/components/ui/motion'
 
 export interface RoleOption {
@@ -152,6 +153,7 @@ function RowStatus({ r, done }: { r: BatchRowOut; done: boolean }) {
 function InviteLink({ token }: { token: string }) {
   const origin = useServerOrigin()
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  usePrivate(!!origin)
   if (origin === null) return <span className="text-xs text-destructive">{t.users.noAddress}</span>
   if (!origin) return null
   const link = `${origin}/invite#${token}`

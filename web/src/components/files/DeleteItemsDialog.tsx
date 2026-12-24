@@ -42,7 +42,7 @@ export function DeleteItemsDialog({
         : null
 
   return (
-    <AlertDialog open onOpenChange={(o) => !o && !busy && onClose()}>
+    <AlertDialog open busy={busy} onOpenChange={(o) => !o && !busy && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>

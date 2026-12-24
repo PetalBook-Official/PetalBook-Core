@@ -1,6 +1,8 @@
 // Moving a space to another organization, and merging an organization into another (docs/api.md, "Moving spaces and
 // organizations"): the two dialogs of the administration.
 
+import { withName } from '../spacing.ts'
+
 export const tenantMovesZhCN = {
   quotas: { people: '人数', spaces: '空间数', bytes: '存储空间', pages: '页面数' } as Record<string, string>,
   errors: {
@@ -25,6 +27,7 @@ export const tenantMovesZhCN = {
     ownerRequired: '必须指定：现有的所有者都不会保留。请选择目标组织中的一位成员作为所有者。',
     ownerOptional: '可不选。选择后，所选的目标组织成员将成为空间的所有者。',
     ownerMark: '必填',
+    plan: '迁移的影响',
     checking: '正在检查迁移的影响…',
     checkFailed: '无法检查此次迁移',
     removedTitle: (n: number) => `${n} 人将失去访问权限`,
@@ -60,6 +63,7 @@ export const tenantMovesZhCN = {
     choose: '选择一个组织…',
     noTargets: '没有其他组织可以合并。',
     loadTargetsFailed: '无法读取组织列表',
+    plan: '合并的影响',
     checking: '正在检查合并的影响…',
     checkFailed: '无法检查此次合并',
     people: (total: number, both: number, raised: number) =>
@@ -68,6 +72,7 @@ export const tenantMovesZhCN = {
       renamed > 0 ? `${total} 个组将迁入，其中 ${renamed} 个重名，将加上后缀。` : `${total} 个组将迁入。`,
     spaces: (total: number, size: string, pages: number) =>
       `${total} 个空间将迁入（${size}，${pages} 页），连同其成员。`,
+    openEnds: (n: number, org: string) => withName(`${n} 个空间将不再对`, org, '开放。'),
     ended: (invitations: number, requests: number) => `${invitations} 个邀请和 ${requests} 个加入申请将结束。`,
     quotaOk: '目标组织的总配额足够。',
     quotaOver: (what: string, used: string, limit: string) =>
