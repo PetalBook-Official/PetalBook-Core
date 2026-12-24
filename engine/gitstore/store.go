@@ -150,8 +150,10 @@ type Taker interface {
 	// over, nor is a page leave says is in use (a draft): the server's version of
 	// those is kept beside them and is placed by a later call, when they are free.
 	// After an error the space has to be put right (Unsound, PutRight) before the
-	// next change.
-	Place(ctx context.Context, leave func(page string) bool) (Placed, error)
+	// next change. took is how long the caller held the lock for the part before,
+	// 0 for the first: by it Place chooses how much it does, so that a change that
+	// comes in between never waits long.
+	Place(ctx context.Context, leave func(page string) bool, took time.Duration) (Placed, error)
 }
 
 // Placed is what Place has done.

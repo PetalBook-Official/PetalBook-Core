@@ -1203,3 +1203,41 @@ checked again at the moment it matters.
     messages, and `gitstore.Repo.AddedTimes`, `Removals`, `BlobSizes` and `BlobIDAt` do
     the reading of the history. The space calls them with its lock held and does the
     7-day and reference judging itself.
+
+### 4.13 No temporary files
+
+The engine needs no folder for temporary files of the system: an app on Android has
+none.
+
+- **SQLite keeps in memory what it puts aside** (`temp_store=MEMORY`, set for every
+  database in `internal/sqlitefile`): what a statement can take back, big sorts. By
+  itself it looks in `SQLITE_TMPDIR`, `TMPDIR`, `/var/tmp`, `/usr/tmp`, `/tmp` and the
+  working directory. Where it may write in none of them, a big change of a table fails
+  with 6410 (`SQLITE_IOERR_GETTEMPPATH`), such as the end of a rebuild of the index,
+  where the old full-text table goes.
+- **Why no folder of our own.** The driver copies the environment once, when the
+  process opens its first database, so a variable set later is not seen.
+  `PRAGMA temp_store_directory` counts for the whole process and may not be changed
+  while another connection works, but one process has several spaces open. Files would
+  also hold text of pages, and have to be kept private and out of backups, removed after
+  a process that was killed, and would fail on a full disk.
+- **What it costs**: nothing that can be measured. At 20,000 pages a rebuild takes at
+  most 46 MB with the limits of a phone and 82 MB without, searches and lists the same,
+  as with files (47 and 82 MB). A sort of all rows is in memory whole; lists are read in
+  the order of an index, or keep only the rows they return.
+- **Everything else** is written beside its place (4.9). The system's folder is used
+  only for the key a `git` over ssh reads, and to ask `git` for its version: a phone has
+  no `git`.
+- **A rebuild that cannot go on in parts** is made in one transaction, and saves wait
+  for it. The log then has one line with the reason: the kind of the error, never its
+  words, which may be of a page.
+- The tests of these packages run with no such folder (`testguard/notemp`).
+
+**The first copy of a space on a device** (`engine/filestore`, `Place`) is written in
+batches, each under the lock a save waits for. A batch begins with 40 files and has more,
+up to 400, as long as one takes about 0.2 s together with the index; it has at most 1 MB
+of text. So a slow phone does little at a time, and a computer much. The files are put
+on the disk at the end, in parts of the same size; one that a change moves in between is
+put there again before the copy is complete. 10,000 pages of 2 KB, on a server
+with 4 cores: 6.2 s, a save waits 0.4 s at most, and 46 MB. In batches of 2,000 it was
+5.5 s, 1.9 s and 54 MB.
