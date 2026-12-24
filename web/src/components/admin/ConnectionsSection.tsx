@@ -365,6 +365,7 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
         <Label htmlFor="github-private-key">{tg.admin.privateKey}</Label>
         <Textarea
           id="github-private-key"
+          data-secret=""
           rows={4}
           value={key}
           onChange={(e) => setKey(e.target.value)}
