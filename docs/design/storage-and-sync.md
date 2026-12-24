@@ -246,6 +246,17 @@ draft and no version.
   the page is opened: the page has another version, or a draft this copy does not know;
   it is gone; the person may no longer write it; the space is archived, switched off, or
   read only over a quota. An archived space is not restored for this.
+- **Stored is not yet in the page.** When the page moved on and the server cannot merge
+  the text, it keeps the draft beside the page (`stale`) and never writes it into the
+  page by itself. The copy stays then too, and the page is marked until somebody opens
+  it and chooses.
+- **What was taken out stays out.** The table lets a text go up on a file that has not
+  moved on, also when the draft it was typed after is gone. When a page is opened that
+  happens in front of the person. Here nobody looks, so the copy also names the draft
+  the server had (`held`) and a store that was never answered (`lost`), and the rule of
+  an open editor applies (`editor/reconcile.ts`): if that draft is gone and the file does
+  not say what it said, it was discarded on another device, or made a version that
+  somebody took back, and the copy waits for the person.
 - **Whose.** Only the texts of the person signed in now, which is checked again before
   each request; each request is bound to them as well. A text put aside is never sent.
 - **Once.** A store names the draft it replaces (`prev`), so the server takes one of two

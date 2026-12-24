@@ -50,6 +50,11 @@ export interface DraftContent {
   // see reconcile.ts. An entry with `onto` is the file a commit wrote with link
   // rewrites (its rev `onto`): the text in hand is on `baseRev`, its `textRev`.
   sent?: { baseRev: string; digest: string; onto?: string; merged?: true }[]
+  // The draft the server had when this was written, by its version, and the mark of a store sent since and never answered:
+  // an earlier part of this text. When it is gone and is not what the file says, somebody may have taken it out, and
+  // this text does not go up by itself (draftSender.ts).
+  held?: string
+  lost?: string
   // Set when the server confirmed holding exactly this text as its draft of this
   // version. Such a copy is no longer what protects the text (the server does not
   // drop a draft on its own); it is kept only so the text can be offered back if
@@ -199,6 +204,8 @@ function isDraft(id: string, v: object | null): v is StoredDraft {
     typeof d.savedAt === 'number' &&
     (d.confirmed === undefined || typeof d.confirmed === 'string') &&
     (d.mark === undefined || typeof d.mark === 'string') &&
+    (d.held === undefined || typeof d.held === 'string') &&
+    (d.lost === undefined || typeof d.lost === 'string') &&
     (d.sent === undefined ||
       (Array.isArray(d.sent) &&
         d.sent.every(
@@ -432,13 +439,14 @@ export function clearDraftIf(id: string, token: string, storage: KeyValueStorage
 }
 
 // Point the draft with `token` at newer server state (same content), wherever it is: the file
-// revision it sits on and what had been sent on it.
+// revision it sits on, what had been sent on it, and the draft the server has or may have.
 export function rebaseDraft(
   id: string,
   token: string,
   baseRev: string,
   sent: DraftContent['sent'],
   header: PageMeta,
+  { held, lost }: Pick<DraftContent, 'held' | 'lost'>,
   storage: KeyValueStorage | null = browserStorage(),
 ): void {
   if (!storage) return
@@ -446,7 +454,7 @@ export function rebaseDraft(
     try {
       const raw = storage.getItem(keyOf(at))
       const d = raw === null ? null : parseDraft(at, raw)
-      if (d?.token === token) storage.setItem(keyOf(at), JSON.stringify({ ...d, baseRev, sent, header }))
+      if (d?.token === token) storage.setItem(keyOf(at), JSON.stringify({ ...d, baseRev, sent, header, held, lost }))
     } catch {
       // Best effort; a failure leaves the draft on its old rev.
     }
@@ -499,7 +507,13 @@ export interface DraftStore {
   clearIf(token: string): void
   // The token of the stored draft (null when there is none).
   tokenOf(): string | null
-  rebase(token: string, baseRev: string, sent: DraftContent['sent'], header: PageMeta): void
+  rebase(
+    token: string,
+    baseRev: string,
+    sent: DraftContent['sent'],
+    header: PageMeta,
+    there: Pick<DraftContent, 'held' | 'lost'>,
+  ): void
   announce(rev: string, draft: string | null): void
 }
 
@@ -533,7 +547,7 @@ export function draftStoreFor(
     clear: () => clearDraft(id, storage),
     clearIf: (token) => clearHeld(id, token, storage),
     tokenOf: () => draftTokenOf(id, storage),
-    rebase: (token, rev, sent, header) => rebaseDraft(id, token, rev, sent, header, storage),
+    rebase: (token, rev, sent, header, there) => rebaseDraft(id, token, rev, sent, header, there, storage),
     announce: (rev, draft) => announce(id, rev, draft, storage),
   }
 }

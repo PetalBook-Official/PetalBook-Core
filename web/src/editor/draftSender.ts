@@ -13,7 +13,8 @@ import { docToMarkdown, markdownToDoc } from '@/markdown'
 import { planRestore, type RestorePlan } from './draftRestore'
 import { announce, clearDraftIf, draftTokenOf, loadDraft, rebaseDraft, type StoredDraft } from './draftStore'
 import { alone, pageOf } from './pageLock'
-import { oursOf } from './reconcile'
+import { oursOf, reconcile } from './reconcile'
+import { parseMark } from './editMark'
 import { buildSave, draftAsPage, othersOf, type Draft } from './saveController'
 import { judge, laterIn, onUnsent, unsentToSend } from './unsentTexts'
 
@@ -85,6 +86,23 @@ function toStore(page: Page, plan: RestorePlan & { kind: 'local' }) {
   return { input, asFile, base }
 }
 
+// Whether what the server had of this text is gone and is not what the file says: a draft discarded on another device, or
+// made a version that somebody took back since. An open editor asks then (reconcile.ts); stored on the file as it is, what
+// was taken out would be back with nobody looking.
+const takenOut = (page: Page, draft: StoredDraft): boolean =>
+  !page.draft &&
+  reconcile(
+    {
+      fileRev: draft.baseRev,
+      ours: draft.sent ?? [],
+      heldVersion: draft.held,
+      lost: draft.lost,
+      mark: parseMark(draft.mark),
+    },
+    { file: page, draft: null, committed: page.committed },
+    { equalsFile: false, equalsDraft: false },
+  ).kind !== 'proceed'
+
 export function startSending(person: string, onSent: OnSent): () => void {
   let stopped = false
   const wanted = () => !stopped && !isSignedOut() && (person === 'local' || currentPersonId() === person)
@@ -116,24 +134,29 @@ export function startSending(person: string, onSent: OnSent): () => void {
     }
   }
 
-  async function send(draft: StoredDraft, place: ReturnType<typeof places>): Promise<Outcome> {
+  async function send(found: StoredDraft, place: ReturnType<typeof places>): Promise<Outcome> {
+    let draft = found
     const [, space, id] = draft.id.split('/').map(decodeURIComponent)
     const { info, tenant } = await place(space)
     // (An archived one is not woken for this.)
     if (info.disabled || info.readOnly || info.storage?.cache === 'archived') return 'attention'
     if (info.storage?.cache === 'restoring') return 'later'
     const client = await ask(async () => spaceApi(space, tenant))
-    // Somebody may store something between the question and the answer: then it is asked anew, once.
+    // Somebody may store or save something between the question and the answer: then it is asked anew, once.
     for (let again = false; ; again = true) {
       const page = await ask(() => client.getPage(id, undefined, true), tenant)
       if (!permissionsOf(info).erase && page.pageAccess?.access !== 'edit') return 'attention'
       const plan = planRestore(page, draft, docToMarkdown, normalize)
+      // (Also when the server has this very text, but as a draft it cannot merge: it never writes that by itself, and the
+      // mark is what says so.)
+      if (plan.kind === 'conflict') return 'attention'
       if (plan.kind !== 'local') {
         // The server has it, or a text that comes after it.
         if (plan.kind !== 'server' && !plan.dropLocal) return 'attention'
         clearDraftIf(draft.id, draft.token)
         return 'done'
       }
+      if (takenOut(page, draft)) return 'attention'
       const { input, asFile, base } = toStore(page, plan)
       if (!input && !asFile) return 'attention'
       // Typed on meanwhile: that is another text, for the next round.
@@ -151,17 +174,25 @@ export function startSending(person: string, onSent: OnSent): () => void {
         // First the copy here learns what goes out, as in the editor: if no answer comes, what may have landed is
         // recognized by that, and by the mark.
         const sent = [...plan.seed.ours, oursOf(body.baseRev, body)]
-        rebaseDraft(draft.id, draft.token, plan.seed.lineage, sent, othersOf(base.meta))
+        const learn = (there: { held?: string; lost?: string }) =>
+          rebaseDraft(draft.id, draft.token, plan.seed.lineage, sent, othersOf(base.meta), there)
+        learn({ held: prev || undefined, lost: draft.mark })
         const mark = draft.mark === undefined ? {} : { mark: draft.mark }
         const receipt = await ask(() => client.putDraft(id, { ...body, prev, ...mark }, { quiet: true }), tenant)
-        clearDraftIf(draft.id, draft.token)
+        if (!receipt.stale) clearDraftIf(draft.id, draft.token)
         announce(draft.id, page.rev, receipt.version)
         onSent(space, id, body)
-        return 'done'
+        if (!receipt.stale) return 'done'
+        // Kept beside a page that has moved on: the copy stays until a look says that the text is in the page after all.
+        learn({ held: receipt.version })
+        if (again) return 'attention'
       } catch (e) {
         if (!isConflict(e)) throw e
         if (again) return 'attention'
       }
+      const now = loadDraft(draft.id)
+      if (now?.token !== draft.token) return 'done'
+      draft = now
     }
   }
 

@@ -1,20 +1,25 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act } from 'react'
+import { act, useState } from 'react'
+import { useParams, type RouteObject } from 'react-router'
 import { sharedSpace, type SpaceData } from '@/api/fixtures/data/model'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { sweepDrafts } from '@/api/fixtures/routes/drafts'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { DraftInput, Page } from '@/api/types'
+import { EditorHost } from '@/components/editor/EditorHost'
+import { FileOpsProvider } from '@/components/files/FileOps'
+import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
+import { SidebarProvider } from '@/components/ui/sidebar'
 import { UnsentTexts } from '@/components/UnsentTexts'
 import { adoptCurrentPersonId } from '@/lib/currentPerson'
 import { badWire } from '@/testing/badWire'
-import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { pace, startSending } from './draftSender'
 import { draftRef, loadDraft, saveDraft, sharedDraftId, type DraftContent } from './draftStore'
 import { beat, hold, pageOf } from './pageLock'
 import { contentDigest } from './reconcile'
-import { unsentAfter, unsentMark } from './unsentTexts'
+import { unsentAfter, unsentMark, watchUnsent } from './unsentTexts'
 
 // Text that an editor could not store and that waits on this device: sent by itself, once, as a draft, and only where
 // nothing is to be decided (docs/design/storage-and-sync.md, 4.4).
@@ -61,9 +66,10 @@ const keep = (text: string, over: Partial<DraftContent> = {}) =>
   saveDraft(at.ref, copy(at.on('GET', `/pages/${at.id}`).body, text, over))
 
 // The app with nobody in an editor. `before`: what is there when it starts.
-async function start(before: () => void, role: 'owner' | 'viewer' = 'owner') {
+async function start(before: () => void, role: 'owner' | 'viewer' = 'owner', routes?: RouteObject[]) {
   m = await mount(<UnsentTexts />, {
     signIn: true,
+    routes,
     fixtures: { mode: 'accounts' },
     entries: (fx) => {
       const own = fx.data.auth.users.find((u) => u.username === MOCK_ADMIN.username)!.id
@@ -75,7 +81,7 @@ async function start(before: () => void, role: 'owner' | 'viewer' = 'owner') {
       net = badWire(globalThis.fetch)
       globalThis.fetch = net.wire
       before()
-      return ['/']
+      return [routes ? `/s/${space.info.id}/p/${id}` : '/']
     },
   })
 }
@@ -114,7 +120,7 @@ describe('text that waits on this device', () => {
       const page = at.on('GET', `/pages/${at.id}`).body
       const sent = { baseRev: page.rev, meta: page.meta, body: '前半\n' }
       at.on('PUT', `/pages/${at.id}/draft`, { ...sent, prev: '', mark: 'aaaaaaaa-3' })
-      keep('前半和后半', { sent: [{ baseRev: page.rev, digest: contentDigest(sent) }] })
+      keep('前半和后半', { sent: [{ baseRev: page.rev, digest: contentDigest(sent) }], held: draft().version })
       sweepDrafts(at.fx.data, Date.now() + 180_000, 120_000, 600_000)
     })
     await gone()
@@ -221,6 +227,105 @@ describe('nothing is decided here', () => {
     await settle(() => mark() === 'attention', 'the mark')
     expect(draft().body).toBe('手机\n')
     expect(loadDraft(at.ref)).toMatchObject({ bodyText: '我的\n', token: 't-我的' })
+  })
+
+  // What the server cannot merge it stores beside the page, and never writes into it by itself.
+  const theirs = () => at.on('PUT', `/pages/${at.id}`, { ...page(), baseRev: page().rev, body: '别人\n' })
+  it.each<[string, () => void]>([
+    [
+      'the page is saved between the question and the store',
+      () => {
+        keep('我的')
+        const through = net.wire
+        globalThis.fetch = async (input, init) => {
+          if (init?.method === 'PUT' && String(input).endsWith('/draft') && !draft()) theirs()
+          return through(input, init)
+        }
+      },
+    ],
+    [
+      'the text comes after a draft that is shown merged, and overlaps what others wrote',
+      () => {
+        const was = page()
+        const sent = { baseRev: was.rev, meta: was.meta, body: '前半\n' }
+        const { version } = at.on('PUT', `/pages/${at.id}/draft`, { ...sent, prev: '', mark: 'aaaaaaaa-3' })
+          .body as unknown as { version: string }
+        keep('我的', { sent: [{ baseRev: was.rev, digest: contentDigest(sent) }], held: version })
+        theirs()
+        const through = net.wire
+        let first = true
+        globalThis.fetch = async (input, init) => {
+          const answer = await through(input, init)
+          if (!first || !String(input).endsWith(`/pages/${at.id}`)) return answer
+          first = false
+          const now = (await answer.json()) as Page
+          const merged = { ...now.draft!, baseRev: now.rev, body: '别人，前半\n', stale: false, merged: true }
+          return new Response(JSON.stringify({ ...now, draft: merged }), answer)
+        }
+      },
+    ],
+  ])('stays, and says so, when %s', async (_, before) => {
+    await start(before)
+    await settle(() => mark() === 'attention', 'the mark')
+    expect(draft()).toMatchObject({ body: '我的\n' })
+    expect(page().draft?.stale).toBe(true)
+    expect(page().body).toBe('别人\n')
+    expect(loadDraft(at.ref)).toMatchObject({ bodyText: '我的\n', token: 't-我的' })
+    // Nor does it go when the app is started again.
+    // (What was found out about a text goes with the watching.)
+    watchUnsent(at.own)()
+    const off = watchUnsent(at.own)
+    const stop = startSending(at.own, () => undefined)
+    await nap(120)
+    stop()
+    off()
+    expect(loadDraft(at.ref)).not.toBeNull()
+    expect(puts()).toHaveLength(1)
+  })
+
+  // The text went on from a draft the server had; `gone`: what became of that draft while this device was offline.
+  it.each<[string, (version: string) => void]>([
+    [
+      'became a version that somebody took back',
+      () => {
+        const before = page()
+        sweepDrafts(at.fx.data, Date.now() + 180_000, 120_000, 600_000)
+        expect(page().body).toBe('前半\n')
+        at.on('PUT', `/pages/${at.id}`, { ...before, baseRev: page().rev })
+        expect(page()).toMatchObject({ rev: before.rev, committed: expect.anything() })
+      },
+    ],
+    [
+      'was discarded on another device',
+      (version) => void at.on('DELETE', `/pages/${at.id}/draft?version=${encodeURIComponent(version)}`),
+    ],
+  ])('stays, and says so, when the draft it was typed after %s', async (_, gone) => {
+    await start(() => {
+      const was = page()
+      const sent = { baseRev: was.rev, meta: was.meta, body: '前半\n' }
+      const stored = at.on('PUT', `/pages/${at.id}/draft`, { ...sent, prev: '', mark: 'aaaaaaaa-3' })
+      const { version } = stored.body as unknown as { version: string }
+      keep('前半和后半', { sent: [{ baseRev: was.rev, digest: contentDigest(sent) }], held: version })
+      gone(version)
+      expect(draft()).toBeUndefined()
+    })
+    await settle(() => mark() === 'attention', 'the mark')
+    expect(puts()).toEqual([])
+    expect(page().body).toBe('原文\n')
+    expect(loadDraft(at.ref)).toMatchObject({ bodyText: '前半和后半\n' })
+  })
+
+  it('stays when a store that was never answered became a version that somebody took back', async () => {
+    await start(() => {
+      const was = page()
+      const sent = { baseRev: was.rev, meta: was.meta, body: '前半\n' }
+      at.on('PUT', `/pages/${at.id}/draft`, { ...sent, prev: '', mark: 'aaaaaaaa-3' })
+      keep('前半和后半', { sent: [{ baseRev: was.rev, digest: contentDigest(sent) }], lost: 'aaaaaaaa-3' })
+      sweepDrafts(at.fx.data, Date.now() + 180_000, 120_000, 600_000)
+      at.on('PUT', `/pages/${at.id}`, { ...was, baseRev: page().rev })
+    })
+    await settle(() => mark() === 'attention', 'the mark')
+    expect(puts()).toEqual([])
   })
 
   it('leaves a text put aside, and one of a page that is shared on its own', async () => {
@@ -337,6 +442,105 @@ describe.each([
     stop()
     expect(puts()).toHaveLength(1)
   })
+})
+
+// The app with the page in the real editor, or left.
+function App({ open: first }: { open: boolean }) {
+  const { space = '', id = '' } = useParams()
+  const [open, setOpen] = useState(first)
+  return (
+    <SidebarProvider>
+      <QuickCaptureProvider>
+        <FileOpsProvider>
+          <UnsentTexts />
+          <button data-testid="toggle" onClick={() => setOpen(!open)} />
+          {open && <EditorHost space={space} id={id} />}
+        </FileOpsProvider>
+      </QuickCaptureProvider>
+    </SidebarProvider>
+  )
+}
+const toggle = () => click(document.querySelector('[data-testid="toggle"]'))
+const app = (open: boolean): RouteObject[] => [{ path: '/s/:space/p/:id', element: <App open={open} /> }]
+const reads = () => net.asked.filter((a) => a.method === 'GET' && a.path.endsWith(`/pages/${at.id}`)).length
+
+describe.each([
+  ['with the locks of the browser', true],
+  ['without them', false],
+])('beside the editor of the page, %s', (_, locks) => {
+  beforeEach(() => {
+    if (locks) Object.defineProperty(navigator, 'locks', { value: fakeLocks(), configurable: true })
+  })
+  afterEach(() => void Reflect.deleteProperty(navigator, 'locks'))
+
+  it('nothing is asked while it is open, and the text goes once it is left', async () => {
+    await start(
+      () => {
+        keep('我的')
+        // The editor waits for its page all along, so that whatever else is asked is the sender's.
+        net.fault(new RegExp(`/pages/${at.id}$`), { kind: 'hang' }, { times: 1 })
+      },
+      'owner',
+      app(true),
+    )
+    await settle(() => reads() === 1, 'the read of the editor')
+    await nap(300)
+    expect(reads()).toBe(1)
+    expect(puts()).toEqual([])
+    await toggle()
+    await gone()
+    expect(puts()).toHaveLength(1)
+    expect(draft().body).toBe('我的\n')
+  })
+
+  it('one that opens while the text is on its way reads the page after it', async () => {
+    let answer!: () => void
+    const held = new Promise<void>((r) => (answer = r))
+    await start(
+      () => {
+        keep('我的')
+        const through = net.wire
+        globalThis.fetch = async (input, init) => {
+          if (init?.method === 'PUT' && String(input).endsWith('/draft')) {
+            const answered = await through(input, init)
+            await held
+            return answered
+          }
+          return through(input, init)
+        }
+      },
+      'owner',
+      app(false),
+    )
+    await settle(() => puts().length === 1, 'the store')
+    await toggle()
+    await nap(200)
+    expect(reads()).toBe(1)
+    answer()
+    await settle(() => document.querySelector('.ProseMirror')?.textContent === '我的', 'the text in the editor')
+    expect(reads()).toBe(2)
+    expect(puts()).toHaveLength(1)
+    expect(document.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull()
+  })
+})
+
+it('a text typed on between the question and the store is left for the next round', async () => {
+  let answer!: () => void
+  const held = new Promise<void>((r) => (answer = r))
+  await start(() => {
+    keep('我的')
+    const through = net.wire
+    globalThis.fetch = async (input, init) => {
+      const answered = await through(input, init)
+      if (String(input).endsWith(`/pages/${at.id}`)) await held
+      return answered
+    }
+  })
+  await settle(() => reads() === 1, 'the question')
+  keep('我的，后来', { mark: 'aaaaaaaa-9', token: 'newer' })
+  answer()
+  await gone()
+  expect(puts().map((p) => p.body?.body)).toEqual(['我的，后来\n'])
 })
 
 describe('when the server fails', () => {
