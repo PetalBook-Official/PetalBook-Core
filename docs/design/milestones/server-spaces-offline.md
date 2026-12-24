@@ -133,8 +133,9 @@ text:
    call is idempotent, so a repeat answers `200` without a body, and `HEAD`
    says whether a blob is already staged. Staging is capped per person
    (1 GiB at a time, 4 GiB a day), closed for everyone while the server is short of
-   storage, and does not count toward quotas until applied. A sweep, also run at
-   start, removes what is older than 24 hours.
+   storage, and does not count toward quotas until applied. What an applied change
+   has used counts no more towards the cap and makes room for new bytes, the oldest
+   first. A sweep, also run at start, removes what is older than 24 hours.
 2. **`POST /api/app/spaces/{space}/apply`**:
 
 ```json
@@ -151,7 +152,8 @@ routes of a device". Here is why.
 
 - `change` is an id the device makes per apply, and **its commit is the record of
   it**. The commit carries the id (`Offline-change`) and a digest of what the change
-  was (`Offline-digest`): pages, paths, contents, deletions and bases, in no order.
+  was (`Offline-digest`): pages, paths, contents, deletions and bases, in no order,
+  without the attachments, whose place can change between a change and its repeat.
   The engine looks for that commit before any merge, and again under the lock of
   the space. Finding it answers as the first time and writes nothing, so a lost
   response never applies twice, also when the page was edited, reverted or deleted

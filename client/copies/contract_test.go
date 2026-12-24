@@ -460,6 +460,11 @@ func TestContractAttachmentsKeptApartThatMoved(t *testing.T) {
 	if named, _ := b["files"].([]any); code != 200 || len(named) != 1 || named[0].(obj)["blob"] != blob || string(sp.Asset(now)) != "photo" {
 		t.Errorf("%d %v, stored %q", code, b, sp.Asset(now))
 	}
+	// One file moves to one place.
+	from := obj{"commit": a["commit"], "path": was, "blob": blob}
+	if code, b := d.apply(sp, "chg-4", obj{"path": "assets/AAAAAAAAA1/a.jpg", "base": from}, obj{"path": "assets/AAAAAAAAA1/b.jpg", "base": from}); code != 400 || b["error"] != "invalid" || b["path"] != "assets/AAAAAAAAA1/b.jpg" || sp.Asset("assets/AAAAAAAAA1/a.jpg") != nil {
+		t.Errorf("%d %v", code, b)
+	}
 	two := "assets/AAAAAAAAA1/two.jpg"
 	if code, b := d.apply(sp, "chg-4", obj{"path": two, "sha256": photo}, obj{"path": two, "sha256": other}); code != 400 || b["error"] != "invalid" || b["path"] != two || sp.Asset(two) != nil {
 		t.Errorf("%d %v, stored %q", code, b, sp.Asset(two))
@@ -481,6 +486,10 @@ func TestContractTheIDOfAnotherChange(t *testing.T) {
 		}
 		if code, re := d.apply(sp, "chg-1", b, a); code != 200 || re["commit"] != first["commit"] {
 			t.Errorf("record %v, another order: %d %v", record, code, re)
+		}
+		// Attachments are no part of it.
+		if code, re := d.apply(sp, "chg-1", b, a, obj{"path": "assets/AAAAAAAAA1/x.txt", "sha256": d.stage("x")}); code != 200 || re["commit"] != first["commit"] {
+			t.Errorf("record %v, with an attachment: %d %v", record, code, re)
 		}
 		d.srv.ForgetApplies()
 	}

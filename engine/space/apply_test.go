@@ -1017,6 +1017,61 @@ func TestStoreAssetsPutsWhatApplyDoesNotTake(t *testing.T) {
 	}
 }
 
+// Where the attachments of the space are kept can change between a change and its
+// repeat: they are then taken out of the one and not of the other, and it is the same
+// change all the same. Other pages are another one still.
+func TestApplyAgainAfterTheAttachmentsMoved(t *testing.T) {
+	t.Parallel()
+	pg := ApplyFile{Page: "AAAAAAAAA1", Path: "A.md", Data: []byte("---\nid: AAAAAAAAA1\ntitle: A\n---\na\n")}
+	photo := ApplyFile{Path: "assets/AAAAAAAAA1/x.png", Data: []byte("x")}
+	other := ApplyFile{Page: "AAAAAAAAA2", Path: "B.md", Data: []byte("---\nid: AAAAAAAAA2\ntitle: B\n---\nb\n")}
+	apart := &fakeRepo{got: map[string][]byte{}, via: map[string]AssetFile{}}
+	for _, first := range []bool{false, true} { // whether they are kept apart at first
+		s := open(t)
+		send := func(kept bool, files ...ApplyFile) (*ApplyResult, error) {
+			if s.SetAssets(nil); kept {
+				s.SetAssets(apart)
+			} else {
+				files = append(files, photo)
+			}
+			return s.Apply(context.Background(), deviceBo, "chg-1", files)
+		}
+		was, err := send(first, pg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := send(!first, pg)
+		if err != nil || !again.Repeated || again.Commit != was.Commit || !reflect.DeepEqual(again.Files[0], was.Files[0]) {
+			t.Errorf("kept apart at first %v: %+v %v", first, again, err)
+		}
+		if _, err := send(!first, other); !errors.Is(err, ErrApplyReused) {
+			t.Errorf("another change: %v", err)
+		}
+	}
+}
+
+// The next free name of one that is as long as a name may be is no longer than that.
+func TestApplyTheNextNameOfALongOne(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	for i, name := range []string{strings.Repeat("长", 84) + ".md", strings.Repeat("a", 252) + ".md", "é" + strings.Repeat("b", 249) + ".md"} {
+		seen := map[string]bool{}
+		for j := range 11 {
+			id := fmt.Sprintf("AAAAAAA%d%02d", i, j)
+			res, err := s.Apply(context.Background(), deviceBo, "chg-"+id, []ApplyFile{{Page: id, Path: name, Data: []byte("---\nid: " + id + "\ntitle: T\n---\n" + id + "\n")}})
+			if err != nil {
+				t.Fatalf("%d: %v", j, err)
+			}
+			p := res.Files[0].Path
+			if seen[p] || !page.PortableName(p) || !strings.HasSuffix(p, ".md") || j > 0 && !strings.HasSuffix(p, fmt.Sprintf(" %d.md", j+1)) {
+				t.Errorf("%d: %d bytes, %q", j, len(p), p)
+			}
+			seen[p] = true
+		}
+	}
+	applied(t, s)
+}
+
 // A folder the space spells in another case is that folder.
 func TestApplyUsesTheFoldersOfTheSpace(t *testing.T) {
 	t.Parallel()

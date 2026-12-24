@@ -851,11 +851,23 @@ type answered struct {
 	body []byte
 }
 
+// at is where the file is or, for a deletion, was.
+func (f *sentFile) at() string {
+	if f.Deleted && f.Base != nil {
+		return f.Base.Path
+	}
+	return f.Path
+}
+
 // meant is what a change says, whatever the order of its files and whether a
 // content that is the base's was sent with it: an honest repeat is the same.
+// Attachments are left out, as the engine leaves them out.
 func meant(files []sentFile) string {
 	var of []string
 	for _, f := range files {
+		if strings.HasPrefix(f.at(), "assets/") {
+			continue
+		}
 		what, base := "", []string(nil)
 		if b := f.Base; b != nil {
 			blob := b.Blob
@@ -925,6 +937,7 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	var assets []space.AssetFile
 	var noBase []any
 	apart := map[int]string{} // the attachments the space does not keep itself, by their place
+	moved := map[string]bool{}
 	for i, f := range in.Files {
 		a := space.ApplyFile{Page: f.Page, Path: f.Path, Delete: f.Deleted}
 		if f.Content != nil {
@@ -947,10 +960,7 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 				return
 			}
 		}
-		at := f.Path
-		if f.Deleted && f.Base != nil {
-			at = f.Base.Path
-		}
+		at := f.at()
 		if rel, ok := strings.CutPrefix(at, "assets/"); ok && sp.Separate {
 			if !space.ValidAssetPath(at) {
 				deny(w, 400, "invalid", at)
@@ -961,10 +971,11 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 				continue
 			}
 			if f.Content == nil && f.SHA256 == "" { // it only moved
-				if f.Base == nil {
+				if f.Base == nil || moved[f.Base.Path] {
 					deny(w, 400, "invalid", at)
 					return
 				}
+				moved[f.Base.Path] = true
 				from, _ := sp.assets.Lookup(strings.TrimPrefix(f.Base.Path, "assets/"))
 				if from.ID == "" || from.ID != f.Base.Blob {
 					noBase = append(noBase, map[string]any{"page": f.Page, "path": f.Path})
