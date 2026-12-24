@@ -5346,9 +5346,9 @@ limit; when there is no room for one the answer is `503 not_cached` with
 - when more readers want one file, or files of one space, than pass through at
   once: readers of the same file then share one read of it.
 
-At once, at most 4 files of a space, 32 on the whole server, 8 for readers who
-are not signed in and 8 for one person (or one address without an account) are
-passed through. A read over that waits for a moment and is then answered `503
+At once, at most 4 files of a space are passed through, and 2 more are read for
+several readers together; 32 on the whole server, 8 for readers who are not
+signed in, 8 for one person and 3 for one address without an account. A read over that waits for a moment and is then answered `503
 not_cached` with `Retry-After`. Memory is a small fixed buffer for each reader,
 whatever the size of the file.
 
