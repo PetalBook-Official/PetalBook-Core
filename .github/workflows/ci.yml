@@ -130,11 +130,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Its own cache key: lint compiles little, and sharing the key would let
-      # it save a thin cache before the go job saves the race build cache.
       - uses: ./.github/actions/go
         with:
-          cache-suffix: lint
+          cache-name: lint
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -185,6 +183,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/go
+        with:
+          cache-name: go-${{ matrix.group }}
       - name: make test
         env:
           GROUP: ${{ matrix.group }}
@@ -194,16 +194,21 @@ jobs:
             space) pkgs=./engine/space/... ;;
             rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | tr '\n' ' ') ;;
           esac
-          make test PKGS="$pkgs"
+          make test PKGS="$pkgs" TESTFLAGS=-count=1
 
+  # The web tests in two halves, each on a runner of its own.
   web:
-    name: web
+    name: web (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -213,7 +218,7 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: make web-test
+      - run: make web-test WEB_TEST_ARGS=--shard=${{ matrix.shard }}/2
 
   # The Go tests and the web build on Windows, side by side with the rest: the
   # engine runs there, and what differs there (drive letters in paths, files
@@ -223,8 +228,9 @@ jobs:
   # detector (it needs a C compiler) and no web tests (the same code as on
   # Linux, and three times as slow here): the build is what the file system can
   # break. engine/space starts Git many thousands of times, and Windows is
-  # slow to start it: its tests are split in two, and every other package is the
-  # third group, each on a runner of its own; the web build with the rest.
+  # slow to start it: the tests of engine/space are split in three and those of
+  # client/copies in two, the other stores are a group and every other package
+  # is the last, each on a runner of its own; the web build with the rest.
   windows:
     name: windows (${{ matrix.group }})
     needs: changes
@@ -236,7 +242,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [space-1, space-2, space-3, copies, stores, rest]
+        group: [space-1, space-2, space-3, copies-1, copies-2, stores, rest]
     defaults:
       run:
         shell: bash
@@ -251,8 +257,8 @@ jobs:
           if [ -n "$crlf" ]; then echo "$crlf" >&2; exit 1; fi
       - uses: ./.github/actions/go
         with:
-          # The space groups build the same, so they share a cache.
-          cache-suffix: windows-${{ startsWith(matrix.group, 'space-') && 'space' || matrix.group }}
+          # The groups of one package build the same, so they share a cache.
+          cache-name: ${{ startsWith(matrix.group, 'space-') && 'space' || startsWith(matrix.group, 'copies-') && 'copies' || matrix.group }}
       - if: matrix.group == 'rest'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -266,42 +272,48 @@ jobs:
       - name: go test
         env:
           GROUP: ${{ matrix.group }}
+          # The tests' files go to D:, as the caches do.
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
         run: |
           set -euo pipefail
           run=.
           # The slowest packages have groups of their own; rest is every other.
           copies=./client/copies
           stores="./engine/filestore ./engine/gitstore ./engine/index"
+          # One package's tests in several groups: what go test would run, in its
+          # order, is dealt out in turn, so each test is in exactly one group.
+          # The list of names goes on a command line, which Windows ends at 32767
+          # characters (half of engine/space's took 15000 in December 2026).
+          share() { # <package directory> <groups>
+            pkgs=$(go list "$1")
+            tested=$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' "$1/...")
+            if [ "$tested" != "$pkgs" ]; then
+              echo "there is a package with tests below $1 that no group would test" >&2
+              exit 1
+            fi
+            list=$(go test -list . "$pkgs")
+            run=$(awk -v n="${GROUP##*-}" -v of="$2" '
+              /^(Test|Example|Fuzz)/ { if (++i % of == n % of) names = names "|" $1 }
+              END { print substr(names, 2) }' <<< "$list")
+            if [ -z "$run" ]; then
+              echo "go test lists no tests in $1" >&2
+              exit 1
+            fi
+            echo "$GROUP: $(tr '|' '\n' <<< "$run" | wc -l) of $(grep -cE '^(Test|Example|Fuzz)' <<< "$list") tests"
+            run="^($run)\$"
+          }
           # shellcheck disable=SC2086 # the package lists are split on purpose
           case "$GROUP" in
-            space-*)
-              pkgs=$(go list ./engine/space)
-              if [ "$(go list ./engine/space/...)" != "$pkgs" ]; then
-                echo "there is a package below engine/space that no group would test" >&2
-                exit 1
-              fi
-              # What go test would run, in its order: the first, fourth, seventh...
-              # in space-1, the ones after them in space-2 and space-3, so each is
-              # in exactly one. The list of names goes on a command line, which
-              # Windows ends at 32767 characters (half of them took 15000 in
-              # December 2026).
-              list=$(go test -list . "$pkgs")
-              run=$(awk -v n="${GROUP#space-}" '
-                /^(Test|Example|Fuzz)/ { if (++i % 3 == n % 3) names = names "|" $1 }
-                END { print substr(names, 2) }' <<< "$list")
-              if [ -z "$run" ]; then
-                echo "go test lists no tests in engine/space" >&2
-                exit 1
-              fi
-              echo "$GROUP: $(tr '|' '\n' <<< "$run" | wc -l) of $(grep -cE '^(Test|Example|Fuzz)' <<< "$list") tests"
-              run="^($run)\$"
-              ;;
-            copies) pkgs=$(go list $copies) ;;
+            space-*) share ./engine/space 3 ;;
+            copies-*) share "$copies" 2 ;;
             stores) pkgs=$(go list $stores | tr '\n' ' ') ;;
             rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | grep -vxF "$(go list $copies $stores)" | tr '\n' ' ') ;;
           esac
+          # More tests at once than the runner's four cores: here they wait for
+          # the disk and for Git to start far more than they compute.
           # shellcheck disable=SC2086 # the package list is split on purpose
-          go test $pkgs -run "$run" -count=1 -timeout 25m
+          go test $pkgs -run "$run" -count=1 -parallel 8 -timeout 25m
 
   # From here on the jobs need a running binary, a second toolchain, or a long
   # build. contract also runs on a pull request that changes Go or web/src/api;
@@ -324,6 +336,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/go
+        with:
+          cache-name: contract
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -344,13 +358,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Its own cache key, so this job's build cache does not collide with the go job's.
       - uses: ./.github/actions/go
         with:
-          cache-suffix: compat
+          cache-name: compat
       # The full-size stress tests (not under -race, see raceDetector in
       # engine/index and engine/space) only run here, on main.
-      - run: make test-fullsize
+      - run: make test-fullsize TESTFLAGS=-count=1
       # Release builds are static (no cgo): every release target must still compile.
       - run: make cross-compile
 
@@ -369,6 +382,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/go
+        with:
+          cache-name: release
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -376,7 +391,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: make release-engine
       # With the app embedded the handler's tests run against the real build.
-      - run: go test ./client/webui/ ./internal/webdist/ ./cmd/...
+      - run: go test -count=1 ./client/webui/ ./internal/webdist/ ./cmd/...
 
   # The one check branch protection requires. Requiring this job alone means a
   # skipped job (a pull request that touches no Go) and a renamed or added job
