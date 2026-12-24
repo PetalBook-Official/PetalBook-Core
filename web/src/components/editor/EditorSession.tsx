@@ -9,7 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { useBlocker, useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate, type Location } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEditor } from '@tiptap/react'
@@ -18,9 +18,7 @@ import { toast } from 'sonner'
 import { api, isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
-import { useAsksToLeave } from '@/lib/layers'
 import { isRestoring } from '@/lib/navPlaces'
-import { isAsking, onMayLeave } from '@/lib/leaving'
 import { MS } from '@/lib/motion'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
@@ -48,12 +46,13 @@ import { planRestore, type Content } from '@/editor/draftRestore'
 import {
   draftRefFor,
   draftStoreFor,
-  loadDraft,
+  draftsToOpen,
   parseSavedMarker,
   savedMarkerKey,
   type StoredDraft,
 } from '@/editor/draftStore'
-import { offer } from '@/editor/keptDrafts'
+import { offer, offerOthers } from '@/editor/keptDrafts'
+import { keepHere, losesText } from '@/editor/leaveRule'
 import { LateBound } from '@/editor/lateBound'
 import { LiveDraft } from '@/editor/liveDraft'
 import {
@@ -64,7 +63,6 @@ import {
   sameData,
   waitForSaves,
   type ConflictInfo,
-  notSafe,
   type Fields,
   type Merge,
 } from '@/editor/saveController'
@@ -110,6 +108,7 @@ import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
 import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
 import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
 import { BarChoice } from '@/components/layout/BarChoice'
+import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { TopBar } from '@/components/layout/TopBar'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
 import { FOLD, hideBefore, hideFrom, squareFrom } from '@/components/layout/topBarFold'
@@ -221,13 +220,6 @@ const subscribeBeside = (cb: () => void) => {
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
 
-// What that question says. `lost`: source text that does not read and could not be stored.
-function leaveMessage(c: SaveController, lost: boolean): string {
-  if (lost) return t.modes.leaveBroken
-  if (!c.keptHere && c.hasUnsaved()) return t.editor.leaveNotKept
-  return c.state === 'conflict' ? t.editor.leaveConflict : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
-}
-
 function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; onChange: (m: EditMode) => void }) {
   const modes = [
     ['rich', t.modes.rich, Type],
@@ -274,9 +266,11 @@ function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; o
 // when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
 // text, shows it to the person: the editor that had it is gone.
 function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
-  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too.
-  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) {
-    if (c.hasUnsaved()) rescue?.()
+  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too, and so is
+  // another try for text whose save had failed.
+  if (c.state !== 'storing' && c.state !== 'committing' && !c.held && !(c.state === 'error' && c.hasUnsaved())) {
+    if (c.hasUnsaved() && rescue) rescue()
+    else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
     return
   }
   const toastId = `leave-${id}`
@@ -360,7 +354,7 @@ export function EditorSession({
   const [ref] = useState(() => draftRefFor(userId, space, initial.id))
   const [drafts] = useState(() => draftStoreFor(ref))
   const [typingKept] = useState(
-    () => erase && !canWrite && quota !== null && (initial.draft != null || loadDraft(ref) != null),
+    () => erase && !canWrite && quota !== null && (initial.draft != null || draftsToOpen(ref).local !== null),
   )
   const [openedWritable] = useState(canWrite)
   const write = canWrite || (erase && quota !== null && (typingKept || openedWritable))
@@ -374,7 +368,7 @@ export function EditorSession({
     versionsRef.current = versions
   })
   // What this browser kept is the text of someone who could write; it is not offered back.
-  const [local] = useState(() => (write ? loadDraft(ref) : null))
+  const [{ local, others }] = useState(() => (write ? draftsToOpen(ref) : { local: null, others: [] }))
   const [{ restore, unreadable }] = useState(() => {
     const plan = (draft: StoredDraft | null) =>
       planRestore(write ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
@@ -531,7 +525,7 @@ export function EditorSession({
   // text of the source view that does not read, which that view holds whole.
   const rescueWhole = useRef<() => (() => void) | null>(() => null)
 
-  // The person said yes to the app's own question: the browser does not ask it again.
+  // The app has asked, or found nothing to ask about: the browser does not ask again.
   const agreed = useRef(false)
 
   // Declared before useEditor on purpose: React runs cleanups in declaration
@@ -599,6 +593,7 @@ export function EditorSession({
     drafts.hold(unreadable.token)
     offer(unreadable)
   }, [unreadable, drafts])
+  useEffect(() => offerOthers(initial, others), [initial, others])
 
   // Once, on open: show the draft that was found, or raise the conflict it implies.
   useEffect(() => {
@@ -779,50 +774,23 @@ export function EditorSession({
     })
   }
 
+  // Settings opens over this page and closes back to it, and in a peek the listing around it changes its own address
+  // (sort, view, filters) and keeps the peek: neither leaves this page.
+  const leaves = (from: Location, to: Location) =>
+    !isSettingsHop(from, to) &&
+    !(peek && to.pathname === from.pathname && new URLSearchParams(to.search).get('peek') === initial.id)
   // Source text whose header does not read, if any (set once the source view exists).
   const brokenNow = useRef<() => RawSource | null>(() => null)
-  // The last attempt to leave found such text and could not store it.
-  const lostOnLeave = useRef(false)
-  // Signing out asks before it ends the session, and the navigation after it is not asked about again.
-  useEffect(
-    () =>
-      onMayLeave(
-        () => {
-          const text = brokenNow.current()
-          const lost = text !== null && !setAsideSource(ref, text).stored
-          if (!lost && !notSafe(controller.getSnapshot())) return true
-          return (agreed.current = window.confirm(leaveMessage(controller, lost)))
-        },
-        () => (agreed.current = false),
-      ),
-    [ref, controller],
-  )
-  // (Source text that could not be set aside is known only by trying to: then the question comes all the same.)
-  useAsksToLeave(snapshot.state === 'conflict' || (snapshot.state === 'error' && !isUnauthenticated(snapshot.error)))
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    if (!isAsking()) return false
-    // Settings opens over this page and closes back to it: the page is not left.
-    if (isSettingsHop(currentLocation, nextLocation)) return false
-    // In a peek the listing around it changes its own address (sort, view, filters) and keeps the peek: that is not
-    // leaving this page.
-    if (
-      peek &&
-      nextLocation.pathname === currentLocation.pathname &&
-      new URLSearchParams(nextLocation.search).get('peek') === initial.id
-    )
-      return false
-    // Unfinished source text is set aside on the way out, and offered again
-    // when the page is next opened. Only if the browser cannot keep it does
-    // leaving ask first: it would be gone.
+  // What would be gone if the page were left now, by whatever way. Unfinished source text is set aside on the way out, and
+  // offered again when the page is next opened; the rest is written once more on this device. Only what cannot be kept
+  // here is asked about.
+  const losing = () => {
     const text = brokenNow.current()
-    lostOnLeave.current = text !== null && !setAsideSource(ref, text).stored
-    return lostOnLeave.current || notSafe(controller.getSnapshot())
-  })
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    if (window.confirm(leaveMessage(controller, lostOnLeave.current))) blocker.proceed()
-    else blocker.reset()
-  }, [blocker, controller])
+    const gone = text !== null && !setAsideSource(ref, text).stored
+    keepHere(controller)
+    if (gone) return t.modes.leaveBroken
+    return losesText(controller) ? t.editor.leaveNotKept : null
+  }
 
   const page = controller.page
   // The sidebar follows the page being read: where it is now and what it is called as typed (not for a peek, which is
@@ -1927,6 +1895,8 @@ export function EditorSession({
         />
       )}
 
+      {/* (Source text that cannot be set aside is known only by trying to: then the question comes all the same.) */}
+      <LeaveQuestion asks={losesText(controller)} lost={losing} leaves={leaves} agreed={agreed} />
       {conflict && (
         <ConflictDialog
           open={conflictOpen}

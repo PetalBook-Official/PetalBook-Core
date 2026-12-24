@@ -11,6 +11,7 @@
 // location in a transition, and a blocked back or forward shows its target for a moment), so the history notes the
 // organization of each entry it writes or reads.
 
+import { codeGate, type CodeAt } from './codeGate'
 import { addressRewritten, throughLayers } from './layers'
 import {
   UNSAFE_createBrowserHistory as createBrowserHistory,
@@ -180,11 +181,14 @@ export function createOrgHistory(window?: Window) {
   } as ReturnType<typeof createBrowserHistory>
 }
 
-// The app's router on the browser, with the organization in its addresses.
-export function createOrgRouter(routes: RouteObject[]) {
-  return createRouter({
-    history: createOrgHistory(),
-    routes,
-    mapRouteProperties: defaultMapRouteProperties,
-  }).initialize()
+// The app's router on the browser, with the organization in its addresses. `codeAt` says what code a page needs, for a
+// move that is not made while it cannot be read (lib/codeGate).
+export function createOrgRouter(routes: RouteObject[], codeAt?: CodeAt) {
+  const history = createOrgHistory()
+  const gate = codeAt && codeGate(codeAt, history.go)
+  const { listen } = history
+  if (gate) history.listen = (fn) => listen((u) => gate.heard(u, (to) => fn(to as typeof u)))
+  const router = createRouter({ history, routes, mapRouteProperties: defaultMapRouteProperties }).initialize()
+  gate?.watch(router)
+  return router
 }

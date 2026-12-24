@@ -16,7 +16,7 @@ import {
   useUrls,
 } from '@/api/hooks'
 import { docToMarkdown } from '@/markdown'
-import { draftRefFor, loadDraft } from '@/editor/draftStore'
+import { draftRefFor, draftsToOpen } from '@/editor/draftStore'
 import { recoverDraft } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/components/common'
@@ -187,7 +187,7 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
   const { write } = useSpacePermissions()
   const [ref] = useState(() => draftRefFor(userId, space, id))
   // Putting text back makes a page: only for someone who may.
-  const [draft] = useState(() => (write ? loadDraft(ref) : null))
+  const [draft] = useState(() => (write ? draftsToOpen(ref).local : null))
   // Come back to by the phone's bar, it gives way to Home; not with text to put back.
   usePlaceGone(frame.kind !== 'peek' && !draft)
   const [busy, setBusy] = useState(false)

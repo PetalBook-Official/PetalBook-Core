@@ -30,6 +30,7 @@ import { sharedSpace } from '@/api/fixtures/data/model'
 import { click as menuClick } from '@/components/editor/pageTestKit'
 import { addPage } from '@/testing/adminScene'
 import { expectCompactHit } from '@/testing/touch'
+import { question } from '@/testing/question'
 
 // The side peek of a listing: a page open beside the list (docked on a wide screen, over it on a tablet, in its place in
 // a narrow window, where none is opened), named in the address so back and reload agree, and reached by the keyboard.
@@ -270,7 +271,6 @@ describe('a window made narrow', () => {
     const editor = (text as unknown as { editor: Editor }).editor
     await act(async () => void editor.commands.insertContent('，变窄之前写的'))
     const caret = editor.state.selection.head
-    const asked = vi.spyOn(window, 'confirm')
     const reads = () =>
       m!.requests.filter((r) => r.method === 'GET' && r.url.split('?')[0].endsWith(`/${ids.a}`)).length
     const before = reads()
@@ -282,7 +282,7 @@ describe('a window made narrow', () => {
     expect(editor.state.selection.head).toBe(caret)
     expect(shownText()).toContain('变窄之前写的')
     expect(reads()).toBe(before)
-    expect(asked).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
     await makeNarrow(false)
     expect(panel()!.getAttribute('data-peek')).toBe('docked')
     expect(prose()).toBe(text)

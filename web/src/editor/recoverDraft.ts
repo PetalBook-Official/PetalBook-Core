@@ -3,7 +3,7 @@
 
 import type { CreatePageInput, Page, PageMeta } from '@/api/types'
 import type { DocJSON } from '@/markdown'
-import { browserStorage, clearDraftIf, type KeyValueStorage, type StoredDraft } from './draftStore'
+import { browserStorage, clearHeld, type KeyValueStorage, type StoredDraft } from './draftStore'
 import { cleanFields } from './saveController'
 
 export function draftToCreateInput(draft: StoredDraft, toMarkdown: (doc: DocJSON) => string): CreatePageInput {
@@ -34,6 +34,6 @@ export async function recoverDraft(
 ): Promise<Page> {
   const page = await deps.create(draftToCreateInput(draft, deps.toMarkdown))
   // Not what another tab wrote meanwhile.
-  clearDraftIf(id, draft.token, deps.storage === undefined ? browserStorage() : deps.storage)
+  clearHeld(id, draft.token, deps.storage === undefined ? browserStorage() : deps.storage)
   return page
 }

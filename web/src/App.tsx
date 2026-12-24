@@ -1,6 +1,14 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import {
+  cloneElement,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import type { RouteKind } from '@/components/skeletons'
-import { Navigate, Outlet, RouterProvider, useLocation, type RouteObject } from 'react-router'
+import { matchRoutes, Navigate, Outlet, RouterProvider, useLocation, type RouteObject } from 'react-router'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@/providers/theme'
 import { Toaster } from '@/components/ui/sonner'
@@ -65,8 +73,11 @@ import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
 import { MY_EXPORTS_PATH } from '@/components/settings/sections'
-import { chunk, CodeWait } from '@/lib/chunk'
-import { SettingsRoute } from '@/lib/preload'
+import { isAdminPath } from '@/lib/realm'
+import { isSettingsPath } from '@/components/settings/useSettings'
+import { tcn } from '@/i18n/connection'
+import { AdminRoute, HomePage, PageEditor, SettingsRoute } from '@/lib/preload'
+import { chunk, type ReadCode, type Reading } from '@/lib/chunk'
 import { installKeepPlace } from '@/lib/keepPlace'
 import { SettingsSpacePlace } from '@/components/spaces/SettingsSpacePlace'
 import { installPrintLight } from '@/lib/printReady'
@@ -93,14 +104,10 @@ import { ToViewAs } from '@/components/viewas/ToViewAs'
 import { ME_PATH } from '@/lib/navEntries'
 import { SsoEntry } from '@/pages/auth/SsoEntry'
 
-// The editor drags in Tiptap, ProseMirror and the Markdown pipeline; the list
-// views do not need any of it, so it loads only when a page is opened. The
-// pages around signing in and the account are rarely visited and load on
-// their own as well.
-const PageEditor = chunk(() => import('@/pages/PageEditor'))
-const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
-const SetupPage = lazy(() => import('@/pages/auth/SetupPage'))
-const InvitePage = lazy(() => import('@/pages/auth/InvitePage'))
+// The pages around signing in and the account are rarely visited and load on their own.
+const LoginPage = chunk(() => import('@/pages/auth/LoginPage'))
+const SetupPage = chunk(() => import('@/pages/auth/SetupPage'))
+const InvitePage = chunk(() => import('@/pages/auth/InvitePage'))
 const MailPage = (
   name:
     | 'RegisterPage'
@@ -109,18 +116,18 @@ const MailPage = (
     | 'VerifyEmailPage'
     | 'ForgotPage'
     | 'ResetPasswordPage',
-) => lazy(() => import('@/pages/auth/MailPages').then((m) => ({ default: m[name] })))
+) => chunk<object>(() => import('@/pages/auth/MailPages').then((m) => ({ default: m[name] })))
 const RegisterPage = MailPage('RegisterPage')
 const RegisterConfirmPage = MailPage('RegisterConfirmPage')
 const RegisterWaitingPage = MailPage('RegisterWaitingPage')
 const VerifyEmailPage = MailPage('VerifyEmailPage')
 const ForgotPage = MailPage('ForgotPage')
 const ResetPasswordPage = MailPage('ResetPasswordPage')
-const DisabledAccountPage = lazy(() => import('@/pages/auth/DisabledAccountPage'))
-const HeldPage = lazy(() => import('@/pages/auth/HeldPage'))
-const TermsPage = lazy(() => import('@/pages/auth/TermsPage'))
-const PasswordChangePage = lazy(() => import('@/pages/auth/PasswordChangePage'))
-const ConsentPage = lazy(() => import('@/pages/auth/ConsentPage'))
+const DisabledAccountPage = chunk(() => import('@/pages/auth/DisabledAccountPage'))
+const HeldPage = chunk(() => import('@/pages/auth/HeldPage'))
+const TermsPage = chunk(() => import('@/pages/auth/TermsPage'))
+const PasswordChangePage = chunk(() => import('@/pages/auth/PasswordChangePage'))
+const ConsentPage = chunk(() => import('@/pages/auth/ConsentPage'))
 // The print view of a page: the page alone, with no app around it (it is a route outside AppShell).
 const PrintPage = chunk(() => import('@/pages/PrintPage'))
 const RulesPage = chunk(() => import('@/pages/RulesPage'))
@@ -141,8 +148,6 @@ const NotificationsPage = chunk(() => import('@/components/notifications/Notific
 const DropPage = chunk(() => import('@/components/drop/DropPage'))
 // The person's own to-dos with reminders, across every organization.
 const TodosPage = chunk(() => import('@/components/todos/TodosPage'))
-// The home page of a space: the default landing, in a chunk of its own so the lists do not carry it.
-const HomePage = chunk(() => import('@/components/home/HomePage'))
 
 // The person's own preferences (table columns and widths, the tour) live in their personal space: this is the store the
 // screens read them from, in place of the one that only knows this browser (see lib/syncedPrefs.ts).
@@ -179,17 +184,37 @@ function PrefsGate({ userId, children }: { userId: string; children: ReactNode }
 }
 
 // The pages without a session (and those a session is held at) are one card in a quiet frame, there from the start.
-const card = (el: ReactNode) => <Suspense fallback={<CodeWait shape={<AuthFallback />} />}>{el}</Suspense>
+const card = (el: ReactElement<Reading>) =>
+  cloneElement(el, {
+    waiting: <AuthFallback />,
+    unread: (retry) => <ErrorState place="screen" message={tcn.part} error={null} onRetry={retry} />,
+  })
+
+// No answer comes for the code of a page: said in its place, under its bar (or on the whole screen, with no app around).
+const unreadPage: Reading['unread'] = (retry) => (
+  <>
+    <TopBar />
+    <ErrorState place="page" message={tcn.part} error={null} onRetry={retry} />
+  </>
+)
+const unreadScreen: Reading['unread'] = (retry) => (
+  <ErrorState place="screen" message={tcn.part} error={null} onRetry={retry} />
+)
 
 // A route's chunk is read: its bar with its name, and the page's own shape in its place (RouteWaiting); the plain one for
 // a page with no app around it.
 const later = (
-  Page: ComponentType<{ waiting?: ReactNode }>,
+  Page: ComponentType<Reading>,
   kind?: RouteKind,
   title?: () => string,
   icon?: LucideIcon,
   more?: { back?: boolean; below?: boolean; counted?: boolean; above?: ReactNode },
-) => <Page waiting={kind ? <RouteWaiting kind={kind} title={title} icon={icon} {...more} /> : <PageFallback />} />
+) => (
+  <Page
+    waiting={kind ? <RouteWaiting kind={kind} title={title} icon={icon} {...more} /> : <PageFallback />}
+    unread={kind ? unreadPage : unreadScreen}
+  />
+)
 
 // A request refused with 403 feature_off means what is on screen is out of date: the features are read again, and what
 // needs the feature goes away.
@@ -363,7 +388,7 @@ const pages: RouteObject[] = [
     path: 's/:space',
     element: <SpaceGate />,
     children: [
-      { index: true, element: <HomePage waiting={<HomeWaiting />} /> },
+      { index: true, element: <HomePage waiting={<HomeWaiting />} unread={unreadPage} /> },
       { path: 'recent', element: <RecentList /> },
       { path: 'f/*', element: <FolderList /> },
       { path: 't/*', element: <TagList /> },
@@ -389,9 +414,18 @@ const pages: RouteObject[] = [
   { path: '*', element: <NotFoundPage /> },
 ]
 
+// The code of the page at a path, for a move that waits for it (lib/codeGate): what its route draws.
+const coded: RouteObject[] = [{ path: 's/:space/p/:id/print', element: <PrintPage /> }, ...pages]
+function codeAt(pathname: string): ReadCode | null {
+  if (isSettingsPath(pathname)) return SettingsRoute
+  if (isAdminPath(pathname)) return AdminRoute
+  const part = (matchRoutes(coded, pathname)?.at(-1)?.route.element as ReactElement | undefined)?.type
+  return typeof part === 'function' && 'quietly' in part ? (part as unknown as ReadCode) : null
+}
+
 // useBlocker (leave-with-unsaved-text guard) needs a data router. Its addresses carry the organization the tab is in
 // (`/o/{slug}/…`, lib/orgAddress): the routes below are the app's own, the same in every organization.
-const router = createOrgRouter([
+const routes: RouteObject[] = [
   { path: 'login', element: card(<LoginPage />) },
   { path: 'login/sso', element: <SsoEntry /> },
   { path: 'setup', element: card(<SetupPage />) },
@@ -454,7 +488,8 @@ const router = createOrgRouter([
       },
     ],
   },
-])
+]
+const router = createOrgRouter(routes, codeAt)
 
 export default function App() {
   // A view as a person that the server says is over takes the tab's place (lib/viewAs).
