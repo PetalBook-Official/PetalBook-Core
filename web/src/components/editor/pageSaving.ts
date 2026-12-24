@@ -5,7 +5,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { isUnauthenticated } from '@/api/client'
 import { connection } from '@/api/exchange'
-import type { RestorePlan } from '@/editor/draftRestore'
+import type { RestorePlan, UnreadPlan } from '@/editor/draftRestore'
 import type { DraftStore, StoredDraft } from '@/editor/draftStore'
 import type { LiveDraft } from '@/editor/liveDraft'
 import type { SaveController, SaveSnapshot } from '@/editor/saveController'
@@ -15,7 +15,8 @@ import { t } from '@/i18n'
 // Leaving the editor commits what was typed, which can take a moment. A slow
 // one gets a notice that does not block anything (the list refreshes by itself
 // when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
-// text, shows it to the person: the editor that had it is gone.
+// text, shows it to the person: the editor that had it is gone. What it says is over when the page is opened again.
+const leftToast = (id: string) => `left-${id}`
 function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
   // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too, and so is
   // another try for text whose save had failed.
@@ -29,6 +30,8 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: 
   void done.finally(() => {
     clearTimeout(slow)
     toast.dismiss(toastId)
+    if (!c.left) return
+    const said = { id: leftToast(id), duration: 8000 }
     const err = c.getSnapshot().error
     if (rescue && c.hasUnsaved()) return rescue()
     if (c.state === 'error') {
@@ -37,11 +40,10 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: 
       if (c.hasUnsaved())
         toast.error(
           isUnauthenticated(err) ? t.editor.leaveSignedOut : inPlace(t.editor.leaveFailed, t.local.leaveFailed),
-          { duration: 8000 },
+          said,
         )
-      else if (!isUnauthenticated(err))
-        toast.warning(inPlace(t.editor.leaveDrafted, t.local.leaveDrafted), { duration: 8000 })
-    } else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
+      else if (!isUnauthenticated(err)) toast.warning(inPlace(t.editor.leaveDrafted, t.local.leaveDrafted), said)
+    } else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, said)
   })
 }
 
@@ -57,6 +59,7 @@ export function useSaveEvents(
   })
   useEffect(() => {
     controller.attach()
+    toast.dismiss(leftToast(id))
     if (document.visibilityState === 'hidden') controller.noticeHidden()
     const onHidden = () => {
       if (document.visibilityState === 'hidden') {
@@ -149,7 +152,7 @@ export function useSaveNotices(controller: SaveController, snapshot: SaveSnapsho
 
 // Once, on open: show the draft that was found, or raise the conflict it implies.
 export function useRestored(
-  restore: RestorePlan,
+  restore: RestorePlan | UnreadPlan,
   local: StoredDraft | null,
   drafts: DraftStore,
   live: LiveDraft,
@@ -164,6 +167,11 @@ export function useRestored(
         // Already on the server; the editor just shows it.
         if (restore.dropLocal && local) drafts.clearIf(local.token)
         live.bodyChanged()
+        return
+      case 'unread':
+        // The text is what was found: nothing of it is new, and nothing goes out. (A body nobody has edited stays so.)
+        if (restore.content.typed) live.setBodyText(restore.content.markdown ?? '')
+        else if (restore.content.doc) live.bodyChanged()
         return
       case 'local':
         // Only in this browser: it goes to the server next. A body typed as

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
+import { connection } from '@/api/exchange'
 import { usePlaceGone } from '@/lib/navPlaces'
 import type { Page } from '@/api/types'
 import {
@@ -17,7 +18,7 @@ import {
 } from '@/api/hooks'
 import { docToMarkdown } from '@/markdown'
 import { draftRef, draftRefFor, draftsToOpen } from '@/editor/draftStore'
-import { hold, pageOf } from '@/editor/pageLock'
+import { hold, pageOf, settled } from '@/editor/pageLock'
 import { waitForSaves } from '@/editor/saveController'
 import { recoverDraft } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
@@ -29,21 +30,25 @@ import { knownPage, useKnownDocument, useKnownHead, type KnownDocument } from '@
 import { StillBar } from '@/components/editor/StillBar'
 import { useStillPage } from '@/components/editor/stillPage'
 import { StillTap } from '@/components/editor/stillTap'
+import { unreadPage, type UnreadPage } from '@/components/editor/unreadPage'
 import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
-import { failureText } from '@/lib/failure'
+import { failureText, isLost } from '@/lib/failure'
 import { useDefaultWidth, widthOfPage } from '@/lib/pageWidth'
 import { loadMode } from '@/source/editMode'
 import { t } from '@/i18n'
+import { tcn } from '@/i18n/connection'
 import { inPlace } from '@/lib/place'
+
+const isAway = () => connection.state() === 'away'
 
 // The editor's loader: reads the page, shows its state while it loads or when it cannot be read, and opens one
 // editor session per page, in the full page or in a side peek (`frame`).
 export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
   // Local drafts belong to a person: `local` in single-user mode.
   const userId = useSession().data?.user?.id ?? 'local'
-  const { write } = useSpacePermissions()
+  const { write, erase, quota } = useSpacePermissions()
   const { resolving } = useActiveSpace()
   // Counts the times `write` came on while this page was open: each starts a new editor session.
   const [gained, setGained] = useState(0)
@@ -71,7 +76,9 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   // never reset what the person is typing.
   // The key is the same in a peek: one session per tab, whichever way the page was opened.
   const sessionKey = `${userId}/${space}/${id}/${gained}`
-  const { page, error, refetch } = useFreshPage(space, id, sessionKey)
+  // (Over a quota a page that was being written on goes on being typed: EditorSession.)
+  const mayWrite = write || (erase && quota !== null)
+  const { page, unread, error, refetch } = useFreshPage(space, id, sessionKey, userId, mayWrite)
   // While the page loads, what it will look like as far as is known: the width its header named when it was last read
   // (else the person's default), and the way the person edits (a peek is rich text alone).
   const width = widthOfPage(usePage(space, id).data?.meta, useDefaultWidth())
@@ -96,7 +103,17 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   })
 
   if (page && !wait) {
-    return <EditorSession key={sessionKey} space={space} userId={userId} initial={page} frame={frame} tap={tap} />
+    return (
+      <EditorSession
+        key={sessionKey}
+        space={space}
+        userId={userId}
+        initial={page}
+        unread={unread}
+        frame={frame}
+        tap={tap}
+      />
+    )
   }
   if (error) {
     const missing = error instanceof ApiError && error.code === 'not_found'
@@ -133,9 +150,19 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
 // saves the page had pending then (usePage waits for them). Never a copy another session started from: going from
 // the peek to the full page, or back, unmounts one editor in the same commit that mounts the other, and the cached
 // page is still there. Once a session has its page it keeps it: a later change of the cache is not its business.
-function useFreshPage(space: string, id: string, sessionKey: string) {
+//
+// While no answer comes, a page with text on this device that the server does not have opens on that text (`unread`):
+// the session reads the page itself once it can.
+interface Opened {
+  key: string
+  mark: number
+  page: Page | null
+  unread?: UnreadPage
+}
+function useFreshPage(space: string, id: string, sessionKey: string, userId: string, mayWrite: boolean) {
+  const qc = useQueryClient()
   const query = usePage(space, id)
-  const [open, setOpen] = useState(() => ({ key: sessionKey, mark: pageReadMark(), page: null as Page | null }))
+  const [open, setOpen] = useState<Opened>(() => ({ key: sessionKey, mark: pageReadMark(), page: null }))
   let current = open
   if (open.key !== sessionKey) {
     current = { key: sessionKey, mark: pageReadMark(), page: null }
@@ -147,6 +174,33 @@ function useFreshPage(space: string, id: string, sessionKey: string) {
     current = { ...current, page: fresh }
     setOpen(current)
   }
+  const kept = (error: ApiError) => unreadPage(qc, { space, id, userId, mayWrite }, error)
+  if (!current.page && !query.isFetching && isLost(query.error)) {
+    const unread = kept(query.error)
+    if (unread) {
+      current = { ...current, page: unread.page, unread }
+      setOpen(current)
+    }
+  }
+  // It is known already that nothing answers: the page is not waited for, only what was still on its way when it was
+  // left (the text may change by that).
+  const away = useSyncExternalStore(connection.subscribe, isAway)
+  const waits = away && !current.page
+  const openKept = useEffectEvent(() => {
+    const lost = Object.assign(new ApiError(0, 'network', tcn.reach.none.title), { lost: 'read' as const })
+    const unread = kept(lost)
+    if (unread) setOpen((o) => (o.key === sessionKey && !o.page ? { ...o, page: unread.page, unread } : o))
+  })
+  useEffect(() => {
+    if (!waits) return
+    let over = false
+    void waitForSaves(space, id)
+      .then(() => settled(pageOf(draftRef(userId, space, id))))
+      .then(() => {
+        if (!over && isAway()) openKept()
+      })
+    return () => void (over = true)
+  }, [waits, space, id, userId])
   // What the cache holds was read before: read again. Its own effect, so it runs after the session it came from has
   // let go of the page (and started its last save).
   const stale = !current.page && !!data && !fresh
@@ -155,7 +209,12 @@ function useFreshPage(space: string, id: string, sessionKey: string) {
     if (stale) void refetch()
   }, [stale, sessionKey, refetch])
   // An error only counts when there is no page to show: a failed read again offers to retry.
-  return { page: current.page, error: current.page || query.isFetching ? null : query.error, refetch }
+  return {
+    page: current.page,
+    unread: current.unread,
+    error: current.page || query.isFetching ? null : query.error,
+    refetch,
+  }
 }
 
 // The bar above a page that is loading or cannot be shown: the page's own, or the peek's with its way out.

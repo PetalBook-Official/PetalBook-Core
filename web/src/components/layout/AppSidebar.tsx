@@ -658,7 +658,7 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
         ))}
       </div>
     )
-  if (isError) return null
+  if (isError && !data) return null
   const rootPages = (data?.folders ?? []).find((f) => f.path === '')?.pages ?? 0
   return (
     <>
