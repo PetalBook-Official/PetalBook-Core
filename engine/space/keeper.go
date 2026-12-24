@@ -319,6 +319,11 @@ func takeBackCopies(root string, recs []jrec) {
 			if fi, err := os.Lstat(to); err != nil || !fi.Mode().IsRegular() || !listedPath(from) || !listedPath(to) {
 				continue
 			}
+			// One file under both names is no copy: a file system can take two ways to write a name for the same.
+			was, err := os.Lstat(from)
+			if now, e := os.Lstat(to); err != nil || e != nil || os.SameFile(was, now) {
+				continue
+			}
 			if id := revOf(from); id != "" && revOf(to) == id {
 				os.Remove(to)
 			}

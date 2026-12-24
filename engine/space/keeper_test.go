@@ -259,3 +259,21 @@ func TestOnlyTheCopyOfAMoveIsTakenBack(t *testing.T) {
 		}
 	}
 }
+
+// A page whose old and new name are one file to the file system (iOS and macOS take
+// two ways to write "é" for the same name) stays: there is no copy to take back.
+func TestAPageThatIsBothNamesOfAMoveStays(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	page, same := filepath.Join(root, "e1.md"), filepath.Join(root, "e2.md")
+	if err := os.WriteFile(page, []byte("text"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(page, same); err != nil {
+		t.Skip("no second names here:", err)
+	}
+	takeBackCopies(root, []jrec{{Op: "mr", From: "e1.md", To: "e2.md"}})
+	if revOf(same) == "" {
+		t.Error("the page is gone")
+	}
+}
