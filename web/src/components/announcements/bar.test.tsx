@@ -142,7 +142,8 @@ describe('the announcement bar', () => {
   it('closes by the person at once, tells the server, and stays closed on another device', async () => {
     await open([warning(), urgent()])
     await settle(() => bar() !== null, 'the bar')
-    await click(bar()!.querySelector('[data-slot="announcement-got-it"]'))
+    expect(bar()!.dataset.level).toBe('urgent')
+    await click(bar()!.querySelector(`[aria-label="${tan.bar.close}"]`))
     await settle(() => bar()!.textContent!.includes('周六维护'), 'the next one')
     await click(bar()!.querySelector(`[aria-label="${tan.bar.close}"]`))
     await settle(() => bar() === null, 'no bar')
