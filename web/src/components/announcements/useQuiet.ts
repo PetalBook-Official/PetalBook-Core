@@ -12,18 +12,15 @@ const calm = (): Calm => (keyboardOpen() ? 'keyboard' : typing() || anyLayerOpen
 function subscribe(changed: () => void) {
   // The focus moves from field to field through nothing: what it comes to rest on is read.
   const later = () => void setTimeout(changed)
-  const vv = window.visualViewport
-  const shell = new MutationObserver(changed)
-  shell.observe(document.documentElement, { attributes: true, attributeFilter: [SHELL_ATTR] })
+  const marks = new MutationObserver(changed)
+  marks.observe(document.documentElement, { attributes: true, attributeFilter: [SHELL_ATTR, 'data-keyboard'] })
   document.addEventListener('focusin', later)
   document.addEventListener('focusout', later)
-  vv?.addEventListener('resize', changed)
   const offLayers = onLayers(later)
   return () => {
-    shell.disconnect()
+    marks.disconnect()
     document.removeEventListener('focusin', later)
     document.removeEventListener('focusout', later)
-    vv?.removeEventListener('resize', changed)
     offLayers()
   }
 }

@@ -126,6 +126,19 @@ describe('the announcement bar', () => {
     await settle(() => bar() === null, 'the bar gone')
   })
 
+  it('makes way for a keyboard on the screen, and comes back when it is gone', async () => {
+    await open([warning()])
+    await settle(() => bar() !== null, 'the bar')
+    await act(() => field().focus())
+    await act(() => void document.documentElement.setAttribute('data-keyboard', ''))
+    await settle(() => bar() === null, 'the bar gone')
+    await act(() => {
+      document.documentElement.removeAttribute('data-keyboard')
+      field().blur()
+    })
+    await settle(() => bar() !== null, 'the bar')
+  })
+
   it('closes by the person at once, tells the server, and stays closed on another device', async () => {
     await open([warning(), urgent()])
     await settle(() => bar() !== null, 'the bar')

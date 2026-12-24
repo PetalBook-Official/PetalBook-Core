@@ -1466,7 +1466,8 @@ function ReadOnly({
             readOnly
             value={value}
             aria-label={label}
-            className="min-w-0 flex-1 basis-56 font-mono text-xs break-all"
+            wrapperClassName="flex-1 basis-56"
+            className="font-mono text-xs break-all"
             rows={4}
             onFocus={(e) => e.currentTarget.select()}
           />
