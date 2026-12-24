@@ -47,6 +47,7 @@ const (
 	// with what the space does with it: as many as the device can.
 	looseFiles = 400
 	looseTime  = 200 * time.Millisecond
+	sweepTexts = 1000 // that are looked for among all files in one part
 )
 
 // looseLimit is how many files the next batch of a first copy has, after one
@@ -1084,13 +1085,13 @@ func (s *Store) finishSet(ctx context.Context, pl *placing) error {
 // says that there are no more. Hold mu.
 func (s *Store) sweep(ctx context.Context, pl *placing) (done bool, err error) {
 	last := ""
-	err = s.db.QueryRowContext(ctx, `SELECT blob FROM text WHERE blob > ? ORDER BY blob LIMIT 1 OFFSET ?`, pl.swept, planLines-1).Scan(&last)
+	err = s.db.QueryRowContext(ctx, `SELECT blob FROM text WHERE blob > ? ORDER BY blob LIMIT 1 OFFSET ?`, pl.swept, sweepTexts-1).Scan(&last)
 	if errors.Is(err, sql.ErrNoRows) {
 		last, done = "g", true // after every id
 	} else if err != nil {
 		return false, scanned(err)
 	}
-	s.lines.Add(planLines)
+	s.lines.Add(sweepTexts)
 	_, err = s.db.ExecContext(ctx, `DELETE FROM text WHERE blob > ?1 AND blob <= ?2 AND blob NOT IN (
 		SELECT blob FROM file WHERE blob > ?1 AND blob <= ?2 UNION ALL SELECT blob FROM was WHERE blob > ?1 AND blob <= ?2
 		UNION ALL SELECT blob FROM theirs UNION ALL SELECT blob FROM coming)`, pl.swept, last)

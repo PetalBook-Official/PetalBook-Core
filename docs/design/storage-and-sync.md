@@ -1233,11 +1233,45 @@ none.
   words, which may be of a page.
 - The tests of these packages run with no such folder (`testguard/notemp`).
 
-**The first copy of a space on a device** (`engine/filestore`, `Place`) is written in
-batches, each under the lock a save waits for. A batch begins with 40 files and has more,
-up to 400, as long as one takes about 0.2 s together with the index; it has at most 1 MB
-of text. So a slow phone does little at a time, and a computer much. The files are put
-on the disk at the end, in parts of the same size; one that a change moves in between is
-put there again before the copy is complete. 10,000 pages of 2 KB, on a server
-with 4 cores: 6.2 s, a save waits 0.4 s at most, and 46 MB. In batches of 2,000 it was
-5.5 s, 1.9 s and 54 MB.
+**The first copy of a space on a device** (`engine/filestore`) holds the lock a save
+waits for only for short parts, and none of them has more to do in a larger space:
+
+- **Planning** (`plan.go`). `Space.TakeIn` calls `Taker.Plan` before each `Place`,
+  without the space's lock. It copies what is known of the unsent changes, reads the
+  tables 100 lines at a time, each part in a hold of the store's own lock, and thinks
+  without any. The size of each text comes with its line, not by a question of its own:
+  those questions were nearly all of the time.
+- **What changes meanwhile counts.** The plan is of the moment it began. A save, move,
+  deletion or new page after that is what one between two batches is: `Place` looks at
+  the records when it comes to a file, and brings the names it knows up to date for the
+  pages that changed. All is planned again when the database was changed by something
+  else (more texts received, or built anew), when a deletion the plan takes back is not
+  as it was, and when a file changed that the server knows only by its path: that may be
+  a second file with a page's id. After three times it is planned in one hold.
+- **Nothing in the folder changes before it has begun.** Up to then the database says
+  the same as before, so a stop leaves the set as it came. That it has begun is one
+  small transaction in the first `Place`.
+- **Batches.** One begins with 40 files and has more, up to 400, as long as one takes
+  about 0.2 s together with the index; it has at most 1 MB of text. So a slow phone does
+  little at a time, and a computer much.
+- **On the disk** the files are put at the end, by path, in parts of the same size. What
+  has or had a record since is put there again before the copy is complete, by its key.
+- **The end.** Once the copy is complete, texts nobody needs any more are looked for
+  1,000 at a time. What a stop leaves of them goes after the next set.
+- **Without a limit yet**: files that have to change together (a folder renamed only in
+  its capitals) are one batch, and a set with many files that are only listed has up to
+  5,000 of them in one.
+
+Pages of 2 KB, on a server with 4 cores, three runs each:
+
+| | 10,000 pages | 20,000 pages |
+| --- | --- | --- |
+| Placing and indexing | 5.6 s | 11.7 s |
+| Longest wait of a save | 0.4 s | 0.4 s |
+| Wait of a save made while it is planned | 5 ms | 6 ms |
+| Most memory over the start | 33 MB | 44 to 46 MB |
+
+Planned in one hold, with all rows read again after each save, it was 6.2 s and 14 s, a
+first save waited 0.3 s and 0.6 s, and the memory was 45 MB and 73 MB. Where each call
+for a file takes 0.2 ms longer (20,000 pages), that first save waited 15.8 s, and now
+0.1 s; the longest wait is 0.8 to 0.9 s there. `TestMeasureAFirstCopy` prints these.

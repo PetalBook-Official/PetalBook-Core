@@ -21,7 +21,7 @@ import (
 // lines of the database are counted that are gone through in one hold.
 func TestNoHoldOfAFirstCopyGrowsWithTheSpace(t *testing.T) {
 	t.Parallel()
-	const n = 3 * planLines
+	const n = 3 * sweepTexts
 	most, holds := 0, 0
 	d := newDevice(t)
 	d.more = append(d.more, func(o *Options) { o.held = func(lines int) { most, holds = max(most, lines), holds+1 } })
@@ -55,7 +55,7 @@ func TestNoHoldOfAFirstCopyGrowsWithTheSpace(t *testing.T) {
 		}
 		mustUpdate(t, d, p.ID, fmt.Sprintf("save %d\n", calls))
 	}
-	if most > planLines+looseFiles || holds < n/planLines {
+	if most > sweepTexts+looseFiles || holds < n/planLines {
 		t.Fatalf("%d lines in one hold, of %d; %d holds", most, n, holds)
 	}
 	if c := d.coming(); c.Tip != commit(1) {

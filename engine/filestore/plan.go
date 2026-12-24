@@ -29,8 +29,11 @@ import (
 // Nothing in the folder is changed here: that is only done under the space's lock.
 
 const (
-	planLines = 1000 // of the database, that are gone through in one hold of the lock
-	planTries = 3    // before it is planned in one hold
+	// Lines of the database that are read in one hold of the lock. A save takes
+	// that lock several times, and may wait for a part each time; and for each line
+	// a slow disk is asked where the text is.
+	planLines = 100
+	planTries = 3 // before it is planned in one hold
 )
 
 // errAgain: what was read of the database is not what is there now.
