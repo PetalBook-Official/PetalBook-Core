@@ -153,17 +153,14 @@ func TestAPhoneKeepsASpace(t *testing.T) {
 // that was written down is asked for again.
 func TestAFirstCopyIsStoppedAnywhere(t *testing.T) {
 	t.Parallel()
-	for _, step := range []string{"make:row", "make:registered", "take:asked", "take:received", "take:batch", "take:placed", "take:done", "make:filled"} {
-		for _, nth := range []int{1, 3} {
+	for step, times := range map[string][]int{"make:row": {1}, "make:registered": {1}, "take:asked": {1}, "take:received": {1, 3, 4}, "take:batch": {1, 2}, "take:placed": {1}, "take:done": {1}, "make:filled": {1}} {
+		for _, nth := range times {
 			t.Run(fmt.Sprint(step, nth), func(t *testing.T) {
 				t.Parallel()
-				k := newKept(t, 500, 7000).noted(t) // four steps
+				k := newKept(t, 120, 30_000).noted(t) // four steps
 				d := k.d.killAt(step, nth, func() { k.d.svc.SyncNow(context.Background(), k.id) })
 				if d == nil {
-					if nth == 1 {
-						t.Fatal("not reached")
-					}
-					t.Skip("it does not come that often")
+					t.Fatal("not reached")
 				}
 				if _, err := os.Stat(filepath.Join(d.dir, "spaces", k.id)); err == nil {
 					if _, _, err := d.mgr.Acquire(t.Context(), k.id); err == nil {
@@ -186,7 +183,7 @@ func TestAFirstCopyIsStoppedAnywhere(t *testing.T) {
 // The line breaks after a megabyte and a half, every time.
 func TestALineThatAlwaysBreaks(t *testing.T) {
 	t.Parallel()
-	k := newKept(t, 1000, 7000).noted(t)
+	k := newKept(t, 230, 30_000).noted(t)
 	k.srv.Always(copiestest.Changes, copiestest.Fault{CutAt: 1_600_000})
 	tries, last := 0, 0
 	for ; tries < 20; tries++ {
@@ -198,7 +195,7 @@ func TestALineThatAlwaysBreaks(t *testing.T) {
 		if !errors.As(err, &no) {
 			t.Fatal(err)
 		}
-		if s := k.d.status(k.id); s.State != copies.StateMaking || s.Progress.Files <= last || s.Progress.Of < 1000 {
+		if s := k.d.status(k.id); s.State != copies.StateMaking || s.Progress.Files <= last || s.Progress.Of < 230 {
 			t.Fatalf("after try %d: %+v", tries, s)
 		} else {
 			last = s.Progress.Files
@@ -274,7 +271,7 @@ func TestTheServerWentBack(t *testing.T) {
 // A part of a set is here, and the server does not have its commit any more.
 func TestTheCommitOfASetIsGone(t *testing.T) {
 	t.Parallel()
-	k := newKept(t, 500, 7000)
+	k := newKept(t, 120, 30_000)
 	early := k.sp.Tip()
 	edit(t, k.sp.Sp(), k.pages[0], add("later\n"))
 	k.noted(t)
@@ -312,7 +309,7 @@ func TestTheStoreIsLost(t *testing.T) {
 // No room: what is here can be read, and it goes on when there is some.
 func TestNoRoomToTakeIn(t *testing.T) {
 	t.Parallel()
-	k := newKept(t, 500, 7000)
+	k := newKept(t, 120, 30_000)
 	k.d.setFree(900 << 20)
 	if _, err := k.d.svc.Keep(t.Context(), k.d.connect(k.srv, k.tok), k.sp.ID); !errors.Is(err, copies.ErrDiskFull) {
 		t.Fatalf("a first copy without room: %v", err)

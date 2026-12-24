@@ -27,7 +27,7 @@ import (
 // Version is the schema this build writes and reads (PRAGMA user_version).
 // A file with another version is refused, never changed: a newer one was made
 // by a newer engine.
-const Version = 5
+const Version = 6
 
 // schema makes the tables. Text compares as bytes (SQLite's own default), as
 // the server's tables are made to.
@@ -166,9 +166,9 @@ CREATE TABLE account_credentials (
 -- from shared. move (JSON) is a move of the files that was begun, '' for none.
 -- removing says why the copy is being removed, '' when it is not, and confirm
 -- whether the server is told once it is. gone_seen and gone_for are for a space
--- the server does not know: the latest date at which it said so (NULL while the
--- last word was another), and how many milliseconds that is counted to have
--- lasted by then.
+-- the server does not know, or with gone_lost does not give to the person any
+-- more: the latest date at which it said so (NULL while the last word was
+-- another), and how many milliseconds that is counted to have lasted by then.
 CREATE TABLE copies (
   id         TEXT PRIMARY KEY,
   account    TEXT NOT NULL,
@@ -193,6 +193,7 @@ CREATE TABLE copies (
   created    INTEGER NOT NULL,
   gone_seen  INTEGER,
   gone_for   INTEGER NOT NULL DEFAULT 0,
+  gone_lost  INTEGER NOT NULL DEFAULT 0,
   UNIQUE (account, space)
 );
 

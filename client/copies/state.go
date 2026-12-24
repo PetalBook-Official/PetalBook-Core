@@ -137,7 +137,7 @@ func loadAccounts(ctx context.Context, q userstate.Q) (accounts []Account, creds
 	return accounts, creds, cr.Err()
 }
 
-const copyCols = `id, account, space, credential, name, personal, role, branch, assets, max_file, state, reason, shared, looked, unsent, held, move, removing, confirm, synced, created, gone_seen, gone_for`
+const copyCols = `id, account, space, credential, name, personal, role, branch, assets, max_file, state, reason, shared, looked, unsent, held, move, removing, confirm, synced, created, gone_seen, gone_for, gone_lost`
 
 func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 	rows, err := q.Query(ctx, `SELECT `+copyCols+` FROM copies`)
@@ -152,7 +152,7 @@ func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 		var synced, goneSeen sql.NullInt64
 		var created, goneFor int64
 		if err := rows.Scan(&c.ID, &c.Account, &c.Space, &c.Credential, &c.Name, &c.Personal, &c.Role, &c.Branch, &c.Assets, &c.MaxFile, &c.State, &c.Reason,
-			&c.Shared, &c.Looked, &c.Unsent, &held, &mv, &c.Removing, &c.Confirm, &synced, &created, &goneSeen, &goneFor); err != nil {
+			&c.Shared, &c.Looked, &c.Unsent, &held, &mv, &c.Removing, &c.Confirm, &synced, &created, &goneSeen, &goneFor, &c.Gone.Lost); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(held), &c.Held); err != nil {
@@ -169,7 +169,7 @@ func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 		}
 		c.Created = time.UnixMilli(created).UTC()
 		if goneSeen.Valid {
-			c.Gone = goneCount{Seen: time.UnixMilli(goneSeen.Int64).UTC(), For: time.Duration(goneFor) * time.Millisecond}
+			c.Gone.Seen, c.Gone.For = time.UnixMilli(goneSeen.Int64).UTC(), time.Duration(goneFor)*time.Millisecond
 		}
 		out = append(out, c)
 	}
@@ -200,13 +200,13 @@ func putCopy(ctx context.Context, q userstate.Q, c row) error {
 	if !c.Synced.IsZero() {
 		synced = c.Synced.UnixMilli()
 	}
-	_, err := q.Exec(ctx, `INSERT INTO copies(`+copyCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := q.Exec(ctx, `INSERT INTO copies(`+copyCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET credential = excluded.credential, name = excluded.name, personal = excluded.personal, role = excluded.role, branch = excluded.branch,
   assets = excluded.assets, max_file = excluded.max_file, state = excluded.state, reason = excluded.reason, shared = excluded.shared, looked = excluded.looked,
   unsent = excluded.unsent, held = excluded.held, move = excluded.move, removing = excluded.removing, confirm = excluded.confirm, synced = excluded.synced,
-  gone_seen = excluded.gone_seen, gone_for = excluded.gone_for`,
+  gone_seen = excluded.gone_seen, gone_for = excluded.gone_for, gone_lost = excluded.gone_lost`,
 		c.ID, c.Account, c.Space, c.Credential, c.Name, c.Personal, c.Role, c.Branch, c.Assets, c.MaxFile, c.State, c.Reason, c.Shared, c.Looked, c.Unsent,
-		string(held), mv, c.Removing, c.Confirm, synced, c.Created.UnixMilli(), goneSeen, c.Gone.For.Milliseconds())
+		string(held), mv, c.Removing, c.Confirm, synced, c.Created.UnixMilli(), goneSeen, c.Gone.For.Milliseconds(), c.Gone.Lost)
 	return err
 }
 

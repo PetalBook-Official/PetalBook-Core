@@ -120,6 +120,7 @@ func TestEndings(t *testing.T) {
 	grant := func(state string) func(o *solo) {
 		return func(o *solo) { o.srv.Grant("bo", o.sp.ID, state) }
 	}
+	unshared := func(o *solo) { o.srv.Unshare("bo", o.sp.ID, copies.UnsharedMembership) }
 	const (
 		stays    = iota // as it is, and may be written
 		readOnly        // kept, whatever is in it
@@ -132,7 +133,7 @@ func TestEndings(t *testing.T) {
 		want   int
 		reason string
 	}{
-		"no longer shared":          {grant(""), released, copies.ReasonUnshared},
+		"no longer shared":          {unshared, released, copies.ReasonUnshared},
 		"space not known":           {func(o *solo) { o.srv.Delete(o.sp.ID, true) }, readOnly, copies.ReasonGone},
 		"removal asked for":         {func(o *solo) { o.srv.Remove(o.sp.ID, true) }, deleted, ""},
 		"copies turned off":         {grant("off"), sent, copies.ReasonOff},
@@ -387,7 +388,7 @@ func TestRemovalKilled(t *testing.T) {
 	t.Run("released", func(t *testing.T) {
 		t.Parallel()
 		o := newSolo(t)
-		o.srv.Grant("bo", o.sp.ID, "")
+		o.srv.Unshare("bo", o.sp.ID, copies.UnsharedMembership)
 		next := o.d.killAt("removing noted", 1, func() { o.d.pass(time.Hour); o.d.svc.Poll() })
 		if next == nil {
 			t.Fatal("not reached")

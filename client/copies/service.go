@@ -1697,7 +1697,7 @@ type Status struct {
 	Synced    time.Time
 	// Progress is how far a first copy without Git is, while StateMaking.
 	Progress Progress
-	// KeptUntil is, for ReasonGone, the date until which the copy is held as
+	// KeptUntil is, for ReasonGone and ReasonUnshared, the date until which the copy is held as
 	// things stand: later when the device is off meanwhile. It is zero when that
 	// is over and the copy is still there: for what is unsent in it, or until the
 	// server has said it once more.
@@ -1736,7 +1736,7 @@ func (s *Service) List() []Status {
 func (s *Service) statusLocked(c *copyState) Status {
 	st := Status{ID: c.ID, Account: c.Account, Space: c.Space, Name: c.Name, Personal: c.Personal, Role: c.Role, Reason: c.Reason, Error: c.failed,
 		Unsent: c.Unsent, Held: slices.Clone(c.Held), Conflicts: c.conflicts, Synced: c.Synced}
-	if c.Reason == ReasonGone && c.Gone.held() && !c.Gone.over() {
+	if (c.Reason == ReasonGone || c.Reason == ReasonUnshared) && c.Gone.held() && !c.Gone.over() {
 		st.KeptUntil = c.Gone.until(s.now())
 	}
 	a := s.accounts[c.Account]

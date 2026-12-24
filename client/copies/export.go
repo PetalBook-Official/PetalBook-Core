@@ -111,10 +111,10 @@ func (s *Service) ExportUnsent(ctx context.Context, id, dir string) error {
 		has = snd.Cut
 	}
 	var changes []space.TreeChange
-	if !r.Gone.held() {
+	if !r.Gone.last() {
 		_, changes, err = sp.ChangesSince(ctx, has)
 	}
-	if r.Gone.held() || errors.Is(err, space.ErrBaseUnknown) {
+	if r.Gone.last() || errors.Is(err, space.ErrBaseUnknown) {
 		changes, err = sp.AllFiles(ctx) // what the server has is not known: everything
 	}
 	if err != nil {
@@ -128,7 +128,7 @@ func (s *Service) ExportUnsent(ctx context.Context, id, dir string) error {
 			return err
 		}
 	}
-	if a := s.accountOf(r); a != nil && r.Gone.held() {
+	if a := s.accountOf(r); a != nil && r.Gone.last() {
 		if err := exportCached(ctx, a.cache, r.Space, write); err != nil {
 			return err
 		}
