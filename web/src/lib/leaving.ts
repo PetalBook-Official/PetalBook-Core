@@ -3,8 +3,9 @@
 
 // `ask` answers whether the page may be left: true when it has nothing to lose, else what the person says, which may
 // take a while (components/layout/LeaveQuestion); when `signal` aborts, the question goes, answered no. `stayed` takes a yes back when what it was asked for failed.
+// `signingOut`: it is asked before the person is signed out.
 interface Question {
-  ask: (signal?: AbortSignal) => boolean | Promise<boolean>
+  ask: (signal?: AbortSignal, signingOut?: boolean) => boolean | Promise<boolean>
   stayed?: () => unknown
 }
 const questions = new Set<Question>()
@@ -21,7 +22,7 @@ let asked: object | null = null
 // person has answered, it says no, and the first goes on. Who asks looks again at what may have changed meanwhile, and aborts
 // `signal` once it is gone itself (a dialog that was closed): the question lies on the page behind, and would stay. What
 // asks after that is asked afresh, at once.
-export async function mayLeave(signal?: AbortSignal): Promise<boolean> {
+export async function mayLeave(signal?: AbortSignal, signingOut = false): Promise<boolean> {
   if (asked || signal?.aborted) return false
   const mine = (asked = {})
   const over = () => {
@@ -34,7 +35,7 @@ export async function mayLeave(signal?: AbortSignal): Promise<boolean> {
   signal?.addEventListener('abort', takeBack, { once: true })
   try {
     for (const q of [...questions]) {
-      const yes = await q.ask(signal)
+      const yes = await q.ask(signal, signingOut)
       if (signal?.aborted) return false
       if (!yes) {
         didNotLeave()

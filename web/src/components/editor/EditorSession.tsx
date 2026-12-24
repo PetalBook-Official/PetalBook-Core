@@ -62,6 +62,7 @@ import {
   SaveController,
   sameData,
   waitForSaves,
+  notSafe,
   type ConflictInfo,
   type Fields,
   type Merge,
@@ -785,12 +786,14 @@ export function EditorSession({
   // What would be gone if the page were left now, by whatever way. Unfinished source text is set aside on the way out, and
   // offered again when the page is next opened; the rest is written once more on this device. Only what cannot be kept
   // here is asked about.
-  const losing = () => {
+  const losing = (signingOut = false) => {
     const text = brokenNow.current()
     const gone = text !== null && !setAsideSource(ref, text).stored
     keepHere(controller)
     if (gone) return t.modes.leaveBroken
-    return losesText(controller) ? t.editor.leaveNotKept : null
+    if (losesText(controller)) return t.editor.leaveNotKept
+    // Signing out asks also about text that is on this device and not on the server.
+    return signingOut && notSafe(controller.getSnapshot()) ? t.editor.signOutUnsent : null
   }
 
   const page = controller.page

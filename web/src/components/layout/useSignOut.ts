@@ -20,7 +20,7 @@ export function useSignOut(): (signal?: AbortSignal) => Promise<void> {
     const madeFor = keepMadeFor()
     const who = actingPersonId()
     // Asked before anything ends: a refusal leaves the session and the page as they are.
-    if (!(await mayLeave(signal))) return
+    if (!(await mayLeave(signal, true))) return
     if (actingPersonId() !== who) return didNotLeave()
     // What is typed goes to the server first, if it will take it within a few
     // seconds; the browser's own draft keeps whatever does not make it.

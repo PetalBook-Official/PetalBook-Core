@@ -397,6 +397,11 @@ export const en: Messages = {
       text: 'The latest changes could not be saved or kept on this device. If you leave, the text is shown for you to copy, and is lost when this page is closed or opened again.',
       discard: 'Leave',
     },
+    signOutUnsent: {
+      title: 'Sign out with unsent changes?',
+      text: 'The latest changes have not reached the server. They are kept on this device and are offered when you sign in and open this page here again.',
+      discard: 'Sign out',
+    },
     leftInConflict:
       'This page still has an unresolved conflict. Your text is kept as a draft; you choose which copy to keep the next time you open the page.',
     spaceMissing: 'This space does not exist, or you are not a member of it.',

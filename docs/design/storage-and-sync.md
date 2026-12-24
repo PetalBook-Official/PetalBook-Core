@@ -172,9 +172,9 @@ again while the page is open:
   the text and then makes the version. It stays until a version is made or the person
   puts it away; it makes room for the question of a conflict, and is back after it
   when the person kept their own text, which is stored as a draft;
-- leaving the page, also by signing out or for another organization, asks in that
-  time, also while a try is out (`notSafe`), only when the text is not on this device
-  ("Leaving a page", below).
+- leaving the page, also for another organization, asks in that time, also while a try
+  is out (`notSafe`), only when the text is not on this device; signing out asks in any
+  case ("Leaving a page", below).
 
 The browser's copy stays until the server has the text. After a reload the page opens
 with it and stores it.
@@ -230,7 +230,8 @@ that cannot be set aside. The question is the app's own
 (`components/layout/LeaveQuestion.tsx`), says why, and goes by itself once the text is
 stored. One function decides it for buttons, the system's swipe, links, signing out
 and another organization (`editor/leaveRule.ts`, `losesText`), after writing the text
-once more. Signing out sends what it can first; the rest stays in this browser under
+once more. Signing out asks also about text that is only on this device, from a save
+that failed or a conflict until the text is stored. It then sends what it can; the rest stays in this browser under
 the person's id. Closing the window still asks about everything the server does not
 have. A text that was left like this is sent when its page is opened again, and not
 before.

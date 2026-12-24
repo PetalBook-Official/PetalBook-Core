@@ -9,9 +9,9 @@ interface LeaveQuestionProps {
   asks: boolean
   /**
    * What is asked if the page is left now; null when nothing would be lost. Called as it is about to be left, so it may
-   * first put something in safety.
+   * first put something in safety. `signingOut`: by signing out.
    */
-  lost: () => Question | null
+  lost: (signingOut?: boolean) => Question | null
   /** Whether going from one address to the other leaves the page. */
   leaves: (from: Location, to: Location) => boolean
   /**
@@ -46,8 +46,8 @@ export function LeaveQuestion(props: LeaveQuestionProps) {
   useEffect(
     () =>
       onMayLeave(
-        async (signal) => {
-          const q = latest.current.lost()
+        async (signal, signingOut) => {
+          const q = latest.current.lost(signingOut)
           if (!q) {
             if (agreed) agreed.current = true
             return true
