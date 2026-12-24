@@ -126,7 +126,8 @@ function waits(page: Element, short: boolean): boolean {
   })
 }
 
-// Scrolls to `y`, again each time the page grows, until a second after its content is there; where somebody scrolls it
+// Scrolls to `y`, again each time the page grows, until a second after its content is there (and no picture of a
+// shell's lies over it any more); where somebody scrolls it
 // ends, and so it does in a window of another width, where `y` is another place (lib/keepPlace). `there` is told once,
 // when the content is there and stands where it is to stand. Without `y` nothing is scrolled. `where` is what the content
 // is in: the settings, which are not at once there, for one. `ended` is told where the time was up. Returns what stops it.
@@ -183,12 +184,14 @@ export function restoreScroll(
       limit = undefined
       return
     }
-    if (!over)
-      limit ??= setTimeout(() => {
-        end()
-        ended?.()
-      }, RESTORE_MS)
+    if (!over) limit ??= setTimeout(late, RESTORE_MS)
     if (!short) say()
+  }
+  // Not while a shell's picture still lies over it: a finger there would move what nobody sees.
+  function late() {
+    if (underPicture()) return void (limit = setTimeout(late, REST_MS))
+    end()
+    ended?.()
   }
   function free() {
     over = true

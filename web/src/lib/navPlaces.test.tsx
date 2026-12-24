@@ -964,7 +964,7 @@ describe('a shell that keeps pictures of pages', () => {
       expect(y).toBe(700)
       // And the one after that has its 4 s in full.
       backAsked(true)
-      vi.advanceTimersByTime(3700)
+      vi.advanceTimersByTime(3900)
       expect(underPicture()).toBe(true)
       vi.advanceTimersByTime(100)
       expect(underPicture()).toBe(false)
