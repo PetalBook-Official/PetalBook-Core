@@ -84,6 +84,7 @@ import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { clientOfTenant } from '@/lib/tenantClient'
 import { ConnectionLabel } from '@/components/ConnectionLabel'
 import { anyUnsaved } from '@/editor/saveController'
+import { UpdateHost } from '@/components/update/UpdateHost'
 import { watchConnection, watchQueries } from '@/lib/connectionWatch'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
@@ -576,6 +577,7 @@ export default function App() {
           <RescuedTexts />
           <ConnectionLabel />
           <Toaster />
+          <UpdateHost />
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
