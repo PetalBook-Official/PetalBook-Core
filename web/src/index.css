@@ -2026,14 +2026,15 @@ html:has([data-own-scroll]) {
     overscroll-behavior: none;
 }
 /* The system may move the keyboard down a frame or two before the page hears of it. Under the bar above it there is ground
-   of the bar's color, behind the keyboard, for as far as that gets in the time: none of the page shows between them.
+   of the bar's color, behind the keyboard, for as far as that gets in the time, and as deep as the keyboard as that comes up: none of the
+   page shows between them.
    (Beside the flow: it makes nothing taller.) */
 [data-keyboard-shell] > [data-bar-slot] > [data-editor-bar]::after {
     content: "";
     position: absolute;
     inset-inline: 0;
     top: 100%;
-    height: 10rem;
+    height: max(10rem, var(--kb-more, 0px));
     background: var(--background);
     pointer-events: none;
 }

@@ -1,18 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
-
-const NOT_TYPED = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
-
-export function typing(el: Element | null = document.activeElement): el is HTMLElement {
-  if (!(el instanceof HTMLElement)) return false
-  if (el instanceof HTMLInputElement) return !NOT_TYPED.test(el.type) && !el.readOnly
-  if (el instanceof HTMLTextAreaElement) return !el.readOnly
-  return el.isContentEditable || el.getAttribute('contenteditable') === 'true'
-}
+import { typedIn } from '@/lib/typedIn'
 
 // A keyboard on the screen is up for a field: it is what covers a part of the page (lib/windowEdges). That the page is
 // lower than it was tells nothing: so is a window made lower with a mouse, or on a tablet with a keyboard of its own.
-export const keyboardUp = (): boolean => typing() && document.documentElement.hasAttribute('data-keyboard')
+export const keyboardUp = (): boolean => typedIn() && document.documentElement.hasAttribute('data-keyboard')
 
 // The same, or the editor says that it is laid out for one (keyboardShell).
 const keyboardOpen = (): boolean => document.documentElement.hasAttribute(SHELL_ATTR) || keyboardUp()

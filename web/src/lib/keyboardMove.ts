@@ -11,16 +11,23 @@
 // return. Where something is being written in, the keyboard counts as it was, until it is there again, or has had its
 // time to come. What it does in that time the page takes over in one step.
 //
-// Where what is written in loses the focus and nothing else has it, the keyboard goes, and the page knows that before the
+// The keyboard draws over the page, so the bar may be late on the way up and early on the way down, where nobody sees it,
+// and never the other way round: what it leaves free is a hole. The system announces the keyboard some 20 to 60 ms before
+// it comes up, so a movement up begins that much after the message. A movement down begins when the system announced it.
+//
+// Where what is written in loses the focus and nothing else that is typed in has it, the keyboard goes, and the page knows that before the
 // system says so. Under a shell that has told of a movement it is taken to go at once, as it moved last. The message then
 // corrects that; where neither it nor the visual viewport says anything of the kind, the keyboard is where it was.
 import { onKeyboard, type KeyboardCurve } from './shell'
+import { typedIn } from './typedIn'
 
 export interface KeyboardMove {
-  // When it began (performance.now()), how long it takes, and its curve.
+  // When it began, or will (performance.now()), how long it takes, and its curve.
   at: number
   ms: number
   ease: string
+  // The shell said when: `at` is the keyboard's own time. Else it is the page's, and may begin with the next frame.
+  told?: boolean
 }
 
 // The system's curve on iOS, which has no name in CSS.
@@ -47,6 +54,8 @@ export const KEYBOARD_REST_MS = 80
 const LATE_MS = 200
 // Less than this covered is no keyboard.
 const KEYBOARD_MIN = 120
+// How long after the message the keyboard comes up.
+export const KEYBOARD_COMES_MS = 50
 // How long the keyboard, taken to go, may take to be said to.
 const GUESS_MS = 300
 // How long after a return the keyboard may take to be there again, and moves nothing.
@@ -61,6 +70,8 @@ let move: KeyboardMove = { at: -Infinity, ms: 0, ease: SYSTEM }
 // How the keyboard moved last by the word of the shell, and what it covered before it was taken to go.
 let last: { ms: number; ease: string } | null = null
 let guessed: number | null = null
+// The movement began before the shell said anything of it.
+let unsaid = false
 
 const now = () => performance.now()
 const tell = () => [...listeners].forEach((f) => f())
@@ -87,7 +98,12 @@ const note = () => {
 const writing = () =>
   !!document.activeElement?.matches('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
 const still = () => away || now() < backUntil
-const begin = (ms: number, ease = SYSTEM) => (move = { at: now(), ms: still() ? 0 : ms, ease })
+// `after`: how much later than now it begins (or earlier).
+const begin = (ms: number, ease = SYSTEM, after = 0) => {
+  const moves = ms > 0 && !still()
+  unsaid = false
+  move = { at: now() + (moves ? after : 0), ms: moves ? ms : 0, ease }
+}
 
 function hold(height: number) {
   held = { height, width: document.documentElement.clientWidth }
@@ -153,12 +169,11 @@ const onPress = () => {
 
 // (Later in the same task another field may take the focus: the keyboard stays.)
 const onLeft = (e: Event) => {
-  if (!(e as FocusEvent).relatedTarget) queueMicrotask(guess)
+  if (!typedIn((e as FocusEvent).relatedTarget)) queueMicrotask(guess)
 }
 function guess() {
-  const at = document.activeElement
   const height = covered()
-  if ((at && at !== document.body) || !last || guessed !== null || held || still() || height <= KEYBOARD_MIN) return
+  if (typedIn() || !last || guessed !== null || held || still() || height <= KEYBOARD_MIN) return
   clearTimeout(timer)
   guessed = height
   told = { height: 0, until: now() + last.ms + LATE_MS }
@@ -166,6 +181,7 @@ function guess() {
   timer = setTimeout(checkGuess, GUESS_MS)
   note()
   begin(last.ms, last.ease)
+  unsaid = true
   tell()
 }
 function checkGuess() {
@@ -185,7 +201,7 @@ function takeBack() {
   tell()
 }
 const onField = () => {
-  if (writing()) takeBack()
+  if (typedIn()) takeBack()
 }
 
 const SIGNS: [EventTarget, string, (e: Event) => void][] = []
@@ -221,7 +237,12 @@ function onResize() {
   sized = true
   if (told && now() < told.until) return
   told = null
-  if (!goesOnHeld()) begin(KEYBOARD_MS)
+  const was = seen
+  if (goesOnHeld()) return
+  // (The page may hear of the new size before the shell's message: it is the same movement, and under way by then.)
+  if (!last || Math.abs(seen - was) <= KEYBOARD_MIN) return void begin(KEYBOARD_MS)
+  begin(last.ms, last.ease)
+  unsaid = true
 }
 
 function rest() {
@@ -240,18 +261,21 @@ export function onKeyboardMove(listener: () => void): () => void {
     const vv = window.visualViewport
     vv?.addEventListener('resize', onResize)
     watchReturn()
-    const off = onKeyboard(({ height, duration, curve }) => {
+    const off = onKeyboard(({ height, duration, curve, age }) => {
       clearTimeout(timer)
       const ease = easeOf(curve)
       if (duration > 0) last = { ms: duration, ease }
-      // As it was taken to go: it is on its way already.
-      const known = guessed !== null && height === 0 && move.ms === duration && move.ease === ease
+      const was = covered()
+      // It is on its way already.
+      const known = unsaid && Math.abs(height - was) < 2 && move.ms === duration && move.ease === ease
+      unsaid = false
       guessed = null
       told = { height, until: now() + duration + LATE_MS }
       sized = false
       timer = setTimeout(rest, duration + LATE_MS)
       if (goesOnHeld() || known) return
-      begin(duration, ease)
+      begin(duration, ease, height > was ? KEYBOARD_COMES_MS : -age)
+      move.told = true
       tell()
     })
     stops = [() => vv?.removeEventListener('resize', onResize), () => off?.(), stopWatching]
@@ -266,6 +290,7 @@ export function onKeyboardMove(listener: () => void): () => void {
     told = null
     last = null
     guessed = null
+    unsaid = false
     move = { ...move, at: -Infinity }
   }
 }

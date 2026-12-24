@@ -197,6 +197,8 @@ export interface KeyboardMessage {
   // In ms.
   duration: number
   curve: KeyboardCurve
+  // How long ago the system announced it, in ms: 0 where the shell does not say when.
+  age: number
 }
 function curveOf(v: unknown): KeyboardCurve {
   // (As CSS writes it is understood too.)
@@ -209,12 +211,20 @@ function curveOf(v: unknown): KeyboardCurve {
 }
 // No keyboard takes longer: a number in another unit would leave the page waiting.
 const KEYBOARD_LONGEST = 2000
+// Nor is a message longer on its way: a number beyond that is of another clock.
+const LATEST = 300
 export function onKeyboard(handler: (message: KeyboardMessage) => void): (() => void) | null {
   if (!hasEvent('keyboard')) return null
   return current()!.on('keyboard', (payload) => {
-    const { height, duration, curve } = (payload ?? {}) as Record<string, unknown>
+    const { height, duration, curve, began } = (payload ?? {}) as Record<string, unknown>
     if (!length(height)) return
-    handler({ height, duration: length(duration) ? Math.min(duration, KEYBOARD_LONGEST) : 0, curve: curveOf(curve) })
+    const late = typeof began === 'number' ? Date.now() - began : 0
+    handler({
+      height,
+      duration: length(duration) ? Math.min(duration, KEYBOARD_LONGEST) : 0,
+      curve: curveOf(curve),
+      age: late > 0 && late <= LATEST ? late : 0,
+    })
   })
 }
 

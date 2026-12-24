@@ -119,6 +119,18 @@ describe('a field of such a page, with the keyboard up', () => {
     },
   )
 
+  it('goes with the keyboard where the page itself takes the focus, and not before it', async () => {
+    await openTold()
+    await focus(own()!.querySelector<HTMLElement>('.pb-title')!)
+    await say(336)
+    const main = document.querySelector<HTMLElement>('main[tabindex="-1"]')!
+    await focus(main)
+    expect(document.activeElement).toBe(main)
+    expect(laidOut()).toBe(true)
+    await say(0)
+    await settle(() => !laidOut(), 'the page without the keyboard')
+  })
+
   it('is left to the system in a popover, which nothing of the page scrolls', async () => {
     await openTold()
     expect(still()).toBe(true)

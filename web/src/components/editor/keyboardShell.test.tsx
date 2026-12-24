@@ -561,7 +561,7 @@ describe('the page while the keyboard moves', () => {
     uncut()
     await wait(302)
     uncut()
-    await wait(100)
+    await wait(150)
     final()
     await wait(1000)
     final()
@@ -576,7 +576,7 @@ describe('the page while the keyboard moves', () => {
     uncut()
     await wait(282)
     uncut()
-    await wait(100)
+    await wait(150)
     final()
   })
 
@@ -642,6 +642,55 @@ describe('the page while the keyboard moves', () => {
     await resize(812)
     await wait(3000)
     expect(shell().hasAttribute(SHELL_ATTR)).toBe(false)
+  })
+
+  it('goes at once too where the page itself takes the focus', async () => {
+    await open(['keyboard'])
+    await say(336)
+    await resize(476)
+    await wait(1000)
+    document.querySelector('input')!.focus()
+    const main = document.body.appendChild(document.createElement('main'))
+    main.tabIndex = -1
+    await act(async () => main.focus())
+    expect(root.style.getPropertyValue('--vvh')).toBe('812px')
+    expect(shell().hasAttribute('data-moving')).toBe(true)
+  })
+
+  it('scrolls a field clear of the format bar at the top, as the keyboard comes and from field to field', async () => {
+    await open(['keyboard'], true)
+    const bar = document.createElement('div')
+    bar.className = 'bar-strip sticky'
+    bar.getBoundingClientRect = () => new DOMRect(0, 0, 800, 45)
+    box().prepend(bar)
+    const input = document.querySelector('input')!
+    // Its place in the text, and how high it is.
+    let [y, high] = [334, 43]
+    input.getBoundingClientRect = () => new DOMRect(0, y - box().scrollTop, 300, high)
+    const top = () => input.getBoundingClientRect().top
+    box().scrollTop = 300
+    input.focus()
+    expect(top()).toBe(34)
+    await say(336)
+    expect(top()).toBe(45 + 8)
+    await wait(1000)
+    expect(top()).toBe(45 + 8)
+    // Another field, with the keyboard at rest.
+    input.blur()
+    y = 310
+    input.focus()
+    expect(top()).toBe(45 + 8)
+    // Taller than the room, with its end in sight: that stays.
+    input.blur()
+    ;[y, high] = [box().scrollTop - 200, 620]
+    input.focus()
+    expect(top()).toBe(-200)
+    // A bar that is out of sight covers nothing.
+    input.blur()
+    bar.style.visibility = 'hidden'
+    ;[y, high] = [box().scrollTop + 20, 43]
+    input.focus()
+    expect(top()).toBe(20)
   })
 
   it('says when a transform moves the text, whose cursor is not drawn meanwhile, and not where the text stands', async () => {

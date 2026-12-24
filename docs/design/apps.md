@@ -999,7 +999,7 @@ them on desktop):
 | Name | Kind | Payload | Why |
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
-| `keyboard` | event | `{height, duration, curve}` (§7.8), as the system announces that the keyboard comes, goes or changes its height, before it moves | The page moves with the keyboard, and is told before `visualViewport` says anything. A shell that lists it needs no `keyboard.frame` |
+| `keyboard` | event | `{height, duration, curve, began?}` (§7.8), as the system announces that the keyboard comes, goes or changes its height, before it moves | The page moves with the keyboard, and is told before `visualViewport` says anything. A shell that lists it needs no `keyboard.frame` |
 | `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
@@ -1467,7 +1467,7 @@ takes the keyboard from `keyboard.frame` or `keyboard` where the shell lists one
 else from `visualViewport`, in the apps as in a browser.
 
 **The movement of the keyboard.** A shell on iOS or Android that lists the event
-`keyboard` sends `{height, duration, curve}` each time the system announces a
+`keyboard` sends `{height, duration, curve, began?}` each time the system announces a
 movement of the keyboard (iOS: `keyboardWillChangeFrame`; Android: the start of the
 animation of the window's insets for the keyboard), before anything has moved:
 
@@ -1485,6 +1485,15 @@ animation of the window's insets for the keyboard), before anything has moved:
   from 0 to 1. For it the shell sends `[0.3, 0.54, 0.09, 0.99]`, the nearest four, at
   most 2.6 % away (about 9 px). The web knows these four numbers, and draws the spring
   itself where the browser has `linear()`.
+- `began`: when the system announced it, in milliseconds since 1970, by the clock the page
+  has too (as in `nav.back`). It may be left out. The message takes some milliseconds to
+  the page (3 to 38 on a simulator), and the keyboard does not wait: with `began` the web
+  begins a movement down that much earlier, so that the bar is where the keyboard is.
+  A time that lies ahead, or more than 300 ms back, is not used.
+
+The keyboard lies over the page, so what is behind its edge is not seen, and what is ahead
+of it leaves a hole. A movement up begins 50 ms after the message for that: the system
+announces the keyboard some 20 to 60 ms before it comes up.
 
 A page that begins to listen while the keyboard is up is told of it at once, with a
 `duration` of 0. While a phone turns, the system may say for some milliseconds that the
@@ -1495,8 +1504,8 @@ It is sent again for each change on the way, a turn back included: the last one
 counts. While the movement lasts and 200 ms longer the web goes by the message; then
 by `visualViewport` again, and by the message where that has said nothing since. So
 the shell does not hold back what the web view says of itself. Where the focus goes from
-a field to nothing, the web begins the way down before the message, as the keyboard moved
-last: the shell sends its message all the same, and the web follows it where it says
+a field to nothing, or to what is not typed in (a button, the page itself), the web
+begins the way down before the message, as the keyboard moved last: the shell sends its message all the same, and the web follows it where it says
 something else. An event with a
 `height` that is no number of 0 or more is not used; without a `duration` or `curve`
 of this form 0 and `"system"` are taken.

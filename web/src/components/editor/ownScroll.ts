@@ -3,6 +3,7 @@ import { useLocation } from 'react-router'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import { underPicture } from '@/lib/pageBack'
 import { inPhoneApp } from '@/lib/shell'
+import { typedIn } from '@/lib/typedIn'
 
 // In a phone app a page that can be written in scrolls in a box of its own from the moment it is opened, and the document
 // never does. The keyboard shell (keyboardShell.ts) then changes nothing of what scrolls as the keyboard comes and goes.
@@ -91,7 +92,8 @@ const FIELD = 'input, textarea, select, [contenteditable="true"], [contenteditab
 const STILL_ATTR = 'data-page-still'
 
 // Whether the page is laid out inside what the keyboard leaves for a field of it: the title, the tags, a property, the
-// source. (For the text: useBarPlace.) Between two fields, and where the focus goes to nothing, it stays as it is.
+// source. (For the text: useBarPlace.) Between two fields, and where the focus goes to nothing that is typed in, it stays as it is
+// until the keyboard is down.
 export function useFieldShell(shellRef: RefObject<HTMLElement | null>, on: boolean): boolean {
   const keyboard = useKeyboardOpen()
   const [inside, setInside] = useState(false)
@@ -104,7 +106,7 @@ export function useFieldShell(shellRef: RefObject<HTMLElement | null>, on: boole
       const mine = !!at && !!shellRef.current?.contains(at)
       root.toggleAttribute(STILL_ATTR, !field || mine || !!at?.closest('[data-layer]'))
       if (mine && field) setInside(true)
-      else if (at && at !== document.body && !mine) setInside(false)
+      else if (!mine && typedIn(at)) setInside(false)
     }
     look()
     document.addEventListener('focusin', look)

@@ -4,6 +4,7 @@ import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
 import { keyboardSeen, useKeyboardOpen, useWindowTall } from '@/hooks/use-visual-viewport'
 import { KEYBOARD_REST_MS, keyboardMove, onKeyboardMove } from '@/lib/keyboardMove'
 import { motionOk } from '@/lib/motion'
+import { typedIn } from '@/lib/typedIn'
 
 // Where the editing bar is, which the size of the window says, not the kind of device. A window 768 px wide and
 // TOP_MIN_HEIGHT tall or more has it at the top of the page, keyboard or not: it stays where it is while the keyboard
@@ -53,7 +54,7 @@ const hasFocus = (editor: Editor) => {
 }
 
 // Whether the editor is being written in: it has the focus (or something of the bar, a box for a link, does). Where the
-// focus went to nothing with the keyboard up, the keyboard goes now, and the writing is over when it is down: the page
+// focus went to nothing that is typed in with the keyboard up, the keyboard goes now, and the writing is over when it is down: the page
 // and the bar go with it (keyboardShell.ts). Without motion there is nothing to wait for.
 function useEditing(editor: Editor | null): boolean {
   const [editing, setEditing] = useState(false)
@@ -89,7 +90,7 @@ function useEditing(editor: Editor | null): boolean {
       // Focus is between two elements for a moment when it moves; what it settled on is what counts.
       timer = setTimeout(() => {
         const now = hasFocus(editor)
-        const nowhere = !document.activeElement || document.activeElement === document.body
+        const nowhere = !typedIn()
         // (It may be on its way down already, when it was the keyboard that took the focus away.)
         const { at, ms } = keyboardMove()
         const goes = keyboardSeen() || at + ms > performance.now()

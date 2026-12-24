@@ -365,12 +365,20 @@ focus goes to nothing, which is before the keyboard does, the room behind it is 
 out already. With less motion the bar is at its place at once, and the text is still
 cut only at the end.
 
-In an app a field that is left for nothing (the bar's own button, or a press beside the
-text) sets the keyboard going for the page at once: it is taken to go as it moved
-last, by the shell's word, and the message corrects that. Without a message or a resize
+In an app a field that is left for nothing that is typed in (the bar's own button, or a
+press beside the text; the focus may then be on the page's `<main>`) sets the keyboard
+going for the page at once: it is taken to go as it moved last, by the shell's word, and the message corrects that. Without a message or a resize
 within 300 ms, or with the focus in a field again, it is back. Where the system closes
 the keyboard, the page hears of it a frame or two late: under the bar there is ground of
-its color for 160 px, behind the keyboard, so none of the page shows between them.
+its color for 160 px, behind the keyboard, so none of the page shows between them; as
+the keyboard comes up the ground is as deep as that will be. On the way up the bar begins
+50 ms after the message, because the keyboard does, and on the way down by the time in the
+message where the shell gives one. For another field of the page, as the title, the
+keyboard stays, and the bar goes down behind it by itself.
+
+A field that takes the focus is scrolled clear of the format bar at the top as well as of
+the keyboard: on a phone on its side that bar would lie over the title.
+
 While a transform moves the text (`data-text-moving` on the shell) the cursor is not
 drawn, which the system would go on drawing where the text was.
 

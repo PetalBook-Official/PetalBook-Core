@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { BACK_MS, KEYBOARD_MS, keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
+import { BACK_MS, KEYBOARD_COMES_MS, KEYBOARD_MS, keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
 import { onKeyboard } from './shell'
 
 let shell: FakeShell | null = null
@@ -51,11 +51,20 @@ describe('the message of a shell', () => {
     off()
     say(5)
     expect(got.mock.calls.map(([m]) => m)).toEqual([
-      { height: 336, duration: 383, curve: 'system' },
-      { height: 0, duration: 200, curve: [0.4, 0, 0.2, 1] },
-      { height: 10, duration: 0, curve: 'system' },
-      { height: 10, duration: 2000, curve: 'system' },
+      { height: 336, duration: 383, curve: 'system', age: 0 },
+      { height: 0, duration: 200, curve: [0.4, 0, 0.2, 1], age: 0 },
+      { height: 10, duration: 0, curve: 'system', age: 0 },
+      { height: 10, duration: 2000, curve: 'system', age: 0 },
     ])
+  })
+
+  it('says how old it is where the shell says when it was announced, by the same clock', () => {
+    shell = installFakeShell({ platform: 'ios', events: ['keyboard'] })
+    const ages: number[] = []
+    onKeyboard(({ age }) => ages.push(age))
+    for (const began of [Date.now() - 33, Date.now() + 5, Date.now() - 5000, '1', NaN])
+      shell.emit('keyboard', { height: 0, duration: 383, curve: 'system', began })
+    expect(ages).toEqual([33, 0, 0, 0, 0])
   })
 })
 
@@ -109,6 +118,64 @@ describe('where the keyboard is going', () => {
     resize()
     expect(keyboardTold()).toBeNull()
     expect(keyboardMove()).toMatchObject({ ms: KEYBOARD_MS, at: performance.now() })
+  })
+})
+
+// The keyboard draws over the page: the bar may be behind its edge, and never leave a hole between them.
+describe('when a movement begins', () => {
+  it('is a moment after the message on the way up, for the keyboard comes up later than it is announced', () => {
+    Object.assign(view, { height: 0, scale: 1 })
+    listen()
+    say(336)
+    expect(keyboardMove()).toMatchObject({ at: performance.now() + KEYBOARD_COMES_MS, ms: 383 })
+    vi.advanceTimersByTime(2000)
+    say(380)
+    expect(keyboardMove().at).toBe(performance.now() + KEYBOARD_COMES_MS)
+  })
+
+  it('is when the system announced it on the way down', () => {
+    listen()
+    say(336)
+    vi.advanceTimersByTime(2000)
+    say(0)
+    expect(keyboardMove().at).toBe(performance.now())
+    say(336)
+    vi.advanceTimersByTime(2000)
+    shell!.emit('keyboard', { height: 0, duration: 383, curve: 'system', began: Date.now() - 33 })
+    expect(keyboardMove().at).toBe(performance.now() - 33)
+  })
+
+  it('is once where the visual viewport is ahead of the message', () => {
+    Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 812 })
+    const height = (now: number) => {
+      Object.assign(view, { height: now, scale: 1 })
+      resize()
+    }
+    Object.assign(view, { height: 812, scale: 1 })
+    listen()
+    for (const [covers, left] of [
+      [336, 476],
+      [0, 812],
+    ] as const) {
+      say(covers)
+      height(left)
+      vi.advanceTimersByTime(2000)
+    }
+    heard.mockClear()
+    height(476)
+    const began = keyboardMove()
+    expect(began).toMatchObject({ at: performance.now(), ms: 383 })
+    vi.advanceTimersByTime(12)
+    say(336)
+    expect(keyboardMove()).toBe(began)
+    expect(heard).not.toHaveBeenCalled()
+    Reflect.deleteProperty(document.documentElement, 'clientHeight')
+  })
+
+  it('is now where nothing moves', () => {
+    listen()
+    say(336, 0)
+    expect(keyboardMove()).toMatchObject({ at: performance.now(), ms: 0 })
   })
 })
 
@@ -323,6 +390,18 @@ describe('a field that is left for nothing', () => {
     expect(keyboardTold()).toBe(0)
     expect(keyboardMove()).toEqual({ at: performance.now(), ms: 383, ease: easeOf([0.3, 0.54, 0.09, 0.99]) })
     expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['main', 'button'])('has it going too where the focus is on what is not typed in: %s', async (tag) => {
+    await up()
+    const other = document.body.appendChild(document.createElement(tag))
+    other.tabIndex = -1
+    other.focus()
+    await settled()
+    expect(document.activeElement).toBe(other)
+    expect(keyboardTold()).toBe(0)
+    expect(keyboardMove()).toMatchObject({ at: performance.now(), ms: 383 })
+    other.remove()
   })
 
   it('goes on as it began where the message says the same, and as the message says where it does not', async () => {
