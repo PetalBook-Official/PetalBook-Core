@@ -21,8 +21,10 @@ import { recoverDraft } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/components/common'
 import { EditorSkeleton } from '@/components/skeletons'
+import { useSliding } from '@/components/ui/slide'
 import { EditorSession } from '@/components/editor/EditorSession'
 import { knownPage, useKnownHead } from '@/components/editor/PageHead'
+import { useStillPage } from '@/components/editor/stillPage'
 import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
@@ -65,7 +67,14 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
 
   const head = useKnownHead(space, id)
 
-  if (page) {
+  // On a phone the page slides in, and its editor is made once it stands. One that has been made stays.
+  const slides = useSliding() && frame.kind === 'page'
+  const [made, setMade] = useState('')
+  const wait = !!page && slides && made !== sessionKey
+  if (page && !wait && made !== sessionKey) setMade(sessionKey)
+  const still = useStillPage({ page: wait && loadMode() !== 'source' ? page : null, head, space, userId, write })
+
+  if (page && !wait) {
     return <EditorSession key={sessionKey} space={space} userId={userId} initial={page} frame={frame} />
   }
   if (error) {
@@ -93,7 +102,7 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
         toolbar={write}
         width={width}
         mode={frame.kind === 'peek' ? 'rich' : loadMode()}
-        head={frame.kind === 'peek' ? undefined : head}
+        head={frame.kind === 'peek' ? undefined : still}
       />
     </>
   )

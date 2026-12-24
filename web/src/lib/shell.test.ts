@@ -176,10 +176,6 @@ describe('the way back from layers', () => {
     fake.emit('nav.back', null)
     off()
     fake.emit('nav.back', {})
-    expect(seen.mock.calls).toEqual([
-      [1700000000000, 7],
-      [undefined, 8],
-      ...Array(3).fill([undefined, undefined]),
-    ])
+    expect(seen.mock.calls).toEqual([[1700000000000, 7], [undefined, 8], ...Array(3).fill([undefined, undefined])])
   })
 })

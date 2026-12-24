@@ -10,7 +10,8 @@ import { backAsked, forgetBack } from '@/lib/pageBack'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { installDomShims } from '@/testing/harness'
 import { exitGhostSwitch } from './exitGhost'
-import { prepareSlide, sliding, startSlide, stopSlide } from './slide'
+import { arrive } from './arrive'
+import { prepareSlide, sliding, startSlide, stopSlide, useSliding } from './slide'
 
 // Whole pages on a phone: which moves which way, and that nothing is left of the copy, whatever becomes of the motion.
 
@@ -111,6 +112,43 @@ describe('the two pages', () => {
     clean()
   })
 
+  it('stand at once: nothing fades in on the one that comes until it stands', () => {
+    const main = slide(false)
+    const root = main.parentElement!
+    expect(root.hasAttribute('data-sliding')).toBe(true)
+    const moves = played.length
+    const come = main.appendChild(document.createElement('p'))
+    arrive([come], performance.now() - 1000)
+    expect(played).toHaveLength(moves)
+    finish()
+    expect(root.hasAttribute('data-sliding')).toBe(false)
+    arrive([come], performance.now() - 1000)
+    expect(wayOf(come)).toEqual([{ opacity: 0 }, {}])
+  })
+
+  it('are told to stand after the frame that shows them so, and not while another one moves', () => {
+    const seen: boolean[] = []
+    function Asks() {
+      seen.push(useSliding())
+      return null
+    }
+    const main = slide(false)
+    const root = createRoot(document.body.appendChild(document.createElement('div')))
+    act(() => root.render(<Asks />))
+    expect(seen.at(-1)).toBe(true)
+    finish()
+    expect(seen.at(-1)).toBe(true)
+    // The next one begins at once.
+    prepareSlide(main, true)
+    startSlide(main)
+    act(() => void vi.advanceTimersByTime(100))
+    expect(seen.at(-1)).toBe(true)
+    finish()
+    act(() => void vi.advanceTimersByTime(100))
+    expect(seen.at(-1)).toBe(false)
+    act(() => root.unmount())
+  })
+
   it('are left alone by a wide window, less motion and a shell’s picture', () => {
     phone = false
     slide(false)
@@ -204,6 +242,7 @@ describe('the two pages', () => {
       return (i < 0 ? new DOMRect(0, -5000, W, 40_000) : new DOMRect(0, i * 40 - 5000, W, 40)) as DOMRect
     })
     prepareSlide(main, false)
+    startSlide(main)
     const text = [...copies()[0].querySelectorAll('p')].map((p) => Number(p.textContent))
     expect(text[0]).toBe(124)
     expect(text.length).toBeLessThan(30)
@@ -240,7 +279,7 @@ describe('the two pages', () => {
 
   it('is gone where the page that was to come never did', () => {
     prepareSlide(page(), false)
-    expect(copies()).toHaveLength(1)
+    expect(sliding()).toBe(true)
     vi.advanceTimersByTime(600)
     expect(ghosts()).toBe(0)
   })

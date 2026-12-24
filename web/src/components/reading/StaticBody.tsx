@@ -268,6 +268,11 @@ function render(node: Node, ctx: Ctx, key: number): ReactNode {
   }
 }
 
+/** Blocks of a page that have been read already. */
+export const StaticDoc = memo(function StaticDoc({ blocks, space, folder }: { blocks: Node[] } & Ctx) {
+  return <div className="pb-prose">{kids({ type: 'doc', content: blocks }, { space, folder })}</div>
+})
+
 // `folder` is where the page lives: the addresses of its images and links are relative to it.
 export const StaticBody = memo(function StaticBody({
   markdown,

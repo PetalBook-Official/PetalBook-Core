@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/arrive'
 import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
+import { sliding } from '@/components/ui/slide'
 import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
 
 // The shared pieces of the app's motion (docs/design/motion.md). In every one of them React puts the finished page in
@@ -158,7 +159,7 @@ export class Reveal extends Component<
     })
     // Shut is also its own style while it closes, so nothing shows between the end of the motion and its removal.
     Object.assign(el.style, to ? { gridTemplateRows: '', opacity: '', marginTop: '' } : at(0))
-    if (!motionOk()) return
+    if (!motionOk() || (to && sliding())) return
     this.span = [from, to]
     const m = flow(el, [at(from), at(to)], { ms: to ? MS.base : MS.fast, ease: EASE.move })
     m.id = ROOM
@@ -501,7 +502,7 @@ export class Rows extends Component<
     const root = this.root.current
     if (!root || this.props.still || prev.children === this.props.children) return null
     if (Rows.keys(prev.children) === Rows.keys(this.props.children)) return null
-    if (typing() || !motionOk()) return null
+    if (typing() || !motionOk() || sliding()) return null
     // Where they are now, halfway to a place if need be; the box as it will be left.
     const at = new Map(this.rows().map((el) => [el, el.getBoundingClientRect()]))
     const spot = spotOf(root)
@@ -618,7 +619,7 @@ export class Swap extends Component<{ on: string; children: ReactNode; className
 
   componentDidUpdate(prev: { on: string }, _: unknown, was: Spot | null) {
     const el = this.root.current
-    if (prev.on === this.props.on || !el || !motionOk()) return
+    if (prev.on === this.props.on || !el || !motionOk() || sliding()) return
     flow(el, { opacity: 0 }, { ms: MS.fast })
     if (was) follow(was)
   }

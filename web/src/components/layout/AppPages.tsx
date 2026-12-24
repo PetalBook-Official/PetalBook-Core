@@ -10,7 +10,7 @@ import {
 } from 'react-router'
 import { HeldSpace, useActiveSpace } from '@/api/hooks'
 import { useOpening } from '@/components/ui/motion'
-import { prepareSlide, sliding, startSlide, stopSlide } from '@/components/ui/slide'
+import { prepareSlide, readySlide, sliding, startSlide, stopSlide } from '@/components/ui/slide'
 import { useStepInPage } from '@/lib/layers'
 import { stepTo } from '@/lib/pageMotion'
 import { isAdminPath } from '@/lib/realm'
@@ -48,6 +48,7 @@ class PageStep extends Component<{ real: Location; type: Held['navigationType'];
   }
   componentDidMount() {
     this.step()
+    readySlide()
   }
   getSnapshotBeforeUpdate(prev: { real: Location; page: string }) {
     const { real, page } = this.props

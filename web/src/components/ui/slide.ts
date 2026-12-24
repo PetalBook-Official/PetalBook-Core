@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { COPY_LIMIT } from '@/components/ui/cover'
 import { makeGhost } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS, typing } from '@/lib/motion'
@@ -29,12 +30,40 @@ let running: Slide | null = null
 // The copy is made and the page that comes is being put in place.
 let ready: { start: (main: HTMLElement) => void } | null = null
 // The copies in the page, the last one and those still on their way out as another step back began. Each goes with its
-// motion, and by the clock where that does not end (a tab that is hidden), or never began (a page that throws).
+// motion, and by the clock where that does not end (a tab that is hidden).
 const leaving = new Map<HTMLElement, ReturnType<typeof setTimeout>>()
 const MOST_MS = 2 * MS.page
 
 /** Whether a page is on its way, or about to be: nothing else is to move it, or to bring it in. */
 export const sliding = () => ready !== null || running !== null
+
+// Told once the page stands: after the frame that shows it so, or work that waited for it would hold that frame up.
+const REST_MS = 32
+const waiting = new Set<() => void>()
+let rest: ReturnType<typeof setTimeout> | undefined
+function stands() {
+  clearTimeout(rest)
+  rest = setTimeout(() => !sliding() && [...waiting].forEach((f) => f()), REST_MS)
+}
+const onStands = (f: () => void) => {
+  waiting.add(f)
+  return () => void waiting.delete(f)
+}
+/** `sliding`, for a component that has heavy work to do: it is drawn again when the page stands. */
+export const useSliding = () => useSyncExternalStore(onStands, sliding)
+
+// What is laid over the page here is put in a box that is always there. (A new child of the body makes WebKit look at the
+// style of everything again, for the rules that ask what is in it: some 80 ms on a long page.)
+let layer: HTMLElement | null = null
+function ground(): HTMLElement {
+  if (layer?.isConnected) return layer
+  layer = document.createElement('div')
+  layer.dataset.slideLayer = ''
+  layer.style.display = 'contents'
+  return document.body.appendChild(layer)
+}
+/** Before the first page slides. */
+export const readySlide = () => void (window.matchMedia(PHONE).matches && ground())
 
 const placeOf = (el: Element) => {
   const { transform } = getComputedStyle(el)
@@ -57,17 +86,21 @@ export function prepareSlide(main: HTMLElement | null, back: boolean): boolean {
   if (before) before.end()
   if (!back || !copy) dropLeaving()
   if (!copy) return false
-  // The oldest is on top.
-  document.body.insertBefore(copy.el, [...leaving.keys()].at(-1) ?? null)
-  copy.settle()
-  timed(copy.el)
   // Turned round halfway, each goes on from where it is.
   const turned = was !== null && before!.back !== back ? was.copy : null
   const [start, end] = back ? [turned ?? -width * SHARE, 0] : [turned ?? width, 0]
-  ready = {
-    start: (next) =>
-      begin(next, copy.el, back, { live: [start, end], copy: [was?.live ?? 0, back ? width : -width * SHARE] }),
+  const next = {
+    start: (main: HTMLElement) => {
+      // Only now: in the page before, it would be laid out for every question that is asked of the page meanwhile. The
+      // oldest is on top.
+      ground().insertBefore(copy.el, [...leaving.keys()].at(-1) ?? null)
+      copy.settle()
+      begin(main, copy.el, back, { live: [start, end], copy: [was?.live ?? 0, back ? width : -width * SHARE] })
+    },
   }
+  ready = next
+  // (A page that never comes keeps nothing waiting.)
+  setTimeout(() => ready === next && stopSlide(), MOST_MS)
   return true
 }
 
@@ -75,6 +108,7 @@ export function prepareSlide(main: HTMLElement | null, back: boolean): boolean {
 export function stopSlide() {
   ready = null
   running?.end()
+  stands()
   dropLeaving()
 }
 
@@ -83,7 +117,7 @@ export function startSlide(main: HTMLElement | null) {
   const go = ready
   ready = null
   if (main?.isConnected) go?.start(main)
-  else if (go) dropLeaving()
+  else if (go) stopSlide()
 }
 
 function timed(copy: HTMLElement) {
@@ -130,7 +164,6 @@ function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live:
     pointerEvents: 'none',
     zIndex: LAYER.shade,
   })
-  // (Its time runs from here: putting the page in place may take long.)
   timed(copy)
   copy.style.zIndex = back ? LAYER.above : LAYER.below
   if (back) shade.style.zIndex = String(Number(LAYER.above) - 1)
@@ -138,7 +171,7 @@ function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live:
     main.style.zIndex = LAYER.page
     if (bar) bar.style.zIndex = LAYER.bar
   }
-  document.body.insertBefore(shade, copy)
+  ground().insertBefore(shade, copy)
   // What is beside the screen does not make the page scroll sideways.
   root.style.overflowX = 'clip'
   // The bar's own way in and out is for a page that stays.
@@ -150,6 +183,8 @@ function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live:
   const dark = [{ opacity: back ? DARK : 0 }, { opacity: back ? 0 : DARK }]
   live.push(flow(shade, dark, motion))
   const out = flow(copy, along(way.copy), { ...motion, keep: true })
+  // Nothing fades in on a page that slides (motion.css).
+  root.dataset.sliding = ''
   let over = false
   const slide: Slide = {
     back,
@@ -164,7 +199,14 @@ function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live:
       root.style.overflowX = ''
       main.style.zIndex = ''
       if (bar) bar.style.zIndex = ''
+      delete root.dataset.sliding
+      // What stood at once does not begin to fade now.
+      for (const m of document.getAnimations?.() ?? []) {
+        const el = (m as CSSAnimation).animationName === 'pb-fade' && (m.effect as KeyframeEffect).target
+        if (el && root.contains(el) && Number(m.currentTime) >= (m.effect!.getTiming().delay ?? 0)) m.finish()
+      }
       if (!back) gone()
+      stands()
     },
   }
   const gone = () => drop(copy)
@@ -179,6 +221,8 @@ function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live:
 const ROUND = 24
 // Fewer than these stand as they are, seen or not.
 const FEW = 6
+// As many elements are copied together.
+const SMALL = 48
 const STACKED = /^(?:block|flow-root|list-item|table-row-group)$/
 
 const stacked = (el: Element) => {
@@ -206,6 +250,7 @@ const HOOKS = [
 
 // What would load or play again is a box of its size, with the picture a video was at.
 const LOADS = /^(?:IFRAME|VIDEO|AUDIO|OBJECT|EMBED)$/
+const LOADING = 'iframe, video, audio, object, embed'
 function still(el: Element): Element {
   const { width, height } = el.getBoundingClientRect()
   const box = document.createElement(el.tagName === 'VIDEO' ? 'canvas' : 'div')
@@ -251,11 +296,23 @@ function copyOfScreen(root: HTMLElement): { el: HTMLElement; settle: () => void 
   const stands: { spacer: HTMLElement; first: Element; top: number }[] = []
   const seen = (r: DOMRect) => r.bottom > -ROUND && r.top < height + ROUND
 
-  const copy = (el: Element): Element => {
-    if (LOADS.test(el.tagName)) return still(el)
-    const c = el.cloneNode(false) as Element
+  const add = (c: Element, el: Element) => {
     if (c instanceof HTMLImageElement) Object.assign(c, { loading: 'eager', decoding: 'sync' })
     made.set(c, el)
+  }
+  const copy = (el: Element): Element => {
+    if (LOADS.test(el.tagName)) return still(el)
+    // A row, a button, a drawing: the browser copies it as a whole, and nothing in it is measured.
+    const inside = el.getElementsByTagName('*')
+    if (inside.length <= SMALL && !el.querySelector(LOADING)) {
+      const c = el.cloneNode(true) as Element
+      add(c, el)
+      const own = c.getElementsByTagName('*')
+      for (let i = 0; i < own.length; i++) add(own[i]!, inside[i]!)
+      return c
+    }
+    const c = el.cloneNode(false) as Element
+    add(c, el)
     if (made.size > COPY_LIMIT) return c
     const box = el.getBoundingClientRect()
     if (box.width === 0 && box.height === 0 && getComputedStyle(el).display === 'none') return c

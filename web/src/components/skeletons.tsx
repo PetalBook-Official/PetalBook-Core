@@ -753,7 +753,13 @@ export interface KnownHead {
   // Whether there is a row above the title.
   row: boolean
   title: ReactNode
-  subtitle?: string
+  // The title in words.
+  name?: string
+  // (null: the page has none, and no room for one.)
+  subtitle?: ReactNode
+  // Its fields and its first lines, where the page itself has been read (editor/stillPage).
+  fields?: ReactNode
+  text?: ReactNode
 }
 
 // The title, the line under it, the properties and the first lines of text, in the editor's column.
@@ -763,22 +769,28 @@ function RichBars({ width, head }: { width: PageWidth; head?: KnownHead }) {
       {/* The row of the page's icon, above the title. */}
       {(!head || head.row) && <div className="h-9" />}
       {head?.title ?? <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />}
-      {head?.subtitle ? (
-        <div className="pb-subtitle mt-1 break-words whitespace-pre-wrap">{head.subtitle}</div>
+      {typeof head?.subtitle === 'string' && head.subtitle !== '' ? (
+        <div className="pb-subtitle mt-1 break-words whitespace-pre-wrap pointer-coarse:min-h-9">{head.subtitle}</div>
+      ) : head?.fields ? (
+        head.subtitle
       ) : (
-        (!head || head.row) && <Line line="mt-1 h-[1.76rem]" bar="h-5" w="w-1/2" />
+        (!head || head.row) && <Line line="mt-1 h-[1.76rem] pointer-coarse:h-9" bar="h-5" w="w-1/2" />
       )}
-      <div className="mt-4 mb-6 flex flex-col gap-2">
-        <Skeleton className="h-6 w-1/3" />
-        <Skeleton className="h-6 w-1/4" />
-      </div>
-      <div className="grid gap-3">
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
-        <Skeleton className="mt-3 h-4 w-full" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
+      {head?.fields ?? (
+        <div className="mt-4 mb-6 flex flex-col gap-2">
+          <Skeleton className="h-6 w-1/3" />
+          <Skeleton className="h-6 w-1/4" />
+        </div>
+      )}
+      {head?.text ?? (
+        <div className="grid gap-3">
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="mt-3 h-4 w-full" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      )}
     </Busy>
   )
   if (!head?.cover) return bars

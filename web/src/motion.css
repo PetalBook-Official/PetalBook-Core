@@ -138,6 +138,11 @@
     transition: none !important;
 }
 
+/* Nothing fades in on a page that slides (ui/slide): what is there, or comes meanwhile, stands at once. */
+[data-sliding] :is(.pb-fade, .pb-late, [data-placeholder]):not(.animate-pulse) {
+    animation-duration: 0s;
+}
+
 /* A copy of a page that is on its way (ui/slide) is as it was seen: nothing in it starts over. */
 [data-page-copy] * {
     animation: none !important;

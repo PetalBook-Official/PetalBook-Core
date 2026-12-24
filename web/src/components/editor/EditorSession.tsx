@@ -12,7 +12,7 @@ import {
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
-import { EditorContent, useEditor } from '@tiptap/react'
+import { useEditor } from '@tiptap/react'
 import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
@@ -146,6 +146,8 @@ import { useMergeNews } from '@/components/editor/mergeNews'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
 import { coverKey, headKey } from '@/components/editor/PageHead'
+import { PageText } from '@/components/editor/PageText'
+import { fieldsKey, subtitleKey, textKey } from '@/components/editor/stillPage'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import { SystemFields } from '@/components/editor/SystemFields'
 import { SourcesEditor } from '@/components/editor/SourceEditor'
@@ -1809,18 +1811,20 @@ export function EditorSession({
                     </div>
                   </div>
                   {(!readOnly || fields.subtitle !== '') && (
-                    <AutoTextarea
-                      ref={subtitleRef}
-                      value={fields.subtitle}
-                      readOnly={readOnly}
-                      onChange={(v) => setField('subtitle', v)}
-                      onEnter={() => editor?.commands.focus('start')}
-                      placeholder={t.editor.subtitlePlaceholder}
-                      label={t.editor.subtitlePlaceholder}
-                      className="pb-subtitle mt-1"
-                    />
+                    <div data-stands="same" data-same={subtitleKey(initial.id)} className="mt-1">
+                      <AutoTextarea
+                        ref={subtitleRef}
+                        value={fields.subtitle}
+                        readOnly={readOnly}
+                        onChange={(v) => setField('subtitle', v)}
+                        onEnter={() => editor?.commands.focus('start')}
+                        placeholder={t.editor.subtitlePlaceholder}
+                        label={t.editor.subtitlePlaceholder}
+                        className="pb-subtitle"
+                      />
+                    </div>
                   )}
-                  <div className="mt-4 mb-6 flex flex-col gap-2">
+                  <div className="mt-4 mb-6 flex flex-col gap-2" data-stands="same" data-same={fieldsKey(initial.id)}>
                     <TagsEditor
                       tags={fields.tags}
                       onChange={setTags}
@@ -1872,7 +1876,9 @@ export function EditorSession({
                     <>
                       {/* What Tiptap floats over the text (the bubble over a selection, a link's and an image's popover)
                           is a child of this box: placed in it, it scrolls with the text whatever it is that scrolls. */}
-                      <EditorContent editor={editor} className="relative" />
+                      <div data-stands="same" data-same={textKey(initial.id)}>
+                        <PageText editor={editor} className="relative" />
+                      </div>
                       {!readOnly && (
                         <>
                           <SelectionBubble editor={editor} bar={shell} />

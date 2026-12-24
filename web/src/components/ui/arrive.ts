@@ -244,9 +244,10 @@ export function settleFades(within: Element[]) {
 // (`data-stands`: "all" of it, the "frame" alone and not what is in it, a "name" for as long as it is the same, or the
 // "same" as the placeholder showed), and another placeholder does not start
 // over: it goes on with the wait that began at `began`. Under a copy of the page that was left (ui/cover) nothing plays: the
-// copy that fades off it is the motion, and a second one would show the ground between the two.
+// copy that fades off it is the motion, and a second one would show the ground between the two. Nor on a page that slides
+// (ui/slide): what is there, or comes meanwhile, stands at once.
 export function arrive(els: Element[], began?: number, moving = true) {
-  const moves = moving && motionOk() && !covered()
+  const moves = moving && motionOk() && !covered() && !sliding()
   const parts: Element[] = []
   const look = (el: Element) => {
     if (!drawn(el)) return

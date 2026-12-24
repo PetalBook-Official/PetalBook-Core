@@ -62,6 +62,7 @@ export function useKnownHead(space: string, id: string) {
     cover: known.cover ? <KnownCover src={fileUrl(space, known.cover)} /> : undefined,
     // The row above the title, for what the page has not got yet.
     row: write && (!style.icon || !known.cover),
+    name: known.title,
     title: <KnownTitle title={known.title} icon={style.icon} color={style.color} />,
     subtitle: known.subtitle,
   }
