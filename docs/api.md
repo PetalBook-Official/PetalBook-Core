@@ -15971,8 +15971,10 @@ are), `missing` is how many attachments that is, and the zip has the whole list 
 waited for as long as it needs and asked for a few times before it is left out.
 An export that is ready is told to whoever asked for it (`export_ready`) only when
 attachments are missing. Attachments kept in a repository or a bucket are not in the
-export of a space in the recycle bin, and are listed as missing (those of a
-repository as one line: they are in the repository `REMOTE.txt` names). The folder of a space is
+export of a space in the recycle bin: those of a bucket are listed as missing, those
+of a repository are one line of `warnings` and not counted (they are in the
+repository `REMOTE.txt` names). When the table of an attachment repository cannot be
+read, a line says so and counts as one. The folder of a space is
 `<name>-<id>/`. A space in the recycle bin whose directory was never there (it was
 evicted when it was deleted) exports its drafts and addresses but no files. The
 notice to a space's owners is not sent (there is no account notice to put it in);

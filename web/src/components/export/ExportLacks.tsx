@@ -5,7 +5,7 @@ import { tmx } from '@/i18n/myExports'
 export function ExportLacks({ missing, warnings, slot }: { missing: number; warnings: string[]; slot: string }) {
   if (missing === 0 && warnings.length === 0) return null
   return (
-    <details className="pb-fade mt-1 max-w-full text-xs text-warning-text" data-slot={slot}>
+    <details className="pb-fade mt-1 max-w-full text-xs whitespace-normal text-warning-text" data-slot={slot}>
       <summary className="cursor-pointer touch-hit-y">{missing > 0 ? tmx.missing(missing) : tmx.warnings}</summary>
       <ul className="mt-1 max-h-60 list-disc space-y-0.5 overflow-y-auto pl-5 text-muted-foreground">
         {warnings.map((w, i) => (

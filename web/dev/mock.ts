@@ -476,6 +476,25 @@ function seedExports(d: FixtureData) {
   const at = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
   const space = { id: d.spaces[0]!.info.id, name: d.spaces[0]!.info.name, open: true }
   const base = { owner: me, kind: 'space' as const, space, folder: '', error: '', warnings: [] as string[], missing: 0 }
+  d.admin.exports.push({
+    id: '01EJMOCKAD',
+    tenant: '0000000000',
+    madeBy: { id: me, username: d.auth.users[0]!.username },
+    spaces: [{ space: space.id, name: space.name, spaceId: space.id, open: true }],
+    history: false,
+    state: 'ready',
+    warnings: [
+      `${space.name}: assets/01JD3K8Q7Z/film-3f9a1c2b.mp4: The attachment bucket could not give the attachment.`,
+      `${space.name}: assets/01JD3K8Q7Z/street-7be01d44.jpg: The attachment bucket could not give the attachment.`,
+    ],
+    missing: 2,
+    bytes: 42_300_000,
+    created: at(now - day),
+    expires: at(now + 6 * day),
+    total: 1,
+    done: 1,
+    bytesDone: 0,
+  })
   d.myExports.push(
     {
       ...base,
