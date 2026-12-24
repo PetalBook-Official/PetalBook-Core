@@ -109,7 +109,7 @@ const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-red
 const RESTORE_MS = 1000
 
 // A scroll is being put back: what the window is scrolled to meanwhile is not the person's.
-let restoring: { end: () => void } | null = null
+let restoring: { end: () => void; go: () => void } | null = null
 /** Whether the page on the screen was come back to and is still being put where it was. */
 export const isRestoring = () => restoring !== null
 
@@ -139,7 +139,7 @@ export function restoreScroll(
   where: () => Element | null = main,
   ended?: () => void,
 ): () => void {
-  const me = { end }
+  const me = { end, go }
   // (A scrollbar that comes with the page's length changes the one, a page too wide for a moment the other.)
   const { documentElement: root, body } = document
   const [page, screen] = [root.clientWidth, window.innerWidth]
@@ -157,7 +157,7 @@ export function restoreScroll(
     const most = root.scrollHeight - window.innerHeight
     return !(put > most && window.scrollY >= most - 1)
   }
-  const go = () => {
+  function go() {
     // Another width; or a phone's keyboard, under which the page scrolls in a box of its own.
     if ((root.clientWidth !== page && window.innerWidth !== screen) || root.hasAttribute(SHELL_ATTR)) return end()
     if (scrolled()) return end()
@@ -325,6 +325,8 @@ export function useNavPlaces({
       const at = keyNow() ?? 'default'
       if (said || shown.current.key !== key || onItsWay() || at !== key) return
       said = true
+      // What a finger has moved under the picture up to now.
+      restoring?.go()
       tell()
       backDone('arrived')
     }
@@ -395,7 +397,8 @@ export function useNavPlaces({
           ? 0
           : undefined
     // A new page is short, and is at its top from the first frame; one that is come back to grows to its place.
-    const keep = type === 'POP' || (want !== null && want.y > 0)
+    // (Under the picture of a shell a new one is held there as well.)
+    const keep = type === 'POP' || (want !== null && want.y > 0) || underPicture()
     if (y !== undefined && !keep) window.scrollTo({ top: y, behavior: 'instant' })
     // Its place, though it may never be scrolled.
     if (!memory.scrolls.has(key)) memory.scrolls.set(key, y ?? window.scrollY)

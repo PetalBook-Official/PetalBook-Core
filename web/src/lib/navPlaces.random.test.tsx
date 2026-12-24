@@ -6,7 +6,7 @@ import { createBrowserRouter, Outlet, RouterProvider, useLocation } from 'react-
 import { Skeleton } from '@/components/ui/skeleton'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { throughLayers } from './layers'
-import { forgetPlaces, forgetTold, useNavPlaces } from './navPlaces'
+import { forgetPlaces, forgetTold, isRestoring, useNavPlaces } from './navPlaces'
 import { forgetBack, underPicture } from './pageBack'
 
 // Random sequences of what can happen to a page and its scroll, over the browser's own history and a made-up layout. The
@@ -18,6 +18,8 @@ import { forgetBack, underPicture } from './pageBack'
 //  (c) every `nav.back` with a finger that is for a page has one answer (two before it share it), and no other is sent.
 
 const RUNS = 100
+// Found by a longer run: a page that is opened under the picture of a shell.
+const FOUND = [1710]
 const STEPS = 14
 const VIEW = 768
 const WAIT = 1100
@@ -34,7 +36,7 @@ function rng(seed: number) {
 }
 
 // The page on the screen: what is above the part that grows, and all of it.
-const page = { above: 0, height: WAIT }
+const page = { above: 0, height: WAIT, ready: false }
 let y = 0
 let laid = { above: 0, height: 0 }
 let moved = false
@@ -91,7 +93,7 @@ function Page() {
 function Reads({ name }: { name: string }) {
   const [ms] = useState(read)
   const [content, set] = useState(ms === 0)
-  useState(() => Object.assign(page, content ? { above: 0, height: LONG[name] } : { above: 0, height: WAIT }))
+  useState(() => Object.assign(page, { above: 0, height: content ? LONG[name] : WAIT, ready: content }))
   useEffect(() => {
     if (ms === 0) return
     const timer = setTimeout(() => {
@@ -101,7 +103,7 @@ function Reads({ name }: { name: string }) {
       layout()
       page.height = height
       set(true)
-      Object.assign(page, { above: 0, height: LONG[name] })
+      Object.assign(page, { above: 0, height: LONG[name], ready: true })
     }, ms)
     return () => clearTimeout(timer)
   }, [name, ms])
@@ -232,6 +234,12 @@ async function run(seed: number, withShell: boolean) {
   const none = () => fail('no step in the history')
   const looked = () => {
     if (theirs && byApp > 0) fail(`(a) moved to ${y} after somebody scrolled`)
+    // It is looked at as the putting back ends: what comes later is the browser's to place. (A placeholder further up than
+    // what is in view is not waited for.)
+    if (theirs || steady || want === undefined || isRestoring() || !(page.ready || y >= WAIT)) return
+    const place = Math.max(0, Math.min(want + anchored, full() - VIEW))
+    if (Math.abs(y - place) > 1) fail(`(b) ${entries[at]!.at} stands at ${y}, and was left at ${want} (page ${full()})`)
+    steady = true
   }
   const answers = () => shell?.calls.filter((c) => c.name === 'nav.back.done').length ?? 0
   let due = 0
@@ -244,7 +252,7 @@ async function run(seed: number, withShell: boolean) {
   }
   const leave = () => {
     layout()
-    entries[at]!.left = theirs || steady || anchored !== 0 || want === undefined ? y : want
+    entries[at]!.left = theirs || steady || want === undefined ? y : want
   }
   const comes = (to: number, wants: number | undefined) => {
     at = to
@@ -271,13 +279,7 @@ async function run(seed: number, withShell: boolean) {
       await frame()
       looked()
     }
-    if (
-      !theirs &&
-      !steady &&
-      want !== undefined &&
-      Math.abs(y - Math.max(0, Math.min(want + anchored, full() - VIEW))) > 1
-    )
-      fail(`(b) ${entries[at]!.at} stands at ${y}, and was left at ${want} (page ${full()})`)
+    if (!theirs && !steady && want !== undefined) fail(`(b) it was never put back`)
     steady = true
     if (answers() !== due) fail(`(c) ${answers()} answers, ${due} due`)
   }
@@ -394,7 +396,7 @@ async function run(seed: number, withShell: boolean) {
 describe('a page and its scroll, whatever happens to them', () => {
   it.each([false, true])(`in ${RUNS} random sequences (with a shell: %s)`, { timeout: 300_000 }, async (withShell) => {
     const failed: string[] = []
-    for (let seed = 1; seed <= RUNS; seed++) {
+    for (const seed of [...FOUND, ...Array.from({ length: RUNS }, (_, i) => i + 1)]) {
       try {
         await run(seed, withShell)
       } catch (e) {

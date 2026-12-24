@@ -818,6 +818,21 @@ describe('a shell that keeps pictures of pages', () => {
     expect(y).toBe(3375)
   })
 
+  it('has its picture taken away from a page that stands at its place, also if a finger has just moved it', async () => {
+    await start(all)
+    scrollBy(3000)
+    await go('/s/a/p/1')
+    backAsked(true)
+    backLeft()
+    await go(-1)
+    window.history.replaceState({ key: router.state.location.key }, '')
+    // The browser has not told of it yet.
+    y = 3040
+    await act(async () => vi.advanceTimersByTime(300))
+    expect(done()).toEqual([{ result: 'arrived' }])
+    expect(y).toBe(3000)
+  })
+
   it('is not listened to by a hand while its picture lies over the page', async () => {
     await start(all)
     backAsked(true)
