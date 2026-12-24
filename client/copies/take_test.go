@@ -44,7 +44,10 @@ func (k *kept) write(t *testing.T, name string, n, size int) {
 	k.outside(t, func(root string) {
 		for i := range n {
 			id := page.NewID(time.Now())
-			text := fmt.Sprintf("---\nid: %s\ntitle: %s %04d\n---\n", id, name, i) + strings.Repeat(fmt.Sprintf("line of %d\n", i), size/10+1)
+			// Code in long lines without spaces: the index works through anything else
+			// byte by byte, which is slow under -race.
+			line := fmt.Sprintf("line-of-%d-", i) + strings.Repeat("x", min(size/3, 1000)) + "\n"
+			text := fmt.Sprintf("---\nid: %s\ntitle: %s %04d\n---\n", id, name, i) + "```\n" + strings.Repeat(line, size/len(line)+1) + "```\n"
 			write(t, filepath.Join(root, fmt.Sprintf("%s %04d.md", name, i)), text)
 			k.pages = append(k.pages, id)
 		}
