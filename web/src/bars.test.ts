@@ -28,6 +28,11 @@ function sections(): Record<string, string> {
 }
 
 describe('the floating bars', () => {
+  // The browser would scroll by that room, for something new above the text: seen as a jump.
+  it('gives the room of the bars that go to a scroller that is not anchored', () => {
+    expect(css).toMatch(/\[data-low\] > \[data-keyboard-scroller\] \{\s*overflow-anchor: none;/)
+  })
+
   const by = sections()
 
   it('are a touch screen’s alone: outside that nothing but the variables', () => {

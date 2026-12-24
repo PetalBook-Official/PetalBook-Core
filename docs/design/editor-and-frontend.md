@@ -380,6 +380,23 @@ the keyboard comes up the ground is as deep as that will be. On the way up the b
 message where the shell gives one. For another field of the page, as the title, the
 keyboard stays, and the bar goes down behind it by itself.
 
+The page has 50 ms for all it does at the message, on a phone that is slower than a
+computer. What takes the time is the style of the whole text, worked out anew for each
+size that is asked for after something was written on the root. So:
+
+- `go` in `keyboardShell.ts` reads all it needs, then writes everything at once, then reads
+  where the line with the cursor has come to. The sizes of the window are read once for a
+  message (`lib/keyboardMove.ts`).
+- In an app the bar above the keyboard is made ahead (`useBarAhead` in `barPlace.ts`): one
+  second after the page was opened, or the last bar went, hidden and as wide as it will be,
+  with its tools chosen. A new one is made for each keyboard. Not while a keyboard may be on
+  its way.
+- Where a frame still comes late, the text goes on from where it was seen and makes up the
+  rest by the keyboard's end; it does not take the missed way in one step. The bars at the
+  top begin with the first frame.
+- The browser does not anchor the scroller where the bars at the top go (`overflow-anchor`
+  in `bars.css`): it scrolled by the room that takes their place, in one step.
+
 A field that takes the focus is scrolled clear of the format bar at the top as well as of
 the keyboard: on a phone on its side that bar would lie over the title.
 

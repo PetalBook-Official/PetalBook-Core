@@ -150,7 +150,7 @@ function KeyboardDown() {
 // picture of it goes back down. So it does over the keyboard where that stays for another field of the page, the title:
 // down behind it. (Where the keyboard has gone, the bar went with it.)
 const otherField = () => typedIn() && !!document.activeElement?.matches('input, textarea') && keyboardSeen()
-function useBarMotion(row: React.RefObject<HTMLElement | null>) {
+function useBarMotion(row: React.RefObject<HTMLElement | null>, up: boolean) {
   const keyboard = useKeyboardOpen()
   const latest = useRef(keyboard)
   useLayoutEffect(() => {
@@ -159,7 +159,7 @@ function useBarMotion(row: React.RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const el = row.current
     const moves = () => !latest.current && motionOk()
-    if (!el) return
+    if (!el || !up) return
     if (moves()) flow(el, { translate: '0 100%' }, { ms: MS.rise, ease: EASE.move })
     return () => {
       const { top, left, width, height } = el.getBoundingClientRect()
@@ -176,16 +176,19 @@ function useBarMotion(row: React.RefObject<HTMLElement | null>) {
       const down = [{ translate: '0 0' }, { translate: '0 100%' }]
       flow(ghost, down, { ms: MS.sink, ease: EASE.move, keep: true }).onfinish = () => ghost.remove()
     }
-  }, [row])
+  }, [row, up])
 }
 
 export function KeyboardBar({
   editor,
   pickers,
+  up = true,
   onDock,
 }: {
   editor: Editor
   pickers: Pickers
+  // Not yet: it is made ahead, out of sight (useBarAhead), and nothing of it is open.
+  up?: boolean
   onDock: (el: HTMLElement | null) => void
 }) {
   const fine = useFinePointer()
@@ -195,7 +198,7 @@ export function KeyboardBar({
       slash.listeners.add(cb)
       return () => void slash.listeners.delete(cb)
     },
-    () => slash.trigger !== null,
+    () => up && slash.trigger !== null,
   )
   const handle = blockHandleOf(editor)
   const asked = useSyncExternalStore(
@@ -206,17 +209,19 @@ export function KeyboardBar({
     () => handle.state.menu,
   )
   // (A hardware keyboard's Ctrl+/ on a touch device asks for it too; a mouse has the menu beside the block.)
-  const blockOpen = asked === 'bar' || (asked === 'keyboard' && !fine)
+  const blockOpen = up && (asked === 'bar' || (asked === 'keyboard' && !fine))
   const sheetOpen = slashOpen || blockOpen
   // A sheet covers the end of the page: the line with the cursor is brought above it.
-  useEffect(() => revealCaret(editor), [editor, sheetOpen])
+  useEffect(() => {
+    if (up) revealCaret(editor)
+  }, [editor, sheetOpen, up])
   const root = useRef<HTMLDivElement>(null)
   // The row's own width says whether it is swiped or holds what fits (a panel may be narrower than the window).
   const [row, measure, fit] = useToolFit('pageLinkPicker' in editor.storage ? GROUPS : GROUPS_WITHOUT_PAGES, {
     from: SWIPE_MAX,
     pad: 4,
   })
-  useBarMotion(row)
+  useBarMotion(row, up)
   const gone = fit.roomy ? fit.groups.flat().filter((id) => !fit.shown(id)) : []
   const sheet = useRef<HTMLDivElement>(null)
   useSheetTouch(root, sheetOpen)
@@ -347,6 +352,7 @@ export function KeyboardBar({
           fit={fit}
           gone={gone}
           blockOpen={blockOpen}
+          up={up}
           onInsert={() => {
             closeBlock()
             openSlashMenu(editor)
@@ -371,6 +377,7 @@ function MainRow({
   fit,
   gone,
   blockOpen,
+  up,
   onInsert,
   onBlock,
 }: {
@@ -381,6 +388,7 @@ function MainRow({
   fit: Fit[2]
   gone: ToolId[]
   blockOpen: boolean
+  up: boolean
   onInsert: () => void
   onBlock: () => void
 }) {
@@ -419,7 +427,7 @@ function MainRow({
   if (!fit.roomy)
     return (
       <>
-        <SwipedRow>
+        <SwipedRow up={up}>
           {SWIPED.map((id) => (
             <ToolButton key={id} editor={editor} item={items[id]} keyboard="swiped" />
           ))}
@@ -452,11 +460,11 @@ function MainRow({
 
 // The row that is swiped sideways. Moving the block is in it, not in the sheet: it is pressed again and again, with the
 // block in sight.
-function SwipedRow({ children }: { children: ReactNode }) {
+function SwipedRow({ up, children }: { up: boolean; children: ReactNode }) {
   const fade = useRef<HTMLDivElement>(null)
   useScrollFade(fade)
   // That the row goes on past the edge has to show (swipeHint.ts).
-  useSwipeHint(fade)
+  useSwipeHint(fade, up)
   return (
     <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0 px-1`}>
       {children}
