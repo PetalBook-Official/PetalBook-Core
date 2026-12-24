@@ -2078,11 +2078,43 @@ the site's). `409 already_linked` when the person has an account linked at that
 provider already, one per provider per person: to switch, unlink first (the
 callback says the same when another tab got there first). `404 not_found` for an
 unknown, disabled or organization-owned provider. `POST /api/auth/{kind}/{slug}/start`
-with `{"intent": "link"}` still starts the same attempt.
+with `{"intent": "link"}` starts the same attempt, and asks for a session
+verified in the last ten minutes as this route does (`403 reverify_required`).
 
-Linking ignores addresses: it attaches exactly the account the person proved.
-Linking the account the person has linked already changes nothing; one another
-person has linked at that provider is `identity_in_use`.
+Which account is linked never depends on an address: it is exactly the one the
+person proved. Linking the account the person has linked already changes nothing;
+one another person has linked at that provider is `identity_in_use`.
+
+**The provider's address** is recorded on the account when the sign-in vouches
+for it ("Which sign-ins vouch for an address"), by the rules of an account the
+same sign-in makes, verified by `provider:<slug>`:
+
+- an account without an address has it as its primary;
+- an account that has one gets it as a further address while
+  `accounts.multipleEmails` is on, never as the primary; while it is off nothing
+  changes;
+- one the account has already, not proved yet, is verified;
+- one another account holds verified, or a deleted account keeps, is left out. The
+  link is made all the same, and no answer says that somebody holds it. One held
+  unverified moves, as in "Signing in by email address" (`email_released`); an
+  account that waits for its organization's single sign-on keeps its address;
+- it is left out also when the account has 10 addresses, and when it is outside
+  ASCII while `users.emailNonAscii` is off.
+
+A provider that vouches for nothing (an organization's own for an address off its
+verified domains, a SAML or configured provider without `mergeVerifiedEmail`)
+records nothing. A link that only connects repositories records nothing until the
+person links it for sign-in; a link an organization's single sign-on made by its
+domain rule, not until the person links it themself. A session for one organization
+only links nothing.
+
+The address signs in by itself (a mailed code, a reset), so it is a way in that
+outlives the link: unlinking leaves it, and the person removes it as any other
+(`DELETE /api/account/emails/{email}`). Only linking records it; a later sign-in
+through the link never adds it again. An address that is proved this way joins its
+domain's organization as one confirmed by its link does. Audit, beside
+`identity_linked`: `email_added` (for one the account did not have) and
+`email_verified` (with `primary`), both with `provider`.
 
 #### `DELETE /api/account/links/{id}`
 
@@ -2183,7 +2215,7 @@ repeats the request after one of the routes below succeeds.
 - set or change the password (`POST /api/account/password`);
 - add a passkey (`POST /api/account/passkeys/begin` and `/finish`) or delete one (`DELETE /api/account/passkeys/{id}`);
 - add an address, make one the primary, remove one (`POST /api/account/emails`, `POST /api/account/emails/primary`, `DELETE /api/account/emails/{email}`), and change the primary address through `PATCH /api/account` (`email` other than the current);
-- link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
+- link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`, `POST /api/auth/{kind}/{slug}/start` with `intent: "link"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
 - create an API token (`POST /api/account/tokens`);
 - approve an OAuth grant (`POST /api/oauth/consent` with `approve: true`; refusing does not ask, and a request that is gone is `404` as before);
 - an organization's protected acts, in the organization's session of an administrator: designating or releasing an emergency account (`PUT /api/admin/tenants/{tenant}/members/{id}/emergency`), changing a rule of signing in or of who may join (`PUT /api/admin/tenants/{tenant}/settings/{key}` for any `signin.*` or `registration.*` key, `signin.ssoOnly` either way), making, changing or deleting a sign-in provider (`POST /api/admin/tenants/{tenant}/providers`, `PATCH` and `DELETE /api/admin/tenants/{tenant}/providers/{id}`) or a verified domain (`DELETE /api/admin/tenants/{tenant}/domains/{domain}`), and making, changing, deleting or giving an organization's custom role (`POST /api/admin/tenants/{tenant}/roles`, `PATCH` and `DELETE …/roles/{id}`, `PUT` and `DELETE …/roles/{id}/holders/{kind}/{subject}`). The confirmation step (`409 confirm_required`) stays: the session is asked first, and then the plan. For these a single sign-on of that organization made in the session within ten minutes counts too;
@@ -2272,7 +2304,11 @@ primary address (when it is verified and mail is on), by the site's sender,
 and never fails the action: *the password was changed* (and the other sessions
 ended: one note for both), *a passkey was added*, *a passkey was removed*, *a
 sign-in provider was linked*, *unlinked*, *an API token was created*, *an
-application was given access*. A change of address is told as before (the old
+application was given access*. When linking recorded the provider's address, the
+note names the address, says that it stays when the provider is unlinked, and goes
+to every address the account held verified before (the primary alone while
+`accounts.multipleEmails` is off), or to the new address when there was none.
+A change of address is told as before (the old
 address, or the old and the new primary when an address is made primary, once
 each). They are held to the address's allowance of three an hour, like the
 other notes.
@@ -13768,6 +13804,9 @@ address"), and the rule of who holds an address applies to each.
   link is followed becomes the primary one, whether it was a row or a claim. An account that
   loses an unverified primary to whoever proved it has its oldest verified
   address as the primary again.
+- **Linking a sign-in provider** adds the provider's address, verified, when the
+  sign-in vouches for it (see "Linked accounts"): the primary of an account that
+  has none, else a further one.
 - **A new primary typed in the profile** (`PATCH /api/account` with an `email`):
   it is the primary at once, unverified until its link is followed. The old
   primary, when the person holds it verified, stays as another address and
