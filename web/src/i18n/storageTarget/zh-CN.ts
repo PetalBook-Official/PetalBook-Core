@@ -25,12 +25,15 @@ export const storageTargetZhCN = {
     not_installed: '该应用已从 GitHub 组织卸载，或安装已在此处断开。重新安装后目标会自动恢复。',
     not_organization: '该安装不属于 GitHub 组织。',
     host_not_allowed: '服务器不允许使用该 GitHub 主机。',
+    'missing_permission:repository_creation': '安装缺少「创建仓库」写权限：须在 GitHub 上接受应用的新权限。',
     'missing_permission:administration': '安装缺少「仓库管理」写权限：须在 GitHub 上接受应用的新权限。',
     'missing_permission:contents': '安装缺少「内容」写权限：须在 GitHub 上接受应用的新权限。',
     other: '该目标当前不可用。',
   } as Record<string, string>,
   warnings: {
     repository_selection_selected: '该安装只覆盖选定的仓库：新建的仓库须在 GitHub 上加入该安装后，空间才能同步。',
+    administration_missing:
+      '该应用在此处无权删除仓库（需要「仓库管理」权限）。已删除空间的仓库会被清空，须由你在 GitHub 上删除。',
   } as Record<string, string>,
   save: '使用这个安装',
   change: '改用这个安装',

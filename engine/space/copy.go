@@ -65,7 +65,10 @@ func (s *Space) ChangesSince(ctx context.Context, commit string) (head string, c
 	if err := s.syncFlush(); err != nil {
 		return "", nil, err
 	}
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return "", nil, err
+	}
 	if err := needCommit(ctx, repo, commit); err != nil {
 		return "", nil, err
 	}
@@ -90,7 +93,10 @@ func (s *Space) AllFiles(ctx context.Context) ([]TreeChange, error) {
 	if err := s.syncFlush(); err != nil {
 		return nil, err
 	}
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return nil, err
+	}
 	head, err := repo.FindCommit(ctx, "HEAD")
 	if err != nil {
 		return nil, err
@@ -125,7 +131,11 @@ func (s *Space) CutCommit(ctx context.Context, base string, changes []TreeChange
 		}
 	}
 	author, committer := s.cm.git.identities(Author{})
-	return s.cm.git.r().CommitOn(ctx, base, put, remove, "Changes on their way to the server", author, committer)
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return "", err
+	}
+	return repo.CommitOn(ctx, base, put, remove, "Changes on their way to the server", author, committer)
 }
 
 // AppliedIn is FindApplied in the history of tip, a commit the space has,
@@ -142,7 +152,10 @@ func (s *Space) AppliedIn(ctx context.Context, change, since, tip string) (strin
 	if !isCommitID(since) || !isCommitID(tip) {
 		return "", ErrBaseUnknown
 	}
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return "", err
+	}
 	if in, err := repo.IsAncestor(ctx, since, tip); err != nil || !in {
 		return "", err
 	}
@@ -158,13 +171,20 @@ func (s *Space) HasInHistory(ctx context.Context, commit, tip string) (bool, err
 	if !isCommitID(commit) || !isCommitID(tip) {
 		return false, nil
 	}
-	return s.cm.git.r().IsAncestor(ctx, commit, tip)
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return false, err
+	}
+	return repo.IsAncestor(ctx, commit, tip)
 }
 
 // CommonBase is the best common ancestor of the space's commit and tip, "" when
 // there is none.
 func (s *Space) CommonBase(ctx context.Context, tip string) (string, error) {
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return "", err
+	}
 	head, err := repo.FindCommit(ctx, "HEAD")
 	if err != nil || head == "" || !isCommitID(tip) {
 		return "", err
@@ -178,7 +198,10 @@ func (s *Space) KeepHead(ctx context.Context) error {
 	if s.evicted || s.cm == nil {
 		return errors.New("the space is evicted")
 	}
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return err
+	}
 	head, err := repo.FindCommit(ctx, "HEAD")
 	if err != nil || head == "" {
 		return err
@@ -191,7 +214,10 @@ func (s *Space) KeepHead(ctx context.Context) error {
 // named by ids: whether a commit made here is still whole after a crash. An
 // error is that this could not be found out.
 func (s *Space) Readable(ctx context.Context, commit string, ids []string) (bool, error) {
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return false, err
+	}
 	no := func(err error) (bool, error) {
 		if gitstore.Answered(err) {
 			return false, nil
@@ -223,7 +249,7 @@ func (s *Space) Readable(ctx context.Context, commit string, ids []string) (bool
 
 // needCommit is ErrBaseUnknown when the repository does not have commit, and
 // another error when Git did not say.
-func needCommit(ctx context.Context, repo gitstore.Store, commit string) error {
+func needCommit(ctx context.Context, repo gitstore.Repository, commit string) error {
 	if !isCommitID(commit) {
 		return ErrBaseUnknown
 	}
@@ -259,10 +285,14 @@ func (s *Space) Loose(ctx context.Context) ([]string, error) {
 	}
 	s.cm.runMu.Lock()
 	defer s.cm.runMu.Unlock()
-	return looseFiles(ctx, s.cm.git.r())
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return nil, err
+	}
+	return looseFiles(ctx, repo)
 }
 
-func looseFiles(ctx context.Context, repo gitstore.Store) ([]string, error) {
+func looseFiles(ctx context.Context, repo gitstore.Repository) ([]string, error) {
 	mod, err := repo.ModifiedTracked(ctx)
 	if err != nil {
 		return nil, err
@@ -291,15 +321,27 @@ func nobodysFile(p string) bool {
 	return mine
 }
 
-// Remains looks at a space that is not open, whose folder is root and state
-// folder stateDir, for what a removal would lose: whether its tree differs from
+// Remains looks at a space that is not open, which st keeps and whose state
+// folder is stateDir, for what a removal would lose: whether its tree differs from
 // commit's, or it holds files that no commit has or changes not committed yet.
 // "" when there is nothing. What cannot be found out is something.
-func Remains(ctx context.Context, root, stateDir, commit string) string {
+func Remains(ctx context.Context, st gitstore.Store, stateDir, commit string) string {
 	if why := StateClean(stateDir); why != "" {
 		return why
 	}
-	repo := gitstore.Open(gitstore.Options{Dir: root})
+	if own, ok := st.(gitstore.Unsent); ok {
+		switch left, err := own.Unsent(ctx); {
+		case err != nil:
+			return "what the copy has not sent cannot be read"
+		case len(left) > 0:
+			return "the copy has changes that were not sent"
+		}
+		return ""
+	}
+	repo, ok := gitstore.AsRepository(st)
+	if !ok {
+		return "what the copy has not sent cannot be found out"
+	}
 	head := repo.Head(ctx)
 	if head == "" || !isCommitID(commit) || repo.CommitOf(ctx, commit) == "" {
 		return "the commits of the copy cannot be read"
@@ -321,11 +363,18 @@ func Remains(ctx context.Context, root, stateDir, commit string) string {
 	return ""
 }
 
-// Contents is a mark of all that is in the folder root of a space: the commit it
+// Contents is a mark of all that is in a space, which st keeps in the folder
+// root: the commit it
 // is at, and every file that differs from it or that no commit has, by content.
 // Two that are equal were made of the same words.
-func Contents(ctx context.Context, root string) (string, error) {
-	repo := gitstore.Open(gitstore.Options{Dir: root})
+func Contents(ctx context.Context, st gitstore.Store, root string) (string, error) {
+	if own, ok := st.(gitstore.Unsent); ok {
+		return own.Mark(ctx)
+	}
+	repo, ok := gitstore.AsRepository(st)
+	if !ok {
+		return "", gitstore.ErrNoRepository
+	}
 	head, err := repo.FindCommit(ctx, "HEAD")
 	if err != nil {
 		return "", err
@@ -413,7 +462,11 @@ func (g *gitRepo) commitOutside(ctx context.Context, paths []string, log *slog.L
 		return nil
 	}
 	author, committer := g.identities(Author{})
-	made, err := g.r().CommitPaths(ctx, paths, commitMessage, author, committer)
+	repo, err := g.git()
+	if err != nil {
+		return err
+	}
+	made, err := repo.CommitPaths(ctx, paths, commitMessage, author, committer)
 	if err != nil {
 		return syncErr(SyncOther, err, "could not commit files changed outside PetalBook: %s", err.Error())
 	}
@@ -487,7 +540,7 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 }
 
 // mendIndex makes the index anew when a power cut damaged it (Store.MendIndex).
-func mendIndex(ctx context.Context, repo gitstore.Store, log *slog.Logger) error {
+func mendIndex(ctx context.Context, repo gitstore.Repository, log *slog.Logger) error {
 	made, err := repo.MendIndex(ctx)
 	if err != nil {
 		return syncErr(SyncOther, err, "the repository's index is damaged and could not be made anew: %s", err.Error())
@@ -514,7 +567,7 @@ var errGitAtWork = errors.New("a lock of git is there")
 
 // noGitLocks removes the locks a git that is gone left, and fails while there
 // is one that may be of a git at work.
-func noGitLocks(ctx context.Context, repo gitstore.Store, now time.Time) error {
+func noGitLocks(ctx context.Context, repo gitstore.Repository, now time.Time) error {
 	left, err := repo.StaleGitLocks(ctx, now)
 	if err == nil && len(left) > 0 {
 		err = syncErr(SyncBusy, errGitAtWork, "another git may still be at work in the repository (%s)", left[0])
@@ -542,7 +595,7 @@ type finishing struct {
 // beside an error, the files that may be neither as they were nor anybody's
 // edit: nothing may be written or committed there. Without an error the files are
 // on the disk, and the note may go.
-func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to string, o finishing, log *slog.Logger) (done, touched bool, left []string, err error) {
+func (g *gitRepo) finishMove(all context.Context, repo gitstore.Repository, from, to string, o finishing, log *slog.Logger) (done, touched bool, left []string, err error) {
 	ctx, cancel := context.WithTimeout(all, o.limit)
 	defer cancel()
 	merr := mendIndex(ctx, repo, log)
@@ -572,7 +625,7 @@ func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to 
 }
 
 // putRight does what finishMove found is to be done.
-func (g *gitRepo) putRight(ctx, all context.Context, repo gitstore.Store, from, to string, h halfway, o finishing, log *slog.Logger) (done, touched bool, left []string, err error) {
+func (g *gitRepo) putRight(ctx, all context.Context, repo gitstore.Repository, from, to string, h halfway, o finishing, log *slog.Logger) (done, touched bool, left []string, err error) {
 	asWas := len(h.restore) == 0 && len(h.keep) == 0
 	if asWas && len(h.index) == 0 {
 		return h.done, false, nil, nil
@@ -698,7 +751,7 @@ func (h halfway) removeEmptyFolders(root, commit string, pending []string) (remo
 // lookHalfway finds out how far the move from from to to came, but for the files
 // that are pending. It changes nothing. Beside an error restore are the files
 // that the move may have changed.
-func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to string, o finishing, log *slog.Logger) (h halfway, err error) {
+func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Repository, from, to string, o finishing, log *slog.Logger) (h halfway, err error) {
 	pending := o.pending
 	head, err := repo.FindCommit(ctx, "HEAD")
 	if err != nil {
@@ -746,7 +799,7 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 
 	// What the move changes comes first, so that it is known when the rest cannot
 	// be found out.
-	ids := &knownIDs{Store: repo, at: map[string]map[string]string{from: {}, head: {}}, modes: map[string]map[string]string{from: {}, head: {}}, links: map[string]bool{}}
+	ids := &knownIDs{Repository: repo, at: map[string]map[string]string{from: {}, head: {}}, modes: map[string]map[string]string{from: {}, head: {}}, links: map[string]bool{}}
 	ours := changeContent{commits: []string{from}, written: map[string][]string{}}
 	seen := map[string]bool{}
 	var files, written []string // written are the files that to has other than from
@@ -842,7 +895,7 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 
 // changesBetween are the files that differ between two commits; from may be "",
 // for no commit.
-func changesBetween(ctx context.Context, repo gitstore.Store, from, to string) ([]TreeChange, error) {
+func changesBetween(ctx context.Context, repo gitstore.Repository, from, to string) ([]TreeChange, error) {
 	if from != "" {
 		raw, err := repo.DiffRaw(ctx, from, to)
 		return treeChanges(raw), err
@@ -927,7 +980,7 @@ func (w *gitWrites) contents(ctx context.Context, p string) []string {
 	var out []string
 	for commit, at := range w.ids.at {
 		if _, known := at[p]; !known && w.writing[p] {
-			at[p], _ = w.ids.Store.BlobIDAt(ctx, commit, p)
+			at[p], _ = w.ids.Repository.BlobIDAt(ctx, commit, p)
 		}
 		if id := at[p]; id != "" && !w.ids.links[id] && !slices.Contains(out, id) {
 			out = append(out, id)
@@ -1003,7 +1056,7 @@ func (w *gitWrites) othersIn(p string) (bool, error) {
 // knownIDs is a Store that knows the blob ids of some paths at some commits, so
 // that a recovery of many files asks git for the others only.
 type knownIDs struct {
-	gitstore.Store
+	gitstore.Repository
 	at    map[string]map[string]string // commit -> path -> id, "" for no file
 	modes map[string]map[string]string // the same for the modes
 	links map[string]bool              // whether an id is a submodule's commit
@@ -1028,5 +1081,5 @@ func (k *knownIDs) BlobIDAt(ctx context.Context, commit, p string) (string, erro
 	if commit == "" {
 		return "", gitstore.ErrNoSuchFile
 	}
-	return k.Store.BlobIDAt(ctx, commit, p)
+	return k.Repository.BlobIDAt(ctx, commit, p)
 }

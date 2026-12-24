@@ -205,6 +205,7 @@ export interface AuthData {
   joinWaiting: Record<string, JoinStatus>
   // The page the registration form links to for the terms.
   termsUrl?: string
+  privacyUrl?: string
   // The invite that exists from the start.
   invite: {
     token: string
