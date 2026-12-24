@@ -31,6 +31,7 @@ const OVERDUE_MAX = 100
 // The tenant made with the server: its people are no organization's (their spaces are their own).
 const DEFAULT_TENANT_ID = '0000000000'
 import { bannerExpected, ScopeBanner, TenantScope, useAdminPaths } from './TenantScope'
+import { useBackToList, useListEntries } from './listBack'
 import { TenantPage } from './TenantPage'
 import { PersonPage } from './users/PersonPage'
 import { CARD_EDGE } from '@/lib/density'
@@ -205,6 +206,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // The console's own address is the home (when it is offered); the first section otherwise.
   const section = person ? sections.find((s) => s.key === 'users') : sections.find((s) => s.key === (first ?? 'home'))
   const tabs = section?.tabs ?? []
+  const detailed = person || ofTenant
+  useListEntries(detailed)
+  const toList = useBackToList(person ? 'users' : 'tenants')
   // What the address needs is still being read: the frame is drawn with what is known and only the content waits.
   // What leads elsewhere, and what is not there, are decided once the answers are. Without the list of places it is not
   // known what the person holds in this one: the page says so in place of its content.
@@ -291,6 +295,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
             ? (tenantRow.data?.tenant.name ?? tc.crumbTenant)
             : undefined
       }
+      onBack={detailed ? toList : undefined}
       // Acting beyond one's own rights says so, and leads out to the organization's page: a site administrator's entry from
       // the list or the search, or a scope where something is held across the site only. Whoever administers the
       // organization by its own roles (capacity tenant_admin) is in their console, not acting, and has none.

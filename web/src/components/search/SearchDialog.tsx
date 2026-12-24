@@ -30,7 +30,9 @@ import { ROW_FOUND, ROW_ICON, ROW_ONE } from '@/lib/listRow'
 import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
+import { LayerPartsContext, useLayerPart } from '@/lib/backing'
 import { useLayer } from '@/lib/layers'
+import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import { inShell, inPhoneApp } from '@/lib/shell'
@@ -43,6 +45,7 @@ import {
   useAllSpacesSearch,
   type SearchScope,
 } from './AllSpaces'
+import { FORCED_EDGE, FORCED_FOCUS, QUIET, QUIET_PLACEHOLDER } from './capsule'
 import { FilterChips } from './FilterChips'
 import {
   buildSearchParams,
@@ -85,7 +88,7 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
   // Its results are of the space it was opened in, and open there: it goes when another is shown.
   const [open, setOpen, close] = useSpaceState<true>()
   const show = useCallback(() => setOpen(true), [setOpen])
-  useLayer(open !== null, close)
+  const parts = useLayer(open !== null, close)
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       // The editor takes ⌘K for its link box: a handled key is not the search's too.
@@ -106,9 +109,11 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
       {/* Mounted only while open: its state (text, filters) starts fresh each time and nothing is asked before then. */}
       {/* The tags' colors once for all its results' chips. */}
       {open && (
-        <TagColorsScope>
-          <SearchDialog onClose={close} />
-        </TagColorsScope>
+        <LayerPartsContext.Provider value={parts}>
+          <TagColorsScope>
+            <SearchDialog onClose={close} />
+          </TagColorsScope>
+        </LayerPartsContext.Provider>
       )}
     </Ctx.Provider>
   )
@@ -118,10 +123,15 @@ function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded border bg-muted px-1 font-sans text-[10px] text-muted-foreground">{children}</kbd>
 }
 
+// The search field of a phone, 44 px high and higher only with large text; and the circle beside it, which large text
+// makes no wider than a round button of the top bar (bars.css).
+const FIELD = `flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-full bg-(--dialog-capsule) px-[14px] ${FORCED_EDGE} forced-colors:has-[input:focus-visible]:outline-2`
+const CLOSE = `size-[min(2.75rem,max(12vw,44px))] rounded-full bg-(--bar-ground) bg-clip-border shadow-(--bar-shadow) pointer-coarse:size-[min(2.75rem,max(12vw,44px))] ${FORCED_FOCUS}`
+
 const optionId = (id: string) => `search-option-${id}`
 
 export function SearchDialog({ onClose }: { onClose: () => void }) {
-  const ghost = useExitGhost()
+  const popup = useLayerPart('popup', useExitGhost())
   const navigate = useNavigate()
   const urls = useUrls()
   const space = useSpaceId()
@@ -138,6 +148,9 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   // groups are worked out from it.
   const [now] = useState(() => new Date())
   const phone = useIsMobile()
+  // The keys are said where a keyboard and a mouse are what the person has first; a touch screen has none of that bar.
+  const touched = useCoarsePointer()
+  const keysBar = !phone && !touched
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
 
@@ -227,8 +240,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 
   const filtered = text.trim() !== '' || hasFilters(filters)
   const showSort = text.trim() !== '' && scope === 'here'
-  // On a phone, with no bar at the bottom, the way to the rest ends a list that has more than it shows.
-  // Only of the answer to what is typed now: while another is on screen, it is not known.
+  // With no bar at the bottom, the way to all the results ends the list: on a phone one that has more than it shows, only
+  // of the answer to what is typed now: while another is on screen, it is not known.
   const more = scope === 'here' && filtered && !typing && !query.isPlaceholderData && Boolean(query.data?.next)
 
   return (
@@ -237,42 +250,48 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
         <DialogOverlay page />
         <DialogPrimitive.Popup
           data-slot="search-dialog"
-          ref={ghost}
+          ref={popup}
           data-search-dialog=""
           data-layer="window"
           initialFocus={input}
           className="fixed inset-0 z-50 flex flex-col overflow-x-hidden overflow-y-auto bg-popover text-sm text-popover-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:h-[min(36rem,80dvh)] md:w-[min(58rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95"
         >
           <DialogTitle className="sr-only">{t.search.title}</DialogTitle>
-          <div className="flex items-center gap-2 border-b px-3">
-            <Search className="size-4 shrink-0 text-muted-foreground" />
-            <input
-              ref={input}
-              type="text"
-              role="combobox"
-              aria-expanded="true"
-              aria-controls="search-results"
-              aria-activedescendant={activeRow ? optionId(activeRow.key) : undefined}
-              aria-autocomplete="list"
-              autoComplete="off"
-              spellCheck={false}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder={t.search.placeholder}
-              aria-label={t.search.title}
-              className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
-            />
-            {refreshing && (
-              <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t.search.loading} />
-            )}
-            <DialogPrimitive.Close render={<Button variant="ghost" size="icon-sm" className="md:hidden" />}>
-              <X />
+          <div className={`flex items-center gap-2 px-3 ${phone ? 'pt-2 pb-1' : 'border-b'}`}>
+            {/* On a phone the field is a capsule, and the button that closes a circle beside it, as Back is. */}
+            <div data-slot="search-field" className={phone ? FIELD : 'contents'}>
+              <Search className="size-4 shrink-0 text-muted-foreground" />
+              <input
+                ref={input}
+                data-ghost-text=""
+                type="text"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls="search-results"
+                aria-activedescendant={activeRow ? optionId(activeRow.key) : undefined}
+                aria-autocomplete="list"
+                autoComplete="off"
+                spellCheck={false}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={onKeyDown}
+                placeholder={t.search.placeholder}
+                aria-label={t.search.title}
+                className={`min-w-0 flex-1 bg-transparent text-base outline-none md:text-sm ${phone ? `self-stretch ${QUIET_PLACEHOLDER}` : 'h-12 placeholder:text-muted-foreground'}`}
+              />
+              {refreshing && (
+                <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t.search.loading} />
+              )}
+            </div>
+            <DialogPrimitive.Close
+              render={<Button variant="ghost" size="icon-sm" className={phone ? CLOSE : 'md:hidden'} />}
+            >
+              <X className={phone ? 'size-[min(1.25rem,6.5vw)]' : undefined} />
               <span className="sr-only">{t.common.close}</span>
             </DialogPrimitive.Close>
           </div>
           <div
-            className={`flex flex-wrap items-center justify-between border-b px-3 ${phone ? 'gap-3 py-2.5' : 'gap-2 py-2'}`}
+            className={`flex flex-wrap items-center justify-between px-3 ${phone ? 'gap-3 py-2.5' : 'gap-2 border-b py-2'}`}
           >
             {several && <ScopeSwitch value={scope} onChange={setChosen} compact={phone} className="max-md:w-full" />}
             {scope === 'here' && (
@@ -384,7 +403,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                     </ul>
                   )}
                   {/* After the list, not in it: it is no option, and the arrows go round the options alone. */}
-                  {phone && more && (
+                  {!keysBar && (phone ? more : filtered) && (
                     <div className="px-1.5 pb-1.5">
                       <Button variant="ghost" className="w-full text-muted-foreground" onClick={seeAll}>
                         {t.search.seeAll}
@@ -397,8 +416,11 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
             </div>
             <Preview page={active} />
           </div>
-          {!phone && (
-            <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
+          {keysBar && (
+            <div
+              data-slot="search-keys"
+              className="flex items-center justify-between gap-3 border-t px-3 py-2 text-xs text-muted-foreground"
+            >
               <span className="flex items-center gap-1.5">
                 <Kbd>↑</Kbd>
                 <Kbd>↓</Kbd>
@@ -473,14 +495,14 @@ function SortChoice({
     <div
       className={
         phone
-          ? 'relative h-8 shrink-0 rounded-full border pb-fade has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring/50'
+          ? 'relative h-8 shrink-0 rounded-full border border-transparent bg-(--dialog-capsule) pb-fade has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring/50 forced-colors:has-[select:focus-visible]:outline-2 forced-colors:has-[select:focus-visible]:outline-solid'
           : 'w-36 pb-fade'
       }
     >
       {phone && (
         <span
           aria-hidden="true"
-          className="flex h-full items-center gap-1.5 px-2.5 text-[0.8125rem] whitespace-nowrap text-muted-foreground"
+          className={`flex h-full items-center gap-1.5 px-2.5 text-[0.8125rem] whitespace-nowrap ${QUIET}`}
         >
           {t.search.sorts[value]}
           <ChevronDown className="size-3 opacity-60" />

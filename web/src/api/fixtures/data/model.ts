@@ -33,7 +33,7 @@ import { createArea, type AreaData } from './area.ts'
 import type { SharingAccess } from './sharing.ts'
 import { createDrop, type DropStore } from './drop.ts'
 import { createTodos, type TodoStore } from './todos.ts'
-import type { MyExport } from '../../types.ts'
+import type { GeneralWho, MyExport } from '../../types.ts'
 import { DEMO_EMPTY_FOLDERS, DEMO_NAME, DEMO_PAGES, DEMO_TAG_COLORS } from './demo.ts'
 import { DEMO_SINGLE_USER, DEMO_ADMIN, SETUP_TOKEN, type UserRec } from './people.ts'
 import type { ReverifyRec } from '../routes/reverify.ts'
@@ -81,6 +81,8 @@ export interface SpaceData {
   // What everyone in the organization may do here, as it is stored for the space (absent: nothing); what counts is
   // worked out with the settings (data/sharing.ts).
   access?: SharingAccess
+  // The pages opened to more people than the space's, by page id (data/pageSharing.ts).
+  pageSharing?: Record<string, PageSharingRec>
   // Set while the space is disabled by the site's administrators, which an organization's cannot undo.
   disabledBySite?: boolean
   pages: StoredPage[]
@@ -205,6 +207,7 @@ export interface AuthData {
   joinWaiting: Record<string, JoinStatus>
   // The page the registration form links to for the terms.
   termsUrl?: string
+  privacyUrl?: string
   // The invite that exists from the start.
   invite: {
     token: string
@@ -272,6 +275,14 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'mail.ownSender': false,
 }
 
+// How one page is open, and who opened it by its link. The signed-in person is an opener like the others.
+export interface PageSharingRec {
+  who: GeneralWho
+  link: { id: string; key: string; ends: number | null } | null
+  // `link` is the one the person came by: with another one they open it again.
+  openers: { user: string; at: number; link: string; blocked: boolean }[]
+}
+
 export interface FixtureData {
   auth: AuthData
   features: Record<string, boolean>
@@ -289,6 +300,8 @@ export interface FixtureData {
   // When each person's account data was made last (their id and the time, RFC 3339), which deleting the file does not
   // erase: the day's limit counts from it (routes/exports.ts).
   accountMade: { owner: string; at: string }[]
+  // The links this browser opened without an account (the server keeps a cookie for each page).
+  passes: string[]
   // Counters for ids and versions, so a run is repeatable.
   counter: number
   // What a route appended: mail a person would be sent, and the like.
@@ -496,6 +509,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
     todos: createTodos(),
     myExports: [],
     accountMade: [],
+    passes: [],
     counter: 0,
     sent: { mail: [] },
   }

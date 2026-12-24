@@ -24,6 +24,7 @@ import type { SpaceData, StoredPage } from '../data/model.ts'
 import { find, paged, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { actsAsSite, HOME_ID, refuseSites, tenantOfSpace } from '../places.ts'
 import { pageOf, spaceOf } from './files.ts'
+import { openWithSite, stepAllowed } from '../data/pageSharing.ts'
 
 const ORIGIN = 'https://notes.example.test'
 
@@ -112,7 +113,7 @@ export function slugsOf(s: SpaceData): Map<string, string> {
 const urlOf = (s: SpaceData, slug: string) => `${ORIGIN}/p/${s.publishing.section.slug}/${encodeURIComponent(slug)}`
 
 // Where a page is public: on this server, else on GitHub Pages ("" until a push has made the site).
-const addressOf = (s: SpaceData, slug: string): string => {
+export const addressOf = (s: SpaceData, slug: string): string => {
   if (serving(s) || !pushing(s)) return urlOf(s, slug)
   const g = s.publishing.section.githubPages as GithubPagesTarget
   return s.publishing.gh ? `${pagesUrl(g)}${encodeURIComponent(slug)}/` : ''
@@ -402,6 +403,24 @@ function ownTraffic(c: Ctx): PublishSiteTraffic {
   }
 }
 
+export function checkSlug(slug: string | undefined): void {
+  if (slug !== undefined && /[/\\?#%\s"<>]/.test(slug)) throw new Refusal(400, 'invalid', 'slug cannot be an address.')
+}
+// Puts a page on the space's public site; the answer is the slug it has there.
+export function putOnSite(s: SpaceData, p: StoredPage, slug?: string): string {
+  if (!serving(s) && !pushing(s)) throw new Refusal(409, 'publishing_off', 'Publishing is off for this space.')
+  if (slug && [...slugsOf(s)].some(([id, v]) => id !== p.id && v.toLowerCase() === slug.toLowerCase()))
+    throw new Refusal(409, 'slug_taken', 'Another public page of this space has that slug.')
+  p.meta.publish = true
+  if (slug) p.meta.slug = slug
+  if (!s.publishing.order.includes(p.id)) s.publishing.order.push(p.id)
+  return slugsOf(s).get(p.id) as string
+}
+export function takeOffSite(s: SpaceData, p: StoredPage): void {
+  delete p.meta.publish
+  s.publishing.order = s.publishing.order.filter((id) => id !== p.id)
+}
+
 export const publishRoutes: Route[] = [
   ['GET', '/api/spaces/:space/publishing', (c): Publishing => answer(spaceOf(c), c.query.get('after') ?? '')],
   [
@@ -434,22 +453,16 @@ export const publishRoutes: Route[] = [
       const p = pageOf(s, c.params.id)
       if (typeof c.body.publish !== 'boolean') throw new Refusal(400, 'invalid', 'Say whether the page is public.')
       const slug = typeof c.body.slug === 'string' ? c.body.slug.trim() : undefined
-      if (slug !== undefined && /[/\\?#%\s"<>]/.test(slug))
-        throw new Refusal(400, 'invalid', 'slug cannot be an address.')
-      if (c.body.publish) {
-        if (!serving(s) && !pushing(s)) throw new Refusal(409, 'publishing_off', 'Publishing is off for this space.')
-        const slugs = slugsOf(s)
-        if (slug && [...slugs].some(([id, v]) => id !== p.id && v.toLowerCase() === slug.toLowerCase()))
-          throw new Refusal(409, 'slug_taken', 'Another public page of this space has that slug.')
-        p.meta.publish = true
-        if (slug) p.meta.slug = slug
-        if (!s.publishing.order.includes(p.id)) s.publishing.order.push(p.id)
-        const now = slugsOf(s).get(p.id) as string
-        return { publish: true, slug: now, url: addressOf(s, now) }
+      checkSlug(slug)
+      if (!c.body.publish) {
+        takeOffSite(s, p)
+        return { publish: false, slug: typeof p.meta.slug === 'string' ? p.meta.slug : '', url: '' }
       }
-      delete p.meta.publish
-      s.publishing.order = s.publishing.order.filter((id) => id !== p.id)
-      return { publish: false, slug: typeof p.meta.slug === 'string' ? p.meta.slug : '', url: '' }
+      if (c.data.auth.mode === 'accounts' && !stepAllowed(c.data, s, 'anyone'))
+        throw new Refusal(409, 'setting_restricted', 'The settings do not allow this.')
+      const now = putOnSite(s, p, slug)
+      if (c.data.auth.mode === 'accounts') openWithSite(c.data, s, p.id)
+      return { publish: true, slug: now, url: addressOf(s, now) }
     },
   ],
   [
