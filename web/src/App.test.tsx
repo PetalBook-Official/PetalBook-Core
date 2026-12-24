@@ -545,7 +545,7 @@ describe('without a connection', () => {
     await settle(() => link() !== null, 'the list')
     net.down = true
     await click(link())
-    await settle(() => text().includes(tcn.notKept), 'the notice in the page')
+    await settle(() => text().includes(tcn.under.page.title), 'the notice in the page')
     expect(document.querySelector('header')).not.toBeNull()
     expect(document.querySelector('[data-slot="sidebar"]')).not.toBeNull()
     net.down = false
