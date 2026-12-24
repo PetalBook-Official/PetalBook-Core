@@ -59,7 +59,7 @@ export function AuthLayout({
       data-slot="auth-shell"
       className="flex min-h-svh flex-col bg-card sm:bg-[radial-gradient(60rem_28rem_at_50%_-8rem,color-mix(in_oklch,var(--brand)_9%,transparent),transparent)] sm:bg-muted/50 dark:sm:bg-background"
     >
-      <main className="flex w-full flex-1 flex-col items-center px-0 pt-6 pb-4 sm:justify-center sm:px-4 sm:pt-10">
+      <main className="@container/tiles flex w-full flex-1 flex-col items-center px-0 pt-6 pb-4 sm:justify-center sm:px-4 sm:pt-10">
         <Steps
           join="auth"
           step={step}

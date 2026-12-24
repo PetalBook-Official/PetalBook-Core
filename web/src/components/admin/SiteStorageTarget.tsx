@@ -197,10 +197,10 @@ function Remove({ spaces, onClose }: { spaces: number; onClose: () => void }) {
         )}
         <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
-          <AlertDialogCancel className="min-h-11">{tst.cancel}</AlertDialogCancel>
+          <AlertDialogCancel className="min-h-11!">{tst.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            className="min-h-11"
+            className="min-h-11!"
             disabled={del.isPending}
             onClick={(e) => {
               e.preventDefault()

@@ -340,8 +340,10 @@ export function AuditSection() {
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{anyFilter ? ta.emptyFiltered : ta.empty}</p>
       ) : (
-        <div className="overflow-hidden rounded-lg border">
-          <table data-slot="audit-rows" className="w-full table-auto border-collapse text-left text-sm">
+        // In large text its columns are wider than a phone (13rem is the time and the longest words of an action): it
+        // scrolls sideways then.
+        <div className="overflow-x-auto rounded-lg border">
+          <table data-slot="audit-rows" className="w-full min-w-[13rem] table-auto border-collapse text-left text-sm">
             <thead className="border-b bg-muted/40 text-xs font-medium text-muted-foreground">
               <tr className="h-9 pointer-coarse:h-10">
                 <th scope="col" className="w-16 px-3 font-medium max-md:pl-4">
@@ -606,7 +608,7 @@ function Row({
           {actor.text}
         </span>
       </td>
-      <th scope="row" className="min-w-0 px-3 py-2.5 text-left align-top font-normal">
+      <th scope="row" className="min-w-0 max-sm:w-full max-sm:max-w-0 px-3 py-2.5 text-left align-top font-normal">
         <button
           type="button"
           aria-label={ta.drawer.open(label)}

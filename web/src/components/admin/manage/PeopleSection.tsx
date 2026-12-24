@@ -214,7 +214,7 @@ export function PeopleSection() {
                   <div className="truncate text-xs text-muted-foreground">{p.user.username}</div>
                 </div>
               </div>
-              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-11 text-xs text-muted-foreground">
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-[max(0px,88px-2.75rem)] text-xs text-muted-foreground">
                 <span>{formatBytes(p.heldBytes)}</span>
                 <span aria-hidden="true">·</span>
                 <span>

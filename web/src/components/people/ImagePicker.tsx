@@ -74,7 +74,7 @@ export function ImagePicker({
   }
   const open = () => document.getElementById(id)?.click()
   return (
-    <div className="grid gap-3" data-slot="image-picker">
+    <div className="grid grid-cols-1 gap-3" data-slot="image-picker">
       <div className={cn('flex flex-wrap gap-2', row && 'items-center gap-3')}>
         <input
           id={id}

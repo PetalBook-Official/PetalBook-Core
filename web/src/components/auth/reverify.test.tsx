@@ -77,7 +77,7 @@ describe('verifying again before a high-risk action', () => {
     // As wide as their words, at the right, and 44 px to a finger.
     for (const b of [button(tr.passkey), button(tr.emailMe), button(tr.passwordSubmit)]) {
       expect(b!.className).toContain('self-end')
-      expect(b!.className).not.toContain('w-full')
+      expect(b!.className).not.toMatch(/(?:^|\s)w-full/)
       expectCompactHit(b!)
     }
     expect(input('input[type="password"]').autocomplete).toBe('current-password')

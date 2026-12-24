@@ -140,7 +140,7 @@ function CaptchaBody({ captcha, disabled }: { captcha: CaptchaState; disabled?: 
           <Button
             type="button"
             variant="outline"
-            className="h-10"
+            className="min-h-10"
             disabled={captcha.loading || disabled}
             onClick={() => void captcha.refresh()}
           >

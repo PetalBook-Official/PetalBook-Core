@@ -91,7 +91,7 @@ describe('the header of an administration page', () => {
       )
       const row = q('[data-slot="admin-page-title-row"]')!
       const line = q('[data-slot="page-description"]')!
-      // The title's row is a fixed height whatever it holds, and the line under it is a slot that is always there.
+      // The title's row is the same height whatever it holds, and the line under it is a slot that is always there.
       expect(row.className, path).toContain(ADMIN_HEADER_ROW)
       expect(line.className, path).toContain(ADMIN_HEADER_LINE)
       expect(line.className, path).toContain('truncate')
@@ -154,9 +154,10 @@ describe('the header component', () => {
       const d = await draw(f)
       const row = d.host.querySelector('[data-slot="admin-page-title-row"]')
       const line = d.host.querySelector('[data-slot="page-description"]')
-      // The row's height is fixed (`h-10`, not a minimum), and the slot of the line is there with no text in it.
-      expect(tokens(row)).toContain('h-10')
-      expect(tokens(row)).not.toContain('min-h-10')
+      // The row has a least height and no height (Firefox would not grow it for large text), and the slot of the line is
+      // there with no text in it.
+      expect(tokens(row)).toContain('min-h-10')
+      expect(tokens(row).filter((c) => /^(?:[\w-]+:)*h-/.test(c))).toEqual([])
       expect(line).not.toBeNull()
       // A phone reserves two lines (the text wraps and is cut at two), a tablet and a desktop one.
       expect(tokens(line)).toEqual(expect.arrayContaining(['h-10', 'md:h-5', 'line-clamp-2', 'md:truncate']))
@@ -170,18 +171,20 @@ describe('the header component', () => {
     for (const leading of [undefined, <span key="a">A</span>]) {
       const d = await draw({ title: 'T', leading, actions: <Button size="sm">One</Button> })
       const slot = tokens(d.host.querySelector('[data-slot="admin-page-actions"]'))
-      expect(slot).toContain('pointer-coarse:*:data-[slot=button]:h-10')
+      expect(slot).toContain('pointer-coarse:*:data-[slot=button]:min-h-10')
       // No height of the slot's own outside a touch screen: a desktop gets the Button's 32.
-      expect(slot.filter((c) => /data-\[slot=button\]:h-/.test(c) && !/^(pointer-coarse|phone):/.test(c))).toEqual([])
+      expect(
+        slot.filter((c) => /data-\[slot=button\]:(?:min-)?h-/.test(c) && !/^(pointer-coarse|phone):/.test(c)),
+      ).toEqual([])
       // A phone's title row is 36 px, and so is the action in it: a taller one would lie over the line under it.
-      if (!leading) expect(slot).toContain('phone:*:data-[slot=button]:h-9')
+      if (!leading) expect(slot).toContain('phone:*:data-[slot=button]:min-h-9')
       expect(slot).toContain('items-center')
       d.done()
     }
   })
 
   it('keeps the heights in the constants the loading shape shares, and always draws the slot of the line', () => {
-    expect(ADMIN_HEADER_ROW.split(' ')).toEqual(['h-10', 'phone:h-9'])
+    expect(ADMIN_HEADER_ROW.split(' ')).toEqual(['min-h-10', 'phone:min-h-9'])
     expect(ADMIN_HEADER_LINE.split(' ')).toEqual(expect.arrayContaining(['mt-1', 'h-10', 'md:h-5']))
     expect(ADMIN_HEADER_LINE).not.toContain('phone:mt-')
     const sources = import.meta.glob('/src/components/admin/AdminPageHeader.tsx', {
@@ -190,7 +193,7 @@ describe('the header component', () => {
       eager: true,
     }) as Record<string, string>
     const src = Object.values(sources)[0]
-    // The slot of the line is not conditional on its text, and the row's height is not a minimum.
+    // The slot of the line is not conditional on its text. The row grows only for an action of more than one line (large text).
     expect(src).not.toMatch(/\{\s*description\s*(&&|\?\s*[(<])/)
     expect(src).toMatch(/data-slot="page-description"/)
   })
