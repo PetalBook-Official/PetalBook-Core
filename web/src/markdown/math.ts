@@ -274,10 +274,23 @@ function severalLines(node: MdNode, parent: MdNode, info: any): string {
   const lineStart = !node.afterBox && (info.before === '' || /[\r\n]$/.test(info.before))
   if (!lineStart || /^[^\r\n]*\$/.test(value)) return out
   // The start: four spaces again after a line of the paragraph. As its first line that would be code, so there an
-  // empty link, which leaves nothing in the page, stands before the formula.
+  // empty link, which leaves nothing in the page, stands before a formula that `joinFirstFormula` left as it is.
   const previous = parent?.children?.[parent.children.indexOf(node) - 1]
   const continues = previous?.type === 'break' || (previous?.type === 'text' && /[\r\n]$/.test(previous.value))
   return (continues ? '    ' : '[]()') + out
+}
+
+// A formula with line breaks that is the first thing in its paragraph is written on one line, where its closing dollar
+// signs keep it from opening a block formula. A line break and the indent after it are one space in TeX. A formula
+// with a TeX comment, which would take in the lines after it, stays as it is, and so does one that opens no block.
+export function joinFirstFormula(children: MdNode[]): MdNode[] {
+  const [first, next, ...rest] = children
+  if (first?.type !== 'inlineMath' || !/^[^$\r\n]*[\r\n]/.test(first.value)) return children
+  const display = first.display || (next?.type === 'text' && /^[0-9]/.test(next.value))
+  const lines: string = first.value.replace(/\r\n?/g, '\n')
+  const comment = texOnOneLine(lines) !== lines.replace(/\n/g, ' ')
+  if (!display || comment || !reads(lines, true)) return children
+  return [{ ...first, value: lines.replace(/\n[ \t]*/g, ' ') }, ...(next ? [next] : []), ...rest]
 }
 
 function inlineMath(node: MdNode, parent: MdNode, state: any, info: any): string {

@@ -1,7 +1,7 @@
 // editor document (ProseMirror JSON) -> mdast.
 
 import type { DocJSON, MdNode } from './types'
-import { mathSpanEnd, texOnOneLine } from './math'
+import { joinFirstFormula, mathSpanEnd, texOnOneLine } from './math'
 import { writeAddresses } from './addresses'
 
 // An empty paragraph has no Markdown form of its own; a line holding only this
@@ -246,9 +246,10 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
   for (const [index, node] of nodes.entries()) {
     switch (node.type) {
       case 'paragraph': {
-        const children = keepReferences(trimTrailingBreaks(inlineToMdast(node.content)))
+        let children = keepReferences(trimTrailingBreaks(inlineToMdast(node.content)))
         // The box of a task is written before its first paragraph, which so does not start the line (see math.ts).
-        if (inTask && index === 0 && children[0]?.type === 'inlineMath') children[0].afterBox = true
+        if (!inTask || index > 0) children = joinFirstFormula(children)
+        else if (children[0]?.type === 'inlineMath') children[0].afterBox = true
         if (children.length) out.push({ type: 'paragraph', children })
         // The editor requires a list item to start with a paragraph. When
         // that paragraph is empty and a non-paragraph follows, the item really
@@ -262,7 +263,7 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
         out.push({
           type: 'heading',
           depth: node.attrs!.level,
-          children: trimTrailingBreaks(inlineToMdast(node.content)),
+          children: joinFirstFormula(trimTrailingBreaks(inlineToMdast(node.content))),
         })
         break
       case 'bulletList':

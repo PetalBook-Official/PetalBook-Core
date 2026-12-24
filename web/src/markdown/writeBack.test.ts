@@ -112,16 +112,48 @@ describe('a display formula with line breaks at the start of a line', () => {
       expect(saved(fromMarkdown(source))).toBe(`${source}\n`)
   })
 
-  it('stays inside its paragraph where nothing stands before it', () => {
-    const first = [p(math(tex), ' x'), p('after')]
-    const written = `[]()$$${tex}$$ x\n\nafter`
-    expect(saved(doc(...first))).toBe(`${written}\n`)
-    expect(saved(doc(ul(li(...first), li(p('z')))))).toBe(`${within('- ', '  ', written)}\n\n- z\n`)
-    expect(saved(doc(quote(...first), p('z')))).toBe(`${within('> ', '> ', written)}\n\nz\n`)
-    expect(saved(doc(p('x', noteRef), note(...first)))).toBe(`x[^1]\n\n${within('[^1]: ', '    ', written)}\n`)
-    expect(saved(doc(p(math('\n    ')), p('after')))).toBe('[]()$$\n    $$\n\nafter\n')
-    const heading: DocJSON = { type: 'heading', attrs: { level: 1 }, content: first[0].content }
-    expect(saved(doc(heading, p('z')))).toMatch(/^\[\]\(\)\$\$\\begin/)
+  // A formula first in a paragraph, a list item, a quote and a note: what is written, and what is read.
+  const first = (value: string, written: string, read: string) => {
+    const at = (tex: string) => [p(math(tex), ' x'), p('after')]
+    const text = `${written} x\n\nafter`
+    const places: [(b: DocJSON[]) => DocJSON, string][] = [
+      [(b) => doc(...b), text],
+      [(b) => doc(ul(li(...b), li(p('z')))), `${within('- ', '  ', text)}\n\n- z`],
+      [(b) => doc(quote(...b), p('z')), `${within('> ', '> ', text)}\n\nz`],
+      [(b) => doc(p('x', noteRef), note(...b)), `x[^1]\n\n${within('[^1]: ', '    ', text)}`],
+    ]
+    for (const [place, whole] of places) {
+      expect(toMarkdown(place(at(value)))).toBe(`${whole}\n`)
+      expect(fromMarkdown(whole)).toEqual(normalize(place(at(read))))
+      expect(toMarkdown(fromMarkdown(whole))).toBe(`${whole}\n`)
+    }
+  }
+
+  it.each([
+    [
+      'an aligned formula',
+      '\\begin{aligned}\n    a &= b \\\\\n    c &= d\n\\end{aligned}',
+      '\\begin{aligned} a &= b \\\\ c &= d \\end{aligned}',
+    ],
+    ['an escaped percent sign', '5\\%\n+ b', '5\\% + b'],
+    ['a percent sign in an address', '\\url{a%b}\nc', '\\url{a%b} c'],
+    ['a backslash at the end of a line', 'a\\\n  b', 'a\\ b'],
+    ['nothing in it', '\n    ', ' '],
+  ])('is one line where it comes first (%s)', (_, value, joined) => {
+    first(value, `$$${joined}$$`, joined)
+  })
+
+  it('keeps its lines behind an empty link where it comes first and has a comment', () => {
+    for (const value of ['a % why\n  b', 'a \\\\% why\nb']) first(value, `[]()$$${value}$$`, value)
+  })
+
+  it('is one line where a heading begins with it', () => {
+    for (const level of [1, 3]) {
+      const heading: DocJSON = { type: 'heading', attrs: { level }, content: [math('a\nb')] }
+      const written = toMarkdown(doc(heading, p('z')))
+      expect(written).toBe(`${'#'.repeat(level)} $$a b$$\n\nz\n`)
+      expect(toMarkdown(fromMarkdown(written))).toBe(written)
+    }
   })
 
   it('needs nothing in a task, whose box stands before it', () => {
