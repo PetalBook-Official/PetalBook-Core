@@ -79,4 +79,3 @@ Over HTTP/1.1 a browser opens 6 connections to a server. At most 4 reads run at 
 - On a page that is edited the save state is such a notice: its icon says offline as long as the label would, also with nothing unsaved. Where it has something more urgent to say, or cannot be seen, the label is there.
 - The label and the messages at the bottom of the window stand above a page's bar of tools (`--edit-bar`).
 - Try again in a notice asks for the server first, and reads only once it answers, so that the notice does not go and come.
-- The label stands under the messages at the bottom of the window, at every width: they are lifted by its height while it is seen (`--label-room`).

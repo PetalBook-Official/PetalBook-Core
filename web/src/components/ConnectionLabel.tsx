@@ -1,13 +1,10 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { useBarPresence } from '@/components/ui/floating-bar'
 import { tcn } from '@/i18n/connection'
 import { awayNotice } from '@/lib/awayNotice'
 import { connectionLabel, longLoading } from '@/lib/connectionWatch'
-
-// Between it and the messages above it.
-const GAP = 8
 
 // What is said about the connection (lib/connectionLabel), at the bottom of the window over whatever page is open: it
 // takes no room from the page, and nothing moves when it comes and goes. On a phone it stands at the left, beside the
@@ -27,26 +24,9 @@ export function ConnectionLabel() {
     (label === 'away' && !(said && long)) || label === 'unstable' ? label : long ? 'loading' : label
   const bar = useBarPresence(what !== null, what)
   const quiet = bar.last === 'away' && (label === 'away' ? said : hidden)
-  // The messages stand above it (index.css), by its height as it is: its words may take two lines.
-  const box = useRef<HTMLDivElement>(null)
-  const seen = bar.render && !quiet
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!seen || !el) return
-    const root = document.documentElement
-    const say = () => root.style.setProperty('--label-room', `${el.offsetHeight + GAP}px`)
-    say()
-    const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(say)
-    sized?.observe(el)
-    return () => {
-      sized?.disconnect()
-      root.style.removeProperty('--label-room')
-    }
-  }, [seen])
   return (
     // The region is always there: a screen reader reads what appears in one it already knows.
     <div
-      ref={box}
       role="status"
       data-quiet={quiet || undefined}
       className={cn(

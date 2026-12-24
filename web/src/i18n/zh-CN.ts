@@ -17,7 +17,14 @@ export const zhCN = {
     // A title with its subtitle as a line: the book-title marks are how a Chinese title is written.
     titled: (title: string, subtitle?: string) => (subtitle ? `《${title}》｜${subtitle}` : `《${title}》`),
   },
-  common: { loading: '正在加载…', close: '关闭', required: '必填', optionalMark: '（可选）' },
+  common: {
+    loading: '正在加载…',
+    close: '关闭',
+    required: '必填',
+    optionalMark: '（可选）',
+    notices: '通知',
+    closeNotice: '关闭通知',
+  },
   // The buttons of the question before something is lost (ui/question).
   question: { discard: '放弃更改', keep: '继续编辑' },
   nav: {
@@ -535,7 +542,7 @@ export const zhCN = {
     ready: (files: number, size: string) => `${files} 个文件，约 ${size}`,
     download: '下载',
     downloadHint: '如果下载没有开始，请再次点击「下载」。',
-    tooLarge: (files: number) => `内容过多（${files} 个文件），无法直接下载。`,
+    tooLarge: (files: number) => `内容过多（${files} 个文件），无法直接下载。请改为在后台导出此页面所在的文件夹。`,
     forbidden: '你所在的组织不允许从此空间下载导出文件。',
     busy: '另一个导出正在进行。请稍后重试。',
     empty: '此处没有可导出的页面。',

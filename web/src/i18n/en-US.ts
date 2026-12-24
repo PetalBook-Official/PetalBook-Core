@@ -16,7 +16,14 @@ export const en: Messages = {
     sentences: (a, b) => `${a}. ${b}`,
     titled: (title, subtitle) => (subtitle ? `${title} – ${subtitle}` : title),
   },
-  common: { loading: 'Loading…', close: 'Close', required: 'Required', optionalMark: '(optional)' },
+  common: {
+    loading: 'Loading…',
+    close: 'Close',
+    required: 'Required',
+    optionalMark: '(optional)',
+    notices: 'Notifications',
+    closeNotice: 'Close notification',
+  },
   question: { discard: 'Discard changes', keep: 'Keep editing' },
   nav: {
     home: 'Home',
@@ -537,7 +544,8 @@ export const en: Messages = {
     ready: (files, size) => `${files === 1 ? '1 file' : `${files} files`}, about ${size}`,
     download: 'Download',
     downloadHint: 'If the download does not start, press Download again.',
-    tooLarge: (files) => `This is too large to download directly (${files} files).`,
+    tooLarge: (files) =>
+      `This is too large to download directly (${files === 1 ? '1 file' : `${files} files`}). Export the page’s folder in the background instead.`,
     forbidden: 'Your organization does not allow downloading exports from this space.',
     busy: 'Another export is being made. Try again in a moment.',
     empty: 'There are no pages to export here.',

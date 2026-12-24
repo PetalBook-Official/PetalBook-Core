@@ -50,9 +50,14 @@ func (h *Handlers) ImportMarkdown(c *Call) {
 		WriteError(c.W, http.StatusBadRequest, "invalid", "The file is empty.")
 		return
 	}
+	// The caller's limit may be above the one this server was started with.
+	maxAsset := h.opt.MaxUpload
+	if n := h.host.FileLimit(c); n > maxAsset {
+		maxAsset = n
+	}
 	var plan *importer.Plan
 	if importer.IsZip(data) {
-		plan, err = importer.Zip(data, importer.Options{MaxPage: h.opt.MaxBody, MaxAsset: h.opt.MaxUpload, MaxTotal: 4 * max,
+		plan, err = importer.Zip(data, importer.Options{MaxPage: h.opt.MaxBody, MaxAsset: maxAsset, MaxTotal: 4 * max,
 			ValidFolder: func(rel string) error { return space.ValidNewFolder(path.Join(folder, rel)) }})
 	} else {
 		plan, err = importer.Single(c.R.URL.Query().Get("name"), data, h.opt.MaxBody)

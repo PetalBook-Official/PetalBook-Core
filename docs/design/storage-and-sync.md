@@ -24,12 +24,12 @@ part in conflict decisions.
 
 ### 4.3 Remote credentials (chosen per space)
 
-| Method                    | Used for                                                  | Source                                                                              |
-| ------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| SSH deploy key            | Any Git service                                           | Already in Rackbook                                                                 |
-| GitHub App                | Creating repositories automatically under an organization | Already in Rackbook, needs to be extended to create repositories; permissions below |
-| HTTPS access token        | GitHub, Gitea, GitLab                                     | New, reuses the way the GitHub App passes tokens                                    |
-| GitHub user authorization | Creating repositories under a personal account            | New                                                                                 |
+| Method | Used for | Source |
+|---|---|---|
+| SSH deploy key | Any Git service | Already in Rackbook |
+| GitHub App | Creating repositories automatically under an organization | Already in Rackbook, needs to be extended to create repositories; permissions below |
+| HTTPS access token | GitHub, Gitea, GitLab | New, reuses the way the GitHub App passes tokens |
+| GitHub user authorization | Creating repositories under a personal account | New |
 
 The permissions needed to create repositories (checked in GitHub's official
 documentation on 2026-11-21):
@@ -127,10 +127,10 @@ command line, in the remote address, in `.git/config` or in logs.
 short pause and, when no pause comes, after a longest wait counted from the
 first edit that is not there yet:
 
-| Where                             | Pause | Longest wait                                                                        |
-| --------------------------------- | ----- | ----------------------------------------------------------------------------------- |
-| The draft on the server           | 1.5 s | 5 s; 20 times the page's work for the last store when that is more; never over 30 s |
-| The copy in the browser's storage | 0.7 s | 2 s                                                                                 |
+| Where | Pause | Longest wait |
+|---|---|---|
+| The draft on the server | 1.5 s | 5 s; 20 times the page's work for the last store when that is more; never over 30 s |
+| The copy in the browser's storage | 0.7 s | 2 s |
 
 A pause alone is not enough: somebody who types steadily would store nothing.
 When the browser or the whole app is killed, what is lost is the typing since
@@ -187,15 +187,15 @@ one may be the result of a deletion; nor that one draft replaced another, since
 the copy may hold words that were never sent. Every text carries a mark of the
 edits it contains instead (`mark`, in the "Drafts" section of `docs/api.md`):
 
-| The browser's copy                                       | The server                         | What is shown                                |
-| -------------------------------------------------------- | ---------------------------------- | -------------------------------------------- |
-| is contained in the draft                                | a draft on the current file        | the draft; the copy goes                     |
-| is contained in the draft                                | a draft the file has moved on from | the draft beside the file, as without a copy |
-| is contained in the draft the file was made of           | no draft                           | the file; the copy goes                      |
-| was typed on top of the draft or the file there          | the file has not moved on          | the copy, stored next                        |
-| has edits the draft lacks, and is not typed on top of it | any draft                          | both, neither suggested                      |
-| was once stored, and its draft is gone                   | the file has moved on              | both, the file suggested                     |
-| was never stored                                         | the file has moved on              | both, neither suggested                      |
+| The browser's copy | The server | What is shown |
+|---|---|---|
+| is contained in the draft | a draft on the current file | the draft; the copy goes |
+| is contained in the draft | a draft the file has moved on from | the draft beside the file, as without a copy |
+| is contained in the draft the file was made of | no draft | the file; the copy goes |
+| was typed on top of the draft or the file there | the file has not moved on | the copy, stored next |
+| has edits the draft lacks, and is not typed on top of it | any draft | both, neither suggested |
+| was once stored, and its draft is gone | the file has moved on | both, the file suggested |
+| was never stored | the file has moved on | both, neither suggested |
 
 The proof through the file is kept in the server's memory (`committed`), so an
 engine that has restarted asks in the cases of the last two rows. Text undone
@@ -708,7 +708,6 @@ before and 489 ms after. The journal for that change grows from 116 KB to 1.7 MB
 once by the trim after the commit.
 
 **What PR 3 does.**
-
 - **Holding a change.** What a running change touches or applies is held until the
   change ends (`committer.begin`), so a commit never takes part of one: a move with all
   its link rewrites is one commit (issue 2). The one change that needs a commit of its
@@ -746,10 +745,9 @@ once by the trim after the commit.
 - **Remote spaces** are unchanged (PR 5).
 
 **What PR 4 does.**
-
 - **Page moves.** A page move (`Move`, and a save that renames) first takes the new name
   as a second name of the file (a hard link, `moveNamed` with reserve), journaled as `mr
-From To`. It then plans the links and journals one transaction. That transaction holds
+  From To`. It then plans the links and journals one transaction. That transaction holds
   the move as a `p` record of the new name with `From` set, the page's content (its own
   links rewritten when they change), and every other rewritten file. After that the
   files are written, the old name is removed, and `a` follows.
@@ -783,7 +781,6 @@ From To`. It then plans the links and journals one transaction. That transaction
   cost as much as the folder is large.
 
 **What PR 5 does.**
-
 - **Same transactions.** A space that follows a remote uses the same transactions as a
   local one, for saves, rewrites, created pages, and page and folder moves (`mr`/`md`
   and their transaction). `Applied` journals `a` there but hands nothing to the
@@ -833,27 +830,26 @@ From To`. It then plans the links and journals one transaction. That transaction
     on top of HEAD (the change's commit, or the parent after a rollback) and is pushed
     by the first sync. A link is committed as a link and never followed. The same step
     runs when a rollback that failed at the start is made later (`retryRollbackLocked`).
-    A file that git was putting back already (`g`) is different: git takes a file away and
-    writes it anew in place, so one that is not there, empty, or only the beginning of what
-    a commit has is of a git that was killed or of a power cut. It is put back, not taken
-    for an edit, and nothing of it is committed.
-    A name counts as there only as its folders list it exactly: on a file system that folds
-    case, another spelling finds the file, and a change of case must put back both
-    spellings (`Discard` removes the new and checks out the old). A spelling that is the
-    same file as one kept as an outside edit is not put back, since writing it would
-    overwrite the edit.
-    This tells an outside edit from the change's own write only because every write the
-    journal covers is atomic: a temporary file in the folder, synced, then a rename, a
-    link or a removal. Where the file system has no hard links, the copy that stands in
-    for the link goes through a temporary file and `renameat2` with `RENAME_NOREPLACE` on
-    Linux (a look at the name, then a rename, elsewhere and where that is not supported;
-    our own writers cannot race it, as creates run under the space lock).
+  A file that git was putting back already (`g`) is different: git takes a file away and
+  writes it anew in place, so one that is not there, empty, or only the beginning of what
+  a commit has is of a git that was killed or of a power cut. It is put back, not taken
+  for an edit, and nothing of it is committed.
+  A name counts as there only as its folders list it exactly: on a file system that folds
+  case, another spelling finds the file, and a change of case must put back both
+  spellings (`Discard` removes the new and checks out the old). A spelling that is the
+  same file as one kept as an outside edit is not put back, since writing it would
+  overwrite the edit.
+  This tells an outside edit from the change's own write only because every write the
+  journal covers is atomic: a temporary file in the folder, synced, then a rename, a
+  link or a removal. Where the file system has no hard links, the copy that stands in
+  for the link goes through a temporary file and `renameat2` with `RENAME_NOREPLACE` on
+  Linux (a look at the name, then a rename, elsewhere and where that is not supported;
+  our own writers cannot race it, as creates run under the space lock).
 - **Answers after the push**, as before.
 - A commit made outside the journal (the clone ahead of the remote) is still pushed by
   the first sync or set aside, as before.
 
 **What PR 6 does.**
-
 - **Every write is a transaction.** Pages, settings (`space.yml`, tags, preferences,
   templates, types), attachments, created folders, deletions, the copies a repair keeps
   aside, and the files a repair of the way to a folder puts back are all journaled as
@@ -898,18 +894,17 @@ From To`. It then plans the links and journals one transaction. That transaction
 - **Cost.** A field rename over 50,000 pages of about 400 bytes each, on a seeded space
   on disk, was measured before and after:
 
-  |                                                               | Before  | After   |
-  | ------------------------------------------------------------- | ------- | ------- |
-  | Rename                                                        | 22.9 s  | 22.5 s  |
-  | Commit                                                        | 46.7 s  | 44.7 s  |
-  | Journal                                                       | 14.8 MB | 10.5 MB |
-  | Sampled peak heap in use (includes garbage not yet collected) | 233 MB  | 274 MB  |
+  | | Before | After |
+  |---|---|---|
+  | Rename | 22.9 s | 22.5 s |
+  | Commit | 46.7 s | 44.7 s |
+  | Journal | 14.8 MB | 10.5 MB |
+  | Sampled peak heap in use (includes garbage not yet collected) | 233 MB | 274 MB |
 
   The page contents are no longer held in memory; what remains are the records (path
   and blob ids, about 400 bytes a page) and the index's own work.
 
 **What PR 7 does.**
-
 - **Where a save rewrites the text it was sent.** A save whose base is behind the file
   only by the service's link rewrites (a page it links to moved) gets the same rewrites
   (the rebase steps). A rename's relink also rewrites the page's own file, but only
@@ -950,7 +945,6 @@ From To`. It then plans the links and journals one transaction. That transaction
   the rewrites) and shows the conflict dialog. Nothing is lost.
 
 **Known issues (PR 3).**
-
 - `contentAt` read and scanned the whole journal once per path whose file was changed
   outside PetalBook. Fixed in PR 4: the journal keeps where each frame is, and reads
   only that frame.
@@ -980,7 +974,6 @@ together, so it is accepted.
 index. `gitstore.commitByFolders` takes every path with its blob: the content a
 transaction recorded, or, for a path with none, the file hashed in one `hash-object`.
 It then:
-
 - reads the trees of HEAD on the way to each changed path (one `cat-file --batch`);
 - changes them in memory;
 - computes the new trees' ids itself (SHA-1, in git's entry order), writes them all with
@@ -994,7 +987,6 @@ shared index is rewritten rarely. Because the index is written first, a commit i
 made while someone else holds the index.
 
 What stays as it was:
-
 - **Only our paths:** a person's own staged changes stay staged and uncommitted.
 - **Modes:** an executable page keeps its mode.
 - **Folders:** a folder whose last file goes leaves the tree, and a file where a folder was
@@ -1053,12 +1045,12 @@ their push (`r.pending`) and waits for its own answer only.
 **Cost**, measured on this server (8 cores, shared), on a seeded space of 50,000 pages in
 100 folders, 40 commits of one save each, before and after:
 
-|                                  | Before          | After          |
-| -------------------------------- | --------------- | -------------- |
-| Local commit, mean (p90)         | 114 ms (118 ms) | 20 ms (24 ms)  |
-| Git commands per commit          | 11              | 7              |
-| Remote space, sequential changes | 6.3/s           | 15.1/s         |
-| Remote space, 8 writers at once  | 6.2/s           | 15.5 to 30.8/s |
+| | Before | After |
+|---|---|---|
+| Local commit, mean (p90) | 114 ms (118 ms) | 20 ms (24 ms) |
+| Git commands per commit | 11 | 7 |
+| Remote space, sequential changes | 6.3/s | 15.1/s |
+| Remote space, 8 writers at once | 6.2/s | 15.5 to 30.8/s |
 
 The 8-writer figure spans runs on a loaded machine (load average up to 13 on 8 cores).
 
@@ -1067,11 +1059,11 @@ the job, otherwise idle), on a seeded space of 50,000 pages in 100 folders and a
 per second over 15 s, two rounds each, before (the change that found nobody pushing
 pushed) and after (one pusher per space):
 
-|                           | Before       | After        |
-| ------------------------- | ------------ | ------------ |
-| 1 writer                  | 10.9, 11.2/s | 11.2, 11.2/s |
-| 8 writers                 | 17.4, 19.9/s | 17.8, 18.5/s |
-| 1 writer, `GOMAXPROCS=4`  | 11.1, 11.1/s | 11.1, 11.0/s |
+| | Before | After |
+|---|---|---|
+| 1 writer | 10.9, 11.2/s | 11.2, 11.2/s |
+| 8 writers | 17.4, 19.9/s | 17.8, 18.5/s |
+| 1 writer, `GOMAXPROCS=4` | 11.1, 11.1/s | 11.1, 11.0/s |
 | 8 writers, `GOMAXPROCS=4` | 20.5, 20.2/s | 17.9, 20.1/s |
 
 The two are the same within the spread between runs: the redesign is for correctness,
@@ -1125,7 +1117,7 @@ rollback of an unpushed change.
 - **Single-space mode** (`petalbook-engine serve --space`). The engine holds the space's
   lock, so no other PetalBook uses the repository, but the folder is the person's own and
   their own git may hold a lock for minutes (a commit whose message is being written, `git
-add -p`). The same old locks are removed only when no git is seen working there
+  add -p`). The same old locks are removed only when no git is seen working there
   (`Options.ClearStaleGitLocksIfNoGit`, `gitstore.GitWorkingIn`), and only looked for when
   there is one: on Linux, no process named `git` whose working directory is in the work tree
   or its Git directories (one whose directory cannot be read counts); on macOS and Windows,

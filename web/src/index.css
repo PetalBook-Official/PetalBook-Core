@@ -8,6 +8,7 @@
 @import "./sheets.css";
 @import "./bars.css";
 @import "./titlebar.css";
+@import "./toast.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -710,6 +711,11 @@ html[data-pointed]
     background: var(--muted);
     padding: 0.12em 0.38em;
     border-radius: 0.35em;
+}
+/* Before a piece of code that follows without a character between (markdown/codeGap.ts). */
+.pb-prose code.pb-code-gap,
+.pb-prose code:has(.pb-code-gap) {
+    margin-inline-end: 0.25em;
 }
 .pb-prose pre {
     font-family: var(--font-mono);
@@ -2260,35 +2266,6 @@ html[data-keyboard-shell] {
     display: block;
     max-width: 100%;
     box-sizing: border-box;
-}
-
-/* A toast stands above what is at the bottom of the window, and keeps clear of a floating bar
-   (ui/floating-bar): the actions on a list's ticked rows, a page's save bar. */
-[data-sonner-toaster] {
-    --offset-bottom: calc(var(--float-under) + 1.5rem) !important;
-    --mobile-offset-bottom: calc(var(--float-under) + 1.5rem) !important;
-}
-html[data-floating-bar] [data-sonner-toaster] {
-    --offset-bottom: calc(var(--float-under) + 6rem) !important;
-    --mobile-offset-bottom: calc(var(--float-under) + 6rem) !important;
-}
-/* And of the label of the connection, which is under it at every width (ConnectionLabel sets --label-room while it is
-   seen). `translate` is not sonner's own: it moves its messages by `transform`. */
-[data-sonner-toaster] {
-    translate: 0 calc(-1 * var(--label-room, 0px));
-    transition: translate 150ms ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-    [data-sonner-toaster] {
-        transition: none;
-    }
-}
-/* On a phone it stands above what is at the bottom of the screen (--bottom-inset: the bar, the home indicator). */
-@media (width < 48rem) {
-    [data-sonner-toaster] {
-        --offset-bottom: calc(var(--float-under) + 1rem) !important;
-        --mobile-offset-bottom: calc(var(--float-under) + 1rem) !important;
-    }
 }
 
 /* What is said about the connection (components/ConnectionLabel): above what else stands at the bottom. */

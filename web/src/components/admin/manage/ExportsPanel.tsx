@@ -11,6 +11,7 @@ import { useTablePrefs } from '@/lib/tablePrefs'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/manage'
 import { RowActionsMenu } from '../RowActionsMenu'
+import { ExportLacks } from '@/components/export/ExportLacks'
 import { StatusDot } from '../StatusDot'
 import type { StatusTone } from '../StatusBadge'
 import { ExportProgress } from './ExportProgress'
@@ -59,11 +60,7 @@ export function ExportsPanel() {
         </div>
       )}
       {e.state === 'failed' && e.error && <div className="text-xs text-danger-text">{e.error}</div>}
-      {e.warnings.length > 0 && (
-        <div className="text-xs text-warning-text" data-slot="export-warnings">
-          {tg.exports.warnings}：{e.warnings.join('；')}
-        </div>
-      )}
+      <ExportLacks missing={e.missing} warnings={e.warnings} slot="export-warnings" />
     </>
   )
   const download = (e: ExportRec) =>

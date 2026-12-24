@@ -60,6 +60,7 @@ export function TopBar({
   up = '/',
   onBack,
   ownBack = false,
+  drawer = true,
 }: {
   children?: ReactNode
   actions?: ReactNode
@@ -74,6 +75,8 @@ export function TopBar({
   onBack?: () => void
   // The page has Back on a phone though it is no document.
   ownBack?: boolean
+  // False where a phone's bar has no button for the drawer: a space's home has its capsule there (SpaceCapsule).
+  drawer?: boolean
 }) {
   const panel = variant === 'panel'
   const bar = useRef<HTMLElement>(null)
@@ -199,7 +202,7 @@ export function TopBar({
       className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}
       {...row}
     >
-      {!panel && <WindowButtons where="topbar" />}
+      {!panel && <WindowButtons where="topbar" drawer={drawer} />}
       {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
       <div
         ref={title}

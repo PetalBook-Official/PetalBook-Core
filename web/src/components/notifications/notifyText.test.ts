@@ -208,6 +208,14 @@ describe('the notices of an export made in the background', () => {
     expect(d.to).toBe('/settings/import#my-exports-heading')
   })
 
+  it('say how many attachments are not in it', () => {
+    const p = { export: 'E1', space: 'S1', name: 'Notes', format: 'md', bytes: 1, expires: '' }
+    const body = describeNotification(note('export_ready', { ...p, missing: 3 })).body
+    expect(body).toBe(tn.items.exportReady.body(formatBytes(1), '', 3))
+    expect(body).toContain('3')
+    expect(describeNotification(note('export_ready', p)).body).toBe(tn.items.exportReady.body(formatBytes(1), '', 0))
+  })
+
   it('say the export could not be made, with the reason as text, and lead to My exports', () => {
     const d = describeNotification({
       ...note('export_failed', { export: 'E1', space: 'S1', name: 'Notes', error: 'the room is <b>full</b>' }),

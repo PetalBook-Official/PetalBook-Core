@@ -75,9 +75,8 @@ import { MY_EXPORTS_PATH } from '@/components/settings/sections'
 import { isAdminPath } from '@/lib/realm'
 import { isSettingsPath } from '@/components/settings/useSettings'
 import { tcn } from '@/i18n/connection'
-import { AdminRoute, HomePage, PageEditor } from '@/lib/preload'
+import { AdminRoute, HomePage, PageEditor, SettingsRoute } from '@/lib/preload'
 import { chunk, type ReadCode, type Reading } from '@/lib/chunk'
-import { SettingsRoute } from '@/lib/preload'
 import { installKeepPlace } from '@/lib/keepPlace'
 import { SettingsSpacePlace } from '@/components/spaces/SettingsSpacePlace'
 import { installPrintLight } from '@/lib/printReady'
@@ -574,7 +573,7 @@ export default function App() {
           <TitleStrip />
           <RescuedTexts />
           <ConnectionLabel />
-          <Toaster position="bottom-right" />
+          <Toaster />
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>

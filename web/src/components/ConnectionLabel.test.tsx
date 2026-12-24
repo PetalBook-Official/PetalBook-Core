@@ -48,36 +48,6 @@ describe('what is said of the connection', () => {
     expect(said()).toBe('')
   })
 
-  // The messages stand above it by this much (index.css).
-  it('says how much room it takes while it is seen', async () => {
-    const room = () => document.documentElement.style.getPropertyValue('--label-room')
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(34)
-    await act(async () => root.render(<ConnectionLabel />))
-    expect(room()).toBe('')
-    answer = () => Promise.reject(new TypeError('failed'))
-    connection.failedOne(true)
-    await pass(2_500)
-    expect(room()).toBe('42px')
-    // A notice on the page says it: the label is not seen.
-    await act(async () =>
-      root.render(
-        <>
-          <ConnectionLabel />
-          <ErrorState message="Failed." />
-        </>,
-      ),
-    )
-    expect(room()).toBe('')
-    await act(async () => root.render(<ConnectionLabel />))
-    await pass(1_000)
-    expect(room()).toBe('42px')
-    await act(async () => connection.heard('one', 10))
-    // (Gone twice in a short while: the label stays longer.)
-    await pass(35_000)
-    expect(room()).toBe('')
-    vi.restoreAllMocks()
-  })
-
   it.each([
     ['none', () => Promise.reject(new TypeError('failed'))],
     ['network', () => Promise.resolve(new Response('<h1>Welcome</h1>', { status: 200 }))],
