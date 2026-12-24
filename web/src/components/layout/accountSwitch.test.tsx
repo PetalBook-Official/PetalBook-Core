@@ -10,6 +10,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { SessionInfo } from '@/api/types'
 import { t } from '@/i18n'
+import { tt } from '@/i18n/tenants'
 import { tfb } from '@/i18n/feedback'
 import { tp } from '@/i18n/people'
 import { tp as tpr } from '@/i18n/props'
@@ -34,6 +35,7 @@ import {
   wait,
 } from '@/testing/appScene'
 import { click, installDomShims, settle, type } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -63,7 +65,6 @@ it('terms: the personal home is entered even when the session answers late', asy
 })
 
 it('import: choosing an organization asks before it stops the import', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   await boot((d) => void member(d, 'acme', 'Acme', 'Acme space'))
   await enter(t.tenantSwitcher.home)
   await settle(() => at() === '/s/default', 'the home')
@@ -78,12 +79,12 @@ it('import: choosing an organization asks before it stops the import', async () 
   await click(send())
   await wait()
   await enter('Acme')
+  await answer(t.import.leaveWhileRunning, 'keep')
   await wait(500)
-  expect({ asked: ask.mock.calls.length, aborted }).toEqual({ asked: 1, aborted: [] })
+  expect({ question: question(), aborted }).toEqual({ question: null, aborted: [] })
 })
 
 it('import in an organization: once the person agrees to leave, the tab is in the one they chose', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   const fx = await boot((d) => {
     member(d, 'acme', 'Acme', 'Acme space')
     member(d, 'globex', 'Globex', 'Globex space')
@@ -100,6 +101,7 @@ it('import in an organization: once the person agrees to leave, the tab is in th
   await click(send())
   await wait()
   await enter('Globex')
+  await answer(t.import.leaveWhileRunning, 'discard')
   await wait(800)
   const put = fx.requests.findLast((r) => r.method === 'PUT' && r.url === '/api/session/tenant')
   expect(JSON.parse(put!.body!).tenant).toBe(fx.data.admin.tenants.find((x) => x.slug === 'globex')!.id)
@@ -252,18 +254,17 @@ it('what an editor sends after a switch is sent for the organization of its page
 
 it('signing out during an import asks once, before the session ends', async () => {
   const said = vi.spyOn(toast, 'error')
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await startImport()
   await signOut()
-  expect(ask.mock.calls).toEqual([[t.import.leaveWhileRunning]])
+  await answer(t.import.leaveWhileRunning, 'keep')
   expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
   expect(aborted).toEqual([])
-  ask.mockReturnValue(true)
   await signOut()
+  await answer(t.import.leaveWhileRunning, 'discard')
   await settle(() => at() === '/login', 'the sign-in page')
-  expect(ask).toHaveBeenCalledTimes(2)
+  expect(question()).toBeNull()
   expect(said).not.toHaveBeenCalled()
 })
 
@@ -395,7 +396,6 @@ it('the same person signed in again elsewhere changes nothing', async () => {
 })
 
 it('back to the other organization, refused during an import, sends nothing for it', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(false)
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await enter('Globex')
@@ -404,6 +404,7 @@ it('back to the other organization, refused during an import, sends nothing for 
   await startImport()
   const n = fx.requests.length
   await act(async () => window.history.back())
+  await answer(t.import.leaveWhileRunning, 'keep')
   await wait(800)
   expect(at()).toMatch(/^\/o\/globex\/.*\/import$/)
   expect(fx.requests.slice(n).filter((r) => r.tenant === tenantId(fx, 'acme'))).toEqual([])
@@ -411,19 +412,19 @@ it('back to the other organization, refused during an import, sends nothing for 
 })
 
 it('a switch refused once is not remembered when the tab gets there another way', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await startImport()
   await enter('Globex')
+  await answer(t.import.leaveWhileRunning, 'keep')
   await wait(300)
-  ask.mockReturnValue(true)
   const n = fx.requests.length
   await act(async () => {
     const idx = ((window.history.state as { idx?: number } | null)?.idx ?? 0) + 1
     window.history.pushState({ idx }, '', `/o/globex/s/${spaceId(fx, 'Globex space')}`)
     window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
   })
+  await answer(t.import.leaveWhileRunning, 'discard')
   await settle(() => at().startsWith('/o/globex/s/'), 'Globex')
   await wait(500)
   expect(fx.requests.slice(n).filter((r) => r.url === '/api/session/tenant')).toEqual([])
@@ -485,7 +486,6 @@ it('the terms of the remembered organization are not asked at the address of ano
 })
 
 it('an agreed switch into an organization whose terms are due shows them there', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   await boot((d) => {
     member(d, 'globex', 'Globex', 'Globex space')
     orgTerms(d)
@@ -493,6 +493,7 @@ it('an agreed switch into an organization whose terms are due shows them there',
   await settle(() => at().startsWith('/o/globex/s/'), 'Globex')
   await startImport()
   await enter('Acme')
+  await answer(t.import.leaveWhileRunning, 'discard')
   await settle(() => text().includes(ts.terms.title), 'the terms of Acme')
   expect(at()).toMatch(/^\/o\/acme\//)
 })
@@ -521,7 +522,6 @@ it('two choices one after the other leave the tab in the second', async () => {
 it('import: the way from the verification step to the security settings asks before it stops the import', async () => {
   vi.stubGlobal('PublicKeyCredential', class {})
   Object.defineProperty(navigator, 'credentials', { configurable: true, value: {} })
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const fx = await boot((d) => {
     twoOrgs(d)
     const globex = d.admin.tenants.find((x) => x.slug === 'globex')!
@@ -538,15 +538,14 @@ it('import: the way from the verification step to the security settings asks bef
   await click(button(t.tenantVerify.usePasskey))
   await settle(() => button(t.tenantVerify.openSecurity) !== undefined, 'the way to the settings')
   await click(button(t.tenantVerify.openSecurity))
+  await answer(t.import.leaveWhileRunning, 'keep')
   await wait(500)
-  expect({ asked: ask.mock.calls.length, aborted, at: at() }).toEqual({ asked: 1, aborted: [], at: page })
-  ask.mockReturnValue(true)
+  expect({ question: question(), aborted, at: at() }).toEqual({ question: null, aborted: [], at: page })
   vi.unstubAllGlobals()
   Reflect.deleteProperty(navigator, 'credentials')
 })
 
 it('changed settings are asked about when the history jumps to the same page of another organization', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   await boot(twoOrgs, '/o/acme/admin/security')
   const field = () => document.querySelector<HTMLInputElement>('#security-limit-maxFailures')
   await settle(() => field() !== null, 'the form')
@@ -558,8 +557,7 @@ it('changed settings are asked about when the history jumps to the same page of 
     window.history.pushState({ idx, key: 'globex' }, '', '/o/globex/admin/security')
     window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
   })
-  await wait(500)
-  expect(ask).toHaveBeenCalledTimes(1)
+  await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
 })
 
 // Unreadable source text on a new page of Acme, while other such text already waits under the page's key.

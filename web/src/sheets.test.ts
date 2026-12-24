@@ -116,10 +116,14 @@ describe('the room of what can be pressed', () => {
   })
 
   it('is what every foot has, and no caller gives one another', () => {
-    for (const path of ['dialog', 'alert-dialog', 'sheet'])
+    for (const path of ['dialog', 'sheet'])
       expect(sources[`/src/components/ui/${path}.tsx`], path).toMatch(
         /Footer\([\s\S]{0,400}px-\(--foot-side\) pt-4 pb-\(--foot-under\)/,
       )
+    // A question stands in the middle on every window, with larger answers in a lower foot.
+    expect(sources['/src/components/ui/alert-dialog.tsx']).toMatch(
+      /Footer\([\s\S]{0,600}px-\(--foot-side\) py-2\.5 phone:py-2 /,
+    )
     const own = Object.entries(sources).flatMap(([path, source]) =>
       [...source.matchAll(/<(?:Alert)?(?:Dialog|Sheet)Footer\b[^>]*className="([^"]*)"/g)]
         .filter(([, classes]) => /(?:^|\s)(?:[\w-]+:)*(?:p[xybrl]?|gap(?:-x)?)-/.test(classes!))

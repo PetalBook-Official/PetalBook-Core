@@ -23,6 +23,7 @@ import { AdminPageActions } from './AdminPageHeader'
 import { GroupRoles } from './roles/SubjectRoles'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
 import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
@@ -304,8 +305,9 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
   const [description, setDescription] = useState(group.description)
   const [error, setError] = useState('')
   const dirty = name.trim() !== group.name || description.trim() !== group.description
-  const close = () => {
-    if (dirty && !window.confirm(ta.discardEdits)) return
+  const { ask, question } = useQuestion(dirty)
+  const close = async () => {
+    if (dirty && !(await ask(ta.discardEdits))) return
     onClose()
   }
   const submit = async (e: { preventDefault: () => void }) => {
@@ -321,7 +323,8 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
     }
   }
   return (
-    <Dialog open asks onOpenChange={(o) => !o && close()}>
+    <Dialog open asks onOpenChange={(o) => !o && void close()}>
+      {question}
       <DialogContent scroll className="sm:max-w-2xl">
         <DialogHeader className="pr-8">
           <DialogTitle className="leading-snug break-words">{group.name}</DialogTitle>
@@ -348,7 +351,7 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
             {ta.delete}
           </Button>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={close}>
+            <Button type="button" variant="outline" onClick={() => void close()}>
               {ta.close}
             </Button>
             <Button

@@ -7,6 +7,7 @@ import { tt } from '@/i18n/tenants'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { addPerson, addPlan, addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, settle } from '@/testing/harness'
+import { answer } from '@/testing/question'
 import { openApp, setWidth, where, type PhoneApp } from '@/testing/phoneApp'
 
 // A page of the administration that was opened from a list has one way back: at the top left below 768 px, and in a row
@@ -250,12 +251,11 @@ describe('the way back to the list', () => {
     const choice = () => [...(document.querySelector('[data-setting-id]')?.querySelectorAll('button') ?? [])].at(-1)
     await there(choice, 'the settings')
     await click(choice())
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(back())
-    await settle(() => ask.mock.calls.length === 1, 'the question')
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
     expect(where()).toBe(`${ORG()}/settings`)
-    ask.mockReturnValue(true)
     await click(back())
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'discard')
     await settle(() => where() === '/admin/tenants/tenants', 'the list')
   })
 })

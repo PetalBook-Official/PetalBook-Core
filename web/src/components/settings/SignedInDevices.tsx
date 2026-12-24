@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LogOut, MonitorSmartphone } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -34,6 +34,9 @@ const words = tcl.devices
 export function SignedInDevices() {
   const qc = useQueryClient()
   const signOut = useSignOut()
+  // The settings may be closed while the page behind them still asks about what signing out would lose.
+  const leaving = useRef<AbortController | null>(null)
+  useEffect(() => () => leaving.current?.abort(), [])
   const key = [...keys.account, 'sessions']
   const list = useQuery({ queryKey: key, queryFn: ({ signal }) => api.accountSessions(signal) })
   const [ending, setEnding] = useState<AccountSession | 'others' | null>(null)
@@ -45,7 +48,7 @@ export function SignedInDevices() {
     mutationFn: async (what: AccountSession | 'others') => {
       if (what === 'others') return (await api.endOtherAccountSessions()).ended
       // This device leaves as it does by the menu's "Sign out".
-      if (what.current) await signOut()
+      if (what.current) await signOut((leaving.current = new AbortController()).signal)
       else await api.endAccountSession(what.id)
       return what.current ? null : 1
     },
