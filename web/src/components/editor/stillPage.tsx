@@ -46,6 +46,9 @@ export function firstBlocks(markdown: string): DocJSON[] | null {
   }
 }
 
+const blank = (blocks: DocJSON[]) =>
+  blocks.length === 0 || (blocks.length === 1 && blocks[0]!.type === 'paragraph' && !blocks[0]!.content?.length)
+
 /** What the fields and the text of a page are told by, from the still page to the editor. */
 export const fieldsKey = (id: string) => `fields|${id}`
 export const subtitleKey = (id: string) => `subtitle|${id}`
@@ -89,7 +92,6 @@ export function useStillPage({
   // A draft may say anything.
   if (page.draft || loadDraft(draftRefFor(userId, space, page.id))) return head
   const fields = fieldsOf(page.meta)
-  if (fields.title !== head.name) return head
   const blocks = firstBlocks(page.body)
   if (!blocks) return head
   const { created } = page.meta
@@ -120,7 +122,19 @@ export function useStillPage({
       // (What is inert takes no press: it is the box around it that is pressed.)
       <div data-pressable={write || undefined} onClick={write ? (e) => onPress(e.currentTarget, e) : undefined}>
         <Stays on={textKey(page.id)}>
-          <StaticDoc blocks={blocks} space={space} folder={page.folder} />
+          {write && blank(blocks) ? (
+            // What an empty page is for, as the editor says it.
+            <div className="pb-prose">
+              <p>
+                <span className="pointer-events-none float-left h-0 text-muted-foreground opacity-65">
+                  {t.editor.bodyPlaceholder}
+                </span>
+                <br />
+              </p>
+            </div>
+          ) : (
+            <StaticDoc blocks={blocks} space={space} folder={page.folder} />
+          )}
         </Stays>
       </div>
     ),

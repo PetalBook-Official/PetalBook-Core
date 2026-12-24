@@ -3,16 +3,10 @@
 
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { SpaceApi } from '@/api/client'
-import type { Page, PageMeta } from '@/api/types'
+import type { Page } from '@/api/types'
 import { saveHeaderKeys } from '@/editor/headerSave'
 import { resolveAddress } from '@/lib/fileAddress'
 import { isImagePath } from './pageFiles'
-
-// The cover a header names, or '' for none. Anything but a string is no cover.
-export function coverOf(meta: PageMeta | undefined): string {
-  const v = meta?.cover
-  return typeof v === 'string' ? v.trim() : ''
-}
 
 // A path of the space (decoded, from its root) as an address a header can hold: a `%`, `?` or `#` in a name is
 // written encoded, so the address reads back as the same file.

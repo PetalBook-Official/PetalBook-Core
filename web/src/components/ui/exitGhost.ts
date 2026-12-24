@@ -76,7 +76,8 @@ export function makeGhost(
   }
   // A placeholder is as far as it had come in (it comes late), and is no wait of the page's any more.
   for (const el of all) {
-    if (!el.hasAttribute('data-placeholder')) continue
+    // (The words of an empty text are said in an attribute of that name too.)
+    if (el.getAttribute('data-placeholder') !== '') continue
     el.style.opacity = getComputedStyle(made.get(el)!).opacity
     el.removeAttribute('data-placeholder')
   }

@@ -173,6 +173,47 @@ describe('what was waited for', () => {
     expect(names()).toEqual(['one', 'two'])
   })
 
+  it('looks into a group that has no box and was not there before, and leaves one that was', async () => {
+    function Group({ on, children }: { on: string; children: ReactNode }) {
+      return (
+        <div style={{ display: 'contents' }} {...useStays(on)}>
+          {children}
+        </div>
+      )
+    }
+    const page = (on: string) => (
+      <Group on={on}>
+        <button id="b">b</button>
+      </Group>
+    )
+    const waits = <PanelSkeleton />
+    await show(waits)
+    await show(page('one'))
+    expect(names()).toEqual(['b'])
+    played = []
+    await show(
+      <Arrive waiting={page('two')}>
+        <i />
+      </Arrive>,
+    )
+    played = []
+    await show(page('two'))
+    expect(names()).toEqual([])
+  })
+
+  it('leaves what its placeholder came to show only later, too', async () => {
+    function Said({ on }: { on: boolean }) {
+      const stays = useStays('said')
+      return on ? <p id="said" {...stays} /> : null
+    }
+    const waits = (on: boolean) => <Arrive waiting={<Said on={on} />} />
+    await show(waits(false))
+    await show(waits(true))
+    played = []
+    await show(<Said on />)
+    expect(names()).toEqual([])
+  })
+
   it('goes on with the same wait when one placeholder follows another', async () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
     await show(<SectionSkeleton key="chunk" />)

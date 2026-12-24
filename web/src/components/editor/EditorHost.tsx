@@ -23,7 +23,8 @@ import { ErrorState } from '@/components/common'
 import { EditorSkeleton } from '@/components/skeletons'
 import { useSliding } from '@/components/ui/slide'
 import { EditorSession } from '@/components/editor/EditorSession'
-import { knownPage, useKnownHead } from '@/components/editor/PageHead'
+import { knownPage, useKnownDocument, useKnownHead, type KnownDocument } from '@/components/editor/PageHead'
+import { StillBar } from '@/components/editor/StillBar'
 import { useStillPage } from '@/components/editor/stillPage'
 import { StillTap } from '@/components/editor/stillTap'
 import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
@@ -31,7 +32,7 @@ import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
 import { failureText } from '@/lib/failure'
 import { useDefaultWidth, widthOfPage } from '@/lib/pageWidth'
-import { loadMode } from '@/source/useSourceView'
+import { loadMode } from '@/source/editMode'
 import { t } from '@/i18n'
 import { inPlace } from '@/lib/place'
 
@@ -66,8 +67,6 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   // (else the person's default), and the way the person edits (a peek is rich text alone).
   const width = widthOfPage(usePage(space, id).data?.meta, useDefaultWidth())
 
-  const head = useKnownHead(space, id)
-
   // On a phone the page slides in, and its editor is made once it stands. One that has been made stays.
   const slides = useSliding() && frame.kind === 'page'
   const [made, setMade] = useState('')
@@ -75,6 +74,9 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   if (page && !wait && made !== sessionKey) setMade(sessionKey)
   const [tap] = useState(() => new StillTap())
   useEffect(() => () => tap.drop(), [tap, sessionKey])
+  const press = (button: string) => tap.keep(button)
+  const known = useKnownDocument(space, id, page)
+  const head = useKnownHead(id, known, press)
   const still = useStillPage({
     page: wait && loadMode() !== 'source' ? page : null,
     head,
@@ -107,7 +109,7 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   }
   return (
     <>
-      <FrameBar frame={frame} space={space} id={id} />
+      <FrameBar frame={frame} space={space} id={id} known={known} onPress={press} />
       <EditorSkeleton
         toolbar={write}
         width={width}
@@ -148,7 +150,20 @@ function useFreshPage(space: string, id: string, sessionKey: string) {
 }
 
 // The bar above a page that is loading or cannot be shown: the page's own, or the peek's with its way out.
-function FrameBar({ frame, space, id }: { frame: EditorFrame; space: string; id: string }) {
+function FrameBar({
+  frame,
+  space,
+  id,
+  known,
+  onPress,
+}: {
+  frame: EditorFrame
+  space: string
+  id: string
+  // Of a page that is loading.
+  known?: KnownDocument
+  onPress?: (button: string) => void
+}) {
   const urls = useUrls()
   const qc = useQueryClient()
   // Back leads to the page's folder where that is known by the time of the press, else to the home of the space.
@@ -156,7 +171,7 @@ function FrameBar({ frame, space, id }: { frame: EditorFrame; space: string; id:
     const folder = knownPage(qc, space, id)?.folder
     return folder ? urls.folder(folder) : urls.home()
   }
-  if (frame.kind === 'page') return <TopBar up={up} />
+  if (frame.kind === 'page') return <StillBar space={space} id={id} known={known} up={up} onPress={onPress} />
   return (
     <TopBar variant="panel">
       <PeekControls frame={frame} id={id} />

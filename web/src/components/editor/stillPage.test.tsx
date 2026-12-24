@@ -4,13 +4,16 @@ import { act } from 'react'
 import { useNavigate, type NavigateFunction } from 'react-router'
 import type { Editor } from '@tiptap/core'
 import { EditorView } from '@tiptap/pm/view'
-import { keys } from '@/api/hooks'
+import { spaceApi } from '@/api/client'
+import { keys, noteMade, useActiveSpace } from '@/api/hooks'
+import { saveMode } from '@/source/editMode'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { mount, settle, type FxMounted } from '@/testing/harness'
+import { t } from '@/i18n'
 import { installPageShims } from './editorPageKit'
 import { firstBlocks } from './stillPage'
 
@@ -79,20 +82,33 @@ describe('a page that slides in', () => {
   afterEach(async () => {
     await m?.unmount()
     m = undefined
+    vi.restoreAllMocks()
   })
   function List() {
     go = useNavigate()
-    return <p data-slot="list" />
+    // The app around a page has read the spaces.
+    return useActiveSpace().resolving ? null : <p data-slot="list" />
   }
   function Open() {
     go = useNavigate()
     return <PageEditor />
   }
-  const open = async (body: string, meta: Record<string, unknown> = {}, typed = false) => {
+  interface Scene {
+    typed?: boolean
+    role?: 'editor' | 'viewer'
+    // The page is not read before this.
+    until?: Promise<unknown>
+    // What a listing says of the page besides its title.
+    listed?: Record<string, unknown>
+    prepare?: (space: ReturnType<typeof sharedSpace>, id: string, rev: string) => void
+  }
+  const open = async (body: string, meta: Record<string, unknown> = {}, scene: Scene = {}) => {
+    const { typed = false, role = 'editor', until, listed = {}, prepare } = scene
     let space = ''
     m = await mount(null, {
       signIn: true,
       fixtures: { mode: 'accounts' },
+      delay: (method, url) => (until && method === 'GET' && url.endsWith(`/pages/${id}`) ? until : 0),
       entries: (fx) => {
         const shared = sharedSpace(fx.data, 'editor')
         space = shared.info.id
@@ -105,6 +121,8 @@ describe('a page that slides in', () => {
           })
         const made = fx.on(space)('POST', '/pages', { folder: 'Notes', meta: { title: '当前页', ...meta }, body })
         id = (made.body as { id: string }).id
+        if (role === 'viewer') Object.assign(shared.info, { role, directRole: role, permissions: ['read'] })
+        prepare?.(shared, id, (made.body as { rev: string }).rev)
         return [`/s/${space}/list`]
       },
       routes: [
@@ -125,7 +143,7 @@ describe('a page that slides in', () => {
     })
     await settle(() => document.querySelector('[data-slot="list"]') !== null, 'the list')
     // A list has said the title of the page before it is opened.
-    m.qc.setQueryData([...keys.space(space), 'a list'], [{ id, folder: 'Notes', title: '当前页' }])
+    m.qc.setQueryData([...keys.space(space), 'a list'], [{ id, folder: 'Notes', title: '当前页', ...listed }])
     slide.on = true
     await act(async () => void go(`/s/${space}/p/${id}`))
   }
@@ -192,7 +210,7 @@ describe('a page that slides in', () => {
   })
 
   it('shows the properties of its type and its text, once both can be drawn', async () => {
-    await open('First line', { type: 'plan', status: '计划' }, true)
+    await open('First line', { type: 'plan', status: '计划' }, { typed: true })
     await settle(() => part('text') !== null, 'the still page')
     expect(editor()).toBeNull()
     const panel = part('fields')!.querySelector('[data-slot="property-panel"]')!
@@ -224,6 +242,214 @@ describe('a page that slides in', () => {
     expect(part('text')).toBeNull()
     await move(false)
     await settle(() => editor() !== null, 'the editor')
+  })
+
+  // --- its buttons ---
+  const phone = () =>
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (media: string) =>
+        ({
+          matches: media.includes('767') || (media.includes('coarse') && !media.includes('min-width')),
+          media,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as unknown as MediaQueryList,
+    )
+  // Everything of the bar and of the row above the title that can be seen, as it is drawn.
+  const look = (el: Element) => {
+    const c = el.cloneNode(true) as Element
+    // (The bell of the reminders is for a wider window.)
+    c.querySelectorAll('[class*="max-md:hidden"]').forEach((x) => x.remove())
+    const lines = [c, ...c.querySelectorAll('*')].map((x) => {
+      const said = ['class', 'aria-label', 'aria-pressed', 'disabled', 'd']
+        // (Whether there is a draft is known once the page has been read; the icon is the same.)
+        .filter((a) => !(a === 'aria-label' && x.matches('[data-slot="save-state"]')))
+        .map((a) => `${a}=${x.getAttribute(a)?.trim()}`)
+      return [x.tagName, ...said, x.children.length ? '' : x.textContent].join(' ')
+    })
+    return lines
+  }
+  const drawn = () => ({
+    actions: look(document.querySelector('[data-slot="bar-actions"]')!),
+    name: look(document.querySelector('[data-slot="bar-name"]')!),
+    row: look(document.querySelector(`[data-same^="row|${id}|"]`)!),
+  })
+  const labels = (within: string) =>
+    [...document.querySelectorAll(`${within} button`)].map((b) => b.getAttribute('aria-label') ?? b.textContent)
+  const button = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>('button')].filter(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent) === name,
+    )
+  const held = () => {
+    let let_go = () => {}
+    const until = new Promise<void>((r) => (let_go = r))
+    return { until, let_go: () => act(async () => let_go()) }
+  }
+
+  describe.each<[string, Record<string, unknown>, Scene]>([
+    ['a page', {}, {}],
+    ['one with an icon', { icon: 'box' }, { listed: { icon: 'box' } }],
+    ['one with a cover', { cover: '/assets/a.png' }, { listed: { cover: '/assets/a.png' } }],
+    ['one that may only be read', {}, { role: 'viewer' }],
+  ])('%s', (_, meta, scene) => {
+    it('has every button of its bar and of its head before it has been read, as the editor has them', async () => {
+      phone()
+      const { until, let_go } = held()
+      await open('Text', meta, { ...scene, until })
+      expect(waiting()).not.toBeNull()
+      const first = drawn()
+      expect(labels('[data-slot="bar-actions"]')).toContain(t.editor.more)
+      await let_go()
+      await settle(() => part('text') !== null, 'the still page')
+      expect(drawn()).toEqual(first)
+      const cover = document.querySelector('[data-slot="cover-banner"]')
+      const still = cover && look(cover)
+      await move(false)
+      await settle(() => editor() !== null, 'the editor')
+      expect(drawn()).toEqual(first)
+      const now = document.querySelector('[data-slot="cover-banner"]')
+      expect(now && look(now)).toEqual(still)
+      // Once each, for who has them read out.
+      expect(button(t.editor.more)).toHaveLength(1)
+    })
+  })
+
+  // A finger leaves its hover on what comes under it: the quiet buttons would turn darker as the editor takes over.
+  it('has the quiet buttons of its head as pale with the editor as before, whatever a finger left on it', async () => {
+    phone()
+    await open('Text')
+    const quiet = () => [...document.querySelectorAll('[data-slot="add-icon"], [data-slot="add-cover"]')]
+    const pale = () => {
+      expect(quiet()).toHaveLength(2)
+      for (const b of quiet()) {
+        expect(b.closest('.group\\/title')).not.toBeNull()
+        expect(b.className).toContain('pointer-coarse:opacity-')
+        expect(b.className).toContain('pointer-fine:[.group\\/title:hover_&]:opacity-100')
+        expect(b.className).not.toMatch(/(^|\s)\[\.group/)
+      }
+    }
+    pale()
+    await move(false)
+    await settle(() => editor() !== null, 'the editor')
+    pale()
+  })
+
+  it('names the page in its bar from the first frame where the text is shown as Markdown', async () => {
+    phone()
+    saveMode('source')
+    await open('Text', {}, { until: new Promise(() => {}) })
+    const name = document.querySelector('[data-slot="bar-page-title"]')!
+    expect(name.querySelector('.invisible')).toBeNull()
+    expect(name.textContent).toBe('当前页')
+    expect(button(t.modes.label)).toHaveLength(1)
+    saveMode('rich')
+  })
+
+  it('says of a page that may only be read that it is, and offers nothing that changes it', async () => {
+    phone()
+    await open('Text', {}, { role: 'viewer', until: new Promise(() => {}) })
+    expect(document.querySelector('[data-slot="bar-status"]')!.textContent).toBe(t.permissions.readOnly)
+    expect(document.querySelector('[data-slot="save-state"]')).toBeNull()
+    expect(button(t.icons.menu)).toEqual([])
+    expect(button(t.cover.add)).toEqual([])
+  })
+
+  it('says neither where only the page itself can tell, and then what is so', async () => {
+    phone()
+    const over = { quota: 'bytes', scope: 'person', limit: 1, used: 2 } as never
+    const { until, let_go } = held()
+    await open('Text', {}, { until, prepare: (s) => void (s.info.readOnly = over) })
+    expect(button(t.editor.more)).toHaveLength(1)
+    expect(document.querySelector('[data-slot="bar-status"]')).toBeNull()
+    expect(document.querySelector('[data-slot="save-state"]')).toBeNull()
+    await let_go()
+    await settle(() => document.querySelector('[data-slot="bar-status"]') !== null, 'that it may only be read')
+    const first = drawn()
+    await move(false)
+    await settle(() => editor() !== null, 'the editor')
+    expect(drawn()).toEqual(first)
+  })
+
+  it.each([
+    ['a draft', false, 'cloud-check'],
+    ['a draft that others were quicker than', true, 'cloud-alert'],
+  ])('has them for a page with %s too, whose text is not shown yet', async (_, stale, icon) => {
+    phone()
+    const now = Date.now()
+    const draft = { version: 'v1', meta: { title: '草稿的标题' }, body: 'Draft', updated: now, first: now }
+    await open(
+      'Text',
+      {},
+      {
+        prepare: (s, page, rev) => void (s.drafts[page] = { ...draft, baseRev: stale ? 'r0' : rev }),
+      },
+    )
+    await settle(() => document.querySelector('.pb-title')?.textContent === '草稿的标题', 'the title of the draft')
+    expect(part('text')).toBeNull()
+    const first = drawn()
+    expect(button(t.cover.add)).toHaveLength(1)
+    expect(document.querySelector('[data-slot="save-state"]')!.getAttribute('data-icon')).toBe(icon)
+    await move(false)
+    await settle(() => editor() !== null, 'the editor')
+    expect(drawn()).toEqual(first)
+  })
+
+  it('has them for a page that has just been made, with the words of an empty one', async () => {
+    phone()
+    await open('')
+    slide.on = false
+    await act(async () => void go(-1))
+    slide.on = true
+    const space = m!.fx.data.spaces.at(-1)!.info.id
+    const made = await act(async () => spaceApi(space).createPage({ folder: 'Notes', meta: {}, body: '' }))
+    noteMade(space, made)
+    id = made.id
+    await act(async () => void go(`/s/${space}/p/${id}`))
+    expect(document.querySelector('.pb-title')!.textContent).toBe(t.editor.titlePlaceholder)
+    const first = drawn()
+    await settle(() => part('text') !== null, 'the still page')
+    expect(part('text')!.textContent).toBe(t.editor.bodyPlaceholder)
+    await move(false)
+    await settle(() => editor() !== null, 'the editor')
+    expect(drawn()).toEqual(first)
+  })
+
+  it('does what was pressed meanwhile once the editor is there: the last of it, and once', async () => {
+    phone()
+    await open('Text')
+    await settle(() => part('text') !== null, 'the still page')
+    await act(async () => button(t.cover.add)[0]!.click())
+    await act(async () => button(t.editor.more)[0]!.click())
+    await act(async () => button(t.editor.more)[0]!.click())
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    await move(false)
+    await settle(() => document.querySelector('[role="dialog"]') !== null, 'the menu')
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain(t.pageMenu.label)
+  })
+
+  it('forgets what was pressed when the page is left, and when the text is tapped after it', async () => {
+    phone()
+    await open('Text')
+    await settle(() => part('text') !== null, 'the still page')
+    await act(async () => button(t.editor.more)[0]!.click())
+    await act(async () => part('text')!.parentElement!.click())
+    await move(false)
+    await settle(() => editor() !== null, 'the editor')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('takes a press on the star at once, and says when that failed though the editor has come', async () => {
+    phone()
+    await open('Text')
+    await settle(() => part('text') !== null, 'the still page')
+    await act(async () => button(t.fav.addPage)[0]!.click())
+    expect(button(t.fav.removePage)).toHaveLength(1)
+    await move(false)
+    await settle(() => editor() !== null, 'the editor')
+    expect(button(t.fav.removePage)).toHaveLength(1)
+    await settle(() => document.body.textContent!.includes(t.fav.added), 'the word that it is one')
   })
 
   it('does not draw a long text again as it is left', async () => {

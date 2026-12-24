@@ -1,4 +1,5 @@
 import {
+  useCallback,
   Children,
   Component,
   createRef,
@@ -86,12 +87,12 @@ export function useOpening<T extends HTMLElement>(on: string, given?: RefObject<
 // What stands both in a placeholder and in what comes in its place (the title of a page): spread on both, with the same
 // `key`, it stays while the rest fades in.
 export function useStays(key: string) {
-  const el = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const was = el.current
-    return () => void (was && leaveSame(was))
-  }, [key])
-  return { ref: el, 'data-stands': 'same', 'data-same': key } as const
+  const held = useRef<HTMLDivElement | null>(null)
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    if (!el && held.current) leaveSame(held.current)
+    held.current = el
+  }, [])
+  return { ref, 'data-stands': 'same', 'data-same': key } as const
 }
 
 // Words that become others where they stand (a title, the name in a trail): the element this is the ref of fades in when

@@ -262,7 +262,10 @@ export function arrive(els: Element[], began?: number, moving = true) {
     if (stands === 'all') return
     if (stands === 'same') {
       const opacity = same.get((el as HTMLElement).dataset.same!)
-      if (opacity === undefined) parts.push(el)
+      // (A group without a box of its own has nothing to fade: what is in it does.)
+      if (opacity === undefined)
+        if (moves && getComputedStyle(el).display === 'contents') for (const c of el.children) look(c)
+        else parts.push(el)
       else if (moves && opacity < 1) flow(el, { opacity }, { ms: MS.base, ease: 'ease-out' })
       return
     }

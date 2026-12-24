@@ -750,11 +750,11 @@ function ToolbarBars({ width }: { width: PageWidth }) {
 // What is known of a page that is being read (editor/PageHead): it stands in the place of its bars.
 export interface KnownHead {
   cover?: ReactNode
-  // Whether there is a row above the title.
-  row: boolean
+  // The row above the title.
+  row: ReactNode
+  // Whether the person may write in it: then there is a line under the title.
+  writes: boolean
   title: ReactNode
-  // The title in words.
-  name?: string
   // (null: the page has none, and no room for one.)
   subtitle?: ReactNode
   // Its fields and its first lines, where the page itself has been read (editor/stillPage).
@@ -765,16 +765,16 @@ export interface KnownHead {
 // The title, the line under it, the properties and the first lines of text, in the editor's column.
 function RichBars({ width, head }: { width: PageWidth; head?: KnownHead }) {
   const bars = (
-    <Busy slot="editor" className={editorColumn(width)}>
+    <Busy slot="editor" className={`group/title ${editorColumn(width)}`}>
       {/* The row of the page's icon, above the title. */}
-      {(!head || head.row) && <div className="h-9" />}
+      {head ? head.row : <div className="h-9" />}
       {head?.title ?? <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />}
       {typeof head?.subtitle === 'string' && head.subtitle !== '' ? (
         <div className="pb-subtitle mt-1 break-words whitespace-pre-wrap pointer-coarse:min-h-9">{head.subtitle}</div>
       ) : head?.fields ? (
         head.subtitle
       ) : (
-        (!head || head.row) && <Line line="mt-1 h-[1.76rem] pointer-coarse:h-9" bar="h-5" w="w-1/2" />
+        (!head || head.writes) && <Line line="mt-1 h-[1.76rem] pointer-coarse:h-9" bar="h-5" w="w-1/2" />
       )}
       {head?.fields ?? (
         <div className="mt-4 mb-6 flex flex-col gap-2">

@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { keys } from '@/api/hooks'
+import { keys, noteMade } from '@/api/hooks'
+import type { Page } from '@/api/types'
 import { EditorSkeleton } from '@/components/skeletons'
 import { knownPage } from './PageHead'
 
@@ -27,6 +28,16 @@ describe('what is known of a page', () => {
     expect(knownPage(qc, 'a', 'P1')).toEqual(page)
   })
 
+  it('is that it has no title, where a listing says so, and what it was made with before one does', () => {
+    const untitled = { id: 'P1', folder: '/notes', untitled: true }
+    expect(knownPage(client([[...keys.space('a'), 'x'], [untitled]]), 'a', 'P1')).toEqual({ ...untitled, title: '' })
+    noteMade('a', { id: 'P3', folder: '/notes', meta: { title: 'New', icon: 'box' } } as unknown as Page)
+    expect(knownPage(client(), 'a', 'P3')).toMatchObject({ folder: '/notes', title: 'New', icon: 'box' })
+    expect(knownPage(client(), 'b', 'P3')).toBeUndefined()
+    const renamed = client([[...keys.space('a'), 'x'], [{ id: 'P3', folder: '/notes', title: 'Renamed' }]])
+    expect(knownPage(renamed, 'a', 'P3')!.title).toBe('Renamed')
+  })
+
   it('is nothing of another space or another page', () => {
     const qc = client([[...keys.space('b'), 'list'], [page]])
     expect(knownPage(qc, 'a', 'P1')).toBeUndefined()
@@ -47,15 +58,13 @@ describe('its placeholder', () => {
     document.body.innerHTML = ''
   })
 
-  it('has the title in the place of the first bar, and the row above it only where the page has one', () => {
+  it('has the title in the place of the first bar, and the row above it as it was given', () => {
     const bars = draw()
     expect(bars.querySelector('.pb-title')).toBeNull()
+    expect(bars.querySelector('.h-9')).not.toBeNull()
     act(() => root!.unmount())
-    for (const row of [true, false]) {
-      const el = draw({ row, title: <p className="pb-title">Moving house</p> })
-      expect(el.querySelector('.pb-title')!.textContent).toBe('Moving house')
-      expect(el.querySelector('.pb-title')!.previousElementSibling?.className === 'h-9').toBe(row)
-      act(() => root!.unmount())
-    }
+    const el = draw({ row: <p id="row" />, writes: true, title: <p className="pb-title">Moving house</p> })
+    expect(el.querySelector('.pb-title')!.textContent).toBe('Moving house')
+    expect(el.querySelector('.pb-title')!.previousElementSibling!.id).toBe('row')
   })
 })
