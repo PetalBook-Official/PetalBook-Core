@@ -8264,6 +8264,146 @@ function suite(target: Target) {
         for (const id of made) await call(admin, 'POST', `/api/admin/announcements/${id}/withdraw`)
       }
     })
+
+    it('is shown to the devices that meet its conditions, counted before it is sent, and tried by its writer first', async () => {
+      const A = '/api/admin/announcements'
+      const below = (version: string, ...platforms: string[]) => ({
+        platforms: platforms.map((platform) => ({ platform, from: '', below: version })),
+        role: '',
+        langs: [],
+      })
+      const everyone = { platforms: [], role: '', langs: [] }
+      const texts = {
+        'en-US': { title: `Update ${run}`, body: 'Please update.' },
+        'zh-CN': { title: `更新 ${run}`, body: '请更新。' },
+      }
+      const conditions = below('1.4.0', 'android', 'ios')
+      // A sign-in of its own, so that the suite's keeps saying what it is.
+      const phone = browser()
+      const login = { identifier: CONTRACT_USER!, password: CONTRACT_PASSWORD! }
+      expect((await call(phone, 'POST', '/api/login', login)).status).toBe(200)
+      const from = (client: string) => (client ? { ...JSON_HEADERS, 'PetalBook-Client': client } : JSON_HEADERS)
+      const bars = async (client: string) => {
+        const r = await call(phone, 'GET', '/api/notifications/unread', undefined, from(client))
+        return (r.json.bars ?? []) as { id: string; test?: boolean }[]
+      }
+      const sees = async (id: string, client: string) => (await bars(client)).some((b) => b.id === id)
+
+      const created = await call(admin, 'POST', A, { kind: 'warning', lang: 'en-US', texts, conditions })
+      expect(created.status, JSON.stringify(created.json)).toBe(201)
+      expect(created.json).toMatchObject({ conditions, reach: null, showsUntil: null, reads: 0 })
+      const id = created.json.id as string
+      const path = `${A}/${id}`
+      try {
+        // A save that does not name them leaves them; what is no condition is refused.
+        const kept = await call(admin, 'PUT', path, { kind: 'warning', lang: 'en-US', texts, rev: 1 })
+        expect([kept.status, kept.json.rev, kept.json.conditions]).toEqual([200, 2, conditions])
+        for (const bad of [
+          null,
+          'all',
+          { plan: 'free' },
+          { role: 'owner' },
+          { langs: ['xx'] },
+          { platforms: [{ platform: 'beos' }] },
+          { platforms: [{ platform: 'ios' }, { platform: 'ios' }] },
+          { platforms: [{ platform: 'ios', below: 'newest' }] },
+          { platforms: [{ platform: 'web', below: '1.0' }] },
+        ]) {
+          const r = await call(admin, 'PUT', path, { kind: 'warning', lang: 'en-US', texts, rev: 2, conditions: bad })
+          expect([r.status, r.json.error], JSON.stringify(bad)).toEqual([400, 'invalid'])
+          const n = await call(admin, 'POST', `${A}/audience`, { conditions: bad })
+          expect([n.status, n.json.error], JSON.stringify(bad)).toEqual([400, 'invalid'])
+        }
+        const never = { ...everyone, platforms: [{ platform: 'ios', from: '1.10', below: '1.9' }] }
+        const preview = await call(admin, 'POST', `${A}/preview`, {
+          kind: 'warning',
+          lang: 'en-US',
+          texts,
+          conditions: never,
+        })
+        expect(preview.json.problems).toMatchObject([{ lang: '', code: 'conditions' }])
+
+        // The versions in use, and how many people and devices meet a condition.
+        await bars('android/1.3.2 (os android; bridge 1; web dev)')
+        const used = await call(admin, 'GET', `${A}/devices`)
+        expect(used.status, JSON.stringify(used.json)).toBe(200)
+        expect(used.json.platforms.map((p: any) => p.platform)).toEqual([
+          'ios',
+          'android',
+          'windows',
+          'macos',
+          'linux',
+          'web',
+        ])
+        const all = await call(admin, 'POST', `${A}/audience`, { conditions: everyone })
+        expect(all.json).toMatchObject({ estimate: false, people: all.json.everyone })
+        const some = await call(admin, 'POST', `${A}/audience`, { conditions })
+        expect(some.json).toMatchObject({ estimate: true, everyone: all.json.everyone })
+        expect(some.json.people).toBeLessThanOrEqual(some.json.everyone)
+
+        // Shown to its writer only, on any device, and it leaves no mark.
+        const old = await call(admin, 'POST', `${path}/show-me`, { rev: 1 })
+        expect([old.status, old.json.error]).toEqual([409, 'conflict'])
+        const mine = await call(admin, 'POST', `${path}/show-me`, { rev: 2, lang: 'en-US' })
+        expect(mine.status, JSON.stringify(mine.json)).toBe(200)
+        expect(mine.json.id).not.toBe(id)
+        expect((await bars(''))[0]).toMatchObject({ id: mine.json.id, test: true })
+        const listed = await call(phone, 'GET', '/api/notifications?kind=announcement')
+        expect(listed.json.items[0]).toMatchObject({ ref: mine.json.id, payload: { test: true } })
+        const read = await call(phone, 'GET', `/api/announcements/${mine.json.id}`)
+        expect(read.json).toMatchObject({ title: texts['en-US'].title, test: true })
+        expect((await call(phone, 'POST', `/api/announcements/${mine.json.id}/close`)).status).toBe(204)
+        expect(await sees(mine.json.id, '')).toBe(false)
+        expect((await call(admin, 'GET', path)).json).toMatchObject({ state: 'draft', reads: 0 })
+
+        const ask = (rev: number) =>
+          call(admin, 'POST', '/api/admin/confirm', { action: 'send_announcement', announcement: id, rev })
+        // The number is typed for an urgent one to everyone, and for no other.
+        const draft = { kind: 'urgent', lang: 'en-US', texts }
+        await call(admin, 'PUT', path, { ...draft, conditions: everyone, rev: 2 })
+        expect((await ask(3)).json.plan[0]).toMatchObject({ typeCount: true, estimate: false })
+        await call(admin, 'PUT', path, { ...draft, conditions, rev: 3 })
+        const confirm = await ask(4)
+        expect(confirm.json.plan[0]).toMatchObject({ typeCount: false, estimate: true, people: confirm.json.count })
+        await call(admin, 'POST', '/api/session/reverify/password', { password: CONTRACT_PASSWORD })
+        const sent = await call(admin, 'POST', `${path}/send`, { confirm: confirm.json.confirm })
+        expect(sent.status, JSON.stringify(sent.json)).toBe(200)
+        expect(sent.json.showsUntil).toBe(sent.json.barUntil)
+        expect(sent.json.reach.people).toBeGreaterThanOrEqual(0)
+
+        // Decided for each device at each request.
+        for (const [client, shown] of [
+          ['android/1.3.2 (os android; bridge 1; web dev)', true],
+          ['android/1.4.0 (os android; bridge 1; web dev)', false],
+          ['android/1.4.0-beta.1 (os android; bridge 1; web dev)', true],
+          ['ios/1.3 (os ios; bridge 1; web dev)', true],
+          ['ios/1.10.0 (os ios; bridge 1; web dev)', false],
+          ['android/unknown (os android; bridge 1; web dev)', false],
+          ['desktop/1.3.2 (os windows; bridge 1; web dev)', false],
+          ['web/1.3.2 (os android; web 1.3.2)', false],
+          ['', false],
+        ] as const) {
+          expect(await sees(id, client), client).toBe(shown)
+          const text = await call(phone, 'GET', `/api/announcements/${id}?peek=1`, undefined, from(client))
+          expect(text.status, client).toBe(shown ? 200 : 404)
+        }
+
+        const list = async (state: string) => (await call(admin, 'GET', `${A}?state=${state}&q=${run}`)).json
+        const showing = await list('showing')
+        const item = showing.items.find((a: any) => a.id === id)
+        expect(item).toMatchObject({ conditions, reads: 0, reach: sent.json.reach })
+        expect(showing.counts.showing).toBeGreaterThanOrEqual(1)
+        await call(admin, 'POST', `${path}/withdraw`)
+        const ended = await list('ended')
+        expect(ended.items.map((a: any) => a.id)).toContain(id)
+        expect(ended.counts.showing).toBe(showing.counts.showing - 1)
+      } finally {
+        const now = (await call(admin, 'GET', path)).json.state
+        if (now === 'live') await call(admin, 'POST', `${path}/withdraw`)
+        if (now === 'draft') await call(admin, 'DELETE', path)
+        await call(phone, 'POST', '/api/logout')
+      }
+    })
   })
 
   it.skipIf(accounts)('a single-user server has no announcements', async () => {

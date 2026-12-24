@@ -30,6 +30,8 @@ type Announcement struct {
 	Lang  string
 	At    time.Time
 	Read  bool
+	// Test: a draft its writer shows to themselves.
+	Test bool
 }
 
 // AnnouncementBar is one whose bar is to be shown to the caller.
@@ -40,6 +42,7 @@ type AnnouncementBar struct {
 	Title string `json:"title"`
 	Lang  string `json:"lang"`
 	Until string `json:"until"`
+	Test  bool   `json:"test,omitempty"`
 }
 
 // Announcements are the announcements as they stand for the caller.
@@ -109,7 +112,11 @@ func (a Announcements) listed(kind string, unreadOnly bool, cursor string) []Ann
 
 func announcementItem(a Announcement) notificationResp {
 	at := RFC3339(a.At)
-	payload, _ := json.Marshal(map[string]string{"level": a.Level, "color": a.Color, "title": a.Title, "lang": a.Lang})
+	said := map[string]any{"level": a.Level, "color": a.Color, "title": a.Title, "lang": a.Lang}
+	if a.Test {
+		said["test"] = true
+	}
+	payload, _ := json.Marshal(said)
 	return notificationResp{ID: announcementPrefix + a.ID, Kind: userstate.NotifyAnnouncement, Ref: a.ID,
 		Payload: json.RawMessage(payload), At: &at, Read: a.Read, Derived: true}
 }

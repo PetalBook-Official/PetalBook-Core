@@ -5,7 +5,6 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { enc, request } from './client'
 import { keys } from './hooks'
 import type {
-  AnnouncementKind,
   AnnouncementBar,
   AnnouncementRead,
   AnnouncementInput,
@@ -13,6 +12,9 @@ import type {
   AnnouncementList,
   AnnouncementPreview,
   AnnouncementConfirm,
+  AnnouncementAudience,
+  AnnouncementConditions,
+  AnnouncementDevices,
   AnnouncementListParams,
 } from './announcementTypes'
 
@@ -33,13 +35,19 @@ export const announcementsApi = {
     return request<AnnouncementList>(`${admin}${qs ? `?${qs}` : ''}`, { signal })
   },
   get: (id: string, signal?: AbortSignal) => request<AdminAnnouncement>(`${admin}/${enc(id)}`, { signal }),
-  create: (input: { kind?: AnnouncementKind; from?: string }) =>
+  create: (input: Partial<AnnouncementInput> & { from?: string }) =>
     request<AdminAnnouncement>(admin, { method: 'POST', body: input }),
   put: (id: string, input: AnnouncementInput & { rev: number }) =>
     request<AdminAnnouncement>(`${admin}/${enc(id)}`, { method: 'PUT', body: input }),
   remove: (id: string) => request<void>(`${admin}/${enc(id)}`, { method: 'DELETE' }),
   preview: (input: AnnouncementInput, signal?: AbortSignal) =>
     request<AnnouncementPreview>(`${admin}/preview`, { method: 'POST', body: input, signal }),
+  devices: (signal?: AbortSignal) => request<AnnouncementDevices>(`${admin}/devices`, { signal }),
+  audience: (conditions: AnnouncementConditions, signal?: AbortSignal) =>
+    request<AnnouncementAudience>(`${admin}/audience`, { method: 'POST', body: { conditions }, signal }),
+  // Shows the saved draft to the caller only; the id is this showing's own.
+  showMe: (id: string, rev: number, lang?: string) =>
+    request<{ id: string; until: string }>(`${admin}/${enc(id)}/show-me`, { method: 'POST', body: { rev, lang } }),
   // `rev` is the revision of the draft on the screen: another one saved meanwhile is a 409 conflict.
   confirm: (announcement: string, rev: number) =>
     request<AnnouncementConfirm>('/admin/confirm', {
@@ -56,6 +64,8 @@ export const announcementsApi = {
 export const announcementKeys = {
   all: ['admin', 'announcements'] as const,
   list: (p: AnnouncementListParams) => ['admin', 'announcements', 'list', p] as const,
+  devices: ['admin', 'announcements', 'devices'] as const,
+  audience: (c: AnnouncementConditions) => ['admin', 'announcements', 'audience', c] as const,
   one: (id: string) => ['admin', 'announcements', 'one', id] as const,
   read: (id: string) => ['announcements', id] as const,
   peek: (id: string) => ['announcements', 'peek', id] as const,
@@ -134,5 +144,35 @@ export function useAdminAnnouncement(id: string, enabled = true) {
     queryKey: announcementKeys.one(id),
     queryFn: ({ signal }) => announcementsApi.get(id, signal),
     staleTime: 10_000,
+  })
+}
+
+// The platforms and versions a condition is picked from.
+export function useAnnouncementDevices(enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: announcementKeys.devices,
+    queryFn: ({ signal }) => announcementsApi.devices(signal),
+    staleTime: 60_000,
+  })
+}
+
+// How many people and devices meet the conditions. The last number stays while the next is asked.
+export function useAnnouncementAudience(conditions: AnnouncementConditions | null) {
+  return useQuery({
+    enabled: conditions !== null,
+    queryKey: announcementKeys.audience(conditions ?? { platforms: [], role: '', langs: [] }),
+    queryFn: ({ signal }) => announcementsApi.audience(conditions!, signal),
+    placeholderData: (previous) => previous,
+    staleTime: 60_000,
+  })
+}
+
+// Shows a draft to its writer: the bar and the center are asked again at once.
+export function useShowMe() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; rev: number; lang?: string }) => announcementsApi.showMe(v.id, v.rev, v.lang),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
   })
 }

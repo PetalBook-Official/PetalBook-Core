@@ -131,6 +131,7 @@ const draftBody = (rev: number, body = 'Text') => ({
   mail: false,
   lang: 'en-US',
   texts: { 'en-US': { title: 'Draft', body }, 'zh-CN': { title: '草稿', body: '正文' } },
+  conditions: { platforms: [{ platform: 'web', from: '', below: '' }], role: '', langs: ['en-US', 'zh-CN'] },
 })
 
 export function adminProbes(fx: FixtureServer): Call[] {
@@ -140,6 +141,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     announcement({ id: 'an_01SPARE' }),
     announcement({ id: 'an_01DRAFT', texts: { 'en-US': { title: 'Draft', body: 'Text' } } }),
   )
+  d.announcing.crowd.push({ lang: 'en-US', orgAdmin: false, devices: [{ platform: 'android', version: '1.3.2' }] })
   seedSiteFeedback(d.admin.feedback.items)
   seedSiteReports(d.admin.reports.items, Date.parse('2026-12-21T08:00:00Z'))
   const at = '2026-11-20T08:00:00Z'
@@ -481,6 +483,12 @@ export function adminProbes(fx: FixtureServer): Call[] {
       '/api/admin/announcements/preview',
       { ...draftBody(2), texts: { 'en-US': { title: 'x', body: '<b>no</b>' } } },
     ],
+    ['GET', '/api/admin/announcements/devices'],
+    ['POST', '/api/admin/announcements/audience', { conditions: { platforms: [{ platform: 'android' }] } }],
+    ['POST', '/api/admin/announcements/an_01DRAFT/show-me', { rev: 2 }],
+    ['GET', '/api/notifications/unread'],
+    ['GET', '/api/notifications?kind=announcement'],
+    ['GET', '/api/admin/announcements?state=draft'],
     [
       'POST',
       '/api/admin/announcements/an_01DRAFT/send',
