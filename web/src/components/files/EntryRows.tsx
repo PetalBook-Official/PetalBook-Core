@@ -261,12 +261,12 @@ function EntryRowView({ row, selected, selecting: anySelected, favorite, icon, c
           checked={selected}
           label={t.manage.selectItem(name)}
           onPick={(mods) => live.current(row).pick(mods)}
-          className={`absolute top-1/2 left-0.5 z-10 -translate-y-1/2 transition-opacity duration-fast motion-reduce:transition-none ${selecting ? 'opacity-100' : 'opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 pointer-coarse:pointer-events-none'}`}
+          className={`absolute top-1/2 left-0.5 z-10 -translate-y-1/2 transition-opacity duration-fast motion-reduce:transition-none ${selecting ? 'opacity-100' : 'opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 pointer-coarse:pointer-events-none group-hover/entry:pointer-events-auto'}`}
         />
       )}
       <a href={to} {...drag.props} onClick={onClick} className={ROW_LINK}>
         <span
-          className={`${ROW_ICON} transition-opacity duration-fast motion-reduce:transition-none ${selecting ? 'opacity-0' : select ? 'pointer-fine:group-focus-within/entry:opacity-0 pointer-fine:group-hover/entry:opacity-0' : ''}`}
+          className={`${ROW_ICON} transition-opacity duration-fast motion-reduce:transition-none ${selecting ? 'opacity-0' : select ? 'pointer-fine:group-focus-within/entry:opacity-0 group-hover/entry:opacity-0' : ''}`}
         >
           <PageIcon
             icon={icon}

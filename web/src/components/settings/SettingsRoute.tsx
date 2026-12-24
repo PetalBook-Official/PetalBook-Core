@@ -50,6 +50,8 @@ import { MembersPanel } from './MembersPanel'
 import { Rows, useOpening } from '@/components/ui/motion'
 import { chunk } from '@/lib/chunk'
 
+// About has words of its own, read with it.
+const AboutPanel = chunk(() => import('./AboutPanel'))
 // The page types' editor is a chunk of its own, loaded when its section is opened.
 const TypesPanel = chunk(() => import('./TypesPanel'))
 // So is the home page's setup, which has the words of the home page with it.
@@ -279,6 +281,9 @@ export default function SettingsRoute() {
         break
       case 'publishing':
         body = <PublishingPanel waiting={<SectionSkeleton />} />
+        break
+      case 'about':
+        body = <AboutPanel waiting={<SectionSkeleton />} />
         break
       case 'import':
         body = (

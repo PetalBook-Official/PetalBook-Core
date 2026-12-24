@@ -9,6 +9,11 @@
        is the one line to change. A theme whose icon would not be 3:1 against it has a share of its own (bars.test). */
     --bar-pill-tint: var(--primary);
     --bar-pill-mix: 13%;
+    --bar-pill: color-mix(in oklab, var(--bar-ground), var(--bar-pill-tint) var(--bar-pill-mix));
+    /* The capsules of a dialog (the search on a phone): the dialog's ground with this much of the text's color. Not
+       `--muted`, which in several dark themes is the dialog's own. (The plain theme's is what `--muted` is there.) */
+    --dialog-capsule: color-mix(in oklab, var(--popover), var(--foreground) var(--dialog-capsule-mix));
+    --dialog-capsule-mix: 3.5%;
     --bar-shadow:
         0 0 0 0.5px color-mix(in oklch, var(--foreground) 12%, transparent), 0 1px 2px rgb(0 0 0 / 0.06),
         0 4px 14px rgb(0 0 0 / 0.09);
@@ -24,6 +29,11 @@
     --bar-ground: color-mix(in oklab, var(--background), var(--foreground) 13.7%);
     --bar-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 4px 14px rgb(0 0 0 / 0.5);
     --bar-pill-mix: 22%;
+    --dialog-capsule-mix: 8.2%;
+}
+/* The text of the other light themes is paler than the plain one's. */
+html[data-palette]:not(.dark) {
+    --dialog-capsule-mix: 5%;
 }
 /* The dark themes where the theme's color in the pill would leave the icon under 3:1. */
 html[data-palette="nord"].dark {
@@ -197,7 +207,7 @@ html[data-palette="gruvbox"].dark {
         left: 0;
         height: calc(var(--bar-button, 2.75rem) - 0.5rem);
         border-radius: 9999px;
-        background-color: color-mix(in oklab, var(--bar-ground), var(--bar-pill-tint) var(--bar-pill-mix));
+        background-color: var(--bar-pill);
     }
     .bar-choice > [data-slot="bar-pill"][data-gone] {
         display: none;

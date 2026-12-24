@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import type { Editor } from '@tiptap/core'
 import { revealCaret, SHELL_ATTR, useCaretInView, useKeyboardShell } from './keyboardShell'
@@ -364,6 +364,7 @@ describe('the line with the cursor', () => {
     document.body.append(scroller)
     const editor = {
       isDestroyed: false,
+      isFocused: true,
       view: {
         dom,
         coordsAtPos: () => ({ top: at, bottom: at + 20, left: 0, right: 0 }),
@@ -430,6 +431,32 @@ describe('the line with the cursor', () => {
     expect((props.scrollThreshold as Sides).top).toBe(0)
     expect((props.scrollMargin as Sides).top).toBe(5)
     expect(scrollerNow.style.scrollPaddingTop).toBe('')
+  })
+
+  it('has the room of both bars at the top on a computer, and the browser only while the text has the focus', async () => {
+    const bar = (top: number, height: number) => {
+      const el = document.body.appendChild(document.createElement('div'))
+      el.className = 'bar-strip'
+      el.style.cssText = `position: sticky; top: ${top}px`
+      el.getBoundingClientRect = () => new DOMRect(0, top, 800, height)
+    }
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
+    bar(0, 56)
+    bar(56, 37)
+    const root = document.documentElement
+    await caret(150, false)
+    expect((props.scrollMargin as Sides).top).toBe(93 + 8)
+    expect((props.scrollThreshold as Sides).top).toBe(93 + 8)
+    expect(root.style.scrollPaddingTop).toBe('101px')
+    heard.get('blur')!()
+    expect(root.style.scrollPaddingTop).toBe('')
+    heard.get('focus')!()
+    expect(root.style.scrollPaddingTop).toBe('101px')
+    await unmount!()
+    unmount = undefined
+    vi.restoreAllMocks()
+    expect(props).toEqual({ scrollMargin: 5, scrollThreshold: 0 })
+    expect(root.style.scrollPaddingTop).toBe('')
   })
 
   it('is not moved while the page is not laid out for the keyboard', async () => {
