@@ -585,7 +585,7 @@ func Open(opt Options) (_ *Space, rerr error) {
 	if slotCtx == nil {
 		slotCtx = context.Background()
 	}
-	st, err := idx.SyncContext(slotCtx, dirSource{root: root, temps: &temps}, false)
+	st, err := idx.SyncOpening(slotCtx, dirSource{root: root, temps: &temps})
 	idx.SetSyncNotify(nil)
 	if err != nil {
 		idx.Close()
