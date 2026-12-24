@@ -285,7 +285,9 @@ function RebuildJob({ job }: { job: Job }) {
             <ul className="grid gap-1 text-xs">
               {job.failed.map((f) => (
                 <li key={f.id} className="min-w-0 break-words">
-                  <span className="font-mono break-all">{f.id}</span>: {f.error}
+                  <span className="font-mono break-all">{f.id}</span>
+                  {t.fmt.colon}
+                  {tss.rebuild.failed[f.code ?? ''] ?? tss.rebuild.failed.other}
                 </li>
               ))}
             </ul>

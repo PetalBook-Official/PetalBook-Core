@@ -63,9 +63,12 @@ export const storageTargetEn: StorageTargetMessages = {
   old: 'Earlier targets',
   oldHelp: 'Read only: spaces are still on these, and their repositories stay where they are.',
   leftovers: 'Repositories left over',
+  leftoversSearch: 'Search repositories left over',
   leftoversHelp:
-    'A space that could not be made left these repositories behind, and the server does not delete what it cannot show to be empty. Delete them on GitHub, or use them for a space.',
+    'A space that could not be created or moved left these repositories behind, and the server could not delete them.',
   leftoverRole: { content: 'for the space', assets: 'for its attachments' } as Record<string, string>,
+  leftoverByHand: 'This repository needs to be deleted by hand on GitHub.',
+  leftoverAgain: 'It is used again when the same person repeats the creation or the move.',
   errors: {
     feature_off: 'This organization may not store its spaces at a target of its own.',
     installation_not_yours: 'That is not one of this organization’s GitHub installations.',

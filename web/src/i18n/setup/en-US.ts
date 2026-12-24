@@ -94,7 +94,7 @@ export const setupEn: SetupMessages = {
     },
     manual: {
       title: 'By hand: register the App on GitHub',
-      body: 'On GitHub, under Settings, Developer settings, GitHub Apps, choose New GitHub App: installable on any account, “Request user authorization (OAuth) during installation” ticked, with the Contents (read and write), Metadata (read) and Administration (read and write) permissions. Give it these addresses:',
+      body: 'On GitHub, under Settings, Developer settings, GitHub Apps, choose New GitHub App: installable on any account, “Request user authorization (OAuth) during installation” ticked, with the Contents (read and write), Metadata (read) and Repository creation (read and write) permissions. Add Administration (read and write) only if the server is to delete repositories in the site’s storage organization. Give it these addresses:',
       open: 'Open GitHub’s page for a new App',
       callback: 'Callback URL',
       webhook: 'Webhook URL',

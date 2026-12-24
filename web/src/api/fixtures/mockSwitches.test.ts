@@ -22,6 +22,7 @@ const KEYS = [
   'MOCK_SCOPED',
   'MOCK_HOME',
   'MOCK_MOVES',
+  'MOCK_TO_DELETE',
   'MOCK_VIEWAS',
 ]
 afterEach(() => {
@@ -92,6 +93,19 @@ describe('MOCK_MOVES', () => {
     expect(moves('1').items).toHaveLength(3)
     const none = moves('unusable')
     expect([none.effective.usable, none.items.length]).toEqual([false, 0])
+  })
+})
+
+describe('MOCK_TO_DELETE', () => {
+  it('has as many repositories that wait to be deleted, each in one state the server knows', () => {
+    const fx = mock({ MOCK_TO_DELETE: '100' })
+    fx.handle('POST', '/api/login', JSON.stringify({ username: 'admin', password: 'petalbook-admin' }))
+    const { toDelete } = get(fx, '/api/admin/storage/site-target').body as {
+      toDelete: { repositoryId: number; reason: string; emptiedAt: string | null }[]
+    }
+    expect(new Set(toDelete.map((r) => r.repositoryId)).size).toBe(100)
+    expect(new Set(toDelete.map((r) => r.reason)).size).toBe(11)
+    expect(toDelete.some((r) => r.emptiedAt)).toBe(true)
   })
 })
 

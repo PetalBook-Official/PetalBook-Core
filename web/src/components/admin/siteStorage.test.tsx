@@ -5,9 +5,9 @@ import { Route, Routes } from 'react-router'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { emptySpace } from '@/api/fixtures/data/model'
-import { REBUILD_SECONDS, siteTarget } from '@/api/fixtures/data/siteStorage'
+import { REBUILD_SECONDS, reposToDelete, siteTarget, WAIT_REASONS } from '@/api/fixtures/data/siteStorage'
 import type { FixtureServer } from '@/api/fixtures/server'
-import type { SpaceInfo } from '@/api/types'
+import type { SiteStorageToDelete, SpaceInfo } from '@/api/types'
 import { pollMs } from '@/api/manage'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { NewSpaceDialog } from '@/components/layout/NewSpaceDialog'
@@ -19,6 +19,7 @@ import { tg as tgh } from '@/i18n/github'
 import { tm } from '@/i18n/moves'
 import { tss } from '@/i18n/siteStorage'
 import { tst } from '@/i18n/storageTarget'
+import { absoluteTime } from '@/lib/time'
 import { moveError } from '@/lib/moveError'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
@@ -145,6 +146,159 @@ describe("the site's storage organization part", () => {
     expect(text()).toContain(tss.oldHelp)
   })
 
+  describe('the repositories to delete on GitHub', () => {
+    const w = tss.toDelete
+    const repo = (repositoryId: number, extra: Partial<SiteStorageToDelete> = {}): SiteStorageToDelete => ({
+      target: 'site-5001',
+      repository: `petalbook-store/notes-${repositoryId}`,
+      repositoryId,
+      url: `https://github.com/petalbook-store/notes-${repositoryId}`,
+      role: 'content',
+      space: '01JGONE0001',
+      why: 'purged',
+      since: '2026-12-23T09:00:00Z',
+      emptiedAt: null,
+      reason: '',
+      nextLook: '2099-12-24T09:00:00Z',
+      ...extra,
+    })
+    const list = (items: SiteStorageToDelete[], extra: Parameters<typeof siteTarget>[2] = {}) =>
+      open((d) => {
+        withTarget(d, extra)
+        d.admin.siteStorage.toDelete = items
+      })
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="to-delete"] > li')]
+    const row = (id: number) => document.querySelector<HTMLElement>(`[data-repository="${id}"]`)!
+
+    it('are not spoken of when there are none', async () => {
+      await list([])
+      expect(slot('to-delete')).toBeNull()
+      expect(text()).not.toContain(w.title)
+    })
+
+    it('say which each is, that it is deleted by hand, and link to exactly it', async () => {
+      await list([
+        repo(1),
+        repo(2, { emptiedAt: '2026-12-23T10:00:00Z', role: 'assets', why: 'moved_out', since: '2026-12-22T09:00:00Z' }),
+      ])
+      const link = row(1).querySelector('a')!
+      expect(link.getAttribute('href')).toBe('https://github.com/petalbook-store/notes-1')
+      expect(link.target).toBe('_blank')
+      expect(link.rel).toContain('noopener')
+      // Its name says which one, and where it opens.
+      expect(link.textContent).toContain('petalbook-store/notes-1')
+      expect(link.textContent).toContain(tgd.newTab)
+      for (const s of [w.byHand, w.states.content, w.why.purged, w.reasons[''], absoluteTime('2099-12-24T09:00:00Z')])
+        expect(row(1).textContent).toContain(s)
+      expect(row(1).textContent).toMatch(new RegExp(`${w.repositoryId}\\s*1(?!\\d)`))
+      for (const s of [
+        w.byHand,
+        w.states.emptied,
+        w.why.moved_out,
+        w.roles.assets,
+        absoluteTime('2026-12-23T10:00:00Z'),
+        absoluteTime('2026-12-22T09:00:00Z'),
+      ])
+        expect(row(2).textContent).toContain(s)
+      expect(row(2).textContent).not.toContain(w.reasons[''])
+    })
+
+    it.each(WAIT_REASONS)('give the reason in words: %s', async (reason) => {
+      await list([repo(1, { reason })])
+      expect(w.reasons[reason]).toBeTruthy()
+      expect(row(1).textContent).toContain(w.reasons[reason])
+      if (reason) expect(row(1).textContent).not.toMatch(new RegExp(`\\b${reason}\\b(?! )`))
+      expect(row(1).textContent).toContain(reason === 'changed' ? w.states.changed : w.states.content)
+    })
+
+    it('say what is new in one that was emptied, and nothing raw for a reason not known here', async () => {
+      await list([
+        repo(1, { emptiedAt: '2026-12-23T10:00:00Z', reason: 'changed' }),
+        repo(2, { reason: 'a_later_reason' }),
+        repo(3, { emptiedAt: '2026-12-23T10:00:00Z', reason: 'unavailable' }),
+      ])
+      expect(row(1).textContent).toContain(w.states.changed)
+      expect(row(1).textContent).not.toContain(w.states.emptied)
+      expect(row(2).textContent).toContain(w.reasons.other)
+      expect(text()).not.toContain('a_later_reason')
+      // What was emptied is, also when GitHub failed at a later look.
+      expect(row(3).textContent).toContain(w.states.emptied)
+      expect(row(3).textContent).toContain(w.reasons.unavailable)
+    })
+
+    it('are looked at in the next round when they are due, and have no link without an address', async () => {
+      await list([repo(1, { nextLook: '2020-01-01T00:00:00Z', url: '' })])
+      expect(row(1).textContent).toContain(w.nextRound)
+      expect(row(1).querySelector('a')).toBeNull()
+      expect(row(1).textContent).toContain(w.noAddress)
+    })
+
+    it('are drawn ten of a hundred, those with content first and then the oldest, and any is found', async () => {
+      const all = reposToDelete(100, Date.now())
+      await list([...all].reverse())
+      expect(rows()).toHaveLength(10)
+      expect(text()).toContain(w.count(100, all.filter((r) => r.emptiedAt).length))
+      const waiting = all.filter((r) => !r.emptiedAt).map((r) => String(r.repositoryId))
+      expect(rows().map((r) => r.dataset.repository)).toEqual(waiting.slice(0, 10))
+      await click(button(t.longList.showMore(20)))
+      expect(rows()).toHaveLength(30)
+      const search = document.querySelector<HTMLInputElement>(`input[aria-label="${w.search}"]`)!
+      await type(search, String(all[98].repositoryId))
+      expect(rows().map((r) => r.dataset.repository)).toEqual([String(all[98].repositoryId)])
+      await type(search, all[50].repository)
+      expect(rows()).toHaveLength(1)
+    })
+
+    it('are looked at now with the target’s own check, which says how many are left', async () => {
+      await list([repo(1), repo(2)])
+      m!.fx.data.admin.siteStorage.toDelete = [repo(2)]
+      await click(button(w.checkNow))
+      await settle(() => rows().length === 1, 'the entry gone')
+      expect(m!.requests.filter((r) => r.method === 'POST').map((r) => r.url)).toContain(
+        '/api/admin/storage/site-target/check',
+      )
+      await settle(() => text().includes(w.checked(1)), 'what is left')
+      m!.fx.fail(
+        'POST',
+        '/api/admin/storage/site-target/check',
+        429,
+        { code: 'rate_limited', message: 'x' },
+        { times: 1 },
+      )
+      await click(button(w.checkNow))
+      await settle(() => text().includes(tst.tooSoon), 'the refusal')
+      m!.fx.data.admin.siteStorage.toDelete = []
+      await click(button(w.checkNow))
+      await settle(() => slot('to-delete') === null, 'the list gone')
+      // The button went with the list: the keyboard goes on at the target's own check.
+      expect(document.activeElement).toBe(button(tst.check))
+    })
+
+    it('offer no check while the site has no target', async () => {
+      await open((d) => void (d.admin.siteStorage.toDelete = [repo(1)]))
+      expect(row(1)).not.toBeNull()
+      expect(button(w.checkNow)).toBeUndefined()
+    })
+  })
+
+  it('lists what failed creations and moves left in the site’s organization, ten at a time', async () => {
+    await open((d) =>
+      withTarget(d, {
+        leftovers: Array.from({ length: 12 }, (_, i) => ({
+          fullName: `petalbook-store/half-${i}`,
+          role: 'content',
+          created: '2026-12-23T08:00:00Z',
+          byHand: i === 0,
+        })),
+      }),
+    )
+    const items = [...slot('target-leftovers')!.querySelectorAll('li')]
+    expect(items).toHaveLength(10)
+    expect(items[0].textContent).toContain('petalbook-store/half-0')
+    expect(items[0].textContent).toContain(tst.leftoverByHand)
+    expect(items[1].textContent).toContain(tst.leftoverAgain)
+  })
+
   it('says why a broken target is broken, and offers no rebuild from it', async () => {
     await open((d) => withTarget(d, { state: 'broken', reason: 'not_installed' }))
     expect(slot('current-target')!.textContent).toContain(tss.notInstalled)
@@ -232,7 +386,14 @@ describe("the site's storage organization part", () => {
     it('asks for the confirmation, starts the job, shows its progress and then what it made', async () => {
       await open((d) => {
         withTarget(d)
-        d.admin.siteStorage.failed = [{ id: 'petalbook-store/broken-one', error: 'no space.yml' }]
+        d.admin.siteStorage.failed = [
+          { id: 'petalbook-store/broken-one', error: 'raw words' },
+          ...['unreadable', 'invalid', 'duplicate', 'no_space', 'leftover', 'a_later_code'].map((code) => ({
+            id: `petalbook-store/${code.replace(/_/g, '-')}`,
+            error: 'raw words',
+            code,
+          })),
+        ]
       })
       await click(button(tss.rebuild.button))
       await settle(() => rebuildDialog()?.querySelector('[data-slot="plan-line"]') != null, 'the plan')
@@ -268,7 +429,9 @@ describe("the site's storage organization part", () => {
       expect(made[1].querySelector('[data-slot="rebuild-wanted"]')!.textContent).toBe(tss.rebuild.wanted('01JGONE0001'))
       expect(slot('rebuild-known')!.textContent).toBe(tss.rebuild.known(3))
       expect(slot('rebuild-failed')!.textContent).toContain('petalbook-store/broken-one')
-      expect(slot('rebuild-failed')!.textContent).toContain('no space.yml')
+      for (const said of Object.values(tss.rebuild.failed)) expect(slot('rebuild-failed')!.textContent).toContain(said)
+      expect(slot('rebuild-failed')!.textContent).not.toContain('raw words')
+      expect(slot('rebuild-failed')!.textContent).not.toContain('a_later_code')
       expect(text()).toContain(tss.rebuild.madeTitle(2))
     })
 

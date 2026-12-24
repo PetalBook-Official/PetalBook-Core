@@ -1337,9 +1337,15 @@ export interface StorageTarget {
   updatedBy: string
   updated: string
   warnings?: string[]
-  // Repositories made here for a space that was not made, and kept: a failed creation deletes only an empty
-  // repository it made itself, and lists the rest.
-  leftovers: { fullName: string; role: 'content' | 'assets'; created: string }[]
+  // Repositories that a failed creation or move left here. The next try of the same person uses one again, unless it is
+  // `byHand`: somebody deletes that one on GitHub.
+  leftovers: TargetLeftover[]
+}
+export interface TargetLeftover {
+  fullName: string
+  role: 'content' | 'assets'
+  created: string
+  byHand: boolean
 }
 // The target in use (none: null) and the old ones that spaces are still on.
 export interface StorageTargets {
@@ -1351,9 +1357,9 @@ export interface StorageTargetInput {
   installation: number
   prefix: string
 }
-// The site's storage organization (docs/api.md, "The site's storage organization"): the same target without a prefix or
-// leftovers, and the old ones that spaces (the recycle bin's among them) are still on.
-export type SiteStorageTarget = Omit<StorageTarget, 'prefix' | 'leftovers'>
+// The site's storage organization (docs/api.md, "The site's storage organization"): the same target without a
+// prefix, and the old ones that spaces (the recycle bin's among them) are still on.
+export type SiteStorageTarget = Omit<StorageTarget, 'prefix'>
 export interface SiteStorageTargets {
   target: SiteStorageTarget | null
   old: SiteStorageTarget[]

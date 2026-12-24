@@ -1,0 +1,146 @@
+import { ExternalLink, RefreshCw } from 'lucide-react'
+import type { SiteStorageToDelete } from '@/api/types'
+import { FormNotice } from '@/components/auth/Field'
+import { Spinner } from '@/components/common'
+import { SettingsSection } from '@/components/settings/SettingsParts'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
+import { Reveal } from '@/components/ui/motion'
+import { tgd } from '@/i18n/guide'
+import { tss } from '@/i18n/siteStorage'
+import { tst } from '@/i18n/storageTarget'
+import { CARD_EDGE } from '@/lib/density'
+import { absoluteTime } from '@/lib/time'
+
+const w = tss.toDelete
+
+type State = 'content' | 'changed' | 'emptied'
+const stateOf = (r: SiteStorageToDelete): State =>
+  r.reason === 'changed' ? 'changed' : r.emptiedAt ? 'emptied' : 'content'
+
+// Those whose content may be there still first, then the ones that have waited longest.
+const byNeed = (a: SiteStorageToDelete, b: SiteStorageToDelete) =>
+  Number(stateOf(a) === 'emptied') - Number(stateOf(b) === 'emptied') ||
+  Date.parse(a.since) - Date.parse(b.since) ||
+  a.repository.localeCompare(b.repository)
+
+// One that is due is looked at in the server's next round, whenever that is.
+const nextLookOf = (r: SiteStorageToDelete) =>
+  Date.parse(r.nextLook) > Date.now() ? absoluteTime(r.nextLook) : w.nextRound
+
+const textOf = (r: SiteStorageToDelete) =>
+  [r.repository, r.repositoryId, r.space, w.states[stateOf(r)], w.why[r.why] ?? ''].join(' ')
+
+// The repositories of the site's organization that the server should have deleted and could not (docs/api.md,
+// "Deleting"): an administrator deletes each on GitHub. The id is shown beside the name, which is as of the last look:
+// another repository may have it by now. `check` is the target's own check, left out while there is no target.
+export function SiteReposToDelete({
+  items,
+  check,
+}: {
+  items: SiteStorageToDelete[]
+  check?: { run: () => void; pending: boolean; error: string }
+}) {
+  const list = useLongList([...items].sort(byNeed), textOf, { first: 10, step: 20 })
+  return (
+    <Reveal open={items.length > 0}>
+      {items.length > 0 && (
+        <SettingsSection
+          title={w.title}
+          description={w.intro}
+          help={
+            <div className="grid gap-2">
+              {w.help.map((p) => (
+                <p key={p}>{p}</p>
+              ))}
+            </div>
+          }
+        >
+          <p className="text-sm">{w.count(items.length, items.filter((r) => stateOf(r) === 'emptied').length)}</p>
+          {(check || list.search) && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={w.search} />}
+              {check && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={check.pending}
+                  focusableWhenDisabled
+                  onClick={check.run}
+                >
+                  {check.pending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
+                  {check.pending ? tst.checking : w.checkNow}
+                </Button>
+              )}
+            </div>
+          )}
+          {check && <FormNotice>{check.error}</FormNotice>}
+          <ul className="grid grid-cols-1 gap-2" data-slot="to-delete">
+            {list.shown.map((r) => (
+              <Repo key={`${r.target}:${r.repositoryId}`} r={r} />
+            ))}
+          </ul>
+          <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
+        </SettingsSection>
+      )}
+    </Reveal>
+  )
+}
+
+function Repo({ r }: { r: SiteStorageToDelete }) {
+  const state = stateOf(r)
+  const facts: [string, string][] = [
+    [w.repositoryId, String(r.repositoryId)],
+    ...(r.space ? [[w.space, r.space] as [string, string]] : []),
+    [w.waiting, absoluteTime(r.since)],
+    ...(r.emptiedAt ? [[w.emptiedAt, absoluteTime(r.emptiedAt)] as [string, string]] : []),
+    [w.nextLook, nextLookOf(r)],
+  ]
+  return (
+    <li
+      className={`grid min-w-0 gap-2 rounded-md border p-3 text-sm ${CARD_EDGE}`}
+      data-repository={r.repositoryId}
+      data-state={state}
+    >
+      <div className="grid min-w-0 gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 font-medium break-all">{r.repository}</span>
+          <Badge variant={state === 'emptied' ? 'secondary' : 'warning'}>{w.states[state]}</Badge>
+        </div>
+        <p className="text-xs text-muted-foreground">{[w.roles[r.role], w.why[r.why]].filter(Boolean).join(' · ')}</p>
+      </div>
+      <div className="grid gap-1 break-words">
+        <p>{w.byHand}</p>
+        {(state !== 'emptied' || r.reason !== '') && <p>{w.reasons[r.reason] ?? w.reasons.other}</p>}
+      </div>
+      <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+        {facts.map(([name, value]) => (
+          <div key={name} className="contents">
+            <dt>{name}</dt>
+            <dd className="break-all tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {r.url ? (
+        <div>
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<a href={r.url} target="_blank" rel="noopener noreferrer" />}
+          >
+            <ExternalLink aria-hidden="true" />
+            {w.open}
+            <span className="sr-only">
+              {' '}
+              {r.repository} {tgd.newTab}
+            </span>
+          </Button>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">{w.noAddress}</p>
+      )}
+    </li>
+  )
+}

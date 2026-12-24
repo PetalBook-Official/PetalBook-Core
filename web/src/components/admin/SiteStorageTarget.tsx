@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { CircleAlert, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
@@ -34,7 +34,9 @@ import { tss } from '@/i18n/siteStorage'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { useAcrossSite } from './TenantScope'
+import { SiteReposToDelete } from './SiteReposToDelete'
 import { SiteStorageRebuild } from './SiteStorageRebuild'
+import { TargetLeftovers } from './TargetLeftovers'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 
 const reasonOf = (e: ApiError): string => {
@@ -58,8 +60,45 @@ export function SiteStorageTarget() {
   return site ? <Part /> : null
 }
 
+// The check of the target, which looks at the repositories to delete too. What it was refused is told where it was asked.
+type Asked = 'target' | 'toDelete'
+function useCheck(whenNoneLeft: () => void) {
+  const check = useCheckSiteStorageTarget()
+  const [noneLeft, setNoneLeft] = useState(0)
+  // Once the page shows the answer: the button that is given the focus takes none while the check runs.
+  useEffect(() => {
+    if (noneLeft > 0) whenNoneLeft()
+    // Once for each such answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noneLeft])
+  const [error, setError] = useState<{ at: Asked; text: string } | null>(null)
+  return (at: Asked) => ({
+    pending: check.isPending,
+    error: error?.at === at ? error.text : '',
+    run: () => {
+      setError(null)
+      check.mutate(undefined, {
+        onSuccess: (r) => {
+          if (at !== 'toDelete') return
+          toast.success(tss.toDelete.checked(r.toDelete.length))
+          if (r.toDelete.length === 0) setNoneLeft((n) => n + 1)
+        },
+        onError: (e) =>
+          setError({
+            at,
+            text: e instanceof ApiError && e.status === 429 ? tst.tooSoon : `${tss.checkFailed}: ${errorText(e)}`,
+          }),
+      })
+    },
+  })
+}
+type Check = ReturnType<ReturnType<typeof useCheck>>
+
 function Part() {
   const targets = useSiteStorageTarget()
+  // The button in the list goes with its last entry: the keyboard goes on at the same check of the target.
+  const checkButton = useRef<HTMLButtonElement>(null)
+  const check = useCheck(() => checkButton.current?.focus())
   if (targets.isPending) return <SectionSkeleton />
   if (targets.isError)
     return (
@@ -69,13 +108,19 @@ function Part() {
         onRetry={() => void targets.refetch()}
       />
     )
-  const { target, old } = targets.data
+  const { target, old, toDelete } = targets.data
   return (
     <div className={`grid w-full max-w-3xl min-w-0 grid-cols-1 ${SECTION_STACK}`} data-slot="site-storage-target">
       <SettingsSection title={tss.title} description={tss.intro}>
-        {target ? <Current target={target} /> : <p className="text-sm text-muted-foreground">{tss.none}</p>}
+        {target ? (
+          <Current target={target} check={check('target')} checkRef={checkButton} />
+        ) : (
+          <p className="text-sm text-muted-foreground">{tss.none}</p>
+        )}
         <Choose target={target} />
       </SettingsSection>
+      <SiteReposToDelete items={toDelete} check={target ? check('toDelete') : undefined} />
+      <TargetLeftovers targets={[target, ...old]} />
       {target && target.state !== 'broken' && <SiteStorageRebuild target={target} />}
       {old.length > 0 && (
         <SettingsSection title={tst.old} description={tss.oldHelp}>
@@ -113,17 +158,16 @@ function reasonText(reason: string): string {
 }
 
 // The target in use: its organization, state with the reason, the spaces stored there, and the checks.
-function Current({ target }: { target: Target }) {
-  const check = useCheckSiteStorageTarget()
-  const [error, setError] = useState('')
+function Current({
+  target,
+  check,
+  checkRef,
+}: {
+  target: Target
+  check: Check
+  checkRef: RefObject<HTMLButtonElement | null>
+}) {
   const [removing, setRemoving] = useState(false)
-  const run = () => {
-    setError('')
-    check.mutate(undefined, {
-      onError: (e) =>
-        setError(e instanceof ApiError && e.status === 429 ? tst.tooSoon : `${tss.checkFailed}: ${errorText(e)}`),
-    })
-  }
   return (
     <div className={`min-w-0 rounded-md border p-3 ${CARD_EDGE}`} data-slot="current-target" data-state={target.state}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -147,16 +191,16 @@ function Current({ target }: { target: Target }) {
         {target.checkedAt ? tst.checked(absoluteTime(target.checkedAt)) : tst.neverChecked}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" disabled={check.isPending} onClick={run}>
-          {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-          {check.isPending ? tst.checking : tst.check}
+        <Button type="button" variant="outline" ref={checkRef} disabled={check.pending} onClick={check.run}>
+          {check.pending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
+          {check.pending ? tst.checking : tst.check}
         </Button>
         <Button type="button" variant="ghost" className="text-destructive" onClick={() => setRemoving(true)}>
           <Trash2 aria-hidden="true" />
           {tst.remove}
         </Button>
       </div>
-      <FormNotice>{error}</FormNotice>
+      <FormNotice>{check.error}</FormNotice>
       {removing && <Remove spaces={target.spaces} onClose={() => setRemoving(false)} />}
     </div>
   )

@@ -9,6 +9,7 @@ import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { CONNECT_SCENES, sceneOfConnect } from '../src/api/fixtures/data/connect.ts'
 import { MOVE_SCENES, sceneOfMove } from '../src/api/fixtures/data/moves.ts'
+import { reposToDelete, siteTarget } from '../src/api/fixtures/data/siteStorage.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
 import { seedTraffic } from '../src/api/fixtures/data/traffic.ts'
 import { seedUsage, seedUsageVersions } from '../src/api/fixtures/data/usage.ts'
@@ -215,6 +216,8 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //   MOCK_MOVES=1     with MOCK_ORGS: Acme stores new spaces at its own storage target, and three of its spaces are still on the
 //                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
 //                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
+//   MOCK_TO_DELETE=<n>  the site has a storage organization, and n of its repositories wait to be deleted on GitHub, with
+//                    every reason in turn, and a few that failed creations left (存储与同步 → 站点存储组织)
 //   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Spaces, Public traffic); otherwise a few have
 //   MOCK_USAGE=empty|off|many  the usage overview (Administration, Users, Usage) has counted nothing yet, or is switched off;
 //                    otherwise it has two months of made-up counts
@@ -561,6 +564,19 @@ function seedAccounts(d: FixtureData) {
     }
   }
 
+  const toDelete = Number(process.env.MOCK_TO_DELETE ?? 0)
+  if (toDelete > 0) {
+    const created = new Date(Date.now() - 86_400_000).toISOString()
+    d.admin.siteStorage.target = siteTarget('petalbook-store', 5001, {
+      spaces: 42,
+      warnings: ['administration_missing'],
+      leftovers: [
+        { fullName: 'petalbook-store/acme-draft', role: 'content', created, byHand: false },
+        { fullName: 'petalbook-store/01jgone9999-assets', role: 'assets', created, byHand: true },
+      ],
+    })
+    d.admin.siteStorage.toDelete = reposToDelete(toDelete, Date.now())
+  }
   if (process.env.MOCK_CONNECT === '1') {
     d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: true }
     for (const scene of CONNECT_SCENES)

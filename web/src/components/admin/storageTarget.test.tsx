@@ -201,8 +201,8 @@ describe("an organization's storage target, in its console", () => {
       d.admin.storageTarget[id] = {
         target: target({
           leftovers: [
-            { fullName: 'kazuhahub/notes', role: 'content', created: '2026-11-27T08:00:00Z' },
-            { fullName: 'kazuhahub/notes-assets', role: 'assets', created: '2026-11-27T08:00:00Z' },
+            { fullName: 'kazuhahub/notes', role: 'content', created: '2026-11-27T08:00:00Z', byHand: false },
+            { fullName: 'kazuhahub/notes-assets', role: 'assets', created: '2026-11-27T08:00:00Z', byHand: true },
           ],
         }),
         old: [],
@@ -213,6 +213,11 @@ describe("an organization's storage target, in its console", () => {
     expect(list.textContent).toContain('kazuhahub/notes-assets')
     expect(list.textContent).toContain(tst.leftoverRole.assets)
     expect(text()).toContain(tst.leftovers)
+    // Whether a later try uses it, or somebody has to delete it.
+    const [content, assets] = [...list.querySelectorAll('li')].map((li) => li.textContent)
+    expect(content).toContain(tst.leftoverAgain)
+    expect(content).not.toContain(tst.leftoverByHand)
+    expect(assets).toContain(tst.leftoverByHand)
     expect(list.querySelector('button')).toBeNull()
   })
 

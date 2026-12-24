@@ -92,7 +92,7 @@ export const setupZhCN = {
     },
     manual: {
       title: '手动：在 GitHub 上注册 App',
-      body: '在 GitHub 的「Settings → Developer settings → GitHub Apps → New GitHub App」中新建一个 App：允许安装在任何账号上，勾选「Request user authorization (OAuth) during installation」，权限设为 Contents（读写）、Metadata（只读）、Administration（读写）。并填入下方的地址：',
+      body: '在 GitHub 的「Settings → Developer settings → GitHub Apps → New GitHub App」中新建一个 App：允许安装在任何账号上，勾选「Request user authorization (OAuth) during installation」，权限设为 Contents（读写）、Metadata（只读）、Repository creation（读写）。只有需要由服务器删除站点存储组织中的仓库时，才添加 Administration（读写）。并填入下方的地址：',
       open: '打开 GitHub 的新建 App 页面',
       callback: '回调地址（Callback URL）',
       webhook: 'Webhook 地址（Webhook URL）',
