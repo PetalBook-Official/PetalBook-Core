@@ -33,11 +33,7 @@ export function BarLook({
         {title || <span className="opacity-60">{tan.editor.title}</span>}
       </span>
       <span className={button}>{tan.bar.view}</span>
-      {kind === 'urgent' ? (
-        <span className={button}>{tan.bar.gotIt}</span>
-      ) : (
-        <X className="size-4 shrink-0" aria-hidden="true" />
-      )}
+      <X className="size-4 shrink-0" aria-hidden="true" />
     </div>
   )
 }

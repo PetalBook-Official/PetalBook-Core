@@ -9,7 +9,6 @@ export const announcementsEn: AnnouncementMessages = {
     region: 'Announcement',
     view: 'View',
     close: 'Close',
-    gotIt: 'Got it',
     position: (at, of) => `${at}/${of}`,
     onlyYou: 'Only you',
     closeFailed: 'The announcement could not be closed. Try again.',
@@ -29,7 +28,7 @@ export const announcementsEn: AnnouncementMessages = {
   kindHelp: {
     general: 'New features and tips. The bar is off unless you turn it on.',
     warning: 'What affects use, such as maintenance or a changed limit. The bar is on and can be closed.',
-    urgent: 'Vulnerabilities, leaked data, terms, the end of a feature. The bar stays until “Got it”.',
+    urgent: 'Vulnerabilities, leaked data, terms, the end of a feature. The bar stays until the person closes it.',
   },
   states: {
     draft: 'Draft',
@@ -117,7 +116,7 @@ export const announcementsEn: AnnouncementMessages = {
     linkDone: 'Done',
     count: (n, max) => `${num(n)} / ${num(max)}`,
     bar: 'Bar at the top',
-    barUrgent: 'Always shown. It stays until the person chooses “Got it”.',
+    barUrgent: 'Always shown. It stays until the person closes it.',
     barOff: 'Off',
     shows: 'Shown for',
     days: (n) => (n === 1 ? '1 day' : `${n} days`),

@@ -11,7 +11,6 @@ export const announcementsZhCN = {
     region: '公告',
     view: '查看',
     close: '关闭',
-    gotIt: '知道了',
     position: (at: number, of: number) => `${at}/${of}`,
     onlyYou: '仅你可见',
     closeFailed: '未能关闭公告，请重试。',
@@ -31,7 +30,7 @@ export const announcementsZhCN = {
   kindHelp: {
     general: '新功能、使用建议等。顶部横条默认关闭。',
     warning: '影响使用的事项，如维护或限制调整。顶部横条默认开启，可以关闭。',
-    urgent: '漏洞、数据泄露、条款变更或功能停用。顶部横条保留到点击“知道了”。',
+    urgent: '漏洞、数据泄露、条款变更或功能停用。顶部横条保留到对方关闭为止。',
   },
   states: {
     draft: '草稿',
@@ -120,7 +119,7 @@ export const announcementsZhCN = {
     linkDone: '完成',
     count: (n: number, max: number) => `${num(n)} / ${num(max)}`,
     bar: '顶部横条',
-    barUrgent: '始终显示，保留到对方点击“知道了”。',
+    barUrgent: '始终显示，保留到对方关闭为止。',
     barOff: '关闭',
     shows: '显示',
     days: (n: number) => `${n} 天`,

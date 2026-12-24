@@ -183,7 +183,6 @@ function BarRow({
 }) {
   const close = useCloseBar()
   const titleRow = useTitleBanner()
-  const urgent = bar.level === 'urgent'
   const look = LOOK[bar.color]
   // Where the focus was before it came into the bar: it goes back there.
   const from = useRef<HTMLElement | null>(null)
@@ -274,34 +273,20 @@ function BarRow({
               <Eye className="min-[375px]:hidden" aria-hidden="true" />
               <span className="max-[374px]:sr-only">{tan.bar.view}</span>
             </Button>
-            {urgent ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-slot="announcement-got-it"
-                onMouseDown={keep}
-                onClick={dismiss}
-                className={`${action} px-3.5 ${look.button}`}
-              >
-                {tan.bar.gotIt}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                data-slot="announcement-got-it"
-                aria-label={tan.bar.close}
-                title={tan.bar.close}
-                onMouseDown={keep}
-                onClick={dismiss}
-                // The cross itself ends on the line the top bar's buttons end on, not its box.
-                className={`-mr-[11px] size-8 shrink-0 pointer-coarse:size-8 touch-hit ${look.close}`}
-              >
-                <X aria-hidden="true" />
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              data-slot="announcement-close"
+              aria-label={tan.bar.close}
+              title={tan.bar.close}
+              onMouseDown={keep}
+              onClick={dismiss}
+              // The cross itself ends on the line the top bar's buttons end on, not its box.
+              className={`-mr-[11px] size-8 shrink-0 pointer-coarse:size-8 touch-hit ${look.close}`}
+            >
+              <X aria-hidden="true" />
+            </Button>
           </span>
         </span>
       </Swap>

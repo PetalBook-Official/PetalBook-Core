@@ -9486,7 +9486,7 @@ is a draft.
 |---|---|---|---|---|---|
 | `general` | 一般 | General | blue or white, Info | off by default; can be closed | 7 days |
 | `warning` | 警告 | Warning | amber, TriangleAlert | on by default; can be closed | 7 days |
-| `urgent` | 紧急 | Urgent | red, OctagonAlert | always; stays until "Got it" | 30 days |
+| `urgent` | 紧急 | Urgent | red, OctagonAlert | always; stays until the person closes it | 30 days |
 
 The level alone decides the icon, and the color too but for `general`, which
 has two. `color` is that color, beside `kind` or `level` wherever an
