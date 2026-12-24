@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { EASE, flow, motionOk, SHIFT } from '@/lib/motion'
+import { underPicture } from '@/lib/pageBack'
 
 // Back and the page's name in the bar go from where they stood to where they stand (docs/design/motion.md, "Back and the
 // name in the bar"). Each page draws a bar of its own, so a transition of the stylesheet cannot do it: a bar that leaves
@@ -28,8 +29,9 @@ function read(bar: HTMLElement): Stood {
 let left: (Stood & { at: number }) | null = null
 const GAP_MS = 100
 
-// `state`: what of this bar places the two; `on`: whether they move at all (a phone, or a screen that is touched).
-export function useBarMove(bar: RefObject<HTMLElement | null>, state: string, on: boolean) {
+// `state`: what of this bar places the two; `on`: whether they move at all (a phone, or a screen that is touched);
+// `drawn`: the bar comes with a page that the browser has already moved.
+export function useBarMove(bar: RefObject<HTMLElement | null>, state: string, on: boolean, drawn = false) {
   const stood = useRef<Stood | null>(null)
   const running = useRef<Animation[]>([])
   const may = useRef(on)
@@ -43,7 +45,7 @@ export function useBarMove(bar: RefObject<HTMLElement | null>, state: string, on
     running.current.forEach((m) => m.cancel())
     running.current = []
     const now = (stood.current = read(el))
-    if (!may.current || !motionOk()) return
+    if (!may.current || !motionOk() || underPicture()) return
     for (const part of ['back', 'name'] as const) {
       const at = now[part]
       const was = from[part]
@@ -60,13 +62,15 @@ export function useBarMove(bar: RefObject<HTMLElement | null>, state: string, on
     latest.current = move
   })
 
+  // (As it was when the bar came.)
+  const came = useRef(drawn)
   // The bar comes, and goes.
   useLayoutEffect(() => {
     const el = bar.current
     if (!el) return
     const from = left
     left = null
-    if (from && performance.now() - from.at < GAP_MS) latest.current(from)
+    if (from && performance.now() - from.at < GAP_MS && !came.current) latest.current(from)
     else stood.current = read(el)
     return () => {
       left = { ...read(el), at: performance.now() }

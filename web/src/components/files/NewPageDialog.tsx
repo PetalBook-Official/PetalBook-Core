@@ -38,7 +38,7 @@ export default function NewPageDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+    <Dialog open busy={busy} onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent>
         <form
           className="grid gap-4"

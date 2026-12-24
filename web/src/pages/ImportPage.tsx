@@ -25,6 +25,7 @@ import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import { checkFolderPath } from '@/lib/folders'
+import { useAsksToLeave } from '@/lib/layers'
 import { isAsking, onMayLeave } from '@/lib/leaving'
 import { addReports, classifyFiles, emptyReport, mergeFiles } from '@/lib/importFiles'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -98,6 +99,7 @@ export default function ImportPage() {
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
+  useAsksToLeave(running !== null)
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       isAsking() && busyRef.current && !isSettingsHop(currentLocation, nextLocation),

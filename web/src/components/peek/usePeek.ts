@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useUrls } from '@/api/hooks'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useStepInPage } from '@/lib/layers'
 import { prefsStore } from '@/lib/prefsStore'
 
 // A side peek: a page open beside the listing it was picked from, named in the listing's address as `?peek=<id>`, so
@@ -65,6 +66,8 @@ export function usePeek(): Peek {
   const phone = useIsMobile()
   const current = params.get('peek') || null
   const state = (location.state ?? null) as PeekState | null
+  // Back from it closes it, and leaves the page in it.
+  useStepInPage(current !== null && !!state?.peekPushed, false)
   // The address as it is when a change is made, not as it was when the change was asked for: a page put back from
   // its draft opens in the peek after a request, and a sort chosen meanwhile must stay.
   const latest = useRef(location)

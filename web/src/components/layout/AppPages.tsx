@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type ReactNode } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   UNSAFE_LocationContext as LocationContext,
   parsePath,
@@ -10,6 +10,8 @@ import {
 } from 'react-router'
 import { HeldSpace, useActiveSpace } from '@/api/hooks'
 import { useOpening } from '@/components/ui/motion'
+import { useStepInPage } from '@/lib/layers'
+import { startOf, stepTo, type Way } from '@/lib/pageMotion'
 import { isAdminPath } from '@/lib/realm'
 import { isSettingsPath, useHeldSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
 
@@ -37,6 +39,7 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
   const real = useLocation()
   const navigationType = useNavigationType()
   const open = isSettingsPath(real.pathname)
+  useStepInPage(open, true)
   const fresh = useMemo<Held>(() => ({ location: real, navigationType }), [real, navigationType])
   // The last place that was not settings, kept as it was (the same location object) for the page to stay under.
   const [held, setHeld] = useState<Held | null>(null)
@@ -65,11 +68,26 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
     return { location, navigationType: 'POP' as Held['navigationType'] }
   }, [open, live, held, target])
 
-  // A page that is opened fades in, also one that is there at once; a change of what is asked of it (a sort, a filter,
+  // Which way the last step went, each step told once: before the page it leads to comes in.
+  const way = useRef<Way>('level')
+  useLayoutEffect(() => {
+    const top = (real.state as { top?: boolean } | null)?.top === true
+    way.current = stepTo(navigationType, top, (window.history.state as { idx?: number } | null)?.idx)
+  }, [real, navigationType])
+
+  // A page that is opened comes in, also one that is there at once; a change of what is asked of it (a sort, a filter,
   // the words of a search) is the same page. Inside the administration the frame stands, and its page does this
   // (admin/AdminPage).
   const path = behind?.location.pathname ?? ''
-  const opening = useOpening<HTMLDivElement>(isAdminPath(path) ? 'admin' : path)
+  const wasAdmin = useRef(false)
+  const opening = useOpening<HTMLDivElement>(isAdminPath(path) ? 'admin' : path, undefined, () => ({
+    // (A crossing has a motion of its own: ui/motion, Crossover.)
+    from: isAdminPath(path) || wasAdmin.current ? undefined : startOf(way.current),
+    still: way.current === 'none',
+  }))
+  useLayoutEffect(() => {
+    wasAdmin.current = isAdminPath(path)
+  }, [path])
 
   return (
     <>

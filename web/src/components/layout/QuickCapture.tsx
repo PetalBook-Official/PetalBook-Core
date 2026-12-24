@@ -115,7 +115,7 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
       {children}
       <Dialog
         open={open && available && form !== null}
-        asks
+        asks={() => busy.current || pictures.current}
         onOpenChange={(o) => (o ? setOpen(true) : close())}
         onOpenChangeComplete={(o) => !o && dropForm()}
       >
