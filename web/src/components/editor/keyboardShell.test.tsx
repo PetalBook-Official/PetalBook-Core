@@ -485,11 +485,14 @@ describe('the page while the keyboard moves', () => {
   const say = (height: number) =>
     act(async () => shellApp!.emit('keyboard', { height, duration: 383, curve: 'system' }))
 
+  // Whether the bar is to stay at the bottom of the window as the keyboard goes.
+  let stays = false
+  const barStays = () => stays
   function Moving({ own, on }: { own: boolean; on: boolean }) {
     const ref = useRef<HTMLDivElement>(null)
     const scroller = useRef<HTMLDivElement>(null)
     const keyboard = useKeyboardOpen()
-    useKeyboardShell(ref, scroller, on && keyboard, false)
+    useKeyboardShell(ref, scroller, on && keyboard, false, undefined, barStays)
     return (
       <div ref={ref} data-testid="shell">
         <div ref={scroller} data-testid="box" style={own ? { overflowY: 'auto' } : undefined}>
@@ -525,6 +528,7 @@ describe('the page while the keyboard moves', () => {
     shellApp?.remove()
     shellApp = null
     vv().height = 400
+    stays = false
     Reflect.deleteProperty(root, 'clientHeight')
     vi.unstubAllGlobals()
     vi.useRealTimers()
@@ -745,6 +749,100 @@ describe('the page while the keyboard moves', () => {
     }
   })
 
+  // Asked for a size after a write, the browser works out the styles of the whole text at once: once is what it takes.
+  it('asks the page for its sizes before it writes and after, and never in between', async () => {
+    await open(['keyboard'])
+    document.querySelector('input')!.focus()
+    const log: string[] = []
+    const note = (what: string) => what !== log.at(-1) && log.push(what)
+    const undo: (() => void)[] = []
+    const watch = (on: object, name: string, what: string) => {
+      let at = on
+      while (!Object.getOwnPropertyDescriptor(at, name)) at = Object.getPrototypeOf(at) as object
+      const had = Object.getOwnPropertyDescriptor(at, name)!
+      const told = (f: unknown) =>
+        f &&
+        function (this: unknown, ...a: unknown[]) {
+          note(what)
+          return (f as (...a: unknown[]) => unknown).apply(this, a)
+        }
+      const next = had.get ? { ...had, get: told(had.get) } : { ...had, value: told(had.value) }
+      Object.defineProperty(at, name, next as PropertyDescriptor)
+      undo.push(() => Object.defineProperty(at, name, had))
+    }
+    watch(window, 'getComputedStyle', 'read')
+    watch(Element.prototype, 'getBoundingClientRect', 'read')
+    watch(Element.prototype, 'scrollTop', 'read')
+    Object.defineProperty(slot(), 'offsetHeight', { configurable: true, get: () => (note('read'), 48) })
+    Object.defineProperty(root, 'clientHeight', { configurable: true, get: () => (note('read'), 812) })
+    watch(CSSStyleDeclaration.prototype, 'setProperty', 'write')
+    watch(Element.prototype, 'setAttribute', 'write')
+    try {
+      await say(336)
+    } finally {
+      undo.forEach((f) => f())
+    }
+    uncut()
+    expect(log).toEqual(['read', 'write', 'read'])
+  })
+
+  // The page may be busy as the keyboard comes. The text then goes on from where it was seen, and takes no step.
+  it('makes up on the rest of the way for what a late first frame has missed', async () => {
+    const had = Element.prototype.animate
+    const media = window.matchMedia
+    window.matchMedia ??= (() => ({ matches: false })) as unknown as typeof window.matchMedia
+    exitGhostSwitch.off = false
+    const ways: { el: Element; from: string; how?: string; ms: number }[] = []
+    Element.prototype.animate = function (this: Element, frames: Keyframe[], how: KeyframeAnimationOptions) {
+      const { translate, composite } = frames[0]!
+      ways.push({ el: this, from: translate as string, how: composite, ms: how.duration as number })
+      return { cancel() {}, currentTime: 0, effect: { target: this } } as unknown as Animation
+    } as typeof had
+    const frames: (() => void)[] = []
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => frames.push(f))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const time = { currentTime: 0 }
+    Object.defineProperty(document, 'timeline', { configurable: true, value: time })
+    const drawn = (at: number) => {
+      time.currentTime = at
+      frames.splice(0).forEach((f) => f())
+    }
+    try {
+      for (const late of [false, true]) {
+        await open(['keyboard'])
+        const input = document.querySelector('input')!
+        input.getBoundingClientRect = () => new DOMRect(0, 700 - box().scrollTop, 300, 24)
+        input.focus()
+        ways.length = 0
+        const begins = performance.now() + 50
+        await say(336)
+        const text = () => ways.filter((w) => w.el === input)
+        expect(text()).toHaveLength(1)
+        const by = parseFloat(text()[0]!.from.split(' ')[1]!)
+        expect(by).toBeGreaterThan(100)
+        // Not begun, and what is on the screen by then: a quarter of the way is gone.
+        input.style.translate = `0px ${by}px`
+        drawn(begins - 10)
+        input.style.translate = `0px ${by * 0.75}px`
+        drawn(begins + (late ? 80 : 16))
+        const more = text().slice(1)
+        if (late) {
+          expect(more).toMatchObject([{ how: 'add', ms: 303 }])
+          expect(parseFloat(more[0]!.from.split(' ')[1]!)).toBeCloseTo(by * 0.25)
+        } else expect(more).toEqual([])
+        unmount?.()
+        shellApp?.remove()
+        document.body.innerHTML = ''
+      }
+      unmount = undefined
+    } finally {
+      Element.prototype.animate = had
+      window.matchMedia = media
+      Reflect.deleteProperty(document, 'timeline')
+      exitGhostSwitch.off = true
+    }
+  })
+
   it('lays out the room behind the keyboard as the focus goes, and takes it back if the keyboard stays', async () => {
     await open(null)
     await resize(476)
@@ -779,12 +877,16 @@ describe('the page while the keyboard moves', () => {
   describe('near the end of the text', () => {
     const TEXT = 6000
     let at = 0
+    let barHeight = 48
+    beforeEach(() => void (barHeight = 48))
     const layOut = () => {
       const el = box()
       const vvh = root.style.getPropertyValue('--vvh')
       const inShell = shell().hasAttribute(SHELL_ATTR)
       // Without a height it is as high as its text.
-      const high = !inShell ? 812 : vvh ? parseFloat(vvh) + (parseFloat(px('--kb-more')) || 0) - 48 : TEXT
+      // (A bar that is not drawn has no margin either.)
+      const row = barHeight && barHeight + (parseFloat(slot().style.marginBottom) || 0)
+      const high = !inShell ? 812 : vvh ? parseFloat(vvh) + (parseFloat(px('--kb-more')) || 0) - row : TEXT
       const most = TEXT + (parseFloat(el.style.paddingBottom) || 0) - high
       at = Math.max(0, Math.min(at, most))
       return high
@@ -792,9 +894,12 @@ describe('the page while the keyboard moves', () => {
     const line = { top: 0, bottom: 0 }
     async function atEnd(events: string[] | null) {
       await open(events, true)
+      shell().setAttribute('data-own-scroll', '')
       const el = box()
       Object.defineProperty(el, 'scrollTop', { get: () => (layOut(), at), set: (y: number) => ((at = y), layOut()) })
-      Object.defineProperty(slot(), 'offsetHeight', { configurable: true, get: () => (layOut(), 48) })
+      Object.defineProperty(el, 'clientHeight', { get: () => layOut() })
+      Object.defineProperty(el, 'scrollHeight', { get: () => TEXT + (parseFloat(el.style.paddingBottom) || 0) })
+      Object.defineProperty(slot(), 'offsetHeight', { configurable: true, get: () => (layOut(), barHeight) })
       el.getBoundingClientRect = () => new DOMRect(0, 0, 375, layOut())
       // The last field of the page, 20 px above its end.
       const input = document.querySelector('input')!
@@ -837,6 +942,98 @@ describe('the page while the keyboard moves', () => {
       await say(0)
       await wait(1000)
       expect(at).toBe(1000)
+    })
+
+    // The bar goes with the keyboard, and is taken away when that is down: before the shell is, on a page of an app.
+    async function up() {
+      await atEnd(['keyboard'])
+      await say(336)
+      await wait(1000)
+      box().scrollTop = 1e6
+      return at
+    }
+    const barTaken = () => {
+      barHeight = 0
+      layOut()
+    }
+    const END = TEXT - 812 - 48
+
+    describe('where things move', () => {
+      const had = Element.prototype.animate
+      const media = window.matchMedia
+      // How far each transform of the text begins from its place, with how much of the way gone by then.
+      let ways: { from: number; how?: string }[] = []
+      let gone = 0
+      const fromOf = (frames: Keyframe[]) => parseFloat(String(frames[0]!.translate).split(' ')[1]!)
+      beforeEach(() => {
+        window.matchMedia ??= (() => ({ matches: false })) as unknown as typeof window.matchMedia
+        exitGhostSwitch.off = false
+        ways = []
+        gone = 0
+        Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
+          const way = { from: fromOf(frames), how: frames[0]!.composite }
+          if (this !== slot()) ways.push(way)
+          const effect = {
+            target: this,
+            getComputedTiming: () => ({ progress: gone }),
+            setKeyframes: (next: Keyframe[]) => void (way.from = fromOf(next)),
+          }
+          return { cancel() {}, currentTime: 0, effect } as unknown as Animation
+        } as typeof had
+      })
+      afterEach(() => {
+        Element.prototype.animate = had
+        window.matchMedia = media
+        exitGhostSwitch.off = true
+      })
+
+      it('goes the whole way with the keyboard, and stands still as the bar is taken away', async () => {
+        const was = await up()
+        ways = []
+        await say(0)
+        expect(at).toBe(END)
+        expect(ways).toEqual([{ from: END - was, how: undefined }])
+        barTaken()
+        expect(at).toBe(END)
+        await wait(1000)
+        expect(shell().hasAttribute(SHELL_ATTR)).toBe(false)
+        expect(at).toBe(END)
+        expect(slot().style.marginBottom).toBe('')
+      })
+
+      it('goes on from where it is seen where the focus goes only on the way, and with it a bar that was to stay', async () => {
+        await up()
+        const input = document.querySelector('input')!
+        stays = true
+        await say(0)
+        // Above the bar for now.
+        expect(at).toBe(TEXT - 812 + 48)
+        ways = []
+        gone = 0.5
+        await wait(100)
+        stays = false
+        await act(async () => input.blur())
+        expect(at).toBe(TEXT - 812)
+        // Half of the way is gone: twice as far from there is where it stands.
+        expect(ways).toEqual([{ from: -96, how: 'add' }])
+        barTaken()
+        await wait(1000)
+        expect(at).toBe(TEXT - 812)
+      })
+    })
+
+    it('stands still until the keyboard is down with less motion, and goes there in one step', async () => {
+      const was = await up()
+      await say(0)
+      expect(at).toBe(was)
+      await wait(300)
+      expect(at).toBe(was)
+      await wait(170)
+      expect(at).toBe(END)
+      barTaken()
+      await wait(1000)
+      expect(at).toBe(END)
+      expect(box().style.paddingBottom).toBe('')
     })
   })
 

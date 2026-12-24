@@ -36,7 +36,8 @@ export function useAtCursor(editor: Editor, to: number): AtCursor | null {
         // What is in view: a keyboard takes the end of it, and the editor's bar above the keyboard some more. (A zoom
         // with two fingers is not a keyboard.)
         const vv = window.visualViewport && window.visualViewport.scale <= 1.01 ? window.visualViewport : null
-        const bar = document.querySelector('[data-editor-bar]')?.getBoundingClientRect()
+        // (Not the bar that is made ahead of the keyboard, which is not seen.)
+        const bar = document.querySelector(':not([data-ahead]) > [data-editor-bar]')?.getBoundingClientRect()
         // The height of the page: iOS shrinks `innerHeight` with the keyboard.
         const height = document.documentElement.clientHeight
         const scroller = scrollerOf(editor.view.dom)

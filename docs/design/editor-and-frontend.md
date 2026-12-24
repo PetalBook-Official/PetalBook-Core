@@ -369,6 +369,14 @@ focus goes to nothing, which is before the keyboard does, the room behind it is 
 out already. With less motion the bar is at its place at once, and the text is still
 cut only at the end.
 
+A bar that goes with the keyboard lies below the shell's end on the way down, with a
+negative margin as high as itself. It is taken away when the keyboard is down, before the
+shell or with it, and the box of the text must not grow by the bar for that moment: a page
+at its end was scrolled back by the bar's height in one step. Such a page goes that much
+further with the keyboard instead. Where the bar was to stay and the focus goes only on the
+way down, the text makes up the difference on the rest of the way. In an app with less motion the text stands
+still until the keyboard is down, and goes in one step then.
+
 In an app a field that is left for nothing that is typed in (the bar's own button, or a
 press beside the text; the focus may then be on the page's `<main>`) sets the keyboard
 going for the page at once: it is taken to go as it moved last, by the shell's word, and the message corrects that. Without a message or a resize
@@ -379,6 +387,23 @@ the keyboard comes up the ground is as deep as that will be. On the way up the b
 50 ms after the message, because the keyboard does, and on the way down by the time in the
 message where the shell gives one. For another field of the page, as the title, the
 keyboard stays, and the bar goes down behind it by itself.
+
+The page has 50 ms for all it does at the message, on a phone that is slower than a
+computer. What takes the time is the style of the whole text, worked out anew for each
+size that is asked for after something was written on the root. So:
+
+- `go` in `keyboardShell.ts` reads all it needs, then writes everything at once, then reads
+  where the line with the cursor has come to. The sizes of the window are read once for a
+  message (`lib/keyboardMove.ts`).
+- In an app the bar above the keyboard is made ahead (`useBarAhead` in `barPlace.ts`): one
+  second after the page was opened, or the last bar went, hidden and as wide as it will be,
+  with its tools chosen. A new one is made for each keyboard. Not while a keyboard may be on
+  its way.
+- Where a frame still comes late, the text goes on from where it was seen and makes up the
+  rest by the keyboard's end; it does not take the missed way in one step. The bars at the
+  top begin with the first frame.
+- The browser does not anchor the scroller where the bars at the top go (`overflow-anchor`
+  in `bars.css`): it scrolled by the room that takes their place, in one step.
 
 A field that takes the focus is scrolled clear of the format bar at the top as well as of
 the keyboard: on a phone on its side that bar would lie over the title.
