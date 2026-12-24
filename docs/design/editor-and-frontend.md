@@ -310,8 +310,8 @@ capture at the bottom.
 Notifications and Me have no top bar here: the bar at the bottom says which of them
 is open, and they begin under the system's status. Their name is a heading for
 screen readers only. "Mark all as read" is a button at the end of the row of
-filters. Home's title is its greeting, with the name of the space in a small line
-over it; once that has scrolled away the name is in the bar, as a list's is.
+filters. Home's title is its greeting; which space it is, the capsule at the start
+of the bar says, and switches from there (apps.md §7.6).
 
 While editing with the on-screen keyboard up (the editor has the focus and the
 visible height is more than 120 px less than the window's), the editor's page is

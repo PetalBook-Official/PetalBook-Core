@@ -6,6 +6,7 @@ import type { CacheState, SpaceInfo } from '@/api/types'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { TopBar } from '@/components/layout/TopBar'
+import { useHomeCapsule } from '@/components/layout/SpaceCapsule'
 import { clearRestoring, secondsLeft, useRestoreWait, type RestoreWait } from '@/lib/restoring'
 import { ts } from '@/i18n/storage'
 
@@ -38,6 +39,7 @@ function RestoringScreen({
   onReady: () => void
 }) {
   const c = ts.restoring
+  const capsule = useHomeCapsule()
   const [failed, setFailed] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
@@ -70,9 +72,7 @@ function RestoringScreen({
   const phases = ts.errors.phases as Record<string, string>
   return (
     <>
-      <TopBar>
-        <h1 className="truncate text-sm font-medium">{space.name}</h1>
-      </TopBar>
+      <TopBar drawer={!capsule}>{capsule ?? <h1 className="truncate text-sm font-medium">{space.name}</h1>}</TopBar>
       <div role="status" className="mx-auto flex max-w-md flex-col items-center gap-3 px-5 py-24 text-center pb-fade">
         <Spinner className="size-8 text-muted-foreground" />
         <h2 className="text-base font-medium">{c.title}</h2>
