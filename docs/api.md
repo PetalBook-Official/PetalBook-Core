@@ -9353,13 +9353,27 @@ is a draft.
 
 | `kind` | 中文 | English | Color and icon | Bar | Bar runs for |
 |---|---|---|---|---|---|
-| `general` | 一般 | General | blue, Info | off by default; can be closed | 7 days |
+| `general` | 一般 | General | blue or white, Info | off by default; can be closed | 7 days |
 | `warning` | 警告 | Warning | amber, TriangleAlert | on by default; can be closed | 7 days |
 | `urgent` | 紧急 | Urgent | red, OctagonAlert | always; stays until "Got it" | 30 days |
 
-The level alone decides the color and the icon; there is no other choice of
-either. A client names the level to screen readers as well and never tells it by
-color alone. Icon names are Lucide's.
+The level alone decides the icon, and the color too but for `general`, which
+has two. `color` is that color, beside `kind` or `level` wherever an
+announcement is described:
+
+| `kind` | `color` |
+|---|---|
+| `general` | `blue` (default) or `white` |
+| `warning` | `amber` |
+| `urgent` | `red` |
+
+A request may leave `color` out, which means the level's own (`blue` for
+`general`); another color than the level's is `400 invalid`. Changing the level
+in an editor resets the color to the new level's. White is a light bar: the
+page's own ground (in a dark theme, the dark neutral one), its text color, a
+hair line and a soft shadow. Text is at least 4.5:1 on its ground and the icon
+at least 3:1, in every theme. A client names the level to screen readers as well
+and never tells a level or a color by color alone. Icon names are Lucide's.
 
 Every announcement is in the notification center; that is not a choice.
 
@@ -9408,7 +9422,7 @@ other notifications by the time they were sent. It is the one exception to
 
 ```json
 {"id": "announcement:an_01JF3DXK9Q", "kind": "announcement", "ref": "an_01JF3DXK9Q", "derived": true,
- "payload": {"level": "urgent", "title": "Update your devices", "lang": "en-US"},
+ "payload": {"level": "urgent", "color": "red", "title": "Update your devices", "lang": "en-US"},
  "at": "2026-12-23T08:00:00Z", "read": false}
 ```
 
@@ -9420,15 +9434,17 @@ not close its bar.
 makes no further request:
 
 ```json
-{"count": 3, "bars": [{"id": "an_01JF3DXK9Q", "level": "urgent", "title": "Update your devices",
+{"count": 3, "bars": [{"id": "an_01JF3DXK9Q", "level": "urgent", "color": "red", "title": "Update your devices",
                        "lang": "en-US", "until": "2027-01-22T08:00:00Z"}]}
 ```
 
 `bars` are those that apply, run now and are not closed: `urgent` first, then
 the newest, at most 3. It is left out when there is none.
 
-**`GET /api/announcements/{id}`** → `{"id", "level", "title", "html", "lang",
-"at"}`. It marks it read. `404 not_found` for one that does not apply to the
+**`GET /api/announcements/{id}`** → `{"id", "level", "color", "title", "html",
+"lang", "at"}`. It marks it read, except with `?peek=1`: that is for a client
+reading the text ahead of the person opening it, which changes nothing (not the
+badge, not `reads`). `404 not_found` for one that does not apply to the
 caller, was withdrawn, or does not exist: the three look the same.
 
 **`POST /api/announcements/{id}/close`** → `204`. Closes the bar for the person
@@ -9448,7 +9464,7 @@ administrator holds (no custom role may), in the site's console.
 | `GET /api/admin/announcements/{id}` | the announcement, with `reads` (how many people, no names) |
 | `PUT /api/admin/announcements/{id}` | replaces the draft; the body carries the `rev` it was made from; `409 conflict` for an old one |
 | `DELETE /api/admin/announcements/{id}` | deletes a draft; `204` |
-| `POST /api/admin/announcements/preview` | the body of `PUT`, nothing is stored: `{"languages": {"en-US": {"title", "html"}}, "problems": [], "hosts": []}` |
+| `POST /api/admin/announcements/preview` | the body of `PUT`, nothing is stored: `{"color", "languages": {"en-US": {"title", "html"}}, "problems": [], "hosts": []}` |
 | `POST /api/admin/confirm` `{"action": "send_announcement", "announcement": id, "rev"}` | the numbers and the token (below); `rev` is the draft's as the administrator was shown it |
 | `POST /api/admin/announcements/{id}/send` `{"confirm"}` | sends it now; asks for a **fresh** sign-in |
 | `PATCH /api/admin/announcements/{id}/bar` `{"until"}` | changes the end of the bar of a live one, at most 90 days ahead; a time that has passed ends it; audited |
@@ -9457,7 +9473,7 @@ administrator holds (no custom role may), in the site's console.
 An announcement:
 
 ```json
-{"id": "an_01JF3DXK9Q", "state": "live", "kind": "warning", "audience": "all",
+{"id": "an_01JF3DXK9Q", "state": "live", "kind": "warning", "color": "amber", "audience": "all",
  "tenants": [], "people": [], "bar": true, "barDays": 7, "barUntil": "2026-12-30T08:00:00Z",
  "mail": false, "lang": "zh-CN",
  "texts": {"zh-CN": {"title": "…", "body": "…"}, "en-US": {"title": "…", "body": "…"}},

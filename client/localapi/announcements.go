@@ -24,6 +24,8 @@ type Announcement struct {
 	// form as theirs, which sorts by time.
 	Place string
 	Level string
+	// Color is the color of the level, or the one chosen where a level has a choice.
+	Color string
 	Title string
 	Lang  string
 	At    time.Time
@@ -34,6 +36,7 @@ type Announcement struct {
 type AnnouncementBar struct {
 	ID    string `json:"id"`
 	Level string `json:"level"`
+	Color string `json:"color"`
 	Title string `json:"title"`
 	Lang  string `json:"lang"`
 	Until string `json:"until"`
@@ -106,7 +109,7 @@ func (a Announcements) listed(kind string, unreadOnly bool, cursor string) []Ann
 
 func announcementItem(a Announcement) notificationResp {
 	at := RFC3339(a.At)
-	payload, _ := json.Marshal(map[string]string{"level": a.Level, "title": a.Title, "lang": a.Lang})
+	payload, _ := json.Marshal(map[string]string{"level": a.Level, "color": a.Color, "title": a.Title, "lang": a.Lang})
 	return notificationResp{ID: announcementPrefix + a.ID, Kind: userstate.NotifyAnnouncement, Ref: a.ID,
 		Payload: json.RawMessage(payload), At: &at, Read: a.Read, Derived: true}
 }
