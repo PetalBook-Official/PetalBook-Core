@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ErrorCode } from '@/api/types'
-import type { SaveState } from '@/editor/saveController'
+import type { SaveSnapshot, SaveState } from '@/editor/saveController'
 import type { SaveIcon, SaveLook } from './saveLook'
 
 // The one icon and the one sentence for each case of saving (docs/design/editor-and-frontend.md, 8.3).
@@ -35,10 +35,15 @@ async function load(lang: 'zh-CN' | 'en-US') {
       kept?: boolean
       local?: boolean
       headerBroken?: boolean
+      again?: SaveSnapshot['again']
+      trying?: boolean
+      away?: boolean
     } = {},
   ) =>
     saveLook({
-      snapshot: { state, ...(more.e ? { error: errors[more.e] } : {}) },
+      snapshot: { state, ...(more.e ? { error: errors[more.e] } : {}), ...(more.again ? { again: more.again } : {}) },
+      trying: more.trying,
+      away: more.away,
       draftSafe: more.draftSafe ?? false,
       kept: more.kept ?? true,
       local: more.local ?? false,
@@ -70,11 +75,55 @@ const TABLE: [string, Parameters<Look>, SaveIcon, SaveIcon, SaveLook['tone'], Sa
   ['remote unavailable', ['error', { e: 'unavailable' }], 'cloud-alert', 'triangle-alert', 'warning', 'retry'],
   ['a fault of the server', ['error', { e: 'fault' }], 'cloud-alert', 'triangle-alert', 'warning', 'retry'],
   ['a gateway’s fault', ['error', { e: 'gateway' }], 'cloud-alert', 'triangle-alert', 'warning', 'retry'],
+  [
+    'a fault, tried again',
+    ['error', { e: 'fault', again: 'later' }],
+    'cloud-alert',
+    'triangle-alert',
+    'warning',
+    'retry',
+  ],
+  [
+    'a fault, a try is out',
+    ['error', { e: 'fault', again: 'later', trying: true }],
+    'cloud-upload',
+    'laptop-minimal',
+    'warning',
+    'retry',
+  ],
+  [
+    'a fault, and then nothing answers',
+    ['error', { e: 'fault', again: 'offline' }],
+    'cloud-off',
+    'triangle-alert',
+    'warning',
+    'retry',
+  ],
+  [
+    'a request that broke, the server is there',
+    ['error', { e: 'offline', again: 'later' }],
+    'cloud-alert',
+    'triangle-alert',
+    'warning',
+    'retry',
+  ],
   ['signed out', ['error', { e: 'signedOut' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['over the quota', ['error', { e: 'quota' }], 'cloud-alert', 'triangle-alert', 'warning', undefined],
   ['file too large', ['error', { e: 'big' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['another failure', ['error', { e: 'other' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['conflict', ['conflict'], 'cloud-alert', 'triangle-alert', 'warning', 'resolve'],
+]
+
+// The server cannot be reached: said also when nothing waits for it, but not over what needs the person.
+const AWAY: [string, Parameters<Look>, SaveIcon, SaveLook['action']][] = [
+  ['saved', ['saved', { draftSafe: true }], 'cloud-off', undefined],
+  ['drafted', ['drafted', { draftSafe: true }], 'cloud-off', undefined],
+  ['typing', ['dirty'], 'cloud-off', 'retry'],
+  ['a version is out', ['committing', { draftSafe: true }], 'cloud-off', 'retry'],
+  ['typing, kept nowhere', ['dirty', { kept: false }], 'cloud-upload', undefined],
+  ['conflict', ['conflict'], 'cloud-alert', 'resolve'],
+  ['signed out', ['error', { e: 'signedOut' }], 'cloud-alert', 'retry'],
+  ['a header with a mistake', ['saved', { headerBroken: true }], 'cloud-alert', undefined],
 ]
 
 beforeEach(() => localStorage.clear())
@@ -93,6 +142,16 @@ describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
     }
   })
 
+  it.each(AWAY)('while away: %s', async (_, [state, more], icon, action) => {
+    const { look } = await load(lang)
+    const l = look(state, { ...more, away: true })
+    expect(l.icon).toBe(icon)
+    expect(l.action).toBe(action)
+    if (icon === 'cloud-off') expect(l.text).toMatch(/^(离线|Offline)/)
+    // There is no server to be away from on one's own computer.
+    expect(look(state, { ...more, local: true, away: true })).toEqual(look(state, { ...more, local: true }))
+  })
+
   it('says saved only of what the server or the engine has', async () => {
     const { look } = await load(lang)
     const saved = lang === 'zh-CN' ? /已保存到|已保存在/ : /^(Draft )?[Ss]aved/
@@ -100,6 +159,21 @@ describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
     for (const local of [false, true])
       for (const l of [look('dirty', { local }), look('storing', { local }), look('error', { e: 'offline', local })])
         expect(l.text).not.toMatch(saved)
+  })
+
+  it('says that it is tried again by itself only where it is, and where the text is meanwhile', async () => {
+    const { look } = await load(lang)
+    const [auto, here] =
+      lang === 'zh-CN' ? [/自动重试/, /此设备|这台电脑/] : [/automatically/, /this (device|computer)/]
+    for (const local of [false, true]) {
+      const waiting = look('error', { e: 'fault', again: 'later', local }).text
+      expect(waiting).toMatch(auto)
+      expect(waiting).toMatch(here)
+      expect(look('error', { e: 'fault', again: 'later', trying: true, local }).text).toMatch(here)
+      expect(look('error', { e: 'fault', local }).text).not.toMatch(auto)
+    }
+    // A version: the draft is on the server.
+    expect(look('error', { e: 'fault', again: 'later', draftSafe: true }).text).toMatch(/服务器|on the server/)
   })
 
   it('says when, and never a time still to come', async () => {
