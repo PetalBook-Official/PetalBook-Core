@@ -174,6 +174,10 @@ func holding(t *testing.T, dir string, words ...string) (out []string) {
 		if err != nil || d.IsDir() {
 			return err
 		}
+		// (SQLite's index of its log: no contents, and Windows lets nobody read it while the database is open.)
+		if strings.HasSuffix(p, "-shm") {
+			return nil
+		}
 		b, err := os.ReadFile(p)
 		for _, w := range words {
 			if strings.Contains(string(b), w) {
