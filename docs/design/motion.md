@@ -99,7 +99,7 @@ A change of theme or palette touches every element. A transition on each of them
 | Floating bar | 200 ms, `ease-enter`; narrower than 768 px as a sheet | 150 ms; as a sheet |
 | A phone's editing bar with no keyboard on the screen | as a sheet | as a sheet |
 | Tools of the editing bar, as it widens or narrows (`Rows`) | 200 ms | 150 ms |
-| Top bar, while a phone held sideways is typed on | 200 ms, `ease-move` | 200 ms, `ease-move` |
+| Top bar and format bar, while a phone held sideways is typed on | with the keyboard, in its time and curve | with the keyboard, in its time and curve |
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
 | A page of the settings over their list (narrower than 768 px) | 250 ms, `ease-move`, from the right | 200 ms, `ease-leave`, to the right |
 
