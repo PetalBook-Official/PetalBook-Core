@@ -42,10 +42,9 @@ describe('the name of a page in the top bar', () => {
   it('says the space on a phone, where no sidebar does', async () => {
     await open('/s/default', true)
     await settle(() => document.querySelector('[data-slot="home"]') !== null, 'home')
-    // In the capsule that shows once the greeting has scrolled away; the greeting is the page's heading.
+    // In the space's capsule (SpaceCapsule); the greeting is the page's heading.
     expect(title()!.querySelector('h1')).toBeNull()
-    expect(title()!.querySelector('[data-slot="bar-page-title"]')!.textContent).not.toBe('')
-    expect(title()!.querySelector('svg')).toBeNull()
+    expect(title()!.querySelector('[data-slot="space-capsule"]')!.textContent).not.toBe('')
   })
 
   it('has the same icon as the sidebar on the pages it leads to', async () => {
