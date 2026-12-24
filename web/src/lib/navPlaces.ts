@@ -15,8 +15,8 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
 import { onLanded } from '@/components/ui/arrive'
-import { onItsWay } from './layers'
-import { backAwaited, backDone, underPicture } from './pageBack'
+import { onItsWay, placeOf } from './layers'
+import { backArrived, backAwaited, onBackLost, underPicture } from './pageBack'
 import { goLevel } from './pageMotion'
 import { isPrivate, onPrivate } from './privateEntry'
 import { setNavPage, type NavPage } from './shell'
@@ -265,6 +265,9 @@ export function forgetTold() {
   told = ''
 }
 
+// How often what follows is drawn: once, and not at all outside the app.
+let drawn = 0
+
 // Told by a page whose address leads nowhere (any more).
 let onGone: (() => void) | null = null
 export function usePlaceGone(gone = true) {
@@ -313,9 +316,8 @@ export function useNavPlaces({
   const stopSettings = useRef<(() => void) | null>(null)
   // What the shell is told: of the entry on the screen, the settings' too.
   const whose = JSON.stringify([person, tenant, space, look])
-  const shown = useRef({ key, whose, index: 0 })
-  // The place in the history of each entry that was on the screen.
-  const indexes = useRef(new Map<string, number>())
+  // (`visit`: come to again it is another visit of the same entry.)
+  const shown = useRef({ key, whose, index: 0, visit: 0 })
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const tell = useCallback((y = window.scrollY) => {
     clearTimeout(rest.current)
@@ -325,17 +327,17 @@ export function useNavPlaces({
   const arrived = useCallback(() => {
     tell()
     if (!backAwaited()) return
-    const { key } = shown.current
+    const page = shown.current.visit
     let said = false
     const say = () => {
       // (Another back may be on its way already: the page it leads to answers for both.)
-      const at = keyNow() ?? 'default'
-      if (said || shown.current.key !== key || onItsWay() || at !== key) return
+      const { key, visit } = shown.current
+      if (said || visit !== page || onItsWay() || (keyNow() ?? 'default') !== key) return
       said = true
       // What a finger has moved under the picture up to now.
       restoring?.go()
       tell()
-      backDone('arrived')
+      backArrived()
     }
     requestAnimationFrame(() => requestAnimationFrame(say))
     setTimeout(say, 200)
@@ -367,13 +369,9 @@ export function useNavPlaces({
     memory.space = space
     named.current = keyNow()
     const other = shown.current.key !== key
-    // (The browser may have gone on already: then it is told from the entry before.)
-    const { index: was } = shown.current
-    const index =
-      indexes.current.get(key) ??
-      (type === 'POP' || (keyNow() ?? 'default') === key ? indexNow() : type === 'PUSH' ? was + 1 : was)
-    indexes.current.set(key, index)
-    shown.current = { key, whose, index }
+    // (By its key: the browser may have gone on already.)
+    const { visit } = shown.current
+    shown.current = { key, whose, index: placeOf(key) ?? indexNow(), visit: other ? visit + 1 : visit }
     if (other) {
       stopSettings.current?.()
       stopSettings.current = null
@@ -458,7 +456,15 @@ export function useNavPlaces({
   useLayoutEffect(() => onPrivate(() => queueMicrotask(() => tell())), [tell])
 
   // The app goes from the page: what was a page of it is no longer the person's to be seen.
-  useEffect(() => () => tellPage(keyNow() ?? 'default', indexNow(), 0, `gone ${scopes}`), [])
+  useEffect(() => {
+    drawn++
+    return () => {
+      drawn--
+      tellPage(keyNow() ?? 'default', indexNow(), 0, `gone ${scopes}`)
+      // A back that led out of it (to the sign-in) has arrived as well. (Not where it is only made anew.)
+      setTimeout(() => drawn === 0 && backArrived(), RESTORE_MS)
+    }
+  }, [])
 
   useEffect(() => {
     // The browser would scroll the page that is still on the screen; it does so again for a reload.
@@ -491,6 +497,7 @@ export function useNavPlaces({
       forgetTold()
       tell()
     }
+    const offLost = onBackLost(onPop)
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('popstate', onPop)
     window.addEventListener('pagehide', onHide)
@@ -503,6 +510,7 @@ export function useNavPlaces({
     }
     return () => {
       onGone = null
+      offLost()
       onHide()
       stop.current?.()
       stopSettings.current?.()

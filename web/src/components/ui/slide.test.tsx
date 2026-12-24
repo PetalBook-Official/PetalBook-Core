@@ -132,7 +132,7 @@ describe('the two pages', () => {
       call: () => Promise.resolve(),
       on: () => () => {},
     }
-    backAsked(true)
+    backAsked({ page: true, swiped: true })
     slide(true)
     delete (window as { petalbookShell?: unknown }).petalbookShell
     expect(played).toEqual([])

@@ -1004,12 +1004,12 @@ them on desktop):
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
 | `insets` | event | `{top, right, bottom, left, row?, corner?, bar?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `nav.layers` | call | `{open}`: a boolean; at load and on every change (§7.6) | While `open` is true the shell goes back itself, with its own gesture in place of the web view's |
-| `nav.back` | event | `{began?}`: milliseconds since 1970, a whole number; once for each completed gesture (§7.6) | The web closes the topmost layer. For a shell that lists `nav.back.state` it goes back a page when no layer is open |
+| `nav.back` | event | `{n, began?}`: a number of its own, and when the finger came down, in milliseconds since 1970; once for each completed gesture (§7.6) | The web closes the topmost layer. For a shell that lists `nav.back.state` it goes back a page when no layer is open |
 | `nav.backing` | event | `{phase: 'begin' \| 'move' \| 'cancel', progress, edge: 'left' \| 'right'}`; `progress` from 0 to 1 (§7.6) | The gesture itself: the topmost layer goes with the finger |
 | `nav.back.state` | call | `{does: 'none' \| 'web' \| 'shell', asks}`; at load and on every change (§7.6) | For a shell that goes back from page to page with its own gesture too: what back would do now, and whether a question comes first |
 | `nav.page` | call | `{key, index, scroll, scope, private?}`; on every other entry and when its scroll has come to rest (§7.6) | Which entry of the history is on the screen, how far it is scrolled, and whose it is, for a shell that keeps pictures of pages |
-| `nav.back.done` | call | `{result: 'arrived' \| 'stayed' \| 'asking'}` ; once for each `nav.back` that was for a page (§7.6) | What became of a `nav.back` that was for a page |
-| `nav.back.gone` | event | none; when the shell's last picture, or the plain ground in place of one, is off the page (§7.6) | The page scrolls and moves by itself again at once |
+| `nav.back.done` | call | `{result: 'arrived' \| 'stayed' \| 'asking', n}`; once for each `nav.back` that had a number (§7.6) | What became of that `nav.back` |
+| `nav.back.gone` | event | `{n}`: of the `nav.back` whose picture, or the plain ground in place of one, is off the page (§7.6) | The page scrolls and moves by itself again at once |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
@@ -1298,14 +1298,9 @@ In an app the shell draws it natively; in a browser the web draws it
   - `nav.back` with no layer open is one step back in the web view's history, and
     never past the app's first page. The rule of `began` holds here too. The shell
     never goes back by itself.
-  - **A `nav.back` is not lost because the one before is still on its way.** It is kept,
-    and taken when that one is done:
-    - it goes back one more page; the shell gets one `arrived` for both, for the page it
-      ends at, also where there was no further page to go to;
-    - if a layer has opened meanwhile, it closes that layer, and the page stays. The one
-      `arrived` is for the first; a layer that closes has no answer of its own;
-    - if the first comes to a question, it is for nothing, so that nobody answers a
-      question that was not seen yet. The shell gets one `asking` for both.
+  - **A `nav.back` is not lost because the one before is still on its way.** It is kept, and taken
+    when that one is done. It then closes the layer that is open by then, or goes back one more
+    page, or finds that there is none before.
   - **`nav.page {key, index, scroll, scope, private?}`** is sent when another entry of the history is on
     the screen, the settings' too, and 150 ms after its scroll has come to rest.
     - `key` names the entry. The same page opened twice has two, and so has a page that was
@@ -1336,44 +1331,57 @@ In an app the shell draws it natively; in a browser the web draws it
       of the web that draws such a secret says so with `usePrivate` (`web/src/lib/privateEntry.ts`).
     - Without a first `nav.page` no picture is kept. None is sent while the phone's
       keyboard is up and the page scrolls in a box of its own.
-  - **`nav.back.done {result}`** answers a `nav.back` that was for a page:
-    - `arrived` when the page is there with its content and stands at its place, painted;
-      not when the address has changed. A document is read again first. The settings are
-      such a page where a back leads to them, and where they are opened while a page is
-      waited for: then it is they that have arrived.
-    - `stayed` when it was not left: there is no page before, or a layer opened or closed
-      since the finger came down.
-    - `asking` before a question is shown. It is the last word on that `nav.back`: the shell
-      puts the page back and takes its picture away. If the person then agrees, the web
-      moves the page itself, and says nothing more.
-    - One answer for each; a `nav.back` that comes before the answer to the one before
-      shares its answer. One that closes a layer, or was for a step the web draws, has none.
-  - **The shell's picture lies over the page until the answer, for 4 s at most.** The web takes
-    a `nav.back` with `began` from a shell that lists `nav.back.done` as one whose page
-    the shell has moved: for that time it draws no motion of its own,
-    and a touch does not count as the person's scrolling. Another `nav.back` starts the
-    4 s again, for the shell and for the web.
-    - A shell that lists the event **`nav.back.gone`** sends it when the picture, or the
-      plain ground in place of one, is off the page: after `arrived`, once it has faded,
-      or when its time was up. From then on the page scrolls and moves by itself. The web
-      holds the page still until it comes, for 4 s after the last `nav.back` at most. After
-      `stayed` and `asking` it does not wait for it.
-    - It carries no mark, so it is only ever about the last picture. If another `nav.back`
-      was sent before it, the one for the earlier picture is not sent: it is sent once,
-      when the last picture is off.
-    - In the background the page's timers stop and the shell's may not, so the two times of
-      4 s can drift apart. When the shell comes to the front again, its picture is gone and
-      the event was not delivered, it sends it once more, unless another `nav.back` was
-      sent since. One too many does no harm: with no back on its way nothing happens, and a
-      page that is waited for still comes to its place and is answered once. It only ends
-      the hold of a picture that is still there.
-    - For a shell that does not list it the time ends with the answer, or after the 4 s.
-    - Neither ends the wait for the answer: it still comes.
+  - **Each `nav.back` has a number, `n`**, which the shell chooses: a whole number, one more each
+    time, for as long as the app runs (also over a new document). The web only repeats it. All that
+    is said of one back names it, so nothing has to be guessed where messages cross. No other
+    message has a number: `nav.back.state` and `nav.page` say how things are, and answer nothing.
+  - **`nav.back.done {result, n}`**, for a shell that lists it: every `nav.back` with a number has
+    one answer, whatever it was for, and the answers come in the order the backs were sent.
+    - `arrived`: it led back one page, and the page is there with its content, stands at its place
+      and is painted; not when the address has changed. A document is read again first, so this may
+      take long. Out of the settings, or into them, is a page as well. Where another `nav.back` was
+      sent meanwhile, the page the last of them leads to is the one that has arrived, for each.
+    - `stayed`: it led to no other page. It closed a layer, or was meant for one that had closed; a
+      layer had opened since the finger came down; or there is no page before. Also where the web view
+      has not taken the step after 4 s.
+    - `asking`: a question lies over the page, or will in a moment, and nothing else came of it. The
+      shell puts the page back and takes its picture away, so that the question is seen. If the
+      person then agrees, the web moves the page itself, and says nothing more: that is no
+      `nav.back`. A back made before anybody could see the question (until 0.4 s after it was
+      painted; with `began`, a finger that came down before then) does not answer it, and does not
+      ask again: it has `asking` too. A later one closes the question, as a "no", and has `stayed`.
+    - After `stayed` and `asking` the page on the screen is the one that was there: the shell moves
+      its picture back.
+    - A new document answers no `nav.back` of the one before. Its first `nav.page` says that it is
+      there; the shell then waits for no older answer.
+  - **The shell's picture lies over the page until the answer, for 4 s at most**, counted from its own
+    `nav.back`. The web takes a `nav.back` with `began`, that was for a page when the finger came
+    down, as one whose page the shell has moved: while the picture is there it draws no motion of
+    its own, and a touch does not count as the person's scrolling. Only the last picture counts: one
+    that comes takes the place of the one before, with 4 s of its own. A back that moved no page (a
+    layer's, or a button's) changes nothing of it.
+    - A shell that lists the event **`nav.back.gone {n}`** sends it when that picture, or the plain
+      ground in place of one, is off the page: after `arrived`, once it has faded, or when its time
+      was up. From then on the page scrolls and moves by itself. The web holds the page still until
+      then, for the 4 s at most; it does not wait for it after `stayed` and `asking`. With the
+      number of an earlier picture, or sent twice, it changes nothing.
+    - In the background the page's timers stop and the shell's may not. A shell that could not
+      deliver the event sends it when it comes to the front again.
+    - For a shell that does not list it the picture's time ends with the answer.
+    - The end of the 4 s, or of the picture, is not the end of the wait: the answer still comes.
 
-    A finger that stays down longer
-    counts from where it is when the picture goes. Without `began` (a button, a
-    key) nothing has been moved, and the web moves the page
-    ([motion.md](motion.md#from-page-to-page)). An `arrived` may still come after the 4 s.
+    A finger that stays down longer counts from where it is when the picture goes. Without `began`
+    (a button, a key) nothing has been moved, and the web moves the page
+    ([motion.md](motion.md#from-page-to-page)).
+  - **In short, for the shell.** Send `nav.back {n, began}`, and show the picture of the page before
+    if `does` was `shell`. Wait for `nav.back.done` with the `n` sent last: earlier ones change
+    nothing on the screen any more. On `arrived` fade the picture and send `nav.back.gone {n}`; on
+    `stayed` or `asking` move it back. After 4 s take it away in any case, and send
+    `nav.back.gone {n}`.
+  - **A shell that sends no numbers** has the answers of the first version of this contract: only
+    where a `nav.back` was for a page, without `n`, and one answer for all that wait together:
+    `asking` if one of them came to a question, else `arrived` if one led to a page, else `stayed`.
+    It does not list `nav.back.gone`.
 - **The sidebar on a phone** has only the space, its places and its folders, and
   the web has no button for it where the shell draws the bar, nor on a document or a folder. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the
