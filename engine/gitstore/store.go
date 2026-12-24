@@ -54,10 +54,12 @@ type Repository interface {
 	Versions
 	AcceptTip(ctx context.Context, branch, lastGood, commit string) (string, error)
 	AheadBehind(ctx context.Context, branch string) (ahead, behind int, err error)
+	BlobsIn(ctx context.Context, want map[string][]string) (map[string]map[string]string, error)
 	Busy(ctx context.Context) (string, error)
 	CatCheckedOut(ctx context.Context, id, path string, w io.Writer) error
 	CheckedIn(ctx context.Context, paths []string) (map[string]string, error)
 	CheckRemote(ctx context.Context, branch, lastGood string) (string, error)
+	CommitEmpty(ctx context.Context, message string, author, committer Identity) (string, error)
 	CommitPaths(ctx context.Context, paths []string, message func([]Change) string, author, committer Identity) (bool, error)
 	CommitSubject(ctx context.Context, commit string) string
 	CommitMerge(ctx context.Context, theirs string, put map[string]MergePut, remove []string, message string, author, committer Identity, moving func(commit string) error) (string, error)
@@ -70,8 +72,10 @@ type Repository interface {
 	ExistingPaths(ctx context.Context, commit string, paths []string) (map[string]bool, error)
 	FastForward(ctx context.Context, branch string) error
 	Fetch(ctx context.Context, branch string, initial bool) error
+	FindTrailer(ctx context.Context, key, value, since, tip string) (string, error)
 	HasBranch(ctx context.Context, branch string) (bool, error)
 	FindRemoteTip(ctx context.Context, branch string) (string, error)
+	InHistory(ctx context.Context, tip string, commits []string) (map[string]bool, error)
 	IsAncestor(ctx context.Context, a, b string) (bool, error)
 	KeepUnpushed(ctx context.Context, commit string, now time.Time) (string, error)
 	MendIndex(ctx context.Context) (bool, error)
@@ -91,6 +95,7 @@ type Repository interface {
 	StaleGitLocks(ctx context.Context, now time.Time) (left []string, err error)
 	Touch(files []string)
 	TouchesOutside(ctx context.Context, dir string) (bool, error)
+	Trailers(ctx context.Context, key string, commits []string) (map[string]string, error)
 	UntrackedAll(ctx context.Context) ([]string, error)
 	WriteLastGood(ctx context.Context, branch, hash string) error
 }

@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { tdr } from '@/i18n/drop'
 import { tn } from '@/i18n/notify'
 import { ttd } from '@/i18n/todos'
+import { tps } from '@/i18n/pageSharing'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import { CARD_EDGE } from '@/lib/density'
@@ -99,6 +100,10 @@ export function OverTodos() {
       <div className="mt-4 pointer-coarse:mt-3" />
     </>
   )
+}
+
+export function OverShared() {
+  return <WordsSkeleton className="mb-3">{tps.shared.about}</WordsSkeleton>
 }
 
 export function OverDrop() {

@@ -135,7 +135,7 @@ func TestAKilledProcess(t *testing.T) {
 			t.Errorf("round %d: waiting: %s", round, got)
 		}
 		if es, _ := os.ReadDir(filepath.Join(k.dir, "kept")); len(es) > 0 {
-			t.Errorf("round %d: moved aside: %v", round, es)
+			t.Errorf("round %d: moved aside: %v %q, of %q", round, es, k.kept(), k.files())
 		}
 		k.close()
 		if t.Failed() {
