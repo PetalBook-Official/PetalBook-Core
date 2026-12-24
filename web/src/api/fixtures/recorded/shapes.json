@@ -3089,7 +3089,8 @@
  },
  "GET /api/admin/storage/site-target 200": {
   "old": [],
-  "target": "null"
+  "target": "null",
+  "toDelete": []
  },
  "GET /api/admin/storage/site-target 403": {
   "error": "string",

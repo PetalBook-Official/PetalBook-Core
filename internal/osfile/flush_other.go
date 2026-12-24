@@ -16,7 +16,7 @@ func SyncDir(dir string) error {
 		return err
 	}
 	defer d.Close()
-	return synced(d.Sync())
+	return flushed(dir, synced(d.Sync()))
 }
 
 // WriteOut puts on the disk what the system holds of a file, or of the entries
@@ -42,7 +42,7 @@ func WriteOut(name string) error {
 	if err = synced(err); err != nil {
 		return &os.PathError{Op: "sync", Path: name, Err: err}
 	}
-	return nil
+	return flushed(name, nil)
 }
 
 // synced is the error of a sync, but for a file system that has none (some of

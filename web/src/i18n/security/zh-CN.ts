@@ -578,6 +578,8 @@ export const securityZhCN = {
       storage_reclaimed: '回收了存储空间',
       storage_settings_changed: '更改了存储设置',
       space_repo_deleted: '删除了空间的仓库',
+      space_repo_emptied: '清空了空间的仓库',
+      space_repo_gone: '空间的仓库在清空之前已不存在',
       space_refetched: '重新获取了空间',
       tenant_captcha_changed: '更改了组织的验证码',
       tenant_captcha_test: '测试了组织的验证码',

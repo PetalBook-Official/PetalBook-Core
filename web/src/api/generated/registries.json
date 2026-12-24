@@ -1144,6 +1144,16 @@
           "sensitive": false
         },
         {
+          "name": "space_repo_emptied",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "space_repo_gone",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "space_sharing_changed",
           "site": false,
           "sensitive": false

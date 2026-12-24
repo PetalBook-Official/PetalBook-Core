@@ -1500,12 +1500,12 @@ func TestTimingApply(t *testing.T) {
 				}
 			}
 			start := time.Now()
-			got, err := s.checkApply(ctx, deviceBo, s.cm.git.r(), base, fs)
+			got, err := s.checkApply(ctx, deviceBo, s.cm.git.own(), base, fs)
 			if err != nil {
 				t.Fatal(err)
 			}
 			bases := map[string][]byte{}
-			if err := s.loadBases(ctx, s.cm.git.r(), got, bases); err != nil {
+			if err := s.loadBases(ctx, s.cm.git.own(), got, bases); err != nil {
 				t.Fatal(err)
 			}
 			in := time.Now()

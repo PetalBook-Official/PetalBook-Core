@@ -208,7 +208,7 @@ type SyncResult struct {
 }
 
 type syncer struct {
-	repo        gitstore.Store
+	repo        gitstore.Repository
 	url, branch string
 	partial     bool
 	pstate      partialState
@@ -252,6 +252,9 @@ func (s *Space) EnableSync(ctx context.Context, o SyncOptions) error {
 	}
 	if s.rem.Load() != nil {
 		return ErrRemoteMode
+	}
+	if err := s.needRepository(); err != nil {
+		return err
 	}
 	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, StallTimeout: o.StallTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx, Flush: true})
 	if repo.RemoteURL(ctx) != o.URL {
@@ -470,7 +473,7 @@ func (s *Space) Join(ctx context.Context, o JoinOptions) (SyncResult, error) {
 }
 
 // moving is called with everything ready, before the first file changes.
-func (o JoinOptions) moving(ctx context.Context, repo gitstore.Store, from, to string) error {
+func (o JoinOptions) moving(ctx context.Context, repo gitstore.Repository, from, to string) error {
 	if o.Room != nil {
 		if free, ok := o.Room(); ok && free < roomAsked {
 			need, err := moveSize(ctx, repo, from, to)
@@ -490,7 +493,7 @@ func (o JoinOptions) moving(ctx context.Context, repo gitstore.Store, from, to s
 
 // moveSize is how many bytes a move of the files from one commit ("" for none)
 // to another writes.
-func moveSize(ctx context.Context, repo gitstore.Store, from, to string) (int64, error) {
+func moveSize(ctx context.Context, repo gitstore.Repository, from, to string) (int64, error) {
 	var ids []string
 	if from == "" {
 		files, err := repo.ListTree(ctx, to)
@@ -1305,7 +1308,7 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 
 // mergesToTip reports whether head with put and remove applied is, file for
 // file, what the tip has.
-func (s *Space) mergesToTip(ctx context.Context, repo gitstore.Store, head, tip string, put map[string]gitstore.MergePut, remove []string) (bool, error) {
+func (s *Space) mergesToTip(ctx context.Context, repo gitstore.Repository, head, tip string, put map[string]gitstore.MergePut, remove []string) (bool, error) {
 	raw, err := repo.DiffRaw(ctx, head, tip)
 	if err != nil {
 		return false, err
@@ -1412,7 +1415,7 @@ type incomingFile struct {
 // that no commit has (head is the commit the work tree is at, "" for none): a
 // file the person dropped in the folder. The same content is fine. Nothing is
 // changed when it refuses.
-func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head string, in map[string]incomingFile) error {
+func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Repository, head string, in map[string]incomingFile) error {
 	var hit []string
 	for p := range in {
 		if _, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(p))); err == nil {
@@ -1680,7 +1683,7 @@ func fixCaseClashes(ours []gitstore.TreeEntry, put map[string]gitstore.MergePut,
 // the tree the merge is made on, paths what differs. earlier is the copy of such a
 // file that this one takes the place of, "" for none. It returns remove with what
 // else has to go.
-func (s *Space) makeWayForFolders(ctx context.Context, repo gitstore.Store, ours []gitstore.TreeEntry, paths []string, inBase func(p string) bool, earlier func(p string) string,
+func (s *Space) makeWayForFolders(ctx context.Context, repo gitstore.Repository, ours []gitstore.TreeEntry, paths []string, inBase func(p string) bool, earlier func(p string) string,
 	put map[string]gitstore.MergePut, remove []string, mres *merge.Result, files *[]FileConflict) ([]string, error) {
 	gone := make(map[string]bool, len(remove))
 	for _, p := range remove {

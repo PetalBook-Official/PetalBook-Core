@@ -186,6 +186,7 @@
   "push_failed",
   "quota_exceeded",
   "rate_limited",
+  "ref_refused",
   "registration_closed",
   "remote_required",
   "repo_in_use",

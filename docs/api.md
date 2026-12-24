@@ -4443,7 +4443,7 @@ do `POST /api/spaces` and `PUT …/remote`.
 | Fetching and pushing a space with `via: "user"` | the user token of the PetalBook user the remote names |
 | Creating a repository in the user's account | user token (`POST /user/repos`) |
 | Creating a repository in an organization the user's authorization lists (a person's space) | user token (`POST /orgs/{org}/repos`) |
-| Creating a repository in the organization's own installation (an organization's space) | installation token, `administration: write` (`POST /orgs/{org}/repos`) |
+| Creating a repository in the organization's own installation (an organization's space) | installation token, `repository_creation: write`, or `administration: write` where the installation has only that (`POST /orgs/{org}/repos`) |
 | Checking a claimed installation on the setup callback | the claimer's user token (`GET /user/installations`) |
 | Listing the caller's owners and repositories | user token (a person); the organization's installations from the database and their installation tokens (an organization's member) |
 
@@ -4501,7 +4501,7 @@ administrator who installed it; any of its administrators manages it).
      server never polls GitHub for it. Any other
      `setup_action` with no event is `not_installer` at once (or
      `installation_taken` when another owner here has it). An organization's
-     claim needs the App to ask for Repository administration (only then do
+     claim needs the App to ask for Repository creation or administration (only then do
      an organization's owners alone install it there; GitHub lets a member
      install an App that does not): without it, on the callback and when the
      event completes a claim, `app_missing_permission`;
@@ -4620,7 +4620,8 @@ turns it on). Every other provider's App has its own,
   `POST /app/installations/{id}/access_tokens`, for a space's repository
   narrowed with `repository_ids: [repoId]` and
   `permissions: {"contents": "write"}`; for creating a repository, with
-  `permissions: {"administration": "write"}` and no repository (one that does
+  `permissions: {"repository_creation": "write"}` (`{"administration": "write"}` where the
+  installation has only that) and no repository (one that does
   not exist yet cannot be named), only for that request. They live in memory
   only: never in the state database, an answer, an error message or a log.
   A token is reused until 5 minutes before its `expires_at` (GitHub gives an
@@ -4898,8 +4899,10 @@ server finishes the work when the client goes away, as `PUT …/remote` does.
 
 #### Leftover repositories
 
-The repository a failed attempt leaves is kept (the server never deletes on a
-remote). So that the person does not have to remember it, the server also
+The repository a failed attempt leaves is kept (a failed attempt deletes
+nothing). When the same person asks again for a new repository of that name,
+the server uses the reminded one if it has the recorded id, is private as
+asked, has no commit and no space follows it; otherwise the name is taken. So that the person does not have to remember it, the server also
 records a reminder, per user, when the failure came after the repository was
 made (steps 4 to 6, the same cases that put `repo` in the answer; a crash has
 no answer and no reminder). A client shows the reminders in
@@ -5098,8 +5101,8 @@ the safety net.
 | `installation_taken` | — | (a callback's `connection_error`) the installation is connected to another person or organization on this server |
 | `name_taken` | 409 | the owner has a repository of that name |
 | `provider_refused` | 403 | GitHub refused to create the repository (`message` says what GitHub said) |
-| `app_missing_permission` | 403 | the App, or its installation, lacks a permission the call needs (a token GitHub refused with a 403 or 422 that talks about permissions); `missing` lists the names (`administration`, `contents`), `repo` is set when the server had made a repository. It is not the same as the next one: the permission is the problem, not the repository. As the `errorCode` of a space's remote it says syncing needs a permission |
-| `app_not_installed` | 409 | the owner is the caller's own account and the App is not installed there; `installUrl` is where to install it (instead of GitHub's raw `403 Resource not accessible by integration`). Installed, but without Administration, it is `app_missing_permission` |
+| `app_missing_permission` | 403 | the App, or its installation, lacks a permission the call needs (a token GitHub refused with a 403 or 422 that talks about permissions); `missing` lists the names (`repository_creation`, `contents`; `administration` when deleting a repository of the site's storage organization), `repo` is set when the server had made a repository. It is not the same as the next one: the permission is the problem, not the repository. As the `errorCode` of a space's remote it says syncing needs a permission |
+| `app_not_installed` | 409 | the owner is the caller's own account and the App is not installed there; `installUrl` is where to install it (instead of GitHub's raw `403 Resource not accessible by integration`). Installed, but without permission to create repositories, it is `app_missing_permission` |
 | `repo_not_in_installation` | 409 | no installation reaches the repository and it could not be added; the answer has `repo` when the server made it |
 | `push_failed` | 502 | the repository was made but the first push failed; the answer has `repo` |
 | `invalid` | 400 | a field breaks a rule above, or GitHub refused one |
@@ -7145,8 +7148,8 @@ without the words about verifying again), and **Sign out**.
   processor, and it rests more while the machine's load is above its cores. It never holds a request, a lock of a space
   or a database transaction while it runs.
 - **Asked again when it runs.** When a job starts, the person's right is checked again: for a person's export, that they
-  still read the space and `exports.members` still lets them export it; for a tenant administrator's, that each space
-  is still in their organization. Otherwise the job ends `failed` ("You can no longer export this space.") and writes
+  still read the space and `exports.members` still lets them export it; for an administrator's, as under
+  `POST /api/admin/exports`. Otherwise the job ends `failed` ("You can no longer export this space.") and writes
   nothing.
 - **Limits** are site settings, read when an export is asked for (a change applies at once, with no restart; the
   defaults are given). For a person: `exports.activePerPerson` queued or running (2), `exports.keptPerPerson` ready ones
@@ -7169,9 +7172,10 @@ without the words about verifying again), and **Sign out**.
   the room that is left (the server's or the person's) ends `failed` ("The exports already take the room they may. Delete
   one, or try again later.") and its partial file is removed.
 - **Files** are `DATA/exports/{id}.zip`, written to `{id}.zip.tmp` and renamed when whole. They expire 7 days after the
-  job ended (`exports.days`) and the sweeper (hourly) removes them. After a restart a queued job stays queued, and a
-  person's job that was running is queued again (at most three tries; progress and the partial file are removed); the
-  administration's running job ends `failed`.
+  job ended (`exports.days`) and the sweeper (hourly) removes them. After a restart a queued job stays queued, and one
+  that was running is queued again, a person's and the administration's alike (at most three tries; progress and the
+  partial file are removed). It is the same export: no second `export_created` is written, and the second factor is not
+  asked again.
 - **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`) when it
   is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
@@ -11900,8 +11904,16 @@ Counting only: nothing is limited or refused because of it.
   a space's files off GitHub is the connection of a person whose account is being
   deleted, a sealed copy of it (sealed like the server's other secrets) is kept
   on the target before the account goes, and the person's grant is left alive at
-  GitHub for it. Only the removal uses it. It is wiped, and the grant ended, as
-  soon as the removal succeeds, or after 30 days. If the removal still cannot be
+  GitHub for it. Only the removal uses it. It is wiped as soon as the removal
+  succeeds, or after 30 days (at most 3 days more while GitHub cannot be asked
+  to end its grant). Copies of one connection on several targets are
+  renewed together, and a renewal that could not be stored leaves the removal
+  waiting. The grant is ended with the last copy, but not while anybody here is
+  connected with the same GitHub account: GitHub's grant is one for the account,
+  and ends with that connection then. A copy whose tokens GitHub refuses holds
+  no grant and keeps none alive; one of another provider's App is no matter
+  here. Removing the App ends the grants of the copies, as those of the
+  connections (best effort), and wipes the copies. If the removal still cannot be
   made after 7 days, the site's administrators are told (`pages_left_on_github`
   with the repository and branch), never the deleted person.
 - **What is pushed**: the same rendering as above, as static files with
@@ -15453,6 +15465,11 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   space" for personal spaces from 3.7), in the recycle bin or not.
   Every export is audited (`export_created`, `export_downloaded`), and every
   owner of the space gets a notice in their account.
+- When the export runs, and again when a restart runs it anew, whoever asked for it
+  must still be allowed to export each of its spaces: one who is disabled or no
+  longer such an administrator gets a failed export and no file. An export that an
+  organization's administrators can see holds spaces that are in that organization
+  when it runs; when one has moved elsewhere meanwhile, the export fails.
 - Exports are written to `DATA/exports/`, kept 7 days after they ended (`exports.days`, site
   only) and count against `exports.maxBytes` (site only, 20 GiB by default):
   `507 exports_full` beyond it. The administration's exports run one at a time, in a lane of
@@ -15571,9 +15588,9 @@ told to everyone (see "Exports"). A `done` export's `bytesDone` is its final siz
   most `jobs.maxRunning` (default 2) of all of them together. Exports are not
   among them: they run in lanes of their own, behind these (see "Large exports as jobs"). A recycle action
   takes none but holds its item (one job at a time per item).
-  After a restart a running `export` or `bulk` job reads `failed` or
-  `interrupted`; a move or a purge is taken up again, a restore is undone (the
-  item is at rest again).
+  After a restart a running `bulk` job reads `interrupted`; an `export` is queued
+  again (three tries at most, then `failed`); a move or a purge is taken up
+  again, a restore is undone (the item is at rest again).
 - A job that ended is kept 30 days after its last change; an export is kept for
   its days (`exports.days`), and its file with it.
 
@@ -18143,8 +18160,8 @@ ones that spaces are still on:
      route is no way to find out about installations (`reason:
      "not_organization"` for an installation on a person's account);
   3. GitHub, asked as the App: the installation is not suspended, it was granted
-     `administration: write` and `contents: write`, and a token with
-     `administration: write` and no repository named can be made. When
+     `repository_creation: write` (or `administration: write`) and `contents: write`,
+     and a token with that permission and no repository named can be made. When
      `repository_selection` is `selected` the answer carries `warnings:
      ["repository_selection_selected"]`: a repository made later has to be
      added to the installation on GitHub.
@@ -18157,7 +18174,7 @@ ones that spaces are still on:
 - **State.** `ok`, `checking` (not checked yet), or `broken` with `reason`:
   `suspended`, `not_installed` (the App was uninstalled, or the installation
   was disconnected here), `not_organization`, `host_not_allowed` or
-  `missing_permission:administration` / `missing_permission:contents`. What
+  `missing_permission:repository_creation` / `missing_permission:contents`. What
   landed while a `PUT` was checking (a suspension, a disconnect) is not written
   over with `ok`. Two `PUT`s at once that both create the target: the second is
   `409 conflict`. When a target works again after a suspension or a reinstall,
@@ -18181,7 +18198,7 @@ ones that spaces are still on:
     with the last 6 characters of the space's id added; if that is taken too,
     the answer is `502 storage_target_error`.
   - **What it is made as.** Private; its description is `PetalBook space <name>
-    (<space id>, tenant <tenant id>)`; it has the topic `petalbook`; and the
+    (<space id>, tenant <tenant id>)`; no topic is set; and the
     space's `.petalbook/space.yml` carries `id` and `tenant`, so the repository
     says what it is whatever happens to the server's data. With `storage.assets`
     resolving to `repository` the space gets `<name>-assets` made with it, the
@@ -18194,16 +18211,19 @@ ones that spaces are still on:
   - **No repository is leaked.** Each repository is written to a list
     (`storage_target_repos`) the moment the platform has made it, and the
     transaction that records the space marks it used. If the creation fails
-    after that, the server deletes a repository only if the same request made
-    it and it still has no commit; any other (the platform refused the delete,
-    a commit was pushed, the tenant's share of outgoing requests is spent) is
-    kept and is listed in the target's `leftovers` (`fullName`, `role`,
-    `created`) for the organization to deal with on GitHub. A repository whose
-    request ended without finishing (a crash) is listed the same way after ten
-    minutes (looked at every five minutes, and at once at a start); one that is
-    taken by its space after all is the space's again. The server checks that
-    the repository at the name still has the id it made, and is in the target's
-    organization, before it deletes. A repository that was there already is never touched.
+    after that and the installation has Administration, the server deletes the
+    repository while it has no commit (a token for that repository alone, its
+    id checked). Otherwise it is kept and listed in the target's `leftovers`:
+    `fullName`, `role`, `created` and `byHand`. The next try uses it again when
+    the same person makes a space of the same name in the same tenant, the
+    repository still has no commit, and no creation or move is working on it;
+    one that a failed move left is used only by a move of the same space.
+    `byHand: true` is one no later try can use: somebody deletes it on GitHub.
+    An entry goes when its repository is gone, which is looked at once a day and
+    when an administrator checks the target. A repository whose request ended
+    without finishing (a crash) is listed the same way after ten minutes; one
+    that a running creation or move holds is not. A repository that was there
+    already is never touched.
   - **The cap.** The organization may make `storage.target.createsPerHour`
     repositories an hour (a limit; 20 by default; a rule for one tenant may
     replace it), with a burst of 5: each repository takes one, so a space with
@@ -18314,6 +18334,25 @@ these differences:
 - `DELETE` of the target in use answers `409 conflict` with `spaces: n` while
   any space is on it, as for a tenant's; a new target can be set meanwhile, and
   the old one stays in `old` until no space is on it.
+- An organization is known by its account id, not by its name. `PUT` with an
+  installation on an organization that is or was the site's target (the App was
+  installed again, or the organization is set again) goes on with the same
+  target (through the same App): its `id`, spaces and records stay, its spaces sync through the new
+  installation, and what waits to be deleted is looked at in the next round. A
+  space restored from the recycle bin later joins the new installation, too (also
+  at an organization's own target). A
+  renamed organization keeps everything; the next check, or a rebuild, shows the
+  new name.
+- Repository ids are the GitHub's, not the App's. What a target has on record
+  of a repository counts for every GitHub provider with the same `baseUrl`:
+  when the organization is set again through another App, the target is a new one
+  and the first stays in `old`, but nothing purged or left behind there is made
+  again, and no repository a space has through either App is deleted.
+- An entry of the site's `leftovers` that may hold content (a move left it, or
+  `byHand`) goes only when GitHub is sure that the repository is gone, also in an
+  administrator's check: with an installation on chosen repositories it stays
+  until the installation covers the repository, or all repositories. It waits to
+  be deleted (`toDelete`) once its space is purged.
 
 **Names.** The content repository of a space is
 `<tenant identifier>-<space identifier>`, and of a personal space
@@ -18327,18 +18366,19 @@ these differences:
 - A name that is taken gets the last 6 characters of the space id appended;
   if that is taken too, the space id alone.
 - Always private. The description is `PetalBook space "<name>" (<space id>,
-  tenant <tenant id>)` and the topic `petalbook` is set.
+  tenant <tenant id>)`; no topic is set.
 - Renaming a space or a tenant renames nothing at GitHub: the server finds a
   repository by the repository id it recorded, never by its name.
 
 **The repository knows its space.** `.petalbook/space.yml` holds `id` and
 `tenant` (written when the space is made, filled in when a space moves into
-`site`), and the description and the topic say it again, so the repositories
+`site`), and the description says it again, so the repositories
 can be recognized without the server's data.
 
 - `POST /api/admin/storage/site-target/rebuild` (site administrators, with
   3.5's confirmation; `202` with a job of kind `storage.rebuild`): lists the
-  organization's repositories with the topic `petalbook`, and for each one whose space id the
+  organization's repositories, and for each one whose description names a space (one with no
+  commit is skipped; an attachment repository is joined by the space id) and whose space id the
   server does not know, makes the space again from the repository (pages and
   history; its attachment repository when there is one) in the tenant its
   `space.yml` names, or the default tenant when that tenant is gone. Members,
@@ -18359,7 +18399,24 @@ can be recognized without the server's data.
   names when the space went to another (it is gone, or the administrator is
   not in it); `known` the repositories
   whose space the server already had); `failed[]` lists the repositories that
-  could not be rebuilt, `{"id": "<full name>", "error"}`.
+  could not be rebuilt, `{"id": "<full name>", "error", "code"?}`.
+
+  The job first asks GitHub which account the installation is on. A renamed
+  organization is followed (the target takes the new name); when it is another
+  account than the target's, the job fails and nothing is made.
+
+  `.petalbook/space.yml` decides which space a repository is of; the description
+  counts only in a repository with commits and no such file. Nothing is made of
+  a repository that is not certain; `code` says why: `unreadable` (GitHub did
+  not give the file, or it names no space), `invalid` (not a space id of this
+  server), `duplicate` (more than one repository names the space: none is taken)
+  and `no_space` (attachments whose space's own repository is not there:
+  attachments are joined by the space id only, never by name) and `leftover` (a
+  creation or a move that did not finish left it with content: no space is made
+  of it). Skipped without a word: forks, repositories without a commit, ones the
+  server emptied, and ones it recorded, at any of the site's targets, as purged,
+  left behind or let go. A space or a repository that changes on the server
+  while it is read is not made either (`error` says so).
 
 **Deleting.** Unlike `own` and `tenant`, where the server never touches a
 repository, the site's organization is the server's to manage:
@@ -18367,8 +18424,68 @@ repository, the site's organization is the server's to manage:
 - deleting a `site` space puts it in the recycle bin (3.5) and leaves its
   repositories; **purging it deletes them** (both, at GitHub), audited
   `space_repo_deleted`;
+- purging a space deletes what a failed move of it left in the organization, too;
 - a repository left behind by a move out of `site` (below) is kept for
   `recycle.days`, then deleted once no space points to it.
+
+Deleting takes the App's Administration permission, and what counts is what the
+installation has at that moment. Without it (or while GitHub fails) the
+repository waits:
+
+- **It is emptied, once**, with Contents: a commit without files or history is
+  made (if GitHub refuses it, nothing is changed), every other branch and every
+  tag is deleted, then the default branch is moved to that commit. Audited `space_repo_emptied`. This is not deleting: GitHub may
+  still show an old commit to somebody who knows its id, until GitHub cleans up.
+- **Only after everything matches**: the recorded repository id, the site's
+  organization (by its account id; names decide nothing), a description this server writes, and for
+  a space's own repository the space id in `space.yml` (attachments: the
+  record); and no space, live or in the recycle bin, has to do with it. If
+  anything does not match, nothing is touched, it stays on the list and `reason`
+  says so. Only a space, live or in the recycle bin, that has the repository by
+  its id takes it off the list.
+- **It is listed** in `toDelete` of every answer of `site-target` until it is
+  gone, for a site administrator to delete on GitHub:
+
+```json
+"toDelete": [{"target": "…", "repository": "petalbook-store/acme-notes",
+              "repositoryId": 881234567,
+              "url": "https://github.com/petalbook-store/acme-notes",
+              "role": "content", "space": "…", "why": "purged",
+              "since": "2026-12-23T09:00:00Z", "emptiedAt": null,
+              "reason": "protected", "nextLook": "2026-12-24T09:00:00Z"}]
+```
+
+  `repositoryId` is GitHub's id of the repository. `repository` is its name when
+  it was last looked at: compare the id before deleting, as another repository
+  may have the name by now. `role` is `content` or `assets`, `why` is `purged` or `moved_out`. `emptiedAt`
+  is null while it was not emptied, and `reason` then says why: `""` (not tried
+  yet), `unavailable` (GitHub failed or limits the server), `not_installed` (the
+  App is not installed in that organization any more: GitHub cannot be asked.
+  The entry ends once the App is installed there again and that organization is
+  set once more as the site's target with `PUT`; the installation alone changes
+  nothing, and the other organization can be set again afterwards), `protected` (a rule
+  protects a branch or tag), `no_permission` (no Contents write), `unreachable`
+  (gone, or not among the repositories chosen for the installation), `moved`
+  (in another organization), `not_ours` (its description is not one of ours),
+  `other_space` (it does not name the recorded space), `in_use` (a space on this
+  server may need it: it follows the address, or the purged space is here
+  again). `changed`: emptied
+  before, and it has content again; it is not touched, nor deleted later.
+- A failure is tried again after 1, 2, 4 … at most 24 hours; anything a person
+  must settle is looked at once a day. When Administration is there later, the
+  repository is deleted at the next look: within the hour after GitHub's
+  `new_permissions_accepted`, else within a day. `POST …/site-target/check` looks
+  at once, removes entries of repositories that are gone and deletes what may be
+  deleted now; it empties nothing itself.
+- An entry goes when GitHub says that the repository is gone. With an
+  installation on chosen repositories GitHub cannot say that: a repository that
+  was emptied goes at an administrator's check, and one that was not stays, as
+  `unreachable`, until the installation covers it, or covers all repositories. A
+  repository that was gone before the server emptied it is audited
+  `space_repo_gone`.
+- A target with entries in `toDelete`, or with what a failed move left, cannot be removed (`409 conflict`).
+- `warnings` of the site's target has `administration_missing` while the
+  installation lacks Administration; `state` stays `ok`.
 
 **Quota.** A `site` space's location is `site`: counted, with the size GitHub
 reports for its repositories (text and attachments), read in the background a
@@ -19251,6 +19368,8 @@ SQLite and PostgreSQL.
 | `profile_cleared` | a person's picture, name and username were removed by closing a report | `id`, `user`, `username` (the new one) |
 | `site_storage_target_changed` | the site's storage organization set, changed, checked or removed | `action`, `target`, `installation`, `owner`, `state`, `reason` |
 | `space_repo_deleted` | a repository in the site's organization deleted (a purge, or a move out after `recycle.days`) | `space`, `repository`, `why` |
+| `space_repo_emptied` | the content of a repository in the site's organization removed, where the App may not delete repositories | `space`, `repository`, `why` |
+| `space_repo_gone` | a repository of the site's organization was gone (deleted, or moved to another account) before the server had deleted or emptied it: its content was not removed by the server | `space`, `repository`, `why` |
 | `audit_downloaded` | someone downloaded audit rows as CSV (category `data`) | the filter used (`category`, `kind`, `user`, `actor`, `capacity`, `from`, `to`), `rows`, `truncated` |
 | `space_taken_over`, `space_transferred` | an administrator took a space over, or transferred it | `space`, `to`, `previous`, `ownerGroups`, `reason` |
 | `space_refetched` | a space whose repository was lost on the server was fetched again from its remote | `space`, `ref` (the kept ref, `""` for none), `refs`, `files`, `journalRecords`, `unkept` (entries that could not be kept), `unkeptPaths` (the first five), `asides` (one `{name, ref, files, unkept}` for each left-over directory told about) |
@@ -19329,7 +19448,7 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `confirm_required` | 409 | a change of a feature, a plan or its assignment that stops something in use (`features.domains`, `features.ownSso`, `features.ownCaptcha`, and `storage.mode` or `storage.assets` for a tenant that has spaces at its storage target), now or at a later start or end of a rule, without the confirmation of `change_capabilities`; turning a domain's join off, or removing the domain, while requests to join by it wait, without the confirmation of `domain_join_off`; with `plan` |
 | `plan_in_use` | 409 | deleting a plan that tenants use; with `tenants` |
 | `partial_unsupported` | 409 | connecting a space to a host that cannot sync partially while `storage.partial.unsupported` is `refuse`; with `host` and `provider` |
-| `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the provider's repository id, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
+| `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the repository id its host gave it, through any provider on that host, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
 | `no_storage_target` | 409 | making a space in `tenant` mode when the organization has no usable storage target |
 | `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organization |
 | `no_move` | 404 | following a space's move when it has had none since the server started |
@@ -21452,8 +21571,8 @@ administrator either makes the App on GitHub from here in one click (the
 manifest flow below) or makes it by hand and copies its details here.
 
 The App needs these permissions on GitHub: Contents read and write (Git),
-Metadata read, and Administration read and write (creating repositories;
-without it, spaces can only be connected to repositories that exist).
+Metadata read, and Repository creation read and write (creating repositories;
+an App that has Administration instead works too; without either, spaces can only be connected to repositories that exist).
 "Request user authorization (OAuth) during installation" should be ticked, so
 that installing on one's own account and authorizing it are one step, and the
 App must be installable on **any account** (public), or a person cannot install
@@ -21473,7 +21592,7 @@ installation cannot be connected.
  "privateKey": {"set": true, "fingerprint": "SHA256:…"}, "clientSecret": {"set": true},
  "webhookSecret": {"set": true}, "webhookUrl": "https://notes.example.com/api/github/webhook",
  "callbackUrl": "https://notes.example.com/api/account/links/github/callback",
- "permissions": {"administration": "write", "contents": "write", "metadata": "read"},
+ "permissions": {"repository_creation": "write", "contents": "write", "metadata": "read"},
  "missing": [], "gaps": [], "anyAccount": true,
  "userAuthorization": true, "checked": "2026-11-23T08:30:00Z",
  "spaces": 4, "authorizations": 3}
@@ -21486,11 +21605,11 @@ Before anything is saved: `{"configured": false, "callbackUrl": "…", "webhookU
   public page; `installUrl` is where an organization or a user installs it.
 - `privateKey.fingerprint` is the SHA-256 fingerprint of the public half, to
   compare with what GitHub shows for the App's keys.
-- `missing` lists the permissions above that the App lacks (`"administration"`,
+- `missing` lists the permissions above that the App lacks (`"repository_creation"`,
   `"contents"`, `"metadata"`). It is a warning: saving is not refused.
 - `gaps` lists, from the last check, the installations that lack one of them
   (an App whose permissions grew, installed where nobody has accepted that yet):
-  `[{"installationId": 51234567, "account": "kazuhahub", "missing": ["administration"]}]`,
+  `[{"installationId": 51234567, "account": "kazuhahub", "missing": ["repository_creation"]}]`,
   at most 20. The owner accepts the new permissions in the installation's
   settings on GitHub.
 - `anyAccount` says whether the App can be installed on any account, which a
@@ -21573,7 +21692,7 @@ unique, so the administrator may need another). `200`:
    "callback_urls": ["https://notes.example.com/api/account/links/github/callback"],
    "setup_url": "https://notes.example.com/api/providers/github/manifest/callback",
    "public": true, "request_oauth_on_install": true,
-   "default_permissions": {"administration": "write", "contents": "write", "metadata": "read"}}}
+   "default_permissions": {"repository_creation": "write", "contents": "write", "metadata": "read"}}}
 ```
 
 and a short-lived cookie that ties the attempt to this browser. The client

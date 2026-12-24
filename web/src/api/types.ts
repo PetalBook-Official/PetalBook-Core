@@ -1451,6 +1451,22 @@ export type SiteStorageTarget = Omit<StorageTarget, 'prefix' | 'leftovers'>
 export interface SiteStorageTargets {
   target: SiteStorageTarget | null
   old: SiteStorageTarget[]
+  toDelete: SiteStorageToDelete[]
+}
+// A repository that nobody needs any more and the server may not delete: a site administrator deletes it at the host.
+export interface SiteStorageToDelete {
+  target: string
+  repository: string
+  repositoryId: number
+  url: string
+  role: 'content' | 'assets'
+  space: string
+  why: 'purged' | 'moved_out'
+  since: string
+  // Null while it was not emptied; `reason` says why then ('' for not tried yet).
+  emptiedAt: string | null
+  reason: string
+  nextLook: string
 }
 export interface SiteStorageTargetInput {
   kind: 'github'

@@ -73,6 +73,7 @@ type committer struct {
 	heldRevs  map[string]gitstore.Blob
 	heldMoves map[string]string
 	txs       map[uint64]preparedTx // prepared, not applied or given up yet
+	kept      keptTxs               // the same, of a space without a repository (keeper.go)
 	// away are the files no change may touch now, by page.NameKey (setAway).
 	away map[string]bool
 	// recMsg are the commit messages recovered paths are to be committed with
@@ -131,7 +132,8 @@ func newCommitter(g *gitRepo, idle, max time.Duration, log *slog.Logger, j *jour
 	c := &committer{git: g, idle: idle, max: max, log: log, j: j, paths: map[string]Author{}, active: map[uint64]int{},
 		revs: map[string]gitstore.Blob{}, moves: map[string]string{}, heldPaths: map[string]Author{}, heldRevs: map[string]gitstore.Blob{},
 		heldMoves: map[string]string{}, txs: map[uint64]preparedTx{}, recMsg: map[string]string{},
-		mt: &maintainer{log: log, locks: g.lockPaths}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+		kept: newKeptTxs(g.given),
+		mt:   &maintainer{log: log, locks: g.lockPaths}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
 	if len(initial) > 0 {
 		now := time.Now()
 		c.first, c.last = now, now
@@ -238,6 +240,9 @@ func (c *committer) Record(by Author, recs ...jrec) error {
 	if err := c.awayLocked(recs); err != nil {
 		return err
 	}
+	if err := c.mayNote(); err != nil {
+		return err
+	}
 	if err := c.j.append(recs); err != nil {
 		return err
 	}
@@ -282,17 +287,22 @@ func (c *committer) PrepareBuild(by Author, b *txBuild, extra ...jrec) (uint64, 
 		b.discard()
 		return 0, err
 	}
+	if err := c.mayNote(); err != nil {
+		b.discard()
+		return 0, err
+	}
 	tx, err := b.commit(by, extra)
 	if err != nil {
 		var u *uncertainAppend
 		if errors.As(err, &u) && tx != 0 {
 			// The change fails, but the transaction may be in the journal:
 			// given up now, the next start does not make it.
-			if kerr := c.j.append([]jrec{{Op: "k", Tx: tx}}); kerr != nil {
-				c.log.Error("a change that failed may be in the journal and be made at the next start",
-					"transaction", tx, "error", errors.Join(err, kerr))
-			}
+			c.giveUp(tx, err)
 		}
+		return 0, err
+	}
+	if err := c.note(tx, b); err != nil {
+		c.giveUp(tx, err)
 		return 0, err
 	}
 	pt := preparedTx{by: by}
@@ -393,6 +403,10 @@ func (c *committer) Applied(tx uint64) {
 	if ok && len(pt.files) > 0 {
 		c.wakeUp()
 	}
+	if c.kept.keep != nil {
+		c.noteDone(tx)
+		return
+	}
 	if err := c.j.appendNoSync([]jrec{{Op: "a", Tx: tx}}); err != nil {
 		c.log.Warn("could not journal that a change was written", "error", err)
 	}
@@ -430,6 +444,7 @@ func (c *committer) forget(tx uint64) {
 	}
 	c.mu.Lock()
 	delete(c.txs, tx)
+	c.leave(tx)
 	c.mu.Unlock()
 }
 
@@ -438,6 +453,10 @@ func (c *committer) forget(tx uint64) {
 // back from its parent commit.
 func (c *committer) AbortAll(txs []uint64) {
 	if c == nil || c.j == nil || len(txs) == 0 {
+		return
+	}
+	if c.kept.keep != nil {
+		c.abortKept(txs...)
 		return
 	}
 	recs := make([]jrec, len(txs))
@@ -457,6 +476,10 @@ func (c *committer) AbortAll(txs []uint64) {
 // error), so that the next start does not make it after all.
 func (c *committer) Abort(tx uint64) {
 	if c == nil || c.j == nil || tx == 0 {
+		return
+	}
+	if c.kept.keep != nil {
+		c.abortKept(tx)
 		return
 	}
 	c.mu.Lock()

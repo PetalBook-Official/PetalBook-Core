@@ -2685,7 +2685,7 @@ function suite(target: Target) {
 
         it("the site's storage organization: is empty until a site administrator sets one, which needs the GitHub App, and is for site administrators only", async () => {
           const path = '/api/admin/storage/site-target'
-          expect((await call(admin, 'GET', path)).json).toEqual({ target: null, old: [] })
+          expect((await call(admin, 'GET', path)).json).toEqual({ target: null, old: [], toDelete: [] })
           // What is wrong with the request is refused before GitHub is asked.
           for (const body of [
             { kind: 'gitlab', installation: 1 },
