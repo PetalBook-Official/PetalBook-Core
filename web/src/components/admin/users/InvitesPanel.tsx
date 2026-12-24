@@ -304,6 +304,7 @@ function FreshInvite({
               className="min-w-0 flex-1 basis-56 font-mono text-xs"
               readOnly
               value={link}
+              data-secret=""
               aria-label={t.users.linkTitle}
               onFocus={(e) => e.currentTarget.select()}
             />

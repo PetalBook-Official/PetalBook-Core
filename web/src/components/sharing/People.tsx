@@ -197,7 +197,6 @@ export function PeopleList({
       {searchable && (
         <input
           type="search"
-          data-ghost-text=""
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}

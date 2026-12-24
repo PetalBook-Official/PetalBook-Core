@@ -189,6 +189,7 @@ function InviteForm() {
           <Field
             label={t.invite.tokenLabel}
             value={pasted}
+            data-secret=""
             onChange={(e) => setPasted(e.target.value)}
             autoComplete="off"
             spellCheck={false}

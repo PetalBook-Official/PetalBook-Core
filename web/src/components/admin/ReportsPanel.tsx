@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { FilterChip } from '@/components/ui/filter-chip'
-import { floatingBarClass, useFloatingBar } from '@/components/ui/floating-bar'
+import { floatingBarClass, useBarPresence, useFloatingBar } from '@/components/ui/floating-bar'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { useTablePrefs } from '@/lib/tablePrefs'
@@ -210,11 +210,23 @@ export function ReportsPanel() {
   )
 }
 
-function CloseBar({ count, onClose, onClear }: { count: number; onClose: () => void; onClear: () => void }) {
-  useFloatingBar(count > 0)
+function CloseBar({ count: ticked, onClose, onClear }: { count: number; onClose: () => void; onClear: () => void }) {
+  const shown = ticked > 0
+  useFloatingBar(shown)
+  // On its way out it says what it said last.
+  const bar = useBarPresence(shown, ticked)
+  const count = bar.last
   const tooMany = count > REPORTS_CLOSED_AT_ONCE
+  if (!bar.render) return null
   return (
-    <div role="toolbar" aria-label={tra.bulk.selected(count)} data-slot="bulk-bar" className={floatingBarClass}>
+    <div
+      role="toolbar"
+      aria-label={tra.bulk.selected(count)}
+      data-slot="bulk-bar"
+      data-state={bar.state}
+      inert={!shown}
+      className={floatingBarClass}
+    >
       <span className="pr-1 text-sm font-medium" aria-live="polite">
         {tra.bulk.selected(count)}
       </span>

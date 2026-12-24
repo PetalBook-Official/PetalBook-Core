@@ -1294,7 +1294,6 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
           <div className="grid gap-1">
             <Input
               type="search"
-              data-ghost-text=""
               value={find}
               onChange={(e) => setFind(e.target.value)}
               aria-label={tgp.findGroup}
@@ -2335,6 +2334,7 @@ function AppleFields({
           <>
             <Textarea
               id="apple-key"
+              data-secret=""
               value={value.privateKey ?? ''}
               onChange={(e) => onChange({ privateKey: e.target.value === '' ? null : e.target.value })}
               spellCheck={false}

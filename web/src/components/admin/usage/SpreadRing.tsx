@@ -236,7 +236,6 @@ export function SpreadRing({
               />
               <Input
                 type="search"
-                data-ghost-text=""
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 aria-label={words.searchVersions}

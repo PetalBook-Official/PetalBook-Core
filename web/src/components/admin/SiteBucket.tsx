@@ -217,7 +217,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
     label: string,
     value: string,
     set: (v: string) => void,
-    extra: { help?: string; type?: string; placeholder?: string } = {},
+    extra: { help?: string; type?: string; placeholder?: string; secret?: boolean } = {},
   ) => (
     <div className="grid gap-1.5">
       <Label htmlFor={`${id}-${key}`}>{label}</Label>
@@ -226,6 +226,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
         name={key}
         className="min-h-11 sm:min-h-9"
         type={extra.type ?? 'text'}
+        data-secret={extra.secret ? '' : undefined}
         autoComplete="off"
         spellCheck={false}
         placeholder={extra.placeholder}

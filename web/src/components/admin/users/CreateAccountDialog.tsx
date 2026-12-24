@@ -215,6 +215,7 @@ function Made({ made, onClose }: { made: CreatedAccount; onClose: () => void }) 
               className="min-w-0 flex-1 basis-48 font-mono text-xs"
               readOnly
               value={made.link}
+              data-secret=""
               aria-label={d.linkTitle}
               onFocus={(e) => e.currentTarget.select()}
             />

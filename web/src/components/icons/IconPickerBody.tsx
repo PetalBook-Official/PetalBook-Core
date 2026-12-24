@@ -70,7 +70,6 @@ export default function IconPickerBody({
     >
       <input
         type="search"
-        data-ghost-text=""
         value={query}
         onChange={(e) => {
           setQuery(e.target.value)
