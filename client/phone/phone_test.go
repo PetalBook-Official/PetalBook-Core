@@ -443,7 +443,9 @@ func TestAnEndedSignIn(t *testing.T) {
 	e := w.open(t, "bo")
 	id := w.keep(t, e, w.bo.ID)
 	w.boApp.set("", &Ended{})
-	e.Event(InFront)
+	if err := e.SyncNow(t.Context()); err == nil {
+		t.Error("in step without a sign-in")
+	}
 	until(t, e, "signed out", func(s State) bool { return len(s.Spaces) == 1 && s.Spaces[0].Reason == copies.ReasonSignedOut })
 	if code, _ := get(t, e, "/api/spaces/"+id+"/tree"); code != 200 {
 		t.Errorf("%d", code)
