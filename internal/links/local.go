@@ -7,6 +7,8 @@ import (
 	"github.com/yuin/goldmark/ast"
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
+
+	"petalbook.app/core/internal/mdparse"
 )
 
 // Unescape undoes the backslash escapes and character references of a
@@ -41,12 +43,25 @@ type Shape struct {
 	HTML  [][]Span // the lines of each piece of raw HTML
 	Inner []Span   // the texts inside links and images
 	Cells []Span   // the cells of tables
+	// Surplus is what stands in the rows of tables after their last column. It is
+	// not shown, and nothing in it is among the others here.
+	Surplus []Span
+	// Refused are destinations in angle brackets, with these, that are text for
+	// a "<" inside.
+	Refused []Span
+	// Whole is false when a limit of the parser made text of what may hold a
+	// destination (see mdparse.Parse): Dests may then lack some.
+	Whole bool
 }
 
 // Look parses a body. Bare web addresses are not links here.
 func Look(body string) Shape {
 	b := []byte(body)
-	var out Shape
+	root, read := mdparse.Parse(md, b)
+	out := Shape{Whole: read.Whole}
+	for _, r := range read.Refused {
+		out.Refused = append(out.Refused, Span{r.Start, r.Stop})
+	}
 	spans := func(ls *text.Segments) (l []Span) {
 		if ls != nil {
 			for i := range ls.Len() {
@@ -70,7 +85,7 @@ func Look(body string) Shape {
 		out.Dests = append(out.Dests, d)
 	}
 	inside := 0 // links and images open around the node
-	ast.Walk(md.Parser().Parse(text.NewReader(b)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			switch n.(type) {
 			case *ast.Image, *ast.Link:
@@ -123,6 +138,10 @@ func Look(body string) Shape {
 			}
 		case *extast.TableCell:
 			out.Cells = append(out.Cells, spans(v.Lines())...)
+		case *extast.TableRow:
+			if s, ok := surplus(body, v); ok {
+				out.Surplus = append(out.Surplus, s)
+			}
 		}
 		return ast.WalkContinue, nil
 	})
@@ -130,6 +149,20 @@ func Look(body string) Shape {
 		slices.SortFunc(l, func(a, b Span) int { return a.Start - b.Start })
 	}
 	return out
+}
+
+// surplus is what follows the last cell of a row.
+func surplus(body string, row *extast.TableRow) (Span, bool) {
+	last := row.LastChild()
+	if last == nil || last.Lines() == nil || last.Lines().Len() == 0 {
+		return Span{}, false // filled up: the row is short
+	}
+	start := last.Lines().At(0).Stop
+	rest, _, _ := strings.Cut(body[start:], "\n")
+	if t := strings.TrimSpace(rest); t == "" || t == "|" {
+		return Span{}, false
+	}
+	return Span{start, start + len(rest)}, true
 }
 
 func blockLines(n ast.Node) *text.Segments {

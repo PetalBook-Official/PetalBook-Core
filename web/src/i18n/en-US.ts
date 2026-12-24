@@ -1284,6 +1284,12 @@ export const en: Messages = {
     previewSource: 'Source',
   },
   // Folder pins: the pages a folder shows first.
+  unsent: {
+    waiting: 'Not sent',
+    waitingHelp: 'Not sent: the text is kept on this device and will be sent automatically',
+    attention: 'Needs attention',
+    attentionHelp: 'Needs attention: the text is kept on this device. Open the page to review it',
+  },
   pins: {
     heading: 'Pinned',
     section: 'Pinned pages',

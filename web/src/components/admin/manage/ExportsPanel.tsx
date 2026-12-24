@@ -9,6 +9,7 @@ import { spaceUrls } from '@/lib/urls'
 import { absoluteTime } from '@/lib/time'
 import { useTablePrefs } from '@/lib/tablePrefs'
 import { tc } from '@/i18n/console'
+import { exportErrorText } from '@/i18n/myExports'
 import { tg } from '@/i18n/manage'
 import { RowActionsMenu } from '../RowActionsMenu'
 import { ExportLacks } from '@/components/export/ExportLacks'
@@ -59,8 +60,10 @@ export function ExportsPanel() {
           <ExportProgress e={e} />
         </div>
       )}
-      {e.state === 'failed' && e.error && <div className="text-xs text-danger-text">{e.error}</div>}
-      <ExportLacks missing={e.missing} warnings={e.warnings} slot="export-warnings" />
+      {e.state === 'failed' && e.error && (
+        <div className="text-xs text-danger-text">{exportErrorText(e.error, e.errorCode)}</div>
+      )}
+      <ExportLacks missing={e.missing} warnings={e.warnings} lacks={e.lacks} slot="export-warnings" />
     </>
   )
   const download = (e: ExportRec) =>

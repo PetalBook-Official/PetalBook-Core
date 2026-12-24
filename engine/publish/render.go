@@ -4,9 +4,8 @@
 // for math). The server serves the result from its publish store; GitHub Pages
 // and the local engine use the same rendering.
 //
-// The Markdown is read by goldmark with the extensions the engine parses pages
-// with (tables, task lists, footnotes, the CJK-friendly emphasis) and the
-// editor's math notation. What a public page may contain is narrower than what
+// The Markdown is read as the engine reads every page (internal/mdparse), with
+// the editor's math notation. What a public page may contain is narrower than what
 // the editor shows: raw HTML (blocks and inline) is dropped, a link to a page
 // that is not public becomes its text, a link outside PetalBook gets
 // rel="noopener nofollow ugc", and an image or file is kept only when the
@@ -21,15 +20,13 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
 	extast "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer/html"
-	"github.com/yuin/goldmark/text"
 
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/headings"
 	"petalbook.app/core/internal/links"
+	"petalbook.app/core/internal/mdparse"
 )
 
 // MaxBody is the largest page body that is rendered; a longer one is cut.
@@ -63,13 +60,8 @@ type Rendered struct {
 	Assets []string
 }
 
-var md = goldmark.New(
-	goldmark.WithParser(limitedParser()),
-	goldmark.WithExtensions(
-		extension.Table, extension.TaskList, footnotes{},
-		emphasis{},
-		mathExt{},
-	),
+var md = mdparse.New(
+	goldmark.WithExtensions(mathExt{}),
 	goldmark.WithRendererOptions(html.WithHardWraps()),
 )
 
@@ -79,7 +71,7 @@ func Body(body string, o Options) Rendered {
 		body = body[:MaxBody]
 	}
 	src := []byte(body)
-	doc := md.Parser().Parse(text.NewReader(src), parser.WithContext(newReferences(src)))
+	doc, _ := mdparse.Parse(md, src)
 	var out Rendered
 	seenAsset := map[string]bool{}
 	var maker headings.Maker

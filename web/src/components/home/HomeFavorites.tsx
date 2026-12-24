@@ -1,8 +1,9 @@
 import { Link } from 'react-router'
 import { Star } from 'lucide-react'
-import { favoriteKey, useCanFavorite, useUrls } from '@/api/hooks'
+import { favoriteKey, useCanFavorite, useSpaceId, useUrls } from '@/api/hooks'
 import type { Favorite } from '@/api/types'
 import { FavoriteActions } from '@/components/favorites/FavoriteActions'
+import { UnsentMark } from '@/components/files/UnsentMark'
 import { KIND_ICON } from '@/components/favorites/SidebarFavorites'
 import { useFavoriteList } from '@/components/favorites/useFavoriteList'
 import { Rows } from '@/components/ui/motion'
@@ -17,6 +18,7 @@ export function HomeFavorites() {
   const allowed = useCanFavorite()
   const { list, items, moveBy, clear, dragProps, keyProps } = useFavoriteList(allowed)
   const urls = useUrls()
+  const space = useSpaceId()
   // Not a member: no star anywhere, so no list and no hint about stars.
   if (!allowed) return null
   if (list.isPending) return <Skeleton className="h-16 w-full" />
@@ -27,6 +29,7 @@ export function HomeFavorites() {
         <Item
           key={favoriteKey(f)}
           f={f}
+          space={space}
           index={i}
           count={items.length}
           href={favoriteHref(f, urls)}
@@ -42,6 +45,7 @@ export function HomeFavorites() {
 
 function Item({
   f,
+  space,
   index,
   count,
   href,
@@ -51,6 +55,7 @@ function Item({
   keys,
 }: {
   f: Favorite
+  space: string
   index: number
   count: number
   href: string | null
@@ -68,6 +73,7 @@ function Item({
         <Icon />
       </span>
       <span className={f.missing ? ROW_UNTITLED : ROW_TITLE}>{name}</span>
+      {f.kind === 'page' && !f.missing && <UnsentMark space={space} page={f.target} short />}
       {f.kind === 'view' && f.of && !f.missing && <span className={ROW_SECOND}>{f.of}</span>}
       {f.missing && (
         <span className="shrink-0 rounded bg-muted px-1 text-[0.65rem] text-muted-foreground">{t.fav.missing}</span>

@@ -1,0 +1,317 @@
+// Sends the texts that wait on this device by itself once the server can be reached (docs/design/storage-and-sync.md,
+// 4.4, "Sent by itself"): what an editor did not get through before it was left. It writes what the editor would have
+// written, a draft on the server, and only where nothing is to be decided: `planRestore` says so, as when the page is
+// opened. Everything else stays as it is, for the page to ask about.
+
+import { api, ApiError, isConflict, isSignedOut, spaceApi } from '@/api/client'
+import { connection } from '@/api/exchange'
+import type { Page, PageMeta, SavePageInput, SpaceInfo } from '@/api/types'
+import { currentPersonId, runAs } from '@/lib/currentPerson'
+import { currentTenantId, runInTenant } from '@/lib/currentTenant'
+import { permissionsOf } from '@/lib/permissions'
+import { docToMarkdown, markdownToDoc } from '@/markdown'
+import { planRestore, type RestorePlan } from './draftRestore'
+import { announce, clearDraftIf, draftTokenOf, loadDraft, rebaseDraft, type StoredDraft } from './draftStore'
+import { alone, pageOf } from './pageLock'
+import { oursOf, reconcile } from './reconcile'
+import { parseMark } from './editMark'
+import { buildSave, draftAsPage, othersOf, type Draft } from './saveController'
+import { judge, laterIn, onUnsent, unsentToSend } from './unsentTexts'
+
+// In milliseconds; each between two values at random, so that not every device and window comes at once.
+export const pace = {
+  // After the app has started, or something was left unsent.
+  start: [2_000, 5_000],
+  // The server is back: after the editors that are open (within 5 seconds), and longer when it had been away for all.
+  back: [1_000, 3_000],
+  backForAll: [3_000, 20_000],
+  // Another window sends, or has the page open.
+  busy: [30_000, 60_000],
+  // After a failure: this, twice as long each time, up to the longest, each up to half longer.
+  first: 5_000,
+  longest: 5 * 60_000,
+  // The longest that a time the server names is believed.
+  asked: 10 * 60_000,
+}
+const between = ([from, to]: number[]) => from + Math.random() * (to - from)
+
+// What the server has now: `stored`, null when it dropped the draft.
+export type OnSent = (space: string, page: string, stored: { meta: PageMeta; body: string } | null) => void
+
+type Outcome =
+  // On the server, or no longer there to send.
+  'done' | 'attention' | 'later'
+
+// The sender has nothing more to do for this person.
+class Over extends Error {}
+
+const REFUSED = ['no_permission', 'space_disabled']
+// No try changes it: not made for this, or no room.
+const FOR_GOOD = [501, 505, 507]
+// What a refusal says: of this text (it needs the person, or passes), or of the server, which all of them wait for.
+function meaning(e: unknown): 'attention' | 'later' | 'over' | 'failure' {
+  if (e instanceof Over) return 'over'
+  if (!(e instanceof ApiError)) return 'attention'
+  const gate = (e.body as { tenant?: unknown } | undefined)?.tenant
+  if (typeof gate === 'string' && gate) return 'later'
+  if (e.status === 401) return 'over'
+  // The space's remote is away, or the space is being fetched.
+  if (e.code === 'unavailable' || e.code === 'restoring') return 'later'
+  if (e.status === 0 || e.status === 408 || e.status === 429) return 'failure'
+  if (e.status >= 500) return FOR_GOOD.includes(e.status) ? 'attention' : 'failure'
+  // The account is held (terms, a passkey), not the text refused.
+  if (e.status === 403 && !REFUSED.includes(e.code)) return 'later'
+  return 'attention'
+}
+
+const normalize = (md: string) => docToMarkdown(markdownToDoc(md))
+
+// What the editor would store for a text that `plan` says goes up (SaveController.storeStep), and what it is typed on.
+// `input` null: the draft that is there says it. `asFile`: it is the file's text again.
+function toStore(page: Page, plan: RestorePlan & { kind: 'local' }) {
+  const { draft: server, ...file } = page
+  const { doc, markdown, typed } = plan.content
+  const text: Draft = {
+    ...plan.content.fields,
+    body: doc ? docToMarkdown(doc) : typed ? markdown : (server ?? page).body,
+    ...(typed ? { bodyTyped: true } : {}),
+  }
+  const on = plan.seed.textBase
+  const base: Page = on ? { ...file, rev: on.base, meta: on.meta } : file
+  const usable = server && !server.stale && !(on && server.merged)
+  const shown = usable ? draftAsPage(file, server) : base
+  let input: SavePageInput | null = buildSave(shown, text, () => normalize(shown.body))
+  if (on && !usable) input ??= { baseRev: base.rev, meta: base.meta, body: base.body }
+  const asFile = buildSave(file, text, () => normalize(file.body)) === null
+  return { input, asFile, base }
+}
+
+// Whether what the server had of this text is gone and is not what the file says: a draft discarded on another device, or
+// made a version that somebody took back since. An open editor asks then (reconcile.ts); stored on the file as it is, what
+// was taken out would be back with nobody looking.
+const takenOut = (page: Page, draft: StoredDraft): boolean =>
+  !page.draft &&
+  reconcile(
+    {
+      fileRev: draft.baseRev,
+      ours: draft.sent ?? [],
+      heldVersion: draft.held,
+      lost: draft.lost,
+      mark: parseMark(draft.mark),
+    },
+    { file: page, draft: null, committed: page.committed },
+    { equalsFile: false, equalsDraft: false },
+  ).kind !== 'proceed'
+
+export function startSending(person: string, onSent: OnSent): () => void {
+  let stopped = false
+  const wanted = () => !stopped && !isSignedOut() && (person === 'local' || currentPersonId() === person)
+  // Every request is made for this person, which api/client checks again as it goes out, and asked for only while they
+  // are the one signed in.
+  const ask = <T>(make: () => Promise<T>, tenant?: string): Promise<T> => {
+    if (!wanted()) return Promise.reject(new Over())
+    const go = () => (tenant === undefined ? make() : runInTenant(tenant, make))
+    return person === 'local' ? go() : runAs(person, go)
+  }
+
+  // The spaces as they are now, read once for a round. The organization is named each time: the window may move to
+  // another one meanwhile.
+  function places() {
+    const own = currentTenantId() ?? undefined
+    const lists = new Map<string, Promise<SpaceInfo[]>>()
+    const list = (tenant?: string) => {
+      const key = tenant ?? ''
+      let l = lists.get(key)
+      if (!l) lists.set(key, (l = ask(() => api.spaces(undefined, true), tenant).then((r) => r.spaces)))
+      return l
+    }
+    return async (id: string): Promise<{ info: SpaceInfo; tenant?: string }> => {
+      const here = (await list(own)).find((s) => s.id === id)
+      if (here) return { info: here, tenant: own }
+      const { tenant } = await ask(() => api.spaceTenant(id, undefined, true))
+      const there = (await list(tenant)).find((s) => s.id === id)
+      return { info: there ?? (await ask(() => api.openedSpace(id, undefined, true), tenant)).space, tenant }
+    }
+  }
+
+  async function send(found: StoredDraft, place: ReturnType<typeof places>): Promise<Outcome> {
+    let draft = found
+    const [, space, id] = draft.id.split('/').map(decodeURIComponent)
+    const { info, tenant } = await place(space)
+    // (An archived one is not woken for this.)
+    if (info.disabled || info.readOnly || info.storage?.cache === 'archived') return 'attention'
+    if (info.storage?.cache === 'restoring') return 'later'
+    const client = await ask(async () => spaceApi(space, tenant))
+    // Somebody may store or save something between the question and the answer: then it is asked anew, once.
+    for (let again = false; ; again = true) {
+      const page = await ask(() => client.getPage(id, undefined, true), tenant)
+      if (!permissionsOf(info).erase && page.pageAccess?.access !== 'edit') return 'attention'
+      const plan = planRestore(page, draft, docToMarkdown, normalize)
+      // (Also when the server has this very text, but as a draft it cannot merge: it never writes that by itself, and the
+      // mark is what says so.)
+      if (plan.kind === 'conflict') return 'attention'
+      if (plan.kind !== 'local') {
+        // The server has it, or a text that comes after it.
+        if (plan.kind !== 'server' && !plan.dropLocal) return 'attention'
+        clearDraftIf(draft.id, draft.token)
+        return 'done'
+      }
+      if (takenOut(page, draft)) return 'attention'
+      const { input, asFile, base } = toStore(page, plan)
+      if (!input && !asFile) return 'attention'
+      // Typed on meanwhile: that is another text, for the next round.
+      if (draftTokenOf(draft.id) !== draft.token) return 'done'
+      const prev = page.draft?.version ?? ''
+      try {
+        if (asFile) {
+          if (prev) await ask(() => client.deleteDraft(id, prev, page.rev, true), tenant)
+          clearDraftIf(draft.id, draft.token)
+          announce(draft.id, page.rev, null)
+          onSent(space, id, null)
+          return 'done'
+        }
+        const body = input!
+        // First the copy here learns what goes out, as in the editor: if no answer comes, what may have landed is
+        // recognized by that, and by the mark.
+        const sent = [...plan.seed.ours, oursOf(body.baseRev, body)]
+        const learn = (there: { held?: string; lost?: string }) =>
+          rebaseDraft(draft.id, draft.token, plan.seed.lineage, sent, othersOf(base.meta), there)
+        learn({ held: prev || undefined, lost: draft.mark })
+        const mark = draft.mark === undefined ? {} : { mark: draft.mark }
+        const receipt = await ask(() => client.putDraft(id, { ...body, prev, ...mark }, { quiet: true }), tenant)
+        if (!receipt.stale) clearDraftIf(draft.id, draft.token)
+        announce(draft.id, page.rev, receipt.version)
+        onSent(space, id, body)
+        if (!receipt.stale) return 'done'
+        // Kept beside a page that has moved on: the copy stays until a look says that the text is in the page after all.
+        learn({ held: receipt.version })
+        if (again) return 'attention'
+      } catch (e) {
+        if (!isConflict(e)) throw e
+        if (again) return 'attention'
+      }
+      const now = loadDraft(draft.id)
+      if (now?.token !== draft.token) return 'done'
+      draft = now
+    }
+  }
+
+  // --- when ---
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let due = Infinity
+  let notBefore = 0
+  let failures = 0
+  let running = false
+  let left = false
+  // How often each failed: one that always does is tried after the others.
+  const failed = new Map<string, number>()
+
+  // Within `ms`, or sooner when that was said already.
+  function plan(ms: number) {
+    if (stopped) return
+    if (running) {
+      left = true
+      return
+    }
+    const at = Math.max(performance.now() + ms, notBefore)
+    if (timer !== undefined && due <= at) return
+    clearTimeout(timer)
+    due = at
+    timer = setTimeout(() => void round(), at - performance.now())
+  }
+
+  async function round() {
+    timer = undefined
+    due = Infinity
+    if (running) return
+    let next: number | undefined
+    if (wanted() && unsentToSend().length > 0) {
+      running = true
+      left = false
+      try {
+        if (await connection.decided()) next = await all()
+      } catch (e) {
+        // No answer of a request: the locks failed, or this is wrong. What is left is tried again below.
+        console.error(e)
+      }
+      running = false
+    }
+    // While it cannot be reached nothing is asked: `onBack` begins anew.
+    if (connection.state() === 'away') return
+    if (next !== undefined) return plan(next)
+    if (left) return plan(between(pace.start))
+    // Typed on meanwhile, or the session has ended: later. One that has to wait: when it is due.
+    const rest = unsentToSend().length > 0 ? between(pace.busy) : laterIn()
+    if (rest !== undefined) plan(rest + Math.random() * pace.first)
+  }
+
+  // One after the other; returns when to go on, if anything is left for that. One window sends for all.
+  async function all(): Promise<number | undefined> {
+    let next: number | undefined
+    const mine = await alone(`send/${encodeURIComponent(person)}`, async () => {
+      const place = places()
+      const list = unsentToSend().sort((a, b) => (failed.get(a) ?? 0) - (failed.get(b) ?? 0))
+      for (const ref of list) {
+        if (!wanted()) return
+        let token = ''
+        const one = async () => {
+          const draft = loadDraft(ref)
+          if (!draft || draft.confirmed !== undefined) return
+          token = draft.token
+          const outcome = await send(draft, place)
+          if (outcome !== 'done') judge(ref, token, outcome)
+        }
+        try {
+          // Not beside an editor: that one saves.
+          if (!(await alone(pageOf(ref), one))) {
+            next = between(pace.busy)
+            continue
+          }
+          failures = 0
+          notBefore = 0
+          failed.delete(ref)
+        } catch (e) {
+          const what = meaning(e)
+          if (what === 'over') {
+            // Whoever is signed in now is not known to be this person.
+            next = pace.longest
+            return
+          }
+          if (what !== 'failure') {
+            judge(ref, token, what)
+            continue
+          }
+          failed.set(ref, (failed.get(ref) ?? 0) + 1)
+          const { waits, retryAfter } = e as ApiError
+          const wait = Math.min(pace.first * 2 ** failures++, pace.longest) * (1 + Math.random() / 2)
+          const asked = Math.min((waits ?? retryAfter ?? 0) * 1000, pace.asked) * (1 + Math.random() / 4)
+          next = Math.max(wait, asked)
+          notBefore = performance.now() + next
+          return
+        }
+      }
+    })
+    return mine ? next : between(pace.busy)
+  }
+
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') plan(between(pace.start))
+  }
+  document.addEventListener('visibilitychange', onVisible)
+  const off = [
+    onUnsent(() => plan(between(pace.start))),
+    connection.onBack((serverWasAway) => {
+      failures = notBefore = 0
+      clearTimeout(timer)
+      timer = undefined
+      plan(between(serverWasAway ? pace.backForAll : pace.back))
+    }),
+  ]
+  plan(between(pace.start))
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+    document.removeEventListener('visibilitychange', onVisible)
+    off.forEach((fn) => fn())
+  }
+}

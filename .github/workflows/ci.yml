@@ -90,9 +90,10 @@ jobs:
               # Go tests read or write these web files, so they count for both.
               # internal/links reads the link fixture, client/userstate keeps
               # notifyKinds.json, client/localapi checks errorCodes.json and
-              # scripts/interface the names in web/public.
+              # scripts/interface the names in web/public. engine/export checks the
+              # texts of its codes in myExports.
               case "$f" in
-                web/src/markdown/__fixtures__/links.json | web/src/i18n/notifyKinds.json | web/src/i18n/errorCodes.json | web/public/*) go=true ;;
+                web/src/markdown/__fixtures__/links.json | web/src/i18n/notifyKinds.json | web/src/i18n/errorCodes.json | web/src/i18n/myExports/* | web/public/*) go=true ;;
               esac
               # And web tests read these Go-side files: the excerpt cases of
               # engine/page and the icon names of internal/icons.
