@@ -194,7 +194,7 @@ jobs:
             space) pkgs=./engine/space/... ;;
             rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | tr '\n' ' ') ;;
           esac
-          make test PKGS="$pkgs" TESTFLAGS=-count=1
+          make test PKGS="$pkgs" TESTFLAGS="-count=1 -v"
 
   # The web tests in two halves, each on a runner of its own.
   web:
@@ -313,7 +313,7 @@ jobs:
           # More tests at once than the runner's four cores: here they wait for
           # the disk and for Git to start far more than they compute.
           # shellcheck disable=SC2086 # the package list is split on purpose
-          go test $pkgs -run "$run" -count=1 -parallel 8 -timeout 25m
+          go test $pkgs -run "$run" -v -count=1 -parallel 8 -timeout 25m
 
   # From here on the jobs need a running binary, a second toolchain, or a long
   # build. contract also runs on a pull request that changes Go or web/src/api;
