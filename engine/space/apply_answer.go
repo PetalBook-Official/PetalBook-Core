@@ -191,6 +191,9 @@ func (a *answer) pages(ctx context.Context, files []*applyFile, pl *applyPlan, r
 		r := &res.Files[i]
 		*r = AppliedFile{Page: f.Page, Path: f.Path, Deleted: true}
 		at := ""
+		if _, said := places[f.Page]; pl == nil && f.page && f.Delete && !said && gone[f.Page] && wrote[f.Page] == "" {
+			continue // the commit took it out; what else has its id is another file
+		}
 		for _, p := range may[i] {
 			if in[p] != "" && at == "" && (!f.page || idOf(in[p]) == f.Page) {
 				at = p

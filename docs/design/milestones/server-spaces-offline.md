@@ -200,8 +200,8 @@ routes of a device". Here is why.
   with the usual list of changed pages, plus three trailers: the existing
   `Changed-via: offline`, which the history already shows, and
   `Offline-change: <change>` (after `Offline-digest`, above). Where several files have
-  the id of a page of the change, `Offline-pages` says before them which one is the
-  page, as JSON (path by id, empty for one that is gone): the commit alone does not
+  the id of a page of the change, or a page is not where the device wants it,
+  `Offline-pages` says before them which one is the page, as JSON (path by id, empty for one that is gone): the commit alone does not
   tell, and a repeated change must get the first answer. A pushed commit that repeats
   the trailers of an earlier change is found in its place, the newest one winning, and
   a wrong `Offline-pages` there makes repeats fail or call the page deleted: accepted,
