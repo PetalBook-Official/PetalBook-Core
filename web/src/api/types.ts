@@ -227,10 +227,12 @@ export interface SharedPage {
   openLinks: string[]
   // Why somebody who may edit only reads: the text cannot be given whole, or a quota takes nothing of theirs.
   readOnly?: 'text' | 'quota'
-  // With `edit`: whether the title too, how many seconds to wait at least between two stores of the draft, and the
-  // caller's own draft (or how the last one was written).
+  // With `edit`: whether the title too, how many seconds to wait at least between two stores of the draft, the largest
+  // file in bytes they may write here (not the one of `/api/meta`), and the caller's own draft (or how the last one was
+  // written).
   editTitle?: boolean
   storeAfter?: number
+  maxUpload?: number
   draft?: SharedDraft
   committed?: CommittedDraft
   // In the answer to a save, as in `Page`.

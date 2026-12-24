@@ -85,6 +85,8 @@ export interface SpaceData {
   pageSharing?: Record<string, PageSharingRec>
   // What the codes in the texts of a page stand for that a person was shown to edit, by person and page.
   given?: Record<string, Map<string, string>>
+  // The largest file somebody who has one page of it may write there; `/api/meta`'s when absent.
+  maxUpload?: number
   // Set while the space is disabled by the site's administrators, which an organization's cannot undo.
   disabledBySite?: boolean
   pages: StoredPage[]

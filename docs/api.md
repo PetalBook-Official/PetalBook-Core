@@ -3388,7 +3388,8 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 ```
 
 - `access` is what the caller may do now. With `edit` there are also `editTitle` (only a person added by name may change
-  the title), `storeAfter` (how many seconds a client waits at least between two stores of the draft), and `draft` or
+  the title), `storeAfter` (how many seconds a client waits at least between two stores of the draft), `maxUpload` (the
+  largest file in bytes the caller may write here, see "The size of one file"), and `draft` or
   `committed`, the caller's own, as in "Drafts" but with `title` in place of `meta`.
 - A page whose text cannot be given whole is only read here, also by a person who may edit: then `access` is `read` and
   `readOnly` is `"text"`. `readOnly` is `"quota"` while the space takes no changes of theirs because of a quota.
@@ -3444,6 +3445,8 @@ person, no pass. Everybody else gets `403 no_permission` when they can read the 
   not given, or a file that is neither of the page as they were given it nor an upload of theirs, is `409
   share_reference`, and nothing is stored: the client keeps the text. A code in code or in words is words.
 - The right is asked again once the body has arrived: one that ended meanwhile writes nothing.
+- The largest file, for an upload and for the page itself, is `maxUpload` of the page's answer: for a person from outside
+  that of the page's space, not of their own organization ("The size of one file"). `413 file_too_large` past it.
 - An account that is not in the space's organization, was not added by name, and edits by a link has a **budget**:
 
 | For | Changes | Text and files |
@@ -16411,6 +16414,13 @@ of file, images included.
   "`quota` on `PATCH /api/users/{id}`"). It follows the tenant until it is set
   and is held to the rules above it like the person's other limits; it applies
   to whatever the person writes, in any space, by the app, a token or MCP.
+- For a **person from outside** who edits one shared page, the value of the
+  organization the page's space is in counts, since that space takes the file.
+  Neither the value of an organization of their own nor `maxUpload` of
+  `GET /api/meta` plays a part; a value of their own counts only where it is
+  lower. The page's answer says the result as `maxUpload` (see "Editing a page
+  that is shared"). It is also what holds for their draft that the server writes
+  into the page by itself.
 - **Where it is enforced**, before the file is written anywhere:
   - `POST …/assets` (the `Content-Length` first, then a reader that stops at
     the limit for a body without one);

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
+import { Link } from 'react-router'
 import type { Editor } from '@tiptap/react'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { foreignSpace } from '@/api/fixtures/data/scenes'
@@ -11,11 +12,16 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tps } from '@/i18n/pageSharing'
 import { tsh } from '@/i18n/sharing'
 import { t } from '@/i18n'
-import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { answer } from '@/testing/question'
 
 // A page edited by somebody who has only that page (docs/api.md, "Editing a page that is shared").
 
 beforeAll(installDomShims)
+beforeAll(() => {
+  Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect()
+})
 // Its code is read when a page can first be edited: not within the wait of the first test.
 beforeAll(() => import('./SharedEditor').then(() => undefined))
 beforeEach(() => localStorage.clear())
@@ -29,7 +35,7 @@ const PAGE = '01FPLAN001'
 const OTHER = '01FPLAN002'
 let space: SpaceData
 
-async function show(access: 'read' | 'edit' = 'edit', byLink = false) {
+async function show(access: 'read' | 'edit' = 'edit', byLink = false, maxUpload?: number) {
   m = await mount(null, {
     signIn: true,
     routes: [
@@ -39,17 +45,20 @@ async function show(access: 'read' | 'edit' = 'edit', byLink = false) {
           <TenantProvider>
             <SidebarProvider>
               <SpaceGate />
+              <Link to="/elsewhere">elsewhere</Link>
             </SidebarProvider>
           </TenantProvider>
         ),
         children: [{ path: 'p/:id', element: <p>editor</p> }],
       },
+      { path: '/elsewhere', element: <p>Another place</p> },
     ],
     fixtures: { mode: 'accounts' },
     entries: (fx) => {
       const me = fx.data.auth.users.find((u) => u.username === MOCK_ADMIN.username)!
       Object.assign(me, { siteAdmin: false, role: 'member', permissions: [] })
       space = foreignSpace(fx, 'Layoffs 2027')
+      space.maxUpload = maxUpload
       const page = { folder: '', updated: 0 }
       space.pages.push({
         ...page,
@@ -141,5 +150,47 @@ describe('a shared page that can be edited', () => {
     await settle(() => !!document.querySelector('[role="alertdialog"],[role="dialog"]'), 'the question')
     expect(text()).toContain(t.conflict.title)
     expect(body()).toContain('Theirs')
+  })
+
+  it('asks before it is left with a text that has not reached the server', async () => {
+    await show()
+    m!.fx.fail('PUT', `/api/shared/${space.info.id}/${PAGE}/draft`, 500, { code: 'internal' })
+    const out = () => [...document.querySelectorAll('a')].find((a) => a.textContent === 'elsewhere')!
+    await add('Mine ')
+    await save()
+    await settle(() => m!.requests.some((x) => x.url.endsWith('/draft')), 'the refusal')
+    await click(out())
+    await answer({ title: tps.editing.leaveTitle }, 'keep')
+    expect(text()).toContain('Mine Agenda')
+    await click(out())
+    await answer({ title: tps.editing.leaveTitle }, 'discard')
+    await settle(() => text().includes('Another place'), 'the other page')
+  })
+
+  it('says that too much was changed in a short time, and keeps the text', async () => {
+    await show()
+    const late = { headers: { 'Retry-After': '60' } }
+    m!.fx.fail('PUT', `/api/shared/${space.info.id}/${PAGE}/draft`, 429, { code: 'link_limit' }, late)
+    m!.fx.fail('PUT', `/api/shared/${space.info.id}/${PAGE}`, 429, { code: 'link_limit' }, late)
+    await add('Mine ')
+    await save()
+    await settle(() => document.body.innerHTML.includes(tps.editing.limit), 'the reason')
+    expect(document.querySelector('.ProseMirror')!.textContent).toContain('Mine Agenda')
+    expect(body()).not.toContain('Mine')
+  })
+
+  it('takes a file up to what the organization of the page allows, not the person’s own', async () => {
+    await show('edit', false, 4)
+    const paste = (name: string, size: number) =>
+      act(async () => {
+        const e = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData?: unknown }
+        e.clipboardData = { files: [new File([new Uint8Array(size)], name)], getData: () => '', types: ['Files'] }
+        document.querySelector('.ProseMirror')!.dispatchEvent(e)
+      })
+    const uploads = () => m!.requests.filter((x) => x.url.includes('/assets'))
+    await paste('large.bin', 5)
+    expect(uploads()).toHaveLength(0)
+    await paste('small.bin', 4)
+    await settle(() => uploads().length === 1, 'the upload')
   })
 })

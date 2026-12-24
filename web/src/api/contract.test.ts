@@ -1963,6 +1963,7 @@ function suite(target: Target) {
               // Edited from outside: saved, with what is hidden put back; kept as a draft; committed; with a file.
               const page = (await call(admin, 'GET', shared)).json
               expect(page).toMatchObject({ access: 'edit', editTitle: true, storeAfter: 2 })
+              expect(page.maxUpload).toBeGreaterThan(0)
               const saved = await call(admin, 'PUT', shared, {
                 baseRev: page.rev,
                 title: 'Their plan',

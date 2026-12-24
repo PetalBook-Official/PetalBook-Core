@@ -25,7 +25,6 @@ import { SaveIndicator, SaveNews, useSaidAway } from '@/components/editor/SaveIn
 import { TableControls } from '@/components/editor/table/TableControls'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
 import { useFilePickers } from '@/components/editor/useFilePickers'
-import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { BarStrip } from '@/components/layout/BarStrip'
 import { editorStrip, editorToolbarColumn } from '@/components/layout/frames'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
@@ -62,16 +61,18 @@ import { StatusSlot } from './statusSlot'
 // What the page gives the person as it was last read, for the editor and its saves, which are made once.
 class Now {
   private at: SharedAt
-  private title: boolean
-  constructor(at: SharedAt, title: boolean) {
+  private page: SharedPage
+  constructor(at: SharedAt, page: SharedPage) {
     this.at = at
-    this.title = title
+    this.page = page
   }
-  set(at: SharedAt, title: boolean) {
+  set(at: SharedAt, page: SharedPage) {
     this.at = at
-    this.title = title
+    this.page = page
   }
-  readonly mayTitle = () => this.title
+  readonly mayTitle = () => this.page.editTitle === true
+  // Of the organization the page is in, not of the person's own.
+  readonly maxUpload = () => this.page.maxUpload
   readonly href = (address: string, title?: string | null) => sharedHref(this.at, address, title) ?? ''
 }
 
@@ -132,8 +133,8 @@ export default function SharedEditor({
     () => ({ space, page: id, openLinks: data.openLinks, pageHref }),
     [space, id, data.openLinks, pageHref],
   )
-  const [now] = useState(() => new Now(at, initial.editTitle === true))
-  useEffect(() => now.set(at, data.editTitle === true))
+  const [now] = useState(() => new Now(at, initial))
+  useEffect(() => now.set(at, data))
   const [opened] = useState(() => asPage(initial))
   const [file] = useState(() => ({ ...opened, draft: undefined }))
   const [ref] = useState(() => draftRefFor(userId, space, sharedDraftId(id)))
@@ -237,14 +238,13 @@ export default function SharedEditor({
   )
   useRestored(restore, local, drafts, live, controller)
 
-  const getMaxUpload = useMaxUpload()
   const [extensions] = useState(() =>
     createPageExtensions({
       space,
       pageId: id,
       getFolder: () => '',
       resolve: (address, linkTitle) => (/^(data:|blob:)/i.test(address) ? address : now.href(address, linkTitle)),
-      getMaxUpload,
+      getMaxUpload: now.maxUpload,
       upload: (blob, name) => api.uploadSharedAsset(space, id, blob, name),
       getOriginal: getUploadOriginal,
       notify: (message) => void toast.error(message),

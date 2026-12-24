@@ -377,7 +377,11 @@ export function AddPagePeople({
       <FormNotice attempt={notice.attempt} stale={notice.stale} className="max-h-24 overflow-y-auto">
         {notice.text}
       </FormNotice>
-      <div className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-4 dialog-foot">
+      {/* In reach however many are found and chosen. */}
+      <div
+        data-slot="share-dialog-footer"
+        className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under) dialog-foot"
+      >
         <Button type="button" variant="outline" disabled={add.isPending} onClick={onBack}>
           {tsh.back}
         </Button>

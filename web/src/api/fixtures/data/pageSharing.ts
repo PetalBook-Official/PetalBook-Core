@@ -279,6 +279,7 @@ export function sharedPageOf(d: FixtureData, s: SpaceData, p: StoredPage, readin
       ? {
           editTitle: title,
           storeAfter: reading === 'link' && !named ? 6 : 2,
+          maxUpload: s.maxUpload ?? 10 << 20,
           ...(draft
             ? {
                 draft: {
