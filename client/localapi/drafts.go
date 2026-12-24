@@ -43,6 +43,16 @@ type pageWithDraft struct {
 	// Committed is there when the caller has no draft because the server
 	// applied it and the file is still as that left it.
 	Committed *CommittedResp `json:"committed,omitempty"`
+	// PageAccess is what the page itself lets the caller do beyond their role in
+	// the space; left out when it is nothing more.
+	PageAccess *PageAccess `json:"pageAccess,omitempty"`
+}
+
+// PageAccess is what a page gives somebody who can read its space and not write
+// in it (docs/api.md, "Editing in the space").
+type PageAccess struct {
+	Access    string `json:"access"`
+	EditTitle bool   `json:"editTitle"`
 }
 
 // GetPage is GET …/pages/{id}: the page, with the caller's draft of it.
@@ -63,6 +73,10 @@ func (h *Handlers) GetPage(c *Call) {
 	out := pageWithDraft{PageResp: h.withPublic(c, ToPage(p)), Pinned: c.Space.Space.IsPinned(p.Folder, id)}
 	if !c.OwnDrafts {
 		WriteJSON(c.W, http.StatusOK, out)
+		return
+	}
+	if out.PageAccess, err = h.host.PageAccess(c, id); err != nil {
+		h.fail(c.W, err)
 		return
 	}
 	d, err := h.drafts.Get(c.R.Context(), c.Space.Space, c.Space.ID, id, c.UserID, p.Rev)

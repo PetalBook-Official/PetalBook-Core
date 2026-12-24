@@ -3238,7 +3238,7 @@ All need `members` and a session; an administrator who is not a member can only 
   three, an access that is no `read` or `edit`, an address that is none); `403 takeover_required`; `409
   setting_restricted` when `adding` does not have the access for one of them, or nobody outside may be added; `404
   user_not_found`, with `index`, for an account that is not there, is disabled, or is suspended in the organization; `409
-  people_limit` with `current: {"max"}` when people and invitations would be more than `sharing.peoplePerPage`; `429
+  page_people_limit` with `current: {"max"}` when people and invitations would be more than `sharing.peoplePerPage`; `429
   rate_limited` past `sharing.newPeoplePerHour` new people and invitations by the caller in an hour.
 - An address is a person's only when it is the one **shown** for an active member of the organization; every other one is
   invited, and the answer never says whether it has an account.
@@ -3439,8 +3439,8 @@ read by its id. A page load inside a space asks nothing of this section.
 
 ### Audit
 
-Category `admin`, not sensitive, in the space's organization, each with `space`, `page` and `via` (`member`, or `admin`
-for an administrator who is not a member):
+Category `admin`, not sensitive, in the space's organization, each with `space`, `page` and `via` (`member`; `admin`
+for an administrator who is not a member; `self` for a person who accepted an invitation or took themselves off):
 
 | Kind | When | And |
 |---|---|---|
@@ -3462,7 +3462,7 @@ for an administrator who is not a member):
 | `sign_in_required` | 401 | the link is right and needs an account |
 | `share_reference` | 409 | a text refers to something that is not in the page it was typed on |
 | `link_limit` | 429 | the budget of a person who edits by a link is used up; `Retry-After` |
-| `people_limit` | 409 | a page has as many people and invitations as it may (`current: {"max": 100}`) |
+| `page_people_limit` | 409 | a page has as many people and invitations as it may (`current: {"max": 100}`) |
 
 ## Members
 

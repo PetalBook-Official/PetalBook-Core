@@ -96,6 +96,9 @@ type Host interface {
 	// Opened notes that the caller opened or downloaded something, for the
 	// audit of reads and of views: nothing in the engine, which has no audit.
 	Opened(c *Call, what Read)
+	// PageAccess is what a page of the caller's space lets them do that their role
+	// there does not, nil for nothing (always in the engine).
+	PageAccess(c *Call, id string) (*PageAccess, error)
 	// DailyOwn says whether the caller's space may have a daily source of its
 	// own (what GET …/daily/settings reports as in effect).
 	DailyOwn(c *Call) (bool, error)

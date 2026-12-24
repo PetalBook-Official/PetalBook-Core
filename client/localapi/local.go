@@ -612,6 +612,9 @@ func (h localHost) Exported(*Call, ExportEvent) {}
 // DailyOwn: the space's own daily source always counts.
 func (h localHost) DailyOwn(*Call) (bool, error) { return true, nil }
 
+// PageAccess: on this computer nobody is only a reader.
+func (h localHost) PageAccess(*Call, string) (*PageAccess, error) { return nil, nil }
+
 // Daily: the engine has no administrators, so only the space's own source is there.
 func (h localHost) Daily(*Call) (Daily, error) { return Daily{Own: true}, nil }
 
