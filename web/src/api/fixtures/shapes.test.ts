@@ -788,6 +788,7 @@ describe('the fixtures against the recorded shapes', () => {
         expires: '2026-12-08T08:00:00Z',
         error: '',
         warnings: [],
+        missing: 0,
       })
     },
   })

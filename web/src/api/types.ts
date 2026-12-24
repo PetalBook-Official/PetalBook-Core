@@ -2978,6 +2978,7 @@ export interface TenantStorageUsage {
 }
 // The value of `storage.advanced`: a document whose fields may be left out or null (null: the preset's value).
 export type PresetName = 'conservative' | 'balanced' | 'aggressive'
+export type AttachmentCacheMode = 'small' | 'all' | 'none'
 export interface StorageAdvancedDoc {
   preset?: PresetName | null
   mode?: 'auto' | 'manual' | null
@@ -2985,6 +2986,10 @@ export interface StorageAdvancedDoc {
   hysteresis?: number | null
   reserveBytes?: number | null
   attachmentCacheBytes?: number | null
+  // What the attachment cache keeps: files up to attachmentCacheMaxFileBytes, every file, or none.
+  attachmentCacheMode?: AttachmentCacheMode | null
+  attachmentCacheMaxFileBytes?: number | null
+  attachmentCacheDays?: number | null
   evictDays?: number | null
   evictDaysElevated?: number | null
   archiveDays?: number | null
@@ -3721,8 +3726,10 @@ export interface ClearedRule {
 // --- quotas and usage (3.3) ---
 
 export type PersonQuotaKey = 'spaces' | 'bytes' | 'pages'
+// What a person may have limits of their own for: the quotas, and the largest file they may write.
+export type PersonLimitKey = PersonQuotaKey | 'fileBytes'
 // A person's own limits: a number, or null to follow the tenant and the site.
-export type OwnQuota = Record<PersonQuotaKey, number | null>
+export type OwnQuota = Record<PersonLimitKey, number | null>
 // A quota that is over: the person's own (scope person) or the tenant's total (scope tenant).
 export interface UsageNotice {
   quota: TenantQuotaKey
@@ -3745,11 +3752,11 @@ export interface PersonUsage {
   spaces: number
   bytes: number
   pages: number
-  limits: Record<PersonQuotaKey, number | null>
+  limits: Record<PersonLimitKey, number | null>
   // The person's own limits (null follows the tenant), what the edit form starts with.
   own: OwnQuota
   // false for an own limit a lock or restriction put on the setting later forbids (kept, in force again when lifted).
-  ownInEffect: Record<PersonQuotaKey, boolean>
+  ownInEffect: Record<PersonLimitKey, boolean>
   over: PersonQuotaKey[]
   // The quotas the person is at 80 % of or more and not over.
   near: PersonQuotaKey[]
@@ -4259,7 +4266,9 @@ export interface ExportRec {
   history: boolean
   state: ExportState
   error?: string
+  // What it could not include, a line each (of many, the first), and how many attachments are missing.
   warnings: string[]
+  missing: number
   bytes: number
   created: string
   expires: string
@@ -5008,7 +5017,9 @@ export interface MyExport {
   finished?: string
   expires: string
   error: string
+  // As ExportRec's.
   warnings: string[]
+  missing: number
 }
 // What a person may have, and what they use now.
 export interface MyExportLimits {

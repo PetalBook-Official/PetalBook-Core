@@ -538,7 +538,8 @@ export const en: Messages = {
     ready: (files, size) => `${files === 1 ? '1 file' : `${files} files`}, about ${size}`,
     download: 'Download',
     downloadHint: 'If the download does not start, press Download again.',
-    tooLarge: (files) => `This is too large to download directly (${files} files).`,
+    tooLarge: (files) =>
+      `This is too large to download directly (${files === 1 ? '1 file' : `${files} files`}). Export the page’s folder in the background instead.`,
     forbidden: 'Your organization does not allow downloading exports from this space.',
     busy: 'Another export is being made. Try again in a moment.',
     empty: 'There are no pages to export here.',
