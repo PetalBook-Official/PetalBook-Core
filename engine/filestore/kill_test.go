@@ -119,6 +119,9 @@ func filesIn(t testing.TB, root string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	err := filepath.WalkDir(root, func(file string, e fs.DirEntry, err error) error {
+		if err == nil && e.IsDir() && e.Name() == ".git" {
+			return filepath.SkipDir // the server's: Git may be at work there
+		}
 		if err != nil || e.IsDir() {
 			return err
 		}

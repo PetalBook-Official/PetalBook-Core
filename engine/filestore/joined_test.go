@@ -151,7 +151,7 @@ func (w *joined) must(err error, what string) {
 
 func (w *joined) git(args ...string) {
 	w.t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", w.srv.Root(), "-c", "user.name=T", "-c", "user.email=t@example.test"}, args...)...)
+	cmd := exec.Command("git", append([]string{"-C", w.srv.Root(), "-c", "user.name=T", "-c", "user.email=t@example.test", "-c", "maintenance.auto=false"}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		w.fail("git %v: %v: %s", args, err, out)
 	}
