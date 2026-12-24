@@ -14,8 +14,8 @@ How the web app moves: which changes have a transition, how long it takes, and w
 
 1. **Nothing waits for motion.** No request, navigation, focus or keystroke. The finished page is put in place first and the motion is drawn over it: the new field has the focus and takes text in the first frame.
 2. **It can be cut short.** The next change starts from the finished page. Two changes in quick succession end in the right place, with nothing left over.
-3. **Copies are for the eye alone.** What leaves is a copy: inert, out of the accessibility tree, without ids, names, roles or anything typed, except fields marked `data-ghost-text` (an address, a used code, the search of a list).
-4. **Less motion means none.** With `prefers-reduced-motion`, nothing moves, no copy is made, and the page is the same. What waits before it shows (a spinner, a placeholder) still waits.
+3. **Copies are for the eye alone.** What leaves is a copy: inert, out of the accessibility tree, without ids, names or roles. What was typed is still to be read in it, but for secrets: a password, shown or hidden, a one-time code, and every field marked `data-secret` (a token, a key, a link with a token in it) never put their value into a copy. A hidden one has as many dots, any other is empty. A field is taken for a secret when it is `type=password`, or was at any time, or has `autocomplete` `one-time-code`, `current-password` or `new-password`; a new secret field of any other kind takes `data-secret` (`hideSecrets`, `exitGhost.ts`).
+4. **Less motion means none.** With `prefers-reduced-motion`, nothing moves, no copy is made, and the page is the same. The one exception is a sheet, which fades in 150 ms. What waits before it shows (a spinner, a placeholder) still waits.
 5. **Only `transform`, `opacity` and colors move freely.** Height and margins move where the room itself changes (a message, a step, a list that got longer), on small surfaces.
 6. **Few things at a time.** One surface changes; rows do not come in one after another.
 7. **What is used all day is quicker than what is seen once.** Typing, results that follow the words as they are typed, and moving through a list have no motion. Only what writes text counts as typing: a tick, a switch or a choice from a list does not. A page that is opened is no more than 200 ms on its way, and can be used from the first frame ([below](#from-page-to-page)).
@@ -28,12 +28,13 @@ How the web app moves: which changes have a transition, how long it takes, and w
 | `duration-press` | 100 ms | the release of a press; pressing down takes no time |
 | `duration-fast` | 150 ms | color, fades, everything that leaves |
 | `duration-base` | 200 ms | arriving, moving, height, steps |
-| `duration-slow` | 250 ms | sheets and large surfaces only |
+| `duration-slow` | 250 ms | drawers and large surfaces only |
+| `duration-rise`, `duration-sink` | 320 ms, 250 ms | a [sheet](#sheets) that comes and goes; nothing else |
 | `ease-enter` | `cubic-bezier(.22, 1, .36, 1)` | what arrives |
-| `ease-leave` | `cubic-bezier(.4, 0, 1, 1)` | what leaves the screen for good (a sheet) |
+| `ease-leave` | `cubic-bezier(.4, 0, 1, 1)` | what leaves the screen for good (a drawer) |
 | `ease-move` | `cubic-bezier(.32, .72, 0, 1)` | what goes from one place to another, height |
 
-Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone 24 px (`PAGE_SHIFT`). Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range together.
+Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone 24 px (`PAGE_SHIFT`). Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range (320 for a sheet) together.
 
 ## Patterns
 
@@ -91,11 +92,12 @@ A change of theme or palette touches every element. A transition on each of them
 
 | What | Comes | Goes |
 | --- | --- | --- |
-| Dialog, its ground | 200 ms, `ease-enter` | 150 ms |
+| Dialog in the middle, its ground | 200 ms, `ease-enter` | 150 ms |
 | Menu, popover, tooltip | 150 ms, `ease-enter` | 150 ms |
-| Sheet, drawer | 250 ms, `ease-move` | 200 ms, `ease-leave` |
-| Floating bar | 200 ms, `ease-enter` | 150 ms |
-| A phone's editing bar with no keyboard on the screen | 250 ms, `ease-enter` | 150 ms, `ease-leave` |
+| [Sheet](#sheets): whatever comes from the bottom of the window, its ground | 320 ms, `ease-move` | 250 ms, `ease-move` |
+| Drawer, panel at a side | 250 ms, `ease-move` | 200 ms, `ease-leave` |
+| Floating bar | 200 ms, `ease-enter`; narrower than 768 px as a sheet | 150 ms; as a sheet |
+| A phone's editing bar with no keyboard on the screen | as a sheet | as a sheet |
 | Tools of the editing bar, as it widens or narrows (`Rows`) | 200 ms | 150 ms |
 | Top bar, while a phone held sideways is typed on | 200 ms, `ease-move` | 200 ms, `ease-move` |
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
@@ -104,6 +106,31 @@ A change of theme or palette touches every element. A transition on each of them
 A dialog whose code is read when it is asked for opens when it is there, with its own motion.
 
 The list of the settings stays under the page that covers it, so it is where it was when the page goes; the row of that page has the focus and is marked for a second. A step back or forward that the browser has drawn itself (a swipe, `lib/swiped`) has no motion of the app's, and neither has one of a browser that does not say whether it did.
+
+### Sheets
+
+Everything that comes from the bottom of the window moves in one way: a dialog that is a sheet on a phone (`sheet`, `scroll`, `ResponsiveDialog`), `SheetContent side="bottom"`, a menu or popover of the top bar that is short of room (`data-bar-sheet`), the sheets of the editing bar. What stands at the bottom of a phone's window, its bar and a floating bar, comes and goes there with the same times, whole and never see-through. The values and rules are in `web/src/sheets.css`; a new sheet takes the class `pb-rise`, and its ground `pb-rise-ground`.
+
+- **The foot** of a dialog that is a sheet has a ground of its own under a line, the tint of `bg-muted/50`, which sets the actions apart. It is opaque, since in the sharing dialogs content scrolls under it, and it goes on to the window's edge under the home indicator (`edges.css`). In a window that shares its edge with a column of the shell (`data-edges`) it has the ground of the dialog instead.
+- **In one piece.** The whole sheet comes up from under the window's lower edge and goes back under it. It is never see-through, and nothing in it fades or moves by itself because the sheet does: what is in it from the start is there in its first frame (`comesUp`, `lib/rise`). Only what comes later fades in, and a placeholder that has waited. Only its ground fades, in the same time. The ground has no blur: it would be worked out anew in every frame.
+- **It turns round.** It is a transition of `translate`, so closing it on its way in goes back from where it is. A sheet that its owner takes off the page leaves a copy that goes on from there (`midway` and `movesOf`, `lib/rise`), also in the middle of a change of its height. No fade in the copy starts over. One that is drawn open from the start comes up too (`@starting-style`; a browser without it shows the sheet at once).
+- **Its height** changes at the bottom of the window, so its top would jump: when content comes late, a list gets shorter, or the keyboard comes or goes. `ui/sheetHeight` lays the sheet out once, at its new height, puts it back where it was by `transform`, and lets it go to its place in 320 ms. The foot stands at the bottom meanwhile, with its own ground down to the window's edge. A sheet that gets lower is above the window's edge for that time, and what would show under it is filled with the ground that is at its lower edge.
+- **The keyboard.** The sheet reaches down behind it, so it comes up from behind its top. Closing a sheet often sends the keyboard away in the same moment: the copy keeps the room it was laid out in (`roomOf`), and goes down from where it stood.
+- **Less motion:** it fades in and out in 150 ms, in its place.
+- **Dragging it down by its top** closes nothing: that does not exist yet.
+- **What is not a sheet** keeps its motion: a dialog in the middle (a question, too, on a phone), a menu at its button, a panel from a side, a dialog that fills a phone's window. Toasts have the motion of their library.
+
+What can be pressed keeps this far from the edges (the variables `--press-*` of `sheets.css`):
+
+| | Distance |
+| --- | --- |
+| From the sides of a sheet, a dialog, or a card on a narrow screen | 16 px |
+| From the lower edge of a dialog in the middle or a card, and of the window where nothing is there | 16 px |
+| Above the home indicator or the keyboard | 12 px |
+| Between two buttons | 12 px |
+| In the foot, where the screen has round corners and nothing is at its lower edge | 20 px from the edge and the sides |
+
+A button without a ground, and a row, counts by what is seen of it: its tap area and its highlight may reach further.
 
 ### From page to page
 
@@ -137,8 +164,8 @@ In an app that sends its back gesture (`nav.backing`, [apps.md §7.6](apps.md#76
 | A layer that would ask first or refuse, and one that is sending | 16 px, or to 98 %; its ground stays | back to its place in 150 ms, then the question |
 | Version history | nothing | the editor fades in, as with its own button |
 
-- Letting go starts at once from where the layer is and takes 200 ms, `ease-enter`. Giving up, or a layer that is still open afterwards, goes back the same way. A finger that takes hold of it again on its way back does so where it is, also from the other edge.
-- What moves is a held animation of `transform` and `opacity` that lies over the element's own transitions, so nothing trails behind the finger and nothing is left in the element. The copy of a layer that is unmounted at once goes on from the same place, scrolled as it was (`exits`, `exitGhost.ts`).
+- Letting go starts at once from where the layer is and takes 200 ms, `ease-enter`; a sheet takes 250 ms, `ease-move`, down as well as back. A sheet that is taken hold of on its way in is held where it is. Giving up, or a layer that is still open afterwards, goes back the same way. A finger that takes hold of it again on its way back does so where it is, also from the other edge.
+- What moves is a held animation of `transform` and `opacity` (of a sheet: `translate`, the property it comes and goes by) that lies over the element's own transitions, so nothing trails behind the finger and nothing is left in the element. The copy of a layer that is unmounted at once goes on from the same place, scrolled as it was (`exits`, `exitGhost.ts`).
 - With less motion nothing follows the finger, and the layer goes at once when it lets go.
 - A layer from `components/ui` takes part by itself. One drawn by hand gives `useLayer`'s parts its element (`take`) and says which way it goes (`data-back-way`). A dialog whose `asks` is a function follows the finger while there is nothing to lose; `busy` says that it is sending. The question about a space's general access (`components/sharing/MembersAccess.tsx`) does not say so yet: while it is sending it follows the finger all the way, and comes back.
 
@@ -204,4 +231,4 @@ The app and the administration have one frame (`layout/AppShell`). The sidebar's
 
 Unit tests run with motion off (`exitGhostSwitch.off`), so they find the page only once. A test of motion switches it on with a recorded `animate` and checks what moves and which way, that the page is usable in the first frame, that a change cut short leaves nothing, and that less motion records nothing. No test waits for real time or asserts pixels.
 
-`placeholders.test.ts` reads the sources: words, a spinner or nothing in place of content, `Suspense`, a bar drawn by hand, a `Reveal` directly in `space-y-*` and a duration that is not a token fail it, unless the file is on its short list with a reason.
+`placeholders.test.ts` reads the sources: words, a spinner or nothing in place of content, `Suspense`, a bar drawn by hand, a `Reveal` directly in `space-y-*` and a duration that is not a token fail it, unless the file is on its short list with a reason. `sheets.test.ts` finds a sheet with a motion of its own, and a foot with a room of its own.

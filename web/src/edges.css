@@ -218,7 +218,15 @@ html:not([data-titlebar])
     left: var(--view-center);
     width: calc(100% - var(--safe-left) - var(--safe-right) - 2rem);
     max-height: min(var(--layer-cap, 100vh), calc(var(--view-room) - 1rem));
+}
+/* (On a phone a sheet moves in one piece instead, as sheets.css and ui/sheetHeight have it.) */
+[data-layer="dialog"]:not([data-sheet]) {
     transition-property: top, border-width, filter;
+}
+@media (width >= 40rem) {
+    [data-layer="dialog"][data-sheet] {
+        transition-property: top, border-width, filter;
+    }
 }
 @media (width < 40rem) {
     [data-layer="dialog"]:is([data-sheet], [data-full]) {
@@ -237,33 +245,37 @@ html:not([data-titlebar])
         border-top-width: calc(var(--view-top) + var(--safe-top));
         max-height: none;
     }
-    /* The foot's tint goes on to the edge. */
-    [data-layer="dialog"]:is([data-sheet], [data-full]):has([data-slot="dialog-footer"]) {
-        border-bottom-color: color-mix(in oklab, var(--muted) 50%, transparent);
-    }
-    [data-layer="dialog"]:is([data-sheet], [data-full]) [data-slot="dialog-footer"] {
+    /* The foot has a tint of its own, which sets the actions apart from what they are about. It goes on to the edge. It is
+       the tint already laid on the ground of the dialog: what scrolls under a foot (the sharing dialogs) does not show. */
+    [data-layer="dialog"]:is([data-sheet], [data-full]) [data-slot$="dialog-footer"] {
         border-radius: 0;
+        background-color: color-mix(in srgb, var(--muted) 50%, var(--popover));
+    }
+    [data-layer="dialog"]:is([data-sheet], [data-full]):has([data-slot$="dialog-footer"]) {
+        border-bottom-color: color-mix(in srgb, var(--muted) 50%, var(--popover));
     }
     /* Beside a column of the shell it would end in a hard edge: there the foot has the ground of the rest. */
-    html[data-edges] [data-layer="dialog"]:is([data-sheet], [data-full]):has([data-slot="dialog-footer"]) {
+    html[data-edges] [data-layer="dialog"]:is([data-sheet], [data-full]):has([data-slot$="dialog-footer"]) {
         border-bottom-color: transparent;
     }
-    html[data-edges] [data-layer="dialog"]:is([data-sheet], [data-full]) [data-slot="dialog-footer"] {
-        background-color: transparent;
+    html[data-edges] [data-layer="dialog"]:is([data-sheet], [data-full]) [data-slot$="dialog-footer"] {
+        background-color: var(--popover);
     }
 }
 
-/* Over a keyboard the head and the foot can take all the room. What is between them keeps some, and the whole dialog
+/* (`data-over-keyboard`: a copy that leaves, laid out as it was over a keyboard that may have gone; lib/rise.)
+   Over a keyboard the head and the foot can take all the room. What is between them keeps some, and the whole dialog
    scrolls when that is too much. */
-html[data-keyboard] [data-layer="dialog"] {
+:is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard]) {
     overflow-y: auto;
 }
-html[data-keyboard] [data-layer="dialog"] [data-slot="dialog-body"] {
+:is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard]) [data-slot="dialog-body"] {
     min-height: 8rem;
 }
 /* On a phone on its side that is always too much: only the whole scrolls, not one inside the other. */
 @media (height < 30rem) and (orientation: landscape) {
-    html[data-keyboard] [data-layer="dialog"] [data-slot="dialog-body"] {
+    :is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard])
+        [data-slot="dialog-body"] {
         min-height: auto;
         max-height: none;
         overflow: visible;
@@ -296,7 +308,7 @@ html[data-keyboard] [data-slot="popover-content"] {
     border-bottom-right-radius: 0;
     /* What is in it keeps out of what is at the sides; its ground goes on under that. */
     border: 0 solid transparent;
-    border-width: 0 var(--safe-right) 0 var(--safe-left);
+    border-width: 0 var(--safe-right) var(--view-under) var(--safe-left);
 }
 /* Rows, in a sheet: the icon 16 px in, the highlight 8. */
 [data-bar-sheet] > [data-slot="dropdown-menu-content"] {
@@ -308,8 +320,8 @@ html[data-keyboard] [data-slot="popover-content"] {
 [data-bar-sheet] [data-slot="action-menu"] [role="listbox"] {
     padding-inline: 0.5rem;
 }
-[data-bar-sheet] [data-slot="action-menu-footer"] {
-    padding-inline: 1rem;
+[data-bar-sheet] :is([data-slot="action-menu-search"], [data-slot="action-menu-footer"]) {
+    padding-inline: var(--press-side);
 }
 /* Short of room, a list of actions scrolls as one, under its search field: the facts at its foot would leave the list
    none. */
@@ -330,6 +342,8 @@ html[data-keyboard] [data-slot="popover-content"] {
 [data-layer="sheet"] {
     background-clip: border-box;
     border: 0 solid transparent;
+}
+[data-layer="sheet"]:not([data-side="bottom"]) {
     transition-property: translate, transform, opacity, filter, border-width;
 }
 [data-layer="sheet"][data-side="bottom"] {
@@ -358,10 +372,10 @@ html[data-keyboard] [data-slot="popover-content"] {
         0 25px 50px -12px rgb(0 0 0 / 0.25);
 }
 [data-layer="sheet"][data-side="right"] > [data-slot="sheet-close"] {
-    right: max(0.75rem, calc(var(--corner) - var(--safe-right)));
+    right: max(var(--press-side), calc(var(--corner) - var(--safe-right)));
 }
 [data-layer="sheet"][data-side="right"] [data-slot="sheet-footer"] {
-    padding-right: max(1rem, calc(var(--corner) - var(--safe-right)));
+    padding-right: max(var(--foot-side), calc(var(--corner) - var(--safe-right)));
 }
 
 /* The search and the settings: the whole window on a phone, a dialog beside a sidebar. */
@@ -383,13 +397,14 @@ html[data-keyboard] [data-slot="popover-content"] {
         height: var(--layer-under);
     }
     /* Over a keyboard it ends at the keyboard. */
-    html[data-keyboard] [data-layer="window"] {
+    :is(html[data-keyboard] [data-layer="window"], [data-layer="window"][data-over-keyboard]) {
         border-bottom-width: var(--window-under);
     }
-    html[data-keyboard] [data-layer="window"] [data-pane-scroll] {
+    :is(html[data-keyboard] [data-layer="window"], [data-layer="window"][data-over-keyboard]) [data-pane-scroll] {
         scroll-padding-bottom: 0;
     }
-    html[data-keyboard] [data-layer="window"] [data-pane-scroll]::after {
+    :is(html[data-keyboard] [data-layer="window"], [data-layer="window"][data-over-keyboard])
+        [data-pane-scroll]::after {
         content: none;
     }
 }
