@@ -103,13 +103,15 @@ function look() {
   // The scale takes out a zoom with two fingers.
   const hidden = told ?? keyboardTold() ?? (vv ? page - vv.height * vv.scale : 0)
   const now = hidden > KEYBOARD_MIN ? Math.round(hidden) : 0
+  // (Asked before anything is written.)
+  const zoomed = zoomedIn()
   const changed = now !== covered
   covered = now
   if (changed) moves()
   root().toggleAttribute('data-keyboard', now > 0)
   set('--keyboard', now || null)
   set('--view-h', now ? Math.round(page - hidden) : null)
-  pushed()
+  if (!zoomed) push()
   if (!changed) return
   clearTimeout(settling)
   if (owed && !now) settling = setTimeout(hold, BAR_BACK_MS)
@@ -118,9 +120,12 @@ function look() {
 
 // How far the browser has pushed the view up to show a field. What is fixed to the window goes up with the page, so what
 // lies over it is put back into view. Each change is worked out for the whole page, so only while there is such a thing.
+const zoomedIn = () => (window.visualViewport?.scale ?? 1) > 1.01
 function pushed() {
+  if (!zoomedIn()) push()
+}
+function push() {
   const vv = window.visualViewport
-  if (vv && vv.scale > 1.01) return
   const top = vv && covered > 0 && layers > 0 ? Math.round(vv.offsetTop) : 0
   set('--view-top', top || null)
 }

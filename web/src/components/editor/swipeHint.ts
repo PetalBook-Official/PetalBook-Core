@@ -26,10 +26,11 @@ const write = (v: string) => {
   }
 }
 
-export function useSwipeHint(ref: RefObject<HTMLElement | null>) {
+// `up`: the row is seen.
+export function useSwipeHint(ref: RefObject<HTMLElement | null>, up: boolean) {
   useEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || !up) return
     // A finger moved on the row: the person knows.
     const swiped = () => write('done')
     el.addEventListener('touchmove', swiped, { passive: true, once: true })
@@ -53,5 +54,5 @@ export function useSwipeHint(ref: RefObject<HTMLElement | null>) {
       el.removeEventListener('touchmove', swiped)
       timers.forEach(clearTimeout)
     }
-  }, [ref])
+  }, [ref, up])
 }

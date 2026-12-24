@@ -29,28 +29,32 @@ function Announcer({ editor }: { editor: Editor }) {
 // What the page editor draws over its text besides the pickers and popovers of its own: the `/` menu, the handle
 // beside a block and the bar above a phone's keyboard. Mounted only where the
 // page can be written. `bar` is where the bar is drawn while it is up (barPlace.ts; the last row of the page's
-// shell, keyboardShell.ts), null while it is not: the `/` menu is then drawn in the list above it. `shell` says the
+// shell, keyboardShell.ts), null while it is not: the `/` menu is then drawn in the list above it. `ahead`: it is there but not up yet. `shell` says the
 // page is laid out inside what the keyboard leaves, with the bar or without.
 export function EditorTools({
   editor,
   bar,
+  ahead = false,
   shell,
   pickers,
 }: {
   editor: Editor
   bar: HTMLElement | null
+  ahead?: boolean
   shell: boolean
   pickers: Pick<ReturnType<typeof useFilePickers>, 'pickImage' | 'pickFile'>
 }) {
   useCaretInView(editor, shell)
   const { pickImage, pickFile } = pickers
   const [dock, setDock] = useState<HTMLElement | null>(null)
+  const up = !!bar && !ahead
   return (
     <>
-      <SlashMenu editor={editor} env={{ pickImage, pickFile }} dock={bar ? dock : null} />
-      {bar && createPortal(<KeyboardBar editor={editor} pickers={{ pickImage, pickFile }} onDock={setDock} />, bar)}
+      <SlashMenu editor={editor} env={{ pickImage, pickFile }} dock={up ? dock : null} />
+      {bar &&
+        createPortal(<KeyboardBar editor={editor} pickers={{ pickImage, pickFile }} up={up} onDock={setDock} />, bar)}
       <LinkBox editor={editor} />
-      <BlockHandleLayer editor={editor} bar={!!bar} />
+      <BlockHandleLayer editor={editor} bar={up} />
       <Announcer editor={editor} />
     </>
   )
