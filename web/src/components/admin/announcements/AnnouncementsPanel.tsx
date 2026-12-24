@@ -19,6 +19,7 @@ import { RowActionsMenu } from '../RowActionsMenu'
 import { useAdminPaths } from '../TenantScope'
 import { useAnnouncementActions } from './actions'
 import { conditionsShort } from './conditions'
+import { useUnsavedDrafts } from './draftSaver'
 import { NewAnnouncement } from './NewAnnouncement'
 import { RowsSkeleton } from './RowsSkeleton'
 
@@ -51,6 +52,7 @@ export function AnnouncementsPanel() {
   const q = useDebounced(typed.trim(), 300)
   const list = useInfiniteAnnouncements({ state, q, limit: 50 })
   const actions = useAnnouncementActions()
+  const unsaved = useUnsavedDrafts()
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   // The counts of the last answer stay while another state is read.
   const [counts, setCounts] = useState<Record<State, number>>()
@@ -148,9 +150,13 @@ export function AnnouncementsPanel() {
                             <span className="@xs:hidden">{tl.readsAlone(a.reads)}</span>
                           </span>
                         )}
-                        <time dateTime={time.at} title={absoluteTime(time.at)} className="shrink-0 @2xl:text-sm/5">
-                          {time.words}
-                        </time>
+                        {unsaved.includes(a.id) ? (
+                          <span className="pb-fade shrink-0 text-danger-text @2xl:text-sm/5">{tan.editor.unsaved}</span>
+                        ) : (
+                          <time dateTime={time.at} title={absoluteTime(time.at)} className="shrink-0 @2xl:text-sm/5">
+                            {time.words}
+                          </time>
+                        )}
                       </span>
                     </span>
                   </Link>

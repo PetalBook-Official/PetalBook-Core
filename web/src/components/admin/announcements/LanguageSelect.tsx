@@ -19,14 +19,15 @@ export function LanguageSelect({
   onChange,
   codes,
   standard,
-  missing,
+  lacks,
   onDefault,
 }: {
   value: string
   onChange: (code: string) => void
   codes: readonly string[]
   standard: string
-  missing: (code: string) => boolean
+  // What its text lacks, in a word or two; '' for one that is complete.
+  lacks: (code: string) => string
   onDefault?: () => void
 }) {
   return (
@@ -42,7 +43,7 @@ export function LanguageSelect({
         }
       >
         <span lang={value}>{languageName(value)}</span>
-        {missing(value) && <span className="text-xs text-muted-foreground">{tan.editor.missing}</span>}
+        {lacks(value) && <span className="text-xs text-muted-foreground">{lacks(value)}</span>}
         <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={10} className="min-w-52">
@@ -53,7 +54,7 @@ export function LanguageSelect({
                 {languageName(c)}
               </span>
               <span className="text-xs text-muted-foreground">
-                {[c === standard && tan.editor.isDefault, missing(c) && tan.editor.missing].filter(Boolean).join(' · ')}
+                {[c === standard && tan.editor.isDefault, lacks(c)].filter(Boolean).join(' · ')}
               </span>
             </DropdownMenuRadioItem>
           ))}

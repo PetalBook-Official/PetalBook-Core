@@ -1,6 +1,6 @@
 // Writing an announcement, on one page: its level, the bar and the text as people will see them, written in place, and
 // beside them (on a narrow screen: rows that open sheets) who sees it, the bar and the language. It saves by itself.
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { ChevronDown, ChevronRight, CloudAlert, CloudCheck, CloudUpload, Send } from 'lucide-react'
@@ -23,10 +23,10 @@ import { Switch } from '@/components/ui/switch'
 import { AutoTextarea } from '@/components/editor/AutoTextarea'
 import { languages } from '@/i18n'
 import { tan } from '@/i18n/announcements'
+import { motionOk } from '@/lib/motion'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { AdminPage } from '../AdminPage'
 import { RowActionsMenu } from '../RowActionsMenu'
-import { LeaveGuard } from '../settings/draft'
 import { useAdminPaths } from '../TenantScope'
 import { useAnnouncementActions } from './actions'
 import { BarLook } from './BarLook'
@@ -60,6 +60,9 @@ function useWide() {
   )
 }
 
+// One message at a time of a draft that is not saved.
+const NOT_SAVED = 'announcement-not-saved'
+
 type Sheet = 'who' | 'bar' | 'lang'
 
 export function DraftEditor({ loaded, back }: { loaded: AdminAnnouncement; back: ReactNode }) {
@@ -78,17 +81,16 @@ export function DraftEditor({ loaded, back }: { loaded: AdminAnnouncement; back:
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { path } = useAdminPaths()
-  const actions = useAnnouncementActions(() => {
-    saver.drop()
-    void navigate(`${path('announcements')}?state=draft`)
-  })
+  const actions = useAnnouncementActions(() => void navigate(`${path('announcements')}?state=draft`))
 
   const codes = useMemo(
     () => [...new Set([...languages.map((l) => l.code as string), ...Object.keys(form.texts)])],
     [form.texts],
   )
   const text = form.texts[at] ?? NONE
-  const missing = (code: string) => !form.texts[code]?.title || !form.texts[code]?.body
+  const missing = (code: string) => !form.texts[code]?.title.trim() || !form.texts[code]?.body.trim()
+  // It has a title or a body and not both, which keeps it from being sent.
+  const partly = (code: string) => missing(code) && !!(form.texts[code]?.title || form.texts[code]?.body)
   const edit = (change: (f: Form) => Form) => {
     setAdopted(false)
     saver.edit(change)
@@ -117,21 +119,27 @@ export function DraftEditor({ loaded, back }: { loaded: AdminAnnouncement; back:
     }
   }
   const mine = () => void saver.overwrite().catch((e: unknown) => failed(e, te.saveFailed))
-  // The draft as it is saved, after what is still to save.
-  const ready = async (what: 'send' | 'show') => {
+  const conflict = useRef<HTMLDivElement>(null)
+  // The draft as it is saved, after what is still to save. Where it cannot be saved that is said here: the state of the
+  // saves stands at the top of the page, which may be out of sight.
+  const ready = async (what: 'send' | 'show', then: () => Promise<void>) => {
     setPreparing(what)
-    try {
-      return await saver.flush()
-    } finally {
-      setPreparing(null)
-    }
+    const draft = await saver.flush()
+    setPreparing(null)
+    if (draft) toast.dismiss(NOT_SAVED)
+    else if (saver.get().status === 'conflict') {
+      toast.error(te.chooseFirst, { id: NOT_SAVED })
+      conflict.current?.scrollIntoView({ block: 'center', behavior: motionOk() ? 'smooth' : 'auto' })
+    } else if (saver.gone) toast.error(te.gone, { id: NOT_SAVED })
+    else toast.error(te.notSaved, { id: NOT_SAVED, action: { label: te.retry, onClick: () => void then() } })
+    return draft
   }
   const send = async () => {
-    const draft = await ready('send')
+    const draft = await ready('send', send)
     if (draft) setSending(draft)
   }
   const show = async () => {
-    const draft = await ready('show')
+    const draft = await ready('show', show)
     if (!draft) return
     const said = (list: Parameters<typeof problemWords>[0][]) =>
       toast.error(tan.preview.problems, { description: list.map(problemWords).join('\n') })
@@ -164,21 +172,22 @@ export function DraftEditor({ loaded, back }: { loaded: AdminAnnouncement; back:
       </Button>
     </>
   )
-  const who = <WhoSees conditions={form.conditions} onChange={(conditions) => edit((f) => ({ ...f, conditions }))} />
-  const barSettings = <BarSettings form={form} edit={edit} />
+  const keep = `announcement:${base.id}`
+  const who = (
+    <WhoSees keep={keep} conditions={form.conditions} onChange={(conditions) => edit((f) => ({ ...f, conditions }))} />
+  )
+  const barSettings = <BarSettings keep={keep} form={form} edit={edit} />
   const written = codes.filter((c) => !missing(c))
+  // Those that keep it from being sent.
+  const incomplete = codes.filter((c) => partly(c) || (c === form.lang && missing(c)))
   const languageNote = (
-    <Swap on={`${form.lang} ${written.join()}`}>
+    <Swap on={`${form.lang} ${written.join()} ${incomplete.join()}`}>
       <span className="block text-xs/5 text-muted-foreground" data-slot="announcement-fallback">
-        {written.length === codes.length
-          ? te.allWritten
-          : te.fallback(
-              codes
-                .filter((c) => missing(c) && c !== form.lang)
-                .map(languageName)
-                .join(tan.who.joinPlatforms) || languageName(form.lang),
-              languageName(form.lang),
-            )}
+        {incomplete.length
+          ? te.incomplete(incomplete.map(languageName).join(tan.who.joinPlatforms))
+          : written.length === codes.length
+            ? te.allWritten
+            : te.fallback(codes.filter(missing).map(languageName).join(tan.who.joinPlatforms), languageName(form.lang))}
       </span>
     </Swap>
   )
@@ -188,7 +197,7 @@ export function DraftEditor({ loaded, back }: { loaded: AdminAnnouncement; back:
       onChange={setAt}
       codes={codes}
       standard={form.lang}
-      missing={missing}
+      lacks={(c) => (partly(c) ? te.partly : missing(c) ? te.missing : '')}
       onDefault={() => edit((f) => ({ ...f, lang: at }))}
     />
   )
@@ -215,6 +224,7 @@ export function DraftEditor({ loaded, back }: { loaded: AdminAnnouncement; back:
       <div className="grid min-w-0">
         <Reveal open={status === 'conflict' || adopted}>
           <div
+            ref={conflict}
             role="alert"
             data-slot="announcement-conflict"
             className="mb-4 flex min-w-0 flex-wrap items-center gap-3 rounded-lg bg-warning-soft p-3 text-sm text-warning-text"
@@ -275,7 +285,7 @@ export function DraftEditor({ loaded, back }: { loaded: AdminAnnouncement; back:
                 {who}
               </Card>
               <Card title={te.bar} end={!urgent && <BarSwitch form={form} edit={edit} />}>
-                <BarSettings form={form} edit={edit} headless />
+                <BarSettings keep={keep} form={form} edit={edit} headless />
               </Card>
               <Card title={te.language} end={language}>
                 {languageNote}
@@ -298,7 +308,6 @@ export function DraftEditor({ loaded, back }: { loaded: AdminAnnouncement; back:
           </div>
         )}
       </div>
-      <LeaveGuard count={status === 'failed' || status === 'conflict' ? 1 : 0} />
       {(Object.keys(sheets) as Sheet[]).map((s) => (
         <ResponsiveDialog
           key={s}
@@ -399,7 +408,7 @@ function BarSwitch({ form, edit }: { form: Form; edit: Edit }) {
 }
 
 // `headless`: the switch is in the head of the card.
-function BarSettings({ form, edit, headless }: { form: Form; edit: Edit; headless?: boolean }) {
+function BarSettings({ keep, form, edit, headless }: { keep: string; form: Form; edit: Edit; headless?: boolean }) {
   const [open, setOpen] = useState(false)
   const urgent = form.kind === 'urgent'
   return (
@@ -441,7 +450,7 @@ function BarSettings({ form, edit, headless }: { form: Form; edit: Edit; headles
                 ok={daysOk}
                 invalid={te.daysRange}
                 inputMode="numeric"
-                keep="announcement:days"
+                keep={`${keep}:days`}
               />
             </PopoverContent>
           </Popover>

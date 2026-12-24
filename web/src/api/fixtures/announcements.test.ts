@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { announcement, noConditions, seedCrowd, sentAnnouncement, type AnnouncementRec } from './data/announcements'
-import { compareVersions } from './routes/announcements'
+import { compareVersions } from '@/lib/versions'
 import { createFixtureServer } from './server'
 
 // What the made-up server decides about announcements (docs/api.md, "Announcements"): the pages are built against it.
@@ -139,5 +139,41 @@ describe('the administration of announcements', () => {
     expect(ids('?state=ended').sort()).toEqual(['an_GONE', 'an_OVER'])
     expect(list('?state=draft').counts).toEqual({ showing: 3, draft: 1, ended: 2 })
     expect(list('?q=update').counts.draft).toBe(0)
+  })
+})
+
+describe('sending an announcement', () => {
+  const ask = (fx: ReturnType<typeof scene>['fx'], rev = 1) =>
+    fx.call('POST', '/api/admin/confirm', { action: 'send_announcement', announcement: 'an_01D', rev })
+
+  it('needs a title and a text in every language that has one of them', () => {
+    const texts = {
+      'en-US': { title: 'T', body: 'B' },
+      'zh-CN': { title: '标题', body: '' },
+    }
+    const { fx } = scene(announcement({ id: 'an_01D', lang: 'en-US', texts }))
+    expect(ask(fx).body.problems).toMatchObject([{ lang: 'zh-CN', code: 'text_missing' }])
+    fx.data.announcements[0].texts = { 'en-US': { title: ' ', body: 'B' } }
+    expect(ask(fx).body.problems).toMatchObject([{ lang: 'en-US', code: 'text_missing' }])
+  })
+
+  it('takes a confirmation once and for ten minutes; one of an earlier draft is stale', () => {
+    let now = Date.UTC(2026, 11, 23)
+    const fx = createFixtureServer({ mode: 'accounts', signedIn: true, now: () => now })
+    fx.data.announcements.push(
+      announcement({ id: 'an_01D', lang: 'en-US', texts: { 'en-US': { title: 'T', body: 'B' } } }),
+    )
+    const send = (confirm: string) => {
+      const { status, body } = fx.call('POST', `${A}/an_01D/send`, { confirm })
+      return [status, body?.error]
+    }
+    const late = ask(fx).body.confirm
+    now += 600_000
+    expect(send(late)).toEqual([404, 'not_found'])
+    const old = ask(fx).body.confirm
+    fx.data.announcements[0].rev = 2
+    expect(send(old)).toEqual([409, 'confirm_stale'])
+    expect(send(old)).toEqual([404, 'not_found'])
+    expect(send(ask(fx, 2).body.confirm)[0]).toBe(200)
   })
 })

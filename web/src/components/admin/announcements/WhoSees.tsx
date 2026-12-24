@@ -23,7 +23,16 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Segmented } from '@/components/ui/segmented'
 import { languages } from '@/i18n'
 import { tan } from '@/i18n/announcements'
-import { conditionsSentence, hasAny, languageName, NONE, PLATFORMS, versionOk, versionWords } from './conditions'
+import {
+  cannotBeMet,
+  conditionsSentence,
+  hasAny,
+  languageName,
+  NONE,
+  PLATFORMS,
+  versionOk,
+  versionWords,
+} from './conditions'
 import { PickOrType } from './PickOrType'
 
 const w = tan.who
@@ -53,10 +62,13 @@ export function PeopleCount({ conditions }: { conditions: AnnouncementConditions
   )
 }
 
+// `keep` names the announcement: a version typed and not confirmed stays with it.
 export function WhoSees({
+  keep,
   conditions,
   onChange,
 }: {
+  keep: string
   conditions: AnnouncementConditions | null
   onChange: (c: AnnouncementConditions) => void
 }) {
@@ -84,6 +96,7 @@ export function WhoSees({
           >
             {p.platform !== 'web' && (
               <Versions
+                keep={keep}
                 p={p}
                 open={picking === p.platform}
                 onOpen={(o) => setPicking(o ? p.platform : null)}
@@ -198,7 +211,7 @@ export function WhoSees({
       <Swap on={sentence}>
         <span
           data-slot="announcement-sentence"
-          className={`block text-xs/5 ${conditions === null ? 'text-danger-text' : 'text-muted-foreground'}`}
+          className={`block text-xs/5 ${cannotBeMet(conditions) ? 'text-danger-text' : 'text-muted-foreground'}`}
         >
           {sentence}
         </span>
@@ -250,11 +263,13 @@ function Row({
 }
 
 function Versions({
+  keep,
   p,
   open,
   onOpen,
   onChange,
 }: {
+  keep: string
   p: PlatformCondition
   open: boolean
   onOpen: (open: boolean) => void
@@ -313,7 +328,7 @@ function Versions({
           ok={versionOk}
           invalid={tv.invalid}
           placeholder="1.4.0"
-          keep={`announcement:version:${p.platform}:${bound}`}
+          keep={`${keep}:version:${p.platform}:${bound}`}
           empty={
             known.length === 0 && (
               <p className="pb-fade px-2 py-2 text-xs text-muted-foreground">

@@ -53,8 +53,8 @@ export function AdminPageHeader({
       data-slot="admin-page-actions"
       className={
         detail
-          ? 'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 max-sm:ml-0 max-sm:basis-full max-sm:justify-start sm:min-h-10'
-          : 'ml-auto flex shrink-0 items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 phone:*:data-[slot=button]:h-9'
+          ? 'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 max-sm:ml-0 max-sm:basis-full max-sm:justify-start sm:min-h-10'
+          : 'ml-auto flex shrink-0 items-center justify-end gap-3 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 phone:*:data-[slot=button]:h-9'
       }
     >
       {actions}

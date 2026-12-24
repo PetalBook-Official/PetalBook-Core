@@ -1,7 +1,7 @@
 // The one look before a send (docs/api.md, "Announcements"): the bar as it will be, how many see it, who, and what
 // cannot be undone. The number of people is typed only where the server asks for it (an urgent one to everyone). It is
 // made for one revision of the draft; when that is no longer the draft, nothing is confirmed again by itself.
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link2, Smartphone, Users } from 'lucide-react'
 import {
   announcementsApi,
@@ -61,17 +61,23 @@ export function SendDialog({
   useEffect(() => {
     told.current = { onChanged }
   })
+  const ask = useCallback(
+    () =>
+      announcementsApi.confirm(draft.id, draft.rev).then(setPlan, (e: unknown) => {
+        if (changed(e)) return told.current.onChanged()
+        setPlan(undefined)
+        const found = problemsOf(e)
+        if (found) setProblems(found)
+        setError(found ? '' : e instanceof Error ? e.message : ts.failed)
+      }),
+    [draft],
+  )
   const asked = useRef(false)
   useEffect(() => {
     if (asked.current || blanksOf(draft).length) return
     asked.current = true
-    announcementsApi.confirm(draft.id, draft.rev).then(setPlan, (e: unknown) => {
-      if (changed(e)) return told.current.onChanged()
-      const found = problemsOf(e)
-      if (found) setProblems(found)
-      else setError(e instanceof Error ? e.message : ts.failed)
-    })
-  }, [draft])
+    void ask()
+  }, [draft, ask])
 
   const p = plan?.plan[0]
   const typedRight = !p?.typeCount || typed.replace(/[,，\s]/g, '') === String(plan!.count)
@@ -82,7 +88,11 @@ export function SendDialog({
       onSent(await announcementsApi.send(draft.id, plan!.confirm))
     } catch (e) {
       if (changed(e)) return onChanged()
-      setError(e instanceof Error ? e.message : ts.failed)
+      // The confirmation has expired or was used. The new numbers are looked at before they are confirmed.
+      const over = e instanceof ApiError && e.status === 404
+      if (over) setTyped('')
+      setError(over ? ts.again : e instanceof Error ? e.message : ts.failed)
+      if (over) await ask()
       setBusy(false)
     }
   }

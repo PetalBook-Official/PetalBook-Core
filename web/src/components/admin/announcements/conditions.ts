@@ -2,6 +2,7 @@
 import type { AnnouncementConditions, AnnouncementPlatform, PlatformCondition } from '@/api/announcements'
 import { languages } from '@/i18n'
 import { tan } from '@/i18n/announcements'
+import { compareVersions } from '@/lib/versions'
 
 const w = tan.who
 
@@ -19,6 +20,11 @@ export function versionWords({ from, below }: PlatformCondition): string {
   if (from && below) return w.between(from, below)
   return from ? w.from(from) : below ? w.below(below) : ''
 }
+
+// The platforms whose range of versions holds none. The server refuses to send such an announcement.
+const emptyRanges = (c: AnnouncementConditions) =>
+  c.platforms.filter((p) => p.from && p.below && compareVersions(p.from, p.below) >= 0)
+export const cannotBeMet = (c: AnnouncementConditions | null) => c === null || emptyRanges(c).length > 0
 
 // Platforms with the same versions are named together, in the order they were chosen.
 function groups(platforms: PlatformCondition[]): { version: string; names: string[] }[] {
@@ -50,6 +56,8 @@ export function conditionsShort(c: AnnouncementConditions | null): string {
 export function conditionsSentence(c: AnnouncementConditions | null): string {
   if (!c) return w.unreadable
   if (!hasAny(c)) return w.all
+  const empty = emptyRanges(c)
+  if (empty.length) return tan.version.nobody(empty.map((p) => w.platforms[p.platform]).join(w.or))
   const devices = groups(c.platforms)
     .map((g) => w.onDevices(g.version, g.names.join(w.or)))
     .join(w.or)

@@ -9,6 +9,7 @@ import { tan } from '@/i18n/announcements'
 import type { MenuAction } from '../RowActionsMenu'
 import { ConfirmAction } from './ConfirmAction'
 import { useCreateAnnouncement } from './create'
+import { dropDraft } from './draftSaver'
 import { rfc3339Now } from './time'
 
 type Any = AnnouncementItem | AdminAnnouncement
@@ -83,6 +84,7 @@ export function useAnnouncementActions(onRemoved?: (id: string) => void): {
       onClose={close}
       run={async () => {
         await announcementsApi.remove(asking.id)
+        dropDraft(asking.id)
         // The deleted draft itself is not asked for again.
         void qc.invalidateQueries({ queryKey: announcementKeys.lists })
         // One that was shown to its writer is gone with it.

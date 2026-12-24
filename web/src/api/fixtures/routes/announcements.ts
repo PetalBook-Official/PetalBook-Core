@@ -10,6 +10,7 @@ import type {
   AnnouncementPlatform,
   AnnouncementProblem,
 } from '../../announcementTypes.ts'
+import { compareVersions } from '../../../lib/versions.ts'
 import { contentOf, isLanguage, offered, resolveAcceptLanguage } from '../../../i18n/languages.ts'
 import type { NotificationItem } from '../../types.ts'
 import { clientOf } from '../clients.ts'
@@ -39,32 +40,6 @@ const person = (c: Ctx) =>
 const PLATFORMS: AnnouncementPlatform[] = ['ios', 'android', 'windows', 'macos', 'linux', 'web']
 const VERSION = /^\d+(\.\d+){0,3}(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z.+-]*)?$/
 const isVersion = (v: string) => v.length <= 32 && VERSION.test(v)
-
-// The server's order of versions (docs/api.md, "Versions of a platform"), for two that are version numbers.
-export function compareVersions(a: string, b: string): number {
-  const parts = (v: string) => {
-    const [core] = v.split('+')
-    const dash = core!.indexOf('-')
-    const numbers = (dash < 0 ? core! : core!.slice(0, dash)).split('.').map(Number)
-    return { numbers, pre: dash < 0 ? null : core!.slice(dash + 1).split('.') }
-  }
-  const x = parts(a)
-  const y = parts(b)
-  for (let i = 0; i < 4; i++) {
-    const d = (x.numbers[i] ?? 0) - (y.numbers[i] ?? 0)
-    if (d) return Math.sign(d)
-  }
-  if (!x.pre || !y.pre) return Number(!x.pre) - Number(!y.pre)
-  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
-    const p = x.pre[i]
-    const q = y.pre[i]
-    if (p === undefined || q === undefined) return p === undefined ? -1 : 1
-    const [pn, qn] = [/^\d+$/.test(p), /^\d+$/.test(q)]
-    const d = pn && qn ? Number(p) - Number(q) : pn !== qn ? (pn ? -1 : 1) : p < q ? -1 : p > q ? 1 : 0
-    if (d) return Math.sign(d)
-  }
-  return 0
-}
 
 const hasConditions = (w: AnnouncementConditions | null) =>
   w === null || w.platforms.length > 0 || w.role !== '' || w.langs.length > 0
@@ -292,8 +267,10 @@ export function renderNotice(body: string): string {
 function problemsOf(input: Draft): AnnouncementProblem[] {
   const out: AnnouncementProblem[] = []
   const add = (lang: string, code: string) => out.push({ lang, code, text: code })
-  if (!input.texts[input.lang]?.title || !input.texts[input.lang]?.body) add(input.lang, 'text_missing')
-  for (const [lang, t] of Object.entries(input.texts)) {
+  const others = Object.keys(input.texts).filter((l) => l !== input.lang)
+  for (const lang of [input.lang, ...others.sort()]) {
+    const t = input.texts[lang] ?? { title: '', body: '' }
+    if (!t.title.trim() || !t.body.trim()) add(lang, 'text_missing')
     if (chars(t.title) > 80) add(lang, 'title_long')
     if (chars(t.body) > 5000) add(lang, 'body_long')
     if (/<\/?[a-z]|!\[|^\||^> |^```/im.test(hold(t.body))) add(lang, 'markup')
@@ -360,8 +337,8 @@ const inState = (a: AnnouncementRec, state: AnnouncementRec['state']) => {
   return a
 }
 
-// What a confirmation was made for: the draft as it was.
-const confirms = new WeakMap<object, Map<string, string>>()
+// What a confirmation was made for: the draft as it was, for ten minutes.
+const confirms = new WeakMap<object, Map<string, { id: string; rev: number; until: number }>>()
 const made = (c: Ctx) => confirms.get(c.data) ?? confirms.set(c.data, new Map()).get(c.data)!
 
 // Refuses a draft that has problems; else its conditions, which can be read then.
@@ -383,13 +360,14 @@ export function confirmAnnouncement(c: Ctx) {
   sameRev(c, a)
   const conditions = sendable(a)
   const token = newId(c.data, 'c_')
-  made(c).set(token, `${a.id} ${a.rev}`)
+  const until = c.now() + 600_000
+  made(c).set(token, { id: a.id, rev: a.rev, until })
   const langs = new Map<string, number>()
   const { people, devices } = reached(c, conditions)
   for (const p of people) langs.set(p.lang, (langs.get(p.lang) ?? 0) + 1)
   return {
     confirm: token,
-    expires: rfc3339(c.now() + 600_000),
+    expires: rfc3339(until),
     count: people.length,
     plan: [
       {
@@ -561,8 +539,11 @@ export const announcementRoutes: Route[] = [
     '/api/admin/announcements/:id/send',
     (c) => {
       const a = inState(one(c), 'draft')
-      if (made(c).get(c.body.confirm) !== `${a.id} ${a.rev}`) throw new Refusal(409, 'confirm_stale', 'Confirm again.')
+      const confirmed = made(c).get(c.body.confirm)
+      if (confirmed?.id !== a.id || confirmed.until <= c.now())
+        throw new Refusal(404, 'not_found', 'No such confirmation: it was used, has expired, or is for something else.')
       made(c).delete(c.body.confirm)
+      if (confirmed.rev !== a.rev) throw new Refusal(409, 'confirm_stale', 'Confirm again.')
       const me = current(c.data.auth)!
       const reach = reached(c, a.conditions ?? noConditions())
       a.reach = { people: reach.people.length, devices: reach.devices }

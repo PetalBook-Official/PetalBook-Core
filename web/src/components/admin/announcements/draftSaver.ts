@@ -1,10 +1,11 @@
 // A draft that saves by itself: a moment after the last change, one request at a time, each with the revision it was
-// made from. It outlives the page, so what was typed just before leaving is saved too, and what could not be saved is
-// there when the page is opened again.
+// made from. It outlives the page, so what was typed just before leaving is saved too. What could not be saved is tried
+// again, on its page or not; until then the list marks it, and closing the app or signing out asks first.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
+import { connection } from '@/api/exchange'
 import {
   announcementKeys,
   announcementsApi,
@@ -17,8 +18,16 @@ import {
 } from '@/api/announcements'
 import { barOf, daysOfKind } from '@/components/announcements/levels'
 import { tan } from '@/i18n/announcements'
+import { tt } from '@/i18n/tenants'
+import { onForget } from '@/lib/kept'
+import { onMayLeave } from '@/lib/leaving'
 
 export const SAVE_PAUSE = 800
+// A save that did not arrive is tried again after these; the last one repeats.
+const AGAIN = [5_000, 15_000, 60_000, 300_000]
+// Only what another try can change: no answer, or a fault of the server's own.
+const passes = (e: unknown) =>
+  e instanceof ApiError && (!!e.lost || e.status === 408 || e.status === 429 || e.status >= 500)
 
 export interface Form {
   kind: AnnouncementKind
@@ -78,6 +87,17 @@ class DraftSaver {
   private savedKey: string
   private timer: ReturnType<typeof setTimeout> | undefined
   private running: Promise<AdminAnnouncement | null> | null = null
+  // What was sent and got no answer: it may have been saved, so it is sent again as it was before anything newer.
+  private unanswered: AnnouncementInput | null = null
+  private tries = 0
+  // It waits to be tried again.
+  waiting = false
+  // The draft was deleted or sent, so nothing of it can be saved any more.
+  gone = false
+  // Its page is open.
+  open = false
+  // Ends what watches it since its page was left.
+  unwatch: (() => void) | undefined
 
   private qc: QueryClient
 
@@ -94,7 +114,7 @@ class DraftSaver {
   }
   get = () => this.state
   get dirty() {
-    return keyOf(this.state.form) !== this.savedKey
+    return this.unanswered !== null || keyOf(this.state.form) !== this.savedKey
   }
 
   private set(patch: Partial<DraftState>) {
@@ -104,6 +124,11 @@ class DraftSaver {
 
   edit = (change: (f: Form) => Form) => {
     this.set({ form: change(this.state.form) })
+    // Written in again: it is somebody's once more.
+    if (this.dropped) {
+      this.dropped = false
+      hold(this.state.base.id, this)
+    }
     if (this.state.status === 'conflict') return
     clearTimeout(this.timer)
     if (this.dirty) {
@@ -113,29 +138,48 @@ class DraftSaver {
   }
 
   // Saves what is not saved yet. The draft as the server has it then, or null when it could not be saved.
-  flush = (): Promise<AdminAnnouncement | null> => {
+  // `quiet`: nobody asked for it, so a failed state stays on the screen until it is saved.
+  flush = (quiet = false): Promise<AdminAnnouncement | null> => {
     clearTimeout(this.timer)
-    this.running ??= this.run().finally(() => {
+    this.running ??= this.run(quiet).finally(() => {
       this.running = null
     })
     return this.running
   }
 
-  private async run(): Promise<AdminAnnouncement | null> {
-    if (this.state.status === 'conflict') return null
+  // The connection may be back.
+  retry = () => {
+    if (!this.waiting) return
+    this.tries = 0
+    void this.flush(true)
+  }
+
+  private async run(quiet: boolean): Promise<AdminAnnouncement | null> {
+    if (this.dropped || this.state.status === 'conflict') return null
     while (this.dirty) {
-      this.set({ status: 'saving' })
-      const input = inputOf(this.state.form)
+      if (!quiet) this.set({ status: 'saving' })
+      const input = this.unanswered ?? inputOf(this.state.form)
       try {
         const base = await announcementsApi.put(this.state.base.id, { ...input, rev: this.state.base.rev })
+        if (this.dropped) return null
         this.savedKey = JSON.stringify(input)
+        this.unanswered = null
+        this.waiting = false
+        this.tries = 0
         this.took(base)
       } catch (e) {
-        const conflict = e instanceof ApiError && e.code === 'conflict'
-        this.set({ status: conflict ? 'conflict' : 'failed' })
+        if (this.dropped) return null
+        const refused = e instanceof ApiError ? e : undefined
+        this.unanswered = refused?.lost === 'unknown' ? input : null
+        this.waiting = passes(e)
         // Sent or deleted by somebody else: the page shows what it is now.
-        if (e instanceof ApiError && (e.code === 'announcement_state' || e.status === 404))
-          void this.qc.invalidateQueries({ queryKey: announcementKeys.one(this.state.base.id) })
+        this.gone = refused?.code === 'announcement_state' || refused?.status === 404
+        this.set({ status: refused?.code === 'conflict' ? 'conflict' : 'failed' })
+        if (this.gone) void this.qc.invalidateQueries({ queryKey: announcementKeys.one(this.state.base.id) })
+        if (this.waiting) {
+          const pause = AGAIN[Math.min(this.tries++, AGAIN.length - 1)]!
+          this.timer = setTimeout(() => void this.flush(true), Math.max(pause, (refused?.waits ?? 0) * 1000))
+        }
         return null
       }
     }
@@ -154,6 +198,8 @@ class DraftSaver {
     clearTimeout(this.timer)
     const form = formOf(base)
     this.savedKey = keyOf(form)
+    this.unanswered = null
+    this.waiting = false
     this.set({ form, status: 'saved', version: this.state.version + 1 })
     this.took(base)
   }
@@ -161,10 +207,16 @@ class DraftSaver {
   offer = (base: AdminAnnouncement) => {
     if (base.rev > this.state.base.rev && !this.dirty && !this.running) this.adopt(base)
   }
-  // The draft is deleted: nothing of it is saved any more.
+  // The draft is deleted, or another person signs in: nothing of it is saved any more.
+  private dropped = false
   drop = () => {
     clearTimeout(this.timer)
+    this.unwatch?.()
+    this.dropped = true
+    this.waiting = false
+    this.unanswered = null
     this.savedKey = keyOf(this.state.form)
+    this.set({ status: 'saved' })
   }
   load = async () => this.adopt(await announcementsApi.get(this.state.base.id))
   // Saves this version over the one somebody else saved.
@@ -176,31 +228,125 @@ class DraftSaver {
   }
 }
 
-// The drafts whose page was left with something to save.
-const left = new Map<string, DraftSaver>()
+// The drafts whose page is open, and those whose page was left with something to save.
+const held = new Map<string, DraftSaver>()
+const heldListeners = new Set<() => void>()
+const heldChanged = () => heldListeners.forEach((l) => l())
+const unsavedNow = () => [...held.values()].filter((s) => s.dirty)
+
+// Closing the app and signing out ask first while something is not saved. Moving to another page does not: the changes
+// are kept, and saved from there.
+let agreed = false
+const closing = (e: BeforeUnloadEvent) => {
+  const unsaved = unsavedNow()
+  if (!unsaved.length || agreed) return
+  for (const s of unsaved) void s.flush(true)
+  e.preventDefault()
+}
+const retryAll = () => held.forEach((s) => s.retry())
+let unguard: (() => void) | undefined
+function guard() {
+  if (!held.size) {
+    unguard?.()
+    unguard = undefined
+  } else if (!unguard) {
+    agreed = false
+    window.addEventListener('beforeunload', closing)
+    window.addEventListener('online', retryAll)
+    const offBack = connection.onBack(retryAll)
+    const offLeave = onMayLeave(
+      () => {
+        const n = unsavedNow().length
+        return n === 0 || (agreed = window.confirm(tt.settings.leaveUnsaved(n)))
+      },
+      () => (agreed = false),
+    )
+    unguard = () => {
+      window.removeEventListener('beforeunload', closing)
+      window.removeEventListener('online', retryAll)
+      offBack()
+      offLeave()
+    }
+  }
+}
+// Its page is open.
+function hold(id: string, saver: DraftSaver) {
+  saver.unwatch?.()
+  saver.open = true
+  held.set(id, saver)
+  guard()
+  heldChanged()
+}
+function release(id: string) {
+  held.delete(id)
+  guard()
+  heldChanged()
+}
+
+export function dropDraft(id: string) {
+  held.get(id)?.drop()
+  release(id)
+}
+// What was typed is not the next person's.
+onForget(() => [...held.keys()].forEach(dropDraft))
+
+// The page of a draft is left: what is not saved yet goes on being saved, and what comes of it is said once.
+function left(id: string, saver: DraftSaver) {
+  saver.open = false
+  if (!saver.dirty) return release(id)
+  let told = false
+  const look = () => {
+    const { status } = saver.get()
+    if (!saver.dirty) {
+      saver.unwatch?.()
+      release(id)
+      if (told) toast.success(tan.editor.leftSaved)
+    } else if (saver.gone) {
+      dropDraft(id)
+      toast.error(tan.editor.gone)
+    } else if (!told && (status === 'failed' || status === 'conflict')) {
+      told = true
+      toast.error(saver.waiting ? tan.editor.leftWaiting : tan.editor.leftOpen)
+    }
+    heldChanged()
+  }
+  const off = saver.subscribe(look)
+  saver.unwatch = () => {
+    off()
+    saver.unwatch = undefined
+  }
+  void saver.flush()
+  look()
+}
+
+const unsavedIds = () =>
+  [...held]
+    .filter(([, s]) => !s.open && s.dirty && s.get().status !== 'saving')
+    .map(([id]) => id)
+    .join(' ')
+// The drafts that were left and could not be saved yet.
+export function useUnsavedDrafts(): string[] {
+  const ids = useSyncExternalStore(
+    (l) => {
+      heldListeners.add(l)
+      return () => void heldListeners.delete(l)
+    },
+    unsavedIds,
+    unsavedIds,
+  )
+  return ids ? ids.split(' ') : []
+}
 
 export function useDraft(loaded: AdminAnnouncement) {
   const qc = useQueryClient()
-  const [saver] = useState(() => left.get(loaded.id) ?? new DraftSaver(loaded, qc))
+  const [saver] = useState(() => held.get(loaded.id) ?? new DraftSaver(loaded, qc))
   const state = useSyncExternalStore(saver.subscribe, saver.get)
   useEffect(() => saver.offer(loaded), [saver, loaded])
   useEffect(() => {
     const { id } = saver.get().base
-    const closing = (e: BeforeUnloadEvent) => {
-      if (!saver.dirty) return
-      void saver.flush()
-      e.preventDefault()
-    }
-    window.addEventListener('beforeunload', closing)
-    return () => {
-      window.removeEventListener('beforeunload', closing)
-      if (!saver.dirty) return void left.delete(id)
-      left.set(id, saver)
-      void saver.flush().then((saved) => {
-        if (saved) left.delete(id)
-        else toast.error(tan.editor.saveFailed)
-      })
-    }
+    hold(id, saver)
+    // One that was forgotten or deleted while its page was open is no longer held.
+    return () => void (held.get(id) === saver && left(id, saver))
   }, [saver])
   return { ...state, saver }
 }

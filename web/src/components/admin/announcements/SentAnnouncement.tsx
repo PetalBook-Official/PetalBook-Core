@@ -95,7 +95,7 @@ export function SentAnnouncement({ a, back }: { a: AdminAnnouncement; back: Reac
                   onChange={setAt}
                   codes={Object.keys(a.texts)}
                   standard={a.lang}
-                  missing={() => false}
+                  lacks={() => ''}
                 />
               )}
             </div>

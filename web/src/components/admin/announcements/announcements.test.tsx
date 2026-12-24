@@ -2,13 +2,16 @@
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { toast } from 'sonner'
 import { announcement, sentAnnouncement, type AnnouncementRec } from '@/api/fixtures/data/announcements'
 import { reverifyData } from '@/api/fixtures/routes/reverify'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { AnnouncementConditions } from '@/api/announcements'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tan } from '@/i18n/announcements'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { forgetKept } from '@/lib/kept'
+import { mayLeave } from '@/lib/leaving'
+import { click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
 import { AdminGate } from '../AdminGate'
 
 beforeAll(installDomShims)
@@ -18,6 +21,8 @@ let m: FxMounted | undefined
 afterEach(async () => {
   await m?.unmount()
   m = undefined
+  // The messages of one test are not the next one's.
+  toast.dismiss()
 })
 
 const routes = (
@@ -280,6 +285,212 @@ describe('writing an announcement', () => {
   })
 })
 
+describe('a draft that could not be saved', () => {
+  // Its saves do not arrive until `down` is false.
+  const cut = () => {
+    const real = window.fetch
+    const line = { down: true, end: () => void (window.fetch = real) }
+    window.fetch = (input, init) =>
+      line.down && init?.method === 'PUT' ? Promise.reject(new TypeError('offline')) : real(input, init)
+    return line
+  }
+  const back = () => act(async () => void window.dispatchEvent(new Event('online')))
+  const words = () => the().texts['zh-CN']!.title
+  // Whether closing the app now asks first.
+  const asksOnClose = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  const toasts = () => [...document.querySelectorAll<HTMLElement>('[data-sonner-toast]')]
+  const leave = async () => {
+    await click($(`[aria-label="${tan.editor.back}"]`))
+    await settle(() => $('[data-slot="announcements-panel"]') !== null, 'the list')
+  }
+
+  it('is saved by itself when the connection is back', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    const line = cut()
+    try {
+      await type(title(), '断网时写的')
+      await settle(() => state() === 'failed', 'the message')
+      line.down = false
+      await back()
+      await settle(() => words() === '断网时写的' && state() === 'saved', 'saved')
+    } finally {
+      line.end()
+    }
+  })
+
+  it('after its page was left: the list says so, closing asks, and it is saved when the connection is back', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    expect(asksOnClose()).toBe(false)
+    const line = cut()
+    try {
+      await type(title(), '重要的一句')
+      await leave()
+      await settle(() => toasts().some((x) => x.textContent!.includes(tan.editor.leftWaiting)), 'the message')
+      await settle(() => rows().length === 1 && rows()[0]!.textContent!.includes(tan.editor.unsaved), 'the mark')
+      expect(asksOnClose()).toBe(true)
+      line.down = false
+      await back()
+      await settle(() => words() === '重要的一句', 'saved')
+      await settle(() => !rows()[0]!.textContent!.includes(tan.editor.unsaved), 'no mark')
+      expect(asksOnClose()).toBe(false)
+    } finally {
+      line.end()
+    }
+  })
+
+  it('is asked about when the person signs out, and is not the next person’s', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    const line = cut()
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      await type(title(), '重要的一句')
+      await leave()
+      expect(mayLeave()).toBe(false)
+      expect(ask).toHaveBeenCalledTimes(1)
+      await act(async () => forgetKept())
+      line.down = false
+      await back()
+      expect(asksOnClose()).toBe(false)
+      expect(mayLeave()).toBe(true)
+      expect(words()).toBe('周六维护')
+    } finally {
+      line.end()
+    }
+  })
+
+  it('is deleted without a question about its changes', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    const line = cut()
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      await type(title(), '周日维护')
+      await settle(() => state() === 'failed', 'the message')
+      await click($(`[aria-label="${tan.editor.more}"]`))
+      await settle(() => $('[role="menu"]') !== null, 'the menu')
+      await click([...document.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent === tan.editor.remove))
+      await settle(() => $('[role="alertdialog"]') !== null, 'the question')
+      await click(button(tan.editor.removeConfirm, $('[role="alertdialog"]')!))
+      await settle(() => $('[data-slot="announcements-panel"]') !== null, 'the list')
+      expect(asksOnClose()).toBe(false)
+      expect(mayLeave()).toBe(true)
+      expect(ask).not.toHaveBeenCalled()
+      expect(toasts().map((x) => x.textContent)).toEqual([tan.editor.removed])
+    } finally {
+      line.end()
+    }
+  })
+
+  it('says why it is not sent or shown, with another try that goes on', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    const line = cut()
+    try {
+      await type(title(), '周日维护')
+      await settle(() => state() === 'failed', 'the message')
+      await click($('[data-slot="announcement-show-me"]'))
+      await settle(() => toasts().length === 1, 'the message')
+      await click($('[data-slot="announcement-send-open"]'))
+      await settle(() => toasts().some((x) => x.textContent!.includes(tan.editor.notSaved)), 'the message')
+      expect(toasts()).toHaveLength(1)
+      expect(sendDialog()).toBeNull()
+      line.down = false
+      await act(async () => toasts()[0]!.querySelector<HTMLElement>('button[data-action]')!.click())
+      await settle(() => sendDialog() !== null, 'the summary')
+      expect(words()).toBe('周日维护')
+    } finally {
+      line.end()
+    }
+  })
+
+  it('says that a version is to be chosen first, and brings the choice into view', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    Object.assign(the(), { rev: 2 })
+    await type(title(), '我的标题')
+    await settle(() => state() === 'conflict', 'the conflict')
+    const seen = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    await click($('[data-slot="announcement-send-open"]'))
+    await settle(() => toasts().some((x) => x.textContent!.includes(tan.editor.chooseFirst)), 'the message')
+    expect(seen.mock.contexts).toContain($('[data-slot="announcement-conflict"]'))
+    expect(sendDialog()).toBeNull()
+  })
+
+  it('sends what may have arrived as it was, so that its own save is no conflict', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    const real = window.fetch
+    let lose = true
+    // The save is made, and its answer never comes.
+    window.fetch = async (input, init) => {
+      const answer = await real(input, init)
+      if (lose && init?.method === 'PUT') throw new TypeError('offline')
+      return answer
+    }
+    try {
+      await type(title(), '第一次')
+      await settle(() => state() === 'failed', 'the message')
+      lose = false
+      await type(title(), '第二次')
+      await settle(() => state() !== 'failed' && state() !== 'saving', 'the end')
+      expect([state(), words()]).toEqual(['saved', '第二次'])
+    } finally {
+      window.fetch = real
+    }
+  })
+})
+
+describe('what cannot be sent', () => {
+  it('is said of a language with only a title, beside it and by the server', async () => {
+    wide()
+    const texts = { ...draft().texts, 'en-US': { title: 'Maintenance', body: '' } }
+    await open('/admin/announcements/an_D', [draft({ texts })])
+    await opened()
+    expect($('[data-slot="announcement-fallback"]')!.textContent).toBe(tan.editor.incomplete('English'))
+    await click($('[data-slot="announcement-send-open"]'))
+    await settle(() => $('[data-slot="announcement-problems"]') !== null, 'what is missing')
+    expect(submit().disabled).toBe(true)
+  })
+
+  it('is said of a range of versions that holds none', async () => {
+    wide()
+    const conditions: AnnouncementConditions = {
+      platforms: [{ platform: 'android', from: '1.4.0', below: '1.3.0' }],
+      role: '',
+      langs: [],
+    }
+    await open('/admin/announcements/an_D', [draft({ conditions })])
+    await opened()
+    expect($('[data-slot="announcement-sentence"]')!.textContent).toBe(tan.version.nobody(tan.who.platforms.android))
+  })
+
+  it('does not take a version typed for one draft into another', async () => {
+    wide()
+    await open('/admin/announcements/an_D', [
+      draft({ conditions: platform('android') }),
+      draft({ id: 'an_E', conditions: platform('android') }),
+    ])
+    await opened()
+    const field = async () => {
+      await click($('[data-slot="announcement-version"]'))
+      await settle(() => $('[data-pick-type]') !== null, 'the versions')
+      await click($('[data-pick-type]'))
+      return $<HTMLInputElement>('[data-slot="pick-type"] input')!
+    }
+    await type(await field(), '1.2.9')
+    await press(document.activeElement!, 'Escape')
+    await settle(() => $('[data-slot="pick-type"]') === null, 'closed')
+    await click($(`[aria-label="${tan.editor.back}"]`))
+    await settle(() => rows().length === 2, 'the list')
+    await click($('[data-announcement="an_E"] a'))
+    await opened()
+    expect((await field()).value).toBe('')
+  })
+})
+
 describe('sending an announcement', () => {
   it('asks once, without a number to type, and names who and where its links lead', async () => {
     await open('/admin/announcements/an_D', [draft()])
@@ -322,6 +533,22 @@ describe('sending an announcement', () => {
     await settle(() => the().state === 'live', 'sent')
     expect(calls('POST', '/api/admin/confirm')).toHaveLength(1)
     expect(calls('POST', '/send')).toHaveLength(2)
+  })
+
+  it('shows the numbers again when the confirmation has expired, before anything is sent', async () => {
+    await open('/admin/announcements/an_D', [draft({ kind: 'urgent' })])
+    await opened()
+    await openSend()
+    await type(count()!, '2')
+    m!.fx.fail('POST', '/api/admin/announcements/an_D/send', 404, { code: 'not_found' }, { times: 1 })
+    await click(submit())
+    await settle(() => dialogOf()!.textContent!.includes(tan.send.again), 'the message')
+    await settle(() => calls('POST', '/api/admin/confirm').length === 2 && count()?.value === '', 'new numbers')
+    expect(the().state).toBe('draft')
+    expect(submit().disabled).toBe(true)
+    await type(count()!, '2')
+    await click(submit())
+    await settle(() => the().state === 'live', 'sent')
   })
 
   it('shows the version of someone else in place of sending it, and confirms nothing by itself', async () => {
