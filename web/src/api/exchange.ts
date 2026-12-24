@@ -55,10 +55,26 @@ const { now } = clock
 // Every request on its way.
 const running = new Set<Run>()
 
+// What a change on its way is, for whoever has to name what is waited for (a restart of the app, lib/appUpdate).
+export type Work = 'save' | 'upload' | 'import' | 'export'
+function workOf(url: string, o: Outgoing): Work | null {
+  if (o.background || o.kind === 'read' || o.kind === 'signIn' || o.kind === 'signOut') return null
+  if (o.kind === 'upload') return 'upload'
+  const path = url.split('?')[0]
+  if (/\/import$/.test(path)) return 'import'
+  return /\/(export|exports)$/.test(path) ? 'export' : 'save'
+}
+export function workUnderWay(): Work[] {
+  const work = new Set<Work>()
+  for (const run of running) if (run.work) work.add(run.work)
+  return [...work]
+}
+
 // A request on its way: its timers, and the one place where it is ended.
 class Run {
   readonly kind: Kind
   readonly again: boolean
+  readonly work: Work | null
   started = now()
   // When a byte last moved, in either direction.
   moved = this.started
@@ -74,7 +90,8 @@ class Run {
   private readonly signal: AbortSignal | undefined
   private readonly person: boolean
 
-  constructor(o: Outgoing) {
+  constructor(url: string, o: Outgoing) {
+    this.work = workOf(url, o)
     this.kind = o.kind
     this.again = o.again === true
     this.signal = o.signal
@@ -313,7 +330,7 @@ const sizeOf = (body: string | ArrayBuffer | undefined) =>
 
 // Sends the request and gives the server's answer, or throws: a Lost, or what `signal` was called off with.
 export async function exchange(url: string, o: Outgoing): Promise<Answer> {
-  const run = new Run(o)
+  const run = new Run(url, o)
   if (o.signal?.aborted) return run.over
   const bytes = sizeOf(o.body)
   const large = !o.keepalive && (o.onProgress !== undefined || bytes > LARGE) && typeof XMLHttpRequest !== 'undefined'

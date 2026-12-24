@@ -259,3 +259,28 @@ export async function downloadsState(): Promise<unknown> {
 // The icon's rectangle in CSS px of the page: the shell opens its list by it, or closes the one that is open.
 export const showDownloads = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
   void call('downloads.show', { x, y, width, height })
+
+// The app's own updates (PetalBook-Desktop, docs/updates.md): a desktop's app that lists every one of these keeps
+// itself up to date, and only there is anything of it shown.
+export const hasUpdates = () =>
+  current()?.platform === 'desktop' &&
+  has('update.state') &&
+  has('update.check') &&
+  has('update.restart') &&
+  hasEvent('update.changed')
+
+export function onUpdateChanged(handler: (payload: unknown) => void): (() => void) | null {
+  if (!hasUpdates()) return null
+  return current()!.on('update.changed', handler)
+}
+// These answer with the state; null where the call is not there or fails.
+export async function updateCall(name: 'update.state' | 'update.check' | 'update.download'): Promise<unknown> {
+  if (!has(name)) return null
+  try {
+    return await current()!.call(name)
+  } catch {
+    return null
+  }
+}
+// Restarts into the version that is ready. The answer may not come, as the page is closed; a refusal is thrown.
+export const restartToUpdate = () => current()!.call('update.restart')

@@ -1,3 +1,6 @@
+import { UpdateDot } from '@/components/update/UpdateDot'
+import { useUpdateWaits } from '@/lib/appUpdate'
+import { tup } from '@/i18n/update'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -174,6 +177,7 @@ function Bar({
   keyboard: boolean
   doc: boolean
 }) {
+  const waits = useUpdateWaits()
   const away = keyboard || doc
   // The room it takes (index.css, --bottom-inset). "away" is for the keyboard, which is over the safe area too; on a
   // document the page keeps that free as it does where there is no bar.
@@ -211,6 +215,8 @@ function Bar({
                 strokeWidth={1.75}
               />
               {id === 'notifications' && <Count n={unread} />}
+              {/* A new version of the app: its card is on "Me". */}
+              {id === 'me' && <UpdateDot className="-top-1 left-[calc(50%+7px)]" />}
             </span>
             <span className="max-w-full truncate tracking-[-0.01em] text-[min(0.6875rem,14px)] leading-[min(0.875rem,18px)]">
               {label}
@@ -241,7 +247,13 @@ function Bar({
             data-nav={id}
             data-touch-free
             aria-current={on ? 'page' : undefined}
-            aria-label={id === 'notifications' && unread > 0 ? tn.bell.unread(unread) : undefined}
+            aria-label={
+              id === 'notifications' && unread > 0
+                ? tn.bell.unread(unread)
+                : id === 'me' && waits
+                  ? tup.dot(label)
+                  : undefined
+            }
             onClick={(e: MouseEvent) => {
               // A press with a key held opens a tab or a window: the link's own way.
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return

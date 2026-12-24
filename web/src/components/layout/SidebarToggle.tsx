@@ -2,6 +2,9 @@ import { useCallback } from 'react'
 import { useLocation } from 'react-router'
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { has } from '@/lib/shell'
+import { UpdateDot } from '@/components/update/UpdateDot'
+import { useUpdateWaits } from '@/lib/appUpdate'
+import { tup } from '@/i18n/update'
 import { EASE, flow, motionOk } from '@/lib/motion'
 import { isDocumentPath, isFolderPath } from '@/lib/navEntries'
 import { t } from '@/i18n'
@@ -64,6 +67,7 @@ export function SidebarToggle({
 }) {
   const { isMobile, state, openMobile } = useSidebar()
   const { pathname } = useLocation()
+  const waits = useUpdateWaits()
   // A phone's shell that draws the bar has no drawer: what is in it is on Home and on "Me" too. Nor has a document or
   // a folder, which has Back there (TopBar).
   const drawer = isMobile && !has('nav.bar') && (!!always || !(isDocumentPath(pathname) || isFolderPath(pathname)))
@@ -93,15 +97,18 @@ export function SidebarToggle({
   return (
     <SidebarTrigger
       ref={take}
-      aria-label={t.nav.toggleSidebar}
+      // With the sidebar shut, this leads to the card of a version that is ready.
+      aria-label={waits && where === 'topbar' && !isMobile ? tup.dot(t.nav.toggleSidebar) : t.nav.toggleSidebar}
       aria-expanded={isMobile ? openMobile : state === 'expanded'}
-      className={`${PLAIN} ${LOOK[where]} ${className ?? SIZE[where]}`}
+      className={`relative ${PLAIN} ${LOOK[where]} ${className ?? SIZE[where]}`}
       onClick={hand}
       // The second press of a double press on Back lands here on a phone: it is not a press of this button. (The
       // keyboard's has no count.)
       onClickCapture={(e) => {
         if (where === 'topbar' && isMobile && e.detail > 0 && justWentBack()) e.stopPropagation()
       }}
-    />
+    >
+      {where === 'topbar' && !isMobile && <UpdateDot />}
+    </SidebarTrigger>
   )
 }
