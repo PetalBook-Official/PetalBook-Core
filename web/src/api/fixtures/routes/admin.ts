@@ -346,7 +346,8 @@ function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting 
           reason: {
             by: above.byRule ? ('rule' as const) : ('site' as const),
             ...above.lower,
-            ...(above.lower.mode === 'tighten' ? { floor: above.floor } : {}),
+            // The server leaves out a floor that is no limit.
+            ...(above.lower.mode === 'tighten' && above.floor !== null ? { floor: above.floor } : {}),
           },
         }),
     // A rule that is not in effect leaves the site's value.

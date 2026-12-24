@@ -309,7 +309,7 @@ function ValueControl({
         const listed = Array.isArray(value) ? (value as string[]) : []
         const held = listed.includes('*') ? entries : listed
         const write = (next: string[]) =>
-          onChange(words?.['*'] !== undefined && next.length === entries.length ? ['*'] : next)
+          onChange(words?.['*'] !== undefined && next.length === entries.length && !looser?.(['*']) ? ['*'] : next)
         // Under a minimum, what it holds cannot be dropped, or what it leaves out cannot be added.
         const blocked = (e: string) =>
           strictness === 'subset'
@@ -1169,9 +1169,7 @@ function TenantRow({
                 />
               )}
               {tightened &&
-                // No limit above asks nothing of the value here.
                 floor !== undefined &&
-                floor !== null &&
                 s.kind !== 'doc' &&
                 !(Array.isArray(floor) && floor.length === 0) && (
                   <p className="text-xs text-muted-foreground" data-slot="rule-floor">
