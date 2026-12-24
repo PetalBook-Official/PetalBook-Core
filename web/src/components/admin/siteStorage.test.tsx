@@ -255,6 +255,8 @@ describe("the site's storage organization part", () => {
       await list(reposToDelete(n, Date.now()))
       expect(rows()).toHaveLength(n)
       expect(text()).toContain(w.count(n, n === 1 ? 0 : 1))
+      // One alone has no order, and its own badge says whether it is emptied.
+      expect(w.count(1, 0)).toMatch(/^(共 1 个仓库。|1 repository\.)$/)
       expect(document.querySelector(`input[aria-label="${w.search}"]`)).toBeNull()
       expect(button(t.longList.showMore(20))).toBeUndefined()
     })

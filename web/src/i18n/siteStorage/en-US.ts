@@ -47,7 +47,9 @@ export const siteStorageEn: SiteStorageMessages = {
       'Removing the content is not the same as deleting: someone who knows the ID of an old commit may still be able to read it until GitHub cleans up.',
     ],
     count: (total: number, emptied: number) =>
-      `${total === 1 ? '1 repository' : `${total} repositories`}, ${emptied} of them emptied. Those not emptied come first, then the ones that have waited longest.`,
+      total === 1
+        ? '1 repository.'
+        : `${total} repositories, ${emptied} of them emptied. Those not emptied come first, then the ones that have waited longest.`,
     search: 'Search repositories to delete',
     checkNow: 'Check now',
     checked: (left: number) =>

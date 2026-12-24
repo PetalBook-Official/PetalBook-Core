@@ -111,7 +111,7 @@ function Repo({ r }: { r: SiteStorageToDelete }) {
   ]
   return (
     <li
-      className={`grid min-w-0 gap-2 rounded-md bg-muted/40 p-3 text-sm ${CARD_EDGE}`}
+      className={`grid min-w-0 grid-cols-1 gap-2 rounded-md bg-muted/40 p-3 text-sm ${CARD_EDGE}`}
       data-repository={r.repositoryId}
       data-state={state}
     >
@@ -140,6 +140,7 @@ function Repo({ r }: { r: SiteStorageToDelete }) {
           <Button
             variant="outline"
             size="sm"
+            className="h-auto min-h-7 max-w-full whitespace-normal pointer-coarse:h-auto pointer-coarse:min-h-9"
             nativeButton={false}
             render={<a href={r.url} target="_blank" rel="noopener noreferrer" />}
           >

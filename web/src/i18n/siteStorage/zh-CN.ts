@@ -41,7 +41,9 @@ export const siteStorageZhCN = {
       '清空不等于删除：在 GitHub 清理之前，知道旧提交 ID 的人可能仍能读取该提交。',
     ],
     count: (total: number, emptied: number) =>
-      `共 ${total} 个仓库，其中 ${emptied} 个已清空。未清空的排在前面，等待时间较长的优先。`,
+      total === 1
+        ? '共 1 个仓库。'
+        : `共 ${total} 个仓库，其中 ${emptied} 个已清空。未清空的排在前面，等待时间较长的优先。`,
     search: '搜索需要删除的仓库',
     checkNow: '立即检查',
     checked: (left: number) =>
