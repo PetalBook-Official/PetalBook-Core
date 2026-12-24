@@ -18,6 +18,8 @@ export const zhCN = {
     titled: (title: string, subtitle?: string) => (subtitle ? `《${title}》｜${subtitle}` : `《${title}》`),
   },
   common: { loading: '正在加载…', close: '关闭', required: '必填', optionalMark: '（可选）' },
+  // The buttons of the question before something is lost (ui/question).
+  question: { discard: '放弃更改', keep: '继续编辑' },
   nav: {
     home: '首页',
     inbox: '收件箱',

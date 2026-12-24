@@ -1,10 +1,10 @@
 // A page that asks before it is left is asked by the router, which knows of navigations only. What ends the page by
 // other means (signing out) asks here first, before anything is done.
 
-// `ask` answers whether the page may be left: true when it has nothing to lose, else what the person says. `stayed`
-// takes a yes back when what it was asked for failed.
+// `ask` answers whether the page may be left: true when it has nothing to lose, else what the person says, which may
+// take a while (components/layout/LeaveQuestion). `stayed` takes a yes back when what it was asked for failed.
 interface Question {
-  ask: () => boolean
+  ask: () => boolean | Promise<boolean>
   stayed?: () => unknown
 }
 const questions = new Set<Question>()
@@ -16,11 +16,22 @@ export function onMayLeave(ask: Question['ask'], stayed?: Question['stayed']): (
   return () => void questions.delete(question)
 }
 
-// A no takes back the yes that another part was given before.
-export const mayLeave = (): boolean => {
-  const may = [...questions].every((q) => q.ask())
-  if (!may) didNotLeave()
-  return may
+let asked = false
+// One part is asked after the other. A no takes back the yes that another part was given before. Asked again before the
+// person has answered, it says no, and the first goes on. Who asks looks again at what may have changed meanwhile.
+export async function mayLeave(): Promise<boolean> {
+  if (asked) return false
+  asked = true
+  try {
+    for (const q of [...questions])
+      if (!(await q.ask())) {
+        didNotLeave()
+        return false
+      }
+    return true
+  } finally {
+    asked = false
+  }
 }
 
 export const didNotLeave = (): void => questions.forEach((q) => q.stayed?.())

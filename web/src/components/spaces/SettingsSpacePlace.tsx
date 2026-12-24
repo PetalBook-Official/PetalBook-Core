@@ -52,38 +52,42 @@ export function SettingsSpacePlace({ children }: { children: ReactNode }) {
     if (tried.current === `${target}:${attempt}`) return
     tried.current = `${target}:${attempt}`
     const was = state as SettingsState | null
+    const go = () => {
+      const inside = addressFor(to.home ? null : to.slug, pathname) + search + hash
+      const move = moveTo(to, sessionHost)
+      if (!move) {
+        // The page behind was of the organization that is left, and would take the tab back there: the space's home
+        // stands there instead. Close still goes back to where the person was.
+        const next = was?.from ? { ...was, space, from: `/s/${encodeURIComponent(space)}` } : was
+        // Not adopt: it leaves the tab in the personal home at an address that is not a space's.
+        void navigate({ pathname, search, hash }, { replace: true, state: next, mask: inside })
+        return
+      }
+      const stay = (e: Error) => {
+        didNotLeave()
+        if (wanted.current === target) setStuck({ target, error: e })
+      }
+      const assign = (url: string) => {
+        // A page that asks before it is left is still here if the person says to stay.
+        window.addEventListener('beforeunload', (e) => setTimeout(() => e.defaultPrevented && stay(notMoved())), {
+          once: true,
+        })
+        hostNav.assign(url)
+      }
+      if (move.kind === 'go') return assign(new URL(move.url).origin + inside)
+      api.handoff(move.host, inside).then(
+        ({ url }) => (wanted.current === target ? assign(url) : didNotLeave()),
+        (e: unknown) => stay(e instanceof ApiError && e.message ? e : notMoved()),
+      )
+    }
     // The page behind goes with the organization that is left: what it holds is asked about first.
-    if (!mayLeave()) {
+    void mayLeave().then((may) => {
+      // The settings were closed, or are of another space, by the time it was answered.
+      if (wanted.current !== target) return may ? didNotLeave() : undefined
+      if (may) return go()
       if (was?.from) void navigate(-1)
       else void navigate('/', { replace: true })
-      return
-    }
-    const inside = addressFor(to.home ? null : to.slug, pathname) + search + hash
-    const move = moveTo(to, sessionHost)
-    if (!move) {
-      // The page behind was of the organization that is left, and would take the tab back there: the space's home
-      // stands there instead. Close still goes back to where the person was.
-      const next = was?.from ? { ...was, space, from: `/s/${encodeURIComponent(space)}` } : was
-      // Not adopt: it leaves the tab in the personal home at an address that is not a space's.
-      void navigate({ pathname, search, hash }, { replace: true, state: next, mask: inside })
-      return
-    }
-    const stay = (e: Error) => {
-      didNotLeave()
-      if (wanted.current === target) setStuck({ target, error: e })
-    }
-    const assign = (url: string) => {
-      // A page that asks before it is left is still here if the person says to stay.
-      window.addEventListener('beforeunload', (e) => setTimeout(() => e.defaultPrevented && stay(notMoved())), {
-        once: true,
-      })
-      hostNav.assign(url)
-    }
-    if (move.kind === 'go') return assign(new URL(move.url).origin + inside)
-    api.handoff(move.host, inside).then(
-      ({ url }) => (wanted.current === target ? assign(url) : didNotLeave()),
-      (e: unknown) => stay(e instanceof ApiError && e.message ? e : notMoved()),
-    )
+    })
   }, [to, target, attempt, space, state, pathname, search, hash, navigate, sessionHost])
 
   const { pending, failed, retry } = other

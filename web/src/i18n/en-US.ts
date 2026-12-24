@@ -17,6 +17,7 @@ export const en: Messages = {
     titled: (title, subtitle) => (subtitle ? `${title} – ${subtitle}` : title),
   },
   common: { loading: 'Loading…', close: 'Close', required: 'Required', optionalMark: '(optional)' },
+  question: { discard: 'Discard changes', keep: 'Keep editing' },
   nav: {
     home: 'Home',
     inbox: 'Inbox',
