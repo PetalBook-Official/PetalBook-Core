@@ -1,5 +1,12 @@
 import { useSyncExternalStore } from 'react'
-import { KEYBOARD_REST_MS, keyboardMove, keyboardTold, onKeyboardMove } from '@/lib/keyboardMove'
+import {
+  KEYBOARD_REST_MS,
+  keyboardMove,
+  keyboardTold,
+  onKeyboardMove,
+  pageHeight,
+  widthInView,
+} from '@/lib/keyboardMove'
 
 // Whether the on-screen keyboard is up, told by the part of the page that is in view: a phone's keyboard shrinks the
 // visual viewport and leaves the layout viewport as it was, so the difference is the keyboard. A shell that says when the
@@ -28,7 +35,7 @@ const viewport = () => (typeof window === 'undefined' ? null : window.visualView
 // The height in view, whatever the zoom.
 const inView = (vv: VisualViewport) => {
   const told = keyboardTold()
-  return told === null ? vv.height * vv.scale : document.documentElement.clientHeight - told
+  return told === null ? vv.height * vv.scale : pageHeight() - told
 }
 
 export function keyboardSeen(): boolean {
@@ -37,7 +44,7 @@ export function keyboardSeen(): boolean {
   // The page without a keyboard is as high as the root element. `innerHeight` does not tell it: iOS shrinks it with the
   // keyboard, and Chrome on a touch screen makes it larger while something is wider than the screen, as a page being
   // opened is for a moment. The scale takes out a zoom with two fingers, with the keyboard up or without.
-  return inView(vv) < document.documentElement.clientHeight - KEYBOARD_MIN
+  return inView(vv) < pageHeight() - KEYBOARD_MIN
 }
 
 const lowSeen = () => {
@@ -65,7 +72,7 @@ function set(next: boolean) {
 }
 
 function look() {
-  const now = viewport()?.width ?? 0
+  const now = widthInView()
   if (keyboardSeen()) {
     width = now
     set(true)
@@ -131,7 +138,7 @@ function subscribeWindow(onChange: () => void) {
 export function useWindowTall(min: number): boolean {
   return useSyncExternalStore(
     subscribeWindow,
-    () => document.documentElement.clientHeight >= min,
+    () => pageHeight() >= min,
     () => true,
   )
 }

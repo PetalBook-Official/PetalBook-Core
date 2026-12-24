@@ -113,9 +113,9 @@ import type { Under } from '@/lib/scrolledUnder'
 import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { useLowView } from '@/hooks/use-visual-viewport'
-import { useBarPlace } from '@/components/editor/barPlace'
+import { useBarAhead, useBarPlace } from '@/components/editor/barPlace'
 import { useFilePickers } from '@/components/editor/useFilePickers'
-import { forwardScroll, useEditBarHeight, useKeyboardShell } from '@/components/editor/keyboardShell'
+import { forwardScroll, useBarAheadPlace, useEditBarHeight, useKeyboardShell } from '@/components/editor/keyboardShell'
 import { ownScroller, useFieldShell, useOwnScroll, useScrollsItself } from '@/components/editor/ownScroll'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
@@ -537,7 +537,7 @@ export function EditorSession({
   // and whether the page is laid out inside what the keyboard leaves. A narrow touch window has no format bar at the top
   // at all. (Not for a page that has just become read-only, before the editor is told so.)
   const touchPhone = useTouchPhone()
-  const { place, shell: writing, stays: barStays } = useBarPlace(editor, !readOnly)
+  const { place, shell: writing, stays: barStays, comes: barComes } = useBarPlace(editor, !readOnly)
   // One pair of file inputs for both bars, kept while either comes and goes.
   const pickers = useFilePickers(editor)
   const keyboardBar = place === 'keyboard'
@@ -764,6 +764,9 @@ export function EditorSession({
   const shell = writing || field
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   useEditBarHeight(barSlot)
+  // In an app, which says when the keyboard begins to move, its bar is made before that.
+  const barAhead = useBarAhead(ownScroll && barComes && chosenMode !== 'source', keyboardBar)
+  useBarAheadPlace(shellRef, barSlot, barAhead && !keyboardBar)
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
   const low = useLowView() && shell
@@ -1684,7 +1687,8 @@ export function EditorSession({
                           <TableControls editor={editor} />
                           <EditorTools
                             editor={editor}
-                            bar={keyboardBar ? barSlot : null}
+                            bar={keyboardBar || barAhead ? barSlot : null}
+                            ahead={!keyboardBar}
                             shell={writing}
                             pickers={pickers}
                           />
@@ -1697,11 +1701,13 @@ export function EditorSession({
             </div>
           </div>
         </div>
-        {/* The bar above the keyboard, and what opens over it, in the flow at the end of the shell. */}
+        {/* The bar above the keyboard, and what opens over it, in the flow at the end of the shell. Made ahead
+            (`data-ahead`) it takes no room and is not seen, and is as large in it as it will be. */}
         <div
           ref={setBarSlot}
           data-bar-slot
-          className="shrink-0 empty:hidden group-data-[moving]/shell:relative group-data-[moving]/shell:z-40"
+          data-ahead={(barAhead && !keyboardBar) || undefined}
+          className="shrink-0 empty:hidden data-ahead:invisible data-ahead:h-0 data-ahead:overflow-clip data-ahead:[--view-under:0px] group-data-[moving]/shell:relative group-data-[moving]/shell:z-40"
         />
       </div>
 

@@ -124,6 +124,11 @@ html[data-palette="gruvbox"].dark {
         opacity: 0;
         visibility: hidden;
     }
+    /* (With that room, not a moment later by script: whatever asks for a size in between has the page laid out, and the
+       browser would take the room for something new above the text and scroll by it, which is seen as a jump.) */
+    [data-editor-shell][data-low] > [data-keyboard-scroller] {
+        overflow-anchor: none;
+    }
     [data-editor-shell][data-low]:not(:has([data-full-height])) > [data-keyboard-scroller]::before {
         content: "";
         display: block;

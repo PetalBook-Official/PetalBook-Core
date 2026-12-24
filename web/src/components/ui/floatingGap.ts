@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type Ref } from 'react'
+import { hearsOfKeyboard, pageHeight } from '@/lib/keyboardMove'
 import { useEdgePadding } from '@/lib/windowEdges'
 
 // The room around what opens from a button: popovers and menus (ui/popover, ui/dropdown-menu, ui/context-menu).
@@ -120,7 +121,10 @@ type Room = { top: number; right: number; bottom: number; left: number }
 const NONE: Room = { top: 0, right: 0, bottom: 0, left: 0 }
 
 // The safe areas in px (--safe-*, edges.css), read from an element that is padded by them.
+// (They do not change with the keyboard: what is drawn for that takes them as they were, or the browser would work out the
+// styles of the whole page for the answer, and again for what is then drawn.)
 let probe: HTMLElement | undefined
+let known: { safe: Room; height: number } | undefined
 function safeAreas(): Room {
   if (typeof document === 'undefined' || !touch()) return NONE
   if (!probe?.isConnected) {
@@ -130,15 +134,17 @@ function safeAreas(): Room {
       'position:fixed;visibility:hidden;width:0;height:0;pointer-events:none;' +
       'padding:var(--safe-top,0px) var(--safe-right,0px) var(--safe-bottom,0px) var(--safe-left,0px)'
     document.documentElement.append(probe)
-  }
+  } else if (known && hearsOfKeyboard() && known.height === pageHeight()) return known.safe
   const said = getComputedStyle(probe)
   const px = (value: string) => parseFloat(value) || 0
-  return {
+  const safe = {
     top: px(said.paddingTop),
     right: px(said.paddingRight),
     bottom: px(said.paddingBottom),
     left: px(said.paddingLeft),
   }
+  known = { safe, height: pageHeight() }
+  return safe
 }
 
 // How far popups keep from the window's edges: from its sides as far as the floating bars do (--bar-side, bars.css),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
 import { keyboardSeen, useKeyboardOpen, useWindowTall } from '@/hooks/use-visual-viewport'
@@ -125,11 +125,12 @@ const KEYBOARD_COMES_MS = 800
 // it is while the page is written in under a keyboard, wherever the bar is, and while the bar is at the bottom. The bar
 // comes with the keyboard, stays while the device is turned, and goes when the writing ends (at once) or the keyboard is
 // really gone (use-visual-viewport.ts).
-// `stays` says whether the bar is still there once the keyboard on the screen is down.
+// `stays` says whether the bar is still there once the keyboard on the screen is down, `comes` whether the bar would be
+// above the keyboard if there were one.
 export function useBarPlace(
   editor: Editor | null,
   writable: boolean,
-): { place: Place; shell: boolean; stays: () => boolean } {
+): { place: Place; shell: boolean; stays: () => boolean; comes: boolean } {
   const narrow = useIsMobile()
   const touch = useTouchPhone()
   const tall = useWindowTall(TOP_MIN_HEIGHT)
@@ -178,5 +179,33 @@ export function useBarPlace(
   }, [place, writing, writable, editor])
 
   const stays = useCallback(() => narrow && touch && !!editor && hasFocus(editor), [narrow, touch, editor])
-  return { place, shell: writing && (keyboard || place === 'keyboard'), stays }
+  const comes = !!editor && writable && (narrow || !tall)
+  return { place, shell: writing && (keyboard || place === 'keyboard'), stays, comes }
+}
+
+// How long after the page was opened, or the bar has gone, the next one is made.
+export const BAR_AHEAD_MS = 1000
+
+// Whether the bar above the keyboard is to be there, out of sight, before it is wanted (`on`: it may be; `up`: it is).
+// Drawn and measured only as the keyboard comes, it takes the first frames of that movement: all its tools are drawn twice
+// where they are fitted to the row, as on a phone on its side. One that has been up goes for good, and another is made.
+export function useBarAhead(on: boolean, up: boolean): boolean {
+  const [made, setMade] = useState(false)
+  const [was, setWas] = useState(up)
+  if (was !== up) setWas(up)
+  if (made && (!on || (was && !up))) setMade(false)
+  useEffect(() => {
+    if (!on || up) return
+    let timer: ReturnType<typeof setTimeout>
+    const make = () => {
+      // (Not while a keyboard may be on its way.)
+      const { at, ms } = keyboardMove()
+      if ((typedIn() && !keyboardSeen()) || at + ms + KEYBOARD_REST_MS > performance.now()) wait()
+      else startTransition(() => setMade(true))
+    }
+    const wait = () => void (timer = setTimeout(make, BAR_AHEAD_MS))
+    wait()
+    return () => clearTimeout(timer)
+  }, [on, up])
+  return made
 }
