@@ -250,18 +250,40 @@ const reads = (value: string, display: boolean, digitNext = false) => {
   return mathSpanEnd(digitNext ? text + '5' : text, 0) === text.length && !/\r?\n[ \t]*\r?\n/.test(value)
 }
 
-// Whether a dollar sign is written after `node` on its line. Two dollar signs at the start of a line open a block
-// formula only when no other follows on that line.
-function dollarFollows(node: MdNode, parent: MdNode): boolean {
-  const siblings = parent?.children ?? []
-  for (const next of siblings.slice(siblings.indexOf(node) + 1)) {
-    if (next.type === 'break') return false
-    if (next.type === 'inlineMath' || next.type === 'escapedDollar') return true
-    const text: string = next.type === 'text' ? next.value : JSON.stringify(next)
-    if (/^[^\r\n]*\$/.test(text)) return true
-    if (/[\r\n]/.test(text)) return false
+// Marks each formula of a paragraph or heading that a dollar sign follows on the line where it ends, in whatever bold
+// or link either of them stands: two dollar signs at the start of a line open a block formula only when no other
+// follows on that line. One pass, from the end.
+export function markDollars(children: MdNode[]): MdNode[] {
+  let dollar = false
+  const visit = (node: MdNode) => {
+    if (node.type === 'inlineMath') node.dollarAfter = dollar
+    if (node.type === 'inlineMath' || node.type === 'escapedDollar') {
+      dollar = true
+      return
+    }
+    if (node.type === 'break') dollar = false
+    // An address and a title are written after what the link holds.
+    for (const text of [node.title, node.url, node.alt, node.value]) {
+      const first: string = /^[^\r\n]*/.exec(text ?? '')![0]
+      if (first.includes('$')) dollar = true
+      else if (text && first.length < text.length) dollar = false
+    }
+    for (let i = (node.children?.length ?? 0) - 1; i >= 0; i--) visit(node.children![i])
   }
-  return false
+  visit({ type: 'paragraph', children })
+  return children
+}
+
+// How far the last line of a formula with line breaks is indented, in columns. A tab goes to the next multiple of
+// four, counted from the edge of the page and not from the list item or quote (`shift` columns wide) it stands in.
+function lastIndent(value: string, shift: number): number {
+  let column = shift
+  for (const c of value.slice(Math.max(value.lastIndexOf('\n'), value.lastIndexOf('\r')) + 1)) {
+    if (c === '\t') column += 4 - (column % 4)
+    else if (c === ' ') column++
+    else return Infinity
+  }
+  return column - shift
 }
 
 // A `$$` formula with line breaks, so written that neither its first nor its last line opens a block formula, which
@@ -269,7 +291,7 @@ function dollarFollows(node: MdNode, parent: MdNode): boolean {
 function severalLines(node: MdNode, parent: MdNode, info: any): string {
   let value: string = node.value
   // The end: four spaces keep the line part of the paragraph, and in TeX they are one space, as the line break is.
-  if (/[\r\n] {0,3}$/.test(value) && !dollarFollows(node, parent)) value = value.replace(/ *$/, '    ')
+  if (!node.dollarAfter && lastIndent(value, info.lineShift) < 4) value = value.replace(/[ \t]*$/, '    ')
   const out = `$$${value}$$`
   const lineStart = !node.afterBox && (info.before === '' || /[\r\n]$/.test(info.before))
   if (!lineStart || /^[^\r\n]*\$/.test(value)) return out
@@ -279,6 +301,9 @@ function severalLines(node: MdNode, parent: MdNode, info: any): string {
   const continues = previous?.type === 'break' || (previous?.type === 'text' && /[\r\n]$/.test(previous.value))
   return (continues ? '    ' : '[]()') + out
 }
+
+// A formula with its line breaks, and the indent after each, made one space.
+const joined = (value: string) => value.replace(/(?:\r\n?|\n)[ \t]*/g, ' ')
 
 // A formula with line breaks that is the first thing in its paragraph is written on one line, where its closing dollar
 // signs keep it from opening a block formula. A line break and the indent after it are one space in TeX. A formula
@@ -290,7 +315,17 @@ export function joinFirstFormula(children: MdNode[]): MdNode[] {
   const lines: string = first.value.replace(/\r\n?/g, '\n')
   const comment = texOnOneLine(lines) !== lines.replace(/\n/g, ' ')
   if (!display || comment || !reads(lines, true)) return children
-  return [{ ...first, value: lines.replace(/\n[ \t]*/g, ' ') }, ...(next ? [next] : []), ...rest]
+  return [{ ...first, value: joined(lines) }, ...(next ? [next] : []), ...rest]
+}
+
+// The formulas of a heading that is one line, at any depth, as in a table cell: without their TeX comments, which would
+// take in what follows.
+export function joinFormulas(children: MdNode[]): MdNode[] {
+  return children.map((node) => {
+    if (node.type === 'inlineMath')
+      return { ...node, value: texOnOneLine(node.value.replace(/(\r\n?|\n)[ \t]*/g, '\n')) }
+    return node.children ? { ...node, children: joinFormulas(node.children) } : node
+  })
 }
 
 function inlineMath(node: MdNode, parent: MdNode, state: any, info: any): string {

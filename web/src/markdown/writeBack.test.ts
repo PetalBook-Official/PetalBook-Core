@@ -177,6 +177,71 @@ describe('a display formula with line breaks at the start of a line', () => {
     expect(saved(fromMarkdown('x $$a\n$$ costs 5$'))).toBe('x $$a\n$$ costs 5$\n')
   })
 
+  it('keeps its bytes when a dollar sign follows on its last line, wherever that stands', () => {
+    for (const text of [
+      '**x $$a\n$$** costs 5$',
+      '*x $$a\n$$* and $b$',
+      'x $$a\n$$ **$b$**',
+      'x $$a\n$$ **\\$5**',
+      'x $$a\n$$ [$b$](u)',
+      '[x $$a\n$$](u$)',
+      'x $$a\n$$ ![i](s$)',
+      '*x $$a\n$$* $$b\n    c$$',
+      '[x $$a\n$$](u) $$b\n    $$',
+      '- **x $$a\n  $$** costs 5$',
+    ])
+      expect(saved(fromMarkdown(text))).toBe(`${text}\n`)
+  })
+
+  it('opens no block when the dollar sign after it stands on a later line', () => {
+    const strong = (...c: Child[]) => inline(c).map((n) => ({ ...n, marks: [{ type: 'bold' }] }))
+    const link: DocJSON = {
+      type: 'text',
+      text: 'l\n5$',
+      marks: [{ type: 'link', attrs: { href: 'u', title: null } }],
+    }
+    const tag: DocJSON = { type: 'rawInline', attrs: { value: '<b title="\n$">' } }
+    for (const later of [strong('y', { type: 'hardBreak' }, '5$ z'), [link], [tag]]) {
+      const written = toMarkdown(doc(p('x ', math('a\n'), ' ', ...later), p('after')))
+      expect(written).toMatch(/^x \$\$a\n {4}\$\$ /)
+      expect(saved(fromMarkdown(written))).toBe(written)
+      expect(fromMarkdown(written).content).toHaveLength(2)
+    }
+  })
+
+  it('counts a tab from the edge of the page', () => {
+    expect(saved(fromMarkdown('x $$a\n\t$$\n\nafter'))).toBe('x $$a\n\t$$\n\nafter\n')
+    const blocks = [p('x ', math('a\n\t')), p('after')]
+    for (const [document, start] of [
+      [doc(ul(li(...blocks)), p('z')), '- x $$a\n      $$\n\n  after\n'],
+      [doc(quote(...blocks), p('z')), '> x $$a\n>     $$\n>\n> after\n'],
+      [doc(p('x', noteRef), note(...blocks)), 'x[^1]\n\n[^1]: x $$a\n    \t$$\n\n    after\n'],
+    ] as const) {
+      const written = toMarkdown(document)
+      expect(written.startsWith(start), written).toBe(true)
+      expect(saved(fromMarkdown(written))).toBe(written)
+      expect(JSON.stringify(fromMarkdown(written))).not.toContain('mathBlock')
+    }
+  })
+
+  it('is one line everywhere in a heading of level 3 to 6', () => {
+    const strong = { ...math('a\n  b'), marks: [{ type: 'bold' }] }
+    const single: DocJSON = { type: 'mathInline', attrs: { value: 'a\nb', display: false } }
+    for (const [content, text] of [
+      [['x ', math('a\nb')], 'x $$a b$$'],
+      [[math('a% c\nb')], '$$a b$$'],
+      [['x ', math('a\n')], 'x $$a $$'],
+      [[strong], '**$$a b$$**'],
+      [['x ', single, ' y'], 'x $a b$ y'],
+    ] as [Child[], string][])
+      for (const level of [3, 6]) {
+        const heading: DocJSON = { type: 'heading', attrs: { level }, content: inline(content) }
+        const written = toMarkdown(doc(heading, p('after')))
+        expect(written).toBe(`${'#'.repeat(level)} ${text}\n\nafter\n`)
+        expect(saved(fromMarkdown(written))).toBe(written)
+      }
+  })
+
   it('is written as before where no block could open', () => {
     for (const text of ['x $$a\nb$$ y', '$$a$b\nc$$ y', '$$a$$ y', '**$$a\nb$$** y'])
       expect(saved(fromMarkdown(text))).toBe(`${text}\n`)

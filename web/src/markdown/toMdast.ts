@@ -1,7 +1,7 @@
 // editor document (ProseMirror JSON) -> mdast.
 
 import type { DocJSON, MdNode } from './types'
-import { joinFirstFormula, mathSpanEnd, texOnOneLine } from './math'
+import { joinFirstFormula, joinFormulas, markDollars, mathSpanEnd, texOnOneLine } from './math'
 import { writeAddresses } from './addresses'
 
 // An empty paragraph has no Markdown form of its own; a line holding only this
@@ -250,7 +250,7 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
         // The box of a task is written before its first paragraph, which so does not start the line (see math.ts).
         if (!inTask || index > 0) children = joinFirstFormula(children)
         else if (children[0]?.type === 'inlineMath') children[0].afterBox = true
-        if (children.length) out.push({ type: 'paragraph', children })
+        if (children.length) out.push({ type: 'paragraph', children: markDollars(children) })
         // The editor requires a list item to start with a paragraph. When
         // that paragraph is empty and a non-paragraph follows, the item really
         // starts with that block ("- > quote"); alone, it is an empty item.
@@ -259,13 +259,13 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
           out.push({ type: 'html', value: EMPTY_PARAGRAPH })
         break
       }
-      case 'heading':
-        out.push({
-          type: 'heading',
-          depth: node.attrs!.level,
-          children: joinFirstFormula(trimTrailingBreaks(inlineToMdast(node.content))),
-        })
+      case 'heading': {
+        // Only the first two levels have a form that holds more than one line.
+        const join = node.attrs!.level > 2 ? joinFormulas : joinFirstFormula
+        const children = join(trimTrailingBreaks(inlineToMdast(node.content)))
+        out.push({ type: 'heading', depth: node.attrs!.level, children: markDollars(children) })
         break
+      }
       case 'bulletList':
       case 'orderedList':
       case 'taskList': {
