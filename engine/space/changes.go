@@ -60,7 +60,8 @@ type ChangesRequest struct {
 	Ask []string
 	// Change is the id of an apply: which commit holds it?
 	Change string
-	// Also are pages to be listed, with their text, also when they do not differ.
+	// Also are pages to be listed, with their text, also when they do not differ:
+	// every file with such an id.
 	Also []string
 }
 
@@ -286,6 +287,17 @@ func (s *Space) changedFiles(ctx context.Context, repo gitstore.Repository, req 
 				files = append(files, changed{ChangedFile: ChangedFile{Page: id, Deleted: true}})
 			case !there[at.Path]:
 				add(at.Path, at.Mode, at.Type, at.ID)
+			}
+		}
+		// Of an id that several files have, all are listed: a device takes a file it
+		// asked about and that is not named for gone.
+		more, err := s.secondFiles(ctx, repo, tip, found)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range more {
+			if !there[e.Path] {
+				add(e.Path, e.Mode, e.Type, e.ID)
 			}
 		}
 	}

@@ -515,3 +515,26 @@ func TestTimingChanges(t *testing.T) {
 		}
 	}
 }
+
+// Asked for a page by its id, the space lists every file with the id: a device
+// takes one it knew, and that is not named, for gone.
+func TestChangesListsEveryFileWithAnID(t *testing.T) {
+	t.Parallel()
+	const id = "N000000001"
+	s := open(t)
+	writeRaw(t, s, "A.md", titled(id, "A", "a\n"))
+	writeRaw(t, s, "B.md", titled(id, "A", "b\n"))
+	writeRaw(t, s, "Other.md", titled("N000000002", "Other", "o\n"))
+	commitRaw(t, s, "two files, one id")
+	s.resyncNow()
+	d := changesOf(t, s, ChangesRequest{Since: headOf(t, s), Also: []string{id}})
+	if !slices.Equal(d.paths(), []string{"A.md", "B.md"}) || !strings.HasSuffix(d.texts["B.md"], "b\n") {
+		t.Errorf("%v %q", d.paths(), d.texts)
+	}
+	// One that the index still has and the commit does not is not listed.
+	git(t, s.Root(), "rm", "-q", "B.md")
+	commitRaw(t, s, "one is gone")
+	if d := changesOf(t, s, ChangesRequest{Since: headOf(t, s), Also: []string{id}}); !slices.Equal(d.paths(), []string{"A.md"}) {
+		t.Error(d.paths())
+	}
+}

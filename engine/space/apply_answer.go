@@ -392,3 +392,37 @@ func (s *Space) pagesIn(ctx context.Context, repo gitstore.Repository, commit st
 // ordinary reports whether Git's mode is that of a file, not of a link or of
 // another repository.
 func ordinary(mode string) bool { return mode == "100644" || mode == "100755" || mode == "100664" }
+
+// secondFiles are the other files in a commit with the ids of the pages that were
+// found there (pagesIn), as far as the index knows them.
+func (s *Space) secondFiles(ctx context.Context, repo gitstore.Repository, commit string, found map[string]gitstore.TreeEntry) ([]gitstore.TreeEntry, error) {
+	of := map[string]string{} // the ids, by path
+	for id, e := range found {
+		ps, err := s.idx.PathsByID(id)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range ps {
+			if p != e.Path {
+				of[p] = id
+			}
+		}
+	}
+	if len(of) == 0 {
+		return nil, nil
+	}
+	es, err := repo.ListTree(ctx, commit)
+	if err != nil {
+		return nil, err
+	}
+	var blobs []string
+	es = slices.DeleteFunc(es, func(e gitstore.TreeEntry) bool { return of[e.Path] == "" || e.Type != "blob" || !ordinary(e.Mode) })
+	for _, e := range es {
+		blobs = append(blobs, e.ID)
+	}
+	texts := map[string][]byte{}
+	if err := s.readBases(ctx, repo, blobs, texts); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(es, func(e gitstore.TreeEntry) bool { return page.Parse(texts[e.ID]).Meta().ID() != of[e.Path] }), nil
+}
