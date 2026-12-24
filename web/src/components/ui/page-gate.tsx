@@ -4,7 +4,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { Waiting } from '@/components/ui/arrive'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { PageShown } from '@/components/ui/page-shown'
-import { readingClient } from '@/lib/scopedClient'
+import { readingClient } from '@/lib/readingClient'
 
 // A page that appears as a whole (docs/design/motion.md, "A page as a whole"): its code and the first answer of every
 // part are waited for behind one placeholder, then it fades in once. The page is drawn from the start, unseen, so its

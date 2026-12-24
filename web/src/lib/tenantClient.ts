@@ -24,7 +24,7 @@ const isSession = (key: readonly unknown[] | undefined) => key?.[0] === 'session
 const madeFor = new WeakMap<QueryClient, { tenant: string; who: string | null }>()
 export const tenantOfClient = (qc: QueryClient): string | undefined => madeFor.get(qc)?.tenant
 
-// view is another way to hold qc (lib/scopedClient, readingClient): it has qc's session, organization and person.
+// view is another way to hold qc (lib/readingClient): it has qc's session, organization and person.
 export function standFor(view: QueryClient, qc: QueryClient): void {
   mainOf.set(view, mainClientOf(qc))
   const of = madeFor.get(qc)

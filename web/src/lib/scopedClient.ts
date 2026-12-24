@@ -9,7 +9,7 @@ import {
 import { noteSignal, runInScope } from './adminScope'
 import { watchQueries } from './connectionWatch'
 import { refreshFeaturesOnRefusal } from './features'
-import { bindFor, runFor, standFor } from './tenantClient'
+import { bindFor, runFor } from './tenantClient'
 
 // The QueryClient of a tenant's scope (lib/adminScope): its queries and mutations run in the scope, whatever calls them
 // and whenever, so a request's scope is decided by the cache it belongs to. They also run as those of the client the
@@ -19,27 +19,10 @@ import { bindFor, runFor, standFor } from './tenantClient'
 const scopedOf = new WeakMap<QueryClient, { tenant: string; main: QueryClient }>()
 export const scopeOfClient = (client: QueryClient): string | null => scopedOf.get(client)?.tenant ?? null
 
-// qc as it is, which also says which queries are read through it: what components under it ask with useQuery and its
-// kind, and nothing that is asked anywhere else (components/ui/page-gate). Everything else is qc's own, its caches too,
-// and it stands for qc's scope, organization and person.
-export function readingClient(qc: QueryClient, onRead: (queryHash: string) => void): QueryClient {
-  const view: QueryClient = new Proxy(qc, {
-    get(target, key) {
-      if (key === 'defaultQueryOptions')
-        return (options: Parameters<QueryClient['defaultQueryOptions']>[0]) => {
-          const o = target.defaultQueryOptions(options)
-          onRead(o.queryHash)
-          return o
-        }
-      // Bound: the client keeps private fields, which a method called on the proxy would not reach.
-      const value: unknown = Reflect.get(target, key)
-      return typeof value === 'function' ? value.bind(target) : value
-    },
-  })
-  standFor(view, qc)
+// view is another way to hold qc (lib/readingClient): it reads in qc's scope.
+export function standInScope(view: QueryClient, qc: QueryClient): void {
   const scoped = scopedOf.get(qc)
   if (scoped) scopedOf.set(view, scoped)
-  return view
 }
 
 type AnyFn = (...args: never[]) => unknown

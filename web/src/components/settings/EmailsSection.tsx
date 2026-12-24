@@ -28,7 +28,7 @@ import { tm } from '@/i18n/mail'
 import { SettingsSection } from './SettingsParts'
 import { ROW_LIST } from '@/lib/listRow'
 import { Reveal, Rows } from '@/components/ui/motion'
-import { SkeletonInline } from '@/components/ui/skeleton'
+import { SkeletonInline } from '@/components/ui/skeleton-inline'
 
 // What an address is: primary, and verified, not verified or only marked by an administrator. Shared by the person's
 // own list and an administrator's read-only view of it.
