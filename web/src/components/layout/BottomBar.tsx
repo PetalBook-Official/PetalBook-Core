@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { useActiveSpace, useSession, useUnreadCount, useUrls } from '@/api/hooks'
+import { useActiveSpace, useSession, useSpacePermissions, useUnreadCount, useUrls } from '@/api/hooks'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useKeyboardOpen } from '@/hooks/use-keyboard-open'
@@ -22,6 +22,7 @@ import { useNavPlaces } from '@/lib/navPlaces'
 import { has, onNavSelect, setNavBar } from '@/lib/shell'
 import { viewAsId } from '@/lib/viewAs'
 import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
+import { useTheme } from '@/providers/theme'
 import { tnav } from '@/i18n/nav'
 import { tn } from '@/i18n/notify'
 import { useQuickCapture } from './QuickCapture'
@@ -36,7 +37,7 @@ export function BottomBar() {
   const byShell = has('nav.bar')
   const { active, searching, unread, canCreate, press, roots } = useBar(mobile)
   const keyboard = useKeyboardOpen()
-  const doc = useOnDocument()
+  const doc = useOnDocument(mobile)
   if (byShell)
     return (
       <ShellBar
@@ -54,16 +55,23 @@ export function BottomBar() {
   return <Bar active={active} unread={unread} press={press} roots={roots} keyboard={keyboard} doc={doc} />
 }
 
-// Whether the page is a document: with the settings open over it, still the page under them.
-function useOnDocument() {
-  const { pathname, state } = useLocation()
+// Whether the page is a document: with the settings open over it, still the page under them. In a narrow window a page
+// opened beside a list (`?peek=`) covers the list, so it is one too.
+type Under = 'document' | 'peek' | null
+function documentAt(pathname: string, search: string): Under {
+  if (isDocumentPath(pathname)) return 'document'
+  return new URLSearchParams(search).get('peek') ? 'peek' : null
+}
+function useOnDocument(mobile: boolean) {
+  const { pathname, search, state } = useLocation()
   // Loaded again with the settings open, the page under them is the one their entry came from.
-  const [under, setUnder] = useState(() =>
-    isDocumentPath(((state as SettingsState | null)?.from ?? '').split(/[?#]/)[0]),
-  )
-  const here = isSettingsPath(pathname) ? under : isDocumentPath(pathname)
+  const [under, setUnder] = useState<Under>(() => {
+    const [path, query = ''] = ((state as SettingsState | null)?.from ?? '').split('#')[0].split('?')
+    return documentAt(path, query)
+  })
+  const here = isSettingsPath(pathname) ? under : documentAt(pathname, search)
   if (here !== under) setUnder(here)
-  return here
+  return here === 'document' || (mobile && here === 'peek')
 }
 
 // What the bar shows and does, whoever draws it.
@@ -81,7 +89,11 @@ function useBar(mobile: boolean) {
   const signedIn = !!session?.user && session.mode === 'accounts'
   const unread = useUnreadCount(mobile && signedIn && !viewing).data ?? 0
   const active = activeEntry(pathname)
-  const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '' })
+  // What a picture of a page would be wrong without: an app that keeps some is told that it changed, and not what it is.
+  const { dark, palette } = useTheme()
+  const rights = useSpacePermissions()
+  const look = JSON.stringify([rights, viewAsId(), signedIn, dark, palette, document.documentElement.lang])
+  const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '', look })
   const roots = { home: space ? urls.home() : '/', notifications: NOTIFICATIONS_PATH, me: ME_PATH }
 
   // Search and New open over the page: from the settings the page under them comes back first, and then this is pressed.

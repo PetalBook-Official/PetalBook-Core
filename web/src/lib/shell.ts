@@ -37,13 +37,23 @@ export function shellIdentity(): { platform: string; os: string; bridge: number 
 export interface ShellInfo {
   // The app's version.
   app: string
+  // The app's build; an older shell says none.
+  build?: string
   engine?: string
+  channel?: 'development' | 'test' | 'release'
 }
+const CHANNELS = ['development', 'test', 'release'] as const
 export async function shellInfo(): Promise<ShellInfo | null> {
   if (!has('shell.info')) return null
   try {
     const info = (await current()!.call('shell.info')) as Partial<ShellInfo> | null | undefined
-    return typeof info?.app === 'string' ? { app: info.app, engine: info.engine } : null
+    if (typeof info?.app !== 'string') return null
+    return {
+      app: info.app,
+      build: typeof info.build === 'string' ? info.build : undefined,
+      engine: info.engine,
+      channel: CHANNELS.find((c) => c === info.channel),
+    }
   } catch {
     return null
   }
@@ -191,6 +201,45 @@ export function onNavBack(handler: (began?: number) => void): (() => void) | nul
     handler(typeof began === 'number' && Number.isFinite(began) ? began : undefined)
   })
 }
+
+// The gesture itself, while a layer is open: how far the finger has come, 0 to 1, and from which side (apps.md §7.6,
+// lib/backing). It is a part of `nav.layers`: a shell that goes back in the history has no use for it.
+export interface NavBacking {
+  phase: 'begin' | 'move' | 'cancel'
+  progress: number
+  edge: 'left' | 'right'
+}
+export function onNavBacking(handler: (backing: NavBacking) => void): (() => void) | null {
+  if (!shellGoesBack() || !hasEvent('nav.backing')) return null
+  return current()!.on('nav.backing', (payload) => {
+    const { phase, progress, edge } = (payload ?? {}) as Record<string, unknown>
+    if (phase !== 'begin' && phase !== 'move' && phase !== 'cancel') return
+    const far = typeof progress === 'number' && Number.isFinite(progress) ? progress : phase === 'cancel' ? 0 : null
+    if (far === null) return
+    handler({ phase, progress: Math.min(1, Math.max(0, far)), edge: edge === 'right' ? 'right' : 'left' })
+  })
+}
+
+// What back would do now, for a shell that goes back itself with a page as well (apps.md §7.6). `web`: it closes a layer
+// or takes a step inside the page, which the web draws. `shell`: another page. `asks`: the page may stay after a question.
+export interface NavBackState {
+  does: 'none' | 'web' | 'shell'
+  asks: boolean
+}
+export const shellGoesBackPages = () => shellGoesBack() && has('nav.back.state')
+export const setNavBackState = (state: NavBackState) => void call('nav.back.state', state)
+
+// For a shell that keeps pictures of pages (apps.md §7.6): which entry of the history is on the screen, how far down, and
+// a text that changes with whatever makes older pictures wrong. And what became of a `nav.back` that was for a page.
+export interface NavPage {
+  key: string
+  scroll: number
+  scope: string
+  // It shows a secret once (lib/privateEntry): no picture of it is kept.
+  private?: true
+}
+export const setNavPage = (page: NavPage) => void call('nav.page', page)
+export const setNavBackDone = (result: 'arrived' | 'stayed' | 'asking') => void call('nav.back.done', { result })
 
 // The downloads are the shell's (apps.md §7.7): it keeps the list and draws it, and the web draws an icon that opens it.
 export const keepsDownloads = () => has('downloads.show') && hasEvent('downloads.changed')

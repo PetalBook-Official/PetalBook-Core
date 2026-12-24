@@ -65,7 +65,7 @@ export function MergeTenantDialog({ tenant, onClose }: { tenant: Tenant; onClose
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
+    <Dialog open busy={running} onOpenChange={(o) => !o && !running && onClose()}>
       <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="merge-tenant-dialog">
         <DialogHeader>
           <DialogTitle>{tmv.merge.title(tenant.name)}</DialogTitle>

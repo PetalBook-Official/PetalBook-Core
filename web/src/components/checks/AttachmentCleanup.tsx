@@ -138,7 +138,7 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
   const wasPreview = phase === 'preview' && preview
   return (
     <>
-      <Dialog open onOpenChange={(next) => !busy && onOpenChange(next)}>
+      <Dialog open busy={busy} onOpenChange={(next) => !busy && onOpenChange(next)}>
         <DialogContent sheet className="sm:max-w-xl" data-testid="cleanup-dialog">
           <DialogHeader>
             <DialogTitle>{ct.attachments.dialog.title}</DialogTitle>
@@ -392,7 +392,7 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !restore.isPending && onOpenChange(next)}>
+    <Dialog open busy={restore.isPending} onOpenChange={(next) => !restore.isPending && onOpenChange(next)}>
       <DialogContent sheet className="sm:max-w-xl" data-testid="removed-dialog">
         <DialogHeader>
           <DialogTitle>{ct.attachments.removed.title}</DialogTitle>

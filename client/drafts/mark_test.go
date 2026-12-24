@@ -70,6 +70,7 @@ func (f *fixture) goOn(p *space.Page, textRev string) {
 // at last, the answer says that its text lacks what others wrote. Said to have
 // it, what is typed on it would take their words out.
 func TestADraftRemovedLateSaysWhichTextItWas(t *testing.T) {
+	t.Parallel()
 	for name, retry := range map[string]func(f *fixture, p *space.Page, version string) string{
 		"by the sweep": func(f *fixture, p *space.Page, version string) string {
 			f.clk.t = f.clk.t.Add(time.Hour)
@@ -120,6 +121,7 @@ func TestADraftRemovedLateSaysWhichTextItWas(t *testing.T) {
 // a draft like any other: not that its removal failed and it is put off, and not
 // a hold.
 func TestADraftPutOffAfterItWasWrittenIsNotMergedAgain(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		db := &stuck{DB: st}
 		f := newFixture(t, db, Config{})
@@ -149,6 +151,7 @@ func TestADraftPutOffAfterItWasWrittenIsNotMergedAgain(t *testing.T) {
 // After a crash Bo takes the page back to exactly what the draft started from,
 // and the author types on in the editor that is still open.
 func TestTypingOnAfterACrashAsks(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("N", threeParagraphs)
@@ -174,6 +177,7 @@ func TestTypingOnAfterACrashAsks(t *testing.T) {
 // When the text is still in the file, typing on is typing on after a commit:
 // the store is told so and nothing is asked.
 func TestTypingOnAfterACrashGoesOnFromTheFile(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("N", threeParagraphs)

@@ -1739,6 +1739,172 @@ function suite(target: Target) {
             }),
           60_000,
         )
+
+        it('shares a page of a space without an organization by its link', async () => {
+          const { id: sp } = await ownedSpace({ browser: admin }, 'Linked at home')
+          try {
+            const page = await call(admin, 'POST', `/api/spaces/${sp}/pages`, {
+              folder: '',
+              meta: { title: 'Note' },
+              body: 'x',
+            })
+            const at = `/api/spaces/${sp}/pages/${page.json.id}/sharing`
+            expect(words(await call(admin, 'PUT', at, READ))).toEqual([409, 'no_organization'])
+            const step = { who: 'anyone', access: 'read' }
+            const opened = await call(admin, 'PUT', at, step)
+            expect(opened.json).toMatchObject({ organization: null, general: step, link: { ends: null, opened: 0 } })
+            const now = (await call(admin, 'GET', at)).json
+            expect(now).toEqual(opened.json)
+            expect(now.choices.map((c: { who: string }) => c.who)).toEqual(['members', 'signedIn', 'anyone'])
+            const ends = '2030-01-01T00:00:00Z'
+            expect((await call(admin, 'PATCH', `${at}/link`, { ends })).json.link.ends).toBe(ends)
+            expect((await call(admin, 'PATCH', `${at}/link`, { ends: null })).json.link.ends).toBeNull()
+            const renewed = (await call(admin, 'POST', `${at}/link/renew`)).json
+            expect(renewed.link.url).not.toBe(now.link.url)
+            expect((await call(admin, 'PUT', at, MEMBERS)).json.link).toBeNull()
+          } finally {
+            expect((await call(admin, 'DELETE', `/api/admin/spaces/${sp}`)).status).toBe(200)
+          }
+        })
+
+        // docs/api.md, "Sharing one page, and links".
+        it(
+          'has a page read by its link, by a person of the organization, another person and nobody signed in',
+          () =>
+            withOrg(async ({ id: org, boss, owner, mate }) => {
+              const { id: sp } = await ownedSpace({ browser: owner }, 'Closed space')
+              const mk = async (title: string, body: string) => {
+                const r = await call(owner, 'POST', `/api/spaces/${sp}/pages`, {
+                  folder: 'Hidden',
+                  meta: { title },
+                  body,
+                })
+                expect(r.status, JSON.stringify(r.json)).toBe(201)
+                return r.json.id as string
+              }
+              const other = await mk('Other', 'not for them')
+              const id = await mk('Plan', `See [the other](/p/${other}).`)
+              const at = `/api/spaces/${sp}/pages/${id}/sharing`
+              const shared = `/api/shared/${sp}/${id}`
+              const step = (who: string) => ({ who, access: who === 'members' ? '' : 'read' })
+              const linkOf = (json: any) => {
+                const m = /\/l\/([0-9A-Z]{10})#([\w-]{22})$/.exec(json.link.url)
+                expect(m, 'the address of a link').not.toBeNull()
+                return { path: `/api/links/${m![1]}/open`, key: m![2] }
+              }
+              const open = (b: Browser, l: { path: string; key: string }) => call(b, 'POST', l.path, { key: l.key })
+              const guest = browser()
+
+              expect((await call(owner, 'GET', at)).json).toEqual({
+                organization: { id: org, name: 'Shared' },
+                general: MEMBERS,
+                inEffect: MEMBERS,
+                choices: [ONLY, ...['organization', 'signedIn', 'anyone'].map((who) => ({ who, access: ['read'] }))],
+                reason: null,
+                takenDown: false,
+                link: null,
+                site: { offered: false, on: false, url: '', slug: '' },
+                space: { members: 1, general: MEMBERS },
+                can: { people: true, link: true },
+                narrowOnly: false,
+              })
+              for (const b of [mate, admin, guest])
+                expect(words(await call(b, 'GET', shared))).toEqual([404, 'not_found'])
+              expect(words(await call(owner, 'PUT', at, { who: 'anyone', access: 'edit' }))).toEqual([400, 'invalid'])
+
+              // The organization, by the page's address.
+              expect((await call(owner, 'PUT', at, step('organization'))).json).toMatchObject({ link: null })
+              expect((await call(mate, 'GET', shared)).json).toMatchObject({
+                id,
+                space: { id: sp, name: 'Closed space' },
+                title: 'Plan',
+                guest: false,
+              })
+              expect((await call(owner, 'GET', shared)).json).toEqual({ redirect: `/s/${sp}/p/${id}` })
+              expect(words(await call(admin, 'GET', shared))).toEqual([404, 'not_found'])
+
+              // People with an account who have the link, and then anyone.
+              const link = linkOf((await call(owner, 'PUT', at, step('signedIn'))).json)
+              expect(words(await open(guest, link))).toEqual([401, 'sign_in_required'])
+              const missed = await open(guest, { ...link, key: 'A'.repeat(22) })
+              expect(words(missed)).toEqual([404, 'not_found'])
+              expect(unnumbered((await open(guest, { ...link, path: '/api/links/0000000000/open' })).json)).toEqual(
+                unnumbered(missed.json),
+              )
+              expect((await open(admin, link)).json).toEqual({
+                kind: 'page',
+                space: sp,
+                page: id,
+                access: 'read',
+                guest: false,
+              })
+              const items = async () => (await call(admin, 'GET', '/api/shared')).json.items as { page: string }[]
+              expect((await items()).find((x) => x.page === id)).toMatchObject({
+                kind: 'page',
+                space: sp,
+                title: 'Plan',
+              })
+              expect(linkOf((await call(owner, 'PUT', at, step('anyone'))).json)).toEqual(link)
+              expect((await open(guest, link)).json.guest).toBe(true)
+              const read = await call(guest, 'GET', shared)
+              expect(read.json).toMatchObject({
+                space: null,
+                title: 'Plan',
+                access: 'read',
+                guest: true,
+                openLinks: [],
+              })
+              expect(read.json.body).toMatch(/^See \[the other\]\(<?hidden:[\w-]+>?\)\.\s*$/)
+              for (const word of ['Hidden', 'Closed space', other])
+                expect(JSON.stringify(read.json)).not.toContain(word)
+              expect(read.headers.get('referrer-policy')).toBe('no-referrer')
+              expect((await call(guest, 'GET', `${shared}/state`)).json).toEqual({
+                rev: read.json.rev,
+                access: 'read',
+                pollAfter: 30,
+              })
+              expect(words(await call(guest, 'GET', `${shared}/files/assets/none.png`))).toEqual([404, 'not_found'])
+
+              // Who opened it, a block, and an end.
+              const opened = (await call(owner, 'GET', `${at}/opened`)).json
+              expect(opened).toMatchObject({ people: [{ blocked: false }], next: '' })
+              expect(JSON.stringify(opened)).not.toContain('@')
+              const blocked = `${at}/blocked/${opened.people[0].id}`
+              expect((await call(owner, 'PUT', blocked)).status).toBe(204)
+              expect(words(await call(admin, 'GET', shared))).toEqual([404, 'not_found'])
+              expect((await call(owner, 'DELETE', blocked)).status).toBe(204)
+              expect((await open(admin, link)).status).toBe(200)
+              expect((await call(admin, 'DELETE', `${shared}/me`)).status).toBe(204)
+              expect((await items()).some((x) => x.page === id)).toBe(false)
+              const ends = '2030-01-01T00:00:00Z'
+              expect((await call(owner, 'PATCH', `${at}/link`, { ends })).json.link.ends).toBe(ends)
+              expect((await call(owner, 'GET', at)).json.link).toMatchObject({ ends, opened: 0 })
+              expect(words(await call(owner, 'PATCH', `${at}/link`, {}))).toEqual([400, 'invalid'])
+
+              // A new link, a limit of the organization, and the end of it.
+              const renewed = await call(owner, 'POST', `${at}/link/renew`)
+              expect(renewed.json.link.ends).toBe(ends)
+              expect(words(await call(guest, 'GET', shared))).toEqual([404, 'not_found'])
+              expect(words(await open(guest, link))).toEqual([404, 'not_found'])
+              const next = linkOf(renewed.json)
+              expect((await open(guest, next)).status).toBe(200)
+              const limit = `/api/admin/tenants/${org}/settings/sharing.maxOpen`
+              expect((await call(boss, 'PUT', limit, { value: 'organization' })).status).toBe(200)
+              expect(words(await call(guest, 'GET', shared))).toEqual([404, 'not_found'])
+              expect((await call(owner, 'GET', at)).json).toMatchObject({
+                general: step('anyone'),
+                inEffect: step('organization'),
+                reason: { key: 'sharing.maxOpen', by: 'tenant', mode: 'tighten' },
+              })
+              expect((await call(boss, 'GET', at)).json).toMatchObject({ narrowOnly: true, link: { url: '' } })
+              expect((await call(owner, 'PUT', at, MEMBERS)).json.link).toBeNull()
+              const refused = await call(owner, 'PUT', at, step('anyone'))
+              expect(words(refused)).toEqual([409, 'setting_restricted'])
+              expect(refused.json.current.general).toEqual(MEMBERS)
+              expect(words(await call(mate, 'GET', shared))).toEqual([404, 'not_found'])
+            }),
+          60_000,
+        )
       })
 
       describe('groups', () => {

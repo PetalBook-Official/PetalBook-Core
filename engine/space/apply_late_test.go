@@ -46,7 +46,7 @@ func TestLateMoveIntoABlockedPlace(t *testing.T) {
 				}
 				d.move(m.Path, "Sub/Moved.md")
 				stopAt(s, "apply committed", 1)
-				survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+				survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.changes()) })
 				crash(s)
 				os.RemoveAll(filepath.Join(root, "Sub")) // only the staged file is in it
 				if err := c.block(root); err != nil {
@@ -100,7 +100,7 @@ func TestLateApplyThatFailsOnce(t *testing.T) {
 	d.edit(t, a.Path, "eight\n", "device\n")
 	d.edit(t, b.Path, "b\n", "device b\n")
 	stopAt(s, "apply committed", 1)
-	survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+	survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.changes()) })
 	crash(s)
 	writeRaw(t, s, a.Path, strings.Replace(readDisk(t, s, a.Path), "one\n", "outside\n", 1))
 	mh := filepath.Join(root, ".git", "MERGE_HEAD")

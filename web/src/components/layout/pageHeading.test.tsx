@@ -39,6 +39,7 @@ const LISTS: [string, (fx: FixtureServer) => string][] = [
   ['spaces', () => '/spaces'],
   ['to-dos', () => '/todos'],
   ['drop', () => '/drop'],
+  ['shared with me', () => '/shared'],
   ['check', (fx) => `${base(fx)}/check`],
   ['import', (fx) => `${base(fx)}/import`],
 ]

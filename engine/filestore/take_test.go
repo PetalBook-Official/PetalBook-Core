@@ -137,10 +137,15 @@ var seeds = map[string]string{
 // copied is an open space that has all of seeds, as of commit 1.
 func copied(t testing.TB, more ...func(*Options)) *device {
 	t.Helper()
+	return copiedOf(t, seeds, more...)
+}
+
+func copiedOf(t testing.TB, files map[string]string, more ...func(*Options)) *device {
+	t.Helper()
 	d := newDevice(t)
 	d.more = more
 	d.open()
-	d.receive(commit(1), "", allOf(seeds)...)
+	d.receive(commit(1), "", allOf(files)...)
 	d.takeIn()
 	if c := d.coming(); c != (Coming{Tip: commit(1)}) {
 		t.Fatalf("%+v", c)

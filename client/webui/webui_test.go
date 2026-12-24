@@ -58,6 +58,20 @@ func TestFallbackAndHeaders(t *testing.T) {
 	}
 }
 
+// A host that set the headers of an address before keeps them for the page, and not for a file.
+func TestTheHostsHeadersStay(t *testing.T) {
+	h := New(app())
+	for p, want := range map[string]string{"/l/01JF6Q2R9T": "no-store", "/assets/index-abc123.js": "public, max-age=31536000, immutable"} {
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Cache-Control", "no-store")
+		rec.Header().Set("Referrer-Policy", "no-referrer")
+		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		if rec.Code != 200 || rec.Header().Get("Cache-Control") != want || rec.Header().Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s: %d %v", p, rec.Code, rec.Header())
+		}
+	}
+}
+
 func TestAssetsAreImmutable(t *testing.T) {
 	h := New(app())
 	cases := map[string]string{

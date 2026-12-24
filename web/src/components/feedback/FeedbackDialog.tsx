@@ -106,7 +106,7 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   // Closing is refused while it sends: opened again it would offer the same text to be sent a second time.
   const sending = useRef(false)
   return (
-    <Dialog open={open} asks onOpenChange={(o) => (o || !sending.current) && onOpenChange(o)}>
+    <Dialog open={open} asks={() => sending.current} onOpenChange={(o) => (o || !sending.current) && onOpenChange(o)}>
       <DialogContent sheet data-slot="feedback-dialog" className="sm:max-w-lg">
         <FeedbackForm key={current} sending={sending} onDone={() => onOpenChange(false)} />
       </DialogContent>

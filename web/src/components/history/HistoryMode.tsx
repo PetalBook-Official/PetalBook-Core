@@ -772,7 +772,7 @@ function RestoreDialog({
   const h = t.history
   const info = conflict ? h.restoreConflict : same ? h.restoreSame : null
   return (
-    <AlertDialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+    <AlertDialog open={open} busy={busy} onOpenChange={(o) => !busy && onOpenChange(o)}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{h.restoreTitle}</AlertDialogTitle>
