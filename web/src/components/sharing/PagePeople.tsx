@@ -2,8 +2,9 @@
 // what each of them may do, and the step that adds some (docs/api.md, "People added by name").
 
 import { useState } from 'react'
-import { ChevronDown, Mail } from 'lucide-react'
+import { ChevronDown, Mail, MailX, Send, UserMinus, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { cn } from 'cn'
 import { ApiError } from '@/api/client'
 import { useAddPagePeople, useChangePagePerson, useFindPagePeople, type PersonChange } from '@/api/pageSharing'
 import type { PageLevel, PageSharing, PersonToAdd } from '@/api/types'
@@ -107,6 +108,7 @@ export function PagePeople({
                 : undefined
             }
             removal={words.withdraw}
+            removalIcon={MailX}
             onRemove={() => void run({ kind: 'invited', id: x.id, remove: true }, words.withdrawn)}
           />
         </>
@@ -137,6 +139,7 @@ export function PagePeople({
             why={refused(x.outside)}
             onChange={(set) => void run({ kind: 'person', id: x.id, set }, words.changed)}
             removal={words.remove}
+            removalIcon={UserMinus}
             onRemove={() => onRemove({ kind: 'person', id: x.id, name: x.name })}
           />
         </>
@@ -165,6 +168,7 @@ function AccessMenu({
   onChange,
   onResend,
   removal,
+  removalIcon: RemovalIcon,
   onRemove,
 }: {
   id: string
@@ -177,6 +181,7 @@ function AccessMenu({
   onChange: (to: PageLevel) => void
   onResend?: () => void
   removal: string
+  removalIcon: LucideIcon
   onRemove: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -203,14 +208,16 @@ function AccessMenu({
         <DropdownMenuRadioGroup value={level} onValueChange={(v: PageLevel) => v !== level && onChange(v)}>
           {RANK.map((x) => {
             const no = why(x, level)
+            const Icon = LEVELS[x].icon
             return (
               <DropdownMenuRadioItem
                 key={x}
                 value={x}
                 closeOnClick
                 disabled={no !== undefined}
-                className="min-h-8 data-disabled:opacity-100"
+                className="min-h-8 gap-2 data-disabled:opacity-100"
               >
+                <Icon aria-hidden="true" className={cn('text-muted-foreground', no !== undefined && 'opacity-50')} />
                 <span className="min-w-0 flex-1 break-words">
                   <span className={no === undefined ? '' : 'opacity-50'}>{LEVELS[x].name}</span>
                   {no && <span className="block text-xs text-muted-foreground">{no}</span>}
@@ -221,11 +228,13 @@ function AccessMenu({
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         {onResend && (
-          <DropdownMenuItem className="min-h-8" onClick={onResend}>
+          <DropdownMenuItem className="min-h-8 gap-2" onClick={onResend}>
+            <Send aria-hidden="true" className="text-muted-foreground" />
             {words.resend}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem variant="destructive" className="min-h-8" onClick={onRemove}>
+        <DropdownMenuItem variant="destructive" className="min-h-8 gap-2" onClick={onRemove}>
+          <RemovalIcon aria-hidden="true" />
           {removal}
         </DropdownMenuItem>
       </DropdownMenuContent>
