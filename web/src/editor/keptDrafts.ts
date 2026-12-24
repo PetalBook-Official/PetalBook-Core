@@ -4,12 +4,12 @@
 // (draftRestore.ts), and one whose text the server turns out to have goes.
 
 import { api, ApiError, spaceApi } from '@/api/client'
-import type { SpaceInfo } from '@/api/types'
 import { permissionsOf } from '@/lib/permissions'
 import { offerKept } from '@/lib/rescuedText'
 import { docToMarkdown, markdownToDoc, type DocJSON } from '@/markdown'
 import { composeFile, headerText } from '@/source/fileText'
-import { clearDraftIf, clearHeld, isAside, sharedPageOf, type StoredDraft } from './draftStore'
+import type { Page, SpaceInfo } from '@/api/types'
+import { clearDraftIf, clearHeld, sharedPageOf, type StoredDraft } from './draftStore'
 import { planRestore } from './draftRestore'
 import { draftToCreateInput } from './recoverDraft'
 
@@ -38,7 +38,7 @@ async function isLeftOver(draft: StoredDraft, spaces: SpaceInfo[]): Promise<bool
   const shared = sharedPageOf(pageId)
   // Of a page that is shared: as long as it can be edited, it offers the draft itself.
   if (shared !== null) {
-    let left = isAside(draft.id)
+    let left = false
     const gone = await missing(
       api.sharedPage(spaceId, shared).then((page) => {
         if (!('access' in page) || page.access !== 'edit') left = true
@@ -52,8 +52,8 @@ async function isLeftOver(draft: StoredDraft, spaces: SpaceInfo[]): Promise<bool
   if (space.disabled) return false
   // (Over a quota a space is read only for a while: `erase` is the role's own.)
   const writes = permissionsOf(space).erase
-  // Its page offers only the draft under its own key, and only one it can read.
-  let left = isAside(draft.id)
+  // Its page offers only what it can read.
+  let left = false
   const gone = await missing(
     spaceApi(spaceId)
       .getPage(pageId, undefined, true)
@@ -64,17 +64,33 @@ async function isLeftOver(draft: StoredDraft, spaces: SpaceInfo[]): Promise<bool
           return
         }
         try {
-          const plan = planRestore(page, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
-          if ('dropLocal' in plan && plan.dropLocal) {
-            clearDraftIf(draft.id, draft.token)
-            left = false
-          }
+          if (serverHas(page, draft)) clearDraftIf(draft.id, draft.token)
         } catch {
           left = true
         }
       }),
   )
   return gone || left
+}
+
+// Throws for a text this version cannot read.
+function serverHas(page: Page, draft: StoredDraft): boolean {
+  const plan = planRestore(page, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+  return 'dropLocal' in plan && plan.dropLocal
+}
+
+// The texts beside the one `page` was opened with (draftsToOpen): shown to copy, but for those the server has.
+export function offerOthers(page: Page, drafts: StoredDraft[]): void {
+  for (const draft of drafts) {
+    let has = false
+    try {
+      has = serverHas(page, draft)
+    } catch {
+      // Its words are shown.
+    }
+    if (has) clearDraftIf(draft.id, draft.token)
+    else offer(draft)
+  }
 }
 
 const missing = (asked: Promise<unknown>): Promise<boolean> =>

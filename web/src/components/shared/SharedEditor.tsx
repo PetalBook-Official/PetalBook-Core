@@ -35,14 +35,16 @@ import { planRestore, type Content } from '@/editor/draftRestore'
 import {
   draftRefFor,
   draftStoreFor,
-  loadDraft,
+  draftsToOpen,
   parseSavedMarker,
   savedMarkerKey,
   sharedDraftId,
 } from '@/editor/draftStore'
+import { offer, offerOthers } from '@/editor/keptDrafts'
 import { LateBound } from '@/editor/lateBound'
+import { keepHere, losesText } from '@/editor/leaveRule'
 import { LiveDraft } from '@/editor/liveDraft'
-import { fieldsOf, notSafe, SaveController, type ConflictInfo, type Fields, type Merge } from '@/editor/saveController'
+import { fieldsOf, SaveController, type ConflictInfo, type Fields, type Merge } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
 import { useTouchPhone } from '@/hooks/use-mobile'
 import { useLowView } from '@/hooks/use-visual-viewport'
@@ -82,18 +84,6 @@ const NO_NAMES = {
   spaces: () => Promise.reject(new Error('the space is not known here')),
   session: () => Promise.reject(new Error('the space is not known here')),
 }
-
-// What is asked before the page is left with text that has not reached the server.
-const leaving = (c: SaveController) => ({
-  title: tps.editing.leaveTitle,
-  text:
-    !c.keptHere && c.hasUnsaved()
-      ? tps.editing.leaveNotKept
-      : c.state === 'conflict'
-        ? tps.editing.leaveConflict
-        : tps.editing.leaveUnsaved,
-  discard: tps.editing.leave,
-})
 
 const underPage: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: true })
 
@@ -139,16 +129,16 @@ export default function SharedEditor({
   const [file] = useState(() => ({ ...opened, draft: undefined }))
   const [ref] = useState(() => draftRefFor(userId, space, sharedDraftId(id)))
   const [drafts] = useState(() => draftStoreFor(ref))
-  const [local] = useState(() => loadDraft(ref))
-  const [restore] = useState(() => {
+  const [{ local, others }] = useState(() => draftsToOpen(ref))
+  const [{ restore, unreadable }] = useState(() => {
     const plan = (draft: typeof local) =>
       planRestore(opened, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
     try {
-      return plan(local)
+      return { restore: plan(local), unreadable: null }
     } catch (e) {
+      // This version cannot read what is kept: the page opens as it is, and the words of it are shown.
       if (!local) throw e
-      drafts.hold(local.token)
-      return plan(null)
+      return { restore: plan(null), unreadable: local }
     }
   })
   const content: Content | null = restore.kind === 'file' ? null : restore.content
@@ -236,6 +226,12 @@ export default function SharedEditor({
       }),
     [controller],
   )
+  useEffect(() => {
+    if (!unreadable) return
+    drafts.hold(unreadable.token)
+    offer(unreadable)
+  }, [unreadable, drafts])
+  useEffect(() => offerOthers(opened, others), [opened, others])
   useRestored(restore, local, drafts, live, controller)
 
   const [extensions] = useState(() =>
@@ -371,9 +367,12 @@ export default function SharedEditor({
       {pickers.inputs}
       {/* (What a refusal left stands over the page, to be copied: LostBar.) */}
       <LeaveQuestion
-        asks={!stopped && notSafe(snapshot)}
-        lost={() => (notSafe(controller.getSnapshot()) ? leaving(controller) : null)}
-        leaves={(from, to) => !stopped && !isSettingsHop(from, to)}
+        asks={losesText(controller)}
+        lost={() => {
+          keepHere(controller)
+          return losesText(controller) ? t.editor.leaveNotKept : null
+        }}
+        leaves={(from, to) => !isSettingsHop(from, to)}
         agreed={agreed}
       />
       <div

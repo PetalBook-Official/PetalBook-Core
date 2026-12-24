@@ -374,24 +374,44 @@ describe('an open page whose save failed, behind the settings', () => {
     return { fx, page }
   }
 
-  it('is asked about before the tab moves, and kept on a no', async () => {
+  const full = () => {
+    const set = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k.startsWith('pb.draft.')) throw new Error('full')
+      set.call(this, k, v)
+    })
+  }
+  const closing = () => {
+    const e = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(e)
+    return e.defaultPrevented
+  }
+
+  it('is asked about before the tab moves, and kept on a no, when this device could not keep it', async () => {
+    full()
     const { fx, page } = await failed({})
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, page, true)
-    await settle(() => ask.mock.calls.length > 0, 'the question')
+    await answer(t.editor.leaveNotKept, 'keep')
     await settle(() => window.location.pathname === `/o/acme${page}`, 'the page')
-    expect(ask).toHaveBeenCalledTimes(1)
     expect(title()!.value).toBe('Typed')
   })
   it('is asked about once when another host is the target', async () => {
+    full()
     const { fx, page } = await failed(GLOBEX)
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, page, true)
+    await answer(t.editor.leaveNotKept, 'discard')
+    await settle(() => assigned.length === 1, 'the handoff')
+    expect(closing()).toBe(false)
+    expect(question()).toBeNull()
+  })
+  it('is not asked about when it is on this device, not by the window either', async () => {
+    const { fx, page } = await failed(GLOBEX)
+    expect(closing()).toBe(true)
     await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, page, true)
     await settle(() => assigned.length === 1, 'the handoff')
-    const left = new Event('beforeunload', { cancelable: true })
-    window.dispatchEvent(left)
-    expect(left.defaultPrevented).toBe(false)
-    expect(ask).toHaveBeenCalledTimes(1)
+    expect(question()).toBeNull()
+    expect(closing()).toBe(false)
+    expect(Object.values(localStorage).join('')).toContain('Typed')
   })
 })
 

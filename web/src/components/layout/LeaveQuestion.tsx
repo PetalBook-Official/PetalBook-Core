@@ -14,7 +14,10 @@ interface LeaveQuestionProps {
   lost: () => Question | null
   /** Whether going from one address to the other leaves the page. */
   leaves: (from: Location, to: Location) => boolean
-  /** Set on a yes given to what ends the page without a navigation (signing out), until that has failed. */
+  /**
+   * Set once what ends the page without a navigation (signing out) may go on, by a yes or with nothing to lose, until that
+   * has failed: the browser then does not ask on its own.
+   */
   agreed?: RefObject<boolean>
   /** The person has said yes, and the navigation goes on. */
   onLeave?: () => void
@@ -45,7 +48,10 @@ export function LeaveQuestion(props: LeaveQuestionProps) {
       onMayLeave(
         async (signal) => {
           const q = latest.current.lost()
-          if (!q) return true
+          if (!q) {
+            if (agreed) agreed.current = true
+            return true
+          }
           // (Not the question of a navigation, which goes on: this one is told no.)
           if (asking()) return false
           signal?.addEventListener('abort', withdraw, { once: true })

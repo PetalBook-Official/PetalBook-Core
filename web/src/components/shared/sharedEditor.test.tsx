@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Link } from 'react-router'
 import type { Editor } from '@tiptap/react'
@@ -13,7 +13,7 @@ import { tps } from '@/i18n/pageSharing'
 import { tsh } from '@/i18n/sharing'
 import { t } from '@/i18n'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { answer } from '@/testing/question'
+import { answer, question } from '@/testing/question'
 
 // A page edited by somebody who has only that page (docs/api.md, "Editing a page that is shared").
 
@@ -27,6 +27,7 @@ beforeAll(() => import('./SharedEditor').then(() => undefined))
 beforeEach(() => localStorage.clear())
 let m: FxMounted | undefined
 afterEach(async () => {
+  vi.restoreAllMocks()
   await m?.unmount()
   m = undefined
 })
@@ -152,18 +153,36 @@ describe('a shared page that can be edited', () => {
     expect(body()).toContain('Theirs')
   })
 
-  it('asks before it is left with a text that has not reached the server', async () => {
-    await show()
-    m!.fx.fail('PUT', `/api/shared/${space.info.id}/${PAGE}/draft`, 500, { code: 'internal' })
+  // The rule of every editor (editor/leaveRule.ts).
+  it('is left without a question when the text is on this device, and asks when it is not', async () => {
     const out = () => [...document.querySelectorAll('a')].find((a) => a.textContent === 'elsewhere')!
-    await add('Mine ')
-    await save()
-    await settle(() => m!.requests.some((x) => x.url.endsWith('/draft')), 'the refusal')
+    const refused = async () => {
+      m!.fx.fail('PUT', `/api/shared/${space.info.id}/${PAGE}/draft`, 500, { code: 'internal' })
+      await add('Mine ')
+      await save()
+      await settle(() => m!.requests.some((x) => x.url.endsWith('/draft')), 'the refusal')
+    }
+    await show()
+    await refused()
     await click(out())
-    await answer({ title: tps.editing.leaveTitle }, 'keep')
+    await settle(() => text().includes('Another place'), 'the other page')
+    expect(question()).toBeNull()
+    expect(JSON.stringify({ ...localStorage })).toContain('Mine ')
+    await m!.unmount()
+    localStorage.clear()
+
+    const set = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k.startsWith('pb.draft.')) throw new Error('full')
+      set.call(this, k, v)
+    })
+    await show()
+    await refused()
+    await click(out())
+    await answer(t.editor.leaveNotKept, 'keep')
     expect(text()).toContain('Mine Agenda')
     await click(out())
-    await answer({ title: tps.editing.leaveTitle }, 'discard')
+    await answer(t.editor.leaveNotKept, 'discard')
     await settle(() => text().includes('Another place'), 'the other page')
   })
 

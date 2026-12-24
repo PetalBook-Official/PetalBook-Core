@@ -9,9 +9,7 @@ const files = Object.entries(sources)
   .filter(([f]) => !/\.test\.tsx?$/.test(f) && !/^(testing|api\/fixtures)\//.test(f))
 
 // With the reason.
-const EXCEPT: Record<string, string> = {
-  'components/editor/EditorSession.tsx': 'is being changed elsewhere, and takes components/layout/LeaveQuestion then',
-}
+const EXCEPT: Record<string, string> = {}
 
 const OF_WINDOW = /\b(?:window|globalThis|self)\s*(?:\?\.|\.)\s*(?:confirm|alert|prompt)\b/
 const uses = (source: string) => {

@@ -17,9 +17,11 @@ import { t } from '@/i18n'
 // when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
 // text, shows it to the person: the editor that had it is gone.
 function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
-  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too.
-  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) {
-    if (c.hasUnsaved()) rescue?.()
+  // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too, and so is
+  // another try for text whose save had failed.
+  if (c.state !== 'storing' && c.state !== 'committing' && !c.held && !(c.state === 'error' && c.hasUnsaved())) {
+    if (c.hasUnsaved() && rescue) rescue()
+    else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
     return
   }
   const toastId = `leave-${id}`
@@ -43,7 +45,7 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: 
   })
 }
 
-// `agreed`: the person said yes to the app's own question. `rescue`: see watchLeave.
+// `agreed`: the app has asked, or found nothing to ask about, and the browser does not ask again. `rescue`: see watchLeave.
 export function useSaveEvents(
   controller: SaveController,
   opts: { id: string; agreed: RefObject<boolean>; maySave: () => boolean; rescue: () => (() => void) | null },
