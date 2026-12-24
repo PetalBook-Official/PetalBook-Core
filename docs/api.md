@@ -11999,7 +11999,10 @@ What a device wrote, as one change: one commit, or nothing.
   the page gets the next free one ("Beta 2.md"). No page is ever replaced or
   removed because of its name.
 - At most 10,000 files and 64 MiB of text. The texts of bases count, and so does the
-  text of a page that is sent without one because only its place changed.
+  text of a page that is sent without one because only its place changed. From how
+  many commits the files come has no limit of its own and hardly costs time. The
+  change is made whole, and other saves in the space wait while its files are
+  written, about a second for each 1,000 pages.
 - **An attachment**, under `assets/`, is never put over another: other bytes at a path
   that is taken are `409 conflict` with `path`. Some spaces keep their attachments
   outside the repository. For the device the difference is this: `changes` does not

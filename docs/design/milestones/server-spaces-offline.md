@@ -185,7 +185,9 @@ routes of a device". Here is why.
 - **A deletion that names no page never takes a page's last file.** It was meant for
   a second file with the same id, and the device may not have noticed that this one
   is the page now. The server does not rely on the device for it: the file stays,
-  and the answer says so (`deleted: false`).
+  and the answer says so (`deleted: false`). Where another page of the same change
+  takes the path, the answer for such a deletion is `deleted: false` with that
+  page's blob: it says what is at the path.
 - Pages are sent whole, as text, so the server never reads the device's objects.
 - **Where a file was not changed since its base**, it is written as it is.
 - **Where it was**, the server does a three-way merge of the pages in the request
@@ -200,7 +202,10 @@ routes of a device". Here is why.
   `Offline-change: <change>` (after `Offline-digest`, above). Where several files have
   the id of a page of the change, `Offline-pages` says before them which one is the
   page, as JSON (path by id, empty for one that is gone): the commit alone does not
-  tell, and a repeated change must get the first answer. None carries a device name, because the
+  tell, and a repeated change must get the first answer. A pushed commit that repeats
+  the trailers of an earlier change is found in its place, the newest one winning, and
+  a wrong `Offline-pages` there makes repeats fail or call the page deleted: accepted,
+  because whoever can push can delete the page as well. None carries a device name, because the
   history may be pushed to GitHub. In a space that follows a remote, the
   commit is pushed before the answer, as every write is. If the remote is
   unreachable, the answer is `503 unavailable`, nothing is applied, and the
