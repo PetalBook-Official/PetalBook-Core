@@ -626,6 +626,7 @@ func (s *Space) UnreferencedAttachments(ctx context.Context, extra []string, lim
 	}
 	// No lock of the space is taken: a listing reads the index, the files and
 	// the history like any read, and does not wait for a change under way.
+	s.resync()
 	return s.listUnreferenced(ctx, referenceSet(extra, draft), limit, AttachmentMinAge)
 }
 
@@ -640,15 +641,16 @@ func (s *Space) UnreferencedAttachmentsOlderThan(ctx context.Context, extra []st
 	if err != nil {
 		return nil, false, err
 	}
+	s.resync()
 	return s.listUnreferenced(ctx, referenceSet(extra, draft), limit, max(minAge, AttachmentMinAge))
 }
 
-// listUnreferenced is UnreferencedAttachments with the references known.
+// listUnreferenced is UnreferencedAttachments with the references known and the
+// index up to date.
 func (s *Space) listUnreferenced(ctx context.Context, extra map[string]bool, limit int, minAge time.Duration) ([]UnreferencedAttachment, bool, error) {
 	if s.evicted {
 		return nil, false, nil
 	}
-	s.resync()
 	files, err := s.attachmentFiles()
 	if err != nil || len(files) == 0 {
 		return nil, false, err
@@ -720,6 +722,12 @@ type cleanupPlan struct {
 	more   bool
 }
 
+// errIndexing: a rebuild of the index began just before the space's lock was
+// taken. It is not waited for with the lock held, so that no save waits for it.
+func errIndexing() error {
+	return unavailable(nil, "The space's index is being rebuilt, so nothing was removed. Try again")
+}
+
 // plan judges the files, with the space's lock held, each one again: whatever a
 // listing said, a file is removed only when it is, now, a regular file under
 // assets/ that nothing refers to, committed and added at least AttachmentMinAge ago.
@@ -731,9 +739,19 @@ func (s *Space) plan(ctx context.Context, in CleanupInput) (cleanupPlan, error) 
 	// A change made outside the server (a page edited on disk) is seen first. When
 	// that cannot be done the index may not know a page that now refers to a file,
 	// so nothing is removed.
+	if s.idx.Syncing() {
+		return pl, errIndexing()
+	}
 	if !s.resyncNow() {
 		return pl, unavailable(nil, "The space's index could not be brought up to date, so nothing was removed. Try again")
 	}
+	// Until all is judged the index is not built anew: a file that is still to be
+	// read would be missed, and what it shows taken for unused.
+	release, ok := s.idx.HoldSyncs()
+	if !ok {
+		return pl, errIndexing()
+	}
+	defer release()
 	draft, err := s.draftRefs(ctx)
 	if err != nil {
 		return pl, err
@@ -861,6 +879,7 @@ func (s *Space) RemoveUnreferencedAttachments(ctx context.Context, by Author, in
 	if !in.All && len(in.Paths) == 0 {
 		return CleanupResult{}, invalidf("Name the files to remove, or ask for all of them")
 	}
+	s.idx.WaitSync() // before the space's lock: see errIndexing
 	toResult := func(pl cleanupPlan) CleanupResult {
 		return CleanupResult{Removed: nonNil(pl.remove), Kept: nonNilKept(pl.kept), More: pl.more}
 	}

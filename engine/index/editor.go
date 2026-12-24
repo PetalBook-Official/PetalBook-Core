@@ -16,9 +16,9 @@ type Editor struct {
 
 // SetEditors records the last editor of pages, by path. A path that is no page
 // of the index is left out. The value stays with the page row through a
-// rewrite and a rename (the row is updated, not replaced, see upsert); a
-// rebuild of the index forgets it (see clearAll), and the caller reads it from
-// Git again (space.fillEditors).
+// rewrite and a rename (the row is updated, not replaced, see upsert), and
+// through a rebuild, which only forgets how far they were read (EditorsMark):
+// the caller reads them all from Git again (space.fillEditors).
 func (x *Index) SetEditors(by map[string]Editor) error {
 	if len(by) == 0 {
 		return nil
