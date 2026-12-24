@@ -155,8 +155,8 @@ func New(t testing.TB) *Server {
 		"DELETE /api/app/copies/{space}":            {Unregister, s.unregister},
 		"GET /api/app/git/{space}/info/refs":        {Refs, s.refs},
 		"POST /api/app/git/{space}/git-upload-pack": {Pack, s.pack},
-		"HEAD /api/app/blobs/{sum}":                 {StageHead, s.stageHead},
-		"PUT /api/app/blobs/{sum}":                  {Stage, s.stage},
+		"HEAD /api/app/blobs/{sha256}":              {StageHead, s.stageHead},
+		"PUT /api/app/blobs/{sha256}":               {Stage, s.stage},
 		"POST /api/app/spaces/{space}/apply":        {Apply, s.apply},
 		"POST /api/app/spaces/{space}/files":        {Files, s.files},
 		"GET /api/app/spaces/{space}/changes":       {Changes, s.changes},
@@ -814,7 +814,7 @@ func (s *Server) pack(w http.ResponseWriter, r *http.Request, c *Credential) {
 
 func (s *Server) stageHead(w http.ResponseWriter, r *http.Request, _ *Credential) {
 	s.mu.Lock()
-	_, ok := s.staged[r.PathValue("sum")]
+	_, ok := s.staged[r.PathValue("sha256")]
 	s.mu.Unlock()
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
@@ -827,12 +827,12 @@ func (s *Server) stage(w http.ResponseWriter, r *http.Request, _ *Credential) {
 		return
 	}
 	sum := sha256.Sum256(b)
-	if hex.EncodeToString(sum[:]) != r.PathValue("sum") {
+	if hex.EncodeToString(sum[:]) != r.PathValue("sha256") {
 		deny(w, 400, "invalid", "")
 		return
 	}
 	s.mu.Lock()
-	s.staged[r.PathValue("sum")] = b
+	s.staged[r.PathValue("sha256")] = b
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusOK)
 }
