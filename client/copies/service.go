@@ -457,7 +457,8 @@ func randomID() string {
 	return hex.EncodeToString(b[:])
 }
 
-func accountID(origin, person string) string {
+// AccountID is the id here of a person of a server, whose origin ParseOrigin gave.
+func AccountID(origin, person string) string {
 	sum := sha256.Sum256([]byte(origin + "\n" + person))
 	return hex.EncodeToString(sum[:8])
 }
@@ -702,7 +703,7 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 	if err != nil {
 		return Account{}, err
 	}
-	id := accountID(origin, who.Person)
+	id := AccountID(origin, who.Person)
 	// The same token again is the credential there is.
 	s.mu.Lock()
 	var again *credential
@@ -812,7 +813,7 @@ func (s *Service) ConnectWith(ctx context.Context, origin, person, name string) 
 	if person == "" || s.opt.Credentials == nil {
 		return Account{}, errors.New("that is not a sign-in of the app")
 	}
-	id := accountID(origin, person)
+	id := AccountID(origin, person)
 	cr := credRow{Account: id, ID: CredentialApp, Kind: CredentialApp}
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
@@ -1158,12 +1159,20 @@ func (s *Service) Hint(h Hint) {
 	s.mu.Lock()
 	now := s.now()
 	for _, a := range s.accounts {
+		if h != WindowSwitched && !a.offline {
+			continue
+		}
 		for _, c := range a.creds {
-			if !c.Ended && (h == WindowSwitched || a.offline) {
+			if !c.Ended {
 				c.due, c.fails = now, 0
 				if c.notBefore.After(now) {
 					c.due = c.notBefore
 				}
+			}
+		}
+		for _, c := range s.copies {
+			if c.Account == a.ID && c.State == stateMaking {
+				c.due = c.notBefore // a first copy asks for itself
 			}
 		}
 	}

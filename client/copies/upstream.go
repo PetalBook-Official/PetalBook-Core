@@ -89,6 +89,11 @@ type Info struct {
 	State   string // as in Head
 }
 
+// RoomWithoutGit is about what a copy without Git takes on the device, but for
+// the attachments that are looked at: the text twice, as files and in the store,
+// and the index, which is as large again or twice that.
+func (i Info) RoomWithoutGit() int64 { return 4 * i.Text }
+
 // AssetsInSpace: the attachments are files of the space's repository, and come
 // with it.
 const AssetsInSpace = "space"

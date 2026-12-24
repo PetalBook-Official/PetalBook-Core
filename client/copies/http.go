@@ -91,6 +91,9 @@ func (h *httpUpstream) send(ctx context.Context, moved func(), method, path, cty
 			if errors.As(err, &ended) {
 				return nil, ended
 			}
+			if errors.As(err, new(*Unavailable)) {
+				return nil, err // it says when to come again
+			}
 			return nil, offline(err)
 		}
 		req, err := http.NewRequestWithContext(ctx, method, h.origin+path, nil)

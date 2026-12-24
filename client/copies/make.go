@@ -91,8 +91,7 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 	if in.Known {
 		switch {
 		case s.opt.Stores != nil:
-			// The text twice, as files and in the store, and the index.
-			need += 4 * in.Text
+			need += in.RoomWithoutGit()
 		case in.Assets == AssetsInSpace:
 			need += in.Text + in.History + in.Attachments
 		default:
