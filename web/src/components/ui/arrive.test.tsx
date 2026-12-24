@@ -699,6 +699,20 @@ describe('a page that is opened', () => {
     }
   })
 
+  it('travels when it came before its placeholder was seen, however long it took to draw', async () => {
+    const at = vi.spyOn(performance, 'now').mockReturnValue(10_000)
+    await show(<Pages page="one" />)
+    played = []
+    await show(<Pages page="late" />)
+    // The motion's clock stands still while the page is drawn.
+    played.find((p) => p.el.dataset.slot === 'skeleton')!.motion.currentTime = 100
+    at.mockReturnValue(10_300)
+    await show(<Pages page="late" ready />)
+    expect(played.filter((p) => p.el.id === 'late').map((p) => [p.frames[0], p.motion.currentTime])).toEqual([
+      [{ opacity: 0, translate: '24px 0' }, 0],
+    ])
+  })
+
   it('has no part of the way of the page before it', async () => {
     const at = vi.spyOn(performance, 'now')
     for (const still of [true, false]) {

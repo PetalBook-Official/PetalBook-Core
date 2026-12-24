@@ -44,9 +44,16 @@ export function onLanded(f: () => void): () => void {
 }
 
 // A page was opened, and nothing of it but placeholders was there: what comes in their place before they show comes the
-// way the page does. Later they are on that way, and what comes goes on with them (goAlong).
+// way the page does. Later they are on that way, and what comes goes on with them (goAlong). Both by the clock of their
+// motion: that is what was seen of them. (The other one runs on while a page is drawn.)
 let opening: { from: string; at: number } | null = null
-const openedFrom = () => (opening && performance.now() - opening.at < LATE_MS ? opening.from : undefined)
+function openedFrom() {
+  if (!opening) return undefined
+  const unseen = travel
+    ? Number(travel.motion.currentTime ?? 0) < travel.delay
+    : performance.now() - opening.at < LATE_MS
+  return unseen ? opening.from : undefined
+}
 
 // The placeholders that left in this commit, each with its way up to the page, and what stood in every element on
 // those ways before.
