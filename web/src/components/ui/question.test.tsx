@@ -410,6 +410,33 @@ describe('a page that asks before it is left', () => {
     expect(said).toEqual([false, true, false])
   })
 
+  it('is taken back by what asked it, which may ask again at once', async () => {
+    await start(true)
+    const said: string[] = []
+    const first = new AbortController()
+    await act(async () => void mayLeave(first.signal).then((yes) => said.push(`first ${yes}`)))
+    await asked(PAGE)
+    await act(async () => {
+      first.abort()
+      void mayLeave().then((yes) => said.push(`second ${yes}`))
+    })
+    expect(said).toEqual(['first false'])
+    await answer(PAGE, 'discard')
+    expect(said).toEqual(['first false', 'second true'])
+    expect(agreed.current).toBe(true)
+  })
+
+  it('stays when what is taken back is not what it was asked for', async () => {
+    await start(true)
+    await act(async () => void go('/b'))
+    await asked(PAGE)
+    const other = new AbortController()
+    await act(async () => void mayLeave(other.signal))
+    await act(async () => other.abort())
+    await answer(PAGE, 'discard')
+    await settle(() => page() === 'b', 'the other page')
+  })
+
   it('answers no when the page is taken away while it asks', async () => {
     await start(true)
     let said: boolean | undefined

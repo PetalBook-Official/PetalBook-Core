@@ -2,9 +2,9 @@
 // other means (signing out) asks here first, before anything is done.
 
 // `ask` answers whether the page may be left: true when it has nothing to lose, else what the person says, which may
-// take a while (components/layout/LeaveQuestion). `stayed` takes a yes back when what it was asked for failed.
+// take a while (components/layout/LeaveQuestion); when `signal` aborts, the question goes, answered no. `stayed` takes a yes back when what it was asked for failed.
 interface Question {
-  ask: () => boolean | Promise<boolean>
+  ask: (signal?: AbortSignal) => boolean | Promise<boolean>
   stayed?: () => unknown
 }
 const questions = new Set<Question>()
@@ -16,21 +16,35 @@ export function onMayLeave(ask: Question['ask'], stayed?: Question['stayed']): (
   return () => void questions.delete(question)
 }
 
-let asked = false
+let asked: object | null = null
 // One part is asked after the other. A no takes back the yes that another part was given before. Asked again before the
-// person has answered, it says no, and the first goes on. Who asks looks again at what may have changed meanwhile.
-export async function mayLeave(): Promise<boolean> {
-  if (asked) return false
-  asked = true
+// person has answered, it says no, and the first goes on. Who asks looks again at what may have changed meanwhile, and aborts
+// `signal` once it is gone itself (a dialog that was closed): the question lies on the page behind, and would stay. What
+// asks after that is asked afresh, at once.
+export async function mayLeave(signal?: AbortSignal): Promise<boolean> {
+  if (asked || signal?.aborted) return false
+  const mine = (asked = {})
+  const over = () => {
+    if (asked === mine) asked = null
+  }
+  const takeBack = () => {
+    over()
+    didNotLeave()
+  }
+  signal?.addEventListener('abort', takeBack, { once: true })
   try {
-    for (const q of [...questions])
-      if (!(await q.ask())) {
+    for (const q of [...questions]) {
+      const yes = await q.ask(signal)
+      if (signal?.aborted) return false
+      if (!yes) {
         didNotLeave()
         return false
       }
+    }
     return true
   } finally {
-    asked = false
+    signal?.removeEventListener('abort', takeBack)
+    over()
   }
 }
 

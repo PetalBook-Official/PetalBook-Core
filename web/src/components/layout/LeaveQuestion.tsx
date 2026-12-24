@@ -43,10 +43,15 @@ export function LeaveQuestion(props: LeaveQuestionProps) {
   useEffect(
     () =>
       onMayLeave(
-        async () => {
+        async (signal) => {
           const q = latest.current.lost()
           if (!q) return true
+          // (Not the question of a navigation, which goes on: this one is told no.)
+          if (asking()) return false
+          signal?.addEventListener('abort', withdraw, { once: true })
           const yes = await ask(q)
+          signal?.removeEventListener('abort', withdraw)
+          if (signal?.aborted) return false
           if (agreed) agreed.current = yes
           return yes
         },
@@ -54,7 +59,7 @@ export function LeaveQuestion(props: LeaveQuestionProps) {
           if (agreed) agreed.current = false
         },
       ),
-    [ask, agreed],
+    [ask, asking, withdraw, agreed],
   )
   return (
     <>
