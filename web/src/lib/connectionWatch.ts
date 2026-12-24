@@ -59,8 +59,9 @@ function failed(qc: QueryClient, query: Query, e: unknown) {
   const f = failing.get(query) ?? { qc, tries: 0 }
   failing.set(query, f)
   const step = again.steps[Math.min(f.tries++, again.steps.length - 1)]
-  // What the server asks for, and up to a quarter more, so that not everybody comes at that second.
-  const asked = (e.waits ?? 0) * 1000 * (1 + Math.random() / 4)
+  // What the server asks for, and up to a quarter more, so that not everybody comes at that second. (Not what a proxy
+  // before it says: it does not know.)
+  const asked = (e.answered === undefined ? (e.waits ?? 0) : 0) * 1000 * (1 + Math.random() / 4)
   readLater(query, Math.max(step, asked))
 }
 

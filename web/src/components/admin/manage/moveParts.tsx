@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ApiError } from '@/api/client'
 import { formatBytes } from '@/lib/bytes'
 import { tmv } from '@/i18n/tenantMoves'
@@ -12,6 +13,32 @@ const what = (quota: string) => tmv.quotas[quota] ?? quota
 // The words of a quota that is over: the one the dry run found, or the one a refusal (507) carries.
 export function quotaText(q: { quota: string; limit: number; used: number }): string {
   return tmv.errors.quota(what(q.quota), amount(q.quota, q.used), amount(q.quota, q.limit))
+}
+
+// A long name in large text can take the whole of a small screen with the title and the buttons: what is between them
+// keeps some room, and the whole dialog scrolls then (as over a keyboard, edges.css).
+export const planDialog = 'overflow-y-auto'
+export const planBody = 'min-h-20'
+
+// What a dry run says. It has no control of its own, so it takes the focus itself: the keys can then scroll through a
+// long one, between the title and the buttons of the dialog.
+export function PlanBox({ label, slot, children }: { label: string; slot: string; children: ReactNode }) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      tabIndex={0}
+      // The browser would bring the middle of a long one into view.
+      onFocus={(e) => {
+        const box = e.currentTarget
+        if (e.target === box && box.matches(':focus-visible')) box.scrollIntoView({ block: 'start' })
+      }}
+      className="grid gap-3 rounded-lg text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      data-slot={slot}
+    >
+      {children}
+    </div>
+  )
 }
 
 // The quota line of a dry run: a quiet line when it fits, an error-styled one that stops the confirmation when not.

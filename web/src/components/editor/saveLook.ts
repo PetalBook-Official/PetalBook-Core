@@ -40,6 +40,8 @@ export function saveLook({
   savedAt,
   local,
   headerBroken = false,
+  trying = false,
+  away = false,
   now = Date.now(),
 }: {
   snapshot: SaveSnapshot
@@ -51,6 +53,10 @@ export function saveLook({
   local: boolean
   // The source view has a header that cannot be read: what depends on it is not sent (source/useSourceView).
   headerBroken?: boolean
+  // Another try after a failure is out.
+  trying?: boolean
+  // The server cannot be reached, whether or not anything waits for it.
+  away?: boolean
   now?: number
 }): SaveLook {
   const s = local ? { ...t.editor.save, ...t.local.save } : t.editor.save
@@ -82,6 +88,15 @@ export function saveLook({
   if (headerBroken && snapshot.state !== 'error' && snapshot.state !== 'conflict')
     return failed('warning', s.headerBroken)
 
+  if (away && !local) {
+    if (snapshot.state === 'saved')
+      return { ...off(s.offlineUpToDate(when())), name: s.offlineUpToDateName, action: undefined }
+    if (snapshot.state === 'drafted')
+      return { ...off(s.offlineDrafted(when())), name: s.offlineDraftedName, action: undefined }
+    if (snapshot.state === 'committing') return off(s.noNetworkDrafted)
+    if (kept && (snapshot.state === 'dirty' || snapshot.state === 'storing')) return off(s.noNetwork)
+  }
+
   switch (snapshot.state) {
     case 'saved':
       return { ...look('cloud-check', 'laptop-minimal-check', 'muted', s.upToDate(when())), name: s.upToDateName }
@@ -96,6 +111,11 @@ export function saveLook({
       return failed('warning', s.conflicted, 'resolve')
     case 'error': {
       const e = snapshot.error
+      // The controller tries again by itself.
+      if (snapshot.again && trying)
+        return look('cloud-upload', 'laptop-minimal', 'warning', draftSafe ? s.tryingDrafted : s.trying, 'retry')
+      if (snapshot.again === 'offline') return off(draftSafe ? s.noNetworkDrafted : s.noNetwork)
+      if (snapshot.again) return failed('warning', draftSafe ? s.waitingDrafted : s.waiting, 'retry')
       const code = e instanceof ApiError ? e.code : ''
       // A 5xx is an answer: the network is there, whatever failed behind it.
       const fault = e instanceof ApiError && (e.answered ?? e.status) >= 500
@@ -111,7 +131,7 @@ export function saveLook({
       if (code === 'quota_exceeded') return failed('warning', draftSafe ? tu.readOnly.refused : tu.readOnly.draftKept)
       const big = fileTooLargeText(e)
       if (big) return failed('destructive', big, 'retry')
-      // The controller does not send it again by itself (editor/saveController), and no sentence may say it does.
+      // One that another try does not change: it is not sent again by itself, and no sentence may say it is.
       if (fault) return failed('warning', draftSafe ? s.failedDrafted : s.faultKept, 'retry')
       const text = draftSafe ? s.failedDrafted : s.failed
       return failed('destructive', e?.message ? t.fmt.note(text, e.message) : text, 'retry')

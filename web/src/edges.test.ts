@@ -60,9 +60,9 @@ describe('the bars', () => {
     const bars = classes('components/layout/topBarStyles.ts')
     for (const bar of ['topBarFrame', 'topBarPanelFrame']) {
       const its = new RegExp(`${bar} =[^;]*`).exec(bars)![0]
-      expect(its, bar).toMatch(/pr-\[max\(0\.75rem,var\(--clear-r\)/)
+      expect(its, bar).toMatch(/pr-\[max\(var\(--bar-side\),var\(--clear-r\)/)
     }
-    // The strip of tools has 12 px of its own.
+    // The strip of tools has --bar-side of its own.
     expect(classes('components/layout/frames.ts')).toMatch(/editorStrip = 'bar-clear /)
     expect(classes('components/editor/EditorSession.tsx')).toMatch(/`\$\{editorStrip\} sticky /)
     expect(classes('components/editor/KeyboardBar.tsx')).toMatch(/barInsets =[^;]*var\(--corner\)[^;]*var\(--corner\)/)

@@ -83,6 +83,8 @@ interface MountOptions {
   entries?: InitialEntry[] | ((server: FixtureServer) => InitialEntry[])
   index?: number
   signIn?: boolean
+  // Reads nothing again only because the page is looked at again, as the app (App.tsx).
+  quietFocus?: boolean
   // How long a request is held back: a number of milliseconds, or until the promise settles (a request the test lets
   // go when it is ready, so no clock decides the order).
   delay?: (method: string, url: string) => number | Promise<unknown>
@@ -135,7 +137,9 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, ...(options.quietFocus ? { refetchOnWindowFocus: false } : {}) } },
+  })
   const entries = typeof scene === 'function' ? scene(fx) : scene
   const router = options.routes
     ? createMemoryRouter(

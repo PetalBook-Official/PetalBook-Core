@@ -328,6 +328,11 @@ export const zhCN = {
       versioning: '正在保存版本…',
       noNetwork: '离线。最新的更改只在此设备上，恢复连接后会自动保存。',
       noNetworkDrafted: '离线。草稿已在服务器上，版本尚未保存。',
+      // Nothing is unsaved, and the server cannot be reached.
+      offlineUpToDate: (when: string) => `离线。页面已保存到服务器，${when}。`,
+      offlineUpToDateName: '离线，页面已保存到服务器',
+      offlineDrafted: (when: string) => `离线。草稿已保存到服务器，${when}。`,
+      offlineDraftedName: '离线，草稿已保存到服务器',
       signInAgain: '需要重新登录，最新的更改尚未保存。',
       failed: '保存失败，最新的更改尚未保存。',
       failedDrafted: '版本保存失败，草稿已在服务器上。',
@@ -340,6 +345,18 @@ export const zhCN = {
         '此设备的存储空间已满（其中可能有其他使用者尚未保存的文字）或不可用。请勿关闭此页面，并先复制重要内容。',
       retry: '重试',
       retrying: '正在重试…',
+      // Tried again by itself after a failure.
+      waiting: '暂时无法保存到服务器。最新的更改已保留在此设备上，会自动重试。',
+      waitingDrafted: '版本暂时未能保存，会自动重试。草稿已在服务器上。',
+      trying: '正在重试。最新的更改仍保留在此设备上。',
+      tryingDrafted: '正在重试保存版本。草稿已在服务器上。',
+      retryNow: '立即重试',
+      // "Save version" failed, and the text has gone on since: it is not tried again by itself.
+      versionLost: '版本未保存',
+      // The page has what was saved elsewhere meanwhile: the name of the icon, the sentence, and whose it is.
+      merged: '已合并此页面的其他修改',
+      mergedText: '你编辑期间，此页面另有修改，已合并到这里。',
+      mergedBy: (name: string, when: string) => `${name}，${when}`,
     },
     saveVersion: '保存版本',
     saveVersionHint: '把草稿写入页面并在列表里更新（⌘S / Ctrl+S）',
@@ -364,7 +381,6 @@ export const zhCN = {
     moveFailed: '移动失败',
     deleted: '页面已删除',
     deleteFailed: '删除失败',
-    merged: '已合并其他人对此页面的修改',
     leaveConflict:
       '此页面有尚未解决的冲突。你的文字不会丢失：它们将保留为草稿，下次打开此页面时可选择保留哪一份。现在离开吗？',
     leaveNotKept:
@@ -627,6 +643,14 @@ export const zhCN = {
       `「${name}」为 ${size}，超过 ${limit} 的上传上限，未上传。`,
     failed: (name: string, why: string) => `「${name}」上传失败${why ? `：${why}` : ''}`,
     noPage: '此页面暂不能上传文件。',
+    broken: {
+      missing: '未找到图片',
+      forbidden: '无权查看图片',
+      offline: '未连接，无法载入图片',
+      unshowable: '无法显示图片',
+      named: (what: string, name: string) => `${what}：${name}`,
+      retry: '重试',
+    },
     altPlaceholder: '图片说明',
     altLabel: '图片说明（替代文字）',
     descriptionLabel: '说明',
@@ -823,7 +847,7 @@ export const zhCN = {
     address: '地址',
     credentialLabel: '连接方式',
     sshKeyOf: '部署密钥',
-    tokenOf: (name: string) => `HTTPS 令牌（用户名 ${name}，令牌已保存）`,
+    tokenOf: (name: string) => (name ? `HTTPS 令牌（用户名 ${name}，令牌已保存）` : 'HTTPS 令牌（令牌已保存）'),
     lastSync: '上次同步',
     never: '尚未同步',
     hostKey: '主机密钥指纹',
@@ -1658,8 +1682,6 @@ export const zhCN = {
     spaceSettings: '空间设置',
     title: '远端仓库',
     pageTitle: (space: string) => `${space} · 空间设置`,
-    intro:
-      '默认情况下，此空间的 Git 仓库只在服务器上。也可以让它与一个远端仓库（例如 GitHub 上的仓库）保持同步：以远端分支的内容为准，服务器每分钟拉取一次，你的每个修改都会先推送到远端。',
     singleUser: '单人模式（--space）下没有远端仓库设置。使用 --data 启动账号模式后可用。',
     ownerOnly: '只有此空间的所有者可以修改远端仓库设置。',
     loadFailed: '读取远端设置失败',
@@ -1719,7 +1741,7 @@ export const zhCN = {
     address: '地址',
     credentialLabel: '连接方式',
     sshKeyOf: '部署密钥',
-    tokenOf: (name: string) => `HTTPS 令牌（用户名 ${name}，令牌已保存）`,
+    tokenOf: (name: string) => (name ? `HTTPS 令牌（用户名 ${name}，令牌已保存）` : 'HTTPS 令牌（令牌已保存）'),
     lastSync: '上次同步',
     never: '尚未同步',
     hostKey: '主机密钥指纹',
@@ -1760,12 +1782,10 @@ export const zhCN = {
     errorTitle: '需要处理',
     errorBody: '常见原因：令牌过期或没有权限、部署密钥被删除、主机密钥已变更。处理后点击「立即同步」。',
     rewrittenTitle: '远端的历史被改写，此空间已暂停',
-    rewrittenBody:
-      '远端分支已不包含服务器上次同步到的提交（例如有人强制推送，或分支被重建）。为避免覆盖任何内容，此空间目前只读，不能保存修改；草稿仍可正常保存。',
+    rewrittenBody: '远端分支已不包含服务器上次同步到的提交。为避免覆盖内容，空间当前只读，草稿仍可保存。',
     rewrittenLastGood: '服务器上次同步到的提交',
     rewrittenRemote: '远端现在的提交',
-    rewrittenChoices:
-      '你可以：在远端恢复原有历史，再点击「立即同步」；或接受远端的新历史，空间将移到远端当前的提交上。',
+    rewrittenChoices: '可以在远端恢复原有历史后重新同步，或接受远端的新历史。',
     accept: '接受远端的历史',
     acceptTitle: '接受远端的历史？',
     acceptDescription:
@@ -1883,6 +1903,10 @@ export const zhCN = {
       noNetworkDrafted: '版本保存失败，草稿已在这台电脑上。',
       failedDrafted: '版本保存失败，草稿已在这台电脑上。',
       faultKept: '保存失败。最新的更改仍保留在这台电脑上，继续输入时会再次保存，也可以点「重试」。',
+      waiting: '暂时无法保存。最新的更改已保留在这台电脑上，会自动重试。',
+      waitingDrafted: '版本暂时未能保存，会自动重试。草稿已在这台电脑上。',
+      trying: '正在重试。最新的更改仍保留在这台电脑上。',
+      tryingDrafted: '正在重试保存版本。草稿已在这台电脑上。',
     },
     commitDraftHint:
       '你的内容已作为草稿保存在这台电脑上，不会丢失。远端恢复后会写入页面。在此之前「保存版本」不会成功。',
