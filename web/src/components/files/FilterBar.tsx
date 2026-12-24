@@ -157,7 +157,7 @@ export function FilterBar({
         </PopoverTrigger>
         <PopoverContent
           align="start"
-          className="max-h-[min(32rem,calc(100dvh-6rem))] w-80 max-w-[calc(100vw-1rem)] gap-4 overflow-x-hidden overflow-y-auto p-3"
+          className="max-h-[min(32rem,var(--available-height))] w-80 gap-4 overflow-x-hidden overflow-y-auto"
         >
           {showSort &&
             section(

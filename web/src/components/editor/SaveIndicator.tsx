@@ -22,6 +22,7 @@ import { ApiError } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { capsuleOf } from '@/components/ui/floatingGap'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
 import { awayNotice } from '@/lib/awayNotice'
@@ -172,11 +173,14 @@ export function SaveIndicator({
       <PopoverContent
         contain={false}
         align="start"
+        // Beside a title it stands by the left edge of the whole capsule, 68 px in on a phone: it is no wider than what
+        // is left up to the bar's 16 px (84), and under 360 px it takes all there is between the 12 px of each side.
+        anchor={() => capsuleOf(button.current)}
         data-editor-bar
         initialFocus={(by) => by === 'keyboard'}
         finalFocus={(by) => by === 'keyboard'}
         {...keep}
-        className="max-h-(--available-height) w-auto max-w-[min(18rem,var(--available-width))] gap-2 overflow-y-auto"
+        className="max-h-(--available-height) w-auto max-w-[min(18rem,var(--available-width),calc(100vw-84px))] overflow-y-auto max-[360px]:w-[calc(100vw-24px)] max-[360px]:max-w-none"
       >
         {merge && <Merged key={merge.nth} who={merge.who} />}
         <Sentence

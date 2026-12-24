@@ -1446,7 +1446,7 @@ export function EditorSession({
           <div
             data-slot="low-status"
             className={cn(
-              'absolute right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in',
+              'absolute right-[max(var(--bar-side),var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in',
               // (Below the format bar, where that is what is at the top.)
               keyboardBar || readOnly ? 'top-[calc(var(--app-top)+0.25rem)]' : 'top-[calc(var(--app-top)+3.25rem)]',
             )}
