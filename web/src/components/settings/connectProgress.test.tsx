@@ -764,6 +764,59 @@ describe('the dialog that changes the place', () => {
   })
 })
 
+describe('the repository a space follows', () => {
+  const inState = (state: 'offline' | 'error' | 'rewritten') => (d: FixtureData, id: string) =>
+    void (d.area.remotes[id] = {
+      remote: {
+        ...REMOTE,
+        state,
+        error: state === 'error' ? 'authentication failed' : '',
+        rewritten: state === 'rewritten' ? { lastGood: 'a1b2c3d', remote: 'e4f5a6b' } : null,
+      },
+      assets: null,
+    })
+
+  it.each([
+    ['offline', t.remote.offlineTitle],
+    ['error', t.remote.errorTitle],
+    ['rewritten', t.remote.rewrittenTitle],
+  ] as const)('says in the card what is wrong with the sync, with the way to try it: %s', async (state, title) => {
+    await open(inState(state))
+    await settle(() => slot('remote-trouble') !== null, 'the trouble')
+    expect(slot('storage-card')!.contains(slot('remote-trouble'))).toBe(true)
+    expect(slot('remote-trouble')!.textContent).toContain(title)
+    expect(slot('storage-title')!.textContent).toBe('kazuha/old')
+    expect(button(t.remote.syncNow, slot('remote-trouble')!)).toBeDefined()
+    expect(button(tm.card.manage)).toBeDefined()
+  })
+
+  it('accepts a rewritten history after asking, with the two commits named', async () => {
+    await open(inState('rewritten'))
+    await settle(() => button(t.remote.accept) !== undefined, 'the way to accept it')
+    await click(button(t.remote.accept))
+    await settle(() => button(t.remote.acceptConfirm) !== undefined, 'the question')
+    expect(text()).toContain('a1b2c3d')
+    expect(text()).toContain('e4f5a6b')
+    await click(button(t.remote.acceptConfirm))
+    await settle(() => m!.requests.some((r) => r.method === 'POST' && r.url.includes('/remote/accept')), 'the request')
+  })
+
+  it('has its address, its state, the change and the way out in one dialog, and is on the server after', async () => {
+    await open(follow)
+    await manage()
+    const details = slot('remote-details')!
+    expect(details.textContent).toContain(REMOTE.url)
+    expect(details.textContent).toContain(t.remote.state.ok)
+    expect(button(t.remote.syncNow, details)).toBeDefined()
+    expect(button(t.remote.editConnection, details)).toBeDefined()
+    await click(button(t.remote.disconnect, details))
+    await settle(() => button(t.remote.disconnectConfirm) !== undefined, 'the question')
+    await click(button(t.remote.disconnectConfirm))
+    await settle(() => slot('storage-title')!.textContent === tm.places.server, 'the server')
+    await settle(() => slot('remote-details') === null, 'the dialog closed')
+  })
+})
+
 describe('the form and what comes after it', () => {
   const PLANS = 'https://git.example.com/mei/plans.git'
   // The connection of another device asks for its token again.

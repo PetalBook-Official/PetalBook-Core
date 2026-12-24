@@ -124,14 +124,16 @@ function Details({ space, remote, onEdit }: { space: string; remote: Remote; onE
   }
   return (
     <div className="flex min-w-0 flex-col gap-4" data-slot="remote-details">
-      <div className="flex flex-wrap items-center gap-2">
-        <StateBadge state={remote.state} />
-        <span className="min-w-0 flex-1 text-sm text-muted-foreground" role="status">
+      <div className="grid min-w-0 gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <StateBadge state={remote.state} />
+          <SyncNow space={space} />
+        </div>
+        <p className="text-sm break-words text-muted-foreground" role="status">
           {remote.lastSync
             ? t.fmt.labeled(t.remote.lastSync, t.fmt.note(relativeTime(remote.lastSync), absoluteTime(remote.lastSync)))
             : t.remote.never}
-        </span>
-        <SyncNow space={space} />
+        </p>
       </div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">{t.remote.address}</dt>

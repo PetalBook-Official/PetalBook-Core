@@ -101,6 +101,7 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
   const [stage, setStage] = useState<ChangeStage>('list')
   const [editing, setEditing] = useState(false)
   if (active && dialog) setDialog(null)
+  if (dialog === 'manage' && !remote) setDialog(null)
   if (active && stage !== 'list' && stage !== 'own') setStage('list')
   // A space whose repository belongs to its place has none of its own to edit any more.
   if (from !== 'own' && editing) setEditing(false)
