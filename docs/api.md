@@ -3370,8 +3370,8 @@ All need `members` and a session; an administrator who is not a member can only 
   - anything else, in the names, the shown addresses and the usernames of the organization's active members; in a space
     without an organization nobody is found this way. `q` has from 1 to 100 characters.
 
-  An exact username of a person the caller does not know counts against `sharing.newPeoplePerHour`, found or not
-  (`429 rate_limited`, `Retry-After`; see "The lookup budget"). Someone outside the space's organization who blocked
+  An exact username counts against `sharing.newPeoplePerHour`, found or not (`429 rate_limited`, `Retry-After`).
+  Someone outside the space's organization who blocked
   the caller is not found (see "Blocking, and invitations to a space").
 - **The checks of `POST`**, in this order: `400 invalid` (an empty or too long list, an entry with other than one of the
   three, an access that is no `read` or `edit`, an address that is none); `403 takeover_required`; `409
@@ -11215,7 +11215,8 @@ caller is a direct member of) costs nothing; one who blocked the caller counts a
   add and the batch, and an unknown username neither; an address always costs, and so does
   `POST /api/account/blocks`.
 - Counted: `@name` and an address in both people searches, adding one member, the rows of a batch of a space
-  of the home, and `POST /api/account/blocks`; and what "People added by name" counts.
+  of the home, and `POST /api/account/blocks`. Sharing a page counts from the same budget by its own rules, which
+  are unchanged ("People added by name").
 - Over it: `429 rate_limited` with `Retry-After`, nothing written and no row answered.
 
 ### Errors, privacy and audit
