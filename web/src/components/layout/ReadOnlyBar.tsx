@@ -40,6 +40,7 @@ function Bar({
       data-slot="readonly-bar"
       data-quota={quota.quota}
       data-scope={quota.scope}
+      data-ground="red"
       className="flex min-w-0 items-start gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive dark:text-red-300"
     >
       <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />

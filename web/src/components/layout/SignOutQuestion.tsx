@@ -11,17 +11,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Reveal, Swap } from '@/components/ui/motion'
 import { QuestionFrame, takeTurn } from '@/components/ui/question'
 import type { UnsentText } from '@/editor/unsentOf'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { touchHit } from '@/lib/touch'
+import { cn } from '@/lib/utils'
 import { BESIDE, NAMED, signOutAsk, type Asks, type Shown } from './signOutAsk'
 
 // The question before somebody signs out with texts on this device that the server does not have: send them first, keep
 // them here, or delete them. Closing it means that they do not sign out. It names three at most, so with a hundred it is as
-// small as with four. What each answer does is decided in useSignOut.
+// small as with four, and changes of kept spaces only when asked. What each answer does is decided in useSignOut.
 export function SignOutQuestion() {
   const shown = useSyncExternalStore(signOutAsk.subscribe, signOutAsk.shown)
   useEffect(() => signOutAsk.host(), [])
@@ -96,6 +98,26 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     if (open && (!here || (at as HTMLButtonElement).disabled)) first()?.focus()
   }, [state, open])
 
+  const list = (
+    <Swap on={`${!!left} ${named.map((x) => x.id).join('\n')}`}>
+      <ul className={cn('grid text-sm', left ? 'gap-2' : 'gap-1')} data-slot="sign-out-texts">
+        {named.map((x) => (
+          <li key={x.id} className="min-w-0">
+            <p className={cn('truncate', !left && 'text-muted-foreground')}>{nameOf(x)}</p>
+            {left && (
+              <p className="text-xs text-muted-foreground">
+                {words.why[x.goes === 'stays' ? 'stays' : (left.get(x.id) ?? 'now')]}
+              </p>
+            )}
+          </li>
+        ))}
+        {n > named.length && (
+          <li className="text-muted-foreground">{(ofDevice ? tk.signOut : words).more(n - named.length)}</li>
+        )}
+      </ul>
+    </Swap>
+  )
+
   const decline = () => (phase.is === 'sending' ? phase.stop() : signOutAsk.answer(null))
   return (
     <QuestionFrame
@@ -119,30 +141,25 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
           <Swap on={`${!!left}`}>{left ? words.leftHelp : ofDevice ? tk.signOut.help : words.help(n)}</Swap>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      <Swap on={`${!!left} ${named.map((x) => x.id).join('\n')}`}>
-        <ul className="grid gap-2 text-sm" data-slot="sign-out-texts">
-          {named.map((x) => (
-            <li key={x.id} className="min-w-0">
-              <p className="truncate font-medium">{nameOf(x)}</p>
-              {left && (
-                <p className="text-xs text-muted-foreground">
-                  {words.why[x.goes === 'stays' ? 'stays' : (left.get(x.id) ?? 'now')]}
-                </p>
-              )}
-            </li>
-          ))}
-          {n > named.length && (
-            <li className="text-muted-foreground">{(ofDevice ? tk.signOut : words).more(n - named.length)}</li>
-          )}
-        </ul>
-      </Swap>
+      {ofDevice && !left ? (
+        <Disclosure
+          label={tk.signOut.view}
+          className="grid justify-items-start gap-2"
+          buttonClassName="text-sm text-muted-foreground"
+        >
+          {list}
+        </Disclosure>
+      ) : (
+        list
+      )}
       <div className="grid gap-1.5 text-xs text-pretty text-muted-foreground">
         <Reveal open={note !== ''}>
           <p id="sign-out-note" className="text-foreground">
             {note}
           </p>
         </Reveal>
-        <p>{ofDevice ? tk.signOut.removes : keeps ? words.about : words.keepsNot}</p>
+        {/* (Of changes the line above says it.) */}
+        {(!ofDevice || left) && <p>{ofDevice ? tk.signOut.removes : keeps ? words.about : words.keepsNot}</p>}
       </div>
       <AlertDialogFooter>
         <Swap on={phase.is} className="flex min-w-full flex-wrap items-center justify-end gap-(--press-gap)">

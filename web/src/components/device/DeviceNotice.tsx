@@ -83,6 +83,7 @@ export function DeviceNotice({ space }: { space: SpaceInfo }) {
             role="status"
             data-slot="device-notice"
             data-kind={last.kind}
+            data-ground="amber"
             className="flex items-start gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 max-[359px]:px-3 text-sm text-amber-900 dark:text-amber-200"
           >
             <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />

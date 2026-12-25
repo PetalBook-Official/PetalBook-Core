@@ -74,7 +74,7 @@ export const keptEn = {
   },
   list: {
     title: 'Changes on this device',
-    help: 'These changes are kept on this device and are not on the server.',
+    help: 'Not yet sent to the server.',
     none: 'All changes were sent.',
     loading: 'Loading…',
     kinds: {
@@ -88,7 +88,7 @@ export const keptEn = {
       unreadable: 'Cannot be read',
     },
     conflicts: 'Two versions kept',
-    conflictsHelp: 'Compare the two pages, then delete the one you do not need.',
+    conflictsHelp: 'Compare them, then delete the one you do not need.',
     original: 'Version on the server',
     copy: 'Version from this device',
     more: (n: number) => `and ${n} more`,
@@ -99,7 +99,8 @@ export const keptEn = {
   },
   signOut: {
     title: (n: number) => `Sign out with ${n} ${n === 1 ? 'change' : 'changes'} not sent?`,
-    help: 'What was not sent is only on this device. Choose what happens to it.',
+    help: 'Only on this device. Deleted changes cannot be recovered.',
+    view: 'View changes',
     more: (n: number) => `and ${n} more`,
     change: {
       new: (name: string) => `New: ${name}`,

@@ -245,7 +245,8 @@ describe('what was not sent, and pages kept twice', () => {
     expect($('[data-slot="device-notice"]')!.textContent).toContain(tk.notice.conflicts(1))
     await click(button(tk.notice.view)!)
     await settle(() => $('[data-slot="device-changes"]') !== null, 'the list')
-    expect(document.querySelectorAll('[data-slot="device-changes"] section li')).toHaveLength(2)
+    expect(document.querySelectorAll('[data-slot="device-changes"] section li')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-slot="device-changes"] section a')).toHaveLength(2)
   })
 
   it('names a page without a title as the lists do, and never by its file', async () => {
@@ -437,6 +438,7 @@ describe('signing out with changes in a kept space', () => {
 
   it('sends them first: the server has them, and the app is told that nothing is left', async () => {
     await signOut()
+    await click(button(tk.signOut.view)!)
     expect($('[data-slot="sign-out-texts"]')!.textContent).toContain('一页')
     expect(answer('keep')!.disabled).toBe(true)
     await click(answer('send'))
@@ -465,11 +467,13 @@ describe('signing out with changes in a kept space', () => {
     await signOut({ before }, () => [
       { page: bare, path: `2026-11-21-${bare.slice(-4).toLowerCase()}.md`, kind: 'changed' },
     ])
+    await click(button(tk.signOut.view)!)
     expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.change.changed('买一把剪刀'))
   })
 
   it('names a page without a title as the lists do', async () => {
     await signOut({}, [{ page: 'UNKNOWN9X4K', path: '2026-11-21-9x4k.md', kind: 'new' }])
+    await click(button(tk.signOut.view)!)
     expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.change.new(t.editor.untitled))
   })
 
@@ -516,6 +520,7 @@ describe('signing out with texts that no list has', () => {
     await press()
     await settle(() => answer('delete') !== null, 'the question', 750)
     const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
+    await click(button(tk.signOut.view)!)
     expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.aside(2, name))
     expect(answer('send')!.disabled).toBe(true)
     await click(answer('export'))
@@ -538,6 +543,7 @@ describe('signing out with texts that no list has', () => {
     })
     await press()
     await settle(() => answer('delete') !== null, 'the question', 750)
+    await click(button(tk.signOut.view)!)
     expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.others)
     expect(leaves()).toEqual([{ keep: false, changes: 'send' }])
     await click(answer('delete'))

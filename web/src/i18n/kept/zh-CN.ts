@@ -67,7 +67,7 @@ export const keptZhCN = {
   },
   list: {
     title: '此设备上的更改',
-    help: '这些更改保留在此设备上，尚未发送到服务器。',
+    help: '尚未发送到服务器。',
     none: '所有更改已发送。',
     loading: '正在加载…',
     kinds: {
@@ -81,7 +81,7 @@ export const keptZhCN = {
       unreadable: '无法读取',
     },
     conflicts: '保留了两个版本',
-    conflictsHelp: '请比较两个页面，然后删除不需要的一个。',
+    conflictsHelp: '比较后删除不需要的一个。',
     original: '服务器上的版本',
     copy: '此设备的版本',
     more: (n: number) => `另有 ${n} 项`,
@@ -92,7 +92,8 @@ export const keptZhCN = {
   },
   signOut: {
     title: (n: number) => `有 ${n} 项更改未发出，是否退出登录？`,
-    help: '这些更改仅保存在此设备上，请选择处理方式。',
+    help: '这些更改仅保存在此设备上，删除后无法恢复。',
+    view: '查看更改',
     more: (n: number) => `另有 ${n} 项`,
     change: {
       new: (name: string) => `新建：${name}`,
