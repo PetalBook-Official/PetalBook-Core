@@ -83,6 +83,8 @@ type Options struct {
 	// Writes lets the person write in the spaces that are kept, also without a
 	// network, and sends it. It stays off until all of that is built.
 	Writes bool
+	// Metered is what Engine.Metered is told, as the engine opens.
+	Metered bool
 	// FreeDisk says how many bytes the app may still write (what the file system
 	// says when nil).
 	FreeDisk func() (int64, error)
@@ -205,7 +207,7 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 	beside := func(id string) []string {
 		return []string{filepath.Join(e.root, "unsent", id), filepath.Join(e.root, "kept", id)}
 	}
-	co := copies.Options{DB: e.state, Registry: reg, Manager: e.mgr, Layout: lay, Inbox: locale.WordsFor("", "").Inbox, Device: o.Device, Client: o.Client, CacheLimit: o.CacheLimit, Writes: o.Writes, SameIDs: true, Transport: o.Transport, Logger: o.Logger,
+	co := copies.Options{DB: e.state, Registry: reg, Manager: e.mgr, Layout: lay, Inbox: locale.WordsFor("", "").Inbox, Device: o.Device, Client: o.Client, CacheLimit: o.CacheLimit, Writes: o.Writes, SameIDs: true, Metered: o.Metered, Transport: o.Transport, Logger: o.Logger,
 		Credentials: func(string, string) copies.Credential { return e.sign },
 		Changed:     e.changed,
 		IndexLimits: filestore.PhoneIndex,
@@ -522,6 +524,13 @@ const (
 	// word.
 	SignedInAgain
 )
+
+// Metered tells the engine whether the network is metered, as mobile data is:
+// the app says so whenever that changes, before NetworkBack when both do, and
+// sends every request all the same. While it is, the first copy of a space
+// waits, with the reason copies.ReasonWaitsForWifi; changes come and go, and an
+// attachment that a person opens is fetched. It does not wait.
+func (e *Engine) Metered(on bool) { e.copies.Metered(on) }
 
 // Event tells the engine something. It does not wait.
 func (e *Engine) Event(ev Event) {

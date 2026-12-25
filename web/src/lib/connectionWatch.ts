@@ -4,6 +4,7 @@
 import { focusManager, type Query, type QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
 import { connection, holding } from '@/api/exchange'
+import { isBare } from './bareWait'
 import { createLabel } from './connectionLabel'
 import { onAppState } from './shell'
 
@@ -17,8 +18,10 @@ export const again = {
   shown: 15_000,
   // An event stream that ended is opened again after 1 to 5 seconds, for the same reason.
   stream: [1_000, 5_000],
-  // Loading for this long is said.
+  // Loading for this long is said, and sooner where there is nothing else to see (lib/bareWait): an app takes its launch
+  // screen away by itself after ten seconds, and something is to be read then.
   long: 10_000,
+  bare: 5_000,
 }
 
 const hidden = () => document.visibilityState === 'hidden'
@@ -84,14 +87,15 @@ function doneLoading(query: Query) {
 }
 function startsLoading(qc: QueryClient, query: Query) {
   if (loading.has(query) || query.state.status !== 'pending') return
-  const timer = setTimeout(() => {
+  const look = (last: boolean) => {
     const l = loading.get(query)
     if (!l) return
     if (!isLoading(query)) return doneLoading(query)
+    if (!last && !isBare()) return void (l.timer = setTimeout(look, again.long - again.bare, true))
     l.long = true
     lookAtLoading()
-  }, again.long)
-  loading.set(query, { qc, timer, long: false })
+  }
+  loading.set(query, { qc, timer: setTimeout(look, again.bare, false), long: false })
 }
 
 export const longLoading = {

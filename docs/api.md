@@ -13528,6 +13528,16 @@ whom it asks, a server (`/api`) or the device.
 `404 not_found`. **A space has the same id as on the server**, in addresses, bodies and
 answers, and so do pages. An address or an id can be used on either side as it is.
 
+**Mobile data is the engine's to decide.** The app says whether the network is metered
+(`Engine.Metered`, `Options.Metered`) and hands over every request all the same. While it
+is, only the first copy of a space waits: it does not begin, one that runs stops and later
+goes on from what it has, and the space stays `making` with the reason `waits_for_wifi`.
+One with every file here is finished all the same, and one with something written that is
+not sent does not wait. A failure that another network does not mend, such as a sign-in
+that ended, is shown as it is.
+Changes come and go, and an attachment is fetched when a person opens it; none is fetched
+otherwise.
+
 **Writing has a switch**, `Options.Writes`, which the app does not set yet. While it is
 off, every request but `GET` and `HEAD` is `403 no_permission`, an earlier version of a
 page is `503 not_cached`, and `/device/api/copies` with what is below it is not answered.
@@ -13572,7 +13582,7 @@ and asks no server. The app says when to ask again, with the event `copies.chang
 | `reason` (beside `copies`) | Why nothing is asked of the server for any of them: `other_person`, `locked` (before the first unlock after a start) or `paused`. Left out when it is asked |
 | `space`, `name`, `personal` | The space, and whether it is the person's own |
 | `state` | `making` (the first copy; it cannot be opened yet), `syncing`, `ok`, `unsent`, `offline`, `readonly`, `removing` or `error` |
-| `reason` | Why, or what it waits for: a word such as `unshared`, `gone`, `client_too_old`, `disk_full` (no room on the device), `server_full` (the server has no room for what is to be sent) or `waiting`. One that is not known is passed over. Left out when there is none |
+| `reason` | Why, or what it waits for: a word such as `unshared`, `gone`, `client_too_old`, `disk_full` (no room on the device), `server_full` (the server has no room for what is to be sent), `waits_for_wifi` (the first copy waits while the network is metered; no failure) or `waiting`. One that is not known is passed over. Left out when there is none |
 | `files`, `of` | How far the first copy is; `of` is 0 when that is not known |
 | `unsent` | How many pages and files have something the server does not have. **Each counts once**, whatever was done to it: a page with a draft, one that was moved and changed, and a deleted one are 1 each. Those in `held` are among them |
 | `held` | How many of them the server does not take. They stay on the device, and the others are sent |

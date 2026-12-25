@@ -96,7 +96,7 @@ Over HTTP/1.1 a browser opens 6 connections to a server. At most 4 reads run at 
   - What is read stays in its place where the page is scrolled, and so does the line being written, also on a page too short to be scrolled. Where that line cannot be held (at the very top), the bar waits until nothing was typed for 1.5 seconds. It also waits while one page slides over another (`layout/topRowMotion`).
   - With a keyboard on the screen it is not there, as the announcement bar is not: the page is laid out for what the keyboard leaves. The save state's icon says it meanwhile.
 - "Slow connection" only when a ping took over 2 seconds, until three answers in a row did not.
-- After 10 seconds of loading that is said, with Try again.
+- After 10 seconds of loading that is said, with Try again; after 5 where nothing is on the screen but the bars of the wait (`lib/bareWait`).
 - An error names the reason only as the last ping showed it. A browser does not say why a request failed, so nothing is guessed.
 - What could not be read says so where it would have been (`ErrorState`), and the app around it stays usable: a part of a page or a dialog in its own box, a list in the list's place, a page under its bar. The whole screen is used only when nothing else can be shown: the app was opened and the session could not be read. What was read before stays when reading it again gets no answer.
 - Such a notice gives the reason only for what got no answer; a refusal or a fault keeps its own words. That the system reports no network only picks the words: whether PetalBook can be reached is the pings' to decide.
