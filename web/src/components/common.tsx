@@ -143,6 +143,7 @@ export function ErrorState({
     <div
       ref={box}
       data-slot="error-state"
+      data-stands={whole ? 'all' : undefined}
       data-fault={(error !== undefined && error !== null && !(error instanceof ApiError)) || undefined}
       className={cn(
         'box-border flex flex-col items-center justify-center px-4 text-center',
