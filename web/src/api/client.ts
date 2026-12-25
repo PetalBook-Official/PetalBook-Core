@@ -11,6 +11,16 @@ import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { noteRestoring } from '@/lib/restoring'
 import {
+  beginSignIn,
+  beginsSignIn,
+  onAccountChanged,
+  renewSession,
+  renewsSession,
+  signOutByShell,
+  signsOutByShell,
+  type AccountAnswer,
+} from '@/lib/shell'
+import {
   actingPersonId,
   adoptCurrentPersonId,
   currentPersonId,
@@ -630,7 +640,7 @@ export function onTermsNeeded(fn: () => void): () => void {
   termsListeners.add(fn)
   return () => void termsListeners.delete(fn)
 }
-const asTermsNeeded = (json: unknown): TermsNeeded | null => {
+export const termsNeededOf = (json: unknown): TermsNeeded | null => {
   const b = (json ?? {}) as Record<string, unknown>
   if (typeof b.layer !== 'string' || b.layer === '' || typeof b.version !== 'string') return null
   return {
@@ -646,6 +656,47 @@ const holdListeners = new Set<HoldListener>()
 export function onHold(fn: HoldListener): () => void {
   holdListeners.add(fn)
   return () => void holdListeners.delete(fn)
+}
+
+// --- the session of an app's page ---------------------------------------------------------------
+//
+// The app holds the credential and the page a session made from it, which ends sooner (docs/api.md, "The sign-in of an
+// app"). A request that finds it ended has the app make another, once for all who wait, and is made again. Only the
+// app's word that its own sign-in is over signs the person out.
+let renewing: Promise<AccountAnswer> | null = null
+// Counts them: a refusal of a request that was sent before the last of them says nothing of the session there is now.
+let renewals = 0
+function renewed(since = renewals): Promise<AccountAnswer> {
+  if (since !== renewals) return Promise.resolve('ok')
+  renewing ??= renewSession()
+    .then((answer) => {
+      if (answer === 'ok') renewals++
+      return answer
+    })
+    .finally(() => (renewing = null))
+  return renewing
+}
+// A refusal of the session, in an app that can make another.
+class SessionGone extends Error {
+  readonly refusal: ApiError
+  readonly reason: EndedReason | undefined
+  constructor(refusal: ApiError, reason: EndedReason | undefined) {
+    super(refusal.message)
+    this.refusal = refusal
+    this.reason = reason
+  }
+}
+// What makes a session. In an app it is one of a sign-in the app began, so that it can become the app's.
+const MAKES_SESSION =
+  /^\/(login|setup|register\/confirm|invites\/accept|auth\/(passkey\/finish|email\/(finish|signup)))$/
+
+// The app is another person's now, or nobody's: the session says whose.
+export function watchAccount(): () => void {
+  return (
+    onAccountChanged((user) => {
+      if (!signedOut && currentPersonId() !== null && user !== currentPersonId()) checkAgain()
+    }) ?? (() => undefined)
+  )
 }
 
 // Paths where a 401 is an answer to the request itself (wrong password, a
@@ -810,6 +861,12 @@ function lostText(kind: Kind, path: string, lost: NonNullable<ApiError['lost']>,
 // first time: it may have been made (docs/api.md, "Answers that never came").
 const CHECKS_FIRST = [401, 403, 404, 507]
 
+const appRefused = (code = 'app_refused') =>
+  new ApiError(403, code as ErrorCode, apiErrorText(code, {}) ?? t.errors.unknown)
+
+const lostSession = () =>
+  Object.assign(new ApiError(0, 'network', lostText('read', '/session', 'read', false)), { lost: 'read' as const })
+
 const aborted = () => new DOMException('The operation was aborted.', 'AbortError')
 // A read that met a fault is asked for once more: after the time that was named, when that is this short (seconds).
 const SHORT_WAIT = 5
@@ -847,6 +904,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const person = !byItself(method, barePath)
   let again = false
   let verified = false
+  // The page's session was made again for this request.
+  let anew = false
+  let begun = false
+  // Also where somebody is signed in: an invitation may be accepted there as another person.
+  const begins = MAKES_SESSION.test(barePath) && beginsSignIn()
   const once = (over: Partial<Sending> = {}) =>
     send<T>({
       path,
@@ -861,6 +923,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       bound: bound !== null,
       id: id?.id,
       again,
+      renews: !anew && renewsSession(),
       ...over,
     })
   const noAnswer = (lost: NonNullable<ApiError['lost']>, retry = false) => {
@@ -892,13 +955,34 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
         throw noAnswer('unknown')
       }
     }
+    if (begins) {
+      const { result, code } = await beginSignIn()
+      if (result === 'offline') throw noAnswer('notSent')
+      // Going on would make a browser's session in the app, which could not be finished.
+      if (result === 'refused') throw appRefused(code)
+    }
     for (;;) {
       const instance = connection.instance()
+      const since = renewals
       try {
         const answer = await once()
         if (id) writeIds.made(place, id)
         return answer
-      } catch (e) {
+      } catch (thrown) {
+        let e: unknown = thrown
+        if (e instanceof SessionGone) {
+          const { refusal, reason } = e
+          const answer = await renewed(since)
+          if (opts.signal?.aborted) throw aborted()
+          if (answer === 'ok') {
+            anew = true
+            continue
+          }
+          // The refusal came before anything was made, unless this was a repeat.
+          if (answer === 'offline') throw id && (again || id.before) ? unknown() : noAnswer(write ? 'notSent' : 'read')
+          markSignedOut(reason)
+          e = refusal
+        }
         if (opts.signal?.aborted) throw e instanceof Lost ? aborted() : e
         if (e instanceof Lost) {
           const fault = () => e.status !== undefined && e.status >= 500 && connection.state() !== 'away'
@@ -928,6 +1012,13 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
           verified = true
           if (!(await reverifyHost(reverifyOfferOf(e.body)))) throw e
           continue
+        }
+        // Refused before anything was done, on any route: the server knows the app's sign-in no more.
+        if (e.code === 'signin_expired' && !begun && beginsSignIn()) {
+          begun = true
+          const { result, code } = await beginSignIn(true)
+          if (result === 'ok') continue
+          if (result === 'refused') throw appRefused(code)
         }
         if (e.code === 'already_done') {
           if (id) writeIds.made(place, id)
@@ -979,6 +1070,8 @@ interface Sending {
   bound: boolean
   id: string | undefined
   again: boolean
+  // A session that ended is made again by the app (SessionGone).
+  renews: boolean
 }
 
 // Sends it once. A `Lost` when no answer of the server's came.
@@ -1080,11 +1173,12 @@ async function send<T>(s: Sending): Promise<T> {
       throw numbered(new ApiError(res.status, 'forbidden', message))
     }
     if (gated && loud) gateListeners.forEach((fn) => fn(err.tenant as string))
-    if (res.status === 401 && theirs && !isSignIn && !gated) markSignedOut(endedReasonOf(err.reason))
+    const gone = res.status === 401 && theirs && !isSignIn && !gated
+    if (gone && !s.renews) markSignedOut(endedReasonOf(err.reason))
     if (res.status === 403 && theirs && err.error === 'passkey_required' && !isSignIn && !gated)
       holdListeners.forEach((fn) => fn('passkey'))
     if (res.status === 403 && theirs && err.error === 'terms_required' && !isSignIn) {
-      const terms = asTermsNeeded(json)
+      const terms = termsNeededOf(json)
       // An organization's terms cover that organization: a late refusal of one the tab has left says nothing here, and
       // neither does one of a request that named none (made before the tab knew its organization, so answered for the
       // one the server remembers). A refused switch is about the organization being asked for. A view as a person
@@ -1126,6 +1220,7 @@ async function send<T>(s: Sending): Promise<T> {
     )
     refusal.waits = wait
     refusal.location = res.headers.get('Location') ?? undefined
+    if (gone && s.renews) throw new SessionGone(numbered(refusal), endedReasonOf(err.reason))
     throw numbered(refusal)
   }
   return json as T
@@ -1574,6 +1669,13 @@ export const api = {
     for (let read = 1; ; read++) {
       const said = readMarker()
       s = await request<SessionInfo>('/session', { signal, ...of })
+      // Nobody, for a cookie that is over: the app may still be somebody's.
+      if (s.mode === 'accounts' && !s.user && !s.setup && viewAsId() === null && renewsSession()) {
+        const answer = await renewed()
+        signal?.throwIfAborted()
+        if (answer === 'ok') s = await request<SessionInfo>('/session', { signal, ...of })
+        else if (answer === 'offline') throw lostSession()
+      }
       // Another tab said who is signed in while this was on its way, and it is not whom the answer names: the answer
       // may be from before. Nothing is written from it, and the session is asked again (not for ever).
       const says = readMarker()
@@ -1670,7 +1772,16 @@ export const api = {
     }),
   // Ends the session. A session made through a SAML provider that has a logout service of its own answers where to
   // go on to sign out there (a signed request): that address, else null.
+  // In an app it is the app's sign-in that ends, and this session with it.
   logout: async (): Promise<string | null> => {
+    if (signsOutByShell()) {
+      await signOutByShell().catch(() => {
+        throw new ApiError(0, 'unknown', t.auth.failed)
+      })
+      forgetLastAccount()
+      rememberUser(null)
+      return null
+    }
     const r = await request<{ idpLogout?: string } | undefined>('/logout', { method: 'POST' })
     // On purpose: the browser forgets who it was too (a session that ended by itself keeps it).
     forgetLastAccount()
@@ -1733,7 +1844,8 @@ export const api = {
   accountLinks: (signal?: AbortSignal) =>
     request<{ links: Link[]; providers: Provider[] }>('/account/links', { signal }),
   startLink: (provider: string, ret?: string) =>
-    request<{ url: string }>(`/account/links/${enc(provider)}/start`, {
+    // In an app: a ticket, which the app takes to the provider.
+    request<{ url: string } | { link: string; provider: string }>(`/account/links/${enc(provider)}/start`, {
       method: 'POST',
       body: { purpose: 'signin', ...(ret ? { return: ret } : {}) },
     }),

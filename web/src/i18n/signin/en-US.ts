@@ -129,6 +129,9 @@ export const signinEn: SigninMessages = {
     rate_limited: 'Too many requests. Wait a moment and try again.',
     join_pending:
       'You have asked to join this organization already. Wait for its administrators to answer, or withdraw the request from its waiting page.',
+    join_waiting:
+      'You have asked to join this organization. You can sign in once its administrators have approved the request.',
+    different_account: 'That is the sign-in of another account. Sign in with the account you are using here.',
     join_limit:
       'This organization has too many requests to join waiting, or you have asked too often today. Try again later.',
     sso_required: 'Your organization requires its own single sign-on: sign in with it.',
@@ -220,6 +223,15 @@ export const signinEn: SigninMessages = {
     signedInAs: (name: string) => `Signed in as ${name}`,
     signOut: 'Sign out',
     signingOut: 'Signing out…',
+  },
+  // The last step of a sign-in in an app.
+  finish: {
+    title: 'Signing in…',
+    help: 'This takes a moment.',
+    failedTitle: 'The sign-in could not be completed',
+    failed: 'Something went wrong on the way. Try again.',
+    retry: 'Try again',
+    startAgain: 'Start again',
   },
   held: {
     passwordTitle: 'Choose a new password',

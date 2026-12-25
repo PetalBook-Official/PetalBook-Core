@@ -5,6 +5,7 @@ import { focusManager, type Query, type QueryClient } from '@tanstack/react-quer
 import { ApiError } from '@/api/client'
 import { connection, holding } from '@/api/exchange'
 import { createLabel } from './connectionLabel'
+import { onAppState } from './shell'
 
 export const connectionLabel = createLabel(connection)
 
@@ -166,7 +167,16 @@ export function watchConnection(unsent: () => boolean): void {
       spread = setTimeout(look, serverWasAway ? Math.random() * again.shown : 0)
     })
     window.addEventListener('visibilitychange', look)
-    return () => window.removeEventListener('visibilitychange', look)
+    // A phone's app that comes to the front says so also where its web view was never hidden.
+    const offApp = onAppState((active) => {
+      if (!active) return
+      check()
+      look()
+    })
+    return () => {
+      window.removeEventListener('visibilitychange', look)
+      offApp?.()
+    }
   })
 
   connection.onBack((serverWasAway) => {

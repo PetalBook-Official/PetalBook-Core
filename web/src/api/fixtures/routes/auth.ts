@@ -122,6 +122,7 @@ export const authRoutes: Route[] = [
         setup: a.setup,
         hold: user ? a.hold : null,
         ...(user && a.restricted ? { restricted: true } : {}),
+        ...(user && a.client ? { client: a.client } : {}),
         ...(a.ended && !user ? { endedReason: a.ended } : {}),
         ...(a.mode === 'accounts' ? { methods: { password: true } } : {}),
         ...(a.host ? { host: a.host } : {}),

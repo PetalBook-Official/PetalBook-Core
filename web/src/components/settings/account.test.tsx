@@ -5,6 +5,7 @@ import type { FixtureOptions } from '@/api/fixtures/data/model'
 import type { Link } from '@/api/types'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
+import { installFakeShell } from '@/testing/fakeShell'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { ts } from '@/i18n/signin'
 import { tr } from '@/i18n/reverify'
@@ -310,6 +311,31 @@ describe('the linked sign-ins', () => {
       return: '/settings',
     })
     expect(assign.mock.calls[0][0]).toContain('/callback')
+  })
+
+  it('in an app the link is taken to the provider by the app, and listed after it', async () => {
+    const assign = vi.fn()
+    const shell = installFakeShell({
+      platform: 'ios',
+      calls: ['signin.external'],
+      answers: {
+        'signin.external': () => {
+          m!.fx.data.area.account.links.push(linkOf())
+          return { result: 'signedIn' }
+        },
+      },
+    })
+    try {
+      await open('/settings/security', { providers: [company], data: (d) => void (d.auth.client = 'app') })
+      vi.stubGlobal('location', { ...window.location, assign })
+      await settle(() => panelText().includes(ts.identities.link('Company SSO')), 'the link button')
+      await click(buttonHolding(ts.identities.link('Company SSO')))
+      await settle(() => panelText().includes('mock@example.com'), 'the link')
+      expect(shell.calls).toEqual([{ name: 'signin.external', payload: { provider: 'company', link: 'ticket-1' } }])
+      expect(assign).not.toHaveBeenCalled()
+    } finally {
+      shell.remove()
+    }
   })
 
   it('lists a linked account with its provider, and no link button for that provider; it can be removed', async () => {

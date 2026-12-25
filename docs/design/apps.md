@@ -968,17 +968,17 @@ Calls (web to shell):
 | `update.restart` | none; `denied` when no version is ready or the window is not in front | none; the answer may not arrive | Nothing of updates is shown |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name}]` | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
-| `account.signIn` | `{tenant?}` | none (the shell shows the sign-in page in the account's window) | The web's sign-in page |
-| `account.renew` | none | `{ok}` | The web's sign-in page |
-| `account.reauthenticate` | `{tenant?}` | `{ok}`, after the browser path of native-sign-in.md §4.3 | The re-verification dialog's provider path as today |
-| `account.signOut` | none | none | `POST /api/logout` as today |
+| `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
+| `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
+| `account.reauthenticate` | `{provider, tenant?}`: slugs | As `signin.external` | The page goes to the provider, as today |
+| `account.signOut` | none | none, once this device holds nothing of the person any more, without a network too; rejects when that failed | `POST /api/logout` as today |
 | `app.readyToQuit` | none | none | Not needed |
-| `app.state` | none | The facts for `firstView` (§6.8) | Not needed |
+| `app.facts` (not built; `app.state` is the event) | none | The facts for `firstView` (§6.8) | Not needed |
 | `app.ready` | none, after the first screen (§10) | none | Not needed |
 | `unsent.changed` | `{count}` (§6.8) | none | Nothing |
-| `signin.finish` | none | Signed in, or what is still needed | The web's sign-in ends by itself |
-| `signin.external` | `{provider, address}` | The end of the browser path (native-sign-in.md §4.3) | The page goes to the provider, as today |
-| `passkey.get`, `passkey.create` | The WebAuthn options | The credential | `navigator.credentials` |
+| `signin.finish` | none | `{result: 'done'}`, or `{needs, …}` as the server's `409 signin_unfinished` says it, or `{result: 'failed', code?}` | The web's sign-in ends by itself |
+| `signin.external` | `{provider, address?, invite?, link?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
+| `passkey.get`, `passkey.create` | The server's options, the content of `publicKey` in the JSON form of WebAuthn | The credential in its JSON form; rejects with `code: 'canceled'` when the person closed the sheet. Used when both are listed | `navigator.credentials` |
 | `copies.list`, `copies.set` | server-spaces-offline.md §7 | | Hidden |
 
 Where a payload or a result is only described, slice A1 fixes its form.
@@ -993,9 +993,52 @@ Events (shell to web):
 | `downloads.changed` | `{state: 'none' \| 'idle' \| 'active' \| 'paused' \| 'attention' \| 'done', progress: 0..1 or null}` | What the download icon shows changed (§7.7) |
 | `update.changed` | The state of the app's updates (§7.9) | It changed; sent to every window |
 | `app.focus` | `{focused}` | The window gained or lost focus (the web refetches as on `visibilitychange`) |
-| `account.changed` | `{signedIn}` | After sign-in, renewal failure, sign-out |
+| `account.changed` | `{user}`: the id, or `null` for nobody | After sign-in, when the device's sign-in ended, after sign-out |
+| `app.state` | `{active}` | The app came to the front or left it (the web refetches when it comes) |
 | `net.changed` | `{online}` | The system's network changed: a hint, never proof (§9.6) |
 | `copies.changed` | `{space, state}` | A copy's state changed (server-spaces-offline.md §7) |
+
+**Signing in.** The page draws the sign-in and every step of it; the shell holds the
+credentials and opens the system's sheet. The routes are in docs/api.md, "The sign-in of
+an app". A shell that lists `signin.finish` does all of this:
+
+- **The page never sees a credential**, and the shell refuses every request of the page to
+  `/api/app/` and `/oauth/`. An answer of a call has only the members named here.
+- `account.signIn` comes before each request that makes a session (a password, a code, a
+  passkey, an invitation, a registration), also while somebody is signed in: an invitation can be
+  accepted there as another person. The shell begins an attempt (`POST /api/app/signin`, without
+  the access token), or keeps the open one, and from then on adds `PetalBook-Signin` to
+  the page's requests to `/api`. After `409 signin_expired`, on any route, the page calls it once more with
+  `again: true`, which begins a new attempt, and repeats the request. When the server refuses the attempt
+  (`403 app_refused`) it answers `refused` with the server's code: the page says so, stays where it is and
+  sends nothing. Attempts are in the server's memory, so after a restart it knows none of them.
+- `signin.external` is for a provider. The shell begins an attempt if none is open, opens the
+  sheet, checks `state`, sends the code, and puts the session it gets into the cookies of the
+  page; only then it answers `signedIn`. `link` is the ticket of a link: that attempt is begun
+  with the access token and gives no session. `canceled` is a sheet the person closed, and the
+  page shows no message; `failed` has the server's code. A new call ends the one before, which
+  answers `canceled`. The shell answers `failed` when the sheet did not open within 5 seconds,
+  and `failed` with `expired` after 10 minutes.
+- The page shows where it goes for 1.2 seconds before it makes the call, with Cancel. Cancel after
+  that only takes the page back: a sign-in that is completed in the sheet all the same counts.
+- `signin.finish` follows when the page is in a session with `"client": "signin"`. The shell
+  asks `finish`, stores the tokens, makes the page's session (`POST /api/app/session`) and
+  replaces the cookie before it answers `done`. On `needs` the page shows that step and calls again.
+- `account.renew` follows a `401`, one call for all requests that wait for it. The shell refreshes
+  if it has to, makes a new session and replaces the cookie. `ended`: the device's sign-in is over, or
+  nobody is signed in yet, and the page goes to the sign-in. `offline`, and anything else: nothing is signed out, and the
+  page goes on as without a connection. The shell also renews on its own before the 24 hours are over,
+  because pictures and event streams do not go through this.
+- When somebody else was signed in, their device stays signed in until `finish` succeeds. The
+  shell then ends it as `account.signOut` does. Until then `account.renew` answers `ended`, and
+  the shell does not replace the cookie by itself, once a session of the new sign-in is in the page.
+- `account.reauthenticate` with `tenant` proves the organization's single sign-on, without it
+  the same person signs in again, up to and with `finish` and a new session. The page repeats what it was
+  asked to verify for.
+- `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
+  it signs out all the same: the refresh token is kept, marked for revocation and used for nothing
+  else, until the server has heard of it (`native-sign-in.md` §12.6). While the page is in
+  a sign-in that is not finished it ends that alone, and a device that was signed in before stays so.
 
 Mobile only (a desktop shell does not list them; the web does not depend on
 them on desktop):

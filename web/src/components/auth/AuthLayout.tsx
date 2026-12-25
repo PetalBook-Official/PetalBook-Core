@@ -12,7 +12,8 @@ import { t } from '@/i18n'
 import { tmo } from '@/i18n/moderation'
 
 // The frame of the pages that come before the app: sign in, first-run setup, invite, mail links, terms, consent. A
-// quiet page with the product's mark and one card in the middle; on a phone the card is the page, full width.
+// quiet page with the product's mark and one card in the middle; on a phone the card is the page, full width, and what
+// is in it stands in the middle all the same: the room above and below it is the same while there is enough.
 // Controls inside are 44px high (a finger on a phone or tablet), whichever page puts them here.
 export function AuthLayout({
   title,
@@ -59,13 +60,14 @@ export function AuthLayout({
       data-slot="auth-shell"
       className="flex min-h-svh flex-col bg-card sm:bg-[radial-gradient(60rem_28rem_at_50%_-8rem,color-mix(in_oklch,var(--brand)_9%,transparent),transparent)] sm:bg-muted/50 dark:sm:bg-background"
     >
-      <main className="@container/tiles flex w-full flex-1 flex-col items-center px-0 pt-6 pb-4 sm:justify-center sm:px-4 sm:pt-10">
+      <div className="min-h-6 grow basis-0" aria-hidden="true" />
+      <main className="@container/tiles flex w-full flex-col items-center px-0 sm:px-4">
         <Steps
           join="auth"
           step={step}
           depth={depth}
           data-slot="auth-card"
-          className="flex w-full max-w-[26rem] flex-col gap-5 px-4 pt-2 sm:rounded-2xl sm:border sm:bg-card sm:px-8 sm:py-8 sm:shadow-sm [&_[data-slot=input]]:h-10 [&_[data-slot=input]]:pointer-coarse:h-11 [&_[data-slot=button]]:pointer-coarse:min-h-11"
+          className="flex w-full max-w-[26rem] flex-col gap-5 px-4 sm:rounded-2xl sm:border sm:bg-card sm:px-8 sm:py-8 sm:shadow-sm [&_[data-slot=input]]:h-10 [&_[data-slot=input]]:pointer-coarse:h-11 [&_[data-slot=button]]:pointer-coarse:min-h-11"
         >
           <div className="grid justify-items-center gap-3 text-center">
             {mark ?? (
@@ -106,9 +108,12 @@ export function AuthLayout({
           </Reveal>
         </Steps>
       </main>
-      <footer className="flex items-center justify-center gap-1 px-4 pt-2 pb-6">
-        <LanguageToggle className="size-10" />
-        <ThemeToggle className="size-10" />
+      {/* (Its padding is the inner row's: as its own it would count as room and set the middle off.) */}
+      <footer className="flex min-h-18 grow basis-0 items-end justify-center">
+        <div className="flex items-center gap-1 px-4 pt-2 pb-6">
+          <LanguageToggle className="size-10" />
+          <ThemeToggle className="size-10" />
+        </div>
       </footer>
     </div>
   )

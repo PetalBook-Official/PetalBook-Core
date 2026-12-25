@@ -10,6 +10,9 @@ import { AuthBars, AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { ProviderActions } from '@/components/auth/ProviderButtons'
+import { goingFrame, useGoing } from '@/components/auth/going'
+import { GoingCancel } from '@/components/auth/GoingTo'
+import { signsInByShell } from '@/lib/shell'
 import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -161,8 +164,13 @@ function InviteForm() {
     }
   }
 
+  const going = useGoing(undefined, setError, () => navigate('/', { replace: true }))
   const sso = async (p: PublicProvider) => {
     setError('')
+    if (signsInByShell()) {
+      clearPendingMethod()
+      return going.go(p, { provider: p.slug, invite: token }, '')
+    }
     try {
       const { url } = await api.providerStart(p.kind, p.slug, { intent: 'invite', token, return: '/' })
       // A failure is about this provider, not about one the sign-in page left for.
@@ -174,6 +182,13 @@ function InviteForm() {
   }
 
   if (made) return <AccountMade title={t.invite.title} answer={made} />
+  if (going.to) {
+    return (
+      <AuthLayout title={t.invite.title} {...goingFrame(going.to)}>
+        <GoingCancel onCancel={going.cancel} />
+      </AuthLayout>
+    )
+  }
   if (check.state === 'none') {
     return (
       <AuthLayout title={t.invite.title} intro={t.invite.noToken} step="token" depth={0}>

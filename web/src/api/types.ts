@@ -1857,6 +1857,9 @@ export type ErrorCode =
   | 'signup_expired'
   | 'signin_expired'
   | 'signin_unfinished'
+  | 'signin_failed'
+  | 'app_session_scope'
+  | 'join_waiting'
   | 'app_refused'
   | 'device_limit'
   | 'copy_removed'
@@ -2037,6 +2040,9 @@ export interface SessionInfo {
   endedReason?: EndedReason
   // `passkey`: the signed-in person must register a passkey before anything else.
   hold?: 'passkey' | 'password' | null
+  // `app`: the page's session in an app, made from the app's credential. `signin`: a sign-in in an app that is not
+  // finished yet, which reaches only what that needs. Absent in a browser.
+  client?: 'app' | 'signin'
   // Present (true) while the session is a restricted one: the account was disabled by the site's administrator, and the
   // session reaches only its own account data and signing out (every other request answers 403 `account_disabled`).
   restricted?: boolean

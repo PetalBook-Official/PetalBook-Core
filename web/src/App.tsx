@@ -26,6 +26,7 @@ import {
   onOtherPerson,
   onTermsNeeded,
   onSignedOut,
+  watchAccount,
   onSpaceAccess,
   onUnavailable,
   onViewAsEnded,
@@ -86,6 +87,8 @@ import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { clientOfTenant } from '@/lib/tenantClient'
 import { OfflineBar } from '@/components/OfflineBar'
 import { ConnectionLabel } from '@/components/ConnectionLabel'
+import { finishesSignIn } from '@/lib/shell'
+import { FinishSignIn } from '@/components/auth/FinishSignIn'
 import { anyUnsaved } from '@/editor/saveController'
 import { textWaits } from '@/editor/unsentTexts'
 import { UpdateHost } from '@/components/update/UpdateHost'
@@ -296,6 +299,8 @@ function AuthGate() {
     if (s.hold === 'password') return card(<PasswordChangePage />)
     // The terms of the site, or of an organization, changed: nothing but the page to agree to them.
     if (termsNeeded) return card(<TermsPage needed={termsNeeded} />)
+    // A sign-in in an app that is not the app's yet.
+    if (s.client === 'signin' && finishesSignIn()) return card(<FinishSignIn />)
   }
   // A session for one organization only says so above everything (its refusals elsewhere are not errors to show).
   const scoped = s.user?.scoped ? (s.user.tenants?.find((x) => x.id === s.user?.scoped)?.name ?? '') : ''
@@ -520,6 +525,7 @@ export default function App() {
   )
   // Another person signed in in another tab: this one shows their app, and nothing of the one before.
   useEffect(() => watchPerson(), [])
+  useEffect(() => watchAccount(), [])
   useEffect(() => watchShownPerson(() => queryClient.getQueryData<SessionInfo>(keys.session)?.user?.id ?? null), [])
   // The notices of one person and the space they had open here are not those of the next who signs in without a load.
   useEffect(

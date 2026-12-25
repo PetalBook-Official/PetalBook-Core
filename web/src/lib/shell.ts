@@ -97,9 +97,135 @@ export async function printPage(): Promise<void> {
 export const inPhoneApp = phoneShell
 
 // Passkeys. A phone app's page is not at the server's address, so its web view can use none of the server's passkeys,
-// though it has the API. A shell that gains `passkey.get` and `passkey.create` changes this one answer (and
-// lib/webauthn then calls them).
-export const canUsePasskeys = () => !phoneShell()
+// though it has the API: only a shell that asks the system itself (`passkey.get` and `passkey.create`) can, and
+// lib/webauthn then goes to it.
+export const shellHasPasskeys = () => has('passkey.get') && has('passkey.create')
+export const canUsePasskeys = () => !phoneShell() || shellHasPasskeys()
+// `options` and the credential are the JSON the server speaks. A sheet that was closed ends as the browser's does.
+export async function shellPasskey(what: 'get' | 'create', options: object): Promise<Record<string, unknown>> {
+  try {
+    const credential = await current()!.call(`passkey.${what}`, options)
+    if (typeof credential === 'object' && credential !== null) return credential as Record<string, unknown>
+  } catch (e) {
+    if ((e as { code?: unknown } | null)?.code === 'canceled') throw new DOMException('canceled', 'NotAllowedError')
+    throw e
+  }
+  throw new Error('no credential')
+}
+
+// --- the account of an app (apps.md §7.2, "Signing in") ---
+//
+// The app holds the credential, and the page a session made from it. These say what became of what was asked, as the
+// page goes on by it; each is only for a shell that lists it, which the caller asks first.
+
+// The system's sign-in sheet over the app: a provider's sign-in, or an organization's.
+export interface SheetAnswer {
+  result: 'signedIn' | 'canceled' | 'failed'
+  // Why it failed, as the server names it.
+  code?: string
+}
+async function sheet(name: string, payload: object): Promise<SheetAnswer> {
+  try {
+    const a = (await current()!.call(name, payload)) as Partial<SheetAnswer> | null | undefined
+    if (a?.result === 'signedIn' || a?.result === 'canceled') return { result: a.result }
+    return { result: 'failed', ...(typeof a?.code === 'string' ? { code: a.code } : {}) }
+  } catch {
+    return { result: 'failed' }
+  }
+}
+export interface ProviderSignIn {
+  // Its slug.
+  provider: string
+  // What the person typed, for the provider to begin with.
+  address?: string
+  // The token of the invitation it accepts.
+  invite?: string
+  // The ticket of a link to the account that is signed in (api.startLink).
+  link?: string
+}
+export const signsInByShell = () => has('signin.external')
+export const externalSignIn = (way: ProviderSignIn) => sheet('signin.external', way)
+// The person who is signed in signs in again at a provider, or proves the sign-in an organization (its slug) asks for.
+export const reauthenticates = () => has('account.reauthenticate')
+export const reauthenticate = (what: { provider: string; tenant?: string }) => sheet('account.reauthenticate', what)
+
+// The sign-in that the page took to its end becomes the app's, or what it still needs.
+export type Finished =
+  | { result: 'done' }
+  | { result: 'failed'; code?: string }
+  | { needs: 'password' | 'passkey' }
+  | { needs: 'terms'; terms: unknown }
+export const finishesSignIn = () => has('signin.finish')
+export async function finishSignIn(): Promise<Finished> {
+  try {
+    const a = ((await current()!.call('signin.finish')) ?? {}) as Record<string, unknown>
+    if (a.result === 'done') return { result: 'done' }
+    if (a.needs === 'password' || a.needs === 'passkey') return { needs: a.needs }
+    if (a.needs === 'terms') return { needs: 'terms', terms: a }
+    return { result: 'failed', ...(typeof a.code === 'string' ? { code: a.code } : {}) }
+  } catch {
+    return { result: 'failed' }
+  }
+}
+
+// `ended`: the app has no credential, or the server takes it no more. What failed otherwise is no such word: a page must
+// not be taken away because of it.
+export type AccountAnswer = 'ok' | 'ended' | 'offline'
+async function account(
+  name: string,
+  payload?: object,
+  look?: (answer: Record<string, unknown>) => void,
+): Promise<AccountAnswer> {
+  try {
+    const answer = ((await current()!.call(name, payload)) ?? {}) as Record<string, unknown>
+    look?.(answer)
+    const { result } = answer
+    return result === 'ok' || result === 'ended' ? result : 'offline'
+  } catch {
+    return 'offline'
+  }
+}
+// Before the page asks for a session of its own: the app begins a sign-in, or goes on with the one it has begun.
+// `again`: the server no longer knows that one. `refused`: the server takes no app, or not this one.
+export const beginsSignIn = () => has('account.signIn')
+export async function beginSignIn(again = false): Promise<{ result: AccountAnswer | 'refused'; code?: string }> {
+  let refused: { code?: string } | undefined
+  const result = await account('account.signIn', again ? { again: true } : {}, (a) => {
+    if (a.result === 'refused') refused = typeof a.code === 'string' ? { code: a.code } : {}
+  })
+  return refused ? { result: 'refused', ...refused } : { result }
+}
+// The page's session ended: the app makes another from its credential.
+export const renewsSession = () => has('account.renew')
+export const renewSession = () => account('account.renew')
+
+// Ends the sign-in of the app, the page's session with it, or one that is not finished. Rejects when it did not.
+export const signsOutByShell = () => has('account.signOut')
+export async function signOutByShell(): Promise<void> {
+  await current()!.call('account.signOut')
+}
+
+// Whose the app is now, by id (null: nobody's).
+export function onAccountChanged(handler: (user: string | null) => void): (() => void) | null {
+  if (!hasEvent('account.changed')) return null
+  return current()!.on('account.changed', (payload) => {
+    const user = (payload as { user?: unknown } | null)?.user
+    if (typeof user === 'string' || user === null) handler(user)
+  })
+}
+
+// How many texts are on this device alone: a shell asks before it takes them away.
+export const saysUnsent = () => has('unsent.changed')
+export const setUnsent = (count: number) => void call('unsent.changed', { count })
+
+// A phone's app comes to the front, or goes.
+export function onAppState(handler: (active: boolean) => void): (() => void) | null {
+  if (!hasEvent('app.state')) return null
+  return current()!.on('app.state', (payload) => {
+    const active = (payload as { active?: unknown } | null)?.active
+    if (typeof active === 'boolean') handler(active)
+  })
+}
 
 // Follows the shell's word on whether the window is the one in use; null where the shell does not say.
 export function onAppFocus(handler: (focused: boolean) => void): (() => void) | null {

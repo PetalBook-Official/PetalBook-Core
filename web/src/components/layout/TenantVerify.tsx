@@ -19,7 +19,8 @@ import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn
 import { t } from '@/i18n'
 import type { Place } from './TenantProvider'
 import { Reveal } from '@/components/ui/motion'
-import { canUsePasskeys, inShell } from '@/lib/shell'
+import { canUsePasskeys, inShell, reauthenticate, reauthenticates } from '@/lib/shell'
+import { signInFailure } from '@/components/auth/signInFailure'
 
 // The verification an organization asks of a session before it is entered (docs/api.md, "Security rules per
 // organization"): its single sign-on, or a passkey, taken in the session the person already has. Their personal
@@ -81,6 +82,21 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
       ? () => {
           setBusy(true)
           setError(null)
+          const provider = /^\/api\/auth\/[^/]+\/([^/]+)\/start$/.exec(v.start!)?.[1]
+          if (provider && reauthenticates()) {
+            void (async () => {
+              const madeFor = keepMadeFor()
+              const answer = await reauthenticate({ provider: decodeURIComponent(provider), tenant: place.slug })
+              try {
+                if (answer.result === 'signedIn') await madeFor(async () => verified())
+                else if (answer.result === 'failed') setError(signInFailure(answer.code))
+              } catch (e) {
+                setError(said(e))
+              }
+              setBusy(false)
+            })()
+            return
+          }
           // The server is told where the session is going, so that the way back (a plain page load) lands there.
           const madeFor = keepMadeFor()
           api

@@ -43,6 +43,9 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   copy_removed: '组织管理员已要求移除此离线副本。',
   device_limit: '设备或离线副本的数量已达上限。请退出不再使用的设备，或移除不再需要的离线副本，然后重试。',
   signin_expired: '此次登录已过期，请重新开始。',
+  join_waiting: '你已申请加入该组织，管理员批准后即可登录。',
+  signin_failed: '登录未成功，请重试。',
+  app_session_scope: '应用中无法进行此操作，请改用网页版。',
   signin_unfinished: '登录尚未完成，请先完成剩余步骤。',
 
   // Files and sizes.

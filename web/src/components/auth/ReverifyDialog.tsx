@@ -22,7 +22,8 @@ import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/reverify'
-import { canUsePasskeys, inShell } from '@/lib/shell'
+import { canUsePasskeys, inShell, reauthenticate, reauthenticates } from '@/lib/shell'
+import { signInFailure } from '@/components/auth/signInFailure'
 
 // The step that asks a signed-in person to verify themselves again before a high-risk action (docs/api.md,
 // "Re-verification for high-risk actions"). One dialog for every such action: the app registers it as the host of the
@@ -163,9 +164,21 @@ export function ReverifyDialog({
   }
 
   // Signing in again: through a linked provider, or, with none, from the sign-in page.
-  const signInAgain = async (start?: string) => {
+  const [leaving, setLeaving] = useState('')
+  const signInAgain = async (start?: string, provider = '') => {
     if (busy) return
     setBusy('leave')
+    if (start && reauthenticates()) {
+      setLeaving(provider)
+      hold()
+      const madeFor = keepMadeFor()
+      const answer = await reauthenticate({ provider })
+      if (answer.result === 'signedIn') return madeFor(async () => onVerified())
+      if (answer.result === 'failed') setError(signInFailure(answer.code))
+      settle()
+      setLeaving('')
+      return setBusy(null)
+    }
     const back = encodeURIComponent(hereAddress())
     if (start) return reverifyLeave.to(`/api${start.replace(/^\/api/, '')}?return=${back}`)
     try {
@@ -265,8 +278,9 @@ export function ReverifyDialog({
                           type="button"
                           variant={signInOnly ? 'default' : 'outline'}
                           className="self-end justify-self-end"
+                          busy={leaving !== '' && leaving === p.slug}
                           disabled={busy !== null}
-                          onClick={() => void signInAgain(p.start)}
+                          onClick={() => void signInAgain(p.start, p.slug)}
                         >
                           {tr.signInWith(p.name)}
                         </Button>
@@ -282,7 +296,9 @@ export function ReverifyDialog({
                         {tr.signInAgain}
                       </Button>
                     )}
-                    <p className="text-xs text-muted-foreground">{tr.signInHelp}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {reauthenticates() && providers.length > 0 ? tr.signInHelpInApp : tr.signInHelp}
+                    </p>
                   </div>
                 </>
               )}

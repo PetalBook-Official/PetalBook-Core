@@ -111,7 +111,7 @@ describe('on the way to another sign-in page', () => {
   function Page() {
     going = useGoing(returned)
     return (
-      <a href="#there" onClick={(e) => going.follow(e, 'acme', { name: 'Acme', icon: '' })}>
+      <a href="#there" onClick={(e) => going.follow(e, 'acme', { name: 'Acme', icon: '' }, { provider: 'acme' })}>
         {going.to ? `to ${going.to.name}` : 'here'}
       </a>
     )
