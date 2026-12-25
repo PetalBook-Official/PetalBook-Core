@@ -1182,6 +1182,8 @@ func (pl *applyPlan) mergeOthers(kept func(p string) bool) []applyWrite {
 				put(f, f.Path, o, t, f)
 			case o == "":
 				put(f, f.Path, "", t, f)
+			case onlyKeeps(f.Path, t):
+				// The folder is there, and the text is somebody's.
 			default:
 				conflict(f, f.Path, conflictFilePath(f.Path, t))
 			}
@@ -1314,7 +1316,7 @@ func (pl *applyPlan) placeOthers(ws []applyWrite) error {
 			if err != nil {
 				return err
 			}
-			if n.blob == w.blob && !pl.leaving[w.rel] && !stays[w.rel] {
+			if (n.blob == w.blob || n.blob != "" && onlyKeeps(w.rel, w.blob)) && !pl.leaving[w.rel] && !stays[w.rel] {
 				pl.fileAt[w.of] = w.rel
 				continue
 			}

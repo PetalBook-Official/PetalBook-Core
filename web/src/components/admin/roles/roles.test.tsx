@@ -736,7 +736,7 @@ describe('the step-up of the writes', () => {
     expect(sent().filter((s) => s.startsWith('POST /api/admin/tenants')).length).toBe(1)
     const dlg = document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')!
     await type(dlg.querySelector<HTMLInputElement>('input[type="password"]')!, 'admin123')
-    await click([...dlg.querySelectorAll('button')].find((b) => b.textContent?.includes(trv.passwordSubmit)))
+    await click([...dlg.querySelectorAll('button')].find((b) => b.textContent === trv.passwordSubmit))
     await settle(
       () => text().includes('Stepped') && document.querySelector('[data-testid="reverify-dialog"]') === null,
       'made',

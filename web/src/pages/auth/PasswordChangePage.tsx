@@ -10,16 +10,25 @@ import { PasswordForm } from '@/components/settings/SecurityPanel'
 import { useSignOut } from '@/components/layout/useSignOut'
 import { Button } from '@/components/ui/button'
 import { useNotice } from '@/lib/useNotice'
+import { useParamOnce } from '@/lib/useParamOnce'
+import { signInFailure } from '@/components/auth/signInFailure'
+import { t } from '@/i18n'
+import { tr } from '@/i18n/reverify'
 import { ts } from '@/i18n/signin'
 
 // A session held until the person chooses a new password (`hold: "password"`): they signed in with a temporary
 // password an administrator set. They see this and nothing else, and can sign out. Choosing a password lifts the
-// hold on the server; the session is then read again and the page they asked for shows.
+// hold on the server; the session is then read again and the page they asked for shows. Soon after the sign-in nothing
+// more is asked; later the server asks for a verification first, as for any change of the password.
 export default function PasswordChangePage() {
   const account = useAccount(true)
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
+
+  // A verification at a provider that did not work comes back here.
+  const verifyError = useParamOnce('reverify_error')
+  const failure = error || (verifyError && t.fmt.labeled(tr.providerFailed, signInFailure(verifyError)))
 
   const endSession = useSignOut()
   const signOut = async () => {
@@ -47,7 +56,7 @@ export default function PasswordChangePage() {
         />
       )}
       <FormNotice attempt={attempt} stale={stale}>
-        {error}
+        {failure}
       </FormNotice>
       <Button
         type="button"

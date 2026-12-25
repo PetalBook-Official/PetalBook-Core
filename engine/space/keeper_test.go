@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -275,5 +276,53 @@ func TestAPageThatIsBothNamesOfAMoveStays(t *testing.T) {
 	takeBackCopies(root, []jrec{{Op: "mr", From: "e1.md", To: "e2.md"}})
 	if revOf(same) == "" {
 		t.Error("the page is gone")
+	}
+}
+
+// Each change is told of once it is noted for good, and one that was refused is
+// not. What WhileStill reads is of no change that is half made.
+func TestAChangeOfAKeptSpaceIsToldOf(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "s")
+	st := &refusing{Store: keptStore(root)}
+	s, err := Open(Options{Root: root, StateDir: filepath.Join(root+"-kept", "state"), Store: st, CommitIdle: time.Hour, CommitMax: 2 * time.Hour, ResyncInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	told := 0
+	s.OnKept(func() {
+		if told++; len(s.cm.kept.open) != 0 {
+			t.Error("told of before it was over")
+		}
+	})
+	make := func(title string) error {
+		_, err := s.Create(Author{}, CreateInput{Meta: page.Meta{{Key: "title", Value: title}}, Body: "text\n"})
+		return err
+	}
+	if err := make("Alder"); err != nil || told != 1 {
+		t.Fatalf("told %d times: %v", told, err)
+	}
+	st.full = true
+	if err := make("Birch"); err == nil || told != 1 {
+		t.Fatalf("told %d times: %v", told, err)
+	}
+	st.full = false
+	if _, _, err := s.TakeIn(t.Context(), nil); err != nil || told != 1 {
+		t.Fatalf("told %d times: %v", told, err)
+	}
+	if err := s.WhileStill(t.Context(), func() error {
+		files, err := st.Unsent(t.Context())
+		if !slices.Contains(files, "Alder.md") || len(s.cm.kept.open) != 0 || len(s.cm.kept.left) != 0 {
+			t.Errorf("%q", files)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	if err := s.WhileStill(stopped, func() error { t.Error("called"); return nil }); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }

@@ -37,11 +37,13 @@ const (
 	ReasonRemoved   = "removed"    // removal asked for
 	ReasonNames     = "names"      // files some systems cannot store
 	ReasonSpace     = "disk_full"
-	ReasonTooOld    = "client_too_old"
-	ReasonMoving    = "moving"            // its files are half way between two versions
-	ReasonRestored  = "no_common_history" // the local state is older than the copy
-	ReasonFailed    = "failed"
-	ReasonNotYet    = "not_yet" // a copy without Git: writing is not built yet
+	// ReasonServerFull: the server has no room for what is to be sent.
+	ReasonServerFull = "server_full"
+	ReasonTooOld     = "client_too_old"
+	ReasonMoving     = "moving"            // its files are half way between two versions
+	ReasonRestored   = "no_common_history" // the local state is older than the copy
+	ReasonFailed     = "failed"
+	ReasonNotYet     = "not_yet" // a copy without Git, and Options.Writes is off
 )
 
 // reach is whether another credential of the account still reaches a space.

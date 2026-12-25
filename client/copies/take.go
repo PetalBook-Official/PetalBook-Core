@@ -1,7 +1,6 @@
 package copies
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,7 +27,11 @@ import (
 //	... which the server does not have now     from the start, of its commit now
 //	the server went back, or the store does    every file by its id, then the texts
 //	not know what it has                       that are not here
-//	nothing is coming                          what changed since the store's commit
+//	the server lacks a commit it had named     the same, and what it replaces is
+//	before                                     kept beside the copy (Part.Back)
+//	nothing is coming                          what changed since the store's commit,
+//	                                           and the pages that an answer to a
+//	                                           change has brought further than that
 
 // A step has about so much text or so many files.
 const (
@@ -39,8 +42,16 @@ const (
 // receiver is what is needed of the store of a copy.
 type receiver interface {
 	gitstore.Taker
+	UnsentFiles(ctx context.Context) ([]filestore.UnsentFile, error)
 	Coming(ctx context.Context) (filestore.Coming, error)
 	Receive(ctx context.Context, p filestore.Part) error
+	Send(ctx context.Context, id string, paths []string) error
+	Sent(ctx context.Context) ([]filestore.Change, error)
+	Answered(ctx context.Context, id string, a filestore.Answer) error
+	Settled(ctx context.Context, id string) error
+	Rebase(ctx context.Context, files []filestore.Name, change string) error
+	Mark(ctx context.Context) (string, error)
+	ReadBlobsByID(ctx context.Context, ids []string) (map[string][]byte, error)
 }
 
 // errNoReceiver: the app has given a store that nothing can be put into.
@@ -86,51 +97,47 @@ func (s *Service) fillStore(ctx context.Context, r row) (tip string, err error) 
 	})
 }
 
-// takeInto brings an open copy without Git to where the server is.
-func (s *Service) takeInto(ctx context.Context, r row, up Upstream, sp *space.Space, fetch bool) error {
-	st, ok := sp.Taker().(receiver)
-	if !ok {
-		return errNoReceiver
-	}
+// takeInto brings an open copy without Git to where the server is, and notes what
+// is not sent of it. all says that nothing before it failed.
+func (s *Service) takeInto(ctx context.Context, r row, up Upstream, sp *space.Space, st receiver, fetch, all bool) error {
 	tip := r.Shared
-	if fetch {
-		if s.low() {
-			return ErrDiskFull
-		}
-		drafts, err := s.draftsOf(ctx, r.ID)
-		if err != nil {
+	low := fetch && s.low()
+	if fetch && !low {
+		var err error
+		if tip, err = s.take(ctx, r, up, st, func(ctx context.Context) error { return s.place(ctx, r, sp) }); err != nil {
 			return err
 		}
-		tip, err = s.take(ctx, r, up, st, func(ctx context.Context) error {
-			_, _, err := sp.TakeIn(ctx, func(page string) bool { return drafts[page] })
-			return err
-		})
-		// Also after an error, as one set may be in and the next one not. It is before
-		// the row says that the copy is at tip: cut off here, it is done with the next
-		// try. An attachment that is on its way is looked at when it is here.
-		s.mu.Lock()
-		if c := s.copies[r.ID]; c != nil {
-			c.taken++
-		}
-		s.mu.Unlock()
-		if err := cmp.Or(err, s.dropOld(ctx, r, st)); err != nil {
+		if err := s.dropOld(ctx, r, st); err != nil {
 			return err
 		}
 	}
-	unsent := r.Unsent
-	if own, ok := st.(gitstore.Unsent); ok {
-		left, err := own.Unsent(ctx)
-		if err != nil {
-			return err
+	if err := s.count(ctx, r.ID, st, func(r *row) {
+		r.Shared, r.Looked = tip, tip
+		if all && !low {
+			r.Synced = s.now()
 		}
-		unsent = len(left)
+	}); err != nil || !low {
+		return err
 	}
+	return ErrDiskFull
+}
+
+// place has the space take in what its store has received.
+func (s *Service) place(ctx context.Context, r row, sp *space.Space) error {
+	drafts, err := s.draftsOf(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	_, _, err = sp.TakeIn(ctx, func(page string) bool { return drafts[page] })
+	// Also after an error, as a part may be in. It is before the row says that the
+	// copy is at another commit: cut off here, it is done with the next try. An
+	// attachment that is on its way is looked at when it is here.
 	s.mu.Lock()
 	if c := s.copies[r.ID]; c != nil {
-		c.dirty = false // nothing is sent from it
+		c.taken++
 	}
 	s.mu.Unlock()
-	return s.update(ctx, r.ID, func(r *row) { r.Shared, r.Looked, r.Unsent, r.Synced = tip, tip, unsent, s.now() }, nil)
+	return err
 }
 
 // draftsOf are the pages of a copy that somebody has a draft of.
@@ -260,19 +267,30 @@ func (t *taking) run(ctx context.Context, place func(context.Context) error) (st
 			}
 			return c.Tip, nil
 		}
-		q, had := space.ChangesRequest{Since: c.Tip}, 0
+		q, had := space.ChangesRequest{Since: c.Tip, Also: c.Also}, 0
 		if c.Unsure || byID {
 			q = space.ChangesRequest{NoText: true} // most of the texts are here
 		}
 		if c.Commit != "" && !c.Whole && c.After != "" && !anew {
 			q.At, q.Since, q.After, had = c.Commit, c.Since, c.After, c.Files
 			q.NoText = c.Since == "" && (c.Tip != "" || c.Unsure)
+			if q.Also = nil; c.Since != "" {
+				q.Also = c.Also // in every part, those it was begun with
+			}
+		}
+		if q.At == "" {
+			// Only its own word on these tells whether it went back: a server that is
+			// at the copy's commit may have lost the answers since.
+			if q.Ask = c.Answers; q.Since == "" && c.Tip != "" {
+				q.Ask = append(slices.Clone(q.Ask), c.Tip)
+			}
 		}
 		switch err := t.set(ctx, q, c.Tip, had); {
 		case err == nil:
 			begun, anew, missing = true, false, -1
 		case err == errNothingNew:
-			return c.Tip, nil
+			// What the server made of a sent page may wait, or one whose draft has gone.
+			return c.Tip, place(ctx)
 		case err == errWentBack && !byID:
 			byID = true
 		case saysAtUnknown(err) && q.At != "" && !renewed:
@@ -296,8 +314,9 @@ var (
 // set receives a set of files, or the rest of one, of which had are here. tip is
 // the commit the copy is at.
 func (t *taking) set(ctx context.Context, q space.ChangesRequest, tip string, had int) error {
+	back := false
 	step := t.step(func(files []filestore.File, after, next string) error {
-		return t.st.Receive(ctx, filestore.Part{Commit: q.At, Since: q.Since, After: after, Read: giving(files, next)})
+		return t.st.Receive(ctx, filestore.Part{Commit: q.At, Since: q.Since, After: after, Back: back, Read: giving(files, next)})
 	})
 	step.after = q.After
 	for {
@@ -305,9 +324,13 @@ func (t *taking) set(ctx context.Context, q space.ChangesRequest, tip string, ha
 			switch {
 			case q.Since != "" && !st.Follows:
 				return errWentBack
+			case slices.ContainsFunc(q.Ask, func(c string) bool { return !slices.Contains(st.Asked, c) }):
+				back = true
+				t.s.log.Warn("the server went back to an older state; what it replaces is kept beside the copy", "space", t.id)
 			case q.At == "" && q.Since != "" && st.Tip == tip:
 				return errNothingNew
 			}
+			q.Ask = nil
 			q.At = st.Tip // what follows is of this commit
 			step.had, step.of = had, had+st.Files
 			t.shown(step.had, step.of)

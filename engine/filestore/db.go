@@ -27,8 +27,9 @@ const layoutVersion = 1
 // schema: only what the server has. What is not sent is in the records.
 //
 //	file    each page by its id, each other file by its path. commit_id is the
-//	        commit it is from, '' while that is not confirmed. here is 0 for what
-//	        is listed and not in the folder: attachments, links.
+//	        commit it is from, '' while that is not confirmed, and change_id the
+//	        change it was sent in when that commit has something else (side.Change).
+//	        here is 0 for what is listed and not in the folder: attachments, links.
 //	text    contents by id, that the other tables refer to; packed says whether
 //	        they are compressed
 //	theirs  the server's newer version of what is left alone here; blocked is for
@@ -38,11 +39,14 @@ const layoutVersion = 1
 //	coming  a set that is being received (receive.go), and what of it is not
 //	        placed yet
 //	was     the pages' texts that were replaced, and when, in Unix seconds
+//	ahead   what an answer has brought further than the tip (answer.go): pages by
+//	        their keys, and other files with what the server had at the tip, a
+//	        blob '' for nothing
 //	state   tip and flags, by name
 const schema = `
 CREATE TABLE file (
 	key TEXT PRIMARY KEY, path TEXT NOT NULL, mode TEXT NOT NULL, size INTEGER NOT NULL, blob TEXT NOT NULL, commit_id TEXT NOT NULL,
-	here INTEGER NOT NULL
+	change_id TEXT NOT NULL, here INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX file_path ON file(path);
 CREATE INDEX file_blob ON file(blob);
@@ -57,6 +61,9 @@ CREATE TABLE coming (
 	part INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE TABLE was (blob TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (blob, key)) WITHOUT ROWID;
+CREATE TABLE ahead (
+	key TEXT PRIMARY KEY, mode TEXT NOT NULL, size INTEGER NOT NULL, blob TEXT NOT NULL
+) WITHOUT ROWID;
 CREATE TABLE state (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 `
 
@@ -147,10 +154,10 @@ func checkLayout(ctx context.Context, q asker) error {
 	if err := q.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
 		return err
 	}
-	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('file', 'text', 'theirs', 'move', 'coming', 'was', 'state')`).Scan(&tables); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('file', 'text', 'theirs', 'move', 'coming', 'was', 'ahead', 'state')`).Scan(&tables); err != nil {
 		return err
 	}
-	if v != layoutVersion || tables != 7 {
+	if v != layoutVersion || tables != 8 {
 		return errLayout
 	}
 	return nil
@@ -213,16 +220,16 @@ type row struct {
 	here bool
 }
 
-const rowColumns = `key, path, mode, size, blob, commit_id, here`
+const rowColumns = `key, path, mode, size, blob, commit_id, change_id, here`
 
 func scanRow(sc interface{ Scan(...any) error }) (r row, err error) {
-	err = sc.Scan(&r.key, &r.side.Path, &r.side.Mode, &r.side.Size, &r.side.Blob, &r.side.Commit, &r.here)
+	err = sc.Scan(&r.key, &r.side.Path, &r.side.Mode, &r.side.Size, &r.side.Blob, &r.side.Commit, &r.side.Change, &r.here)
 	return r, scanned(err)
 }
 
 func putRow(ctx context.Context, q asker, r row) error {
-	_, err := q.ExecContext(ctx, `INSERT OR REPLACE INTO file (`+rowColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		r.key, r.side.Path, r.side.Mode, r.side.Size, r.side.Blob, r.side.Commit, r.here)
+	_, err := q.ExecContext(ctx, `INSERT OR REPLACE INTO file (`+rowColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.key, r.side.Path, r.side.Mode, r.side.Size, r.side.Blob, r.side.Commit, r.side.Change, r.here)
 	return err
 }
 

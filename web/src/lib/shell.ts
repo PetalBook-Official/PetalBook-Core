@@ -159,7 +159,8 @@ export interface ProviderSignIn {
   address?: string
   // The token of the invitation it accepts.
   invite?: string
-  // The ticket of a link to the account that is signed in (api.startLink).
+  // The ticket of a link to the account that is signed in (api.startLink), or of a verification of the session
+  // (api.startReverifySignIn).
   link?: string
 }
 export const signsInByShell = () => has('signin.external')

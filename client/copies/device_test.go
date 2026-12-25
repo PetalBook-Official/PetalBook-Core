@@ -43,6 +43,8 @@ type device struct {
 	live bool
 	// phone: there is no Git; the copies are kept by engine/filestore.
 	phone bool
+	// writes: it may be written in all the same (Options.Writes).
+	writes bool
 	// app, when set, is the app's sign-in: a token is in no file.
 	app copies.Credential
 	// final, when set, bounds the last sending of a close.
@@ -71,6 +73,15 @@ func newGitless(t *testing.T) *device {
 	return openDevice(t, filepath.Join(dir, "data"), func(d *device) { d.phone = true })
 }
 
+// newWriting is newGitless with the switch on: what is written goes to the server.
+func newWriting(t *testing.T) *device {
+	t.Helper()
+	d := newGitless(t)
+	d.writes = true
+	d.restart()
+	return d
+}
+
 func openDevice(t *testing.T, dir string, more ...func(*device)) *device {
 	t.Helper()
 	d := &device{t: t, dir: dir, free: 1 << 40, clock: time.Now()}
@@ -84,6 +95,7 @@ func openDevice(t *testing.T, dir string, more ...func(*device)) *device {
 
 func (d *device) open() {
 	d.t.Helper()
+	d.gone = false
 	ctx := context.Background()
 	if err := os.MkdirAll(d.dir, 0o700); err != nil {
 		d.t.Fatal(err)
@@ -127,9 +139,9 @@ func (d *device) open() {
 		beside := func(id string) []string {
 			return []string{filepath.Join(d.dir, "unsent", id), filepath.Join(d.dir, "kept", id)}
 		}
-		opt.Beside = beside
+		opt.Beside, opt.Writes, opt.SameIDs = beside, d.writes, true
 		opt.Stores = func(id, root, state string, look bool) gitstore.Store {
-			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Look: look})
+			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Look: look, Now: opt.Now})
 		}
 	}
 	if d.app != nil {
@@ -171,7 +183,6 @@ func (d *device) close() {
 func (d *device) restart() {
 	d.t.Helper()
 	d.close()
-	d.gone = false
 	d.open()
 }
 
@@ -227,7 +238,7 @@ func (d *device) killAt(step string, nth int, f func()) (next *device) {
 	case <-dead:
 	}
 	d.gone = true
-	next = openDevice(d.t, to, func(n *device) { n.phone = d.phone })
+	next = openDevice(d.t, to, func(n *device) { n.phone, n.writes = d.phone, d.writes })
 	// When all is over it goes on after all, on a disk nobody looks at any more,
 	// so that it can be closed: the test's folder is deleted next, and Windows
 	// deletes no open file.

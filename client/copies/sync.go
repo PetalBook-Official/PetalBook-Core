@@ -12,7 +12,7 @@ import (
 	"petalbook.app/core/engine/space"
 )
 
-// One sync of one copy.
+// One sync of one copy with Git (send_files.go has that of one without).
 //
 // The words: shared is the last commit the copy and the server both have (S in
 // the design), tip the server's commit just fetched (T). What is not sent is
@@ -126,7 +126,7 @@ func (s *Service) sync(ctx context.Context, id string, v verdict, byHand bool) e
 	}
 	defer release()
 	if s.opt.Stores != nil {
-		return stopped(ctx, s.takeInto(ctx, r, cred.up, sp, v.Fetch))
+		return stopped(ctx, s.syncFiles(ctx, r, cred.up, sp, v, byHand))
 	}
 	p := &pass{s: s, id: id, r: r, c: c, a: a, up: cred.up, sp: sp, byHand: byHand, send: v.Send, fetch: v.Fetch, last: !v.Fetch, current: v.Current, files: s.partFiles, text: maxPartText}
 	if err := p.run(ctx); err != nil {
@@ -716,8 +716,8 @@ func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
 	snd.Accepted = got.Commit
 	p.s.mu.Lock()
 	p.c.quotaAt = ""
-	if got.Conflicts > 0 {
-		p.c.conflicts = got.Conflicts
+	if len(got.Conflicts) > 0 {
+		p.c.conflicts = len(got.Conflicts)
 	}
 	p.s.mu.Unlock()
 	return true, p.save(ctx, snd)

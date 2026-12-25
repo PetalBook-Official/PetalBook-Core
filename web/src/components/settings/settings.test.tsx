@@ -154,10 +154,11 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePassword)
     await settle(() => document.querySelector('[data-slot="dialog-content"]') !== null, 'password dialog')
     const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
-    expect(box.textContent).toContain(t.settings.current)
     expect(box.textContent).toContain(t.settings.newPassword)
     expect(box.textContent).toContain(t.auth.confirmPassword)
-    expect(box.querySelectorAll('input[type="password"]')).toHaveLength(3)
+    // Who it is, the verification asks for: no field for the password in use.
+    expect(box.querySelectorAll('input[type="password"]')).toHaveLength(2)
+    expect(box.querySelector('[autocomplete="current-password"]')).toBeNull()
   })
 
   it('security: the password dialog has its action in the footer, not in the form', async () => {

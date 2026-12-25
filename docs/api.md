@@ -50,6 +50,7 @@ The web app talks to the server only through this API.
   `app_refused`, `app_session_scope`, `copy_removed` (403), `device_limit`,
   `signin_expired`, `signin_failed` and `signin_unfinished` (409); see "Offline copies: the routes of a device" and
   "The sign-in of an app, and the copies an organization sees".
+  An engine on a phone adds `online_only` (409); see "Kept spaces on a phone".
 - **Cross-site requests.** These rules keep other web sites from using a
   browser to change pages, and in loopback-only mode from reading them. They
   apply to every request. With `--insecure-no-auth` a site that controls a DNS
@@ -1927,7 +1928,7 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `sessions_ended` | a site administrator ended a person's session or all of them, or a person ended their own | `by` (`admin`, `self`), `count` |
 | `sessions_viewed` | a site administrator looked at another person's sessions; at most once an hour for the two; the audit log shows it to the site's administrators only, and the person's own account data has it too, saying only that an administrator looked | |
 | `passkey_added`, `passkey_removed` | a passkey was registered or deleted | `passkey`, `by` (`user`, `admin`) |
-| `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`) |
+| `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`, `signin`: at a linked provider) |
 | `secret_changed` | a secret of the site or of a tenant was set or cleared (see "Secrets") | `name`, `scope` (`site`, `tenant`), `change` (`set`, `cleared`); never the value. The captcha's secret and the mail password also write it, through their own forms, as `setting_changed` with `key` `captcha.secret` and `to` `"changed"`, and `mail_changed` |
 | `provider_created`, `provider_changed`, `provider_deleted` | a sign-in provider changed | `slug`, `kind`, the changed fields (secrets as `"changed"`) |
 | `tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted` | a tenant's own sign-in provider changed (3.6 d3; its tenant's rows) | as `provider_*` |
@@ -1970,7 +1971,7 @@ The codes of this section, besides those of "Conventions":
 | `local_login_refused` | 403 | `ssoOnly` is in effect and a non-administrator signed in with a password or a passkey, or accepted an invite with a password |
 | `passkey_required` | 403 | the password was right but this person must use a passkey; or the session is held until a passkey is registered |
 | `passkey_failed` | 401 (sign-in), 400 (registration) | the ceremony is unknown or expired, or the credential did not verify |
-| `reverify_required` | 403 | the action is high-risk and the session is not fresh; `methods` says how to verify again (see "Re-verification for high-risk actions") |
+| `reverify_required` | 403 | the action is high-risk and the session is not fresh; `methods` says how to verify again, and `purpose`, where there is one, what the verification has to be made for (see "Re-verification for high-risk actions") |
 | `reverify_failed` | 403 | a password, code or passkey given to verify again did not verify |
 | `email_code_failed` | 401 | a mailed sign-in code was wrong, expired or used, or the address was sent none (one answer for all) |
 | `email_code_off` | 403 | signing in with a mailed code is off for the request's tenant (`signin.emailCode`), or for the organization a sign-up would join |
@@ -2079,13 +2080,19 @@ by another account while mail is off (nothing could prove it). Audit:
 
 ### `POST /api/account/password`
 
-`{"current": "…", "new": "…"}`. `current` is required when the user has a
-password and must be left out when they have none (an account made through
-single sign-on). Wrong `current`: `403 forbidden`. `204`. The person's other
-sessions end; their API tokens and OAuth grants stay (they changed it
+`{"new": "…"}`: sets the first password or another. It takes no password: the
+session has to have been verified for this (`403 reverify_required` with
+`purpose: "password"` otherwise, see "A verification for one purpose"), and
+the change uses that verification up, so it is asked every time. A new
+password that is refused (`400 invalid`) uses nothing up. `204`. The person's
+other sessions end; their API tokens and OAuth grants stay (they changed it
 themselves and still hold the account; an administrator's temporary password,
-below, ends those too). In a session held for a new password, `new` equal to
-`current` (the temporary password) is `400 invalid`; a person who must have a
+below, ends those too). In a session held for a new password, nothing is asked
+within ten minutes of the sign-in: the person has just given the temporary
+password, and the session can do nothing else. After that it is asked as
+anywhere, and the re-verification routes are open to such a session for it
+(verifying does not lift the hold). There `new` equal to the temporary password
+is `400 invalid`; a person who must have a
 passkey and has none of this host stays held, now with `hold: "passkey"`,
 instead of the hold being lifted.
 
@@ -2256,9 +2263,33 @@ the provider (`start` is its sign-in address; a new session made by a
 sign-in is fresh), so nobody is shut out of their own account. The client
 repeats the request after one of the routes below succeeds.
 
+**A verification for one purpose.** Changing the password takes no password,
+so neither the sign-in, however recent, nor a verification made for something
+else is enough for it: whoever holds an unlocked device would have either. Its
+refusal carries `"purpose": "password"` beside the methods, and the client
+sends that `purpose` with the way the person chooses (`…/password`,
+`…/passkey/begin`, `…/email/begin`, `…/signin/start`; a passkey's ceremony and a
+mailed code keep the purpose they were begun with). Such a verification
+
+- counts for that one act, for five minutes, in the session that made it, and
+  is used up by the act in the same transaction: of two changes at once, one
+  is answered `reverify_required`;
+- also counts for every other action, as any verification does;
+- is made only by a way the account had when the session signed in. A passkey,
+  an address or a provider linked since is not offered and does not verify for
+  it, as a recent sign-in is enough to add one. After another sign-in it does. A
+  link that only connected repositories counts from when it was made to sign in;
+- is made at a provider only when the account has no password (`signin` is not
+  among the methods otherwise), as a browser still signed in there may come back
+  without a question;
+- at a provider is made by `…/signin/start`, in the same session: a new sign-in
+  is no verification for a purpose.
+
+`password` is the only purpose; another is `400 invalid`.
+
 **The actions that ask** (`reverify_required`):
 
-- set or change the password (`POST /api/account/password`);
+- set or change the password (`POST /api/account/password`), every time, by a verification made for it;
 - add a passkey (`POST /api/account/passkeys/begin` and `/finish`) or delete one (`DELETE /api/account/passkeys/{id}`);
 - add an address, make one the primary, remove one (`POST /api/account/emails`, `POST /api/account/emails/primary`, `DELETE /api/account/emails/{email}`), and change the primary address through `PATCH /api/account` (`email` other than the current);
 - link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`, `POST /api/auth/{kind}/{slug}/start` with `intent: "link"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
@@ -2287,12 +2318,16 @@ joins it on purpose.
 "signin": []}`. `method` is how it became fresh (`signin` for the sign-in
 itself, else `password`, `passkey` or `email`); `until` is absent when the
 session was never fresh; `addresses` are the verified addresses a code can be
-mailed to, the primary first. The web asks before an action that it knows is
+mailed to, the primary first. With `?purpose=password` it answers for that
+purpose: `fresh` is whether a verification for it waits to be used,
+`windowSeconds` 300, and the methods are those that count for it. The web asks before an action that it knows is
 high-risk.
 
 #### `POST /api/session/reverify/password`
 
-`{"password": "…"}`. `200` with the answer of the `GET`. A wrong password is
+`{"password": "…", "purpose": "password"}` (`purpose` optional, as in the
+routes below). `200` with the answer of the `GET` (for the purpose, if there is
+one). A wrong password is
 `403 reverify_failed` and counts like a wrong password at sign-in: the same
 failure caps and lock-out (`429 rate_limited` with `Retry-After`), shared with
 the sign-in. `409 no_password` for an account that has none.
@@ -2300,7 +2335,8 @@ the sign-in. `409 no_password` for an account that has none.
 #### `POST /api/session/reverify/passkey/begin`, `…/finish?ceremony={id}`
 
 As presenting a passkey to one's session ("When a passkey is required"), for
-this purpose only: `begin` is `{"ceremony", "options"}` (`409 no_passkey`,
+re-verification only: `begin` takes `{"purpose"}` (optional) and answers
+`{"ceremony", "options"}` (`409 no_passkey`,
 `409 passkey_not_presentable`), `finish` takes the credential and answers as
 the password does. The ceremony is the session's own. Like a passkey sign-in,
 it is never stopped by the lock of the account's password sign-in (which
@@ -2309,8 +2345,8 @@ anyone can set off by typing wrong passwords), and a wrong passkey
 
 #### `POST /api/session/reverify/email/begin`, `…/finish`
 
-`begin` takes `{"address": "…"}` (optional; the primary when it is left out)
-and mails a six-digit code, by the site's sender, to an address the account
+`begin` takes `{"address": "…", "purpose": "password"}` (both optional; the
+primary address when it is left out) and mails a six-digit code, by the site's sender, to an address the account
 holds verified, never to another or to an unverified one (`404 not_found`;
 `409 no_verified_email` when the account has none; `409 mail_not_configured`).
 It answers `202 {"sent": true, "address": "…", "expires": "…"}`. The code
@@ -2327,6 +2363,23 @@ nothing, as it proves the mailbox). `finish` takes `{"code": "…"}` and
 answers as the password does; a wrong one is `403 reverify_failed`, counted by
 the code's own five tries and the caps below, never towards the sign-in's
 failures or lock, and the lock of the password sign-in does not stop it.
+
+#### `POST /api/session/reverify/signin/start`
+
+`{"provider": "<slug>", "purpose": "password", "return": "/settings/security"}`
+(`return` optional). For a purpose only (`400 invalid` without one), at a
+provider of `signin` for the purpose (`404 not_found` for any other, and for an
+account that has a password). `200` with
+`{"url": "…"}`, where to send the browser; the attempt cookies are set. The
+provider's callback verifies the session that asked, by the identity its person
+has linked there, makes no new session, and returns to `return`; when it
+fails, to `/settings/security?reverify_error=<code>` (the codes of `sso_error`;
+`different_account` for another person's identity, `expired` when the session is
+no longer the one that asked, the account has got a password meanwhile, or the
+provider says that the sign-in is an old one). An OpenID Connect provider other
+than Google and Apple is asked for a new sign-in (`prompt=login`, `max_age=0`). In the page of an app it answers
+`{"link": "…", "provider": "<slug>"}` in place of `url`, the ticket the app
+takes to the provider as for a link (see "A provider, in an app").
 
 Every attempt, by any method, is also held to a cap per session and per
 account over ten minutes. Each success is audited as `reverified` with the
@@ -7023,7 +7076,8 @@ however long the header is (up to 256 KB).
 file in that version. `change` is `add`, `edit` (content changed), `move`
 (only the path changed) or `delete`. A version in which the page was deleted
 has no `rev`. `via` is `mcp` or `token` for a commit made through MCP or with an API
-token (its `Changed-via` trailer, see "MCP"), and absent otherwise.
+token (its `Changed-via` trailer, see "MCP"), `offline` for a change that a device made
+in its copy of the space ("Offline copies: the routes of a device"), and absent otherwise.
 
 #### `GET /api/spaces/{space}/pages/{id}/versions/{commit}`
 
@@ -13091,7 +13145,8 @@ line feed, with the bytes of a text right after the line that announces it.
   page that is gone has the id it had. A move is two lines, a page gone from one
   path and there at another. `mode` and `blob` are missing where `deleted`.
 - **`text: true`**: `size` bytes follow, and then the next line. It is said for
-  pages and for the settings under `.petalbook/`. Attachments, other files,
+  pages, for the settings under `.petalbook/`, and for the files `.gitkeep`, which keep
+  folders without a page. Attachments, other files,
   symbolic links (`120000`) and other repositories (`160000`) are only listed.
 - **`also` lists every file with such an id**, when more than one has it.
 - **A page of `also` that the space does not have** is
@@ -13190,6 +13245,11 @@ What a device wrote, as one change: one commit, or nothing.
   many commits the files come has no limit of its own and hardly costs time. The
   change is made whole, and other saves in the space wait while its files are
   written, about a second for each 1,000 pages.
+- **A folder without a page** is kept by the file `<folder>/.gitkeep`, the only hidden
+  file that is taken; at the top of the space it is `400 invalid`. It is empty, but for
+  one that somebody has written a text into: that moves and is deleted with its folder.
+  An empty one for a folder that has one already changes nothing, and is answered with
+  the `blob` that is there.
 - **An attachment**, under `assets/`, is never put over another: other bytes at a path
   that is taken are `409 conflict` with `path`. Some spaces keep their attachments
   outside the repository. For the device the difference is this: `changes` does not
@@ -13255,7 +13315,7 @@ Refusals, all with nothing written:
 | | |
 |---|---|
 | `409 base_unknown` | `files` names every file, as `{"page", "path"}`, whose base the server cannot use: the commit is not in the history any more, or did not have that blob at that path; the change is not there. The device compares ids and says what these come from now. The other files are not judged |
-| `400 invalid` | `path` says which file: a name no system can store, a path under `.petalbook/`, a page whose text has another id, two files that are one or that come from one, a base that is not said in full, a folder where a file is |
+| `400 invalid` | `path` says which file: a name no system can store, a hidden file, a path under `.petalbook/`, a page whose text has another id, two files that are one or that come from one, a base that is not said in full, a folder where a file is |
 | `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
 | `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
 | `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |
@@ -13454,6 +13514,174 @@ An item is `{"user": {"id", "username", "name"}, "space": {"id", "name"}, "insta
 "removalAsked", "removed"}`. `state` is `kept`, `removal_asked` (the device has not said
 yet that the copy is gone) or `removed`. `seen` is exact to the day. `lastFetch`,
 `unsentAt`, `removalAsked` and `removed` are left out while there is nothing to say.
+
+## Kept spaces on a phone: `/device/api`
+
+A phone app has the engine in it (`client/phone`), which keeps spaces of one person of
+one server on the device. The app hands it each request of the web app whose address
+begins with `/device/api/` (`docs/design/apps.md` §6.9). Nothing listens on the network,
+and no cookie, credential or `Authorization` reaches it. The page chooses by the address
+whom it asks, a server (`/api`) or the device.
+
+**The routes are the server's.** `/device/api/<route>` is asked and answers as
+`/api/<route>` does, errors included, and is about the kept spaces only: another space is
+`404 not_found`. **A space has the same id as on the server**, in addresses, bodies and
+answers, and so do pages. An address or an id can be used on either side as it is.
+
+**Writing has a switch**, `Options.Writes`, which the app does not set yet. While it is
+off, every request but `GET` and `HEAD` is `403 no_permission`, an earlier version of a
+page is `503 not_cached`, and `/device/api/copies` with what is below it is not answered.
+What follows holds when it is on. A write needs `Content-Type: application/json`, and may
+have `PetalBook-Request` (see "Answers that never came"). Every answer of the engine's
+has `PetalBook-API: 1`, refusals and those of `/device/api/copies` too: the page takes one
+without it for something else's.
+
+| Written on the device | Route below `/device/api/spaces/{space}` |
+|---|---|
+| A page's text | `PUT /pages/{id}` |
+| A draft, and its end | `PUT` and `DELETE /pages/{id}/draft`, `POST /pages/{id}/commit` |
+| Properties | `PATCH /pages/{id}/props` |
+| New, moved and deleted pages | `POST /pages`, `POST /pages/{id}/move`, `DELETE /pages/{id}`, `POST /pages/batch` |
+| Folders | `POST /folders`, `POST /folders/move`, `DELETE /folders` |
+
+- **`200` says that it is on the disk** of the device, in the file and in the record of
+  what is not sent. It says nothing of the server.
+- **Everything else is `409 online_only`**: it is there when the space is asked of the
+  server. That is every other write (attachments, import, pins, favorites, views, tags,
+  types, templates, preferences and all that is kept under `.petalbook/`), and the
+  history of a page with its earlier versions. Nothing was changed.
+- **A move or deletion of a folder that would change the settings of the space too**, as
+  that of a folder with a type, a look or pinned pages of its own does, is `409 online_only` as a whole: a device
+  cannot send settings. So is the move of a folder with a file in it that is not on the
+  device, which holds pages and lists the rest.
+- `403 no_permission` is a space that this person may only read, or may not write in now.
+  A text that is refused stays in the page, and a draft stays where it is.
+
+### `GET /device/api/copies`
+
+The spaces that are kept on the device, or about to be, from memory: it waits for nothing
+and asks no server. The app says when to ask again, with the event `copies.changed`.
+
+```json
+{"copies": [{"space": "01JD3K8Q7Z", "name": "My notes", "personal": true, "state": "unsent",
+  "files": 0, "of": 0, "unsent": 3, "held": 1, "conflicts": 0, "synced": 1797500000000}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `reason` (beside `copies`) | Why nothing is asked of the server for any of them: `other_person`, `locked` (before the first unlock after a start) or `paused`. Left out when it is asked |
+| `space`, `name`, `personal` | The space, and whether it is the person's own |
+| `state` | `making` (the first copy; it cannot be opened yet), `syncing`, `ok`, `unsent`, `offline`, `readonly`, `removing` or `error` |
+| `reason` | Why, or what it waits for: a word such as `unshared`, `gone`, `client_too_old`, `disk_full` (no room on the device), `server_full` (the server has no room for what is to be sent) or `waiting`. One that is not known is passed over. Left out when there is none |
+| `files`, `of` | How far the first copy is; `of` is 0 when that is not known |
+| `unsent` | How many pages and files have something the server does not have. **Each counts once**, whatever was done to it: a page with a draft, one that was moved and changed, and a deleted one are 1 each. Those in `held` are among them |
+| `held` | How many of them the server does not take. They stay on the device, and the others are sent |
+| `conflicts` | Of how many pages both versions were kept, in the last change that had such a page, since the app started |
+| `aside` | How many texts are kept beside the space that the person was not told of yet, see `POST …/aside` below. Left out when it is 0 |
+| `synced`, `keptUntil`, `next` | Milliseconds since 1970: the last sync; until when a copy is held that the server does not give any more; the next try. Left out when there is none |
+
+### `GET /device/api/copies/{space}/unsent`
+
+Which pages these numbers are. `404 not_found` for a space that is not kept, or whose
+first copy is not whole.
+
+```json
+{"items": [
+  {"page": "01JD3K8Q80", "path": "New.md", "kind": "new"},
+  {"page": "01JD3K8Q81", "path": "Moved/Page.md", "from": "Page.md", "kind": "moved"},
+  {"page": "01JD3K8Q82", "path": "Long.md", "kind": "changed", "held": "too_large", "limit": 5242880},
+  {"page": "01JD3K8Q83", "kind": "draft"}],
+ "conflicts": [{"kind": "body", "page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "copyPage": "01JD3K8Q84", "copyPath": "Tang/暮雪 (conflict copy).md"}]}
+```
+
+- **`items` has one entry for each page or file**, as many as `unsent` says. A window that
+  has texts of its own which it did not hand over adds those of its pages whose `page` is
+  not in `items`: then there is one number for both.
+- `page` is left out for a file that is no page. `path` is where it is, or where the
+  server has it when it is deleted. It is left out where it is not known.
+- `kind` is one of
+
+| `kind` | Meaning |
+|---|---|
+| `new` | The server does not have it |
+| `changed` | Its text is another |
+| `moved` | It is at another place, `from` is where the server has it, and its text may be another too |
+| `deleted` | It is deleted here |
+| `draft` | Only a draft of it is here |
+| `unreadable` | What was written cannot be read from the disk any more. It is not deleted, and nothing is sent of it |
+
+- `held` is there when the server does not take it: `too_large` (`limit` is the largest
+  size in bytes, left out when nobody said it), `refused`, `name` (a hidden file, which no
+  space takes), `not_a_page` (a page without a usable id, or not text),
+  `not_an_ordinary_file` or `with_a_held_file` (it
+  belongs with one that is held: it takes its place, or shows it), `copy_setting` (a
+  setting of the space, which only the server changes) or `not_on_this_device` (a file
+  that was moved here, of which the device never had the content, and which the server
+  does not have any more where it was). It is tried again when it is another text, when
+  the server's limit is another one, and with a sync that the person asks for. One that
+  is held keeps nothing else from going.
+- `aside` is as in `copies`, and left out when it is 0.
+- `conflicts` are as in the answer of `apply` (see "Offline copies: the routes of a
+  device"), and a kind that is not known is passed over.
+
+The list has no parts. It is short but for a folder with thousands of pages that was
+moved, so it is asked for when it is shown or when `unsent` is another number, and not
+with every change.
+
+**How it is sent.** What is not sent goes in parts of at most 10,000 files and 64 MiB.
+Files that take each other's places, and a page with an attachment it shows, are in one
+part; so is a moved folder that fits. When the server does not take a file, that is held
+and the rest goes. When it has no room (`507`), the space has the reason `server_full`,
+everything stays, and only deletions go until something is changed here, the person asks
+for a sync or a day has passed: room is made elsewhere too, so once a day the smallest
+part is tried, and the rest follows when that is taken. A `413` that a proxy before the
+server gives is dealt with like the server's own, after the server was asked whether it
+has the change: it goes in smaller parts, and a single file that is still too large is
+held as `too_large` without a `limit`.
+
+When the server was put back to an older state and does not have what an edit began from
+(`409 base_unknown`), the edit goes as it is if the page is the same there, as a new page
+that names the first one in `conflict_of` if it is another, and as the page itself if
+there is none.
+
+### `POST /device/api/copies/{space}/aside`
+
+When a server was put back to an older state, the device takes over what it has, and may
+have had the last copy of a newer text. That is not sent by itself. It is kept beside the
+space, and is in what `ExportUnsent` writes, in the folder for kept files. So is what
+was damaged, or had no place in the space.
+
+The page says that there are `aside` such texts and how long they stay, and offers the
+export, where the app can export one space (`copies.export`, server-spaces-offline.md §7);
+elsewhere it says nothing, so that nothing is deleted that nobody could get at. **An export
+does not count as told by itself**: the person may give up when they are asked where the
+files are to go. The page sends that number once `copies.export` has succeeded, which it
+does only when the files are saved, or when the person puts the message away:
+
+`{"shown": 3}` answers `{"aside": 0}`, what is still to be told. When there is another
+number by now nothing is noted, and the answer is that number. **A text is deleted 30
+days after the page has said so, never before that**, and a wrong date does not shorten
+the time. `400 invalid` for a number below 0, `404 not_found` as above.
+
+### `POST /device/api/copies/{space}/settle`
+
+Before a space is asked of the server again: writes the drafts of the space to its files,
+sends everything, takes in what the server has, and then looks on the disk whether
+anything is left that the server does not have. `unsent` alone would not do: it is the
+number of the last look. The body is `{}`. It takes as long as the sending; a request that
+is given up ends it, and nothing is lost by that.
+
+```json
+{"settled": false, "reason": "held", "unsent": 1}
+```
+
+- **Only after `settled: true` may the page ask the server for this space.** After
+  anything else it stays with the device, and says why.
+- `reason` is there when `settled` is false: `offline` (the server was not reached),
+  `held` (the server does not take something), `unsent` (something is left all the same,
+  written meanwhile for example), or a `reason` of the copy or of all of them.
+- `unsent` is what is left, counted as above.
+- `404 not_found` as for `unsent`. Asked again it does the same again.
 
 ## Usage by platform and version
 

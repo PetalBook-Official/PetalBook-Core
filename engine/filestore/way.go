@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,7 +27,8 @@ import (
 //
 //	petalbook-change <form> <sha256 of all that follows this line>\n
 //	{the head, as JSON}\n
-//	<the records, one after the other, without the text as the server had it>
+//	<the records, one after the other; the text as the server had it is only in
+//	those of pages that begin from an earlier change, as no commit has it>
 const (
 	wayMagic = "petalbook-change"
 	wayForm  = 1
@@ -35,13 +37,17 @@ const (
 
 type wayHead struct {
 	ID    string `json:"id"`
-	Keys  []key  `json:"keys"`  // of what it names, as far as is known when it is damaged
-	Sizes []int  `json:"sizes"` // of the records
+	Tip   string `json:"tip,omitempty"` // the commit the copy was at
+	Keys  []key  `json:"keys"`          // of what it names, as far as is known when it is damaged
+	Sizes []int  `json:"sizes"`         // of the records
 }
 
 // Change is a change that is on its way.
 type Change struct {
-	ID    string
+	ID string
+	// Tip is the commit the copy was at (Coming.Tip) when Send wrote the change
+	// down: while it is there still, no answer to the change is Old.
+	Tip   string
 	Pages []OnItsWay
 	// Damaged: it cannot be sent again. The server may have it; Settled ends it
 	// once that is dealt with. Pages has what can still be told, without texts.
@@ -55,8 +61,15 @@ type OnItsWay struct {
 	From    string // the path the server had it at, "" for a new one
 	Base    string // the content the server had, by its id
 	Commit  string // the commit that is from, "" when it is not confirmed
-	Path    string // "" for one that is deleted
-	Text    []byte // nil for one that is deleted, and what is in the folder only
+	// BaseChange is set when no commit has that content: the page was changed
+	// again after it was sent, and the server had merged what was sent. It is the
+	// id of that earlier change, Commit the commit made for it, From the path and
+	// BaseText the text it was sent with. "" and nil for every other.
+	BaseChange string
+	BaseText   []byte
+	Path       string // "" for one that is deleted
+	Blob       string // the content it has, also without Text
+	Text       []byte // nil for one that is deleted, one that only moved, and what is in the folder only
 }
 
 // ErrOnItsWay: a page is part of a change that has no answer yet.
@@ -86,22 +99,29 @@ func (s *Store) Send(ctx context.Context, id string, paths []string) error {
 	if _, ok := s.sent[id]; ok {
 		return ErrOnItsWay
 	}
-	var keys []key
+	if s.db == nil || s.unsound.Load() {
+		return errUnsound
+	}
+	tip, err := getState(ctx, s.db, stateTip)
+	if err != nil {
+		return err
+	}
+	by := make(map[string][]key, len(s.recs))
+	for k, r := range s.recs {
+		by[r.at()] = append(by[r.at()], k)
+	}
+	named := map[key]bool{}
 	for _, p := range paths {
-		n := len(keys)
-		for k, r := range s.recs {
-			if r.at() == p && !slices.Contains(keys, k) {
-				keys = append(keys, k)
-			}
-		}
-		if n == len(keys) && !slices.ContainsFunc(keys, func(k key) bool { return s.recs[k].at() == p }) {
+		if len(by[p]) == 0 {
 			return fmt.Errorf("%s has nothing that is not sent", p)
 		}
+		for _, k := range by[p] {
+			named[k] = true
+		}
 	}
-	slices.Sort(keys)
-	head := wayHead{ID: id, Keys: keys}
+	head := wayHead{ID: id, Tip: tip, Keys: slices.Sorted(maps.Keys(named))}
 	var all []byte
-	for _, k := range keys {
+	for _, k := range head.Keys {
 		if s.isNamed(k) {
 			return ErrOnItsWay
 		}
@@ -109,7 +129,9 @@ func (s *Store) Send(ctx context.Context, id string, paths []string) error {
 		if err != nil {
 			return err
 		}
-		r.FromText, r.from = false, nil
+		if err := s.wholeBase(ctx, r); err != nil {
+			return err
+		}
 		data, err := r.encode()
 		if err != nil {
 			return err
@@ -142,8 +164,30 @@ func (s *Store) Send(ctx context.Context, id string, paths []string) error {
 		os.Remove(file)
 		return err
 	}
-	s.sent[id] = keys
+	s.sent[id] = named
 	return s.step("change on its way")
+}
+
+// wholeBase has the record of a page say all that a server needs to know of where
+// it begins: the commit, or the text too when that is of an earlier change. Hold
+// mu.
+func (s *Store) wholeBase(ctx context.Context, r *record) error {
+	if r.From.Change == "" {
+		r.FromText, r.from = false, nil
+		return nil
+	}
+	if r.from == nil { // the page only moved since
+		data, ok, err := s.byID(ctx, s.db, r.From.Blob)
+		if err != nil {
+			return err
+		} else if !ok {
+			// It goes as if that commit had it, and the server says that it has not.
+			r.From.Change = ""
+		}
+		r.from = data
+	}
+	r.FromText = r.from != nil
+	return nil
 }
 
 // Sent are the changes that have no answer yet, by their ids. One that cannot be
@@ -155,11 +199,11 @@ func (s *Store) Sent(ctx context.Context) (out []Change, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for id, keys := range s.sent {
-		c := Change{ID: id}
-		_, rs, err := readWay(s.wayPath(id))
+		head, rs, err := readWay(s.wayPath(id))
+		c := Change{ID: id, Tip: head.Tip}
 		if errors.Is(err, errWay) {
 			c.Damaged = true
-			for _, k := range keys {
+			for _, k := range slices.Sorted(maps.Keys(keys)) {
 				w := OnItsWay{Page: k.page()}
 				if w.Page == "" {
 					w.Path = strings.TrimPrefix(string(k), "f:")
@@ -170,7 +214,8 @@ func (s *Store) Sent(ctx context.Context) (out []Change, err error) {
 			return nil, err
 		}
 		for _, r := range rs {
-			c.Pages = append(c.Pages, OnItsWay{Page: r.Page, Version: r.Version, From: r.From.Path, Base: r.From.Blob, Commit: r.From.Commit, Path: r.To.Path, Text: r.to})
+			c.Pages = append(c.Pages, OnItsWay{Page: r.Page, Version: r.Version, From: r.From.Path, Base: r.From.Blob, Commit: r.From.Commit,
+				BaseChange: r.From.Change, BaseText: r.from, Path: r.To.Path, Blob: r.To.Blob, Text: r.to})
 		}
 		out = append(out, c)
 	}
@@ -178,9 +223,9 @@ func (s *Store) Sent(ctx context.Context) (out []Change, err error) {
 	return out, nil
 }
 
-// Settled ends the change id: it has its answer, and what the server has of its
-// pages now stands in the database and in their records; or it never came there.
-// Records that say nothing more go.
+// Settled ends the change id without an answer: it never came to the server, and
+// what it named is unsent as before. Records that say nothing more go. One that
+// has its answer is ended by Answered.
 func (s *Store) Settled(ctx context.Context, id string) error {
 	if err := s.mayWrite(ctx); err != nil {
 		return err
@@ -193,6 +238,11 @@ func (s *Store) Settled(ctx context.Context, id string) error {
 	if !wayID(id) {
 		return fmt.Errorf("%q cannot be the id of a change", id)
 	}
+	return s.endWay(id)
+}
+
+// endWay has a change not be on its way any more. Hold mu.
+func (s *Store) endWay(id string) error {
 	if err := os.Remove(s.wayPath(id)); err != nil && !gone(err) {
 		return err
 	}
@@ -229,7 +279,7 @@ func (s *Store) isNamed(k key) bool { return s.unsent().isNamed(k) }
 
 func (u unsent) isNamed(k key) bool {
 	for _, keys := range u.sent {
-		if slices.Contains(keys, k) {
+		if keys[k] {
 			return true
 		}
 	}
@@ -260,7 +310,7 @@ func (s *Store) dropFinished() (some bool, err error) {
 // loadWays finds out what is on its way. A file that cannot be read may name any
 // page: no record goes then. Hold mu.
 func (s *Store) loadWays() error {
-	s.sent, s.wayBad = map[string][]key{}, false
+	s.sent, s.wayBad = map[string]map[key]bool{}, false
 	es, err := os.ReadDir(s.opt.Unsent)
 	if err != nil {
 		return err
@@ -277,14 +327,17 @@ func (s *Store) loadWays() error {
 		if errors.Is(err, errWay) {
 			s.opt.Log("a change that is on its way cannot be read; nothing that is not sent is given up", "file", e.Name(), "error", err)
 			s.wayBad = true
-			s.sent[id] = head.Keys
+			s.sent[id] = map[key]bool{}
+			for _, k := range head.Keys {
+				s.sent[id][k] = true
+			}
 			continue
 		} else if err != nil {
 			return err
 		}
-		keys := make([]key, len(rs))
-		for i, r := range rs {
-			keys[i] = r.key()
+		keys := make(map[key]bool, len(rs))
+		for _, r := range rs {
+			keys[r.key()] = true
 		}
 		s.sent[id] = keys
 	}

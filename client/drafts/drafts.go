@@ -11,6 +11,7 @@ package drafts
 import (
 	"context"
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"log/slog"
 	"strings"
@@ -283,16 +284,13 @@ func (s *Service) fileCall(l *sync.Mutex, spaceID, pageID string, f func()) {
 	f()
 }
 
-// enter is called with the page's lock l held, at the start of everything that
-// reads or changes the page's drafts: it waits until no write of that page's
-// file is going on (fileCall), so each of them sees the file and
+// enter is called with the lock l of these pages held, at the start of everything
+// that reads or changes their drafts: it waits until no write of a file of theirs
+// is going on (fileCall), so each of them sees the file and
 // the drafts as they are after it.
-func (s *Service) enter(l *sync.Mutex, spaceID, pageID string) {
-	key := spaceID + "\x00" + pageID
+func (s *Service) enter(l *sync.Mutex, spaceID string, pageIDs ...string) {
 	for {
-		s.pmu.Lock()
-		done := s.writing[key]
-		s.pmu.Unlock()
+		done := s.beingWritten(spaceID, pageIDs)
 		if done == nil {
 			return
 		}
@@ -300,6 +298,22 @@ func (s *Service) enter(l *sync.Mutex, spaceID, pageID string) {
 		<-done
 		l.Lock()
 	}
+}
+
+// beingWritten is closed when a file of these pages is written that is being
+// written now, and nil for none.
+func (s *Service) beingWritten(spaceID string, pageIDs []string) chan struct{} {
+	s.pmu.Lock()
+	defer s.pmu.Unlock()
+	if len(s.writing) == 0 {
+		return nil
+	}
+	for _, id := range pageIDs {
+		if done := s.writing[spaceID+"\x00"+id]; done != nil {
+			return done
+		}
+	}
+	return nil
 }
 
 // rebased makes d the draft that the changes of the file since its base lead to:
@@ -676,6 +690,30 @@ func (s *Service) DeletePage(ctx context.Context, spaceID, pageID string) error 
 	return userstate.DeletePageDrafts(ctx, s.db.Q(), spaceID, pageID)
 }
 
+// DeletePages is DeletePage for the pages of one change that deleted many: a
+// statement or so for each of the locks, however many there are. The pages are gone
+// whether or not who asked is still there, so an end of ctx does not end it, and what
+// fails for some of them does not keep the drafts of the others.
+func (s *Service) DeletePages(ctx context.Context, spaceID string, pageIDs []string) error {
+	byLock := map[*sync.Mutex][]string{}
+	for _, id := range pageIDs {
+		l := s.lock(spaceID, id, "")
+		byLock[l] = append(byLock[l], id)
+	}
+	var failed error
+	for l, ids := range byLock {
+		failed = errors.Join(failed, func() error {
+			l.Lock()
+			defer l.Unlock()
+			s.enter(l, spaceID, ids...)
+			bk, cancel := bookkeeping(ctx)
+			defer cancel()
+			return userstate.DeletePagesDrafts(bk, s.db.Q(), spaceID, ids)
+		}())
+	}
+	return failed
+}
+
 // DeletePageFile deletes a page, as userID, and, in the same exclusion, every
 // user's draft of it. A draft store racing the delete either lands before it and is removed
 // with the rest, or finds the page gone and is refused: it can never leave a
@@ -854,6 +892,26 @@ func (s *Service) Commit(ctx context.Context, sp *space.Space, spaceID, userID, 
 		return nil, s.conflict(spaceID, pageID, userID, d, ce.Current)
 	}
 	return p, err
+}
+
+// CommitAll commits every draft of a person in a space, held ones too. One that
+// cannot be is left as Commit leaves it, and does not keep the others: the error
+// has all of them.
+func (s *Service) CommitAll(ctx context.Context, sp *space.Space, spaceID, userID string) error {
+	versions, err := userstate.DraftVersions(ctx, s.db.Q(), spaceID, userID)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for id, version := range versions {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(errs, err)...)
+		}
+		if _, err := s.Commit(ctx, sp, spaceID, userID, id, version); err != nil {
+			errs = append(errs, fmt.Errorf("the draft of %s: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // apply saves a draft's content and removes the draft if it has not been

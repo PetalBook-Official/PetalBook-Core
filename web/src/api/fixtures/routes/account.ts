@@ -205,7 +205,15 @@ export const accountRoutes: Route[] = [
       return { user: plain(u) }
     },
   ],
-  ['POST', '/api/account/password', () => undefined],
+  [
+    'POST',
+    '/api/account/password',
+    (c) => {
+      if (String(c.body.new ?? '').length < 8)
+        throw new Refusal(400, 'invalid', 'A password has at least 8 characters.')
+      if (c.data.auth.hold === 'password') c.data.auth.hold = null
+    },
+  ],
   [
     'DELETE',
     '/api/account/links/:id/repos',
