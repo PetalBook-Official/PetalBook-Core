@@ -314,6 +314,8 @@ export const tenantsZhCN = {
         local_only: '仅密码',
       },
       'signin.passkeyRoles': { admin: '管理员', member: '成员', viewer: '只读成员' },
+      'apps.access': { allow: '允许', refuse: '不允许' },
+      'apps.platforms': { '*': '所有平台', desktop: '桌面端', ios: 'iOS 和 iPadOS', android: 'Android' },
       'admin.viewAs.notify': {
         none: '不通知本人',
         after: '开始查看后通知本人',
@@ -365,6 +367,7 @@ export const tenantsZhCN = {
       rate: '请求频率',
       signin: '登录',
       sessions: '会话',
+      apps: '应用',
       captcha: '验证码',
       storage: '存储',
       cache: '缓存',
@@ -543,6 +546,10 @@ export const tenantsZhCN = {
       'signin.windowMinutes': '失败统计时间窗（分钟）',
       'sessions.idleDays': '会话闲置失效天数',
       'sessions.maxDays': '会话最长保留天数',
+      'apps.access': '使用 PetalBook 应用',
+      'apps.platforms': '允许使用应用的平台',
+      'apps.idleDays': '应用登录闲置失效天数',
+      'apps.maxDays': '应用登录最长保留天数',
       'captcha.provider': '验证码提供方',
       'captcha.contexts': '需要验证码的场合',
       'storage.remotes.require': '空间必须使用的远端仓库',
@@ -682,6 +689,12 @@ export const tenantsZhCN = {
         '这个组织的成员闲置多少天后会话结束。须短于全站的值，除非全站允许更长。对已有的会话同样生效。',
       'sessions.maxDays':
         '这个组织的成员的会话最长持续多少天，无论使用是否频繁。须短于全站的值，除非全站允许更长。对已有的会话同样生效。',
+      'apps.access':
+        '全站的值决定能否使用 PetalBook 应用登录；组织的值决定能否在应用中打开该组织的空间。不允许时仍可使用网页版，设备上的离线副本保留为只读。',
+      'apps.platforms': '允许使用应用时，可以使用哪些平台的应用。未选中的平台按不允许处理。',
+      'apps.idleDays':
+        '应用闲置多少天后登录失效，范围为 1 到 90 天。组织的值决定其成员多久未使用后，需重新登录才能在应用中打开该组织的空间。对已有的登录同样生效。',
+      'apps.maxDays': '应用的登录最长持续多少天，无论使用是否频繁。留空表示不限。对已有的登录同样生效。',
       'captcha.contexts':
         '对这个组织的成员，哪些表单需要验证码：登录、重置密码和注册（为这个组织打开表单时，即 ?tenant=）。不带组织打开的表单使用全站的设置；全站要求的验证码始终要求。',
       'audit.signins': '默认开启。关闭后，这个组织的登录不再写入记录。核心类别（安全、管理、数据、系统）不能关闭。',

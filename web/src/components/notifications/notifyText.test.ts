@@ -104,6 +104,20 @@ describe('the notice that attachments were cleaned up on their own', () => {
   })
 })
 
+describe('the notice that an offline copy is to be removed', () => {
+  it('names the space and the device, and says so when changes are lost with it', () => {
+    const of = (unsent: number) =>
+      describeNotification({
+        ...note('offline_copy_removal', { space: 'SP1', name: 'Handbook', device: 'My phone', unsent }),
+        ref: 'SP1',
+      })
+    expect(of(0).title).toBe(tn.items.offlineCopyRemoval.title('Handbook'))
+    expect(of(0).body).toBe(tn.items.offlineCopyRemoval.body('My phone', false))
+    expect(of(2).body).toBe(tn.items.offlineCopyRemoval.body('My phone', true))
+    expect(of(2).body).not.toBe(of(0).body)
+  })
+})
+
 describe('the notice that a space moved to another organization', () => {
   const moved = (removed: boolean) =>
     describeNotification({

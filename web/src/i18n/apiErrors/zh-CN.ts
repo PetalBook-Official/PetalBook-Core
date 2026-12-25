@@ -38,6 +38,13 @@ export const apiErrorsZhCN: ApiErrorTexts = {
           : '暂时无法完成，请稍后再试。'
     }${p.notified ? '已通知站点管理员。' : ''}`,
 
+  // The apps and the offline copies of a device.
+  app_refused: '此处不允许在这台设备上使用 PetalBook 应用，请改用网页版。',
+  copy_removed: '组织管理员已要求移除此离线副本。',
+  device_limit: '设备或离线副本的数量已达上限。请退出不再使用的设备，或移除不再需要的离线副本，然后重试。',
+  signin_expired: '此次登录已过期，请重新开始。',
+  signin_unfinished: '登录尚未完成，请先完成剩余步骤。',
+
   // Files and sizes.
   at_unknown: '空间在此期间回到了较早的状态，请重新开始。',
   base_unknown: '空间中已经没有这些改动所依据的版本。',

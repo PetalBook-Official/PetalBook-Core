@@ -11,6 +11,11 @@ import (
 // knows, never what it may do.
 const ClientHeader = "PetalBook-Client"
 
+// InstallHeader names the installation that asks, by the id it registers its
+// copies with (docs/api.md, "Offline copies: the routes of a device"). Several
+// may have one sign-in: with it a removal reaches the one it was asked for.
+const InstallHeader = "PetalBook-Install"
+
 // Client is an app: its platform (desktop, ios, android), its version, the
 // system, the number of the bridge to its interface and the engine's version.
 type Client struct {

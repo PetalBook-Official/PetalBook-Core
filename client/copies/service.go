@@ -135,6 +135,14 @@ type credential struct {
 	// are the copies that were taken up since the last of them (credRow.Pending).
 	signedIn int
 	tookUp   map[string]bool
+	// after is the last copy, by id, that the server spoke of before it refused a
+	// later part of the question; "" when the next question begins with the first.
+	// stalled is where a question got no further, which the ones after it have to
+	// pass before they count as getting on; "" when all of them were answered.
+	after, stalled string
+	// endedBefore: it had ended when the service started, and no copy was
+	// registered with it since to hear of a removal (hearEnded).
+	endedBefore bool
 	// othersAt is when it may be asked again about copies of other sign-ins,
 	// after othersFails failures.
 	othersAt    time.Time
@@ -330,7 +338,9 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 	}
 	for _, c := range creds {
 		if a := s.accounts[c.Account]; a != nil {
-			a.creds = append(a.creds, s.credential(a, c))
+			cred := s.credential(a, c)
+			cred.endedBefore = c.Ended
+			a.creds = append(a.creds, cred)
 		}
 	}
 	rows, err := loadCopies(ctx, opt.DB.Q())
@@ -413,13 +423,15 @@ func (s *Service) credential(a *account, r credRow) *credential {
 	if s.opt.Credentials != nil {
 		c.src = s.opt.Credentials(a.Origin, a.Person)
 	}
-	c.up = s.dial(a.Origin, c.src)
+	c.up = s.dial(a.Origin, c.src, a.install)
 	return c
 }
 
-func (s *Service) dial(origin string, src Credential) Upstream {
+// dial is a server with a credential. install is what the account knows this
+// installation by, "" while it is only asked whose the credential is.
+func (s *Service) dial(origin string, src Credential, install string) Upstream {
 	h := newHTTPUpstream(s.stop, origin, src, s.opt.Transport, s.now)
-	h.says = s.opt.Client.header()
+	h.says, h.install = s.opt.Client.header(), install
 	return h
 }
 
@@ -704,7 +716,7 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 	if token == "" || strings.ContainsAny(token, "\r\n\x00 ") {
 		return Account{}, errors.New("that is not a token")
 	}
-	who, err := s.dial(origin, givenToken(token)).Session(ctx)
+	who, err := s.dial(origin, givenToken(token), "").Session(ctx)
 	if err != nil {
 		return Account{}, err
 	}
@@ -858,7 +870,7 @@ func (s *Service) ConnectWith(ctx context.Context, origin, person, name string) 
 
 // Whose asks a server whose token this is. Nothing is kept of it.
 func (s *Service) Whose(ctx context.Context, origin, token string) (Session, error) {
-	return s.dial(origin, givenToken(token)).Session(ctx)
+	return s.dial(origin, givenToken(token), "").Session(ctx)
 }
 
 // Offers are the spaces of the server that an account may keep.
@@ -895,6 +907,7 @@ func (c *credential) signedInLocked() {
 	c.Ended, c.EndedCopies, c.Pending, c.due = false, "", true, time.Time{}
 	c.signedIn++
 	c.tookUp = nil
+	c.after, c.stalled, c.endedBefore = "", "", false
 }
 
 // takeUpPending does what a sign-in that may be new has still to do, if anything.
@@ -1111,7 +1124,7 @@ func (s *Service) Attach(ctx context.Context, e spaces.Entry, sp *space.Space) {
 	r, _ := s.row(e.ID)
 	id := e.ID
 	sp.OnCommitted(func([]string) { s.committed(id) })
-	u := s.dial(a.Origin, nil).Fetch(r.Space)
+	u := s.dial(a.Origin, nil, a.install).Fetch(r.Space)
 	if err := sp.EnableSync(ctx, space.SyncOptions{URL: u, Branch: r.Branch, Partial: true, NetTimeout: s.opt.NetTimeout, StallTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Cred: s.gitToken(id, u)}); err != nil {
 		s.log.Warn("a copy cannot sync", "space", id, "error", gitstore.Scrub(err.Error()))
 	}
@@ -1157,7 +1170,7 @@ func (s *Service) committed(id string) {
 	if c.State == stateOK && !c.syncing {
 		if a := s.accounts[c.Account]; a != nil {
 			for _, cr := range a.creds {
-				if at := s.now().Add(s.opt.CommitDelay); cr.ID == c.Credential && !cr.Ended && !cr.running && cr.fails == 0 && at.Before(cr.due) {
+				if at := s.now().Add(s.opt.CommitDelay); cr.ID == c.Credential && !cr.Ended && !cr.running && cr.fails == 0 && at.Before(cr.due) && !at.Before(cr.notBefore) {
 					cr.due, soon = at, true
 				}
 			}
@@ -1431,7 +1444,7 @@ func (s *Service) finish(id string, err error) {
 			a.offline = false
 			if c.dirty && c.State == stateOK { // written while it synced
 				for _, cr := range a.creds {
-					if at := now.Add(s.opt.CommitDelay); cr.ID == c.Credential && !cr.Ended && cr.fails == 0 && at.Before(cr.due) {
+					if at := now.Add(s.opt.CommitDelay); cr.ID == c.Credential && !cr.Ended && cr.fails == 0 && at.Before(cr.due) && !at.Before(cr.notBefore) {
 						cr.due = at
 					}
 				}
@@ -1521,7 +1534,7 @@ func (s *Service) jittered() time.Duration {
 // round asks once where the copies of a credential are and does what follows.
 func (s *Service) round(ctx context.Context, a *account, cred *credential) {
 	s.mu.Lock()
-	of := cred.signedIn
+	of, from := cred.signedIn, cred.after
 	s.mu.Unlock()
 	s.takeUpPending(ctx, a, cred)
 	jobs, err := s.heads(ctx, a, cred, "", false)
@@ -1529,20 +1542,30 @@ func (s *Service) round(ctx context.Context, a *account, cred *credential) {
 	s.mu.Lock()
 	cred.running = false
 	if stopped(ctx, err) == ErrPaused {
+		cred.after, cred.stalled = "", "" // nothing is done of what was answered
 		s.mu.Unlock()
 		return
 	}
+	further := err != nil && cred.after != from && cred.after > cred.stalled
+	switch {
+	case err == nil:
+		cred.stalled = ""
+	case further:
+		cred.fails = 0
+	case cred.after == from && from != "":
+		// The rest is refused, it may be for long: the next question begins with the
+		// first part again, or nothing would be heard of those copies meanwhile.
+		cred.after, cred.stalled = "", from
+	}
 	cred.failed, cred.reason = whyNoHeads(cred, err)
-	cred.due = s.nextAsk(a, cred, err)
+	cred.due = s.nextAsk(a, cred, err, further)
 	if cred.again && isOffline(err) || cred.signedIn != of {
 		cred.askNow(s.now())
 	}
 	cred.again = false
 	s.mu.Unlock()
 	s.confirmRemovals(ctx, a, cred)
-	if err != nil {
-		return
-	}
+	// Also when a later part of the question was refused.
 	for _, j := range s.order(ctx, jobs) {
 		s.background(func() { s.finish(j.id, stopped(ctx, s.actIn(ctx, a, j))) })
 	}
@@ -1565,8 +1588,9 @@ func whyNoHeads(cred *credential, err error) (failed, reason string) {
 	return "", ""
 }
 
-// nextAsk is when a credential asks again after err. Hold mu.
-func (s *Service) nextAsk(a *account, cred *credential, err error) time.Time {
+// nextAsk is when a credential asks again after err; further says that more was
+// answered before it than ever since all was. Hold mu.
+func (s *Service) nextAsk(a *account, cred *credential, err error, further bool) time.Time {
 	now := s.now()
 	var u *Unavailable
 	switch {
@@ -1582,6 +1606,9 @@ func (s *Service) nextAsk(a *account, cred *credential, err error) time.Time {
 		if u.Offline {
 			return now.Add(max(min(u.RetryAfter, farthest), s.jittered()))
 		}
+	}
+	if further && cred.notBefore.After(now) {
+		return cred.notBefore // the rest is asked for when the server said
 	}
 	d := max(backoff(s.opt.Interval, cred.fails), cred.notBefore.Sub(now))
 	cred.fails++
@@ -1649,20 +1676,57 @@ func (s *Service) actIn(ctx context.Context, a *account, j job) error {
 	return s.act(ctx, j.id, j.v, false)
 }
 
+// hearEnded registers a copy once more, of rows, with a credential that had ended
+// before the start: a removal that was asked for since is in the refusal.
+func (s *Service) hearEnded(ctx context.Context, a *account, cred *credential, rows []row) error {
+	s.mu.Lock()
+	hear := cred.endedBefore && cred.Ended && len(rows) > 0
+	s.mu.Unlock()
+	if !hear {
+		return nil
+	}
+	err := cred.up.Register(ctx, rows[0].Space, a.install, s.opt.Device)
+	var ended *Ended
+	if err != nil && !errors.As(err, &ended) && !errors.As(err, new(*Refusal)) {
+		return err // asked again with the next round
+	}
+	s.mu.Lock()
+	cred.endedBefore = false
+	s.mu.Unlock()
+	if ended != nil {
+		return s.ended(ctx, a, cred, ended)
+	}
+	return nil // it is good again; heads says where the copies are
+}
+
 // heads asks for the copies of a credential (one only, when only is not "") and
-// says what is to be done.
+// says what is to be done. They are asked for in parts: when the server refuses
+// one, what it said of those before is given with the error, and the next call
+// asks for the rest, and for what has something to send. When that brings nothing
+// new, the one after it begins with the first part (round).
 func (s *Service) heads(ctx context.Context, a *account, cred *credential, only string, byHand bool) ([]job, error) {
 	var rows []row
 	kept, asked := map[string]bool{}, map[string]time.Time{}
 	s.mu.Lock()
+	of, after := cred.signedIn, cred.after
 	for _, c := range s.copies {
 		kept[c.ID], asked[c.ID] = c.kept, c.askedOthers
-		if c.Account == a.ID && c.Credential == cred.ID && c.State != stateMaking && c.Removing == "" && (only == "" || only == c.ID) {
+		if c.Account == a.ID && c.Credential == cred.ID && c.State != stateMaking && c.Removing == "" && (only == c.ID || only == "" && (c.ID > after || c.dirty || c.sending)) {
 			rows = append(rows, c.row)
 		}
 	}
 	s.mu.Unlock()
 	slices.SortFunc(rows, func(a, b row) int { return strings.Compare(a.ID, b.ID) })
+	if err := s.hearEnded(ctx, a, cred, rows); err != nil {
+		return nil, err
+	}
+	answered := func(last string) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if only == "" && cred.signedIn == of {
+			cred.after = last
+		}
+	}
 	var jobs []job
 	for part := range slices.Chunk(rows, MaxHeads) {
 		ask := make([]Ask, len(part))
@@ -1672,9 +1736,10 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 		heads, err := cred.up.Heads(ctx, ask)
 		var ended *Ended
 		if errors.As(err, &ended) {
+			answered("")
 			return nil, s.ended(ctx, a, cred, ended)
 		} else if err != nil {
-			return nil, err
+			return jobs, err
 		}
 		by := map[string]Head{}
 		for _, h := range heads {
@@ -1691,7 +1756,7 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 				continue
 			}
 			if r, err = s.heard(ctx, r, h); err != nil {
-				return nil, err
+				return jobs, err
 			}
 			part[i] = r
 			if asksOthers(h.State) {
@@ -1725,11 +1790,14 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 			}
 			if h.Role != "" && h.Role != r.Role {
 				if err := s.update(ctx, r.ID, func(r *row) { r.Role = h.Role }, nil); err != nil {
-					return nil, err
+					return jobs, err
 				}
 			}
 		}
+		after = max(after, part[len(part)-1].ID)
+		answered(after)
 	}
+	answered("")
 	if len(rows) == 0 && cred.Ended {
 		// Nothing left to ask for but whether it is still ended.
 		if _, err := cred.up.Session(ctx); err != nil {

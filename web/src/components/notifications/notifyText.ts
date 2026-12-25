@@ -318,6 +318,13 @@ export function describeNotification(n: NotificationItem): Described {
             to,
           }
     }
+    // An administrator asked for the removal of the offline copy of a space on one of the person's devices.
+    case 'offline_copy_removal':
+      return {
+        title: p2.offlineCopyRemoval.title(str(p.name)),
+        body: p2.offlineCopyRemoval.body(str(p.device), num(p.unsent) > 0),
+        to: n.ref ? spaceUrls(n.ref).home() : '',
+      }
     case 'mention':
       return { title: p2.mention.title, body: p2.mention.body, to: n.ref ? spaceUrls(n.ref).home() : '' }
     // A reminder fired: the to-do's own words (or its page's title), where it is and when it was for. It leads to the page,

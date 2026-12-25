@@ -4,8 +4,24 @@ English | [简体中文](native-sign-in.zh-CN.md)
 
 Status: build design, revised on 2026-12-22, after it was checked against the
 code and against [server-spaces-offline.md](server-spaces-offline.md), for the
-owner's decision that an app signs in inside its own window. Nothing here is
-built. It turns
+owner's decision that an app signs in inside its own window. The server's
+sign-in with the web's own methods is built: `signin` and `finish` (§4.2), the
+refresh and `/oauth/revoke`, the settings of §7.1 and the endings of §6.3 that need
+neither a wipe nor a provider. Not built yet:
+
+- signing in through a provider or single sign-on inside an app, and proving an
+  organization's sign-in later (§4.3, §5.5); until then an organization that requires
+  its single sign-on is closed to apps, and heads says `disabled` for its spaces;
+- `POST /api/app/session` and the window's session (§9.5), and all of the desktop
+  shell's side (§12);
+- the person's list of devices (§6.2, §9.7), also at the limit of 20: until then a
+  person signs out in the app, or everywhere;
+- removing a device's data and its receipt (§6.4), and the routes of §9.6;
+- the notices and mails of §6.5, and its row `app_access_refused`;
+- `426 client_too_old`.
+
+Routes and answers that are built are in docs/api.md, "The sign-in of an app, and the
+copies an organization sees". This design turns
 [apps.md §8](../apps.md#8-sign-in-for-native-clients)
 into something that can be built, and decides where it is more exact;
 §6 (the desktop shell), §7 (the bridge) and §11 (security points) stay in
@@ -618,6 +634,7 @@ the in-process caches. Every trigger uses it.
 | "Sign out and remove data" | As above | `revoked`, `wipe = requested` | `device_wipe`, with a `wipe_receipt` |
 | "Remove data" on a device that has already ended | Already ended | `wipe = requested` | `device_wipe`, with a `wipe_receipt` |
 | A site administrator ends all of the person's sessions, or sets a temporary password | Ended. Otherwise the app would make itself a new session | `revoked`, by `admin` | `device_signed_out` |
+| The person sets a new password through a mailed link | Ended: whoever asks for the link may have lost the account | `revoked`, by `self` | `device_signed_out` |
 | The person changes their password | The grant stays; window sessions end with the other sessions | `active` | None: the app renews its session, nothing visible |
 | Account disabled | The grant is kept and refused while the account is disabled; window sessions end, `reason: disabled` | `active` | `account_disabled` |
 | Own deletion asked for (7 days) | Ended | `revoked`, by `self` | `device_signed_out` |
@@ -1282,6 +1299,19 @@ They go into `web/src/i18n/errorCodes.json`, with copy in both languages:
 
 ## 10. Tables and indexes
 
+**As built, the device and its sign-in are one row of `app_devices`**, not a device and a
+row of `oauth_grants`: there is exactly one of each for the other, and every statement
+about the grants of MCP clients would have had to leave the apps out. The row has the
+proofs of §5.4 (`proofs`), the live refresh token (`refresh_hash`, `refresh_gen`), the one
+it replaced (`refresh_prev`), the generation at which the last sign-in on the device began
+(`refresh_floor`), and how it ended (`ended`, `ended_by`, `end_reason`, `end_copies`). There
+is no `state`: a device is active while `ended` is 0. `oauth_grants` is left as it was, and
+what is said of it below holds for `app_devices`. The columns for a wipe, the unsynced
+count, a newer record and `sessions.grant_id` come with the slices that use them. Sign-ins
+under way are in memory: after a restart of the server the app begins again.
+
+What follows is the plan as it was made.
+
 These are edits to `internal/store/schema.sql`, which is one file for SQLite
 and PostgreSQL, edited in place in v0. A database made from an older
 baseline is refused with "recreate it", and the demo is recreated after the
@@ -1363,9 +1393,7 @@ ends its sessions by that index, in the same transaction. The existing
 `client` column is `app` for the window's sessions and `signin` for unfinished
 ones.
 
-Two things A2 decides: where sign-ins under way are kept (in memory, as waiting
-authorizations are today, or in a table; the secret only as a hash either way), and
-which column of `oauth_grants` holds the organization of a grant for one
+One thing is left to decide: which column of `oauth_grants` holds the organization of a grant for one
 organization only (§5.4).
 
 `oauth_grant_saml` is new: the columns of `saml_sessions`, keyed by the grant and
@@ -1405,6 +1433,7 @@ dropped). Addresses are counted as in "Conventions".
 | `POST /oauth/revoke`, `POST /oauth/device/wiped` | 30 a minute per address | `429` |
 | `GET /oauth/authorize` (app) | The existing pending cap (1000 per server) | Error page |
 | `POST /api/app/signin` | 30 a minute per address | `429 rate_limited` |
+| Sign-ins under way | 100 at once per address, 10,000 on the server. Where there are too many, one in which nobody signed in makes room: one of the same address, or in all one of the address that has the most, the oldest first | `429 rate_limited`, only when a person signed in in each of them |
 | `POST /api/app/signin/finish` | 10 per secret | `429 rate_limited` |
 | `POST /api/app/session` | 30 a minute per grant | `429 rate_limited` |
 | `GET /api/ping` | 120 a minute per address | `429` |

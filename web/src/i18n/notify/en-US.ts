@@ -57,6 +57,7 @@ export const notifyEn: NotifyMessages = {
     announcement: 'Announcements',
     join_approved: 'Joined',
     page_shared: 'Shared pages',
+    offline_copy_removal: 'Offline copy removal',
   },
   unreadMark: 'Unread',
   moreProblems: (n: number) => (n === 1 ? 'And 1 more space has problems.' : `And ${n} more spaces have problems.`),
@@ -110,6 +111,12 @@ export const notifyEn: NotifyMessages = {
       body: (edit) => (edit ? 'You can read and edit the page.' : 'You can read the page.'),
       accept: 'Open it to accept the invitation.',
       untitled: 'Untitled page',
+    },
+    offlineCopyRemoval: {
+      title: (space) =>
+        space ? `The offline copy of “${space}” is to be removed` : 'An offline copy is to be removed',
+      body: (device, unsent) =>
+        `An administrator of the organization requested this. ${device ? `The copy on “${device}”` : 'The copy'} is deleted when that device next connects.${unsent ? ' Changes on it that have not been sent will be lost.' : ''}`,
     },
     todo: {
       title: (title: string) => `Reminder: ${title}`,

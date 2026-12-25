@@ -8,6 +8,7 @@ export const CATEGORY_ORDER = [
   'outbound',
   'signin',
   'sessions',
+  'apps',
   'captcha',
   'storage',
   'cache',
@@ -62,7 +63,7 @@ export function byCategory<T>(items: readonly T[], keyOf: (item: T) => string): 
 export const SETTING_GROUPS = [
   { id: 'features', categories: ['features', 'sharing', 'publishing', 'groups', 'feedback', 'todos', 'connections'] },
   { id: 'limits', categories: ['quota', 'rate', 'limits', 'outbound', 'jobs'] },
-  { id: 'login', categories: ['signin', 'sessions', 'captcha', 'accounts'] },
+  { id: 'login', categories: ['signin', 'sessions', 'apps', 'captcha', 'accounts'] },
   { id: 'storage', categories: ['storage', 'files', 'attachments', 'drop', 'exports'] },
   {
     id: 'people',

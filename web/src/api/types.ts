@@ -1855,6 +1855,11 @@ export type ErrorCode =
   | 'email_code_failed'
   | 'email_code_off'
   | 'signup_expired'
+  | 'signin_expired'
+  | 'signin_unfinished'
+  | 'app_refused'
+  | 'device_limit'
+  | 'copy_removed'
   | 'no_password'
   | 'no_verified_email'
   | 'too_many_passkeys'
@@ -4653,6 +4658,7 @@ export const NOTIFY_KINDS = [
   'moderation_notice',
   'announcement',
   'page_shared',
+  'offline_copy_removal',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 

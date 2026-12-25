@@ -60,6 +60,10 @@ describe('the sign-in policy on the tenant page', () => {
       'signin.passkeyRoles',
       'sessions.idleDays',
       'sessions.maxDays',
+      'apps.access',
+      'apps.platforms',
+      'apps.idleDays',
+      'apps.maxDays',
       'captcha.contexts',
     ]) {
       expect(rows(key), key).toHaveLength(2)
@@ -97,6 +101,46 @@ describe('the sign-in policy on the tenant page', () => {
     expect(box('admin').checked).toBe(true)
     expect(box('admin').disabled).toBe(true)
     expect(box('member').disabled).toBe(false)
+  })
+
+  it('says no bound where the site has none', async () => {
+    await open()
+    const [, max] = rows('apps.maxDays')
+    expect(max.textContent).toContain(tt.settings.tightenedBy)
+    expect(max.querySelector('[data-slot="rule-floor"]')).toBeNull()
+  })
+
+  const platform = (row: HTMLElement, name: string) =>
+    [...row.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((b) =>
+      b.parentElement!.textContent!.includes(tt.settings.choices['apps.platforms'][name]),
+    )!
+
+  it('has every platform checked for all of them, and stores a choice of some', async () => {
+    await open()
+    const box = (name: string) => platform(rows('apps.platforms')[0], name)
+    expect(['desktop', 'ios', 'android'].map((p) => box(p).checked)).toEqual([true, true, true])
+    await click(box('android'))
+    expect(box('android').checked).toBe(false)
+    await savePage()
+    const puts = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.endsWith('/settings/apps.platforms'))
+    await settle(() => puts().length === 1, 'sent')
+    expect(JSON.parse(puts()[0].body!).value).toEqual(['desktop', 'ios'])
+    await settle(() => !box('android').checked && !box('android').disabled, 'the stored value')
+    await click(box('android'))
+    expect(box('android').checked).toBe(true)
+    await savePage()
+    await settle(() => puts().length === 2, 'sent again')
+    expect(JSON.parse(puts()[1].body!).value).toEqual(['*'])
+  })
+
+  it('lets an organization choose only among the platforms of a stricter site', async () => {
+    await open((d) => setSite(d, 'apps.platforms', ['desktop', 'ios'], { mode: 'tighten' }))
+    const [, row] = rows('apps.platforms')
+    expect(row.textContent).toContain(tt.settings.choices['apps.platforms'].desktop)
+    await click(follow(row))
+    await settle(() => !platform(row, 'desktop').disabled, 'the boxes')
+    expect(platform(row, 'android').disabled).toBe(true)
+    expect(platform(row, 'ios').disabled).toBe(false)
   })
 
   it("keeps the forms the site asks, and sends only an organization's forms", async () => {

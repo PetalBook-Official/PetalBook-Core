@@ -42,6 +42,8 @@ type httpUpstream struct {
 	client *http.Client
 	now    func() time.Time
 	says   string // ClientHeader's value
+	// install is InstallHeader's value, "" while it is not known whose token it is.
+	install string
 	// stop ends the requests when the service closes.
 	stop                context.Context
 	sendIdle, filesIdle time.Duration
@@ -112,6 +114,9 @@ func (h *httpUpstream) send(ctx context.Context, moved func(), method, path, cty
 		req.Header.Set("Accept", "application/json")
 		if h.says != "" {
 			req.Header.Set(ClientHeader, h.says)
+		}
+		if h.install != "" {
+			req.Header.Set(InstallHeader, h.install)
 		}
 		resp, err := h.client.Do(req)
 		if err != nil {
