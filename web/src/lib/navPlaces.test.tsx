@@ -699,6 +699,17 @@ describe('a shell that keeps pictures of pages', () => {
     expect(pages().at(-1)).toEqual({ ...first, scroll: 300, how: 'none' })
   })
 
+  it('is told of the pages that the gesture back does not lead away from', async () => {
+    await start(all)
+    const at = async (to: string) => {
+      await go(to)
+      return pages().at(-1)!.first
+    }
+    for (const to of ['/notifications', '/s/a/', '/me', '/settings', '/s/a']) expect(await at(to), to).toBe(true)
+    for (const to of ['/s/a/recent', '/s/a/f/Work', '/s/a/p/1', '/settings/security', '/admin', '/s/a/search'])
+      expect(await at(to), to).toBeUndefined()
+  })
+
   it('is told how another entry comes, and when that began, as its motion starts', async () => {
     await start(all)
     shell.calls.length = 0
