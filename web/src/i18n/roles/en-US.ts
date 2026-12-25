@@ -40,8 +40,8 @@ export const rolesEn: RolesMessages = {
   },
   create: 'New role',
   open: 'Open',
-  edit: 'Edit',
-  delete: 'Delete',
+  edit: 'Edit…',
+  delete: 'Delete…',
   more: 'More actions',
   keysCount: (n: number) => (n === 1 ? '1 permission' : `${n} permissions`),
   heldBy: (people: number, groups: number) =>
@@ -122,6 +122,7 @@ export const rolesEn: RolesMessages = {
 
   holders: {
     title: 'Holders',
+    menu: 'Holders…',
     help: 'The members and groups this role has been granted to directly. Every member of a group holds it as well.',
     people: 'Members',
     groups: 'Groups',
@@ -180,7 +181,7 @@ export const rolesEn: RolesMessages = {
     loadFailed: 'Could not load the roles',
     limit: (n: number) => `A member can be granted at most ${n} roles directly.`,
     openFor: (name: string) => `Roles of ${name}`,
-    manage: 'Roles',
+    manage: 'Roles…',
     close: 'Close',
     cancel: 'Cancel',
     confirm: 'Add',

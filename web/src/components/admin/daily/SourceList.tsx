@@ -135,7 +135,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
             disabled: busy,
             onSelect: () => toggle(s, !on(s)),
           },
-          { label: d.delete, icon: <Trash2 />, danger: true, separated: true, onSelect: () => setDeleting(s) },
+          { label: d.deleteAsk, icon: <Trash2 />, danger: true, separated: true, onSelect: () => setDeleting(s) },
         ]
       : s.kind === 'lines'
         ? [{ label: d.list.deleteLines, icon: <Trash2 />, danger: true, onSelect: () => setDeleting(s) }]
@@ -226,7 +226,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
         ) : (
           <Button type="button" onClick={() => setApi({ api: null })}>
             <Plus aria-hidden="true" />
-            {d.addApi}
+            {d.list.addApi}
           </Button>
         )}
       </AdminPageActions>

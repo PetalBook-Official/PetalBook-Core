@@ -491,7 +491,7 @@ function ApiEditor({
                 onClick={() => setConfirming(true)}
               >
                 <Trash2 />
-                {d.delete}
+                {d.deleteAsk}
               </Button>
             ))}
         </div>

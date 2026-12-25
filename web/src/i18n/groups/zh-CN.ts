@@ -112,7 +112,7 @@ export const groupsZhCN = {
     people: (n: number) => `${n} 人`,
     yours: '（你在其中）',
     role: '角色',
-    remove: '移出',
+    remove: '移出…',
     removeTitle: '把这个组移出空间？',
     removeHelp: (name: string) => `「${name}」中不是直接成员的用户之后将无法打开这个空间；他们的草稿会保留。`,
     removeConfirm: '移出',

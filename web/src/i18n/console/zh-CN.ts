@@ -493,7 +493,7 @@ export const consoleZhCN = {
     notFound: '用户不存在，或你无权查看。',
     loadFailed: '无法读取这个用户',
     viewAs: '以此用户身份查看',
-    export: '导出此用户的数据',
+    export: '导出此用户的数据…',
     viewAsDialog: {
       title: (name: string) => `以 ${name} 的身份查看`,
       help: '将打开一个按此用户所见样子显示应用的视图：只读，仅包含其所在组织的空间，最长一小时。不显示其个人空间、草稿和账号。本次查看将记入审计日志。',

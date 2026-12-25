@@ -231,7 +231,7 @@ describe('the toolbar adapts to the width of its own row', () => {
     editor.commands.setTextSelection({ from: 1, to: 3 })
     await settle()
     await click(byLabel('更多'))
-    await click(item('链接'))
+    await click(item('链接…'))
     await settle()
     expect(q('input[type="url"], input[placeholder*="http"], [data-slot="popover-content"] input')).not.toBeNull()
   })
@@ -240,7 +240,7 @@ describe('the toolbar adapts to the width of its own row', () => {
     const { editor } = await toolbar('链接文字\n', WIDE)
     editor.commands.setTextSelection({ from: 1, to: 3 })
     await settle()
-    await click(byLabel('链接'))
+    await click(byLabel('链接…'))
     const input = () => q<HTMLInputElement>('input[aria-label="修改网址"]')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), 'https://exa')
@@ -266,8 +266,8 @@ describe('the toolbar as a toolbar', () => {
     expect(byLabel('撤销').title).toBe('撤销 (Ctrl+Z)')
     expect(byLabel('增加缩进').title).toBe('增加缩进 (Tab)')
     expect(byLabel('引用').title).toBe('引用 (Ctrl+Shift+B)')
-    expect(byLabel('链接').title).toBe('链接 (Ctrl+K)')
-    expect(byLabel('链接').getAttribute('aria-keyshortcuts')).toBe('Control+K')
+    expect(byLabel('链接…').title).toBe('链接… (Ctrl+K)')
+    expect(byLabel('链接…').getAttribute('aria-keyshortcuts')).toBe('Control+K')
   })
 
   it('keeps the focus in the text when a gray button is pressed, which lets the press through to the bar', async () => {
@@ -628,7 +628,7 @@ describe('the link button of the bar', () => {
     const { editor } = await toolbar('一二三\n', WIDE)
     editor.commands.setTextSelection({ from: 1, to: 3 })
     await settle()
-    const link = () => byLabel('链接')
+    const link = () => byLabel('链接…')
     expect(link().getAttribute('aria-haspopup')).toBe('dialog')
     expect(link().getAttribute('aria-expanded')).toBe('false')
     await click(link())
@@ -643,10 +643,10 @@ describe('the link button of the bar', () => {
     const { editor } = await toolbar('一二三\n', WIDE)
     editor.commands.setTextSelection({ from: 1, to: 3 })
     await settle()
-    await click(byLabel('链接'))
+    await click(byLabel('链接…'))
     await expect.poll(box).not.toBeNull()
     await act(() => new Promise<void>((r) => setTimeout(r, 50)))
-    const button = byLabel('链接')
+    const button = byLabel('链接…')
     let at = 100
     const asked: number[] = []
     button.getBoundingClientRect = () => {

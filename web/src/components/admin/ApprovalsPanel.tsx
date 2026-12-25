@@ -71,7 +71,7 @@ export function ApprovalsPanel() {
       label={tl.pickLabel(a.requester.name)}
       actions={[
         { label: ta.approve, icon: <Check />, disabled: decide.isPending, onSelect: () => go(a, true) },
-        { label: ta.deny, icon: <X />, danger: true, disabled: decide.isPending, onSelect: () => setDenying(a) },
+        { label: ta.denyAsk, icon: <X />, danger: true, disabled: decide.isPending, onSelect: () => setDenying(a) },
       ]}
     />
   )

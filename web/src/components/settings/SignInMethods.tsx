@@ -134,8 +134,8 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
         actions: [
           {
             id: 'password',
-            label: t.settings.changePassword,
-            aria: t.settings.changePassword,
+            label: t.settings.changePasswordMenu,
+            aria: t.settings.changePasswordMenu,
             icon: <KeyRound aria-hidden="true" />,
             onClick: onPassword,
           },

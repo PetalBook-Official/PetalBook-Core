@@ -501,7 +501,7 @@ export const consoleEn: ConsoleMessages = {
     notFound: 'There is no such user, or you may not see them.',
     loadFailed: 'Could not load this user',
     viewAs: 'View as this user',
-    export: 'Export this person’s data',
+    export: 'Export this person’s data…',
     viewAsDialog: {
       title: (name: string) => `View as ${name}`,
       help: 'Opens a view of the app as this person sees it: their organization’s spaces, read only, for an hour at most. Their personal space, drafts and account are never shown. The view is recorded in the audit log.',

@@ -188,7 +188,7 @@ function Level({
                     { label: tr.edit, icon: <Pencil />, onSelect: () => onOpen(r) },
                     // The holders of an organization role; a space role's are the members and groups of spaces.
                     ...(org
-                      ? [{ label: tr.holders.title, icon: <Users />, onSelect: () => onOpen(r, 'holders' as const) }]
+                      ? [{ label: tr.holders.menu, icon: <Users />, onSelect: () => onOpen(r, 'holders' as const) }]
                       : []),
                     {
                       label: tr.delete,
