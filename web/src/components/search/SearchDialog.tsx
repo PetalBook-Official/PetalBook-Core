@@ -257,7 +257,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           className="fixed inset-0 z-50 flex flex-col overflow-x-hidden overflow-y-auto bg-popover text-sm text-popover-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:h-[min(36rem,80dvh)] md:w-[min(58rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95"
         >
           <DialogTitle className="sr-only">{t.search.title}</DialogTitle>
-          <div className={`flex items-center gap-2 px-3 ${phone ? 'pt-2 pb-1' : 'border-b'}`}>
+          <div data-slot="search-head" className={`flex items-center gap-2 px-3 ${phone ? 'pt-2 pb-1' : 'border-b'}`}>
             {/* On a phone the field is a capsule, and the button that closes a circle beside it, as Back is. */}
             <div data-slot="search-field" className={phone ? FIELD : 'contents'}>
               <Search className="size-4 shrink-0 text-muted-foreground" />

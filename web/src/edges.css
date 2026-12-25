@@ -50,7 +50,10 @@
     --topbar-row: 3.5rem;
     --topbar-under: 0px;
     --row-end: 0px;
-    --side-foot: var(--safe-bottom);
+    /* (The sidebar stands beside the page: a keyboard lies over its foot and does not move it.) */
+    --side-foot: var(--shell-rest, var(--safe-bottom));
+    /* Where what lies over the page and reaches the window's top begins. */
+    --layer-top: var(--safe-top);
 }
 html[data-keyboard] {
     --view-under: 0px;
@@ -70,8 +73,16 @@ html[data-status-row] {
     --app-top: var(--status-top);
     --topbar-h: max(var(--safe-top), calc(var(--status-top) + var(--topbar-row)));
     --topbar-under: calc(var(--topbar-h) - var(--status-top) - var(--topbar-row));
-    --row-l: max(var(--corner), var(--safe-left));
-    --row-end: calc(var(--status-right) + 0.75rem);
+    --row-l: max(var(--corner), var(--safe-left), var(--tb-l, 0px));
+    --row-end: max(calc(var(--status-right) + 0.75rem), var(--tb-r, 0px));
+}
+/* The same row where the system's window buttons stand in it (a tablet's window; `controls`, lib/windowEdges): 56 px about
+   the middle of the buttons (its lowest px is the bar's line). What the buttons take at the sides is --tb-l and --tb-r,
+   as in a window without a title bar (titlebar.css). */
+html[data-window-controls] {
+    --status-h: 3.5rem;
+    --status-top: max(0px, calc(var(--controls-top) + var(--controls-h) / 2 + 1px - var(--status-h) / 2));
+    --layer-top: var(--status-top);
 }
 /* A screen with round corners and no such row (a tablet the page has to itself): the bars at the top still begin and end
    past the curve. */
@@ -94,8 +105,9 @@ html[data-status-row]:is([data-view-as], [data-scoped], [data-announcing], [data
         max(0.75rem, var(--safe-left), var(--corner), var(--tb-l, 0px));
 }
 html[data-status-row] .window-banner {
-    padding: var(--status-top) calc(var(--status-right) + 0.75rem)
-        calc(var(--banner-h) - var(--status-top) - var(--banner-row)) max(0.75rem, var(--corner), var(--safe-left));
+    padding: var(--status-top) max(calc(var(--status-right) + 0.75rem), var(--tb-r, 0px))
+        calc(var(--banner-h) - var(--status-top) - var(--banner-row))
+        max(0.75rem, var(--corner), var(--safe-left), var(--tb-l, 0px));
 }
 /* A row that says something above the app (components/layout/TopRow): an announcement, or that there is no connection. It
    is 52 px high on a phone, 48 elsewhere, and as high as a text of two lines needs (--announce-h and --offline-text, said
@@ -155,8 +167,8 @@ html[data-offline]:is([data-view-as], [data-scoped], [data-announcing]) {
     padding-right: max(var(--bar-end), var(--safe-right), var(--corner), var(--tb-r, 0px));
 }
 html[data-status-row] .window-banner[data-top-row] {
-    padding-left: max(var(--bar-end), var(--corner), var(--safe-left));
-    padding-right: calc(var(--status-right) + var(--bar-end));
+    padding-left: max(var(--bar-end), var(--corner), var(--safe-left), var(--tb-l, 0px));
+    padding-right: max(calc(var(--status-right) + var(--bar-end)), var(--tb-r, 0px));
 }
 html:root .window-banner[data-top-row="under"] {
     padding-block: 0;
@@ -211,13 +223,13 @@ html[data-edges] [data-slot="print-tools"] {
     --main-l: 0px;
     --main-r: 0px;
     --clear-l: 0px;
-    --kb-top: max(var(--safe-top), var(--viewas-h));
+    --kb-top: max(var(--layer-top), var(--viewas-h));
 }
 [data-slot="peek"][data-peek="overlay"] {
     --clear-r: max(0px, calc(var(--corner) - var(--safe-right)));
-    padding: max(var(--safe-top), var(--viewas-h)) var(--safe-right) var(--safe-bottom) 0;
+    padding: max(var(--layer-top), var(--viewas-h)) var(--safe-right) var(--safe-bottom) 0;
     /* What of the window's height is not its page's (the editor asks). */
-    --topbar-h: calc(3.5rem + max(var(--safe-top), var(--viewas-h)) + var(--safe-bottom));
+    --topbar-h: calc(3.5rem + max(var(--layer-top), var(--viewas-h)) + var(--safe-bottom));
 }
 /* A bar in the page's column with a color of its own, which reaches the window's edges. */
 @utility bleed-x {
@@ -328,7 +340,7 @@ html:not([data-titlebar])
     }
     [data-layer="dialog"][data-full] {
         inset: 0;
-        border-top-width: calc(var(--view-top) + var(--safe-top));
+        border-top-width: calc(var(--view-top) + var(--layer-top));
         max-height: none;
     }
     /* The foot has a tint of its own, which sets the actions apart from what they are about. It goes on to the edge. It is
@@ -455,19 +467,19 @@ html[data-keyboard] [data-slot="popover-content"] {
         0 25px 50px -12px rgb(0 0 0 / 0.25);
 }
 [data-layer="sheet"][data-side="top"] {
-    border-width: calc(var(--view-top) + var(--safe-top)) var(--safe-right) 0 var(--safe-left);
+    border-width: calc(var(--view-top) + var(--layer-top)) var(--safe-right) 0 var(--safe-left);
     box-shadow:
         0 1px 0 var(--border),
         0 25px 50px -12px rgb(0 0 0 / 0.25);
 }
 [data-layer="sheet"][data-side="left"] {
-    border-width: calc(var(--view-top) + var(--safe-top)) 0 var(--window-under) var(--safe-left);
+    border-width: calc(var(--view-top) + var(--layer-top)) 0 var(--window-under) var(--safe-left);
     box-shadow:
         1px 0 0 var(--border),
         0 25px 50px -12px rgb(0 0 0 / 0.25);
 }
 [data-layer="sheet"][data-side="right"] {
-    border-width: calc(var(--view-top) + var(--safe-top)) var(--safe-right) var(--window-under) 0;
+    border-width: calc(var(--view-top) + var(--layer-top)) var(--safe-right) var(--window-under) 0;
     box-shadow:
         -1px 0 0 var(--border),
         0 25px 50px -12px rgb(0 0 0 / 0.25);
@@ -486,7 +498,7 @@ html[data-keyboard] [data-slot="popover-content"] {
 @media (width < 48rem) {
     [data-layer="window"] {
         border: 0 solid transparent;
-        border-width: calc(var(--view-top) + var(--safe-top)) var(--safe-right) 0 var(--safe-left);
+        border-width: calc(var(--view-top) + var(--layer-top)) var(--safe-right) 0 var(--safe-left);
     }
     /* Its list runs to the foot of the screen, and its end comes to rest above what is there. */
     [data-layer="window"] [data-pane-scroll] {
@@ -521,6 +533,97 @@ html[data-keyboard] [data-slot="popover-content"] {
         --search-top: max(10vh, calc(var(--safe-top) + 0.5rem));
         top: calc(var(--view-top) + var(--search-top));
         max-height: calc(var(--view-h) - var(--search-top) - var(--view-under) - 0.5rem);
+    }
+}
+
+/* ---- what lies over the page, beside the system's window buttons ----
+   Its first line shares their row: it stands on their middle line and begins after them. */
+html[data-window-controls] {
+    & [data-slot="reader"] > header {
+        padding-top: calc(max(var(--status-top), var(--viewas-h)) + 0.5rem);
+        padding-left: max(0.75rem, var(--row-l));
+        padding-right: max(0.75rem, var(--safe-right), var(--row-end));
+    }
+    & [data-slot="print-bar"] {
+        --print-l: max(0px, calc(var(--row-l) - 1.25rem));
+        --row-r: var(--row-end);
+        padding-right: 0;
+    }
+    & [data-slot="peek"][data-cover] {
+        --panel-l: calc(var(--row-l) - var(--safe-left));
+    }
+    /* A panel from the left or the right, as wide as it is. (No row above the app reaches over it.) */
+    & [data-layer="sheet"] {
+        --row-l: calc(var(--tb-l, 0px) - var(--safe-left));
+    }
+    & [data-layer="sheet"] [data-slot="sidebar-head"] {
+        padding-left: max(0px, calc(var(--row-l) - 0.75rem));
+    }
+    & [data-layer="sheet"]:not([data-side="bottom"]) > [data-slot="sheet-header"] {
+        /* What scrolls goes under it, and not under the buttons. */
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--popover);
+        padding-left: max(1rem, calc(var(--tb-l, 0px) - (100vw - 100cqw - var(--safe-right))));
+    }
+    & [data-layer="sheet"] > [data-slot="sheet-close"],
+    & [data-layer="dialog"][data-full] > [data-slot="dialog-close"] {
+        z-index: 2;
+    }
+    /* The pages around the app begin in that row too: nothing in it stands at its sides. Once they are scrolled it has a
+       ground. */
+    & :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]) {
+        border-top-width: var(--layer-top);
+    }
+    & :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::before,
+    & :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::after {
+        opacity: 0;
+        transition: opacity var(--transition-duration-base) ease-out;
+    }
+    &[data-scrolled] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::before,
+    &[data-scrolled] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::after {
+        opacity: 1;
+    }
+}
+/* The narrowest window: with 74 px gone, Back, the save state and three buttons fit when they stand closer. Each is 44 px
+   still. */
+@media (width < 360px) {
+    html[data-window-controls] header[data-fold="4"] {
+        & > [data-slot="bar-title"] {
+            gap: 6px;
+            min-width: min(100%, calc(var(--bar-button, 2.25rem) * 2 + 6px));
+        }
+    }
+    html[data-window-controls] :is(header[data-fold="4"], [data-cover] header[data-fold]) .bar-group {
+        padding-inline: 0;
+    }
+}
+@media (width < 48rem) {
+    html[data-window-controls] [data-layer="window"] {
+        --panel-l: calc(var(--tb-l, 0px) - var(--safe-left));
+    }
+    html[data-window-controls] [data-slot="search-head"] {
+        padding-top: 0.375rem;
+        padding-left: max(0.75rem, var(--panel-l));
+    }
+}
+@media (width < 40rem) {
+    /* (Its own room at the sides is 16 px.) */
+    html[data-window-controls] [data-layer="dialog"][data-full] {
+        --panel-l: max(0px, calc(var(--tb-l, 0px) - var(--safe-left) - 1rem));
+        padding-top: 0;
+    }
+    html[data-window-controls] [data-layer="dialog"][data-full] :is([data-layer-head], [data-slot="dialog-header"]) {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        min-height: 3.5rem;
+        padding-left: var(--panel-l);
+        background: var(--popover);
+    }
+    html[data-window-controls] [data-layer="dialog"][data-full] [data-slot="dialog-header"] {
+        padding-top: 1rem;
     }
 }
 

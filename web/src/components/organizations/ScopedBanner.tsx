@@ -67,7 +67,7 @@ export function ScopedBanner({ org }: { org: string }) {
       data-slot="scoped-banner"
       className="window-banner fixed inset-x-0 top-0 z-50 flex h-(--banner-h) items-center gap-2 bg-sky-700 text-sm text-white shadow-sm dark:bg-sky-900"
     >
-      {'ref' in titleRow && <RowMenuButton className={onBanner} />}
+      {'data-titlebar-row' in titleRow && <RowMenuButton className={onBanner} />}
       <Building2 className="size-4 shrink-0" aria-hidden="true" />
       <p className="min-w-0 flex-1 truncate">
         <span className="font-medium">{torg.scoped.notice(org)}</span>

@@ -81,13 +81,13 @@ export function Tour({
           className="-mx-4 flex h-full flex-col gap-4 overflow-x-clip px-4 max-sm:-mx-6 max-sm:px-6"
         >
           {/* On a phone the way back is an arrow at the top, so that the button below stays the same at every step. */}
-          <div className="relative flex items-center max-sm:h-12 max-sm:justify-center">
+          <div data-layer-head="" className="relative flex items-center max-sm:h-12 max-sm:justify-center">
             {i > 0 && (
               <Button
                 variant="ghost"
                 size="icon"
                 aria-label={to.tour.back}
-                className="absolute -left-2 sm:hidden [&_svg]:size-5!"
+                className="absolute left-[max(-0.5rem,calc(var(--panel-l,0px)-0.5rem))] sm:hidden [&_svg]:size-5!"
                 onClick={() => setI(i - 1)}
               >
                 <ArrowLeft aria-hidden="true" />

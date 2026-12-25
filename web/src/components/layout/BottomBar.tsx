@@ -23,6 +23,7 @@ import {
 } from '@/lib/navEntries'
 import { useNavPlaces } from '@/lib/navPlaces'
 import { has, onNavSelect, setNavBar } from '@/lib/shell'
+import { useTitleBar } from '@/lib/titleBar'
 import { viewAsId } from '@/lib/viewAs'
 import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
 import { useTheme } from '@/providers/theme'
@@ -95,7 +96,9 @@ function useBar(mobile: boolean) {
   // What a picture of a page would be wrong without: an app that keeps some is told that it changed, and not what it is.
   const { dark, palette } = useTheme()
   const rights = useSpacePermissions()
-  const look = JSON.stringify([rights, viewAsId(), signedIn, dark, palette, document.documentElement.lang])
+  // (Whether the first row begins after the system's window buttons.)
+  const { start } = useTitleBar()
+  const look = JSON.stringify([rights, viewAsId(), signedIn, dark, palette, document.documentElement.lang, start])
   const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '', look })
   const roots = { home: space ? urls.home() : '/', notifications: NOTIFICATIONS_PATH, me: ME_PATH }
 

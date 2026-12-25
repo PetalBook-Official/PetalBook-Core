@@ -53,7 +53,7 @@ export function ViewAsBanner({
       data-slot="view-as-banner"
       className="pb-fade window-banner fixed inset-x-0 top-0 z-50 flex h-(--banner-h) items-center gap-2 bg-violet-700 text-sm text-white shadow-sm dark:bg-violet-900"
     >
-      {'ref' in titleRow && <RowMenuButton className={onBanner} />}
+      {'data-titlebar-row' in titleRow && <RowMenuButton className={onBanner} />}
       <Eye className="size-4 shrink-0" aria-hidden="true" />
       <p className="min-w-0 flex-1 truncate">
         <span className="font-medium">{t.viewAs.viewing(name)}</span>
