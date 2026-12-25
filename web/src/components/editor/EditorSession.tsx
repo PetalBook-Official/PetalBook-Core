@@ -27,6 +27,8 @@ import {
   draftLabelKey,
   invalidateDraftLabels,
   invalidateListings,
+  keepSeen,
+  seenPage,
   keys,
   usePageLinks,
   useSpaceApiOf,
@@ -413,12 +415,14 @@ export function EditorSession({
         // The lists show the file, but for the label of a page the person has a
         // draft of: a store or a drop that changes it reads the listings again.
         onStored: (id, stored) => {
+          keepSeen(qc, space, id, null)
           noteWrote(wroteKey(userId, space), id)
           relabel(stored.meta, stored.body, true)
         },
         onDropped: (page) => relabel(page.meta, page.body, true),
         // This also runs when the commit lands after the editor was left.
         onCommitted: (page) => {
+          keepSeen(qc, space, page.id, null)
           noteWrote(wroteKey(userId, space), page.id)
           relabel(page.meta, page.body, false)
           void invalidateListings(qc, space)
@@ -430,6 +434,19 @@ export function EditorSession({
       }),
   )
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  // Left, what was kept of the page is older than what was written here: kept is what the file has, once it has it all.
+  useEffect(
+    () => () => {
+      keepSeen(qc, space, initial.id, null)
+      void Promise.resolve()
+        .then(() => waitForSaves(space, initial.id))
+        .then(() => {
+          if (seenPage(qc, space, initial.id) || controller.isDiscarded || controller.hasUnsaved()) return
+          if (controller.state === 'saved') keepSeen(qc, space, initial.id, controller.page)
+        })
+    },
+    [qc, space, initial.id, controller],
+  )
   useSaveNotices(controller, snapshot, initial.id)
   // Reads the whole page as a save would write it (the header with the values as edited, then the body as Markdown),
   // while the editor is there; what it returns holds that in memory for the person to copy. Null: nothing to read, or
@@ -1605,7 +1622,7 @@ export function EditorSession({
                     </div>
                   </div>
                   {(!headerFixed || fields.subtitle !== '') && (
-                    <div data-stands="same" data-same={subtitleKey(initial.id)} className="mt-1">
+                    <div data-stands="same" data-same={subtitleKey(initial)} className="mt-1">
                       <AutoTextarea
                         ref={subtitleRef}
                         value={fields.subtitle}
@@ -1618,7 +1635,7 @@ export function EditorSession({
                       />
                     </div>
                   )}
-                  <div className="mt-4 mb-6 flex flex-col gap-2" data-stands="same" data-same={fieldsKey(initial.id)}>
+                  <div className="mt-4 mb-6 flex flex-col gap-2" data-stands="same" data-same={fieldsKey(initial)}>
                     <TagsEditor
                       tags={fields.tags}
                       onChange={setTags}
@@ -1670,7 +1687,7 @@ export function EditorSession({
                     <>
                       {/* What Tiptap floats over the text (the bubble over a selection, a link's and an image's popover)
                           is a child of this box: placed in it, it scrolls with the text whatever it is that scrolls. */}
-                      <div data-stands="same" data-same={textKey(initial.id)}>
+                      <div data-stands="same" data-same={textKey(initial)}>
                         <PageText editor={editor} className="relative" />
                       </div>
                       {!readOnly && (

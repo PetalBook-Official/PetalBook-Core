@@ -43,6 +43,12 @@ type Upstream interface {
 	// Fetch is where Git fetches a space from, with the credential's token as
 	// the password.
 	Fetch(space string) (url string)
+	// Changes reads one answer about what changed in a space, for a copy without
+	// Git. each is called for a file when its line and, if it has one, its whole
+	// text are here; the text is each's to keep. The end is only given when the
+	// last line came and its totals agree: with an error there is none, and what
+	// each was given before still holds.
+	Changes(ctx context.Context, space string, req space.ChangesRequest, start func(space.ChangesStart) error, each func(space.ChangedFile, []byte) error) (space.ChangesEnd, error)
 	// Stage sends the bytes of a file that is not a page, before the apply that
 	// names it, unless the server has them already.
 	Stage(ctx context.Context, sha256 string, size int64, open func() (io.ReadCloser, error)) error
@@ -82,6 +88,11 @@ type Info struct {
 	MaxFile int64
 	State   string // as in Head
 }
+
+// RoomWithoutGit is about what a copy without Git takes on the device, but for
+// the attachments that are looked at: the text twice, as files and in the store,
+// and the index, which is as large again or twice that.
+func (i Info) RoomWithoutGit() int64 { return 4 * i.Text }
 
 // AssetsInSpace: the attachments are files of the space's repository, and come
 // with it.
@@ -177,6 +188,7 @@ const (
 	SaysRestoring     = "restoring"
 	SaysStageExpired  = "blob_unknown"
 	SaysTooOld        = "client_too_old"
+	SaysAtUnknown     = "at_unknown"
 )
 
 // What an ended credential says is to become of the copies.
@@ -238,6 +250,9 @@ type Credential interface {
 
 // CredentialToken is the kind of a person's API token.
 const CredentialToken = "token"
+
+// CredentialApp is the kind of the app's own sign-in (Options.Credentials).
+const CredentialApp = "app"
 
 func isOffline(err error) bool {
 	var u *Unavailable

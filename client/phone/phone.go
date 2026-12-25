@@ -1,0 +1,545 @@
+// Package phone is the engine as an app on a phone has it: one signed-in person
+// of one server, whose chosen spaces are kept on the device and can be read
+// without a network. What crosses to the app are strings, bytes, whole numbers
+// and a few small interfaces, so that a binding for each system adds nothing but
+// itself.
+//
+// Everything of an account is in one folder of its own (account.go). Nothing on
+// the device is asked in the name of another person, and signing out is deleting
+// that folder.
+//
+// The spaces can only be read: writing on a phone is not built yet.
+package phone
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"petalbook.app/core/client/copies"
+	"petalbook.app/core/client/localapi"
+	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/engine/filestore"
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/locale"
+	"petalbook.app/core/engine/space"
+)
+
+// DefaultCacheLimit bounds the attachments kept of an account, in bytes.
+const DefaultCacheLimit = 500 << 20
+
+// Host is what the app gives the engine. Its methods are called from any
+// thread, also several at once.
+type Host interface {
+	// Token is the access token to send now. fresh says that the one before was
+	// refused, and asks for another. ErrNotNow says that it cannot be read yet,
+	// and nothing is concluded from that. *Ended says that the server refused
+	// this person's sign-in for good, with its words about the copies, which are
+	// acted on: the engine cannot tell whose they are. Any other error is no token
+	// now, and it is asked for again later. The engine keeps a token in memory
+	// only.
+	Token(ctx context.Context, fresh bool) (string, error)
+}
+
+// Ended is the end of a sign-in, as the server said it.
+type Ended = copies.Ended
+
+var (
+	// ErrNotNow: before the first unlock after a start of the device neither the
+	// sign-in nor the files can be read.
+	ErrNotNow = errors.New("the sign-in cannot be read before the device was unlocked")
+	// ErrOtherPerson: the token is of somebody else than the folder.
+	ErrOtherPerson = errors.New("the sign-in is of another person")
+	// ErrOpen: there is one engine for an account at a time.
+	ErrOpen = errors.New("the account is open already")
+	// ErrClosed: the engine was closed, or the account signed out.
+	ErrClosed = errors.New("the engine is closed")
+)
+
+// Options configure Open.
+type Options struct {
+	// Dir is a private folder of the app, which the app leaves out of backups.
+	// It is the same for all accounts.
+	Dir string
+	// Origin is the server's address, Person the id of the person there, and Name
+	// what they are called.
+	Origin, Person, Name string
+	Host                 Host
+	// Transport carries the requests, the app's own; nil for Go's. It ends a
+	// request when its context ends.
+	Transport http.RoundTripper
+	Client    copies.Client
+	// Device is the name the server shows for this device.
+	Device string
+	// CacheLimit bounds the attachments, in bytes (DefaultCacheLimit when 0).
+	CacheLimit int64
+	// FreeDisk says how many bytes the app may still write (what the file system
+	// says when nil).
+	FreeDisk func() (int64, error)
+	// Changed is told that State is another now, at most twice a second and never
+	// within a call of the app's. It may call the engine, Close and SignOut too:
+	// they do not wait for it, so one call may still run when they return.
+	Changed func()
+	Logger  *slog.Logger
+}
+
+// Engine is an open account. It is safe for concurrent use.
+type Engine struct {
+	opt     Options
+	account string // its id here
+	root    string // its folder
+	state   *localstate.State
+	mgr     *spaces.Manager
+	copies  *copies.Service
+	api     *localapi.Local
+	sign    *signIn
+
+	stop context.Context // ends the requests of Handle
+	end  context.CancelFunc
+	news chan struct{} // something changed
+
+	mu         sync.Mutex
+	closed     bool
+	signingOut bool
+	// claims are those who need that nobody else opens the folder: the open
+	// engine, and a sign-out until all is deleted.
+	claims int
+	busy   sync.WaitGroup // requests of Handle
+	over   chan struct{}  // closed when Close is done
+	err    error          // of Close
+}
+
+// Open opens the folder of an account, or makes it. It asks no server, and goes
+// on with what the last run left. Accounts whose sign-out was cut short are
+// deleted first.
+func Open(ctx context.Context, o Options) (_ *Engine, err error) {
+	origin, err := copies.ParseOrigin(o.Origin, false)
+	if err != nil {
+		return nil, err
+	}
+	if o.Dir == "" || o.Person == "" || o.Host == nil {
+		return nil, errors.New("a folder, a person and a host are needed")
+	}
+	if o.CacheLimit <= 0 {
+		o.CacheLimit = DefaultCacheLimit
+	}
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	o.Origin = origin
+	id := copies.AccountID(origin, o.Person)
+	if err := os.MkdirAll(o.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	dir, err := filepath.EvalSymlinks(o.Dir)
+	if err != nil {
+		return nil, err
+	}
+	o.Dir = dir
+	e := &Engine{opt: o, account: id, root: filepath.Join(dir, id), news: make(chan struct{}, 1), claims: 1, over: make(chan struct{})}
+	if !claim(e.root) {
+		return nil, ErrOpen
+	}
+	defer func() {
+		if err != nil {
+			release(e.root)
+		}
+	}()
+	if err := finishRemovals(dir, e.root); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(e.root, 0o700); err != nil {
+		return nil, err
+	}
+	if e.state, err = localstate.Open(ctx, filepath.Join(e.root, "local.db")); err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			if e.copies != nil {
+				e.copies.Close(ctx)
+			}
+			if e.mgr != nil {
+				e.mgr.CloseAll(ctx)
+			}
+			e.state.Close()
+		}
+	}()
+	reg, err := spaces.Load(ctx, e.state)
+	if err != nil {
+		return nil, err
+	}
+	lay := spaces.Layout{Dir: e.root}
+	e.sign = &signIn{e: e, turn: make(chan struct{}, 1)}
+	e.mgr = spaces.New(spaces.Options{Registry: reg, MaxOpen: 4, Logger: o.Logger, Open: func(ctx context.Context, s spaces.Entry) (*space.Space, error) {
+		// Nobody else writes in these folders, so none is looked through again for
+		// a page that is not in the lists.
+		so := space.Options{Root: lay.Root(s), Identity: &space.Identity{SpaceID: s.ID}, StateDir: lay.StateDir(s.ID), ResyncInterval: time.Hour, Logger: o.Logger}
+		e.copies.OpenOptions(s, &so)
+		sp, err := space.Open(so)
+		if err == nil {
+			e.copies.Attach(ctx, s, sp)
+		}
+		return sp, err
+	}})
+	beside := func(id string) []string {
+		return []string{filepath.Join(e.root, "unsent", id), filepath.Join(e.root, "kept", id)}
+	}
+	co := copies.Options{DB: e.state, Registry: reg, Manager: e.mgr, Layout: lay, Inbox: locale.WordsFor("", "").Inbox, Device: o.Device, Client: o.Client, CacheLimit: o.CacheLimit, Transport: o.Transport, Logger: o.Logger,
+		Credentials: func(string, string) copies.Credential { return e.sign },
+		Changed:     e.changed,
+		IndexLimits: filestore.PhoneIndex,
+		Beside:      beside,
+		Stores: func(id, root, state string, look bool) gitstore.Store {
+			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Owner: o.Person, Look: look, Log: func(msg string, args ...any) { o.Logger.Warn(msg, args...) }})
+		}}
+	if o.FreeDisk != nil {
+		co.FreeDisk = func(string) (int64, error) { return o.FreeDisk() }
+	}
+	if e.copies, err = copies.New(ctx, co); err != nil {
+		return nil, err
+	}
+	if _, err := e.copies.ConnectWith(ctx, origin, o.Person, o.Name); err != nil {
+		return nil, err
+	}
+	if e.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: e.mgr, State: e.state, MayWrite: func(id string) bool { return e.copies.MayWrite(id) == nil }, AutoCleanupTick: -1, Logger: o.Logger}); err != nil {
+		return nil, err
+	}
+	e.stop, e.end = context.WithCancel(context.Background())
+	go e.tell()
+	e.copies.Start()
+	return e, nil
+}
+
+// signIn is the app's sign-in as the copies use it. A token is used only once
+// the server has said that it is the person's of this folder: an app that mixes
+// up two accounts gets an error, and no text of the one into the other.
+type signIn struct {
+	e *Engine
+
+	turn   chan struct{} // held while a token is got and looked at
+	mu     sync.Mutex
+	sure   string // the token that is the person's
+	other  string // the last one that is not
+	locked bool
+}
+
+func (c *signIn) ID() string   { return copies.CredentialApp }
+func (c *signIn) Kind() string { return copies.CredentialApp }
+
+func (c *signIn) Token(ctx context.Context, fresh bool) (string, error) {
+	select {
+	case c.turn <- struct{}{}:
+		defer func() { <-c.turn }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	for {
+		tok, err := c.e.opt.Host.Token(ctx, fresh)
+		c.mu.Lock()
+		was := c.locked
+		c.locked = errors.Is(err, ErrNotNow)
+		sure, other := c.sure, c.other
+		c.mu.Unlock()
+		if was != errors.Is(err, ErrNotNow) {
+			c.e.changed()
+		}
+		switch {
+		case err != nil:
+			return "", err
+		case tok == "":
+			return "", errors.New("the app has no token")
+		case tok == sure:
+			return tok, nil
+		case tok == other:
+			return "", ErrOtherPerson
+		}
+		who, err := c.e.copies.Whose(ctx, c.e.opt.Origin, tok)
+		var ended *Ended
+		var refused *copies.Refusal
+		switch {
+		case errors.As(err, &ended) && !fresh:
+			fresh = true // it may only have run out
+			continue
+		case errors.As(err, &ended):
+			// It may be another person's: what is to become of the copies then is not
+			// said of these. When it is this person's, the app hears it as it asks for
+			// the next token.
+			return "", &Ended{Code: ended.Code, Msg: ended.Msg}
+		case errors.As(err, &refused):
+			// That is about this question, not about any space.
+			return "", errors.New("the server does not say whose sign-in this is: " + refused.Code)
+		case err != nil:
+			return "", err
+		}
+		c.mu.Lock()
+		if who.Person == c.e.opt.Person {
+			c.sure, c.other = tok, ""
+		} else {
+			c.other, err = tok, ErrOtherPerson
+		}
+		c.mu.Unlock()
+		if err != nil {
+			c.e.opt.Logger.Error("the app gave the token of another person; nothing is asked with it")
+			c.e.changed()
+			return "", err
+		}
+		return tok, nil
+	}
+}
+
+// Offer is a space of the server that may be kept.
+type Offer struct {
+	Space, Name, Role string
+	Personal          bool
+	// Size is about how many bytes the copy takes, without attachments, and 0
+	// when the server has not measured the space.
+	Size int64
+	// Kept is the id of the copy there is, "" for none.
+	Kept string
+}
+
+// Spaces are the spaces that may be kept on the device. The server is asked.
+func (e *Engine) Spaces(ctx context.Context) ([]Offer, error) {
+	list, err := e.copies.Offers(ctx, e.account)
+	if err != nil {
+		return nil, err
+	}
+	here := map[string]string{}
+	for _, s := range e.copies.List() {
+		here[s.Space] = s.ID
+	}
+	out := make([]Offer, 0, len(list))
+	for _, i := range list {
+		if i.State != "" && i.State != copies.HeadOK && i.State != copies.HeadReadOnly && here[i.Space] == "" {
+			continue // it could not be copied now
+		}
+		o := Offer{Space: i.Space, Name: i.Name, Role: i.Role, Personal: i.Personal, Kept: here[i.Space]}
+		if i.Known {
+			o.Size = i.RoomWithoutGit()
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// Keep keeps a space of the server on the device from now on, and answers with
+// the id it has here. State says how far the copy is.
+func (e *Engine) Keep(ctx context.Context, space string) (id string, err error) {
+	return e.copies.Keep(ctx, e.account, space)
+}
+
+// Drop deletes the copy with this id. It fails with copies.ErrUnsent when it may
+// be the last one of its space (its reason is copies.ReasonGone), unless sure
+// says that the person was told and wants it all the same.
+func (e *Engine) Drop(ctx context.Context, id string, sure bool) error {
+	return e.copies.Unkeep(ctx, id, sure)
+}
+
+// SyncNow brings all copies in step now, and returns when that is done. What a
+// server asked to wait for is still waited for.
+func (e *Engine) SyncNow(ctx context.Context) error {
+	var first error
+	for _, s := range e.copies.List() {
+		if err := e.copies.SyncNow(ctx, s.ID); err != nil && first == nil && !errors.Is(err, copies.ErrNoCopy) {
+			first = err
+		}
+	}
+	return first
+}
+
+// Reasons of State and SpaceState that only a phone has. The others are those of
+// package copies.
+const (
+	ReasonPaused = "paused"
+	// ReasonWaiting: it is tried again at Next.
+	ReasonWaiting = "waiting"
+	ReasonNotYet  = copies.ReasonNotYet
+	// ReasonLocked: the sign-in cannot be read before the first unlock.
+	ReasonLocked      = "locked"
+	ReasonOtherPerson = "other_person"
+)
+
+// State is all there is to show.
+type State struct {
+	// Reason is why nothing is asked of the server: ReasonOtherPerson,
+	// ReasonLocked, ReasonPaused or "".
+	Reason string
+	Spaces []SpaceState
+}
+
+// SpaceState is a space that is kept, or about to be.
+type SpaceState struct {
+	// ID is the space's id on the device, Space the one on the server.
+	ID, Space, Name string
+	Personal        bool
+	// State is one of the States of package copies, and Reason says why, or what
+	// it waits for. Error is for the log of a person who asks for help.
+	State, Reason, Error string
+	// Files of Of are here of a first copy; 0 of 0 when that is not known yet.
+	Files, Of int
+	Unsent    int
+	// Times in milliseconds since 1970, 0 for none: the last sync, until when a
+	// copy is held that the server does not give any more, and the next try.
+	Synced, KeptUntil, Next int64
+}
+
+// State says how things are, from memory: it never waits for anything.
+func (e *Engine) State() State {
+	var out State
+	e.sign.mu.Lock()
+	locked, other := e.sign.locked, e.sign.other != ""
+	e.sign.mu.Unlock()
+	switch {
+	case other:
+		out.Reason = ReasonOtherPerson
+	case locked:
+		out.Reason = ReasonLocked
+	case e.copies.Paused():
+		out.Reason = ReasonPaused
+	}
+	ms := func(t time.Time) int64 {
+		if t.IsZero() {
+			return 0
+		}
+		return t.UnixMilli()
+	}
+	for _, s := range e.copies.List() {
+		st := SpaceState{ID: s.ID, Space: s.Space, Name: s.Name, Personal: s.Personal, State: s.State, Reason: s.Reason, Error: s.Error,
+			Files: s.Progress.Files, Of: s.Progress.Of, Unsent: s.Unsent, Synced: ms(s.Synced), KeptUntil: ms(s.KeptUntil), Next: ms(s.Next)}
+		if st.Reason == "" {
+			switch {
+			case out.Reason != "":
+				st.Reason = out.Reason
+			case st.Next > 0:
+				st.Reason = ReasonWaiting
+			case st.State == copies.StateOK:
+				st.Reason = ReasonNotYet
+			}
+		}
+		out.Spaces = append(out.Spaces, st)
+	}
+	return out
+}
+
+// changed takes note that State may be another.
+func (e *Engine) changed() {
+	select {
+	case e.news <- struct{}{}:
+	default:
+	}
+}
+
+// tell has the app told of changes, one call at a time.
+func (e *Engine) tell() {
+	for {
+		select {
+		case <-e.stop.Done():
+			return
+		case <-e.news:
+		}
+		if e.opt.Changed != nil && e.stop.Err() == nil {
+			e.opt.Changed()
+		}
+		select {
+		case <-e.stop.Done():
+			return
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+// Event is what the app says of itself and of the device.
+type Event int
+
+const (
+	// InFront: the person looks at the app. A pause ends, and the server is
+	// asked.
+	InFront Event = iota
+	// InBackground is Pause without waiting for it.
+	InBackground
+	// NetworkBack: there is a network again. That there is none needs no word:
+	// a request finds out.
+	NetworkBack
+	// Unlocked: the device was unlocked for the first time since it started.
+	Unlocked
+	// SignedInAgain: the person signed in anew, so that Token gives the tokens of
+	// another sign-in from now on. After Open, and after an *Ended, it needs no
+	// word.
+	SignedInAgain
+)
+
+// Event tells the engine something. It does not wait.
+func (e *Engine) Event(ev Event) {
+	switch ev {
+	case InFront:
+		e.Resume()
+		e.copies.Hint(copies.WindowSwitched)
+	case InBackground:
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_ = e.Pause(ctx)
+	case NetworkBack:
+		e.copies.Hint(copies.NetworkBack)
+	case Unlocked:
+		e.copies.Hint(copies.WindowSwitched)
+	case SignedInAgain:
+		if err := e.copies.SignedInAgain(context.Background(), e.account); err != nil {
+			e.opt.Logger.Error("a new sign-in could not be noted; the next start does it", "error", err)
+		}
+	}
+}
+
+// Pause ends what is asked of the server and written to the copies, and lets
+// nothing begin until Resume. When it returns nil all of that is over, and the
+// system may stop the app. What is here can be read meanwhile.
+func (e *Engine) Pause(ctx context.Context) error { return e.copies.Pause(ctx) }
+
+// Resume goes on after a Pause, but not once a sign-out has begun.
+func (e *Engine) Resume() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.closed && !e.signingOut {
+		e.copies.Resume()
+	}
+}
+
+// letGo gives up a claim on the folder, which is free after the last one.
+func (e *Engine) letGo() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.claims--; e.claims == 0 {
+		release(e.root)
+	}
+}
+
+// Close ends all work and closes the files. The next Open goes on.
+func (e *Engine) Close(ctx context.Context) error {
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		select {
+		case <-e.over:
+			return e.err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	e.closed = true
+	e.mu.Unlock()
+	e.end()
+	e.busy.Wait()
+	e.api.Close()
+	e.copies.Close(ctx)
+	e.err = errors.Join(e.mgr.CloseAll(ctx), e.state.Close())
+	e.letGo()
+	close(e.over)
+	return e.err
+}

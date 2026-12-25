@@ -26,9 +26,11 @@ const (
 	ReasonNoPermission = "no_permission" // the person may read only
 	ReasonDisabled     = "space_disabled"
 	ReasonOff          = "feature_off" // no copies in the space's organization
-	ReasonUnshared     = "unshared"    // no longer shared with the person
-	// ReasonGone: the server does not know the space, and the copy may be the
-	// last one: it is held for a time (Status.KeptUntil).
+	// ReasonUnshared: no longer shared with the person. ReasonGone: the server
+	// does not know the space, and the copy may be the last one. Either copy is
+	// held for a time (Status.KeptUntil), but for one that an organization took
+	// back with the membership.
+	ReasonUnshared  = "unshared"
 	ReasonGone      = "gone"
 	ReasonRestoring = "restoring"  // known again, and not to be had yet
 	ReasonSignedOut = "signed_out" // the credential ended
@@ -39,6 +41,7 @@ const (
 	ReasonMoving    = "moving"            // its files are half way between two versions
 	ReasonRestored  = "no_common_history" // the local state is older than the copy
 	ReasonFailed    = "failed"
+	ReasonNotYet    = "not_yet" // a copy without Git: writing is not built yet
 )
 
 // reach is whether another credential of the account still reaches a space.
@@ -68,7 +71,8 @@ type situation struct {
 	// ByHand: a person asked for this.
 	ByHand bool
 	// Gone: the copy is read-only because the server did not know the space.
-	// Waited: it has not known it for as long as such a copy is held.
+	// Waited: the server has said what it says of the space for as long as a
+	// copy is held (gone.go).
 	Gone, Waited bool
 }
 
@@ -126,7 +130,11 @@ func decideHead(s situation, h Head) verdict {
 		}
 		return verdict{Known: true}
 	case HeadUnshared:
-		return released(s, ReasonUnshared)
+		v := released(s, ReasonUnshared)
+		if v.Remove == releaseCopy && isHeld(h) && !s.Waited {
+			v.Remove = keepCopy
+		}
+		return v
 	case HeadGone:
 		v := released(s, ReasonGone)
 		if v.Remove == releaseCopy && !s.Waited {
@@ -137,6 +145,14 @@ func decideHead(s situation, h Head) verdict {
 		return removalAsked
 	}
 	return verdict{}
+}
+
+// isHeld says whether a copy stays for a time after h, for reading. Only one word
+// takes it at once: that the organization of the space ended the membership. A
+// server that does not say how the access was lost, or says it in a word that is
+// not known here, has not said that.
+func isHeld(h Head) bool {
+	return h.State == HeadGone || h.State == HeadUnshared && h.Reason != UnsharedMembership
 }
 
 // asksOthers says whether a state of one sign-in counts only when no other of

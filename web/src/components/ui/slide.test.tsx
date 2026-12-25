@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { installDomShims } from '@/testing/harness'
 import { exitGhostSwitch } from './exitGhost'
 import { arrive } from './arrive'
-import { prepareSlide, sliding, startSlide, stopSlide, useSliding } from './slide'
+import { prepareSlide, slideNow, sliding, startSlide, stopSlide, useSliding } from './slide'
 
 // Whole pages on a phone: which moves which way, and that nothing is left of the copy, whatever becomes of the motion.
 
@@ -110,6 +110,25 @@ describe('the two pages', () => {
     expect(played.filter((p) => p.frames[0].opacity !== undefined)).toHaveLength(1)
     finish()
     clean()
+  })
+
+  it('says which way it goes and when its motion began, for as long as it runs', () => {
+    vi.setSystemTime(5000)
+    document.body.innerHTML = '<div id="wrap"><main><p>one</p></main></div>'
+    const main = document.querySelector('main')!
+    prepareSlide(main, false)
+    // Not before it moves.
+    expect(slideNow()).toBeNull()
+    vi.setSystemTime(5040)
+    startSlide(main)
+    expect(slideNow()).toEqual({ how: 'open', began: 5040 })
+    vi.setSystemTime(5100)
+    expect(slideNow()).toEqual({ how: 'open', began: 5040 })
+    finish()
+    expect(slideNow()).toBeNull()
+    prepareSlide(main, true)
+    startSlide(main)
+    expect(slideNow()).toEqual({ how: 'back', began: 5100 })
   })
 
   it('stand at once: nothing fades in on the one that comes until it stands', () => {
@@ -392,7 +411,10 @@ describe('the pages of the app', () => {
     const go = await start()
     await go('/two')
     const moves = played.length
+    const began = slideNow()
+    expect(began).toMatchObject({ how: 'open' })
     await go('/one', { replace: true })
+    expect(slideNow()).toEqual(began)
     expect(played).toHaveLength(moves)
     expect(copies()).toHaveLength(1)
   })

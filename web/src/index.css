@@ -590,6 +590,11 @@ html[data-pointed]
         transition-delay: 0ms !important;
         scroll-behavior: auto !important;
     }
+    /* (Even so short, a transition begins with a frame of the old size: the script would measure that. editor/keyboardShell) */
+    [data-own-scroll][data-keyboard-shell],
+    [data-own-scroll][data-keyboard-shell] > :is([data-keyboard-scroller], [data-bar-slot]) {
+        transition-property: none;
+    }
     [data-measuring] * {
         transition: none !important;
     }

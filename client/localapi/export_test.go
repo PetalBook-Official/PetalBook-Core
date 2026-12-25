@@ -345,9 +345,8 @@ func TestEveryOutcomeOfADownloadIsReported(t *testing.T) {
 	if ev := h.eventsN(); ev[1].Outcome != ExportCut || ev[1].Sent <= 0 {
 		t.Errorf("cut: %+v", ev[1])
 	}
-	if h.releasedN() != 2 {
-		t.Errorf("released %d", h.releasedN())
-	}
+	// (The place is given back after the report.)
+	eventually(t, "both places are given back", func() bool { return h.releasedN() == 2 })
 }
 
 // A download that began and failed before its first byte went out is still reported, with nothing sent.

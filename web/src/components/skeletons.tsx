@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode, type CSSProperties } from 'react'
 import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sidebarOpenAt } from '@/lib/sidebarMemory'
@@ -58,17 +58,27 @@ import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 // shapes drawn inside it (a page in a frame, its cards in the page) are only bars. It is also the placeholder of the motion
 // (ui/arrive): it shows after a moment, and what takes its place fades in.
 const Inside = createContext(false)
-function Busy({ slot, className, children }: { slot: string; className: string; children: ReactNode }) {
+function Busy({
+  slot,
+  className,
+  style,
+  children,
+}: {
+  slot: string
+  className: string
+  style?: CSSProperties
+  children: ReactNode
+}) {
   const inside = useContext(Inside)
   const place = usePlaceholder()
   if (inside)
     return (
-      <div data-skeleton={slot} className={className} {...place}>
+      <div data-skeleton={slot} className={className} style={style} {...place}>
         <Waiting.Provider value>{children}</Waiting.Provider>
       </div>
     )
   return (
-    <div data-skeleton={slot} role="status" aria-busy="true" className={className} {...place}>
+    <div data-skeleton={slot} role="status" aria-busy="true" className={className} style={style} {...place}>
       <span className="sr-only">{t.common.loading}</span>
       <Inside.Provider value>
         <Waiting.Provider value>{children}</Waiting.Provider>
@@ -763,9 +773,26 @@ export interface KnownHead {
 }
 
 // The title, the line under it, the properties and the first lines of text, in the editor's column.
-function RichBars({ width, head }: { width: PageWidth; head?: KnownHead }) {
+// Shown at once, not after the moment a placeholder waits (motion.css).
+const SOON = { '--pb-late': '0s' } as CSSProperties
+
+// A tap on the bars of the text, by one who may write.
+type OnPress = (text: Element, at: { clientX: number; clientY: number }) => void
+
+function RichBars({
+  width,
+  head,
+  soon,
+  onPress,
+}: {
+  width: PageWidth
+  head?: KnownHead
+  soon?: boolean
+  onPress?: OnPress
+}) {
+  const style = soon ? SOON : undefined
   const bars = (
-    <Busy slot="editor" className={`group/title ${editorColumn(width)}`}>
+    <Busy slot="editor" className={`group/title ${editorColumn(width)}`} style={style}>
       {/* The row of the page's icon, above the title. */}
       {head ? head.row : <div className="h-9" />}
       {head?.title ?? <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />}
@@ -783,7 +810,11 @@ function RichBars({ width, head }: { width: PageWidth; head?: KnownHead }) {
         </div>
       )}
       {head?.text ?? (
-        <div className="grid gap-3">
+        <div
+          className="grid gap-3"
+          data-pressable={onPress ? true : undefined}
+          onClick={onPress && ((e) => onPress(e.currentTarget, e))}
+        >
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-5/6" />
@@ -796,14 +827,18 @@ function RichBars({ width, head }: { width: PageWidth; head?: KnownHead }) {
   if (!head?.cover) return bars
   return (
     <>
-      <Cover>{head.cover}</Cover>
+      <Cover style={style}>{head.cover}</Cover>
       {bars}
     </>
   )
 }
 
-function Cover({ children }: { children: ReactNode }) {
-  return <div {...usePlaceholder()}>{children}</div>
+function Cover({ style, children }: { style?: CSSProperties; children: ReactNode }) {
+  return (
+    <div style={style} {...usePlaceholder()}>
+      {children}
+    </div>
+  )
 }
 
 // What the source view shows while it loads: the lines of a text, not a table. A heading and two paragraphs, as most
@@ -832,8 +867,13 @@ export function EditorSkeleton({
   width = 'standard',
   mode = 'rich',
   head,
+  soon,
+  onPress,
 }: {
   toolbar?: boolean
+  onPress?: OnPress
+  // What it shows is to be seen at once.
+  soon?: boolean
   head?: KnownHead
   width?: PageWidth
   mode?: 'rich' | 'source' | 'split'
@@ -845,14 +885,14 @@ export function EditorSkeleton({
         <SourceSkeleton width={width} className="max-md:hidden" />
         <div className="min-w-0">
           {toolbar && <ToolbarBars width={width} />}
-          <RichBars width={width} head={head} />
+          <RichBars width={width} head={head} soon={soon} onPress={onPress} />
         </div>
       </Busy>
     )
   return (
     <>
       {toolbar && <ToolbarBars width={width} />}
-      <RichBars width={width} head={head} />
+      <RichBars width={width} head={head} soon={soon} onPress={onPress} />
     </>
   )
 }

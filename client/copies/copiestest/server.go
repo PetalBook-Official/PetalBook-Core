@@ -65,6 +65,12 @@ type Fault struct {
 	Drop string
 	// Cut sends half of the answer and closes the connection.
 	Cut bool
+	// Body, when set, makes the answer that is sent of the right one.
+	Body func([]byte) []byte
+	// CutAt sends so many bytes of the answer and closes the connection, or sends
+	// nothing more and leaves it open, with Stall.
+	CutAt int
+	Stall bool
 	// Before runs before the request is looked at.
 	Before func()
 }
@@ -120,6 +126,7 @@ type Server struct {
 	applies  map[string]answered
 	staged   map[string][]byte
 	faults   map[string][]Fault
+	always   map[string]Fault
 	count    map[string]int
 	in, out  int64
 	unsent   map[string]int
@@ -139,7 +146,7 @@ type Server struct {
 func New(t testing.TB) *Server {
 	t.Helper()
 	s := &Server{t: t, mark: localapi.NewIdentity(), deleted: map[string]bool{}, spaces: map[string]*Space{}, creds: map[string]*Credential{}, access: map[[2]string]Access{}, removals: map[string]bool{},
-		applies: map[string]answered{}, staged: map[string][]byte{}, faults: map[string][]Fault{}, count: map[string]int{}, unsent: map[string]int{}, copies: map[string]string{},
+		applies: map[string]answered{}, staged: map[string][]byte{}, faults: map[string][]Fault{}, always: map[string]Fault{}, count: map[string]int{}, unsent: map[string]int{}, copies: map[string]string{},
 		reached: map[[2]string]bool{}, keptBy: map[[2]string]bool{}, FilesLimit: 32 << 20}
 	mux := http.NewServeMux()
 	for pattern, r := range map[string]struct {
@@ -242,6 +249,14 @@ func (s *Server) Next(route string, f ...Fault) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.faults[route] = append(s.faults[route], f...)
+}
+
+// Always gives every request of a route this fault, but for those that Next
+// gives another; the zero Fault ends that.
+func (s *Server) Always(route string, f Fault) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.always[route] = f
 }
 
 // ForgetApplies drops the record of the applies, as the server does after a
@@ -488,7 +503,7 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 		s.count[name]++
 		s.seen = append(s.seen, r.Method+" "+r.URL.String())
 		s.clients = append(s.clients, r.Header.Get(copies.ClientHeader))
-		var f Fault
+		f := s.always[name]
 		if q := s.faults[name]; len(q) > 0 {
 			f, s.faults[name] = q[0], q[1:]
 		}
@@ -526,18 +541,36 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 			deny(w, f.Status, f.Code, f.Path)
 			return
 		}
-		if f.Drop != "" || f.Cut {
+		if f.Drop != "" || f.Cut || f.Body != nil || f.CutAt > 0 || f.Stall {
 			a.hold = &bytes.Buffer{}
 		}
 		if c, ok := s.credential(a, r, name); ok {
 			h(a, r, c)
 		}
-		if a.hold != nil {
-			if f.Cut {
-				w.Header().Set("Content-Length", strconv.Itoa(a.hold.Len()))
-				w.Write(a.hold.Bytes()[:a.hold.Len()/2])
-				http.NewResponseController(w).Flush() // or a short half stays here, and the client asks again
+		if a.hold != nil && f.Drop == "" {
+			b := a.hold.Bytes()
+			if f.Body != nil {
+				b = f.Body(b)
 			}
+			n := len(b)
+			switch {
+			case f.Cut:
+				n /= 2
+			case f.CutAt > 0:
+				n = min(n, f.CutAt)
+			}
+			w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+			w.WriteHeader(max(a.code, 200))
+			w.Write(b[:n])
+			http.NewResponseController(w).Flush() // or a short half stays here, and the client asks again
+			if f.Stall {
+				<-r.Context().Done()
+			}
+			if n == len(b) && !f.Cut {
+				return
+			}
+		}
+		if a.hold != nil {
 			panic(http.ErrAbortHandler)
 		}
 	}

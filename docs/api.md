@@ -12904,8 +12904,7 @@ not in the request that saved it. The publish store holds HTML only.
 ## Offline copies: the routes of a device
 
 What an app that keeps a copy of a space asks a server for. The credential is an
-API token or an app's sign-in; the routes that list, register and remove copies,
-and what a refused credential means for them, are in
+API token or an app's sign-in; what a refused credential means for the copies is in
 [server-spaces-offline.md §5.2](design/milestones/server-spaces-offline.md#52-routes).
 Core's test server (`client/copies/copiestest`) answers them as written here, and
 the contract tests (`client/copies/contract_test.go`) hold for both.
@@ -12940,6 +12939,48 @@ done. They come on top of the limits every credential has.
 
 A body that stands still for 30 seconds, or is not there after its 10 minutes, is
 `408 timeout`, and nothing was done: the same is sent again.
+
+### `GET /api/app/copies`
+
+`{"copies": […]}`: the spaces this credential may copy, each as the next route
+answers it.
+
+### `GET /api/app/copies/{space}`
+
+What a device has to know before it keeps a space:
+
+| Field | Meaning |
+|---|---|
+| `id`, `name`, `personal` | The space, and whether it is the person's own |
+| `role`, `permissions` | The role, and `{"read", "write"}` |
+| `state` | As in heads |
+| `branch` | For a device with Git |
+| `sizes` | `{"text", "attachments", "history"}` in bytes; left out when they are not measured yet |
+| `attachments` | `space` when they are files of the space's repository; any other word says that they are kept apart |
+| `maxFileBytes` | The largest file the space takes |
+
+### `PUT /api/app/copies/{space}`
+
+`{"install", "deviceName"}`: this installation keeps a copy from now on. Sent again it
+changes nothing. `403 copy_removed` while an administrator's removal holds. From here on
+a lost access is `unshared` for this person and no longer `gone`.
+
+### `DELETE /api/app/copies/{space}`
+
+It keeps the copy no more. The answer is the same when there was none.
+
+### `POST /api/app/copies/removed`
+
+`{"install", "spaces": […]}` or `{"install", "all": true}`: the copies whose removal was
+asked for are deleted on the device. It is the one route that a credential which has
+ended still reaches, and sent again it answers the same.
+
+### `POST /api/app/spaces/{space}/files`
+
+`{"paths": […]}`, at most 100, below `assets/` and without it, answers those attachments
+as `application/x-tar`, each under the path it was asked for. One that is not there is
+left out, and so is what does not fit into 32 MiB beside the others: the device asks for
+it again. The first is always sent, whatever its size.
 
 ### `POST /api/app/copies/heads`
 
@@ -13022,6 +13063,10 @@ line feed, with the bytes of a text right after the line that announces it.
 - **The last line** says `end`, and what this part held. **An answer without it was
   cut off**, whatever the status: the device takes nothing for complete that was
   not.
+- **A device may save an answer in steps**, at the end of any file: what it has read is
+  right as far as it goes, and it can go on with `after` = the last path it saved and
+  `at` = the `tip`, also in the middle of a part. Until it has read the last line of the
+  last part, it says of nothing that it is complete and takes nothing away.
 - **What is given out.** `tip` is a commit that stays: never one that waits for
   the provider of the space to accept it, and never one made while the space is
   being connected. `since`, `at`, `ask` and `change` are looked for only in the

@@ -12,6 +12,19 @@ const (
 	commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
 
+// Only the end of the membership takes a copy at once.
+func TestHowTheAccessWasLost(t *testing.T) {
+	t.Parallel()
+	for reason, want := range map[string]removal{UnsharedMembership: releaseCopy, UnsharedSpace: keepCopy, "": keepCopy, "a later word": keepCopy, "Membership": keepCopy} {
+		if v := decideHead(situation{}, Head{State: HeadUnshared, Reason: reason}); v.Remove != want || v.Access != accessRead || v.Reason != ReasonUnshared {
+			t.Errorf("%q: %+v", reason, v)
+		}
+	}
+	if v := decideHead(situation{Other: reachYes}, Head{State: HeadUnshared, Reason: UnsharedMembership}); v != (verdict{Known: true}) {
+		t.Errorf("reached another way: %+v", v)
+	}
+}
+
 func TestDecideHead(t *testing.T) {
 	t.Parallel()
 	write := verdict{Known: true, Access: accessWrite, Send: true}
@@ -20,7 +33,9 @@ func TestDecideHead(t *testing.T) {
 	ro := verdict{Known: true, Access: accessRead, Reason: ReasonNoPermission}
 	roFetch := ro
 	roFetch.Fetch = true
-	unshared := verdict{Known: true, Access: accessRead, Reason: ReasonUnshared, Remove: releaseCopy}
+	lost := verdict{Known: true, Access: accessRead, Reason: ReasonUnshared}
+	unshared := lost
+	unshared.Remove = releaseCopy
 	held := verdict{Known: true, Access: accessRead, Reason: ReasonGone}
 	gone := held
 	gone.Remove = releaseCopy
@@ -45,8 +60,10 @@ func TestDecideHead(t *testing.T) {
 		{"disabled", situation{Unsent: true}, HeadDisabled, commitB, verdict{Known: true, Access: accessRead, Reason: ReasonDisabled}},
 		{"restoring", situation{Unsent: true}, HeadRestoring, "", verdict{Known: true}},
 		{"restoring, and was not known", situation{Gone: true}, HeadRestoring, "", verdict{Known: true, Access: accessRead, Reason: ReasonRestoring}},
-		{"unshared", situation{}, HeadUnshared, "", unshared},
-		{"unshared, held before", situation{Gone: true}, HeadUnshared, "", unshared},
+		{"unshared", situation{}, HeadUnshared, "", lost},
+		{"unshared, not known before", situation{Gone: true}, HeadUnshared, "", lost},
+		{"unshared, for long", situation{Waited: true}, HeadUnshared, "", unshared},
+		{"unshared for long, perhaps reached another way", situation{Waited: true, Other: reachUnknown}, HeadUnshared, "", lost},
 		{"unshared, reached another way", situation{Other: reachYes}, HeadUnshared, "", verdict{Known: true}},
 		{"gone", situation{}, HeadGone, "", held},
 		{"gone, for long", situation{Waited: true}, HeadGone, "", gone},

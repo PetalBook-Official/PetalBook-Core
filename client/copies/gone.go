@@ -6,13 +6,19 @@ import (
 	"time"
 )
 
-// A copy of a space that the server does not know.
+// A copy of a space that the server does not know, or does not give to this
+// person any more.
 //
 // The space was deleted, or the server was restored from a backup older than
 // it. Either way the copy may be the last one, so it is held: it can be read
 // and exported and not written in, and it goes goneKeep after the first such
 // answer, or at once when the person says so. When the server knows the space
 // again, the copy goes on as before.
+//
+// One that is no longer shared is held as long, since somebody may have taken it
+// back by mistake; it is not the last one, and goes when it is turned off without
+// a question. What an organization takes back with the membership goes at once.
+// The two are counted apart: the time of the one is none of the other's.
 //
 // How long that has been is not read off the date, which may be wrong by years
 // and put right the next minute. It is added up from one such answer to the
@@ -39,8 +45,10 @@ const (
 	goneNote = 10 * time.Minute
 )
 
-// goneCount is how long the server has not known the space of a copy.
+// goneCount is how long the server has not known the space of a copy or, with
+// Lost, has not given it to the person.
 type goneCount struct {
+	Lost bool
 	// Seen is the latest date of the answers that counted, zero while the last
 	// word on the space was another.
 	Seen time.Time
@@ -48,9 +56,12 @@ type goneCount struct {
 	For time.Duration
 }
 
-// held says whether the copy may be the last one of its space. It stays so when
-// the sign-in ends: nobody has said that the space is there.
+// held says whether the copy is held.
 func (g goneCount) held() bool { return !g.Seen.IsZero() }
+
+// last says whether it may be the last one of its space. It stays so when the
+// sign-in ends: nobody has said that the space is there.
+func (g goneCount) last() bool { return g.held() && !g.Lost }
 
 func (g goneCount) over() bool { return g.held() && g.For >= goneKeep }
 
@@ -59,7 +70,7 @@ func (g goneCount) over() bool { return g.held() && g.For >= goneKeep }
 func (g goneCount) add(now time.Time, ran time.Duration) goneCount {
 	now = time.UnixMilli(now.UnixMilli()).UTC() // the date alone, as the file has it
 	if !g.held() {
-		return goneCount{Seen: now}
+		return goneCount{Lost: g.Lost, Seen: now}
 	}
 	g.For += max(min(max(ran, now.Sub(g.Seen)), goneStep), 0)
 	if now.After(g.Seen) {
@@ -79,12 +90,12 @@ func (g goneCount) until(now time.Time) time.Time {
 	return from.Add(goneKeep - g.For).UTC()
 }
 
-// heard takes note of whether the server knows the space of a copy, and gives
-// the copy as it is then. h is an answer to the copy's own sign-in or, when that
-// has ended, to another of the account.
+// heard takes note of whether the server knows the space of a copy and lets the
+// person have it, and gives the copy as it is then. h is an answer to the copy's
+// own sign-in or, when that has ended, to another of the account.
 func (s *Service) heard(ctx context.Context, r row, h Head) (row, error) {
 	s.noteUnknown(r, h)
-	gone := h.State == HeadGone
+	gone, lost := isHeld(h), h.State == HeadUnshared
 	if !gone && (!r.Gone.held() || !decideHead(situation{Space: r.Space}, h).Known) || h.Space != r.Space {
 		return r, nil
 	}
@@ -100,6 +111,9 @@ func (s *Service) heard(ctx context.Context, r row, h Head) (row, error) {
 		if !gone {
 			r.Gone, c.goneAt = goneCount{}, nil
 			return
+		}
+		if r.Gone.Lost != lost {
+			r.Gone, c.goneAt = goneCount{Lost: lost}, nil
 		}
 		if r.Gone.over() {
 			return // enough
@@ -145,7 +159,7 @@ func (s *Service) noteUnknown(r row, h Head) {
 // onlyHere is unsentIn, but for a copy that may be the last one of its space all
 // of it counts.
 func (s *Service) onlyHere(ctx context.Context, r row) string {
-	if r.Gone.held() {
+	if r.Gone.last() {
 		return "the server does not have the space"
 	}
 	return s.unsentIn(ctx, r)

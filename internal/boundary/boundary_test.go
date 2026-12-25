@@ -221,7 +221,11 @@ func chain(parent map[string]string, to string) string {
 // with the design doc (docs/design/boundary.md, apps.md §5).
 var clientPackages = []string{
 	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/spaces", "client/copies", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages", "internal/thirdparty",
+	"client/phone",
 }
+
+// phoneRoot is what the apps on phones are built from in place of the command.
+const phoneRoot = "client/phone"
 
 // clientForbiddenExternal are import paths the client set may not reach: the
 // server (its module, which builds on Core), mail, RPC and server databases,
@@ -241,7 +245,8 @@ var clientForbiddenExternal = []string{
 // and the client set reach, whether or not the engine's command reaches them: a
 // package of this module must be of one of those sets, and none of
 // clientForbiddenExternal may be reached. Every package of clientPackages must
-// be reached from the command, since the client set is what it is built from.
+// be reached from the command or from phoneRoot, since the client set is what
+// they are built from.
 func TestClientDoesNotImportServer(t *testing.T) { checkClient(t, false) }
 
 // The same for what the tests of the engine set and of the client set import,
@@ -292,8 +297,8 @@ func checkClient(t *testing.T, tests bool) {
 			queue = append(queue, imp)
 		}
 	}
-	reached := map[string]bool{module + root: true}
-	queue = []string{module + root}
+	reached := map[string]bool{module + root: true, module + phoneRoot: true}
+	queue = []string{module + root, module + phoneRoot}
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
@@ -306,7 +311,7 @@ func checkClient(t *testing.T, tests bool) {
 	}
 	for _, p := range clientPackages {
 		if !reached[module+p] {
-			t.Errorf("%s is listed as a client package, but %s does not reach it", p, root)
+			t.Errorf("%s is listed as a client package, but neither %s nor %s reaches it", p, root, phoneRoot)
 		}
 	}
 }
@@ -386,7 +391,7 @@ func TestThePhonesPackagesStartNoProgram(t *testing.T) {
 	t.Parallel()
 	readModule(t)
 	for _, goos := range []string{"ios", "android"} {
-		cmd := exec.Command("go", "list", "-deps", "-json=ImportPath,Imports", module+"engine/space", module+"engine/filestore")
+		cmd := exec.Command("go", "list", "-deps", "-json=ImportPath,Imports", module+"engine/space", module+"engine/filestore", module+phoneRoot)
 		cmd.Env = append(cmd.Environ(), "GOOS="+goos, "GOARCH=arm64", "CGO_ENABLED=0")
 		out, err := cmd.Output()
 		if err != nil {
