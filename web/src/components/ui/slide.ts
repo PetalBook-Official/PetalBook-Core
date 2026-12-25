@@ -35,10 +35,12 @@ let ready: { start: (main: HTMLElement) => void } | null = null
 // motion, and by the clock where that does not end (a tab that is hidden).
 const leaving = new Map<HTMLElement, ReturnType<typeof setTimeout>>()
 const MOST_MS = 2 * MS.page
+// The four numbers of its curve.
+const CURVE = EASE.page.match(/[\d.]+/g)!.map(Number)
 
 /** Which way the page on the screen is coming, and since when; null where none is in motion. */
-export const slideNow = (): { how: 'open' | 'back'; began: number; ms: number } | null =>
-  running && { how: running.back ? 'back' : 'open', began: running.began, ms: MS.page }
+export const slideNow = (): { how: 'open' | 'back'; began: number; ms: number; curve: number[] } | null =>
+  running && { how: running.back ? 'back' : 'open', began: running.began, ms: MS.page, curve: CURVE }
 
 /** Whether a page is on its way, or about to be: nothing else is to move it, or to bring it in. */
 export const sliding = () => ready !== null || running !== null
@@ -158,7 +160,7 @@ const along = ([from, to]: number[]) => [{ transform: `translateX(${from}px)` },
 function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live: number[]; copy: number[] }) {
   const root = main.parentElement!
   const bar = root.querySelector<HTMLElement>(':scope > [data-slot="bottom-bar"]')
-  const motion = { ms: MS.page, ease: EASE.move }
+  const motion = { ms: MS.page, ease: EASE.page }
   const shade = document.createElement('div')
   shade.dataset.motionGhost = ''
   shade.setAttribute('aria-hidden', 'true')

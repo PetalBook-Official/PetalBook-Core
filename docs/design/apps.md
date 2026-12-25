@@ -1372,7 +1372,7 @@ In an app the shell draws it natively; in a browser the web draws it
   - **A `nav.back` is not lost because the one before is still on its way.** It is kept, and taken
     when that one is done. It then closes the layer that is open by then, or goes back one more
     page, or finds that there is none before.
-  - **`nav.page {key, index, scroll, scope, private?, how?, began?, ms?}`** is sent when another entry of the history is on
+  - **`nav.page {key, index, scroll, scope, private?, how?, began?, ms?, curve?}`** is sent when another entry of the history is on
     the screen, the settings' too, and 150 ms after its scroll has come to rest.
     - `key` names the entry. The same page opened twice has two, and so has a page that was
       gone on in by the address of a heading. Back from there is a step like any other:
@@ -1405,8 +1405,9 @@ In an app the shell draws it natively; in a browser the web draws it
       the right; `'back'`, the page goes out to the right; `'none'`, no motion of a page (the page is
       simply there or fades in: less motion, a wide window, the settings, between the places of the
       bar). `began` comes with `open` and `back`: when the motion started, in milliseconds since 1970,
-      as in `nav.back` and `keyboard`. `ms` comes with it: how long the motion takes
-      (400; 320 where it is not said), with `cubic-bezier(.32, .72, 0, 1)`.
+      as in `nav.back` and `keyboard`. `ms` and `curve` come with it: how long the
+      motion takes, and its cubic Bézier as in `keyboard` (§7.8). A web that does not say them has
+      320 ms and `[.32, .72, 0, 1]`.
       The message is sent as the motion starts, and `nav.bar` follows right after it where the bar
       changes. A message without `how` moves nothing.
     - Without a first `nav.page` no picture is kept. None is sent while the phone's

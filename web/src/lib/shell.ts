@@ -448,8 +448,9 @@ export interface NavPage {
   // started (`Date.now()`).
   how?: 'open' | 'back' | 'none'
   began?: number
-  // How long it takes.
+  // How long it takes, and the four numbers of its cubic Bézier.
   ms?: number
+  curve?: number[]
 }
 export const setNavPage = (page: NavPage) => void call('nav.page', page)
 // Its picture, or the plain ground in place of one, is taken away. A shell that does not say so is given 4 s.

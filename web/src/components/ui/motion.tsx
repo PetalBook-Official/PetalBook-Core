@@ -358,7 +358,7 @@ export class Steps extends Component<
     layer.style.cssText = 'position:absolute;inset:0;margin:0;pointer-events:none'
     const page = dir !== 0 && this.isPage(before.depth)
     const far = page ? window.innerWidth : this.props.shift
-    const asPage = { ms: MS.page, ease: EASE.move }
+    const asPage = { ms: MS.page, ease: EASE.page }
     const side = dir * (far ?? SHIFT)
 
     const leave = (p: Part, to: Keyframe, how: { ms: number; ease: string }) => {

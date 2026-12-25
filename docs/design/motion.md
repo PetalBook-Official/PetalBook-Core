@@ -34,6 +34,7 @@ How the web app moves: which changes have a transition, how long it takes, and w
 | `ease-enter` | `cubic-bezier(.22, 1, .36, 1)` | what arrives |
 | `ease-leave` | `cubic-bezier(.4, 0, 1, 1)` | what leaves the screen for good (a drawer) |
 | `ease-move` | `cubic-bezier(.32, .72, 0, 1)` | what goes from one place to another, height |
+| `ease-page` | `cubic-bezier(.3, .35, .1, 1)` | with `duration-page`: a whole screen in motion begins more gently, or half of the way is gone before the eye follows |
 
 Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone goes the width of the screen. Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range (320 for a sheet, 400 for a page) together.
 
@@ -143,7 +144,7 @@ A button without a ground, and a row, counts by what is seen of it: its tap area
 | Drawn by the browser (`hasUAVisualTransition`), or moved by an app with the finger (`lib/pageBack`) | nothing | nothing |
 | Between the app and the administration | the crossing below | the crossing below |
 
-- **As the system's swipe does it** (`components/ui/slide`). The page on top goes the full width of the screen, the page below a third of it the same way, darkened by 10 % while it stands aside. Opening and Back are the same motion in opposite directions, in 400 ms with `ease-move`, no fade. The whole page moves with everything on it, the bar at the top and the one at the bottom included, as in a swipe. A banner over the window stays.
+- **As the system's swipe does it** (`components/ui/slide`). The page on top goes the full width of the screen, the page below a third of it the same way, darkened by 10 % while it stands aside. Opening and Back are the same motion in opposite directions, `duration-page`, `ease-page`, no fade. The whole page moves with everything on it, the bar at the top and the one at the bottom included, as in a swipe. A banner over the window stays.
 - **The page that comes is the live one** from the first frame. It moves as one box, by `transform` alone: it takes every press at once, scrolls, keeps its focus, and what arrives in it meanwhile moves with it. Nothing starts the motion again or makes it jump.
 - **The page that goes is a copy** of what was on the screen, for the eye alone. Of what stands one under the other only what is in the window is copied, so a long document costs what a short one does; where that is still more than 2,500 elements the new page fades in. It is inert and hidden from a screen reader, takes no press, has no ids, names or hooks of the app, shows no secret (it is made by the same `makeGhost` as every copy), and loads and plays nothing again (a frame is an empty box, a video the picture it was at). It is gone with its motion, and also when the tab is hidden, the window gets another width, the next page fails, or after 800 ms at the latest.
 - **Nothing fades while a page slides.** What is on the page from the start, and what arrives while it moves, stands at once, a list, a message that opens and a changed word included (`arrive`, `Reveal`, `Rows`, `Swap`; `data-sliding` for `pb-fade`). What arrives after it fades in as anywhere, and what stood at once does not begin to fade then.
