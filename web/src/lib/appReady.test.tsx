@@ -146,6 +146,74 @@ const throwing = (message: string) => () => ({
   },
 })
 
+const shown = () => shell?.calls.filter((c) => c.name === 'app.shown').length ?? 0
+
+// The app's launch screen goes with it.
+describe('app.shown', () => {
+  it('is said once, with the first screen', async () => {
+    inApp(['app.ready', 'app.shown'])
+    server('accounts')
+    await start('/login')
+    expect(shown()).toBe(0)
+    await until(() => has('input'), 'the form')
+    await reported()
+    expect(shown()).toBe(1)
+    await step(20_000)
+    expect(shown()).toBe(1)
+  })
+
+  it('waits four seconds for the answers, and then shows what waits for them', async () => {
+    inApp(['app.ready', 'app.shown'])
+    server('single')
+    const answer = globalThis.fetch
+    globalThis.fetch = (input, init) =>
+      /\/pages\?/.test(String(input instanceof Request ? input.url : input))
+        ? new Promise<Response>(() => {})
+        : answer(input, init)
+    await start('/s/default')
+    await until(() => codeHere() && has('main [data-skeleton]'), 'the page with a list on its way')
+    await step(3_000)
+    expect(shown()).toBe(0)
+    await step(1_100)
+    expect(shown()).toBe(1)
+    expect(reports()).toEqual([])
+  })
+
+  it.each([
+    ['', '/', '[data-slot="page-fallback"]'],
+    [' on the sign-in page', '/login', '[data-carry="waiting"]'],
+  ])('waits for words while there is nothing but pale bars%s', async (_where, path, wait) => {
+    inApp(['app.ready', 'app.shown'])
+    globalThis.fetch = () => new Promise<Response>(() => {})
+    await start(path)
+    await until(() => has(wait) && codeHere(), 'the wait')
+    await step(4_300)
+    expect(has(wait)).toBe(true)
+    expect(shown()).toBe(0)
+    // Before the app takes its launch screen away by itself.
+    await step(2_000)
+    expect(document.querySelector('[data-connection="loading"] button')).not.toBeNull()
+    expect(shown()).toBe(1)
+  })
+
+  it('is said where the app is broken, for the words that say so', async () => {
+    inApp(['app.ready', 'app.shown'])
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.doMock('@/lib/time', async (original) => ({
+      ...(await original<typeof import('@/lib/time')>()),
+      relativeTime: () => {
+        throw new Error('broken row')
+      },
+    }))
+    server('single')
+    await start('/s/default')
+    await until(() => text().includes('broken row') || has('[data-slot="crash"]'), 'the error')
+    await painted()
+    expect(shown()).toBe(1)
+    expect(reports()).toEqual([])
+  })
+})
+
 describe('app.ready', () => {
   it('is said once when the app is on the screen, and not again after moving on', async () => {
     inApp()
