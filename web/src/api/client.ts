@@ -1320,7 +1320,8 @@ export function spaceApi(space: string, tenant?: string) {
     putViews: (scope: ViewScope, input: PutViewsInput, signal?: AbortSignal) =>
       request<ViewList>(base('/views'), { method: 'PUT', body: { ...scope, ...input }, signal }),
     getPage: (id: string, signal?: AbortSignal, quiet?: boolean) => request<Page>(pageBase(id), { signal, quiet }),
-    createPage: (input: CreatePageInput = {}) => request<Page>(base('/pages'), { method: 'POST', body: input }),
+    createPage: (input: CreatePageInput = {}, opts: { quiet?: boolean } = {}) =>
+      request<Page>(base('/pages'), { method: 'POST', body: input, quiet: opts.quiet }),
     savePage: (id: string, input: SavePageInput, opts: { keepalive?: boolean } = {}) =>
       request<Page>(pageBase(id), { method: 'PUT', body: input, keepalive: opts.keepalive }),
     // Changes properties of the header only; the body does not travel. 409 with the page on a stale rev.
@@ -1772,10 +1773,11 @@ export const api = {
     }),
   // Ends the session. A session made through a SAML provider that has a logout service of its own answers where to
   // go on to sign out there (a signed request): that address, else null.
-  // In an app it is the app's sign-in that ends, and this session with it.
-  logout: async (): Promise<string | null> => {
+  // In an app it is the app's sign-in that ends, and this session with it. `keep`: texts of the person that were not sent
+  // stay on this device.
+  logout: async (keep = false): Promise<string | null> => {
     if (signsOutByShell()) {
-      await signOutByShell().catch(() => {
+      await signOutByShell(keep).catch(() => {
         throw new ApiError(0, 'unknown', t.auth.failed)
       })
       forgetLastAccount()

@@ -200,9 +200,14 @@ export const renewsSession = () => has('account.renew')
 export const renewSession = () => account('account.renew')
 
 // Ends the sign-in of the app, the page's session with it, or one that is not finished. Rejects when it did not.
+// `keep`: the page has asked, and texts that were not sent stay on this device. A shell that can do that says so; another
+// one takes everything of the person away.
 export const signsOutByShell = () => has('account.signOut')
-export async function signOutByShell(): Promise<void> {
-  await current()!.call('account.signOut')
+export const keepsAtSignOut = () => !signsOutByShell() || has('account.signOut.keep')
+export async function signOutByShell(keep: boolean): Promise<void> {
+  await (has('account.signOut.keep')
+    ? current()!.call('account.signOut', { keep })
+    : current()!.call('account.signOut'))
 }
 
 // Whose the app is now, by id (null: nobody's).
