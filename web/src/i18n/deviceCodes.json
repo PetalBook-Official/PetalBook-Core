@@ -33,7 +33,8 @@
     "space_disabled",
     "unsent",
     "unshared",
-    "waiting"
+    "waiting",
+    "waits_for_wifi"
   ],
   "states": ["error", "making", "offline", "ok", "readonly", "removing", "syncing", "unsent"]
 }

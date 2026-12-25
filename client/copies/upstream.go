@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"petalbook.app/core/engine/filestore"
@@ -239,7 +240,9 @@ type Unavailable struct {
 	// Offline: the server was not reached, or what answered is not it.
 	Offline bool
 	// TooLarge: what answered is not the server, and takes no request of that size.
-	TooLarge   bool
+	TooLarge bool
+	// Status is what the server answered with, 0 when it is not known.
+	Status     int
 	RetryAfter time.Duration
 	Err        error
 }
@@ -265,6 +268,12 @@ const CredentialToken = "token"
 
 // CredentialApp is the kind of the app's own sign-in (Options.Credentials).
 const CredentialApp = "app"
+
+// unanswered: no connection gave an answer, or the server said 503.
+func unanswered(err error) bool {
+	var u *Unavailable
+	return errors.As(err, &u) && (u.Offline || u.Status == 0 || u.Status == http.StatusServiceUnavailable)
+}
 
 func isOffline(err error) bool {
 	var u *Unavailable

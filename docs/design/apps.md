@@ -692,8 +692,9 @@ device.
   first sign-in, in the apps only, with one sentence on what it is good for (owner,
   2026-12-24). Whoever turns it off there, or never came to that page, has only the pages
   they opened, to read (§9.5). Every other space is chosen in its own menu.
-- Phones, once they have copies: the first copy and attachments wait for Wi-Fi
-  unless mobile data is allowed.
+- Phones, once they have copies: the first copy waits for Wi-Fi unless mobile
+  data is allowed. Attachments are fetched only when opened
+  ([server-spaces-offline.md §8](milestones/server-spaces-offline.md#8-phones-what-carries-over)).
 
 **Unsent text.** `unsent.changed {count}` (§7.2) reports the pages whose text
 exists only in this window's storage. The page `/app/unsent` is part of the
