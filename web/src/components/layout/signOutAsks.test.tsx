@@ -183,6 +183,7 @@ describe('send first', () => {
     await signOut()
     await answerSignOut('send')
     await settle(() => title() === words.leftTitle(1), 'the question again')
+    await settle(() => document.activeElement === signOutButton('send'), 'the focus on Send')
     expect(rows()).toEqual([`冲突${words.why.conflict}`])
     expect(logouts()).toBe(0)
     expect(loadDraft(refOf(page))).not.toBeNull()
@@ -211,7 +212,7 @@ describe('send first', () => {
     await asks()
     expect(signOutButton('send')!.disabled).toBe(true)
     expect(signOutQuestion()!.textContent).toContain(words.allStay(1))
-    expect(document.activeElement).toBe(signOutButton('keep'))
+    await settle(() => document.activeElement === signOutButton('keep'), 'the focus on Keep')
   })
 
   it('is not offered without a connection, and is again once it is back', async () => {

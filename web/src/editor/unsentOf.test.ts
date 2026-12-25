@@ -60,11 +60,22 @@ describe('what the server does not have', () => {
     const untitled = { ...draft().fields, title: '  ' }
     saveDraft(
       ref,
-      draft({ fields: untitled, bodyText: undefined, bodyJson: { type: 'doc', content: [text('One'), text('two')] } }),
+      draft({
+        savedAt: 3,
+        fields: untitled,
+        bodyText: undefined,
+        bodyJson: { type: 'doc', content: [text('One'), text('two')] },
+      }),
     )
-    saveDraft(draftRef(ME, 'work', 'P2'), draft({ fields: untitled, bodyText: '\n' }))
-    saveDraft(draftRef(ME, 'work', 'P3'), draft({ fields: { ...untitled, title: '长'.repeat(500) } }))
+    saveDraft(draftRef(ME, 'work', 'P2'), draft({ savedAt: 2, fields: untitled, bodyText: '\n' }))
+    saveDraft(draftRef(ME, 'work', 'P3'), draft({ savedAt: 1, fields: { ...untitled, title: '长'.repeat(500) } }))
     expect(names().map((x) => x[1])).toEqual(['One two', '', `${'长'.repeat(80)}…`])
+  })
+
+  it('comes with the latest first', () => {
+    for (const [i, at] of [2, 3, 1].entries())
+      saveDraft(draftRef(ME, 'work', `P${i}`), draft({ savedAt: at, fields: { ...draft().fields, title: `${at}` } }))
+    expect(names().map((x) => x[1])).toEqual(['3', '2', '1'])
   })
 
   it('is no copy the server confirmed, no blank note, and nothing this version cannot read', () => {
@@ -80,7 +91,7 @@ describe('what the server does not have', () => {
     const raw = { rev: 'r', text: 'x: [' }
     setAsideSource(ref, raw)
     saveRawSource(ref, raw)
-    expect(names().map((x) => x[0])).toEqual(['page', 'source'])
+    expect(names().map((x) => x[0])).toEqual(['source', 'page'])
   })
 
   it('is this person’s alone, also when one id begins with the other', () => {

@@ -39,7 +39,8 @@ export function RescuedTexts() {
     <Rows
       key={user ?? ''}
       as="div"
-      className="empty:hidden fixed right-(--safe-right) bottom-(--float-under) left-(--safe-left) z-[60] flex max-h-[min(80dvh,calc(100dvh-var(--float-under)-var(--safe-top)-1rem))] flex-col gap-2 overflow-y-auto p-2 sm:right-[calc(1rem+var(--safe-right))] sm:bottom-[calc(var(--float-under)+1rem)] sm:left-auto sm:w-[30rem] sm:p-0"
+      // (Under the question before signing out, which may be about these.)
+      className="empty:hidden [body:has([data-slot=sign-out-question])_&]:z-40 fixed right-(--safe-right) bottom-(--float-under) left-(--safe-left) z-[60] flex max-h-[min(80dvh,calc(100dvh-var(--float-under)-var(--safe-top)-1rem))] flex-col gap-2 overflow-y-auto p-2 sm:right-[calc(1rem+var(--safe-right))] sm:bottom-[calc(var(--float-under)+1rem)] sm:left-auto sm:w-[30rem] sm:p-0"
     >
       {shown.map((item) => (
         <Rescued key={`${item.ref}\n${item.at}`} item={item} kept={kept} />

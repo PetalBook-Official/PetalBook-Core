@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { X } from 'lucide-react'
 import { onNextPerson, onSignedOut } from '@/api/client'
 import { connection } from '@/api/exchange'
@@ -82,13 +82,17 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
   const close = useRef<HTMLButtonElement>(null)
   // Never the one that deletes.
   const first = () => [send, keep, stop, close].map((r) => r.current).find((b) => b && !b.disabled) ?? null
-  // What had the focus went with what was there before.
-  const was = useRef(phase.is)
+  // What had the focus went with what was there before, or cannot be pressed any more. Or nothing here had it yet: an
+  // answer within the first frame comes before the frame's own focus, which is then for a button that has gone.
+  const state = `${phase.is} ${maySend}`
+  const was = useRef(state)
   useEffect(() => {
-    if (was.current === phase.is) return
-    was.current = phase.is
-    if (open) first()?.focus()
-  }, [phase.is, open])
+    if (was.current === state) return
+    was.current = state
+    const at = document.activeElement
+    const here = at?.closest('[data-slot="sign-out-question"]')
+    if (open && (!here || (at as HTMLButtonElement).disabled)) first()?.focus()
+  }, [state, open])
 
   const decline = () => (phase.is === 'sending' ? phase.stop() : signOutAsk.answer(null))
   return (
@@ -137,9 +141,9 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
         <p>{keeps ? words.about : words.keepsNot}</p>
       </div>
       <AlertDialogFooter>
-        <Swap on={phase.is} className="flex w-full flex-wrap items-center justify-end gap-(--press-gap)">
+        <Swap on={phase.is} className="flex min-w-full flex-wrap items-center justify-end gap-(--press-gap)">
           {asking ? (
-            <>
+            <Fragment key="answers">
               <AlertDialogAction
                 type="button"
                 variant="destructive"
@@ -171,30 +175,26 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
               >
                 {words.send}
               </AlertDialogAction>
-            </>
+            </Fragment>
           ) : (
-            <>
-              <span
-                role="status"
-                className="mr-auto flex min-h-9 items-center gap-2 text-sm text-muted-foreground phone:min-h-10"
-              >
+            <Fragment key="working">
+              <span role="status" className="mr-auto flex items-center gap-2 text-sm text-muted-foreground">
                 <Spinner />
                 {phase.is === 'sending' ? words.sending(phase.at, phase.of) : words.leaving}
               </span>
-              {phase.is === 'sending' && (
-                <AlertDialogAction
-                  ref={stop}
-                  type="button"
-                  variant="outline"
-                  className={touchHit}
-                  data-answer="stop"
-                  disabled={phase.stopping}
-                  onClick={phase.stop}
-                >
-                  {words.stop}
-                </AlertDialogAction>
-              )}
-            </>
+              {/* (It stays while the session is being ended, so that the foot keeps its height.) */}
+              <AlertDialogAction
+                ref={stop}
+                type="button"
+                variant="outline"
+                className={touchHit}
+                data-answer="stop"
+                disabled={phase.is === 'leaving' || phase.stopping}
+                onClick={() => phase.is === 'sending' && phase.stop()}
+              >
+                {words.stop}
+              </AlertDialogAction>
+            </Fragment>
           )}
         </Swap>
       </AlertDialogFooter>

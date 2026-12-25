@@ -25,6 +25,7 @@ export interface UnsentText {
   // Of a draft: this very copy, and which edits it has in it.
   token?: string
   mark?: string
+  savedAt?: number
   // Of the others: what is stored.
   raw?: string
   // The title, or the first words; '' when there are neither.
@@ -88,11 +89,13 @@ function draftAt(key: string, raw: string): UnsentText | null {
     space: decode(parts[1]),
     token: d.token,
     mark: d.mark,
+    savedAt: d.savedAt,
     name: nameOfDraft(d),
     goes: kind === 'page' ? 'send' : 'stays',
   }
 }
 
+// The latest first.
 export function unsentOf(person: string): UnsentText[] {
   const storage = browserStorage()
   const found: UnsentText[] = []
@@ -143,7 +146,9 @@ export function unsentOf(person: string): UnsentText[] {
   }
   // One that was put aside and is the page's own as well is one text.
   const own = new Set(found.filter((x) => x.kind !== 'aside').map((x) => x.token))
-  return found.filter((x) => x.kind !== 'aside' || !own.has(x.token))
+  // (The storage has no order. Those that have no time come before.)
+  const time = (x: UnsentText) => x.savedAt ?? Number.MAX_SAFE_INTEGER
+  return found.filter((x) => x.kind !== 'aside' || !own.has(x.token)).sort((a, b) => time(b) - time(a))
 }
 
 // Whether `b` is the text `a` was: a copy that is only written again has another token, and the mark it had.
