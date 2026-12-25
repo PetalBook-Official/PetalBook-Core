@@ -418,7 +418,7 @@ function CreateDialog({ onClose, onMade }: { onClose: () => void; onMade: (t: Cr
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{tl.createTitle}</DialogTitle>

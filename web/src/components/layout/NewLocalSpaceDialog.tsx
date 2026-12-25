@@ -128,7 +128,7 @@ function NewLocalSpaceForm({
 
   return (
     // Not all of it fits over a keyboard: the fields scroll, and the buttons stay in view.
-    <DialogContent className="flex flex-col overflow-hidden">
+    <DialogContent scroll className="flex flex-col overflow-hidden">
       <form
         ref={form}
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"

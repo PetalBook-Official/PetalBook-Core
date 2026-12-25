@@ -246,7 +246,7 @@ export function BulkDialog({
   const finished = job.data && job.data.state !== 'queued' && job.data.state !== 'running'
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="bulk-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-lg`} data-slot="bulk-dialog">
         <DialogHeader>
           <DialogTitle>
             {action === 'export'

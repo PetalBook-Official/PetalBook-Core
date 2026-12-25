@@ -131,7 +131,7 @@ export function SplitDivider({
       {/* The line itself: the pane border is 1 px; this one grows to 3 on hover, while dragged and with the focus. */}
       <span
         aria-hidden
-        className="w-px bg-transparent transition-[width,background-color] group-hover/divider:w-[3px] group-hover/divider:bg-primary/60 group-focus-visible/divider:w-[3px] group-focus-visible/divider:bg-primary group-active/divider:w-[3px] group-active/divider:bg-primary"
+        className="w-px bg-transparent transition-[width,background-color] duration-fast ease-move group-hover/divider:w-[3px] group-hover/divider:bg-primary/60 group-focus-visible/divider:w-[3px] group-focus-visible/divider:bg-primary group-active/divider:w-[3px] group-active/divider:bg-primary"
       />
     </div>
   )

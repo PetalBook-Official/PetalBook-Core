@@ -129,7 +129,10 @@ export default function PropertyPanel({
           <Reveal open={extra.length > 0}>
             <details className="group mt-2 border-t pt-1.5" data-slot="not-in-type">
               <summary className="flex cursor-pointer touch-hit-y list-none items-center gap-1 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-                <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
+                <ChevronRight
+                  className="size-3.5 transition-transform duration-base ease-move group-open:rotate-90"
+                  aria-hidden
+                />
                 {tp.panel.notInType(extra.length)}
               </summary>
               <Rows className="mt-1.5 grid gap-1 pb-fade">

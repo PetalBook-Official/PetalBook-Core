@@ -61,7 +61,7 @@ export function ExportDialog({
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-md`} data-slot="export-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-md`} data-slot="export-dialog">
         <DialogHeader>
           <DialogTitle>
             {tg.exports.dialogTitle}：{name}

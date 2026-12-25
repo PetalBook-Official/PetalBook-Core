@@ -164,7 +164,7 @@ export function GeneralSelect({
     <div className="grid min-w-0 gap-1.5">
       {/* The second control takes its room from the first, beside it, or below it on a phone. */}
       <div
-        className={`grid min-w-0 transition-[grid-template-columns] duration-base ease-enter motion-reduce:transition-none ${both ? 'sm:grid-cols-[minmax(0,1fr)_9rem]' : 'sm:grid-cols-[minmax(0,1fr)_0rem]'}`}
+        className={`grid min-w-0 transition-[grid-template-columns] duration-base ease-move motion-reduce:transition-none ${both ? 'sm:grid-cols-[minmax(0,1fr)_9rem]' : 'sm:grid-cols-[minmax(0,1fr)_0rem]'}`}
       >
         <ChoiceMenu
           slot="general-who"

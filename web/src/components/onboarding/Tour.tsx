@@ -126,7 +126,7 @@ export function Tour({
             {steps.map((s, n) => (
               <span
                 key={s}
-                className={`h-1.5 rounded-full transition-all duration-slow motion-reduce:transition-none ${n === i ? 'w-6 bg-brand' : n < i ? 'w-1.5 bg-brand/50' : 'w-1.5 bg-border'}`}
+                className={`h-1.5 rounded-full transition-[width,background-color] duration-slow ease-move motion-reduce:transition-none ${n === i ? 'w-6 bg-brand' : n < i ? 'w-1.5 bg-brand/50' : 'w-1.5 bg-border'}`}
               />
             ))}
           </div>

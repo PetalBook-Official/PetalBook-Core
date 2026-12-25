@@ -49,7 +49,7 @@ export default function SetTypeDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <form
           className="grid gap-4"
           onSubmit={(e) => {

@@ -402,7 +402,7 @@ function NameDialog({
   }
   return (
     <Dialog open busy={busy} onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <form className="grid gap-4" onSubmit={(e) => void send(e)} noValidate>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>

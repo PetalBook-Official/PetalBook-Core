@@ -174,6 +174,13 @@ describe('a sheet whose height changes', () => {
     expect(on(sheet)!.from).toBe(50)
   })
 
+  it('plays nothing of its own while it closes: it has one motion, its way down', () => {
+    sheet.setAttribute('data-ending-style', '')
+    becomes({ height: 100, inner: 66 })
+    expect(live()).toEqual([])
+    expect(sheet.style.boxShadow + sheet.style.overflow).toBe('')
+  })
+
   it.each([
     ['with less motion', () => void (less = true)],
     ['where it is no sheet', () => sheet.style.removeProperty('--rises')],

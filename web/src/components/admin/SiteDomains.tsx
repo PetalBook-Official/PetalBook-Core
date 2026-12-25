@@ -183,7 +183,7 @@ export function SiteDomains() {
         </div>
       )}
       <Dialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
-        <DialogContent>
+        <DialogContent sheet>
           {moving && <TransferForm key={moving.domain} d={moving} onClose={() => setMoving(null)} />}
         </DialogContent>
       </Dialog>

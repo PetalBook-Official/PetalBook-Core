@@ -35,7 +35,7 @@ describe('the foot of a dialog', () => {
   it.each(['NewSpaceDialog', 'NewLocalSpaceDialog'])('stays in view while the fields of %s scroll', (name) => {
     const source = sources[`/src/components/layout/${name}.tsx`]!
     expect(source).toMatch(
-      /<DialogContent className="flex flex-col overflow-hidden">\s*<form[^>]*className="flex min-h-0/,
+      /<DialogContent scroll className="flex flex-col overflow-hidden">\s*<form[^>]*className="flex min-h-0/,
     )
     expect(source).toMatch(/<\/DialogHeader>\s*<DialogBody>[\s\S]*<\/DialogBody>[\s\S]*<DialogFooter>/)
     // What went wrong stands above the buttons, not among the fields that may be scrolled away.

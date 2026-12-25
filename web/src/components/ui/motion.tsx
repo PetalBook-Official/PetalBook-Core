@@ -708,7 +708,7 @@ export class Swap extends Component<{ on: string; children: ReactNode; className
   componentDidUpdate(prev: { on: string }, _: unknown, was: Spot | null) {
     const el = this.root.current
     if (prev.on === this.props.on || !el || !motionOk() || sliding()) return
-    flow(el, { opacity: 0 }, { ms: MS.fast })
+    flow(el, { opacity: 0 }, { ms: MS.fast, ease: 'ease-out' })
     if (was) follow(was)
   }
 

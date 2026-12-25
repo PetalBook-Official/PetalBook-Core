@@ -60,7 +60,7 @@ function NewFolderForm({ parent, spaceName, onDone }: { parent: string; spaceNam
   }
 
   return (
-    <DialogContent>
+    <DialogContent sheet>
       <form
         className="grid gap-4"
         onSubmit={(e) => {

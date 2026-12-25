@@ -42,7 +42,7 @@ function SheetOverlay({
       ref={scrim}
       forceRender
       className={cn(
-        'fixed inset-0 z-50 bg-black/10 transition-opacity duration-slow ease-out data-ending-style:duration-base data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs',
+        'fixed inset-0 z-50 bg-black/10 transition-opacity duration-slow ease-move data-ending-style:duration-base data-ending-style:ease-leave data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs',
         rises && 'pb-rise-ground',
         className,
       )}
@@ -66,7 +66,8 @@ function SheetContent({
   const owner = useExitOwner()
   const ghost = useExitGhost(owner, true)
   const popup = useLayerPart('popup', useSheetHeight(ref ?? ghost))
-  // From the bottom of the window (sheets.css); from the other sides it is a panel, which slides a little and fades.
+  // From the bottom of the window (sheets.css); from the other sides it is a panel: on a wide window it slides a little
+  // and fades.
   const rises = side === 'bottom'
   return (
     <SheetPortal>
@@ -77,6 +78,8 @@ function SheetContent({
         data-side={side}
         className={cn(
           'group/depth @container/sheet fixed z-50 flex flex-col gap-4 bg-popover text-sm text-popover-foreground duration-slow data-nested-dialog-open:brightness-75 ease-move data-ending-style:duration-base data-ending-style:ease-leave data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm',
+          // On a phone a panel from a side goes its whole width, in one piece and never see-through; its ground fades.
+          'max-md:data-ending-style:opacity-100 max-md:data-starting-style:opacity-100 max-md:data-[side=left]:data-starting-style:translate-x-[calc(-100%-1rem)] max-md:data-[side=left]:data-ending-style:translate-x-[calc(-100%-1rem)] max-md:data-[side=right]:data-starting-style:translate-x-[calc(100%+1rem)] max-md:data-[side=right]:data-ending-style:translate-x-[calc(100%+1rem)]',
           rises && 'pb-rise',
           className,
         )}

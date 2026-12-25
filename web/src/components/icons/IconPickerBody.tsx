@@ -51,7 +51,7 @@ export default function IconPickerBody({
       aria-label={isIconName(name) ? t.icons.pick(name) : name}
       title={name}
       onClick={() => pick(name)}
-      className={`flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 motion-safe:transition-[background-color,transform] motion-safe:active:scale-90 ${icon === name ? 'bg-muted ring-1 ring-ring/60' : ''}`}
+      className={`flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 motion-safe:transition-[background-color,transform] motion-safe:duration-press motion-safe:active:scale-90 ${icon === name ? 'bg-muted ring-1 ring-ring/60' : ''}`}
     >
       <PageIcon icon={name} color={color} className="size-5" />
     </button>
