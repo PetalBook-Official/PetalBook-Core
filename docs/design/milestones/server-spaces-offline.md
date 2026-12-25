@@ -1180,7 +1180,16 @@ so no call hands a page over.
   (`local.db`), the spaces, what is not sent, the attachments. Two accounts share no
   file and no search. The desktop keeps one state for all of them, since its window
   shows them together.
-  - **Signing out deletes the folder.** A mark is written in it first, then it gets
+  - **Signing out asks about what is not sent.** The app says what the person chose:
+    send first, export, or discard. Without a choice, or when something is left that
+    the choice does not cover, nothing is deleted and the engine goes on. Pages,
+    deletions, drafts, a change without an answer, and files that were taken out of
+    the space and kept all count, and what cannot be read counts too. The same holds
+    for an account that is not open (`Forget`), but nothing can be sent from it. An
+    export needs no network and no access to the space, and goes to a folder outside
+    of the accounts. A space whose access was taken away is exported in the same way
+    (`Export`) before it is removed.
+  - **Then it deletes the folder.** A mark is written in it first, then it gets
     another name, then it goes. A sign-out that is cut off is finished by the next
     start, or by `Forget`. It works without a network; the server is told if it
     answers within three seconds. Until the folder is gone the account cannot be

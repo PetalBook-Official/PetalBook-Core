@@ -128,7 +128,8 @@ func (s *Service) items(ctx context.Context, r row, st receiver) ([]Item, error)
 // WouldLose says, for a log, what would be lost if the copy went now, and "" for
 // nothing: a draft, a change without an answer, anything unsent. It looks at the
 // disk and not at a count, and what cannot be found out counts. It is the
-// question before a space goes back to the server, and before a sign-out.
+// question before a space goes back to the server. Before the copy is deleted,
+// what is kept beside it counts too (nowhereElse).
 func (s *Service) WouldLose(ctx context.Context, id string) (string, error) {
 	r, ok := s.row(id)
 	if !ok {

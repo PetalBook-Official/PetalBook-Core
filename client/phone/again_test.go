@@ -133,16 +133,16 @@ func TestOpenedWhileItIsSignedOut(t *testing.T) {
 				defer n.Close(context.Background())
 			}
 		}
-		if err := e.SignOut(context.Background()); !errors.Is(err, ErrClosed) {
+		if err := e.SignOut(context.Background(), copies.NotAsked, ""); !errors.Is(err, ErrClosed) {
 			t.Errorf("%s: signed out twice: %v", name, err)
 		}
 		// In front again, or closed by another part of the app, in the middle of it.
 		e.Event(InFront)
-		if err := e.SyncNow(context.Background()); err == nil && len(e.State().Spaces) > 0 && name != "marked" {
+		if err := e.SyncNow(context.Background()); err == nil && len(e.State().Spaces) > 0 && name != "settled" && name != "marked" {
 			t.Errorf("%s: it goes on", name)
 		}
 	}
-	if err := e.SignOut(t.Context()); err != nil {
+	if err := e.SignOut(t.Context(), copies.NotAsked, ""); err != nil {
 		t.Fatal(err)
 	}
 	step = func(string) {}
@@ -167,7 +167,7 @@ func TestClosedFromChanged(t *testing.T) {
 	t.Parallel()
 	for name, f := range map[string]func(*Engine) error{
 		"close":    func(e *Engine) error { return e.Close(context.Background()) },
-		"sign out": func(e *Engine) error { return e.SignOut(context.Background()) },
+		"sign out": func(e *Engine) error { return e.SignOut(context.Background(), copies.NotAsked, "") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -229,7 +229,7 @@ func (d *device) killAt(step string, nth int, f func()) (next *device) {
 	case <-dead:
 	}
 	d.gone = true
-	next = openDevice(d.t, to, func(n *device) { n.phone = d.phone })
+	next = openDevice(d.t, to, func(n *device) { n.phone, n.writes = d.phone, d.writes })
 	// When all is over it goes on after all, on a disk nobody looks at any more,
 	// so that it can be closed: the test's folder is deleted next, and Windows
 	// deletes no open file.

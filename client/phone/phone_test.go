@@ -54,6 +54,7 @@ type world struct {
 	kimsApp  *app
 	changed  func()
 	freeDisk func() (int64, error)
+	writes   bool
 	sent     *sent
 }
 
@@ -111,7 +112,7 @@ func (w *world) open(t *testing.T, person string) *Engine {
 }
 
 func (w *world) tryOpen(dir, person string) (*Engine, error) {
-	o := Options{Dir: dir, Origin: w.srv.URL, Person: person, Name: person, Host: w.boApp, Device: "phone", Changed: w.changed, FreeDisk: w.freeDisk, Transport: w.sent,
+	o := Options{Dir: dir, Origin: w.srv.URL, Person: person, Name: person, Host: w.boApp, Device: "phone", Changed: w.changed, FreeDisk: w.freeDisk, Writes: w.writes, Transport: w.sent,
 		Client: copies.Client{Platform: "ios", Version: "0.1.0", OS: "26.1", Bridge: 1, Engine: "0.3.0"}}
 	if person == "kim" {
 		o.Host = w.kimsApp
@@ -359,7 +360,7 @@ func TestSignOut(t *testing.T) {
 			killed[name] = dir
 		}
 		begun := time.Now()
-		if err := bo.SignOut(t.Context()); err != nil {
+		if err := bo.SignOut(t.Context(), copies.NotAsked, ""); err != nil {
 			t.Fatal(err)
 		}
 		if d := time.Since(begun); d > 20*time.Second {
@@ -375,17 +376,24 @@ func TestSignOut(t *testing.T) {
 		if got := w.srv.Registered(w.bo.ID); (got == "") == offline {
 			t.Errorf("offline %v: registered %q", offline, got)
 		}
-		if err := bo.SignOut(t.Context()); !errors.Is(err, ErrClosed) {
+		if err := bo.SignOut(t.Context(), copies.NotAsked, ""); !errors.Is(err, ErrClosed) {
 			t.Errorf("twice: %v", err)
 		}
-		if len(killed) != 4 {
+		if len(killed) != 5 {
 			t.Fatalf("%d steps", len(killed))
 		}
+		// Before the mark nothing is decided: the account is there still.
+		if e, err := w.tryOpen(killed["settled"], "bo"); err != nil || len(e.State().Spaces) != 1 {
+			t.Errorf("cut off before it began: %v", err)
+		} else if err := e.Close(t.Context()); err != nil {
+			t.Error(err)
+		}
+		delete(killed, "settled")
 		for name, dir := range killed {
 			// The next start is of either account, or none: Forget.
 			var err error
 			if offline {
-				err = Forget(dir, w.srv.URL, "bo")
+				err = Forget(t.Context(), dir, w.srv.URL, "bo", copies.NotAsked, "")
 			} else {
 				var e *Engine
 				if e, err = w.tryOpen(dir, "bo"); err == nil {
@@ -409,14 +417,14 @@ func TestSignOut(t *testing.T) {
 			t.Errorf("the other: %d %s", code, b)
 		}
 	}
-	if err := Forget(w.dir, w.srv.URL, "kim"); !errors.Is(err, ErrOpen) {
+	if err := Forget(t.Context(), w.dir, w.srv.URL, "kim", copies.NotAsked, ""); !errors.Is(err, ErrOpen) {
 		t.Errorf("forgotten while it is open: %v", err)
 	}
 	if err := kim.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := Forget(w.dir, w.srv.URL, "kim"); err != nil {
+		if err := Forget(t.Context(), w.dir, w.srv.URL, "kim", copies.NotAsked, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
