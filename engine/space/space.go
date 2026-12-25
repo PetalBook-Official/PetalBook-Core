@@ -89,6 +89,11 @@ type Options struct {
 	// changed. For a copy of a space whose own commits go nowhere
 	// (docs/design/milestones/server-spaces-offline.md, 3.5).
 	NoServiceWrites bool
+	// ServerKeeps says that the folder is what a device without Git has of a
+	// server's space: it can send pages and folders, no file under .petalbook, and
+	// some files are listed that only the server has. A change that would need more
+	// is refused with ErrServerKeeps, before anything is touched.
+	ServerKeeps bool
 	// Assets is what SetAssets gives the space, known from the start: Open
 	// judges which attachments are missing.
 	Assets AssetBackend
@@ -137,6 +142,8 @@ type Space struct {
 	gate func() error
 	// noServiceWrites is Options.NoServiceWrites.
 	noServiceWrites bool
+	// serverKeeps is Options.ServerKeeps.
+	serverKeeps bool
 	// serving counts the fetches being answered (serve.go).
 	serving servings
 	// held is what fetches are shown while Connect moves the branch, else nil.
@@ -559,7 +566,7 @@ func Open(opt Options) (_ *Space, rerr error) {
 		return nil, err
 	}
 	idx.SetLog(log)
-	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), mb: openMergeBases(stateDir), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, moving: moving, stuck: stuck, unflushed: true}
+	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), mb: openMergeBases(stateDir), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, serverKeeps: opt.ServerKeeps, moving: moving, stuck: stuck, unflushed: true}
 	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A panic from here on leaves nothing open: the caller may recover it and
