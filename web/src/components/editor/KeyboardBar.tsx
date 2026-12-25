@@ -397,9 +397,13 @@ function MainRow({
   useRovingToolbar(row)
   const tools = useEditTools(editor, { seen: (id) => fit.roomy && fit.shown(id), pickers })
   const s = tools.state
-  // The one that leads to everything else: it stands out from the tools beside it.
+  // The one that leads to everything else: it stands out from the tools beside it, with clear room around it in the
+  // capsule (7 px above and below, 9 at the round end).
   const plus = (
-    <span data-plus className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
+    <span
+      data-plus
+      className="relative -left-0.5 flex size-7.5 items-center justify-center rounded-full bg-primary text-primary-foreground"
+    >
       <Plus />
     </span>
   )
