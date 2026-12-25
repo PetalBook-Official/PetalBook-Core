@@ -17,6 +17,24 @@ func (s *Space) Taker() gitstore.Taker {
 	return store
 }
 
+// WhileStill calls f while no change is being made, and with those before put
+// right: what f reads of the space's store is whole, and nothing of it is taken
+// back afterwards. f asks nothing of the space, and every save waits for it.
+func (s *Space) WhileStill(ctx context.Context, f func() error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return ErrClosed
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.mayChangeLocked(); err != nil {
+		return err
+	}
+	return f()
+}
+
 // TakeIn puts what the server has, and the space's store has received, into the
 // space's files, a part at a time: other changes come in between. A page with a
 // change that is not sent is left as it is, and so is one that leave names (it

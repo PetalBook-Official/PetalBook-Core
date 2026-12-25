@@ -660,6 +660,22 @@ func (s *Store) UnsentFiles(ctx context.Context) (out []UnsentFile, err error) {
 	return out, nil
 }
 
+// Left says, by the names of files alone and also of a store that is not opened,
+// whether there are records of what is not sent, and a change that is on its way.
+// One that says nothing any more counts.
+func (s *Store) Left() (unsent, onItsWay bool, err error) {
+	es, err := os.ReadDir(s.opt.Unsent)
+	if gone(err) {
+		return false, false, nil
+	}
+	for _, e := range es {
+		name := strings.TrimSuffix(e.Name(), prevExt)
+		unsent = unsent || strings.HasSuffix(name, recordExt)
+		onItsWay = onItsWay || strings.HasSuffix(name, wayExt)
+	}
+	return unsent, onItsWay, err
+}
+
 // Mark changes with everything that is here.
 func (s *Store) Mark(ctx context.Context) (string, error) {
 	h := sha256.New()
