@@ -13,6 +13,7 @@ import { resolveAddressIn } from './pageFiles'
 import { linkOpening } from '@/lib/fileAddress'
 import { pageLinksOf } from './pageLinks'
 import { Reveal } from '@/components/ui/motion'
+import { removeLink } from '@/editor/removeLink'
 
 const panel =
   'flex items-center gap-0.5 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10'
@@ -234,7 +235,7 @@ export function LinkPopover({ editor }: { editor: Editor }) {
             <ExternalLink />
           </Button>
         )}
-        <Tool label={t.link.remove} onClick={() => editor.chain().focus().extendMarkRange('link').unsetLink().run()}>
+        <Tool label={t.link.remove} onClick={() => removeLink(editor)}>
           <Link2Off />
         </Tool>
       </div>

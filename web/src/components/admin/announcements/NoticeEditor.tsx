@@ -14,6 +14,7 @@ import { Reveal } from '@/components/ui/motion'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { tan } from '@/i18n/announcements'
 import { CjkBold, CjkCode, CjkItalic } from '@/markdown/inputRules'
+import { removeLink } from '@/editor/removeLink'
 import { linkOf, linkOk, noticeDoc, noticeMarkdown } from './noticeDoc'
 
 // The two levels are drawn as in the finished text (NoticeText): h2 and h3 under the title.
@@ -224,7 +225,7 @@ function LinkTool({ editor, href, active }: { editor: Editor; href: string; acti
                 type="button"
                 variant="ghost"
                 onClick={() => {
-                  editor.chain().focus().extendMarkRange('link').unsetLink().run()
+                  removeLink(editor)
                   setOpen(false)
                 }}
               >
