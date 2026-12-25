@@ -41,11 +41,56 @@ var ErrNotEmpty = errors.New("the folder for the export is not empty")
 //
 // Without an error all of it is on the disk. After one nothing of it is left in
 // dir, so that it can be tried again.
-func (s *Service) ExportUnsent(ctx context.Context, id, dir string) (err error) {
+//
+// Of a copy without Git that is still being made it is what one before it had not
+// sent (nothingYet). The making stops for that, and goes on later.
+func (s *Service) ExportUnsent(ctx context.Context, id, dir string) error {
 	r, ok := s.row(id)
-	if !ok || r.State == stateMaking {
+	if !ok || s.nothingYet(r) {
 		return ErrNoCopy
 	}
+	if r.State == stateMaking {
+		c, _ := s.get(id)
+		if c == nil {
+			return ErrNoCopy
+		}
+		if err := s.takeOver(ctx, c); err != nil {
+			return err
+		}
+		defer c.unlock()
+		if r, ok = s.row(id); !ok {
+			return ErrNoCopy
+		}
+		s.readyToRead(ctx, r)
+	}
+	return s.exportUnsent(ctx, r, dir)
+}
+
+// readyToRead has the store of a copy that is still being made say what it has: no
+// space opens it, and its database may be lost with the row. When that cannot be,
+// for want of room say, it may be read all the same. The caller has the copy.
+func (s *Service) readyToRead(ctx context.Context, r row) {
+	if r.State != stateMaking || s.opt.Stores == nil {
+		return
+	}
+	st, ok := s.opt.Stores(r.ID, s.root(r.ID), s.opt.Layout.StateDir(r.ID), false).(receiver)
+	if !ok {
+		return
+	}
+	if c, ok := st.(io.Closer); ok {
+		defer c.Close()
+	}
+	err := st.Begin(ctx, nil)
+	if err == nil {
+		_, err = st.PutRight(ctx)
+	}
+	if err != nil {
+		s.log.Warn("what a copy has that is still being made could not be put in order", "space", r.ID, "error", err)
+	}
+}
+
+func (s *Service) exportUnsent(ctx context.Context, r row, dir string) (err error) {
+	id := r.ID
 	out, err := newExport(dir)
 	if err != nil {
 		return err
@@ -55,15 +100,17 @@ func (s *Service) ExportUnsent(ctx context.Context, id, dir string) (err error) 
 		s.at("export file")
 		return out.write(rel, fill)
 	}
-	sp, release, err := s.opt.Manager.AcquireQuiet(ctx, id)
-	if err == nil {
+	var sp *space.Space
+	if r.State == stateMaking {
+		// Nobody has a space of it.
+	} else if open, release, err := s.opt.Manager.AcquireQuiet(ctx, id); err == nil {
 		defer release()
+		sp = open
 	} else if s.opt.Stores == nil {
 		return err
 	} else {
 		// It cannot be opened, for want of room say. It can be read all the same.
 		s.log.Warn("a copy is exported without its space being opened", "space", id, "error", err)
-		sp = nil
 	}
 	if s.opt.Stores != nil {
 		err = s.exportRecords(ctx, r, sp, write)

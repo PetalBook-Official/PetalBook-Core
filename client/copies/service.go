@@ -1892,7 +1892,19 @@ func (s *Service) syncNow(ctx context.Context, a *account, r row) error {
 	case r.Removing != "":
 		return s.resumeRemoval(ctx, r.ID)
 	case r.State == stateMaking:
-		return s.make(ctx, r.ID)
+		if err := s.make(ctx, r.ID); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		c := s.copies[r.ID]
+		more := c != nil && c.State != stateMaking && (c.dirty || c.sending)
+		if more {
+			r = c.row
+		}
+		s.mu.Unlock()
+		if !more {
+			return nil
+		}
 	}
 	for {
 		cred := s.credOf(r)

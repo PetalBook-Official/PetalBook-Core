@@ -226,7 +226,7 @@ func (s *Service) WouldLose(ctx context.Context, id string) (string, error) {
 	if !ok {
 		return "", ErrNoCopy
 	}
-	if r.State == stateMaking {
+	if s.nothingYet(r) {
 		return "", nil
 	}
 	return s.unsentIn(ctx, r), nil

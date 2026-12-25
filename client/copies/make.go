@@ -1,6 +1,7 @@
 package copies
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -287,8 +288,9 @@ func (s *Service) makeLocked(ctx context.Context, id string, c *copyState, a *ac
 	if err != nil {
 		return err
 	}
+	dirty, sending := s.unsentAtStart(id) // of one before it (nothingYet)
 	s.mu.Lock()
-	c.row = r
+	c.row, c.dirty, c.sending = r, dirty, sending
 	a.PersonalChosen = a.PersonalChosen || r.Personal
 	s.mu.Unlock()
 	s.at("make:done")
@@ -321,7 +323,15 @@ func (s *Service) notMade(ctx context.Context, r row, err error) error {
 			return uerr
 		}
 	case errors.As(err, &re) && (re.Status == 403 || re.Status == 404):
-		// Nobody has the copy yet, and there is nothing in it but the server's.
+		// Nobody has the copy yet. What one before it had not sent stays with it,
+		// for the person to export or to delete, but for a removal that was asked for.
+		if re.Code != SaysCopyRemoved && !s.nothingYet(r) && s.onlyHere(ctx, r) != "" {
+			reason := re.Code
+			if re.Status == 404 {
+				reason = ReasonGone
+			}
+			return cmp.Or(s.update(ctx, r.ID, func(r *row) { r.stays(reason) }, nil), err)
+		}
 		if ferr := s.removeFolder(r.ID); ferr != nil {
 			return ferr
 		}

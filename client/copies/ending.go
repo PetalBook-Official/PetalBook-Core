@@ -169,6 +169,15 @@ func (s *Service) carryOut(ctx context.Context, id string, v verdict, byHand boo
 	return nil
 }
 
+// stays has a copy that was to go for a reason stay for what is unsent in it:
+// read-only, or, when it was not made yet, saying why it is not.
+func (r *row) stays(reason string) {
+	if r.State != stateMaking {
+		r.State = stateReadOnly
+	}
+	r.Reason = reason
+}
+
 // setAccess says whether a person may write in a copy.
 func (s *Service) setAccess(ctx context.Context, id, state, reason string) error {
 	r, ok := s.row(id)
@@ -467,11 +476,11 @@ func (s *Service) remove(ctx context.Context, id, reason string, confirm bool) e
 	if r, ok = s.row(id); !ok {
 		return nil
 	}
-	if !forced(reason) && reason != reasonUnkept && r.State != stateMaking {
+	if !forced(reason) && reason != reasonUnkept && !s.nothingYet(r) {
 		// Seen from outside, before anybody's work is disturbed.
 		if why := s.nowhereElse(ctx, r); why != "" {
 			s.keepIt(id)
-			return s.setAccess(ctx, id, stateReadOnly, reason)
+			return s.update(ctx, id, func(r *row) { r.stays(reason) }, nil)
 		}
 	}
 	if forced(r.Removing) && !forced(reason) {
@@ -543,7 +552,7 @@ func (s *Service) removeNoted(ctx context.Context, id string) error {
 		return err
 	}
 	there := err == nil
-	if there && whole && !forced(r.Removing) {
+	if (there && whole || r.State == stateMaking && !s.nothingYet(r)) && !forced(r.Removing) {
 		if why := s.lostWith(ctx, r); why != "" && r.Removing == reasonUnkept {
 			s.log.Info("a copy that was turned off is kept, for what is unsent in it", "space", id, "why", why)
 			return cmp.Or(s.update(ctx, id, func(r *row) { r.Removing, r.Confirm = "", false }, nil), ErrUnsent)
@@ -551,7 +560,8 @@ func (s *Service) removeNoted(ctx context.Context, id string) error {
 			s.keepIt(id)
 			s.log.Info("a copy that was to be released is kept, for what is unsent in it", "space", id, "why", why)
 			return s.update(ctx, id, func(r *row) {
-				r.State, r.Reason, r.Removing, r.Confirm = stateReadOnly, r.Removing, "", false
+				r.stays(r.Removing)
+				r.Removing, r.Confirm = "", false
 			}, nil)
 		}
 	}
@@ -621,6 +631,11 @@ func (s *Service) forget(ctx context.Context, r row) error {
 	s.log.Info("a copy of a server's space was removed from this device", "space", r.ID, "reason", r.Removing)
 	return nil
 }
+
+// nothingYet says that a copy which is still being made has nothing of a person's
+// for sure: it has a new id. Without Git it may have the id of one that there was
+// here, whose row is lost (Options.SameIDs), and what that one had not sent.
+func (s *Service) nothingYet(r row) bool { return r.State == stateMaking && s.opt.Stores == nil }
 
 // unsentIn says what would be lost with a copy, "" when that is nothing: words
 // in a draft, a change whose fate is not known, files that are not in the last
@@ -755,12 +770,14 @@ func (s *Service) exportLeaving(ctx context.Context, id, dir string) error {
 			return err
 		}
 	}
+	r, _ := s.row(id)
+	s.readyToRead(ctx, r)
 	// Before the export: what comes after this is not in it for sure.
 	in, err := s.contents(ctx, id)
 	if err != nil {
 		return err
 	}
-	if err := s.ExportUnsent(ctx, id, dir); err != nil {
+	if err := s.exportUnsent(ctx, r, dir); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -783,7 +800,7 @@ func (s *Service) Unkeep(ctx context.Context, id string, discard bool) error {
 	if !ok {
 		return ErrNoCopy
 	}
-	if !discard && r.State != stateMaking {
+	if !discard && !s.nothingYet(r) {
 		if why := s.onlyHere(ctx, r); why != "" {
 			return ErrUnsent
 		}
@@ -891,7 +908,7 @@ func (s *Service) settleLeaving(ctx context.Context, accountID string, how Leavi
 	rows := s.rowsOf(accountID)
 	s.wmu.Unlock()
 	for _, r := range rows {
-		if r.State == stateMaking || forced(r.Removing) || how == DiscardThem || s.onlyHere(ctx, r) == "" {
+		if s.nothingYet(r) || forced(r.Removing) || how == DiscardThem || s.onlyHere(ctx, r) == "" {
 			continue
 		}
 		switch how {
@@ -948,7 +965,7 @@ func (s *Service) Leave(ctx context.Context, accountID string, how Leaving, expo
 	defer cancel()
 	for _, r := range rows {
 		c, _ := s.get(r.ID)
-		if c == nil || r.State == stateMaking || forced(r.Removing) {
+		if c == nil || s.nothingYet(r) || forced(r.Removing) {
 			continue
 		}
 		if err := s.takeOver(wait, c); err != nil {
