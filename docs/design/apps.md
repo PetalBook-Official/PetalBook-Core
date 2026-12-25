@@ -1386,7 +1386,8 @@ In an app the shell draws it natively; in a browser the web draws it
     when that one is done. It then closes the layer that is open by then, or goes back one more
     page, or finds that there is none before.
   - **`nav.page {key, index, scroll, scope, private?, how?, began?, ms?, curve?}`** is sent when another entry of the history is on
-    the screen, the settings' too, and 150 ms after its scroll has come to rest.
+    the screen, the settings' too (for a page that slides: as its motion begins, see `how`), and
+    150 ms after its scroll has come to rest.
     - `key` names the entry. The same page opened twice has two, and so has a page that was
       gone on in by the address of a heading. Back from there is a step like any other:
       `nav.back.state` says so, and it has its answer.
@@ -1408,8 +1409,8 @@ In an app the shell draws it natively; in a browser the web draws it
       code, in the page, in a dialog over it or in the settings. The shell keeps no picture of
       such an entry and drops the one it has under that key; for the back gesture a plain
       ground stands in its place, and the system's picture of the app in the list of recent
-      ones is treated likewise. It is sent before the secret is painted, and `nav.page`
-      without it when nothing of the secret is on the screen any more, 0.4 s after what
+      ones is treated likewise. It is sent before the secret is painted (in a page that slides, as
+      that begins to move, with only its edge on the screen), and `nav.page` without it when nothing of the secret is on the screen any more, 0.4 s after what
       showed it has gone. A page that comes in those 0.4 s is private for as long. An
       entry that was left while it was private stays so until it is told of again. A part
       of the web that draws such a secret says so with `usePrivate` (`web/src/lib/privateEntry.ts`).
@@ -1419,11 +1420,21 @@ In an app the shell draws it natively; in a browser the web draws it
       simply there or fades in: less motion, a wide window, between the places of the bar, the settings
       where their code is still being read). On a phone the settings and their pages, and the
       administration, come and go as pages do. `began` comes with `open` and `back`: when the motion
-      started, in milliseconds since 1970, as in `nav.back` and `keyboard`. `ms` and `curve` come with
+      started, in milliseconds since 1970, as in `nav.back` and `keyboard`. It is the start of the
+      page's own animation, by the browser's clock. `ms` and `curve` come with
       it: how long the motion takes, and its cubic Bézier as in `keyboard` (§7.8). A web that does not say them has
       320 ms and `[.32, .72, 0, 1]`.
-      The message is sent as the motion starts, and `nav.bar` follows right after it where the bar
-      changes. A message without `how` moves nothing.
+      The message is sent once the motion has started, so `began` is a few milliseconds ago (more
+      on a slow phone), and the shell goes on from where the page is by then. `nav.bar` follows right
+      after it where the bar changes, and `nav.back.done` never comes before it. A message without
+      `how` moves nothing.
+    - A page that is opened is drawn beside the screen before it moves
+      ([motion.md](motion.md#from-page-to-page)): some frames after the press, and 100 ms at most
+      from when it is laid out. Until then the page before is on the screen, and nothing is said of
+      the new one but `nav.back.state`, which comes at once. If another page is opened meanwhile,
+      only that one is told of. If the person goes back meanwhile, there was no other page for the
+      shell, and no `how` comes. If the page is there at once after all (another width, the app in
+      the background), `how` is `none`.
     - Without a first `nav.page` no picture is kept. None is sent while the phone's
       keyboard is up and the page scrolls in a box of its own.
   - **Each `nav.back` has a number, `n`**, which the shell chooses: a whole number, one more each

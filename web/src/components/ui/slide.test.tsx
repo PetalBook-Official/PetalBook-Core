@@ -13,7 +13,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { installDomShims } from '@/testing/harness'
 import { exitGhostSwitch } from './exitGhost'
 import { arrive } from './arrive'
-import { prepareSlide, slideNow, sliding, startSlide, stopSlide, useSliding } from './slide'
+import { prepareSlide, slideNow, sliding, startSlide, stopSlide, useSliding, whenBegun } from './slide'
 
 // Whole pages on a phone: which moves which way, and that nothing is left of the copy, whatever becomes of the motion.
 
@@ -22,18 +22,47 @@ interface Played {
   frames: Keyframe[]
   ms: number
   finish: () => void
+  // Whether it moves, and since when.
+  runs: () => boolean
+  at: () => number
+  since: () => number | null
 }
 let played: Played[] = []
 let less = false
 let phone = true
 function fakeAnimate(this: HTMLElement, frames: Keyframe[], { duration }: { duration: number }) {
-  const m = { onfinish: null as (() => void) | null, currentTime: 0, playState: 'running', cancel: () => {} }
-  played.push({ el: this, frames, ms: duration, finish: () => m.onfinish?.() })
-  return Object.assign(m, { finish: () => {}, finished: new Promise(() => {}) })
+  const m = {
+    onfinish: null as (() => void) | null,
+    currentTime: 0,
+    startTime: null as number | null,
+    playState: 'running',
+    ready: Promise.resolve(),
+    finished: new Promise(() => {}),
+    finish() {},
+    cancel: () => void (m.playState = 'idle'),
+    pause: () => void ((m.playState = 'paused'), (m.startTime = null)),
+    play: () => {
+      m.playState = 'running'
+      m.startTime = performance.now() - m.currentTime
+    },
+  }
+  m.play()
+  played.push({
+    el: this,
+    frames,
+    ms: duration,
+    finish: () => m.playState !== 'idle' && m.onfinish?.(),
+    runs: () => m.playState === 'running',
+    at: () => m.currentTime,
+    since: () => m.startTime,
+  })
+  return m
 }
 const copies = () => [...document.querySelectorAll<HTMLElement>('[data-page-copy]')]
 const ghosts = () => document.querySelectorAll('[data-motion-ghost]').length
 const W = window.innerWidth
+// The page that comes is drawn where it starts, and goes.
+const drawn = () => vi.advanceTimersByTimeAsync(60)
 const x = (px: number) => ({ transform: `translateX(${px}px)` })
 const wayOf = (el: Element | null) => played.filter((p) => p.el === el).at(-1)?.frames
 const finish = () => [...played].forEach((p) => p.finish())
@@ -119,23 +148,148 @@ describe('the two pages', () => {
     clean()
   })
 
-  it('says which way it goes and when its motion began, for as long as it runs', () => {
-    vi.setSystemTime(5000)
+  it('says which way it goes and when its motion began, for as long as it runs', async () => {
     document.body.innerHTML = '<div id="wrap"><main><p>one</p></main></div>'
     const main = document.querySelector('main')!
+    vi.setSystemTime(5000)
     prepareSlide(main, false)
+    startSlide(main)
     // Not before it moves.
     expect(slideNow()).toBeNull()
-    vi.setSystemTime(5040)
-    startSlide(main)
-    expect(slideNow()).toEqual({ how: 'open', began: 5040, ms: MS.page, curve: [0.4, 0, 0.2, 1] })
-    vi.setSystemTime(5100)
-    expect(slideNow()).toEqual({ how: 'open', began: 5040, ms: MS.page, curve: [0.4, 0, 0.2, 1] })
+    await drawn()
+    const { since } = played.find((p) => p.el === main)!
+    const began = Math.round(Date.now() - (performance.now() - since()!))
+    expect(began).toBeGreaterThan(5000)
+    expect(slideNow()).toEqual({ how: 'open', began, ms: MS.page, curve: [0.4, 0, 0.2, 1] })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(slideNow()).toEqual({ how: 'open', began, ms: MS.page, curve: [0.4, 0, 0.2, 1] })
     finish()
     expect(slideNow()).toBeNull()
-    prepareSlide(main, true)
+  })
+
+  describe('opened, wait to be drawn', () => {
+    const still = () => played.filter((p) => !p.runs())
+
+    it('all at the first frame, with the edge of the page in the window, and then go together', async () => {
+      const main = slide(false)
+      expect(still()).toHaveLength(4)
+      expect(new Set(played.map((p) => p.at()))).toEqual(new Set([16]))
+      expect(sliding()).toBe(true)
+      // The frame that hands the page over, and the one that Chrome asks for before it has drawn that.
+      await vi.advanceTimersByTimeAsync(33)
+      expect(still()).toHaveLength(4)
+      // Something new in the second, or the third would be asked for too soon.
+      expect(played[0]!.at()).toBe(17)
+      await vi.advanceTimersByTimeAsync(20)
+      expect(still()).toEqual([])
+      expect(new Set(played.map((p) => p.since())).size).toBe(1)
+      expect(wayOf(main)).toEqual([x(W), x(0)])
+    })
+
+    it('not for long: a page that is slow to draw goes after 100 ms', async () => {
+      const frames: FrameRequestCallback[] = []
+      vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((f) => frames.push(f))
+      slide(false)
+      frames.shift()!(0)
+      await vi.advanceTimersByTimeAsync(90)
+      expect(still()).toHaveLength(4)
+      await vi.advanceTimersByTimeAsync(15)
+      expect(still()).toEqual([])
+      expect(slideNow()).toMatchObject({ how: 'open' })
+    })
+
+    it('not on the way back, where both are in the window', async () => {
+      slide(true)
+      expect(still()).toEqual([])
+      await vi.advanceTimersByTimeAsync(0)
+      expect(slideNow()).toMatchObject({ how: 'back' })
+    })
+
+    it('and what tells an app of it waits with them, in its order', async () => {
+      const told: string[] = []
+      const tell = (what: 'page' | 'bar' | 'back', text: string = what) =>
+        whenBegun(what, () => told.push(`${text} ${slideNow()?.how}`))
+      tell('bar')
+      expect(told).toEqual(['bar undefined'])
+      told.length = 0
+      slide(false)
+      tell('back')
+      tell('bar')
+      tell('page', 'left again')
+      tell('page')
+      expect(told).toEqual([])
+      await drawn()
+      expect(told).toEqual(['page open', 'bar open', 'back open'])
+      tell('page')
+      expect(told).toHaveLength(4)
+    })
+
+    it.each([
+      [
+        'the tab is hidden',
+        () => {
+          vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+          document.dispatchEvent(new Event('visibilitychange'))
+        },
+      ],
+      ['the page changes in another way', () => stopSlide()],
+    ])('and is there at once, and told of, when %s', async (_, happens) => {
+      const told: unknown[] = []
+      slide(false)
+      whenBegun('page', () => told.push(slideNow()))
+      happens()
+      clean()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(told).toEqual([null])
+      await drawn()
+      expect(told).toHaveLength(1)
+    })
+
+    it('and turn round where they stand when Back is pressed meanwhile', async () => {
+      const told: unknown[] = []
+      const main = slide(false)
+      whenBegun('page', () => told.push('the one never seen'))
+      main.style.transform = `translateX(${W - 1}px)`
+      copies()[0]!.style.transform = 'translateX(-0.5px)'
+      prepareSlide(main, true)
+      main.style.transform = ''
+      startSlide(main)
+      whenBegun('page', () => told.push(slideNow()?.how))
+      expect(wayOf(main)).toEqual([x(-0.5), x(0)])
+      expect(wayOf(copies()[0]!)).toEqual([x(W - 1), x(W)])
+      await drawn()
+      expect(told).toEqual(['back'])
+      finish()
+      clean()
+    })
+
+    it('and another opened meanwhile comes over the page that is still seen', async () => {
+      const main = slide(false)
+      prepareSlide(main, false)
+      main.innerHTML = '<p>three</p>'
+      startSlide(main)
+      // Not the one between, which nobody saw.
+      expect(copies().map((c) => c.textContent)).toEqual(['one'])
+      expect(wayOf(main)).toEqual([x(W), x(0)])
+      await drawn()
+      expect(slideNow()).toMatchObject({ how: 'open' })
+      expect(wayOf(copies()[0]!)).toEqual([x(0), x(-W / 3)])
+      finish()
+      clean()
+    })
+  })
+
+  it('keep the mark of what was pressed on the page that goes', () => {
+    // (As `:active`, this does not go for a copy, which has no ids.)
+    const mark = '<style>#wrap li:first-child { background-color: rgb(9, 9, 9) }</style>'
+    const main = page(`${mark}<ul><li><a>row</a></li><li><a>other</a></li></ul>`)
+    main.querySelector('a')!.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    prepareSlide(main, false)
     startSlide(main)
-    expect(slideNow()).toEqual({ how: 'back', began: 5100, ms: MS.page, curve: [0.4, 0, 0.2, 1] })
+    const [pressed, other] = copies()[0]!.querySelectorAll('li')
+    expect(pressed!.style.transition).toContain('none')
+    expect(pressed!.style.backgroundColor).toBe('rgb(9, 9, 9)')
+    expect(other!.getAttribute('style')).toBeNull()
   })
 
   it('stand at once: nothing fades in on the one that comes until it stands', () => {
@@ -387,6 +541,7 @@ describe('the pages of the app', () => {
     return (to: string | number, o?: object) => act(async () => void (await router.navigate(to as string, o)))
   }
   const main = () => document.querySelector('main')
+  const begun = () => vi.waitFor(() => expect(slideNow()).not.toBeNull())
   afterEach(() => act(async () => root.unmount()))
 
   it('slide when one is opened and when it is left', async () => {
@@ -420,6 +575,7 @@ describe('the pages of the app', () => {
     const go = await start()
     await go('/two')
     const moves = played.length
+    await begun()
     const began = slideNow()
     expect(began).toMatchObject({ how: 'open' })
     await go('/one', { replace: true })
@@ -438,6 +594,7 @@ describe('the pages of the app', () => {
     const go = await start(from)
     await go(to)
     expect(wayOf(main())).toEqual([x(W), x(0)])
+    await begun()
     expect(slideNow()).toMatchObject({ how: 'open' })
     expect(copies()).toHaveLength(1)
     finish()
@@ -469,7 +626,9 @@ describe('the pages of the app', () => {
   it('go on through a redirect of the administration, once', async () => {
     const go = await start()
     await go('/admin/users')
+    await begun()
     const began = slideNow()
+    expect(began).toMatchObject({ how: 'open' })
     await go('/admin/users/all', { replace: true })
     expect(slideNow()).toEqual(began)
     expect(copies()).toHaveLength(1)

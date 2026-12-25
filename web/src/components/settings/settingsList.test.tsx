@@ -7,7 +7,7 @@ import { languageName } from '@/i18n/languages'
 import { DEMO_ADMIN } from '@/api/fixtures/data/people'
 import { addSpaces } from '@/api/fixtures/data/scenes'
 import { AppPages } from '@/components/layout/AppPages'
-import { slideNow } from '@/components/ui/slide'
+import { slideNow, whenBegun } from '@/components/ui/slide'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
@@ -28,7 +28,7 @@ let navigate: NavigateFunction
 let told: (string | undefined)[] = []
 function After() {
   const { key } = useLocation()
-  useLayoutEffect(() => void told.push(slideNow()?.how), [key])
+  useLayoutEffect(() => whenBegun('page', () => void told.push(slideNow()?.how)), [key])
   return null
 }
 function Hand() {
@@ -256,7 +256,8 @@ describe('the way a page comes and goes', () => {
     Object.assign(Element.prototype, {
       animate(this: Element, frames: Keyframe[]) {
         played.push({ el: this, frames })
-        return { finished: new Promise(() => {}), cancel() {}, effect: null }
+        const still = { finished: new Promise(() => {}), ready: Promise.resolve(), startTime: 0, effect: null }
+        return { ...still, cancel() {}, pause() {}, play() {} }
       },
     })
   })
@@ -282,7 +283,8 @@ describe('the way a page comes and goes', () => {
     told = []
     await act(async () => void navigate('/settings', { state: from() }))
     await settle(() => dialog() !== null, 'the settings')
-    // An app is told of a page that slides, in the same commit.
+    // An app is told of a page that slides, as it begins to.
+    await settle(() => told.length > 0, 'its motion')
     expect(told).toEqual(['open'])
     const ground = document.querySelector('[data-slot="dialog-overlay"]')!
     expect(ground.classList).toContain('max-md:hidden')
@@ -319,6 +321,26 @@ describe('the way a page comes and goes', () => {
     // Another page opened at once: nothing of the one before is left.
     await click(row('members'))
     expect(ghost.isConnected).toBe(false)
+  })
+
+  it('left while it comes goes back from where it is, and so does the list', async () => {
+    class Matrix {
+      m41: number
+      constructor(t: string) {
+        this.m41 = parseFloat(/\((.*)px\)/.exec(t)![1]!)
+      }
+    }
+    vi.stubGlobal('DOMMatrixReadOnly', Matrix)
+    await open()
+    await click(row('security'))
+    // (As the motion has them.)
+    page()!.style.transform = 'translateX(300px)'
+    list()!.style.transform = 'translateX(-20px)'
+    await click(back(page()))
+    await settle(() => locationText() === '/settings', 'the list')
+    const frames = (el: Element) => played.filter((p) => p.el === el && !p.frames[0]?.opacity).at(-1)!.frames
+    expect(slides().at(-1)!.frames[0]).toEqual({ transform: 'translateX(300px)' })
+    expect(frames(list()!)[0]).toEqual({ transform: 'translateX(-20px)' })
   })
 
   it.each([

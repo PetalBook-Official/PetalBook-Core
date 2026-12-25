@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
-import { slidesAlike } from '@/components/ui/slide'
+import { placeOf, slidesAlike } from '@/components/ui/slide'
 import { exits, makeGhost, scrolls, scrollTo } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { underPicture } from '@/lib/pageBack'
@@ -14,37 +14,49 @@ const DARK = 0.1
 const LAYER = '50'
 const WAY = { ms: MS.page, ease: EASE.page }
 
-/** `page` comes over what is `under` it, or, as a copy, goes and leaves that. */
-export function goesOver(page: HTMLElement, under: (HTMLElement | null)[], back: boolean) {
-  slidesAlike(back)
-  if (back) {
-    const going = flow(page, [{ transform: 'none' }, { transform: OUT }], { ...WAY, keep: true })
-    const gone = () => page.remove()
-    void going.finished.then(gone, gone)
-    // (By the clock where a motion does not end: a tab that is hidden.)
-    setTimeout(gone, 2 * MS.page)
-  } else flow(page, { transform: OUT }, WAY)
-  for (const el of under)
-    if (el) flow(el, back ? { transform: ASIDE } : [{ transform: 'none' }, { transform: ASIDE }], WAY)
-}
+// What gives way to the last one, and the dark over it.
+let below: Animation[] = []
 
-/** The dark over what is under a page that comes or goes: laid `before` that page, or right over one of the settings' own. */
-export function shades(back: boolean, at: { over: HTMLElement } | { before: HTMLElement }) {
+/**
+ * `page` comes over what is `under` it, or, as a copy, goes and leaves that. What is under it gets dark, by a shade laid
+ * right over one of the settings' own (`over`), or else before the page.
+ */
+export function goesOver(page: HTMLElement, under: (HTMLElement | null)[], back: boolean, over?: HTMLElement) {
+  // Turned round halfway, each goes on from where it is.
+  const from = back ? placeOf(page) : 0
+  const stand = under.map((el) => (el ? placeOf(el) : 0))
+  below.forEach((m) => m.cancel())
   const shade = document.createElement('div')
   shade.dataset.motionGhost = ''
   shade.setAttribute('aria-hidden', 'true')
   Object.assign(shade.style, {
-    position: 'over' in at ? 'absolute' : 'fixed',
-    zIndex: 'over' in at ? '' : LAYER,
+    position: over ? 'absolute' : 'fixed',
+    zIndex: over ? '' : LAYER,
     inset: '0',
     background: '#000',
     opacity: '0',
     pointerEvents: 'none',
   })
-  if ('over' in at) at.over.after(shade)
-  else at.before.before(shade)
-  flow(shade, [{ opacity: back ? DARK : 0 }, { opacity: back ? 0 : DARK }], WAY)
-  setTimeout(() => shade.remove(), MS.page)
+  if (over) over.after(shade)
+  else page.before(shade)
+  const way = back
+    ? flow(page, [{ transform: from ? `translateX(${from}px)` : 'none' }, { transform: OUT }], { ...WAY, keep: true })
+    : flow(page, { transform: OUT }, WAY)
+  const dark = DARK * (1 - from / window.innerWidth)
+  below = [flow(shade, [{ opacity: back ? dark : 0 }, { opacity: back ? 0 : DARK }], WAY)]
+  under.forEach((el, i) => {
+    if (!el) return
+    const at = stand[i] ? `translateX(${stand[i]}px)` : 'none'
+    below.push(flow(el, back ? { transform: from ? at : ASIDE } : [{ transform: at }, { transform: ASIDE }], WAY))
+  })
+  const gone = () => {
+    shade.remove()
+    if (back) page.remove()
+  }
+  void way.finished.then(gone, gone)
+  // (By the clock where a motion does not end: a tab that is hidden.)
+  setTimeout(gone, 2 * MS.page)
+  slidesAlike(back, [way, ...below])
 }
 
 const place = () => (window.history.state as { idx?: number } | null)?.idx
@@ -86,9 +98,9 @@ export function useSettingsWay(narrow: boolean, pop: boolean, leave: (node: HTML
       for (const name of ['data-open', 'data-starting-style']) copy.removeAttribute(name)
       copy.dataset.motionGhost = ''
       copy.style.animation = 'none'
+      copy.style.transform = getComputedStyle(el).transform
       document.body.appendChild(copy)
       scrollTo(copy, at)
-      shades(true, { before: copy })
       goesOver(copy, underneath(), true)
     },
     [],
@@ -105,10 +117,7 @@ export function useSettingsWay(narrow: boolean, pop: boolean, leave: (node: HTML
       opened.current = place()
       if (!phone.current) return
       node.style.animation = 'none'
-      if (slides()) {
-        shades(false, { before: node })
-        goesOver(node, underneath(), false)
-      }
+      if (slides()) goesOver(node, underneath(), false)
     },
     [leave, slides],
   )

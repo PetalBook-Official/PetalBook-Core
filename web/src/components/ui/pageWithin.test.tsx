@@ -34,7 +34,16 @@ beforeAll(() => {
   exitGhostSwitch.off = false
   Object.assign(Element.prototype, {
     animate(this: Element, frames: Keyframe[], { duration }: { duration: number }) {
-      const m = { onfinish: null as (() => void) | null, currentTime: 0, playState: 'running', cancel: () => {} }
+      const m = {
+        onfinish: null as (() => void) | null,
+        currentTime: 0,
+        startTime: 0,
+        playState: 'running',
+        ready: Promise.resolve(),
+        cancel: () => {},
+        pause: () => {},
+        play: () => {},
+      }
       played.push({ el: this, frames, ms: duration, finish: () => m.onfinish?.() })
       return Object.assign(m, { finish: () => {}, finished: new Promise(() => {}) })
     },

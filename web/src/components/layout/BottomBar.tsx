@@ -31,6 +31,7 @@ import { useTheme } from '@/providers/theme'
 import { tnav } from '@/i18n/nav'
 import { tn } from '@/i18n/notify'
 import { EXIT_MS } from '@/components/ui/exitGhost'
+import { whenBegun } from '@/components/ui/slide'
 import { NewMenu } from './NewMenu'
 import { useTenant } from './TenantProvider'
 
@@ -396,9 +397,17 @@ function ShellBar({
   const visible = mobile && !makesRoom && !under
   // Whether the page keeps the bar's height free. A bar at the side has no height to keep, and stays in a document.
   const room = mobile && (side || !doc)
-  useEffect(() => setNavBar({ active, visible, unread, canCreate, room }), [active, visible, unread, canCreate, room])
+  // (With the page that changes it, and after the shell has heard of that.)
+  useEffect(
+    () => whenBegun('bar', () => setNavBar({ active, visible, unread, canCreate, room })),
+    [active, visible, unread, canCreate, room],
+  )
   // The pages around signing in have no bar.
-  useEffect(() => () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false, room: false }), [])
+  useEffect(
+    () => () =>
+      whenBegun('bar', () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false, room: false })),
+    [],
+  )
   const latest = useRef(press)
   useEffect(() => {
     latest.current = press

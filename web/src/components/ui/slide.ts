@@ -20,13 +20,16 @@ const LAYER = { below: '38', shade: '39', page: '40', bar: '41', above: '45' } a
 
 export const PHONE = '(max-width: 767px)'
 
-interface Slide {
+// (`began`: when its motion started, by `Date.now()`, the clock a shell has too; null while it waits to be drawn.)
+interface Coming {
   back: boolean
-  // When its motion started (`Date.now()`, the clock a shell has too).
-  began: number
+  began: number | null
+}
+interface Slide extends Coming {
   main: HTMLElement
   copy: HTMLElement
-  end: () => void
+  // (`keeps`: its copy stays, for the page that comes in its place.)
+  end: (keeps?: boolean) => void
 }
 let running: Slide | null = null
 // The copy is made and the page that comes is being put in place.
@@ -38,18 +41,122 @@ const MOST_MS = 2 * MS.page
 // The four numbers of its curve.
 const CURVE = EASE.page.match(/[\d.]+/g)!.map(Number)
 
-// What comes and goes alike and is no page of these (the settings, components/settings/pageWay), in the commit it begins in.
-let alike: { back: boolean; began: number } | null = null
-export function slidesAlike(back: boolean) {
-  alike = { back, began: Date.now() }
-  queueMicrotask(() => (alike = null))
+// How a slide starts. A page that is opened stands beside the window, and what is there the browser draws last: its motion
+// would run by the clock while nothing of it can be shown yet, and the page would jump. So all that moves is first held
+// at the motion's first frame, where the edge of the page is just in the window: what has a part in it is drawn before
+// the frame is shown. From there all of them run, on one clock. Going back, both pages are in the window from the start,
+// and nothing is held.
+//
+// Drawn, that is the third frame. In the first the page is handed over. Chrome asks for the second while it still draws
+// that, but takes the second only once it is on the screen, and asks for the third after that; so the second has to have
+// something new in it (the motion goes on by a hair). WebKit has drawn each before it asks for the next.
+const EDGE_MS = 16
+// The longest it is held from when the page was handed over to be drawn: about as long as a wait goes unnoticed. (What
+// the page takes before that, to be laid out, holds up any motion.)
+const WAIT_MS = 100
+
+/** Lets `all` go together, `held` until they are drawn. `begun` is told when they did (`Date.now()`). Returns what ends the wait. */
+function setOff(all: Animation[], held: boolean, begun: (at: number) => void): () => void {
+  let off = false
+  let gone = false
+  let limit: ReturnType<typeof setTimeout> | undefined
+  const go = () => {
+    if (gone || off) return
+    gone = true
+    clearTimeout(limit)
+    if (held) all.forEach((m) => m.play())
+    const [first] = all
+    first!.ready.then(
+      () => {
+        if (off) return
+        const at = first!.startTime
+        // (A browser may start each by itself.)
+        if (at !== null) for (const m of all) if (m.startTime !== at) m.startTime = at
+        begun(Math.round(Date.now() - (at === null ? 0 : performance.now() - Number(at))))
+      },
+      () => {},
+    )
+  }
+  if (held) {
+    for (const m of all) {
+      m.pause()
+      m.currentTime = EDGE_MS
+    }
+    requestAnimationFrame(() => {
+      if (off) return
+      requestAnimationFrame(() => {
+        if (gone || off) return
+        for (const m of all) m.currentTime = EDGE_MS + 1
+        requestAnimationFrame(go)
+      })
+      // (A task of its own, which comes after this frame.)
+      limit = setTimeout(() => (limit = setTimeout(go, WAIT_MS)))
+    })
+  } else go()
+  return () => {
+    off = true
+    clearTimeout(limit)
+  }
+}
+
+// What comes and goes alike and is no page of these (the settings, components/settings/pageWay), until it has begun.
+let alike: (Coming & { moves: Animation[]; end: () => void }) | null = null
+/** `moves`: what moves; none where it is still to be drawn. */
+export function slidesAlike(back: boolean, moves: Animation[] = []) {
+  if (moves.length === 0 && alike) return
+  const before = alike
+  const me = { back, began: null as number | null, moves, end: () => {} }
+  let stop = () => {}
+  const late = setTimeout(() => me.end(), MOST_MS)
+  me.end = () => {
+    stop()
+    clearTimeout(late)
+    if (alike !== me) return
+    alike = null
+    tellSoon()
+  }
+  alike = me
+  if (before) {
+    before.end()
+    before.moves.forEach((m) => m.cancel())
+  }
+  if (moves.length > 0)
+    stop = setOff(moves, !back, (at) => {
+      me.began = at
+      tellHeld()
+      me.end()
+    })
 }
 
 /** Which way the page on the screen is coming, and since when; null where none is in motion. */
 export const slideNow = (): { how: 'open' | 'back'; began: number; ms: number; curve: number[] } | null => {
-  const now = running ?? alike
-  return now && { how: now.back ? 'back' : 'open', began: now.began, ms: MS.page, curve: CURVE }
+  for (const now of [alike, running])
+    if (now && now.began !== null)
+      return { how: now.back ? 'back' : 'open', began: now.began, ms: MS.page, curve: CURVE }
+  return null
 }
+
+// What an app is told of a page that comes, once the motion has begun: which page it is, its own bar, and that a back has
+// arrived, in this order. Of each only the last: a page that was left before it moved was never on the screen.
+const TOLD = ['page', 'bar', 'back'] as const
+const held = new Map<(typeof TOLD)[number], () => void>()
+const waits = () => [alike, running].some((now) => now !== null && now.began === null)
+/** Tells it at once, or, where a page waits to move, when it does (or is to move no more). */
+export function whenBegun(what: (typeof TOLD)[number], tell: () => void) {
+  held.set(what, tell)
+  tellHeld(what)
+}
+// (Up to `last`: what comes after it may still be of the page before, and is about to be said anew.)
+function tellHeld(last: (typeof TOLD)[number] = 'back') {
+  if (waits()) return
+  for (const what of TOLD.slice(0, TOLD.indexOf(last) + 1)) {
+    const tell = held.get(what)
+    held.delete(what)
+    tell?.()
+  }
+}
+// (After the commit that ended the wait and its effects: another page may be about to move in it, and says so itself.)
+const tellSoon = () => void setTimeout(() => tellHeld())
 
 /** Whether a page is on its way, or about to be: nothing else is to move it, or to bring it in. */
 export const sliding = () => ready !== null || running !== null
@@ -82,7 +189,8 @@ function ground(): HTMLElement {
 /** Before the first page slides. */
 export const readySlide = () => void (window.matchMedia(PHONE).matches && ground())
 
-const placeOf = (el: Element) => {
+/** How far to the side it stands. */
+export const placeOf = (el: Element) => {
   const { transform } = getComputedStyle(el)
   return transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m41 : 0
 }
@@ -98,10 +206,12 @@ export function prepareSlide(main: HTMLElement | null, back: boolean): boolean {
   const width = window.innerWidth
   const before = running
   const was = before ? { live: placeOf(main), copy: placeOf(before.copy) } : null
-  const copy = copyOfScreen(root)
+  // One that was opened and never moved was not on the screen: the page before it still is, as its copy.
+  const unseen = before !== null && before.began === null && !before.back && !back
+  const copy = unseen ? { el: before.copy, settle: () => {} } : copyOfScreen(root)
   // Another way, or twice the same: the copy that lies under the page goes, and one that is on its way out goes on.
-  if (before) before.end()
-  if (!back || !copy) dropLeaving()
+  if (before) before.end(unseen)
+  if (!copy || (!back && !unseen)) dropLeaving()
   if (!copy) return false
   // Turned round halfway, each goes on from where it is.
   const turned = was !== null && before!.back !== back ? was.copy : null
@@ -110,9 +220,12 @@ export function prepareSlide(main: HTMLElement | null, back: boolean): boolean {
     start: (main: HTMLElement) => {
       // Only now: in the page before, it would be laid out for every question that is asked of the page meanwhile. The
       // oldest is on top.
-      ground().insertBefore(copy.el, [...leaving.keys()].at(-1) ?? null)
+      if (!unseen) ground().insertBefore(copy.el, [...leaving.keys()].at(-1) ?? null)
       copy.settle()
-      begin(main, copy.el, back, { live: [start, end], copy: [was?.live ?? 0, back ? width : -width * SHARE] })
+      begin(main, copy.el, back, {
+        live: [start, end],
+        copy: [(unseen ? was?.copy : was?.live) ?? 0, back ? width : -width * SHARE],
+      })
     },
   }
   ready = next
@@ -152,6 +265,9 @@ function drop(copy: HTMLElement) {
 }
 const dropLeaving = () => [...leaving.keys()].forEach(drop)
 
+// Where the last press was: what shows it stays marked on the copy.
+let pressed: Element | null = null
+
 // A copy is of the window as it was, and is not for later.
 if (typeof window !== 'undefined') {
   let width = window.innerWidth
@@ -160,8 +276,15 @@ if (typeof window !== 'undefined') {
     if (window.innerWidth !== width && (ready || running || leaving.size > 0)) stopSlide()
     width = window.innerWidth
   })
-  window.addEventListener('pagehide', stopSlide)
-  document.addEventListener('visibilitychange', () => document.hidden && stopSlide())
+  const leave = () => {
+    stopSlide()
+    const now = alike
+    now?.end()
+    now?.moves.forEach((m) => m.cancel())
+  }
+  window.addEventListener('pagehide', leave)
+  document.addEventListener('visibilitychange', () => document.hidden && leave())
+  window.addEventListener('pointerdown', (e) => void (pressed = e.target as Element), { capture: true, passive: true })
 }
 
 const along = ([from, to]: number[]) => [{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }]
@@ -205,13 +328,15 @@ function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live:
   let over = false
   const slide: Slide = {
     back,
-    began: Date.now(),
+    began: null,
     main,
     copy,
-    end: () => {
+    end: (keeps) => {
       if (over) return
       over = true
       if (running === slide) running = null
+      stopWait()
+      if (slide.began === null) tellSoon()
       live.forEach((m) => m.cancel())
       shade.remove()
       root.style.overflowX = ''
@@ -223,14 +348,19 @@ function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live:
         const el = (m as CSSAnimation).animationName === 'pb-fade' && (m.effect as KeyframeEffect).target
         if (el && root.contains(el) && Number(m.currentTime) >= (m.effect!.getTiming().delay ?? 0)) m.finish()
       }
-      if (!back) gone()
+      if (keeps) out.cancel()
+      else if (!back) gone()
       stands()
     },
   }
   const gone = () => drop(copy)
   out.onfinish = gone
-  live[0]!.onfinish = slide.end
+  live[0]!.onfinish = () => slide.end()
   running = slide
+  const stopWait = setOff([...live, out], !back, (at) => {
+    slide.began = at
+    tellHeld()
+  })
 }
 
 // --- the copy ---------------------------------------------------------------------
@@ -376,6 +506,11 @@ function copyOfScreen(root: HTMLElement): { el: HTMLElement; settle: () => void 
     if (el instanceof HTMLCanvasElement && el.width > 0 && el.height > 0)
       (c as HTMLCanvasElement).getContext('2d')?.drawImage(el, 0, 0)
   }
+  const marked: [HTMLElement, string][] = []
+  for (let el = pressed; el && el !== root; el = el.parentElement) {
+    const c = copies.get(el)
+    if (c instanceof HTMLElement) marked.push([c, getComputedStyle(el).backgroundColor])
+  }
   nameDrawings(made)
   makeGhost(root, { made, seen: true })
   for (const c of made.keys()) for (const hook of HOOKS) c.removeAttribute(hook)
@@ -426,6 +561,9 @@ function copyOfScreen(root: HTMLElement): { el: HTMLElement; settle: () => void 
         if (Math.abs(off) > 0.1 && spacer.tagName === 'DIV') spacer.style.marginBottom = `${off}px`
       }
       for (const [c, top, left] of scrolled) Object.assign(c, { scrollTop: top, scrollLeft: left })
+      for (const [c, was] of marked)
+        if (getComputedStyle(c).backgroundColor !== was)
+          Object.assign(c.style, { transition: 'none', backgroundColor: was })
       // Nothing scrolls in the copy, so what stuck is put where it was seen.
       for (const [c] of sticky) Object.assign(c.style, { position: 'relative', top: '0px', bottom: 'auto' })
       for (const [c, was] of sticky) c.style.top = `${was.top - c.getBoundingClientRect().top}px`

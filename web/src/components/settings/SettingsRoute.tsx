@@ -41,7 +41,7 @@ import {
   type SectionId,
   type Visibility,
 } from './sections'
-import { goesOver, shades, useSettingsWay } from './pageWay'
+import { goesOver, useSettingsWay } from './pageWay'
 import { useSettingsLink, type SettingsState } from './useSettings'
 import { SyncPanel } from './SyncPanel'
 import { useUnavailable } from './useAvailability'
@@ -486,6 +486,8 @@ function Pane({
       if (!el || !motionOk()) return
       const copy = makeGhost(el)
       copy.dataset.motionGhost = ''
+      // (Left while it comes: from where it is.)
+      copy.style.transform = getComputedStyle(el).transform
       const top = el.querySelector(SCROLLER)?.scrollTop ?? 0
       leaving.current = copy
       if (top) copy.dataset.top = `${top}`
@@ -538,10 +540,7 @@ function usePageOverList(narrow: boolean, listShown: boolean, section: SectionId
     const moves = motionOk() && !drawn
     if (!listShown) {
       pane.current?.querySelector<HTMLElement>('[data-slot="settings-name"]')?.focus({ preventScroll: true })
-      if (moves && pane.current) {
-        goesOver(pane.current, [list.current], false)
-        if (list.current) shades(false, { over: list.current })
-      }
+      if (moves && pane.current && list.current) goesOver(pane.current, [list.current], false, list.current)
       return
     }
     const row =
@@ -556,8 +555,7 @@ function usePageOverList(narrow: boolean, listShown: boolean, section: SectionId
       list.current.after(copy)
       const { top } = copy.dataset
       if (top) copy.querySelector(SCROLLER)!.scrollTop = Number(top)
-      goesOver(copy, [list.current], true)
-      shades(true, { over: list.current })
+      goesOver(copy, [list.current], true, list.current)
     }
     return () => {
       window.clearTimeout(timer)

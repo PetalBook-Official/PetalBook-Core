@@ -16,7 +16,7 @@ import { isSettingsPath, type SettingsState } from '@/components/settings/useSet
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
 import { ownPlace, pageScroll } from '@/components/editor/ownScroll'
 import { onLanded } from '@/components/ui/arrive'
-import { slideNow } from '@/components/ui/slide'
+import { slideNow, whenBegun } from '@/components/ui/slide'
 import { onItsWay, placeOf } from './layers'
 import { backArrived, backAwaited, onBackLost, underPicture } from './pageBack'
 import { goLevel } from './pageMotion'
@@ -255,7 +255,9 @@ function scopeOf(look: string): string {
   return scope.name
 }
 let told = ''
-// (`coming`: how it comes, which is said once: told again it is the same message without it.)
+let toldKey: string | undefined
+// (`coming`: how it comes, which is said once: told again it is the same message without it. One that was left and come
+// back to before the shell heard of another has not come.)
 function tellPage(
   key: string,
   index: number,
@@ -266,12 +268,14 @@ function tellPage(
   const page: NavPage = { key, index, scroll: Math.max(0, Math.round(y)), scope: scopeOf(look) }
   if (isPrivate()) page.private = true
   const text = JSON.stringify(page)
-  if (text !== told) setNavPage({ ...page, ...coming })
+  if (text !== told) setNavPage({ ...page, ...(key !== toldKey && coming) })
   told = text
+  toldKey = key
 }
 /** Before the shell is told of anything: as in a new document. */
 export function forgetTold() {
   told = ''
+  toldKey = undefined
 }
 
 // How often what follows is drawn: once, and not at all outside the app.
@@ -328,9 +332,15 @@ export function useNavPlaces({
   // (`visit`: come to again it is another visit of the same entry.)
   const shown = useRef({ key, whose, index: 0, visit: 0 })
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const tell = useCallback((y = pageScroll(), coming?: Pick<NavPage, 'how' | 'began' | 'ms' | 'curve'>) => {
+  // Another entry has come, and the shell has not heard of it: a page that slides is told of as its motion begins.
+  const comes = useRef(false)
+  const tell = useCallback((y = pageScroll()) => {
     clearTimeout(rest.current)
-    tellPage(shown.current.key, shown.current.index, y, shown.current.whose, coming)
+    whenBegun('page', () => {
+      const coming = comes.current ? (slideNow() ?? { how: 'none' as const }) : undefined
+      comes.current = false
+      tellPage(shown.current.key, shown.current.index, y, shown.current.whose, coming)
+    })
   }, [])
   // Two frames: the page has been painted where it stands. (Where nothing is painted, a moment.)
   const arrived = useCallback(() => {
@@ -346,7 +356,7 @@ export function useNavPlaces({
       // What a finger has moved under the picture up to now.
       restoring?.go()
       tell()
-      backArrived()
+      whenBegun('back', backArrived)
     }
     requestAnimationFrame(() => requestAnimationFrame(say))
     setTimeout(say, 200)
@@ -381,11 +391,7 @@ export function useNavPlaces({
     // (By its key: the browser may have gone on already.)
     const { visit } = shown.current
     shown.current = { key, whose, index: placeOf(key) ?? indexNow(), visit: other ? visit + 1 : visit }
-    // Another entry: how its page comes. A slide has started by now (the pages' effects run before this one), so the
-    // shell hears of it as the motion begins.
-    const coming: Pick<NavPage, 'how' | 'began' | 'ms' | 'curve'> | undefined = other
-      ? (slideNow() ?? { how: 'none' })
-      : undefined
+    comes.current ||= other
     if (other) {
       stopSettings.current?.()
       stopSettings.current = null
@@ -398,7 +404,7 @@ export function useNavPlaces({
         stop.current = null
       }
       here.current = null
-      tell(undefined, coming)
+      tell()
       // A back that led here, or that waited for the page they were opened over: they are the answer.
       if (backAwaited()) stopSettings.current ??= restoreScroll(undefined, arrived, settings)
       return
@@ -420,7 +426,7 @@ export function useNavPlaces({
     // The page held under the settings is as it was; the first one is the browser's to place.
     if (uncovered || first || same) {
       if (!memory.scrolls.has(key)) memory.scrolls.set(key, window.scrollY)
-      tell(undefined, coming)
+      tell()
       // Another way of asking for the same page, or a tree that was made anew.
       if (backAwaited() && (first || other)) {
         stop.current?.()
@@ -446,7 +452,7 @@ export function useNavPlaces({
     // Its place, though it may never be scrolled.
     if (!memory.scrolls.has(key)) memory.scrolls.set(key, y ?? window.scrollY)
     // (One that scrolls in its own box is put back there by itself, ownScroll.ts.)
-    tell((type === 'POP' ? ownPlace(key) : undefined) ?? y, coming)
+    tell((type === 'POP' ? ownPlace(key) : undefined) ?? y)
     putBack(key, keep ? y : undefined)
   }, [
     places,
@@ -475,7 +481,8 @@ export function useNavPlaces({
     drawn++
     return () => {
       drawn--
-      tellPage(keyNow() ?? 'default', indexNow(), 0, `gone ${scopes}`)
+      const [key, index] = [keyNow() ?? 'default', indexNow()]
+      whenBegun('page', () => tellPage(key, index, 0, `gone ${scopes}`))
       // A back that led out of it (to the sign-in) has arrived as well. (Not where it is only made anew.)
       setTimeout(() => drawn === 0 && backArrived(), RESTORE_MS)
     }

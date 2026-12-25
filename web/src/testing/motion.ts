@@ -64,7 +64,11 @@ export function recordMotion() {
         const a = {
           id: '',
           currentTime: 0,
+          startTime: performance.now() as number | null,
           playState: 'running',
+          ready: Promise.resolve(),
+          pause: () => void ((a.playState = 'paused'), (a.startTime = null)),
+          play: () => void ((a.playState = 'running'), (a.startTime = performance.now() - a.currentTime)),
           onfinish: null as (() => void) | null,
           effect: { getComputedTiming: () => ({ progress: 0 }) },
           finished,
