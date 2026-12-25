@@ -240,7 +240,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
           <label className="grid gap-1.5 text-sm">
             <span className="flex flex-wrap items-center gap-x-2 font-medium">
               {a.hosts.label}
-              {isChanged('hosts') && <ChangedMark />}
+              {isChanged('hosts') && <ChangedMark className="pb-fade" />}
             </span>
             <Textarea
               rows={4}

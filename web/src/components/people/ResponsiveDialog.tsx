@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { SegmentedIndicator } from '@/components/ui/segmented'
 
 // A dialog on a computer, a sheet that rises from the bottom on a phone. The body scrolls inside it; the
 // actions (`footer`) stay in view under it. Footer buttons carry words only: icons are for actions on a page.
@@ -76,7 +77,8 @@ export function DialogTabs<T extends string>({
   idPrefix?: string
 }) {
   return (
-    <div role="tablist" className="flex gap-1 rounded-lg bg-muted p-0.5">
+    <div role="tablist" className="relative flex gap-0.5 rounded-lg bg-muted p-0.5">
+      <SegmentedIndicator at={tabs.findIndex((tab) => tab.id === value)} count={tabs.length} />
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -86,8 +88,8 @@ export function DialogTabs<T extends string>({
           aria-controls={idPrefix === undefined ? undefined : dialogPanelId(idPrefix, tab.id)}
           aria-selected={tab.id === value}
           className={cn(
-            'min-h-10 min-w-0 flex-1 rounded-md px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-            tab.id === value ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
+            'relative min-h-10 min-w-0 flex-1 rounded-md px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+            tab.id === value ? '' : 'text-muted-foreground hover:text-foreground',
           )}
           onClick={() => onChange(tab.id)}
         >

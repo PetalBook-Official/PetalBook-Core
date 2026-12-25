@@ -398,8 +398,7 @@ export function useNavPlaces({
         stop.current = null
       }
       here.current = null
-      // (Nothing under them slides.)
-      tell(undefined, other ? { how: 'none' } : undefined)
+      tell(undefined, coming)
       // A back that led here, or that waited for the page they were opened over: they are the answer.
       if (backAwaited()) stopSettings.current ??= restoreScroll(undefined, arrived, settings)
       return

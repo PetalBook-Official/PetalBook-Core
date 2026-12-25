@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useAuthContact, useSession } from '@/api/hooks'
 import type { ReportKind } from '@/api/types'
+import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
-import { PageFallback } from '@/components/common'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -29,7 +29,7 @@ export default function ReportPage() {
   const contact = useAuthContact(useAuthTenant())
   const available = useReportAvailable()
   const [kind, setKind] = useState<Extract<ReportKind, 'public_page' | 'publisher'> | null>(null)
-  if (session.isPending) return <PageFallback />
+  if (session.isPending) return <AuthFallback />
   if (session.data && session.data.mode !== 'accounts') return <NotFoundPage />
   const p = tmo.reportPage
   const signedIn = !!session.data?.user

@@ -576,6 +576,22 @@ describe('in a shell that draws the bar', () => {
       expect(told().at(-1)).toMatchObject({ active: 'search', visible: true })
     })
 
+    it('says nothing for the ground of settings, nor for what is left of it as they go', async () => {
+      await open('/me')
+      await insets({ bar: 'bottom' })
+      expect(visible()).toBe(true)
+      const sent = told().length
+      const ground = document.createElement('div')
+      ground.dataset.slot = 'dialog-overlay'
+      ground.dataset.page = ''
+      await act(async () => void document.body.appendChild(ground))
+      const copy = ground.cloneNode() as HTMLElement
+      copy.dataset.exitGhost = ''
+      await act(async () => ground.replaceWith(copy))
+      await act(async () => copy.remove())
+      expect(told()).toHaveLength(sent)
+    })
+
     it('goes for a dialog over the settings, and is back after it', async () => {
       await open('/me')
       await openSettings()

@@ -91,6 +91,21 @@ describe('a folder with no saved view', () => {
     expect(modifiedMark()).toBeNull()
   })
 
+  it('the way to make one looks and answers a press as the filter button beside it', async () => {
+    await open()
+    await settle(() => button(t.views.add) !== null, 'the add button')
+    const [add, filter] = [button(t.views.add)!, document.querySelector('[data-slot="filter-button"]')!]
+    const size = /^(touch-hit|px-|(pointer-coarse:)?w-)/
+    const look = (el: Element) => [...el.classList].filter((c) => !size.test(c)).sort()
+    expect(look(add)).toEqual(look(filter))
+    const icon = (el: Element) =>
+      ['class', 'stroke-width'].map((a) => /size-4|^[\d.]+$/.exec(el.querySelector('svg')!.getAttribute(a)!)![0])
+    expect(icon(add)).toEqual(icon(filter))
+    expect(add.getAttribute('aria-expanded')).toBe('false')
+    await click(add)
+    expect(add.getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('makes the first view from how things look now, shows it and remembers it', async () => {
     await open()
     await settle(() => button(t.views.add) !== null, 'the add button')

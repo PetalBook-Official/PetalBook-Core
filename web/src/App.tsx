@@ -111,26 +111,19 @@ import { viewAsId } from '@/lib/viewAs'
 import { ToViewAs } from '@/components/viewas/ToViewAs'
 import { ME_PATH } from '@/lib/navEntries'
 import { SsoEntry } from '@/pages/auth/SsoEntry'
+import {
+  ForgotPage,
+  RegisterConfirmPage,
+  RegisterPage,
+  RegisterWaitingPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from '@/pages/auth/mailChunks'
 
 // The pages around signing in and the account are rarely visited and load on their own.
 const LoginPage = chunk(() => import('@/pages/auth/LoginPage'))
 const SetupPage = chunk(() => import('@/pages/auth/SetupPage'))
 const InvitePage = chunk(() => import('@/pages/auth/InvitePage'))
-const MailPage = (
-  name:
-    | 'RegisterPage'
-    | 'RegisterConfirmPage'
-    | 'RegisterWaitingPage'
-    | 'VerifyEmailPage'
-    | 'ForgotPage'
-    | 'ResetPasswordPage',
-) => chunk<object>(() => import('@/pages/auth/MailPages').then((m) => ({ default: m[name] })))
-const RegisterPage = MailPage('RegisterPage')
-const RegisterConfirmPage = MailPage('RegisterConfirmPage')
-const RegisterWaitingPage = MailPage('RegisterWaitingPage')
-const VerifyEmailPage = MailPage('VerifyEmailPage')
-const ForgotPage = MailPage('ForgotPage')
-const ResetPasswordPage = MailPage('ResetPasswordPage')
 const DisabledAccountPage = chunk(() => import('@/pages/auth/DisabledAccountPage'))
 const HeldPage = chunk(() => import('@/pages/auth/HeldPage'))
 const TermsPage = chunk(() => import('@/pages/auth/TermsPage'))
@@ -450,8 +443,8 @@ const routes: RouteObject[] = [
   { path: 'as/:id', element: <ToViewAs /> },
   // The content rules and where a public page's "Report" link leads: signed in or not (docs/api.md, "Reports and
   // content rules").
-  { path: 'rules', element: later(RulesPage) },
-  { path: 'report', element: later(ReportPage) },
+  { path: 'rules', element: card(<RulesPage />) },
+  { path: 'report', element: card(<ReportPage />) },
   // Sharing one page (docs/api.md): signed in or not, with nothing of the app around it.
   { path: 'l/:link', element: later(LinkPage) },
   { path: 'shared/:space/:id', element: later(SharedRoute) },

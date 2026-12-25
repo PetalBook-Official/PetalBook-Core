@@ -273,14 +273,15 @@ export default function TodosPage() {
                   className="-ml-1 inline-flex items-center gap-1 rounded px-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y"
                 >
                   <ChevronRight
-                    className={`size-3.5 transition-transform duration-fast ${doneOpen ? 'rotate-90' : ''}`}
+                    className={`size-3.5 transition-transform duration-base ease-move ${doneOpen ? 'rotate-90' : ''}`}
                     aria-hidden="true"
                   />
                   {ttd.groups.done}
                 </button>
               </h2>
               <Reveal open={doneOpen}>
-                <div className="mt-1">
+                {/* (Its own flow: a margin at its end counts in its height, so the placeholder can hand its room over.) */}
+                <div className="mt-1 flow-root">
                   {done.isPending && <ListSkeleton toolbar={false} rows={2} />}
                   {done.isError && !done.data && (
                     <ErrorState error={done.error} message={ttd.list.failed} onRetry={() => void done.refetch()} />

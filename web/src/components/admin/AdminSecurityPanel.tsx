@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { Reveal } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tsec } from '@/i18n/security'
 import {
@@ -227,16 +228,18 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
               />
             </SettingsRow>
           </SettingsRows>
-          {noProvider && (
-            <p
-              role="status"
-              className={`rounded-md border bg-muted/40 px-3 py-2 text-xs break-words text-muted-foreground ${CARD_EDGE}`}
-              data-slot="no-provider"
-            >
-              {tsec.login.noProvider(tsec.login.modes[settings.login.effectiveMode].name)}
-              {draft.ssoOnly ? ` ${tsec.login.ssoOnlyNotInEffect}` : ''}
-            </p>
-          )}
+          <Reveal open={noProvider}>
+            {noProvider && (
+              <p
+                role="status"
+                className={`rounded-md border bg-muted/40 px-3 py-2 text-xs break-words text-muted-foreground ${CARD_EDGE}`}
+                data-slot="no-provider"
+              >
+                {tsec.login.noProvider(tsec.login.modes[settings.login.effectiveMode].name)}
+                {draft.ssoOnly ? ` ${tsec.login.ssoOnlyNotInEffect}` : ''}
+              </p>
+            )}
+          </Reveal>
           <p className="text-xs text-muted-foreground">
             {settings.passwordAdmins > 0
               ? tsec.login.passwordAdmins(settings.passwordAdmins)
@@ -511,15 +514,17 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
               </div>
             </SettingsRow>
           </SettingsRows>
-          {draft.scope === 'account' && (
-            <p
-              role="alert"
-              className={`rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs break-words text-destructive ${CARD_EDGE}`}
-              data-slot="scope-warning"
-            >
-              {tsec.lockout.accountWarning}
-            </p>
-          )}
+          <Reveal open={draft.scope === 'account'}>
+            {draft.scope === 'account' && (
+              <p
+                role="alert"
+                className={`rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs break-words text-destructive ${CARD_EDGE}`}
+                data-slot="scope-warning"
+              >
+                {tsec.lockout.accountWarning}
+              </p>
+            )}
+          </Reveal>
           <AlertDialog open={confirmScope} onOpenChange={setConfirmScope}>
             <AlertDialogContent>
               <AlertDialogHeader>

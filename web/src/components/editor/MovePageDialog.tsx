@@ -69,7 +69,7 @@ function MoveForm({
   }
 
   return (
-    <DialogContent>
+    <DialogContent sheet>
       <form
         className="grid gap-4"
         onSubmit={(e) => {

@@ -79,7 +79,7 @@ export function TakeOutDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-xl" data-slot="take-out">
+      <DialogContent sheet className="sm:max-w-xl" data-slot="take-out">
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {

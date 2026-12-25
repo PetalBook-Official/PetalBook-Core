@@ -1,5 +1,4 @@
 import { RotateCcw, Save } from 'lucide-react'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { floatingBarClass, useBarPresence, useFloatingBar } from '@/components/ui/floating-bar'
 import { tt } from '@/i18n/tenants'
@@ -41,9 +40,9 @@ export function SaveBar({
         <RotateCcw aria-hidden="true" />
         {ts.discard}
       </Button>
-      <Button type="button" size="sm" disabled={saving} onClick={onSave} data-slot="save-bar-save">
-        {saving ? <Spinner /> : <Save aria-hidden="true" />}
-        {saving ? ts.saving : ts.saveAll(bar.last)}
+      <Button type="button" size="sm" busy={saving && ts.saving} onClick={onSave} data-slot="save-bar-save">
+        <Save aria-hidden="true" />
+        {ts.saveAll(bar.last)}
       </Button>
     </div>
   )

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { NodeViewContent, NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react'
 import { Check, Code2, Copy } from 'lucide-react'
+import { cn } from 'cn'
 import { t } from '@/i18n'
 import { isDiagramLanguage } from './diagrams'
 import { LanguagePicker } from './LanguagePicker'
 import { languageLabel, withLanguage } from './languages'
+import { useFold } from './useFold'
 import { useDarkTheme, useDiagram, type DiagramState } from './useDiagram'
 
 async function copyText(text: string): Promise<boolean> {
@@ -42,6 +44,8 @@ function CopyButton({ getText }: { getText: () => string }) {
 // The picture of a diagram block, and what went wrong when its text does not draw.
 function Diagram({ text, state: { url, error, busy } }: { text: string; state: DiagramState }) {
   const empty = text.trim() === ''
+  // It takes the place of the note; one that was drawn before is there at once.
+  const [waited] = useState(!url)
   return (
     <div contentEditable={false} className="pb-diagram">
       {error && (
@@ -51,7 +55,12 @@ function Diagram({ text, state: { url, error, busy } }: { text: string; state: D
         </pre>
       )}
       {url ? (
-        <img src={url} alt={t.code.diagram} draggable={false} className={error ? 'opacity-60' : undefined} />
+        <img
+          src={url}
+          alt={t.code.diagram}
+          draggable={false}
+          className={cn(waited && 'pb-fade', error && 'opacity-60')}
+        />
       ) : (
         !error && <p className="pb-diagram-note">{empty ? t.code.diagramEmpty : busy ? t.code.diagramRendering : ''}</p>
       )}
@@ -92,6 +101,7 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, HTMLAttr
   // A text that never drew shows its code, so the error has something to point at.
   const forced = diagram && picture.error !== null && picture.url === null
   const shown = diagram ? showCode || forced : true
+  const fold = useFold(shown)
 
   return (
     <NodeViewWrapper className="pb-code" data-language={languageLabel(language) ?? undefined} {...marks}>
@@ -124,7 +134,7 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, HTMLAttr
         <CopyButton getText={() => node.textContent} />
       </div>
       {/* Kept mounted while hidden: it is where the editor keeps the text. */}
-      <pre spellCheck={false} hidden={!shown}>
+      <pre ref={fold} spellCheck={false} hidden={!shown}>
         <NodeViewContent<'code'> as="code" style={{ whiteSpace: 'pre' }} />
       </pre>
       {diagram && <Diagram text={text} state={picture} />}

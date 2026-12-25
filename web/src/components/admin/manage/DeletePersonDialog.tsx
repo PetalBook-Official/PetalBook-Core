@@ -66,7 +66,7 @@ export function DeletePersonDialog({ id, username, onClose }: { id: string; user
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-xl`} data-slot="delete-person">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-xl`} data-slot="delete-person">
         {done ? (
           <div className="grid gap-4">
             <DialogHeader>

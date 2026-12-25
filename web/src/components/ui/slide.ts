@@ -38,9 +38,18 @@ const MOST_MS = 2 * MS.page
 // The four numbers of its curve.
 const CURVE = EASE.page.match(/[\d.]+/g)!.map(Number)
 
+// What comes and goes alike and is no page of these (the settings, components/settings/pageWay), in the commit it begins in.
+let alike: { back: boolean; began: number } | null = null
+export function slidesAlike(back: boolean) {
+  alike = { back, began: Date.now() }
+  queueMicrotask(() => (alike = null))
+}
+
 /** Which way the page on the screen is coming, and since when; null where none is in motion. */
-export const slideNow = (): { how: 'open' | 'back'; began: number; ms: number; curve: number[] } | null =>
-  running && { how: running.back ? 'back' : 'open', began: running.began, ms: MS.page, curve: CURVE }
+export const slideNow = (): { how: 'open' | 'back'; began: number; ms: number; curve: number[] } | null => {
+  const now = running ?? alike
+  return now && { how: now.back ? 'back' : 'open', began: now.began, ms: MS.page, curve: CURVE }
+}
 
 /** Whether a page is on its way, or about to be: nothing else is to move it, or to bring it in. */
 export const sliding = () => ready !== null || running !== null

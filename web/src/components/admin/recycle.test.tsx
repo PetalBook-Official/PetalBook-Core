@@ -574,6 +574,8 @@ describe('exports', () => {
       () => exportsList().length === 1 && exportsList()[0].querySelector('[data-slot="export-warnings"]') !== null,
       'the warning',
     )
+    // Which they were, once it is opened.
+    await click(exportsList()[0].querySelector('[data-slot="export-warnings"] button'))
     expect(exportsList()[0].textContent).toContain('图.png 没取到')
     // The export runs out: the server no longer lists it.
     m!.fx.data.admin.exports.length = 0

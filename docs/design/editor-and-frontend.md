@@ -46,9 +46,14 @@
   open in code, and while an input method is
   composing it neither opens nor takes keys; once open it follows the letters
   composed after the slash.
+  The `+` of a bar opens the same list and writes nothing: no slash, so nothing
+  of an open menu is saved, and one that is closed leaves the text and the undo
+  history as they were. What is typed from there on narrows the list, and stays
+  when it is closed; Backspace with nothing typed closes it.
 - **The handle beside a block** (a mouse or trackpad; not on a touch screen): on
   the first line of the block under the pointer, a `+` that adds a block below
-  and starts the `/` menu in it, and a grip. The grip opens the block's menu
+  and opens the menu in it (closed with nothing typed, the block goes again), and
+  a grip. The grip opens the block's menu
   (turn into, duplicate, move up, move down, delete) and drags the block: a block
   of the page only between the blocks of the page, a list item only between list
   items, with a line where it will land. Ctrl or Command with Shift and the up or

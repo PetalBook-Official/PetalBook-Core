@@ -7,7 +7,8 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { filterableFields, filterCount, noFilters, type TableFilters } from '@/lib/folderTable'
 import { t } from '@/i18n'
-import { Rows } from '@/components/ui/motion'
+import { Reveal, Rows } from '@/components/ui/motion'
+import { LIST_TOOL_ICON, listTool } from './listTool'
 
 const sorts = [
   ['-updated', () => t.list.sorts['-updated']],
@@ -140,14 +141,19 @@ export function FilterBar({
       </div>,
     )
   return (
-    <Rows as="div" className="mb-2 flex flex-wrap items-center gap-2 pb-fade" data-slot="filter-bar">
+    <Rows
+      as="div"
+      on={[count, folders?.mixed, ...chips.map((c) => c.text)].join('\n')}
+      className="mb-2 flex flex-wrap items-center gap-2 pb-fade"
+      data-slot="filter-bar"
+    >
       <Popover>
         <PopoverTrigger
           data-slot="filter-button"
           aria-label={t.ftable.filterLabel}
-          className="inline-flex h-8 pointer-coarse:h-9 items-center gap-1.5 rounded-lg border px-3 text-sm touch-hit-y outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+          className={listTool('touch-hit-y px-3')}
         >
-          <ListFilter className="size-4" strokeWidth={1.75} aria-hidden />
+          <ListFilter {...LIST_TOOL_ICON} />
           {label}
           {count > 0 && (
             <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground tabular-nums pb-fade">
@@ -206,11 +212,11 @@ export function FilterBar({
           )}
           {dates('created', t.ftable.sections.created)}
           {dates('updated', t.ftable.sections.updated)}
-          {count > 0 && (
-            <Button type="button" variant="ghost" onClick={() => onChange(noFilters())}>
+          <Reveal open={count > 0} className="shrink-0">
+            <Button type="button" variant="ghost" className="w-full" onClick={() => onChange(noFilters())}>
               {t.ftable.clearAll}
             </Button>
-          )}
+          </Reveal>
         </PopoverContent>
       </Popover>
       {folders && (

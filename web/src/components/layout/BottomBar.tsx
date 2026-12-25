@@ -337,7 +337,7 @@ function Count({ n }: { n: number }) {
     <span
       aria-hidden="true"
       data-slot="nav-count"
-      className={`absolute -top-[4px] left-[calc(50%+3px)] flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-destructive px-[4px] text-[10px] leading-none font-medium text-white tabular-nums transition-[scale,opacity] duration-fast ${n > 0 ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}
+      className={`absolute -top-[4px] left-[calc(50%+3px)] flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-destructive px-[4px] text-[10px] leading-none font-medium text-white tabular-nums transition-[scale,opacity] duration-fast ease-move ${n > 0 ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}
     >
       {n > 0 || last > 0 ? tn.bell.count(n > 0 ? n : last) : ''}
     </span>

@@ -279,6 +279,10 @@ html:is([data-view-as], [data-scoped], [data-announcing], [data-offline]):not([d
     border-width: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
     background-origin: border-box;
 }
+/* Where a row above the app is (an announcement, no connection), they start under that. */
+:is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]) {
+    border-top-width: max(var(--safe-top), var(--app-top));
+}
 /* The keyboard's room is the page's border: what stands in the middle stands in the middle of what is left, and goes there
    with the keyboard instead of jumping. (One keyboard takes another's place in no time: the page takes a little.) */
 [data-slot="auth-shell"] {
@@ -610,7 +614,7 @@ html[data-window-controls] {
     /* The pages around the app begin in that row too: nothing in it stands at its sides. Once they are scrolled it has a
        ground. */
     & :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]) {
-        border-top-width: var(--layer-top);
+        border-top-width: max(var(--layer-top), var(--app-top));
     }
     & :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::before,
     & :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::after {

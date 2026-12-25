@@ -73,7 +73,7 @@ export function useCapabilityConfirm(
   }
   const dialog = (
     <Dialog open={asked?.open ?? false} onOpenChange={(open) => !open && asked?.open && close(false)}>
-      <DialogContent>
+      <DialogContent sheet>
         {asked && <ConfirmBody key={asked.n} change={asked.change} open={asked.open} onClose={close} />}
       </DialogContent>
     </Dialog>

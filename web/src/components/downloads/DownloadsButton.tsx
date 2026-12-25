@@ -78,7 +78,7 @@ function Ring({ state, progress }: UnderWay) {
               strokeDashoffset={Math.round((1 - part) * 1000) / 10}
               // An arc of no length would still show its round end.
               opacity={part > 0 ? 1 : 0}
-              className={`transition-[stroke-dashoffset,stroke,opacity] duration-slow ${COLOR[state]}`}
+              className={`transition-[stroke-dashoffset,stroke,opacity] duration-slow ease-move ${COLOR[state]}`}
             />
           </svg>
         )}

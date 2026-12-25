@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, useState, type ReactNode } from 'react'
+import { act, StrictMode, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 // Node's own module: the web app has no Node typings, and the test runs in Node.
 // @ts-expect-error TS2591
 import { readFileSync } from 'node:fs'
-import { EASE, MS } from '@/lib/motion'
+import { EASE, MS, ROOM } from '@/lib/motion'
 import { installDomShims } from '@/testing/harness'
 import { Field } from '@/components/auth/Field'
 import { Button } from './button'
@@ -19,6 +19,8 @@ interface Played {
   el: HTMLElement
   frames: Keyframe[]
   id: string
+  // How far the clock of it was put.
+  at?: number
   cut: boolean
   end: () => void
 }
@@ -37,6 +39,12 @@ function fakeAnimate(this: HTMLElement, frames: Keyframe[]) {
     },
     get id() {
       return p.id
+    },
+    get currentTime() {
+      return p.at ?? 200
+    },
+    set currentTime(v: number) {
+      p.at = v
     },
     onfinish: null as (() => void) | null,
     effect: { getComputedTiming: () => ({ progress: 0.5 }) },
@@ -229,6 +237,58 @@ describe('a step', () => {
     expect(card.style.overflowX).toBe('')
   })
 
+  it('an answer that comes while a page slides joins it: one way for all of it, and the page before goes on', async () => {
+    const Page = ({ n, more = false }: { n: number; more?: boolean }) => (
+      <Steps step={`${n}${more}`} depth={n} pages data-at="card">
+        <p key={n} data-at={`page-${n}`}>
+          {n}
+        </p>
+        {more && <p data-at="more">more</p>}
+      </Steps>
+    )
+    vi.mocked(window.matchMedia).mockImplementation(
+      (media: string) => ({ matches: media.includes('max-width'), media }) as MediaQueryList,
+    )
+    const frames = byHand()
+    await show(<Page n={0} />)
+    await show(<Page n={1} />)
+    frames(16, 16)
+    const left = of('page-0')[0]
+    expect(left.cut).toBe(false)
+    played.length = 0
+    await show(<Page n={1} more />)
+    // Halfway (the clock of the recorded motions stands at 200 ms), both are at the same place of the same way.
+    const x = { transform: `translateX(${window.innerWidth}px)` }
+    expect(of('page-1').map((p) => [p.frames[0], p.at])).toContainEqual([x, 200])
+    expect(of('more').map((p) => [p.frames[0], p.at])).toEqual([[x, 200]])
+    expect(left.cut).toBe(false)
+    expect(copies()).toHaveLength(1)
+    await act(async () => [left, ...played].forEach((p) => p.end()))
+    expect(copies()).toHaveLength(0)
+  })
+
+  it('one that takes over from another begins and ends in strict mode too, which takes it out and puts it back', async () => {
+    const Page = ({ n }: { n: number }) => (
+      <StrictMode>
+        <Steps key={n} step={`${n}`} join="strict" pages data-at="card">
+          <p data-at={`page-${n}`}>{n}</p>
+        </Steps>
+      </StrictMode>
+    )
+    await show(<Page n={0} />)
+    await act(async () => played.forEach((p) => p.end()))
+    const frames = byHand()
+    played.length = 0
+    await show(<Page n={1} />)
+    const next = document.querySelector<HTMLElement>('[data-at="page-1"]')!
+    expect(next.style.opacity).toBe('0')
+    frames(16, 16)
+    expect(next.style.opacity).toBe('')
+    expect(of('page-1')).toHaveLength(1)
+    await act(async () => played.forEach((p) => p.end()))
+    expect(copies()).toEqual([])
+  })
+
   it('keeps the keyboard of a phone as it is until the slide is over, and gives the new field the focus then', async () => {
     vi.mocked(window.matchMedia).mockImplementation(
       (media: string) => ({ matches: media.includes('max-width'), media }) as MediaQueryList,
@@ -319,6 +379,8 @@ describe('a step', () => {
     // The card itself keeps its own height. What moves is the room after its content, from the difference to nothing.
     expect(of('card')).toHaveLength(0)
     const room = document.querySelector<HTMLElement>('[data-motion-room]')!
+    // By this name a sheet knows that its height is on its way already (ui/sheetHeight).
+    expect(played.find((p) => p.el === room)!.id).toBe(ROOM)
     expect(played.find((p) => p.el === room)!.frames).toEqual([{ marginTop: '100px' }, { marginTop: '0px' }])
     await show(<At step="b" open />)
     expect(played.find((p) => p.el.dataset.slot === 'reveal')!.cut).toBe(false)

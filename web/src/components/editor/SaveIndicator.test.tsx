@@ -266,6 +266,21 @@ describe('a retry that is running', () => {
     expect(heard('status')).toBe(t.editor.save.retrying)
   })
 
+  it('keeps the button that was pressed, with the focus on it', async () => {
+    const w = await live(broken)
+    await tap(w.icon)
+    await opened()
+    const button = action()!
+    await act(async () => button.focus())
+    await w.to(broken, true)
+    await w.to({ ...broken })
+    expect(action()).toBe(button)
+    expect(document.activeElement).toBe(button)
+    // As wide as the longest of its words, whichever it shows.
+    const words = [...button.querySelectorAll('[data-words]')].map((el) => el.getAttribute('data-words'))
+    expect(words).toEqual(expect.arrayContaining([t.editor.save.retrying, t.editor.save.retryNow, t.editor.save.retry]))
+  })
+
   it('says its failure again, though it is the same one', async () => {
     const w = await live({ state: 'saved' })
     await w.to(broken)

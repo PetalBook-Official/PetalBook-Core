@@ -36,7 +36,7 @@ How the web app moves: which changes have a transition, how long it takes, and w
 | `ease-move` | `cubic-bezier(.32, .72, 0, 1)` | what goes from one place to another, height |
 | `ease-page` | `cubic-bezier(.4, 0, .2, 1)` | with `duration-page`: a whole screen in motion begins more gently, or half of the way is gone before the eye follows |
 
-Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone goes the width of the screen. Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range (320 for a sheet, 400 for a page) together.
+Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone goes the width of the screen. Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range (320 for a sheet, 400 for a page) together, and another (`motionGuard.test.ts`) finds every other duration, curve, animation or transition of everything in the sources, and names the few that have a reason.
 
 ## Patterns
 
@@ -44,6 +44,7 @@ Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a 
 | --- | --- | --- |
 | Press | `pb-press` with an `active:` look; built into `Button` | darker in the same frame, lets go in 100 ms |
 | Busy | `<Button busy>` | keeps its full color and its place, takes no second press; the spinner comes after 300 ms. A button as wide as its words takes `busy={waiting && 'Saving…'}`: it keeps its words and its width, the spinner takes their place, and the text is for screen readers |
+| Steady label | `ui/steady-label` | a button whose words change (Copy, then Copied; Retry, then Retrying…) is as wide as the widest of them from the start, so it keeps its width while its request runs |
 | Appear | the first card of `Steps join` | a surface whose room is already there: its content fades in from 8 px below |
 | Fade | `pb-fade`, `<Swap on>` | content that takes the place of other content, or that appears where nothing was and moves nothing |
 | Sweep | `pb-sweep` | a ring that arrives is drawn once around, 250 ms, `ease-enter`; with less motion it is there at once |
@@ -51,6 +52,9 @@ Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a 
 | Open | `useOpening(on)` | a tab or a view that takes the place of another fades in, also when it is there at once; a page does too, except on a phone, where it slides (below) |
 | Rows | `<Rows>` | a list whose rows come, go and change places (below) |
 | Reveal | `<Reveal open>` | something that needs room of its own (a message, a section, a banner with `edge`): the room opens and closes, and the gap of a flex column, or of a grid of one column, with it. Never directly in `space-y-*`, whose margins it does not know |
+| Disclosure | `ui/disclosure` | what is folded away under a line opens and closes with its room. Never `<details>`, which does both in one frame |
+| Pill | `Segmented`, `SegmentedIndicator` | the ground under the chosen one of a few choices or tabs slides to the next in 200 ms |
+| Sideways | `<Sideways on>` | what stands over a view goes along to its place at the side when another view makes the column wider or narrower |
 | Steps | `<Steps step depth>` | one surface with several stages (below) |
 | Theme | `providers/theme.tsx` | the browser fades a picture of the page in its old colors out over the page in the new ones |
 | Placeholder | `[data-placeholder]`, `pb-late` | shows only after 150 ms, so a quick answer never shows it; one wait counts once, however many placeholders it goes through |
@@ -87,7 +91,11 @@ A change of theme or palette touches every element. A transition on each of them
 
 - `<Rows>` is the list itself (`as` is `ul`, `ol`, `div` or `tbody`), and each child a row with a key. A new row fades in, one that is gone leaves a copy that fades out in its place, the others move there in 200 ms, and what is below follows the end of the list.
 - A list that became another one, or was sorted anew, fades in as a whole. One row that was moved goes to its place, and the others make room.
-- Nothing is measured unless the keys change. Rows that follow typing stay still by themselves; `still` is for a list under a hand that drags.
+- **The same rows in another size** (a chip that gets or loses its value, a line of details in every row) are told by `on`: when it changes, the others move to their new places as well, once. Everything in one line that makes room for each other is one `Rows`: buttons that come with a choice, a button that becomes a question.
+- One thing that takes the place of one other (a button that becomes a form) fades in as the other fades out.
+- A button that opens a form in its place closes as the form opens, in the same time.
+- **A mark beside a setting** (saved, set by the site) goes on the line of the setting's title, where there is room for it: it fades in and moves nothing.
+- Nothing is measured unless the keys or `on` change. Rows that follow typing stay still by themselves; `still` is for a list under a hand that drags.
 - In a table the rows move, and what is gone goes at once: a table has no place for a copy.
 
 ### What is laid over the page
@@ -96,9 +104,11 @@ A change of theme or palette touches every element. A transition on each of them
 | --- | --- | --- |
 | Dialog in the middle, its ground | 200 ms, `ease-enter` | 150 ms |
 | Menu, popover, tooltip | 150 ms, `ease-enter`, from 95 % | 150 ms |
-| Menu and popover, narrower than 768 px | 320 ms, `ease-move`, out of its button, from 60 % | 200 ms |
+| Panel at a link, a selection or a picture; suggestions of a field | as a popover | as a popover |
+| Menu and popover, and the menu of a folder or tag row, narrower than 768 px | 320 ms, `ease-move`, out of its button, from 60 % | 200 ms |
 | [Sheet](#sheets): whatever comes from the bottom of the window, its ground | 320 ms, `ease-move` | 250 ms, `ease-move` |
 | Drawer, panel at a side | 250 ms, `ease-move` | 200 ms, `ease-leave` |
+| What says where a dragged file can be dropped | 150 ms, a fade | 150 ms |
 | Floating bar | 200 ms, `ease-enter`; narrower than 768 px as a sheet | 150 ms; as a sheet |
 | A phone's editing bar with no keyboard on the screen | as a sheet | as a sheet |
 | Tools of the editing bar, as it widens or narrows (`Rows`) | 200 ms | 150 ms |
@@ -106,11 +116,21 @@ A change of theme or palette touches every element. A transition on each of them
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
 | The settings, and a page of them over their list (narrower than 768 px) | as [a page](#from-page-to-page) | as a page |
 
+A drawer or a panel at a side (the sidebar, the administration's and its records' drawers, the history's list, backlinks, a peek) goes its whole width on a window narrower than 768 px, in one piece and never see-through; only the ground fades. On a wider window it slides a little and fades. A peek closed beside its listing goes on as a copy; nothing waits for it.
+
+What dims the page is 10 % black everywhere, and comes and goes in the time and the curve of the surface it belongs to.
+
 What is large, and new on the screen, is drawn before it begins to move (`beginsDrawn`, `lib/drawn`): the first frame of a menu took a phone so long that a third of 150 ms was all that was seen.
 
-The bar at the bottom of a phone holds still while the search is opened and closed beside it.
+The bar at the bottom of a phone holds still while the search is opened and closed beside it. So the search is not a page that slides, though it fills the window: it is an entry of the bar like the others, as deep as they are, and fades in 200 ms like them. A slide would take the bar along.
+
+Under the settings on a phone only the shade of the slide is dark (10 %, in its time and curve); the ground of a dialog is not drawn there.
 
 A dialog whose code is read when it is asked for opens when it is there, with its own motion.
+
+The suggestions of a field, and the entries of a menu that is typed in, change at once as they are filtered: nothing moves under the hand that types.
+
+A dialog that goes from one state to another (a plan, then its job) does it as [Steps](#steps). What the answer has said already is shown with the new state, so that nothing stands empty between the two.
 
 The list of the settings stays under the page that covers it, so it is where it was when the page goes; the row of that page has the focus and is marked for a second. A step back or forward that the browser has drawn itself (a swipe, `lib/swiped`) has no motion of the app's, and neither has one of a browser that does not say whether it did.
 
@@ -119,9 +139,12 @@ The list of the settings stays under the page that covers it, so it is where it 
 Everything that comes from the bottom of the window moves in one way: a dialog that is a sheet on a phone (`sheet`, `scroll`, `ResponsiveDialog`), `SheetContent side="bottom"`, a menu or popover of the top bar that is short of room (`data-bar-sheet`), the sheets of the editing bar. What stands at the bottom of a phone's window, its bar and a floating bar, comes and goes there with the same times, whole and never see-through. The values and rules are in `web/src/sheets.css`; a new sheet takes the class `pb-rise`, and its ground `pb-rise-ground`.
 
 - **The foot** of a dialog that is a sheet has a ground of its own under a line, the tint of `bg-muted/50`, which sets the actions apart. It is opaque, since in the sharing dialogs content scrolls under it, and it goes on to the window's edge under the home indicator (`edges.css`). In a window that shares its edge with a column of the shell (`data-edges`) it has the ground of the dialog instead.
+- **A form is a sheet.** On a phone a dialog with something to fill in comes from the bottom (`sheet`, `scroll`, `ResponsiveDialog`); a question, something to read and a list of things to press stay in the middle. A test lists those (`surfaces.test.ts`).
 - **In one piece.** The whole sheet comes up from under the window's lower edge and goes back under it. It is never see-through, and nothing in it fades or moves by itself because the sheet does: what is in it from the start is there in its first frame (`comesUp`, `lib/rise`). Only what comes later fades in, and a placeholder that has waited. Only its ground fades, in the same time. The ground has no blur: it would be worked out anew in every frame.
 - **It turns round.** It is a transition of `translate`, so closing it on its way in goes back from where it is. A sheet that its owner takes off the page leaves a copy that goes on from there (`midway` and `movesOf`, `lib/rise`), also in the middle of a change of its height. No fade in the copy starts over. One that is drawn open from the start comes up too (`@starting-style`; a browser without it shows the sheet at once).
 - **Its height** changes at the bottom of the window, so its top would jump: when content comes late, a list gets shorter, or the keyboard comes or goes. `ui/sheetHeight` lays the sheet out once, at its new height, puts it back where it was by `transform`, and lets it go to its place in 320 ms. The foot stands at the bottom meanwhile, with its own ground down to the window's edge. A sheet that gets lower is above the window's edge for that time, and what would show under it is filled with the ground that is at its lower edge.
+- **While somebody types** the sheet is at its new height at once: what follows the words does not trail behind them. Only a change of the keyboard's room still moves it.
+- **One motion on the way out.** A sheet that is closing keeps what it shows, and its height is not followed any more.
 - **The keyboard.** The sheet reaches down behind it, so it comes up from behind its top. Closing a sheet often sends the keyboard away in the same moment: the copy keeps the room it was laid out in (`roomOf`), and goes down from where it stood.
 - **Less motion:** it fades in and out in 150 ms, in its place.
 - **Dragging it down by its top** closes nothing: that does not exist yet.
@@ -145,9 +168,11 @@ A button without a ground, and a row, counts by what is seen of it: its tap area
 | --- | --- | --- |
 | A page that is opened (a link, a row, a search result), and Forward to it | slides in from the right, over the page before | fades in |
 | Back: the button at the top left, the system's, an app's; also where Back takes the page's place because none was before it | slides out to the right, from over the page that comes | fades in |
-| Between the places of the bar at the bottom, from the sidebar's drawer, and back from there | fades in | fades in |
+| Between the places of the bar at the bottom, from the sidebar's drawer, between the sections and tabs of the administration, and back from there | fades in | fades in |
 | Drawn by the browser (`hasUAVisualTransition`), or moved by an app with the finger (`lib/pageBack`) | nothing | nothing |
-| Between the app and the administration | the crossing below | the crossing below |
+| Into the administration, and out of it (Back, or the way back in its drawer) | as any page: opens, and goes back | the crossing below |
+| Inside the administration: a section from the home page, a person, an organization, its console, and Back from each | as any page | fades in |
+| What takes the place of a page without an address: the version history of a document, a plan of the administration (`PageWithin`) | as any page | the history fades in, a plan is there at once |
 
 - **As the system's swipe does it** (`components/ui/slide`). The page on top goes the full width of the screen, the page below a third of it the same way, darkened by 10 % while it stands aside. Opening and Back are the same motion in opposite directions, `duration-page`, `ease-page`, no fade. The whole page moves with everything on it, the bar at the top and the one at the bottom included, as in a swipe. A banner over the window stays.
 - **The page that comes is the live one** from the first frame. It moves as one box, by `transform` alone: it takes every press at once, scrolls, keeps its focus, and what arrives in it meanwhile moves with it. Nothing starts the motion again or makes it jump.
@@ -161,7 +186,8 @@ A button without a ground, and a row, counts by what is seen of it: its tap area
 - The browser's view transitions are not used: they hold back every press until they have ended.
 - **It starts with the press**, whether or not the content is there. A placeholder on a page that slides shows from the first frame and not after 150 ms. A document's has its title, icon and cover where a list, the tree or a search has said them (`editor/PageHead`), in the place where the page will have them.
 - **Pressed again meanwhile**, each page goes on from where it is: a second Back sends out the page that was coming in, and Back while a page is being opened turns it round. A redirect goes on with the move that led to it.
-- `lib/pageMotion` tells the way. A step in the history goes by its place in it: lower is back, higher is as that entry was first come to. A browser that does not say whether it drew a step gets the fade alone, unless the app asked for the step itself.
+- **A page without an address** (`components/ui/PageWithin`) begins at its top and leaves the page under it as far down as it was. A step back that the browser has drawn closes it with no motion; where the browser does not say, the page under it fades in.
+- `lib/pageMotion` tells the way. A press that leads to a place as deep says so (`goLevel`), and so does one that leads out by a new entry (`goUp`: the way back in the administration's drawer). A step in the history goes by its place in it: lower is back, higher is as that entry was first come to. A browser that does not say whether it drew a step gets the fade alone, unless the app asked for the step itself.
 - Back and the name in the bar have no motion of their own while the page slides.
 - With less motion nothing moves: the page fades in.
 - **Scroll.** Nothing here waits for it or shifts it. A page that is come back to is put where it was, and again as it grows, until a second after its content is there (no placeholder on the screen, or none at all where the page is still too short). Meanwhile nothing is noted as the place it was left at. A page that was never scrolled was left at its top. It ends when somebody scrolls the page or writes. Who scrolled is not guessed from keys, presses or time: meanwhile the browser anchors nothing and the page gets no shorter before it was looked at, so a page that is not where it was put was scrolled, whether by a wheel, by find in page or by a selection that is dragged to the edge. A tap, a key or a finger that scrolls nothing ends nothing (`restoreScroll`). An address of a heading that is typed or followed is a new entry, and is gone to each time.
@@ -178,7 +204,7 @@ In an app that sends its back gesture (`nav.backing`, [apps.md §7.6](apps.md#76
 | Dialog in the middle, menu, popover | shrinks to 90 %, fades to 85 % | on to 85 %, and gone |
 | The ground under any of them | fades along | gone |
 | A layer that would ask first or refuse, and one that is sending | 16 px, or to 98 %; its ground stays | back to its place in 150 ms, then the question |
-| Version history | nothing | the editor fades in, as with its own button |
+| Version history | nothing | narrower than 768 px it slides out [as a page](#from-page-to-page), else the editor fades in; as with its own button |
 
 - Letting go starts at once from where the layer is and takes 200 ms, `ease-enter`; a sheet takes 250 ms, `ease-move`, down as well as back. A sheet that is taken hold of on its way in is held where it is. Giving up, or a layer that is still open afterwards, goes back the same way. A finger that takes hold of it again on its way back does so where it is, also from the other edge.
 - What moves is a held animation of `transform` and `opacity` (of a sheet: `translate`, the property it comes and goes by) that lies over the element's own transitions, so nothing trails behind the finger and nothing is left in the element. The copy of a layer that is unmounted at once goes on from the same place, scrolled as it was (`exits`, `exitGhost.ts`).
@@ -199,6 +225,13 @@ The pill under a chosen one of several in a capsule slides to the next in 200 ms
 
 The star of a page fills with its color, and empties, in 200 ms; with less motion at once.
 
+### In a document
+
+- A block or a row of a table that is moved, added or removed by a command goes to its place in 200 ms, and the others make room. Typing, Undo and what is dropped by hand move nothing: there the eye is at the place already.
+- The handles of a block and of a table fade in and out where they are. From one block to the next they only change their place, and they go along with a block that moves.
+- A picture that had to be waited for fades in once. One that is there already, and one that is drawn anew, stand at once.
+- When the top row gets another height, its edge and what is under it move together.
+
 ### Steps
 
 - What is on both steps stays and moves to its new place. Two different elements with one `data-carry` name count as one that moved.
@@ -208,6 +241,8 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 - `depth` gives the way: deeper comes from the right, back comes from the left, the same depth only fades.
 - Steps that are pages of their own, alike in shape (the tour), say how far they travel (`shift`): 64 px in 250 ms, the one before out in 200 ms.
 - On a phone the card of the pages without a session is the page (`pages`): the mark stands, and all the rest of the step goes the whole width of the screen, what both steps have as well, in the time and curve of [a page](#from-page-to-page) and without a fade.
+- **An answer that comes while a page is still on its way** joins it: what it brings is as far as the rest of the page, in the same motion, and the page before goes on.
+- Words in the middle of their box stay in the middle, however wide the box is on each step.
 - **A step's clock starts once it was drawn** (`Steps`, `whenDrawn` in `lib/drawn`): a new step costs a phone a long first frame, and by the next one a good part of the way was gone. Until two frames follow each other, 200 ms at most, everything stands where the motion begins, which looks as it did before the press.
 - **With a keyboard on the screen** a step slides first, and the keyboard changes afterwards (`lib/keepKeyboard`): a phone that changes its keyboard draws nothing for a moment, and the slide was seen to stick. Until the slide is over a copy of the old field, which nobody sees, keeps the focus; then the new field gets it. What is typed meanwhile goes into the new field, which gets the focus at once.
 - **The page stands above the keyboard** (`useAuthPlace` in `lib/stillPage`, edges.css). As the keyboard comes, the mark, the title and the card go to the middle of what it leaves, in its own time and curve, so the system has no need to move the page. **Then they stand.** Another step, another kind of keyboard, one with or without its row of suggestions, a message: what is longer grows downwards, and nothing goes up or down for it. The room is that of the tallest the keyboard has been; a lower one gives nothing back. Only where the first button would be hidden does the page go up, by as much as that takes, and where that is not enough the mark and the line under it fade and close. All of it moves again when the keyboard goes, or the window gets another width. That is measured, with the text as large as it is and whatever covers the window's edges: no size of a device is written anywhere.
@@ -228,7 +263,7 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 
 ## Into the administration
 
-The app and the administration have one frame (`layout/AppShell`). The sidebar's surface, the header's height and line, the phone's header button, the bottom bar and the banners above the app keep their places; only the contents cross over.
+The app and the administration have one frame (`layout/AppShell`). The sidebar's surface, the header's height and line, the phone's header button, the bottom bar and the banners above the app keep their places; only the contents cross over. Narrower than 768 px there is no crossing: the administration comes and goes [as every page does](#from-page-to-page), and so do the pages in it. The table and the cover are for wider windows.
 
 | Change | The page left (a copy) | The new page |
 | --- | --- | --- |
@@ -237,8 +272,8 @@ The app and the administration have one frame (`layout/AppShell`). The sidebar's
 | Site and organization | fades in 200 ms | nothing travels: they are as deep |
 | Section to section, tab to tab, a person or an organization | no copy | the content fades in, 200 ms; the title and the tabs with it where they are another section's |
 
-- **The cover** (`components/ui/cover.ts`, shared with the sign-in). A copy of the whole page as it is on the screen, scrolled as it is, lies over the finished new one, takes no tap and fades. The bottom bar of a phone is left out, so it answers at once. It stays in full for 250 ms at most while something waits under it (`useHoldCover`: every placeholder does, and a redirect). A page of more than 2,500 elements is not copied: the new one fades in.
-- **A drawer** that is open on a phone slides out over the crossing, as it does when a section is chosen: a sheet whose page goes while it closes leaves a copy that goes on from there (`useExitOwner`).
+- **The cover** (`components/ui/cover.ts`, shared with the sign-in). A copy of the whole page as it is on the screen, scrolled as it is, lies over the finished new one, takes no tap and fades. It stays in full for 250 ms at most while something waits under it (`useHoldCover`: every placeholder does, and a redirect). A page of more than 2,500 elements is not copied: the new one fades in.
+- **A drawer** that is open on a phone slides out over the page that comes, as it does when a section is chosen: a sheet whose page goes while it closes leaves a copy that goes on from there (`useExitOwner`).
 - **Code is read ahead** (`chunk(…).ahead`, `lib/preload`) when a way in is reached: the menu that holds the entry opens, or a pointer, a finger or the keyboard touches the entry, a section or a tab. The usual pages are read once the app is idle ([connection.md](connection.md)). Only code: data is never read for a pointer. A page whose code is read is drawn at once, with no placeholder. A read ahead that fails says and does nothing (`readAhead`); only code that was asked for may reload the page after an update.
 - **The way back** leads to the page the administration was entered from, as far down as the person was. It is kept for the tab, the person and the organization. With nothing to return to it leads to the space's home.
 - **Scroll** (`lib/navPlaces`), on every width: a new page opens at the top; Back and Forward put it where it was ([From page to page](#from-page-to-page)). A strip of tabs that brings its current tab into view scrolls itself, never the page. The app's sidebar comes back scrolled as it was left.

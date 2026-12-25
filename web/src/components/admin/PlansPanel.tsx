@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowLeft, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { ApiError } from '@/api/client'
+import { PageWithin } from '@/components/ui/PageWithin'
 import { useCreatePlan, useDeletePlan, usePlans, useSiteSettings, useUpdatePlan } from '@/api/admin'
 import type { Plan, PlanRule, SiteSetting } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
@@ -58,7 +59,15 @@ export function PlansPanel() {
   if (q.isPending) return <TableSkeleton chips={0} columns={3} sortable={false} />
   if (q.isError) return <ErrorState error={q.error} message={tp.loadFailed} onRetry={() => void q.refetch()} />
   const plan = open ? q.data.find((p) => p.slug === open) : undefined
-  if (plan) return <PlanDetail plan={plan} onBack={() => setOpen(null)} />
+  // (The same place in both, so that it sees the one take the place of the other.)
+  const within = <PageWithin open={plan !== undefined} />
+  if (plan)
+    return (
+      <>
+        {within}
+        <PlanDetail plan={plan} onBack={() => setOpen(null)} />
+      </>
+    )
   const columns: Column<Plan>[] = [
     {
       id: 'name',
@@ -116,66 +125,69 @@ export function PlansPanel() {
     />
   )
   return (
-    <div className="min-w-0 space-y-4">
-      <AdminPageActions>
-        <Button type="button" onClick={() => setCreating(true)}>
-          <Plus aria-hidden="true" />
-          {tp.create}
-        </Button>
-      </AdminPageActions>
-      <DataTable
-        toolbar={
-          <ListToolbar
-            search={{
-              value: text,
-              onChange: setText,
-              label: tc.lists.plans.search,
-              placeholder: tc.lists.plans.searchPlaceholder,
-            }}
-            help={<p>{tp.help}</p>}
-          />
-        }
-        card={{
-          onOpen: (p) => setOpen(p.slug),
-          render: (p) => (
-            <>
-              <div className="truncate font-medium">{p.name}</div>
-              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                <span className="font-mono">{p.slug}</span>
-                <span aria-hidden="true">·</span>
-                <span>{tp.rulesCount(Object.keys(p.rules).length)}</span>
-                <span aria-hidden="true">·</span>
-                <span>{tp.tenantsCount(p.tenants)}</span>
-              </div>
-            </>
-          ),
-          actions: menu,
-        }}
-        prefs={prefs}
-        columns={columns}
-        rows={rows}
-        rowId={(p) => p.slug}
-        rowLabel={(p) => p.name}
-        rowAttrs={(p) => ({ 'data-plan': p.slug })}
-        empty={needle ? tc.lists.plans.noMatch : tp.empty}
-        actions={(p) => (
-          <>
-            {openIcon(p)}
-            {menu(p)}
-          </>
-        )}
-      />
-      {creating && (
-        <CreatePlan
-          onClose={() => setCreating(false)}
-          onMade={(slug) => {
-            setCreating(false)
-            setOpen(slug)
+    <>
+      {within}
+      <div className="min-w-0 space-y-4">
+        <AdminPageActions>
+          <Button type="button" onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" />
+            {tp.create}
+          </Button>
+        </AdminPageActions>
+        <DataTable
+          toolbar={
+            <ListToolbar
+              search={{
+                value: text,
+                onChange: setText,
+                label: tc.lists.plans.search,
+                placeholder: tc.lists.plans.searchPlaceholder,
+              }}
+              help={<p>{tp.help}</p>}
+            />
+          }
+          card={{
+            onOpen: (p) => setOpen(p.slug),
+            render: (p) => (
+              <>
+                <div className="truncate font-medium">{p.name}</div>
+                <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  <span className="font-mono">{p.slug}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{tp.rulesCount(Object.keys(p.rules).length)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{tp.tenantsCount(p.tenants)}</span>
+                </div>
+              </>
+            ),
+            actions: menu,
           }}
+          prefs={prefs}
+          columns={columns}
+          rows={rows}
+          rowId={(p) => p.slug}
+          rowLabel={(p) => p.name}
+          rowAttrs={(p) => ({ 'data-plan': p.slug })}
+          empty={needle ? tc.lists.plans.noMatch : tp.empty}
+          actions={(p) => (
+            <>
+              {openIcon(p)}
+              {menu(p)}
+            </>
+          )}
         />
-      )}
-      {deleting && <DeletePlan plan={deleting} onClose={() => setDeleting(null)} onDone={() => setDeleting(null)} />}
-    </div>
+        {creating && (
+          <CreatePlan
+            onClose={() => setCreating(false)}
+            onMade={(slug) => {
+              setCreating(false)
+              setOpen(slug)
+            }}
+          />
+        )}
+        {deleting && <DeletePlan plan={deleting} onClose={() => setDeleting(null)} onDone={() => setDeleting(null)} />}
+      </div>
+    </>
   )
 }
 

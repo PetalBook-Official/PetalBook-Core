@@ -21,7 +21,7 @@ import type { PageSummary } from '@/api/types'
 import { TagChip, TagColorsScope } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
-import { Arrive } from '@/components/ui/motion'
+import { Arrive, Rows, Swap } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { FoundText, PlainText } from '@/components/files/EntryRows'
@@ -298,14 +298,16 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           >
             {several && <ScopeSwitch value={scope} onChange={setChosen} compact={phone} className="max-md:w-full" />}
             {scope === 'here' && (
-              <ChipRow phone={phone}>
+              <ChipRow phone={phone} on={JSON.stringify(filters)}>
                 <FilterChips filters={filters} onChange={setFilters} />
                 {showSort ? (
                   <SortChoice phone={phone} value={sort} onChange={setSort} />
                 ) : (
                   // Its room is kept while there are no words to sort by, so nothing below moves when they are typed. A
                   // phone needs none: the sort joins the end of the chips' line.
-                  !phone && <div data-slot="sort-room" aria-hidden="true" className="h-7 w-36 pointer-coarse:h-9" />
+                  !phone && (
+                    <div data-slot="sort-room" aria-hidden="true" className="h-7 w-30 shrink-0 pointer-coarse:h-9" />
+                  )
                 )}
               </ChipRow>
             )}
@@ -317,105 +319,107 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               className="min-w-0 flex-1 overflow-y-auto overscroll-contain @container"
               aria-busy={refreshing}
             >
-              {failed ? (
-                <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
-                  <p className="text-sm text-muted-foreground">
-                    {t.fmt.labeled(t.search.failed, (scope === 'all' ? all.query.error : query.error)?.message ?? '')}
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void (scope === 'all' ? all.query.refetch() : query.refetch())}
+              <Swap on={scope}>
+                {failed ? (
+                  <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+                    <p className="text-sm text-muted-foreground">
+                      {t.fmt.labeled(t.search.failed, (scope === 'all' ? all.query.error : query.error)?.message ?? '')}
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void (scope === 'all' ? all.query.refetch() : query.refetch())}
+                    >
+                      {t.list.retry}
+                    </Button>
+                  </div>
+                ) : (
+                  <Arrive
+                    waiting={
+                      pending && (
+                        <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t.search.loading}</p>
+                      )
+                    }
                   >
-                    {t.list.retry}
-                  </Button>
-                </div>
-              ) : (
-                <Arrive
-                  waiting={
-                    pending && (
-                      <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t.search.loading}</p>
-                    )
-                  }
-                >
-                  {scope === 'all' ? (
-                    <div id="search-results" aria-label={t.search.all.groups}>
-                      {all.groups.map((g) => (
-                        <section key={g.space.id} aria-label={g.space.name} data-slot="search-group">
-                          <GroupHeading group={g} />
-                          <ul role="listbox" aria-label={g.space.name}>
-                            {g.items.map((p) => {
-                              const key = `${g.space.id}/${p.id}`
-                              return (
+                    {scope === 'all' ? (
+                      <div id="search-results" aria-label={t.search.all.groups}>
+                        {all.groups.map((g) => (
+                          <section key={g.space.id} aria-label={g.space.name} data-slot="search-group">
+                            <GroupHeading group={g} />
+                            <ul role="listbox" aria-label={g.space.name}>
+                              {g.items.map((p) => {
+                                const key = `${g.space.id}/${p.id}`
+                                return (
+                                  <Result
+                                    key={key}
+                                    rowKey={key}
+                                    page={p}
+                                    query={debounced}
+                                    selected={key === activeRow?.key}
+                                    onHover={() => setActiveId(key)}
+                                    onOpen={(newTab) => open({ space: g.space.id, page: p }, newTab)}
+                                  />
+                                )
+                              })}
+                            </ul>
+                            <MoreInSpace group={g} q={debounced.trim()} onNavigate={onClose} />
+                          </section>
+                        ))}
+                        {all.groups.length === 0 && (
+                          <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                            <AllSpacesEmpty state={all} />
+                          </p>
+                        )}
+                        <AllSpacesFooter state={all} />
+                      </div>
+                    ) : items.length === 0 ? (
+                      <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                        {filtered ? t.search.empty : t.search.emptyRecent}
+                      </p>
+                    ) : (
+                      <ul
+                        id="search-results"
+                        role="listbox"
+                        aria-label={filtered ? t.search.results : t.search.recent}
+                        className="py-1"
+                      >
+                        {groups.map((g) => (
+                          <li key={g.group ?? 'all'} role="presentation">
+                            <div
+                              role="presentation"
+                              className="px-4 pt-2.5 pb-1 text-xs font-medium text-muted-foreground"
+                            >
+                              {g.group ? t.search.groups[g.group] : text.trim() ? t.search.results : t.search.recent}
+                            </div>
+                            <ul role="presentation">
+                              {g.items.map((p) => (
                                 <Result
-                                  key={key}
-                                  rowKey={key}
+                                  key={p.id}
+                                  rowKey={p.id}
                                   page={p}
                                   query={debounced}
-                                  selected={key === activeRow?.key}
-                                  onHover={() => setActiveId(key)}
-                                  onOpen={(newTab) => open({ space: g.space.id, page: p }, newTab)}
+                                  selected={p.id === active?.id}
+                                  onHover={() => setActiveId(p.id)}
+                                  onOpen={(newTab) => open({ space, page: p }, newTab)}
                                 />
-                              )
-                            })}
-                          </ul>
-                          <MoreInSpace group={g} q={debounced.trim()} onNavigate={onClose} />
-                        </section>
-                      ))}
-                      {all.groups.length === 0 && (
-                        <p className="px-4 py-12 text-center text-sm text-muted-foreground">
-                          <AllSpacesEmpty state={all} />
-                        </p>
-                      )}
-                      <AllSpacesFooter state={all} />
-                    </div>
-                  ) : items.length === 0 ? (
-                    <p className="px-4 py-12 text-center text-sm text-muted-foreground">
-                      {filtered ? t.search.empty : t.search.emptyRecent}
-                    </p>
-                  ) : (
-                    <ul
-                      id="search-results"
-                      role="listbox"
-                      aria-label={filtered ? t.search.results : t.search.recent}
-                      className="py-1"
-                    >
-                      {groups.map((g) => (
-                        <li key={g.group ?? 'all'} role="presentation">
-                          <div
-                            role="presentation"
-                            className="px-4 pt-2.5 pb-1 text-xs font-medium text-muted-foreground"
-                          >
-                            {g.group ? t.search.groups[g.group] : text.trim() ? t.search.results : t.search.recent}
-                          </div>
-                          <ul role="presentation">
-                            {g.items.map((p) => (
-                              <Result
-                                key={p.id}
-                                rowKey={p.id}
-                                page={p}
-                                query={debounced}
-                                selected={p.id === active?.id}
-                                onHover={() => setActiveId(p.id)}
-                                onOpen={(newTab) => open({ space, page: p }, newTab)}
-                              />
-                            ))}
-                          </ul>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {/* After the list, not in it: it is no option, and the arrows go round the options alone. */}
-                  {!keysBar && (phone ? more : filtered) && (
-                    <div className="px-1.5 pb-1.5">
-                      <Button variant="ghost" className="w-full text-muted-foreground" onClick={seeAll}>
-                        {t.search.seeAll}
-                        <ArrowRight />
-                      </Button>
-                    </div>
-                  )}
-                </Arrive>
-              )}
+                              ))}
+                            </ul>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {/* After the list, not in it: it is no option, and the arrows go round the options alone. */}
+                    {!keysBar && (phone ? more : filtered) && (
+                      <div className="px-1.5 pb-1.5">
+                        <Button variant="ghost" className="w-full text-muted-foreground" onClick={seeAll}>
+                          {t.search.seeAll}
+                          <ArrowRight />
+                        </Button>
+                      </div>
+                    )}
+                  </Arrive>
+                )}
+              </Swap>
             </div>
             <Preview page={active} />
           </div>
@@ -463,23 +467,25 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 }
 
 // The line of the chips and the sort. On a phone it is one row from edge to edge that scrolls sideways, fading where
-// there is more (the room above and below is the chips' tap area, which a scroller would cut); wider, it is no box of
-// its own, and the two lie in the row around them.
-function ChipRow({ phone, children }: { phone: boolean; children: ReactNode }) {
+// there is more (the room above and below is the chips' tap area, which a scroller would cut); wider, the
+// chips go onto more lines and the sort stays at their right.
+function ChipRow({ phone, on, children }: { phone: boolean; on: string; children: ReactNode }) {
   const strip = useRef<HTMLDivElement>(null)
   useScrollFade(strip)
   return (
-    <div
-      ref={strip}
+    <Rows
+      as="div"
+      box={strip}
+      on={on}
       data-slot="search-chips"
       className={
         phone
           ? `${scrollFadeClass} -mx-3 -my-1.5 flex w-[calc(100%+1.5rem)] items-center gap-1.5 px-3 py-1.5`
-          : 'contents'
+          : 'flex min-w-0 flex-1 basis-[32rem] items-center gap-2'
       }
     >
       {children}
-    </div>
+    </Rows>
   )
 }
 
@@ -499,7 +505,7 @@ function SortChoice({
       className={
         phone
           ? 'relative h-8 shrink-0 rounded-full border border-transparent bg-(--dialog-capsule) pb-fade keys:has-[select:focus-visible]:ring-2 keys:has-[select:focus-visible]:ring-ring/50 keys:forced-colors:has-[select:focus-visible]:outline-2 keys:forced-colors:has-[select:focus-visible]:outline-solid'
-          : 'w-36 pb-fade'
+          : 'w-30 shrink-0 pb-fade'
       }
     >
       {phone && (

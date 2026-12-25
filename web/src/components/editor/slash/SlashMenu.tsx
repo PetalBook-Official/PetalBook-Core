@@ -120,10 +120,13 @@ function Open({
       const at = storage.trigger
       if (!at) return
       storage.settle()
-      if (!runCommand(editor, c, { from: at.from, to: at.to }, env)) storage.settle(false)
+      if (!runCommand(editor, c, { from: at.from, to: at.to }, env)) return storage.settle(false)
+      // (The menu of a button has no slash whose going closes it.)
+      if (at.origin === 'button') storage.dismiss()
     }
-    // Nothing is written while an input method is composing: the choice waits for its end.
-    if (editor.view.composing) {
+    // Nothing is written while an input method is composing: the choice waits for its end. (With nothing typed what is
+    // composed is the word before the menu, which no choice changes.)
+    if (editor.view.composing && storage.trigger?.from !== storage.trigger?.to) {
       const dom = editor.view.dom
       const done = () => {
         dom.removeEventListener('compositionend', done)

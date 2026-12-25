@@ -147,10 +147,11 @@ export default function NotificationsPage() {
             <div className="mt-4 flex justify-center">
               <Button
                 variant="outline"
-                disabled={list.isFetchingNextPage || list.isPlaceholderData}
+                disabled={list.isPlaceholderData}
+                busy={list.isFetchingNextPage && tn.loading}
                 onClick={() => void list.fetchNextPage()}
               >
-                {list.isFetchingNextPage ? tn.loading : tn.more}
+                {tn.more}
               </Button>
             </div>
           )}

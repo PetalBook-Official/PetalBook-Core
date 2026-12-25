@@ -3,6 +3,8 @@
 // (`hasUAVisualTransition`). One that does not say may have drawn it, unless the app asked for the step itself.
 let drawn: boolean | null = null
 let own = -Infinity
+// Whether such a step is being told of just now.
+let now = false
 // One that has not come by now does not.
 const OWN_MS = 2000
 if (typeof window !== 'undefined')
@@ -16,6 +18,8 @@ if (typeof window !== 'undefined')
             ? (e as { hasUAVisualTransition: boolean }).hasUAVisualTransition
             : null
       own = -Infinity
+      now = true
+      setTimeout(() => (now = false))
     },
     // Before the router hears of it.
     true,
@@ -28,3 +32,8 @@ export const ownStep = () => void (own = performance.now())
 export const drawnStep = () => drawn
 /** The same, where one that may have been drawn counts as one that was. */
 export const swiped = () => drawn !== false
+/**
+ * For what a step in the history closes at once, without being an entry of its own (the version history): whether the
+ * browser has drawn that step, null where it does not say. False where no step is what closes it.
+ */
+export const drawnNow = (): boolean | null => (now ? drawn : false)

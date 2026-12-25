@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { useSession } from '@/api/hooks'
+import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
-import { PageFallback } from '@/components/common'
 import { useAuthTenant } from '@/pages/auth/authTenant'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { tmo } from '@/i18n/moderation'
@@ -11,7 +11,7 @@ import { tmo } from '@/i18n/moderation'
 export default function RulesPage() {
   const session = useSession()
   const tenant = useAuthTenant()
-  if (session.isPending) return <PageFallback />
+  if (session.isPending) return <AuthFallback />
   if (session.data && session.data.mode !== 'accounts') return <NotFoundPage />
   const r = tmo.rules
   const signedIn = !!session.data?.user

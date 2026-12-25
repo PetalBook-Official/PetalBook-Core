@@ -29,6 +29,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Reveal } from '@/components/ui/motion'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tf } from '@/i18n/forge'
@@ -53,27 +54,32 @@ export function ForgeCards() {
     )
   const hosts = list.data.providers.filter((p) => p.type !== 'github' && p.type !== 'git')
   return (
-    <section aria-labelledby="forge-title" className="space-y-4" data-testid="forge-cards">
+    <section aria-labelledby="forge-title" className="flex flex-col gap-4" data-testid="forge-cards">
       <div className="space-y-1">
         <h3 id="forge-title" className="text-sm font-medium">
           {tf.admin.title}
         </h3>
         <p className="text-sm text-muted-foreground">{tf.admin.intro}</p>
       </div>
-      {hosts.length === 0 && !adding && <p className="text-sm text-muted-foreground">{tf.admin.none}</p>}
+      <Reveal open={hosts.length === 0 && !adding}>
+        {hosts.length === 0 && !adding && <p className="text-sm text-muted-foreground">{tf.admin.none}</p>}
+      </Reveal>
       {hosts.map((h) => (
         <ForgeCard key={h.id} row={h} />
       ))}
-      {adding ? (
-        <AddForge callback={list.data.linkCallback} onDone={() => setAdding(false)} />
-      ) : (
-        <div>
-          <Button type="button" variant="outline" onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" />
-            {tf.admin.add}
-          </Button>
-        </div>
-      )}
+      <Reveal open={adding}>
+        {adding && <AddForge callback={list.data.linkCallback} onDone={() => setAdding(false)} />}
+      </Reveal>
+      <Reveal open={!adding}>
+        {!adding && (
+          <div>
+            <Button type="button" variant="outline" onClick={() => setAdding(true)}>
+              <Plus aria-hidden="true" />
+              {tf.admin.add}
+            </Button>
+          </div>
+        )}
+      </Reveal>
     </section>
   )
 }
@@ -208,61 +214,66 @@ function ForgeDetails({ forge }: { forge: AdminForge }) {
         </div>
       </div>
 
-      {editing ? (
-        <form
-          className="grid grid-cols-1 gap-4"
-          onSubmit={(e) => void submit(e)}
-          noValidate
-          data-testid="forge-edit-form"
-        >
-          <Field
-            label={tf.admin.name}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoComplete="off"
-            className="w-full min-w-0"
-          />
-          <Field
-            label={tf.admin.clientId}
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            className="w-full min-w-0"
-          />
-          <Field
-            label={tf.admin.clientSecret}
-            help={forge.hasSecret ? tf.admin.secretKept : tf.admin.secretHelp}
-            type="password"
-            value={secret}
-            onChange={(e) => setSecret(e.target.value)}
-            placeholder={forge.hasSecret ? '••••••••' : ''}
-            autoComplete="new-password"
-            className="w-full min-w-0"
-          />
-          <FormNotice>{error}</FormNotice>
+      <Reveal open={editing}>
+        {editing && (
+          <form
+            className="grid grid-cols-1 gap-4"
+            onSubmit={(e) => void submit(e)}
+            noValidate
+            data-testid="forge-edit-form"
+          >
+            <Field
+              label={tf.admin.name}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="off"
+              className="w-full min-w-0"
+            />
+            <Field
+              label={tf.admin.clientId}
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full min-w-0"
+            />
+            <Field
+              label={tf.admin.clientSecret}
+              help={forge.hasSecret ? tf.admin.secretKept : tf.admin.secretHelp}
+              type="password"
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              placeholder={forge.hasSecret ? '••••••••' : ''}
+              autoComplete="new-password"
+              className="w-full min-w-0"
+            />
+            <FormNotice>{error}</FormNotice>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={patch.isPending}>
+                {patch.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+                {patch.isPending ? tf.admin.saving : tf.admin.save}
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+                {tf.admin.cancel}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Reveal>
+      <Reveal open={!editing}>
+        {!editing && (
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={patch.isPending}>
-              {patch.isPending ? <Spinner /> : <Save aria-hidden="true" />}
-              {patch.isPending ? tf.admin.saving : tf.admin.save}
+            <Button type="button" variant="outline" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden="true" />
+              {tf.admin.edit}
             </Button>
-            <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
-              {tf.admin.cancel}
+            <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
+              <Trash2 aria-hidden="true" />
+              {tf.admin.remove}
             </Button>
           </div>
-        </form>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => setEditing(true)}>
-            <Pencil aria-hidden="true" />
-            {tf.admin.edit}
-          </Button>
-          <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
-            <Trash2 aria-hidden="true" />
-            {tf.admin.remove}
-          </Button>
-        </div>
-      )}
+        )}
+      </Reveal>
 
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>

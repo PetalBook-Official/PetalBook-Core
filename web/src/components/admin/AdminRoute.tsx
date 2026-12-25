@@ -2,6 +2,8 @@ import { Fragment, type ReactNode } from 'react'
 import { Navigate, useLocation, type NavigateProps } from 'react-router'
 import { useHoldCover } from '@/components/ui/cover'
 import { useOpening } from '@/components/ui/motion'
+import { sliding } from '@/components/ui/slide'
+import { drawnPage } from '@/lib/pageMotion'
 import { shapeOfPath } from './adminShapes'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
@@ -50,10 +52,11 @@ function Redirect(props: NavigateProps) {
   return <Navigate {...props} />
 }
 
-// A person's or an organization's own page, and the list it was opened from, take each other's place with a fade.
+// A person's or an organization's own page, and the list it was opened from, take each other's place with a
+// fade; on a phone as every page (ui/slide).
 function Arriving({ of, children }: { of: string; children: ReactNode }) {
   return (
-    <div ref={useOpening<HTMLDivElement>(of)}>
+    <div ref={useOpening<HTMLDivElement>(of, undefined, () => sliding() || drawnPage())}>
       <Fragment key={of}>{children}</Fragment>
     </div>
   )

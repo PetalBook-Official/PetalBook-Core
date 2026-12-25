@@ -94,7 +94,7 @@ function NameForm({
   }
 
   return (
-    <DialogContent>
+    <DialogContent sheet>
       <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

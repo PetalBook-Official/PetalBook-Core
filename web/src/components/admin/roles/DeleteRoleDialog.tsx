@@ -61,7 +61,7 @@ export function DeleteRoleDialog({
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md" data-slot="delete-role">
+      <DialogContent sheet className="sm:max-w-md" data-slot="delete-role">
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">{tr.del.title(role.name)}</DialogTitle>
           <DialogDescription>
