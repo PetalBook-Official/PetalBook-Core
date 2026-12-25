@@ -9,14 +9,7 @@
     "too_large",
     "with_a_held_file"
   ],
-  "kinds": [
-    "changed",
-    "deleted",
-    "draft",
-    "moved",
-    "new",
-    "unreadable"
-  ],
+  "kinds": ["changed", "deleted", "draft", "moved", "new", "unreadable"],
   "reasons": [
     "client_too_old",
     "disk_full",
@@ -42,14 +35,5 @@
     "unshared",
     "waiting"
   ],
-  "states": [
-    "error",
-    "making",
-    "offline",
-    "ok",
-    "readonly",
-    "removing",
-    "syncing",
-    "unsent"
-  ]
+  "states": ["error", "making", "offline", "ok", "readonly", "removing", "syncing", "unsent"]
 }

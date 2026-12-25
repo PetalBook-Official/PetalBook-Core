@@ -2112,6 +2112,7 @@ func (s *Service) statusLocked(c *copyState) Status {
 		}
 	case c.syncing:
 		st.State = StateSyncing
+		st.Reason = cmp.Or(st.Reason, c.why) // until this one has ended
 	case c.State == stateReadOnly:
 		st.State = StateReadOnly
 	case a != nil && a.offline:

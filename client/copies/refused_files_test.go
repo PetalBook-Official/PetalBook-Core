@@ -190,8 +190,19 @@ func TestAPhoneIsOverQuota(t *testing.T) {
 	if n := w.srv.Count(copiestest.Apply); n != 0 {
 		t.Errorf("sent %d times for nothing", n)
 	}
-	w.srv.RefuseApply(nil)
+	// While it is tried again the reason stays: what is shown does not go and come back.
+	var tried []copies.Status
+	w.srv.RefuseApply(func([]copiestest.Sent) *copiestest.Fault {
+		tried = append(tried, w.d.status(w.id))
+		return nil
+	})
 	w.d.sync(w.id) // by hand
+	if len(tried) == 0 || tried[0].State != copies.StateSyncing || tried[0].Reason != copies.ReasonServerFull {
+		t.Errorf("while it was sent: %+v", tried)
+	}
+	if s := w.d.status(w.id); s.Reason != "" {
+		t.Errorf("sent, and %+v", s)
+	}
 	w.arrived(t, 10)
 	w.whole(t, w.d)
 }

@@ -1,7 +1,6 @@
 package phone
 
 import (
-	"bytes"
 	"encoding/json"
 	"go/ast"
 	"go/parser"
@@ -10,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -78,18 +78,20 @@ func codesInSource(t *testing.T) map[string][]string {
 
 func TestTheWebKnowsEveryWord(t *testing.T) {
 	t.Parallel()
-	want, err := json.MarshalIndent(codesInSource(t), "", "  ")
-	if err != nil {
+	want := codesInSource(t)
+	b, err := os.ReadFile(deviceCodes)
+	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	want = append(want, '\n')
-	if got, err := os.ReadFile(deviceCodes); err == nil && bytes.Equal(got, want) {
+	var got map[string][]string
+	if err == nil && json.Unmarshal(b, &got) == nil && reflect.DeepEqual(got, want) {
 		return
-	} else if err != nil && !os.IsNotExist(err) {
+	}
+	if b, err = json.MarshalIndent(want, "", "  "); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(deviceCodes, want, fs.FileMode(0o644)); err != nil {
+	if err := os.WriteFile(deviceCodes, append(b, '\n'), fs.FileMode(0o644)); err != nil {
 		t.Fatal(err)
 	}
-	t.Errorf("%s was not up to date and is written anew: commit it, and give the new words their texts in web/src/i18n/kept", deviceCodes)
+	t.Errorf("%s was not up to date and is written anew: format it (npm run format in web), commit it, and give the new words their texts in web/src/i18n/kept", deviceCodes)
 }
