@@ -26,8 +26,6 @@ const RULES = {
   nothing: new RegExp(String.raw`if \([^\n]*${WAITS}\b[^\n]*\) return null|${WAITS}\s*\?\s*null`, 'g'),
   // A bar drawn by hand.
   pulse: /animate-pulse/g,
-  // A duration or a curve that is not one of the tokens.
-  timing: /(?<![\w-])(?:duration-(?:[1-9]|\[)|ease-(?:linear|in\b|in-out|\[))/g,
 } as const
 type Rule = keyof typeof RULES
 

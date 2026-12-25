@@ -7,6 +7,7 @@ import { draftRef, saveDraft } from '@/editor/draftStore'
 import { judge, watchUnsent } from '@/editor/unsentTexts'
 import { tcn } from '@/i18n/connection'
 import { useOfflineBarPlace } from '@/lib/offlineBar'
+import { tryPace } from '@/lib/tryAgain'
 import { ErrorState } from './common'
 import { ConnectionLabel } from './ConnectionLabel'
 import { OfflineBar } from './OfflineBar'
@@ -86,6 +87,25 @@ describe('the bar that says that there is no connection', () => {
     expect(bar()).toBeNull()
     expect(html.hasAttribute('data-offline')).toBe(false)
     expect(region().textContent).toBe('')
+  })
+
+  it('is seen, and heard, to try again, also where the answer is there at once', async () => {
+    await show(<Frame />)
+    await goAway()
+    const retry = () => bar()!.querySelector('button')!
+    const cloud = () => bar()!.querySelector('.lucide-cloud-off')
+    expect(cloud()).not.toBeNull()
+    await act(async () => retry().click())
+    await pass(tryPace.least - 100)
+    expect(words()).toContain(tcn.bar.trying)
+    expect(cloud()).toBeNull()
+    expect(region().textContent).toBe(tcn.bar.trying)
+    await pass(200)
+    expect(words()).toContain(tcn.bar.still)
+    expect(cloud()).not.toBeNull()
+    expect(region().textContent).toBe(tcn.bar.still)
+    await pass(tryPace.said)
+    expect(words()).toContain(tcn.label.away)
   })
 
   it('is not on a page without its frame, which keeps the label', async () => {

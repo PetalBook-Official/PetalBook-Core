@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { focusStep } from '@/lib/focusStep'
 import { RefreshCw } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { useConfirm, useJob, useStartBulk } from '@/api/manage'
@@ -24,7 +25,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Reveal } from '@/components/ui/motion'
+import { Reveal, Steps } from '@/components/ui/motion'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { formatBytes } from '@/lib/bytes'
 import { momentText } from '@/lib/time'
@@ -171,7 +172,7 @@ export function BulkDialog({
   const [typed, setTyped] = useState('')
   const [heir, setHeir] = useState<User | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
-  const job = useJob(jobId)
+  const job = useJob(jobId, start.data?.job)
   const { mutate: ask } = confirm
   // Which plan was asked for last: an answer to an earlier question is not shown.
   const asked = useRef(0)
@@ -246,7 +247,7 @@ export function BulkDialog({
   const finished = job.data && job.data.state !== 'queued' && job.data.state !== 'running'
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="bulk-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-lg`} data-slot="bulk-dialog">
         <DialogHeader>
           <DialogTitle>
             {action === 'export'
@@ -257,107 +258,118 @@ export function BulkDialog({
             {action === 'delete_spaces' || action === 'delete_users' ? tg.bulk.deleteNote(days) : tg.bulk.plan}
           </DialogDescription>
         </DialogHeader>
-        {running ? (
-          job.data ? (
-            <JobView
-              job={job.data}
-              names={new Map(plan?.plan.flatMap((l) => (isMoveLine(l) ? [[l.space.id, l.space.name] as const] : [])))}
-            />
-          ) : (
-            <Spinner />
-          )
-        ) : confirm.isPending && !plan ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner /> {tg.bulk.checking}
-          </p>
-        ) : plan ? (
-          <div className="grid gap-4">
-            <ul
-              className={`grid max-h-56 gap-1.5 overflow-auto rounded-lg border p-3 text-sm ${CARD_EDGE}`}
-              data-slot="plan"
-            >
-              {plan.plan.map((l, i) => (
-                <PlanLine key={i} line={l} />
-              ))}
-            </ul>
-            {plan.bytes > 0 && (
-              <p className="text-xs text-muted-foreground">{tg.bulk.bytes(formatBytes(plan.bytes))}</p>
-            )}
-            {blockers.length > 0 && action === 'move_storage' && (
-              <div
-                role="alert"
-                className={`grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
-                data-slot="blockers"
+        {/* The dialog's height goes from one state to the next. */}
+        <Steps
+          step={running ? 'job' : plan ? 'plan' : 'check'}
+          depth={running ? 2 : plan ? 1 : 0}
+          className="flex min-w-0 flex-col empty:hidden"
+        >
+          {running ? (
+            <div key="job" data-step="job" tabIndex={-1} ref={focusStep} className="outline-none">
+              {job.data ? (
+                <JobView
+                  job={job.data}
+                  names={
+                    new Map(plan?.plan.flatMap((l) => (isMoveLine(l) ? [[l.space.id, l.space.name] as const] : [])))
+                  }
+                />
+              ) : (
+                <Spinner />
+              )}
+            </div>
+          ) : confirm.isPending && !plan ? (
+            <p key="check" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Spinner /> {tg.bulk.checking}
+            </p>
+          ) : plan ? (
+            <div key="plan" data-step="plan" tabIndex={-1} ref={focusStep} className="grid gap-4 outline-none">
+              <ul
+                className={`grid max-h-56 gap-1.5 overflow-auto rounded-lg border p-3 text-sm ${CARD_EDGE}`}
+                data-slot="plan"
               >
-                <p className="font-medium">{tm.planWillNot}</p>
-                <ul className="list-disc pl-5 text-xs">
-                  {blockers.map((b, i) => (
-                    <li key={i}>
-                      {plan.plan
-                        .map((l) => (isMoveLine(l) && l.space.id === b.space ? l.space.name : null))
-                        .find(Boolean) ?? b.space}
-                      :{' '}
-                      {b.reason === 'move_cooldown' && b.retryAt
-                        ? tm.cooldownUntil(momentText(b.retryAt))
-                        : ((tm.blockers as Record<string, string>)[b.reason] ?? b.message ?? b.reason)}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {blockers.length > 0 && action !== 'move_storage' && (
-              <ul role="alert" className="grid gap-1 text-sm text-destructive" data-slot="blockers">
-                {blockers.map((b, i) => (
-                  <li key={i}>{(tg.bulk.blockers as Record<string, string>)[b.reason] ?? b.reason}</li>
+                {plan.plan.map((l, i) => (
+                  <PlanLine key={i} line={l} />
                 ))}
               </ul>
-            )}
-            {(needs.length > 0 || heir) && (
-              <div className="grid gap-2" data-slot="needs-heir">
-                {needs.length > 0 && (
-                  <p className="text-sm">
-                    {tg.bulk.needsHeirFor}: {needs.flatMap((n) => n.spaces.map((s) => s.name)).join('、')}
-                  </p>
-                )}
-                <UserPicker
-                  label={tg.bulk.heir}
-                  value={heir}
-                  onChange={(u) => {
-                    // The plan was made for the heir that was there: its confirmation is dropped and the
-                    // plan is made again for the one chosen (or for none).
-                    setHeir(u)
-                    setPlan(null)
-                    look(u?.id)
-                  }}
+              {plan.bytes > 0 && (
+                <p className="text-xs text-muted-foreground">{tg.bulk.bytes(formatBytes(plan.bytes))}</p>
+              )}
+              {blockers.length > 0 && action === 'move_storage' && (
+                <div
+                  role="alert"
+                  className={`grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
+                  data-slot="blockers"
+                >
+                  <p className="font-medium">{tm.planWillNot}</p>
+                  <ul className="list-disc pl-5 text-xs">
+                    {blockers.map((b, i) => (
+                      <li key={i}>
+                        {plan.plan
+                          .map((l) => (isMoveLine(l) && l.space.id === b.space ? l.space.name : null))
+                          .find(Boolean) ?? b.space}
+                        :{' '}
+                        {b.reason === 'move_cooldown' && b.retryAt
+                          ? tm.cooldownUntil(momentText(b.retryAt))
+                          : ((tm.blockers as Record<string, string>)[b.reason] ?? b.message ?? b.reason)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {blockers.length > 0 && action !== 'move_storage' && (
+                <ul role="alert" className="grid gap-1 text-sm text-destructive" data-slot="blockers">
+                  {blockers.map((b, i) => (
+                    <li key={i}>{(tg.bulk.blockers as Record<string, string>)[b.reason] ?? b.reason}</li>
+                  ))}
+                </ul>
+              )}
+              {(needs.length > 0 || heir) && (
+                <div className="grid gap-2" data-slot="needs-heir">
+                  {needs.length > 0 && (
+                    <p className="text-sm">
+                      {tg.bulk.needsHeirFor}: {needs.flatMap((n) => n.spaces.map((s) => s.name)).join('、')}
+                    </p>
+                  )}
+                  <UserPicker
+                    label={tg.bulk.heir}
+                    value={heir}
+                    onChange={(u) => {
+                      // The plan was made for the heir that was there: its confirmation is dropped and the
+                      // plan is made again for the one chosen (or for none).
+                      setHeir(u)
+                      setPlan(null)
+                      look(u?.id)
+                    }}
+                  />
+                  <p className="text-xs text-muted-foreground">{tg.bulk.heirHelp}</p>
+                </div>
+              )}
+              {stale && (
+                <div
+                  role="alert"
+                  className={`grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
+                  data-slot="stale"
+                >
+                  <p>{tg.bulk.stale}</p>
+                  <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => look(heir?.id)}>
+                    {tg.bulk.lookAgain}
+                  </Button>
+                </div>
+              )}
+              <div className="grid gap-1.5">
+                <Label htmlFor="bulk-count">{tg.bulk.typeCount(plan.count)}</Label>
+                <Input
+                  id="bulk-count"
+                  inputMode="numeric"
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  autoComplete="off"
                 />
-                <p className="text-xs text-muted-foreground">{tg.bulk.heirHelp}</p>
+                <p className="text-xs text-muted-foreground">{tg.bulk.typeCountHelp(plan.count)}</p>
               </div>
-            )}
-            {stale && (
-              <div
-                role="alert"
-                className={`grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
-                data-slot="stale"
-              >
-                <p>{tg.bulk.stale}</p>
-                <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => look(heir?.id)}>
-                  {tg.bulk.lookAgain}
-                </Button>
-              </div>
-            )}
-            <div className="grid gap-1.5">
-              <Label htmlFor="bulk-count">{tg.bulk.typeCount(plan.count)}</Label>
-              <Input
-                id="bulk-count"
-                inputMode="numeric"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-              />
-              <p className="text-xs text-muted-foreground">{tg.bulk.typeCountHelp(plan.count)}</p>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </Steps>
         <FormNotice>{error}</FormNotice>
         {error && !plan && (
           <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => look(heir?.id)}>

@@ -6,6 +6,7 @@ import type { LucideIcon } from 'lucide-react'
 import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { Swap } from '@/components/ui/motion'
+import { reheight } from './topRowMotion'
 import { useTitleBar } from '@/lib/titleBar'
 import { cn } from '@/lib/utils'
 
@@ -52,7 +53,17 @@ export function TopRow({
   useLayoutEffect(() => {
     const root = document.documentElement
     const el = words.current!
-    const say = () => root.style.setProperty(height, `${el.offsetHeight + 20}px`)
+    let width = window.innerWidth
+    const say = () => {
+      const px = `${el.offsetHeight + 20}px`
+      if (root.style.getPropertyValue(height) === px) return
+      const set = () => root.style.setProperty(height, px)
+      // (A window that is turned or pulled wider lays out everything anew.)
+      const turned = width !== window.innerWidth
+      width = window.innerWidth
+      if (turned || !elRef.current) set()
+      else reheight(elRef.current, set)
+    }
     say()
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(say)
     sized?.observe(el)
@@ -60,7 +71,7 @@ export function TopRow({
       sized?.disconnect()
       root.style.removeProperty(height)
     }
-  }, [height])
+  }, [height, elRef])
   return (
     <div
       {...rest}
@@ -69,7 +80,7 @@ export function TopRow({
       role="region"
       data-top-row={under ? 'under' : ''}
       inert={leaving}
-      className={`window-banner fixed inset-x-0 z-50 flex items-center gap-2 text-sm transition-colors duration-base motion-reduce:transition-none print:hidden ${look.bar}`}
+      className={`window-banner fixed inset-x-0 ${under ? 'z-[49]' : 'z-50'} flex items-center gap-2 text-sm transition-colors duration-base motion-reduce:transition-none print:hidden ${look.bar}`}
     >
       {titled && !under && <RowMenuButton className={`size-8 ${look.menu}`} />}
       <Swap on={on} className="min-w-0 flex-1">

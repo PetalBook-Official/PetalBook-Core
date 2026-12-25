@@ -16,9 +16,11 @@ import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { t } from '@/i18n'
 import { useMouseOnTouch } from '@/lib/lastPointer'
 import { COMMANDS, canTurnInto, isCurrent, labelOf, turnInto } from '../slash/commands'
-import { openSlashMenu, slashOf } from '../slash/slashTrigger'
+import { openSlashMenu, opensSlashMenu } from '../slash/slashTrigger'
 import { shortcutText } from '../shortcuts'
 import { toolbarOf } from '../toolbarOf'
+import { HandleLayer } from '../HandleLayer'
+import { blocksMoving } from './blockMotion'
 import { addBlockAfter, blockAt, blockAtPoint, canMove, selectedBlock, stillThere, type Block } from './blockOps'
 import { BLOCK_MIME, actOnBlock, blockHandleOf, endBlockDrag, outlineBlock, startBlockDrag } from './BlockHandle'
 
@@ -116,6 +118,7 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
     () => handle.state.menu,
   )
 
+  const again = useRef(() => {})
   const refresh = useCallback(() => {
     cancelAnimationFrame(frame.current)
     frame.current = requestAnimationFrame(() => {
@@ -135,8 +138,13 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
           ? prev
           : next,
       )
+      // It goes along with its block.
+      if (blocksMoving()) again.current()
     })
   }, [editor, touch])
+  useEffect(() => {
+    again.current = refresh
+  }, [refresh])
 
   useEffect(() => {
     const root = editor.view.dom
@@ -244,10 +252,9 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
       openSlashMenu(editor)
       return
     }
-    slashOf(editor).arm(true)
     const tr = editor.state.tr
-    if (addBlockAfter(tr, block, '/')) {
-      editor.view.dispatch(tr.scrollIntoView())
+    if (addBlockAfter(tr, block)) {
+      editor.view.dispatch(opensSlashMenu(tr, true).scrollIntoView())
       editor.view.focus()
     }
   }
@@ -261,7 +268,7 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
   const turnable = block && canTurn(block) ? turnChoices(editor, block) : []
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-10" onMouseEnter={() => clearTimeout(hideTimer.current)}>
+    <HandleLayer editor={editor} onMouseEnter={() => clearTimeout(hideTimer.current)}>
       <div
         ref={groupRef}
         role="group"
@@ -387,7 +394,7 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-    </div>
+    </HandleLayer>
   )
 }
 

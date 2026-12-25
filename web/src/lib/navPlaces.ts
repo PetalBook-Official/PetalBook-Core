@@ -256,7 +256,13 @@ function scopeOf(look: string): string {
 }
 let told = ''
 // (`coming`: how it comes, which is said once: told again it is the same message without it.)
-function tellPage(key: string, index: number, y: number, look: string, coming?: Pick<NavPage, 'how' | 'began'>) {
+function tellPage(
+  key: string,
+  index: number,
+  y: number,
+  look: string,
+  coming?: Pick<NavPage, 'how' | 'began' | 'ms' | 'curve'>,
+) {
   const page: NavPage = { key, index, scroll: Math.max(0, Math.round(y)), scope: scopeOf(look) }
   if (isPrivate()) page.private = true
   const text = JSON.stringify(page)
@@ -322,7 +328,7 @@ export function useNavPlaces({
   // (`visit`: come to again it is another visit of the same entry.)
   const shown = useRef({ key, whose, index: 0, visit: 0 })
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const tell = useCallback((y = pageScroll(), coming?: Pick<NavPage, 'how' | 'began'>) => {
+  const tell = useCallback((y = pageScroll(), coming?: Pick<NavPage, 'how' | 'began' | 'ms' | 'curve'>) => {
     clearTimeout(rest.current)
     tellPage(shown.current.key, shown.current.index, y, shown.current.whose, coming)
   }, [])
@@ -377,7 +383,9 @@ export function useNavPlaces({
     shown.current = { key, whose, index: placeOf(key) ?? indexNow(), visit: other ? visit + 1 : visit }
     // Another entry: how its page comes. A slide has started by now (the pages' effects run before this one), so the
     // shell hears of it as the motion begins.
-    const coming: Pick<NavPage, 'how' | 'began'> | undefined = other ? (slideNow() ?? { how: 'none' }) : undefined
+    const coming: Pick<NavPage, 'how' | 'began' | 'ms' | 'curve'> | undefined = other
+      ? (slideNow() ?? { how: 'none' })
+      : undefined
     if (other) {
       stopSettings.current?.()
       stopSettings.current = null
@@ -390,8 +398,7 @@ export function useNavPlaces({
         stop.current = null
       }
       here.current = null
-      // (Nothing under them slides.)
-      tell(undefined, other ? { how: 'none' } : undefined)
+      tell(undefined, coming)
       // A back that led here, or that waited for the page they were opened over: they are the answer.
       if (backAwaited()) stopSettings.current ??= restoreScroll(undefined, arrived, settings)
       return

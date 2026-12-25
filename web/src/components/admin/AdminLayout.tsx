@@ -14,6 +14,7 @@ import { Link } from 'react-router'
 import { ArrowLeft, ChevronRight, PanelLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
 import { can } from '@/lib/access'
+import { goLevel, goUp } from '@/lib/pageMotion'
 import { adminReturn, returnTo, type AdminReturn } from '@/lib/navPlaces'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { has } from '@/lib/shell'
@@ -82,6 +83,11 @@ export function AdminLayout({
   const collapsed = state === 'collapsed'
   const host = useContext(SideHost)
   const [open, setOpen] = useState(false)
+  // What the drawer leads to is as deep as where the person was (but for the way out).
+  const picked = () => {
+    goLevel()
+    setOpen(false)
+  }
   const { id, spaces } = useActiveSpace()
   const space = spaces.find((s) => s.id === id)
   // Only the administrators of the whole server may read the build (it is in the server's status).
@@ -227,7 +233,7 @@ export function AdminLayout({
               !bar.on
                 ? 'pl-8'
                 : lead
-                  ? `transition-[margin-left,padding-left] duration-base motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
+                  ? `transition-[margin-left,padding-left] duration-base ease-move motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
                   : 'gap-4 pl-3'
             }
           >
@@ -252,8 +258,8 @@ export function AdminLayout({
               collapsed={false}
               version={<VersionBadge site={site} collapsed={false} />}
               closeRoom
-              scopeControl={<ScopeSelector variant="drawer" active={active} onNavigate={() => setOpen(false)} />}
-              onNavigate={() => setOpen(false)}
+              scopeControl={<ScopeSelector variant="drawer" active={active} onNavigate={picked} />}
+              onNavigate={picked}
             />
           </SheetContent>
         </Sheet>
@@ -404,8 +410,9 @@ function Nav({
           <Link
             to={back.to}
             onClick={(e) => {
-              back.press?.(e)
               onNavigate?.()
+              goUp()
+              back.press?.(e)
             }}
             title={collapsed ? back.text : undefined}
             aria-label={back.text}

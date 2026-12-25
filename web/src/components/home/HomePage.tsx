@@ -3,7 +3,7 @@ import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
 import { ShareDialog } from '@/components/sharing/ShareDialog'
 import { HOME_COLUMN } from '@/components/layout/frames'
 import { Link } from 'react-router'
-import { ArrowRight, FileText, Inbox as InboxIcon } from 'lucide-react'
+import { ArrowRight, FileText } from 'lucide-react'
 import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, useUrls } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -13,6 +13,7 @@ import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { TopBar } from '@/components/layout/TopBar'
+import { Button } from '@/components/ui/button'
 import { Rows } from '@/components/ui/motion'
 import { PageLinesSkeleton } from '@/components/skeletons'
 import { getVariety, visitKey, wroteKey } from '@/lib/homePrefs'
@@ -29,7 +30,6 @@ import { viewAsId } from '@/lib/viewAs'
 import { UnsentMark } from '@/components/files/UnsentMark'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { usePageStyle } from '@/lib/icons/useStyles'
-import { TEXT_LINK } from '@/lib/density'
 import {
   ROW,
   ROW_DATE,
@@ -70,6 +70,16 @@ function Block({
       </div>
       {children}
     </section>
+  )
+}
+
+// The way from the first few of a list to the whole of it: a button, seen as one.
+function More({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Button variant="secondary" size="sm" nativeButton={false} render={<Link to={to} />}>
+      {children}
+      <ArrowRight data-icon="inline-end" />
+    </Button>
   )
 }
 
@@ -168,19 +178,7 @@ export default function HomePage() {
           </Block>
         )}
 
-        <Block
-          id="home-continue"
-          title={th.cont.title}
-          action={
-            <Link
-              to={urls.recent()}
-              className={`flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground ${TEXT_LINK}`}
-            >
-              {th.cont.all}
-              <ArrowRight className="size-3" />
-            </Link>
-          }
-        >
+        <Block id="home-continue" title={th.cont.title} action={<More to={urls.recent()}>{th.cont.all}</More>}>
           {recent.isPending ? (
             <PageLinesSkeleton rows={lines.recent} />
           ) : recent.isError && (!recent.data || !isLost(recent.error)) ? (
@@ -191,19 +189,7 @@ export default function HomePage() {
         </Block>
 
         {inbox !== '' && (
-          <Block
-            id="home-inbox"
-            title={th.inbox.title}
-            action={
-              <Link
-                to={urls.folder(inbox)}
-                className={`flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground ${TEXT_LINK}`}
-              >
-                <InboxIcon className="size-3" />
-                {th.inbox.tidy}
-              </Link>
-            }
-          >
+          <Block id="home-inbox" title={th.inbox.title} action={<More to={urls.folder(inbox)}>{th.inbox.tidy}</More>}>
             {inboxCount > 0 && <p className="pb-fade text-xs text-muted-foreground">{th.inbox.count(inboxCount)}</p>}
             {inboxPages.isPending ? (
               <PageLinesSkeleton rows={lines.inbox} />

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { ChevronRight, PenLine, X } from 'lucide-react'
+import { PenLine, X } from 'lucide-react'
 import { useSpacePermissions, useTypes } from '@/api/hooks'
 import { RenameFieldDialog } from './RenameFieldDialog'
 import type { PageMeta } from '@/api/types'
@@ -7,6 +7,7 @@ import { FieldControl, isWrong, WrongNote } from '@/components/props/PropControl
 import { Skeleton } from '@/components/ui/skeleton'
 import { isPropertyKey, showValue } from '@/lib/pageTypes'
 import { tp } from '@/i18n/props'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Reveal, Rows } from '@/components/ui/motion'
 
 // The properties of a page of a type, below its subtitle and tags: one control
@@ -127,12 +128,13 @@ export default function PropertyPanel({
             </Rows>
           )}
           <Reveal open={extra.length > 0}>
-            <details className="group mt-2 border-t pt-1.5" data-slot="not-in-type">
-              <summary className="flex cursor-pointer touch-hit-y list-none items-center gap-1 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-                <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
-                {tp.panel.notInType(extra.length)}
-              </summary>
-              <Rows className="mt-1.5 grid gap-1 pb-fade">
+            <Disclosure
+              className="mt-2 border-t pt-1.5"
+              data-slot="not-in-type"
+              label={tp.panel.notInType(extra.length)}
+              buttonClassName="text-xs text-muted-foreground"
+            >
+              <Rows className="mt-1.5 grid gap-1">
                 {extra.map((k) => (
                   <li key={k} data-key={k} className="flex items-center gap-2 text-xs">
                     <span className="w-28 shrink-0 truncate font-mono text-muted-foreground" title={k}>
@@ -155,7 +157,7 @@ export default function PropertyPanel({
                   </li>
                 ))}
               </Rows>
-            </details>
+            </Disclosure>
           </Reveal>
         </>
       )}

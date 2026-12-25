@@ -45,7 +45,7 @@ export function RenameFieldDialog({
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <DialogHeader>
           <DialogTitle>{tp.panel.renameTitle}</DialogTitle>
           <DialogDescription>{tp.panel.renameHelp(field, type.title || type.name)}</DialogDescription>

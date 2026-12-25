@@ -74,7 +74,7 @@ function Sections({ account }: { account: AccountInfo }) {
       <SignInMethods account={account} onPassword={() => setPasswordOpen(true)} />
       <SignedInDevices />
       <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
-        <DialogContent>
+        <DialogContent sheet>
           <DialogHeader>
             <DialogTitle>{has ? t.settings.changePassword : t.settings.setPassword}</DialogTitle>
             <DialogDescription className="sr-only">

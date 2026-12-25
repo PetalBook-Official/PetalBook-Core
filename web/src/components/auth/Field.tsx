@@ -1,4 +1,5 @@
-import { useId, type ComponentProps, type Ref } from 'react'
+import { useId, useLayoutEffect, useState, type ComponentProps, type Ref } from 'react'
+import { takeFocus } from '@/lib/keepKeyboard'
 import { Input } from '@/components/ui/input'
 import { Reveal } from '@/components/ui/motion'
 import { Label } from '@/components/ui/label'
@@ -12,12 +13,19 @@ export function Field({
   error,
   inputRef,
   requiredMark,
+  autoFocus,
   ...input
 }: { label: string; help?: string; error?: string; inputRef?: Ref<HTMLInputElement>; requiredMark?: boolean } & Omit<
   ComponentProps<'input'>,
   'ref'
 >) {
   const id = useId()
+  // (Not React's own: a step that slides in is given the focus once it stands.)
+  const [first] = useState(autoFocus)
+  useLayoutEffect(() => {
+    const el = first && document.getElementById(id)
+    if (el) takeFocus(el)
+  }, [first, id])
   const helpId = `${id}-help`
   const errorId = `${id}-error`
   const described = [help ? helpId : '', error ? errorId : ''].filter(Boolean).join(' ') || undefined

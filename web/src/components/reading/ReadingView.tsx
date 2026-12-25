@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { PenLine } from 'lucide-react'
 import { useReadingPages, useUrls, useSpaceId } from '@/api/hooks'
 import type { ListParams, PageSummary } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cardTitleLine } from '@/lib/listView'
@@ -100,9 +100,13 @@ export default function ReadingView({ params }: { params: Params }) {
       <div ref={end} className="flex flex-col items-center gap-2 py-6 text-xs text-muted-foreground">
         {hasNextPage ? (
           <>
-            <Button variant="outline" size="sm" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
-              {isFetchingNextPage ? <Spinner /> : null}
-              {isFetchingNextPage ? tb.reading.loading : tb.reading.loadMore}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void fetchNextPage()}
+              busy={isFetchingNextPage && tb.reading.loading}
+            >
+              {tb.reading.loadMore}
             </Button>
             <span>{tb.reading.loaded(items.length)}</span>
           </>

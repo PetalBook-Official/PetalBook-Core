@@ -61,7 +61,7 @@ export function DeleteSpaceDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="delete-space">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-lg`} data-slot="delete-space">
         {done ? (
           <div className="grid gap-4">
             <DialogHeader>

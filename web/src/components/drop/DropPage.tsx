@@ -43,6 +43,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { useExitGhost } from '@/components/ui/exitGhost'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -100,6 +101,7 @@ export default function DropPage() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState<Sending[]>([])
   const [dragging, setDragging] = useState(false)
+  const overlay = useExitGhost()
   // A shorter expiry that would delete items now, waiting for the person's yes.
   const [asking, setAsking] = useState<{ days: DropExpiryDays; count: number } | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -421,7 +423,10 @@ export default function DropPage() {
                   className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
                 >
                   {s.loaded > 0 ? (
-                    <div className="h-full bg-brand transition-[width]" style={{ width: `${percent(s)}%` }} />
+                    <div
+                      className="h-full bg-brand transition-[width] duration-base ease-move"
+                      style={{ width: `${percent(s)}%` }}
+                    />
                   ) : (
                     // No share of it is known (yet, or ever, in the apps).
                     <Skeleton className="h-full rounded-full bg-brand/40 motion-reduce:animate-none" />
@@ -459,8 +464,12 @@ export default function DropPage() {
         )}
         {list.hasNextPage && (
           <div className="mt-4 flex justify-center">
-            <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-              {list.isFetchingNextPage ? tdr.list.loading : tdr.list.more}
+            <Button
+              variant="outline"
+              busy={list.isFetchingNextPage && tdr.list.loading}
+              onClick={() => void list.fetchNextPage()}
+            >
+              {tdr.list.more}
             </Button>
           </div>
         )}
@@ -491,7 +500,9 @@ export default function DropPage() {
 
       {dragging && (
         <div
-          className="pb-fade pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 text-center text-base font-medium backdrop-blur-sm"
+          ref={overlay}
+          data-open=""
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 text-center text-base font-medium backdrop-blur-sm duration-fast data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0"
           data-slot="drop-overlay"
           aria-hidden="true"
         >

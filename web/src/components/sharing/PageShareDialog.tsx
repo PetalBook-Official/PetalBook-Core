@@ -591,7 +591,7 @@ function General({
       {editable ? (
         // As for a space: the second takes its room from the first, beside it, or below it on a phone.
         <div
-          className={`grid min-w-0 transition-[grid-template-columns] duration-base ease-enter motion-reduce:transition-none ${now === 'members' ? 'sm:grid-cols-[minmax(0,1fr)_0rem]' : 'sm:grid-cols-[minmax(0,1fr)_9rem]'}`}
+          className={`grid min-w-0 transition-[grid-template-columns] duration-base ease-move motion-reduce:transition-none ${now === 'members' ? 'sm:grid-cols-[minmax(0,1fr)_0rem]' : 'sm:grid-cols-[minmax(0,1fr)_9rem]'}`}
         >
           <ChoiceMenu
             slot="page-who"

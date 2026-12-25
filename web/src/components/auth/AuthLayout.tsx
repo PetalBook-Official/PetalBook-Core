@@ -7,6 +7,9 @@ import { Reveal, Steps, Swap } from '@/components/ui/motion'
 import { dropCover, raiseCover } from '@/components/ui/cover'
 import { ContactLink } from '@/components/moderation/ContactLink'
 import { useAuthTenant } from '@/pages/auth/authTenant'
+import { keyboardUp } from '@/hooks/use-keyboard-open'
+import { useAuthPlace, useStillPage } from '@/lib/stillPage'
+import { cn } from '@/lib/utils'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tmo } from '@/i18n/moderation'
@@ -49,6 +52,8 @@ export function AuthLayout({
   useDocumentTitle(waiting ? null : `${title} · ${org ? `${org} · ` : ''}${t.appName}`)
   // Leaving for the app, a copy of the page stays over it until it is there; the next page of this kind has no need of it.
   const shell = useRef<HTMLDivElement>(null)
+  const box = useStillPage()
+  useAuthPlace(shell)
   useLayoutEffect(() => {
     const el = shell.current
     dropCover()
@@ -58,31 +63,39 @@ export function AuthLayout({
     <div
       ref={shell}
       data-slot="auth-shell"
+      data-box={box || undefined}
+      // A press on a button leaves the keyboard where it is: the next step has a field too.
+      onMouseDown={(e) => {
+        if (keyboardUp() && (e.target as Element).closest('button')) e.preventDefault()
+      }}
       className="flex min-h-svh flex-col bg-card sm:bg-[radial-gradient(60rem_28rem_at_50%_-8rem,color-mix(in_oklch,var(--brand)_9%,transparent),transparent)] sm:bg-muted/50 dark:sm:bg-background"
     >
       <div className="min-h-6 grow basis-0" aria-hidden="true" />
       <main className="@container/tiles flex w-full flex-col items-center px-0 sm:px-4">
         <Steps
           join="auth"
+          pages
           step={step}
           depth={depth}
           data-slot="auth-card"
           className="flex w-full max-w-[26rem] flex-col gap-5 px-4 sm:rounded-2xl sm:border sm:bg-card sm:px-8 sm:py-8 sm:shadow-sm [&_[data-slot=input]]:h-10 [&_[data-slot=input]]:pointer-coarse:h-11 [&_[data-slot=button]]:pointer-coarse:min-h-11"
         >
-          <div className="grid justify-items-center gap-3 text-center">
+          <div className={cn('grid justify-items-center text-center', mark && 'gap-3')}>
             {mark ?? (
-              <div className="flex flex-col items-center gap-2">
-                <span data-carry="mark">
-                  <Logo className="size-10 rounded-xl" />
-                </span>
-                <span className="min-h-5 text-sm font-medium text-muted-foreground">
-                  {waiting ? null : (tagline ?? t.appName)}
-                </span>
-                {org && (
-                  <span className="max-w-full truncate text-xs text-muted-foreground" data-slot="auth-org">
-                    {org}
+              <div data-slot="auth-mark" className="grid">
+                <div className="flex min-h-0 flex-col items-center gap-2 pb-3">
+                  <span data-carry="mark">
+                    <Logo className="size-10 rounded-xl" />
                   </span>
-                )}
+                  <span className="min-h-5 text-sm font-medium text-muted-foreground">
+                    {waiting ? null : (tagline ?? t.appName)}
+                  </span>
+                  {org && (
+                    <span className="max-w-full truncate text-xs text-muted-foreground" data-slot="auth-org">
+                      {org}
+                    </span>
+                  )}
+                </div>
               </div>
             )}
             <div className="grid gap-1.5">

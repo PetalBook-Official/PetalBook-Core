@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { absoluteTime } from '@/lib/time'
@@ -41,7 +42,7 @@ import { ForgeCards } from './ForgeCards'
 import { tg } from '@/i18n/github'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
-import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK, SECTION_STACK_Y } from '@/lib/density'
 
 // The connections of "Storage & sync": one card per platform the server can connect to. GitHub is the first;
 // the hosts with an OAuth application (GitLab, Gitea) follow it, one card each. A card is the platform's settings. The
@@ -49,7 +50,7 @@ import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 // own GitHub account and manages that themselves (docs/api.md, "Administration", "Connections").
 export function ConnectionsSection() {
   return (
-    <section aria-labelledby="connections-title" className="space-y-4">
+    <section aria-labelledby="connections-title" className="flex flex-col gap-4">
       <h2 id="connections-title" className="text-base font-semibold">
         {tg.admin.connectionsTitle}
       </h2>
@@ -70,20 +71,21 @@ function GitHubProviders() {
   const shown = ids.includes('github') || list.isPending ? ids : ['github', ...ids]
   if (list.isPending) return <GitHubCard of={{}} />
   return (
-    <div className={SECTION_STACK_Y} data-testid="github-providers">
+    <div className={`flex flex-col ${SECTION_STACK}`} data-testid="github-providers">
       {(shown.length > 0 ? shown : ['github']).map((id) => (
         <GitHubCard key={id} of={id === 'github' ? {} : { id }} />
       ))}
-      {adding ? (
-        <AddGitHubProvider onDone={() => setAdding(false)} />
-      ) : (
-        <div>
-          <Button type="button" variant="outline" onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" />
-            {tg.providers.add}
-          </Button>
-        </div>
-      )}
+      <Reveal open={adding}>{adding && <AddGitHubProvider onDone={() => setAdding(false)} />}</Reveal>
+      <Reveal open={!adding}>
+        {!adding && (
+          <div>
+            <Button type="button" variant="outline" onClick={() => setAdding(true)}>
+              <Plus aria-hidden="true" />
+              {tg.providers.add}
+            </Button>
+          </div>
+        )}
+      </Reveal>
     </div>
   )
 }

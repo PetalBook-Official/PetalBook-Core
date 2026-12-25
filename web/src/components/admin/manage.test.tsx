@@ -454,16 +454,27 @@ describe('bulk actions', () => {
       { job: { id: 'j1', action: 'delete_spaces', total: 2, done: 1, failed: [], state: 'running' } },
       { times: 1 },
     )
+    // The answer that starts it has the job: the dialog goes from the plan to it, with no wait between them.
+    let bare = false
+    const seen = new MutationObserver(() => {
+      const step = document.querySelector('[data-step="job"]')
+      bare ||= step !== null && step.querySelector('[data-slot="job"]') === null
+    })
+    seen.observe(document.body, { childList: true, subtree: true })
     await click(confirmButton())
     await settle(() => document.querySelector('[data-slot="job"]') !== null, 'the job')
+    seen.disconnect()
+    expect(bare).toBe(false)
+    // (The mock's answer to the start has it done already, so what counts is what is said after the second question.)
     await settle(
-      () => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done',
+      () =>
+        sent('GET', '/api/admin/jobs/').length > 1 &&
+        document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done',
       'the job is done',
     )
     expect(dlg().textContent).toContain(tg.bulk.doneAll(2))
     expect(sent('POST', '/api/admin/confirm')).toHaveLength(1)
     expect(sent('POST', '/api/admin/bulk')).toHaveLength(1)
-    expect(sent('GET', '/api/admin/jobs/').length).toBeGreaterThan(1)
     await click(buttonIn(dlg(), tg.bulk.close))
     await settle(() => rows().length === 3, 'two are gone')
   })
@@ -527,8 +538,8 @@ describe('bulk actions', () => {
     await bulk(['乙', '甲'], tg.bulk.actions.delete_spaces)
     await typeCount(2)
     await click(confirmButton())
-    await settle(() => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done', 'done')
-    expect(document.querySelector('[data-slot="job-failed"]')).not.toBeNull()
+    // (The answer that starts the job is shown first, and names none.)
+    await settle(() => document.querySelector('[data-slot="job-failed"]') !== null, 'what did not work')
     expect(dlg().textContent).toContain(tg.bulk.doneSome(1, 1))
     expect(dlg().querySelector('[data-slot="job-failed"]')!.textContent).toContain(tg.errors.busy)
   })

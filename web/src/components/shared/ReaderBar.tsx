@@ -93,7 +93,7 @@ export function ReaderBar({
         <BarGroup>
           <div
             ref={status}
-            className="flex shrink-0 empty:hidden *:animate-[pb-fade_var(--transition-duration-fast)_ease-out] motion-reduce:*:animate-none pointer-coarse:*:w-(--bar-button)"
+            className="flex shrink-0 empty:hidden *:animate-in *:fade-in-0 *:duration-fast *:ease-out motion-reduce:*:animate-none pointer-coarse:*:w-(--bar-button)"
           />
           <LanguageToggle className={topBarButton} />
           <ThemeToggle className={topBarButton} />

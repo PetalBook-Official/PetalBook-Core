@@ -100,7 +100,7 @@ function ChipFace({ label, value, set }: { label: string; value: string; set: bo
   return (
     <>
       {set ? (
-        <span data-slot="chip-text" className="min-w-0 truncate">
+        <span key={value} data-slot="chip-text" className="pb-fade min-w-0 truncate">
           {tc.chips.set(label, value)}
         </span>
       ) : (
@@ -122,7 +122,7 @@ function ClearChip({ label, onClear }: { label: string; onClear: () => void }) {
       type="button"
       aria-label={tc.chips.clear(label)}
       onClick={onClear}
-      className="mr-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-7 touch-hit-y"
+      className="pb-fade mr-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-7 touch-hit-y"
     >
       <X className="size-3.5" aria-hidden="true" />
     </button>
@@ -336,7 +336,7 @@ export function SearchFilterChip({
       >
         <PopoverTrigger className={`${BODY} ${set ? 'pr-1.5' : ''}`}>
           {set ? (
-            <span data-slot="chip-text" className="min-w-0 truncate">
+            <span key={shown} data-slot="chip-text" className="pb-fade min-w-0 truncate">
               {shown}
             </span>
           ) : (

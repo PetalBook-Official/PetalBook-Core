@@ -81,7 +81,7 @@ export function BarPageTitle({
     <span
       ref={self}
       data-slot="bar-page-title"
-      className={`max-w-full min-w-0 truncate ${words} transition-[opacity,translate,visibility] duration-base motion-reduce:transition-none ${away ? '' : 'invisible translate-y-1 opacity-0'}`}
+      className={`max-w-full min-w-0 truncate ${words} transition-[opacity,translate,visibility] duration-base ease-move motion-reduce:transition-none ${away ? '' : 'invisible translate-y-1 opacity-0'}`}
     >
       {text}
     </span>

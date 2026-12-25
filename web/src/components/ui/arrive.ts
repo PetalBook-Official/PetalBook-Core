@@ -65,13 +65,15 @@ export function spotOf(el: Element): Spot | null {
   // The parts of a table have no margins to move.
   if (!place || TABLE.test(place.tagName)) return null
   const { top, bottom, height } = place.getBoundingClientRect()
+  const own = el.getBoundingClientRect()
   for (let up: Element = el; up !== document.body && up.parentElement; up = up.parentElement)
     for (let next = up.nextElementSibling; next; next = next.nextElementSibling) {
       if (!boxed(next)) continue
       const at = next.getBoundingClientRect().top
       const inside = up === el
-      // What stands beside the place is not below it.
-      if (inside || at >= bottom - 1) return { place, height, next: { el: next, top: at - top, inside } }
+      // What stands beside the place, or beside what changes in it, is not below it.
+      if (at >= (inside ? own.top + own.height / 2 : bottom - 1))
+        return { place, height, next: { el: next, top: at - top, inside } }
     }
   return { place, height }
 }

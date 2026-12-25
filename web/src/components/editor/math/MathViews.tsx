@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react'
+import { Reveal } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { MathRender } from './MathRender'
 import { MATH_EDIT_EVENT } from './mathCommands'
@@ -81,7 +82,7 @@ export function MathBlockView(props: NodeViewProps) {
       data-selected={selected ? '' : undefined}
       {...marks}
     >
-      {editing && (
+      <Reveal open={editing}>
         <textarea
           ref={field}
           className="pb-math-input"
@@ -100,8 +101,8 @@ export function MathBlockView(props: NodeViewProps) {
           }}
           onBlur={() => setEditing(false)}
         />
-      )}
-      {editing && <p className="pb-math-hint">{t.math.done}</p>}
+        <p className="pb-math-hint">{t.math.done}</p>
+      </Reveal>
       <div
         contentEditable={false}
         className="pb-math-view"
@@ -162,7 +163,7 @@ export function MathInlineView(props: NodeViewProps) {
       data-selected={selected ? '' : undefined}
     >
       {editing ? (
-        <span className="pb-math-inline-editor" contentEditable={false}>
+        <span className="pb-math-inline-editor pb-fade" contentEditable={false}>
           {display ? (
             <textarea
               ref={field}

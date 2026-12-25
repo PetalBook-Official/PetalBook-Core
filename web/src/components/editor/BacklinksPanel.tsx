@@ -66,10 +66,10 @@ export default function BacklinksPanel({ pageId, ...frame }: BacklinksFrameProps
                 variant="ghost"
                 size="sm"
                 className="mt-3 w-full"
-                disabled={q.isFetchingNextPage}
+                busy={q.isFetchingNextPage && t.pageLinks.backlinksLoading}
                 onClick={() => void q.fetchNextPage()}
               >
-                {q.isFetchingNextPage ? t.pageLinks.backlinksLoading : t.pageLinks.backlinksMore}
+                {t.pageLinks.backlinksMore}
               </Button>
             )}
           </>

@@ -926,13 +926,13 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <InboxLink inbox={current?.inbox || undefined} activeFolder={activeFolder} />
+              <SidebarTodos />
               <SidebarMenuItem>
                 <SidebarMenuButton isActive={pathname === urls.recent()} render={<NavLink to={urls.recent()} />}>
                   <PAGE_ICONS.recent />
                   <span>{t.nav.recent}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-              <SidebarTodos />
               {dropAvailable && (
                 <SidebarMenuItem>
                   <SidebarMenuButton

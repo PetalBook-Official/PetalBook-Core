@@ -332,8 +332,8 @@ function AddPasskeyDialog({
           <Button type="button" variant="outline" onClick={() => change(false)}>
             {ts.passkeys.cancel}
           </Button>
-          <Button type="submit" form="add-passkey-form" disabled={busy}>
-            {busy ? ts.passkeys.adding : ts.passkeys.proceed}
+          <Button type="submit" form="add-passkey-form" busy={busy && ts.passkeys.adding}>
+            {ts.passkeys.proceed}
           </Button>
         </>
       }
@@ -387,7 +387,7 @@ function RenameDialog({
 }) {
   return (
     <Dialog open={passkey !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent finalFocus={() => finalFocus.current ?? true}>
+      <DialogContent sheet finalFocus={() => finalFocus.current ?? true}>
         <DialogHeader>
           <DialogTitle>{ts.passkeys.renameTitle}</DialogTitle>
           <DialogDescription className="sr-only">{passkey?.name}</DialogDescription>

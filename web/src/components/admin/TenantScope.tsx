@@ -7,6 +7,7 @@ import { keys, useSession } from '@/api/hooks'
 import type { ConsoleScope, SessionInfo } from '@/api/types'
 import { acrossSite } from '@/lib/access'
 import { scopedClient } from '@/lib/scopedClient'
+import { goUp } from '@/lib/pageMotion'
 import { adminPath, adminTenantPath, adminUserPath, type AdminSection } from '@/lib/urls'
 import { Button } from '@/components/ui/button'
 import { tt } from '@/i18n/tenants'
@@ -159,7 +160,7 @@ export function ScopeBanner({ tenantId, name }: { tenantId: string; name: string
       <UserCog className="size-4 shrink-0 text-info-text" aria-hidden="true" />
       <p className="min-w-0 flex-1 truncate">{name ? tt.scope.managing(name) : tt.scope.managingLoading}</p>
       <Button
-        render={<Link to={adminTenantPath(tenantId)} />}
+        render={<Link to={adminTenantPath(tenantId)} onClick={goUp} />}
         nativeButton={false}
         variant="outline"
         size="sm"

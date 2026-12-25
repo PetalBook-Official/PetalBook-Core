@@ -290,7 +290,7 @@ function RestoreDialog({ item, onClose }: { item: RecycleItem; onClose: () => vo
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="restore-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-lg`} data-slot="restore-dialog">
         {done ? (
           <div className="grid gap-4">
             <DialogHeader>
@@ -429,7 +429,7 @@ function PurgeDialog({ item, onClose }: { item: RecycleItem; onClose: () => void
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-md`} data-slot="purge-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-md`} data-slot="purge-dialog">
         <DialogHeader>
           <DialogTitle>{tg.recycle.purgeTitle(name)}</DialogTitle>
           <DialogDescription>{tg.recycle.purgeHelp}</DialogDescription>

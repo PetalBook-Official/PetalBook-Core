@@ -833,7 +833,8 @@ describe('the / list above the bar', () => {
     await up('')
     expect(listShown()).toBe(false)
     await click(byLabel('插入'))
-    expect(editorOf().state.doc.textContent).toBe('/')
+    // Nothing is written for it, so there is nothing to save.
+    expect(editorOf().state.doc.textContent).toBe('')
     expect(listShown()).toBe(true)
     // Above the bar, not floating at the cursor.
     const menu = q('[data-testid="slash-menu"]')!

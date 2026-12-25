@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, useState, type ReactNode } from 'react'
+import { act, StrictMode, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 // Node's own module: the web app has no Node typings, and the test runs in Node.
 // @ts-expect-error TS2591
 import { readFileSync } from 'node:fs'
-import { EASE, MS } from '@/lib/motion'
+import { EASE, MS, ROOM } from '@/lib/motion'
 import { installDomShims } from '@/testing/harness'
+import { Field } from '@/components/auth/Field'
 import { Button } from './button'
 import { exitGhostSwitch } from './exitGhost'
 import { Reveal, Steps, Swap } from './motion'
@@ -18,6 +19,8 @@ interface Played {
   el: HTMLElement
   frames: Keyframe[]
   id: string
+  // How far the clock of it was put.
+  at?: number
   cut: boolean
   end: () => void
 }
@@ -36,6 +39,12 @@ function fakeAnimate(this: HTMLElement, frames: Keyframe[]) {
     },
     get id() {
       return p.id
+    },
+    get currentTime() {
+      return p.at ?? 200
+    },
+    set currentTime(v: number) {
+      p.at = v
     },
     onfinish: null as (() => void) | null,
     effect: { getComputedTiming: () => ({ progress: 0.5 }) },
@@ -164,6 +173,166 @@ describe('a step', () => {
     expect(of('page-1')[0].frames[1]).toMatchObject({ opacity: 0, transform: 'translateX(64px)' })
   })
 
+  // Frames come when a test says so, each with the time since the one before.
+  function byHand() {
+    let now = 1000
+    let due = new Map<number, FrameRequestCallback>()
+    let id = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => (due.set(++id, cb), id))
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((n) => void due.delete(n))
+    return (...gaps: number[]) => {
+      for (const gap of gaps) {
+        now += gap
+        const run = [...due.values()]
+        due = new Map()
+        run.forEach((cb) => cb(now))
+      }
+    }
+  }
+
+  it('on a phone the steps of a page go the whole width without a fade, and only the mark stands', async () => {
+    const Page = ({ n }: { n: number }) => (
+      <Steps step={`${n}`} depth={n} pages data-at="card">
+        <p data-at="mark" data-carry="mark">
+          mark
+        </p>
+        <p data-at="both">{`on ${n}`}</p>
+        <p key={n} data-at={`page-${n}`}>
+          {n}
+        </p>
+      </Steps>
+    )
+    await show(<Page n={0} />)
+    await show(<Page n={1} />)
+    expect(of('page-1')[0].frames[0]).toMatchObject({ opacity: 0, transform: 'translateX(8px)' })
+    vi.mocked(window.matchMedia).mockImplementation(
+      (media: string) => ({ matches: media.includes('max-width'), media }) as MediaQueryList,
+    )
+    const frames = byHand()
+    await show(<Page n={0} />)
+    played.length = 0
+    await show(<Page n={1} />)
+    const w = window.innerWidth
+    // Until the step was drawn once, everything stands where the motion begins: the clock is not running yet.
+    const next = document.querySelector<HTMLElement>('[data-at="page-1"]')!
+    expect(next.style.transform).toBe(`translateX(${w}px)`)
+    expect(next.style.transition).toBe('none')
+    frames(60, 90)
+    expect(played).toHaveLength(0)
+    frames(16)
+    expect(next.style.transform).toBe('')
+    expect(next.style.transition).toBe('')
+    expect(of('page-1')[0].frames[0]).toEqual({ transform: `translateX(${w}px)` })
+    expect(of('page-0')[0].frames.map((f) => f.transform)).toEqual(['none', `translateX(${-w}px)`])
+    expect(new Set(of('page-0')[0].frames.map((f) => f.opacity)).size).toBe(1)
+    expect(of('mark')).toHaveLength(0)
+    // What both steps have goes with its page, and the copy says what it said.
+    const both = of('both').map((p) => [p.el.textContent, p.frames.at(-1)?.transform])
+    expect(both).toHaveLength(2)
+    expect(both).toContainEqual(['on 0', `translateX(${-w}px)`])
+    const card = document.querySelector<HTMLElement>('[data-at="card"]')!
+    expect(card.style.overflowX).toBe('clip')
+    await act(async () => played.forEach((p) => p.end()))
+    expect(card.style.overflowX).toBe('')
+  })
+
+  it('an answer that comes while a page slides joins it: one way for all of it, and the page before goes on', async () => {
+    const Page = ({ n, more = false }: { n: number; more?: boolean }) => (
+      <Steps step={`${n}${more}`} depth={n} pages data-at="card">
+        <p key={n} data-at={`page-${n}`}>
+          {n}
+        </p>
+        {more && <p data-at="more">more</p>}
+      </Steps>
+    )
+    vi.mocked(window.matchMedia).mockImplementation(
+      (media: string) => ({ matches: media.includes('max-width'), media }) as MediaQueryList,
+    )
+    const frames = byHand()
+    await show(<Page n={0} />)
+    await show(<Page n={1} />)
+    frames(16, 16)
+    const left = of('page-0')[0]
+    expect(left.cut).toBe(false)
+    played.length = 0
+    await show(<Page n={1} more />)
+    // Halfway (the clock of the recorded motions stands at 200 ms), both are at the same place of the same way.
+    const x = { transform: `translateX(${window.innerWidth}px)` }
+    expect(of('page-1').map((p) => [p.frames[0], p.at])).toContainEqual([x, 200])
+    expect(of('more').map((p) => [p.frames[0], p.at])).toEqual([[x, 200]])
+    expect(left.cut).toBe(false)
+    expect(copies()).toHaveLength(1)
+    await act(async () => [left, ...played].forEach((p) => p.end()))
+    expect(copies()).toHaveLength(0)
+  })
+
+  it('one that takes over from another begins and ends in strict mode too, which takes it out and puts it back', async () => {
+    const Page = ({ n }: { n: number }) => (
+      <StrictMode>
+        <Steps key={n} step={`${n}`} join="strict" pages data-at="card">
+          <p data-at={`page-${n}`}>{n}</p>
+        </Steps>
+      </StrictMode>
+    )
+    await show(<Page n={0} />)
+    await act(async () => played.forEach((p) => p.end()))
+    const frames = byHand()
+    played.length = 0
+    await show(<Page n={1} />)
+    const next = document.querySelector<HTMLElement>('[data-at="page-1"]')!
+    expect(next.style.opacity).toBe('0')
+    frames(16, 16)
+    expect(next.style.opacity).toBe('')
+    expect(of('page-1')).toHaveLength(1)
+    await act(async () => played.forEach((p) => p.end()))
+    expect(copies()).toEqual([])
+  })
+
+  it('keeps the keyboard of a phone as it is until the slide is over, and gives the new field the focus then', async () => {
+    vi.mocked(window.matchMedia).mockImplementation(
+      (media: string) => ({ matches: media.includes('max-width'), media }) as MediaQueryList,
+    )
+    document.documentElement.toggleAttribute('data-keyboard', true)
+    let said = ''
+    const Page = ({ n }: { n: number }) => (
+      <Steps step={`${n}`} depth={n} pages>
+        <div key={n}>
+          <Field
+            label={`${n}`}
+            type={n ? 'password' : 'text'}
+            onInput={(e) => (said = e.currentTarget.value)}
+            autoFocus
+          />
+        </div>
+      </Steps>
+    )
+    const at = () => document.activeElement as HTMLInputElement
+    const over = () => act(async () => played.forEach((p) => p.end()))
+    try {
+      await show(<Page n={0} />)
+      expect(host.contains(at())).toBe(true)
+      const frames = byHand()
+      await show(<Page n={1} />)
+      frames(16, 16)
+      expect(at().dataset.keyboardKeeper).toBe('')
+      expect(at().type).toBe('text')
+      expect(played.length).toBeGreaterThan(0)
+      await over()
+      expect(host.contains(at())).toBe(true)
+      expect(at().type).toBe('password')
+      expect(document.querySelector('[data-keyboard-keeper]')).toBeNull()
+      // What is typed during the slide is not lost.
+      await show(<Page n={0} />)
+      at().value = 'a'
+      await act(async () => void at().dispatchEvent(new InputEvent('input', { bubbles: true })))
+      expect(host.contains(at())).toBe(true)
+      expect(said).toBe('a')
+    } finally {
+      document.documentElement.removeAttribute('data-keyboard')
+    }
+  })
+
   it('the address is one thing on both steps: it goes from the field to its row without fading', async () => {
     await show(<Card step="address" depth={0} />)
     await show(<Card step="password" depth={1} />)
@@ -210,6 +379,8 @@ describe('a step', () => {
     // The card itself keeps its own height. What moves is the room after its content, from the difference to nothing.
     expect(of('card')).toHaveLength(0)
     const room = document.querySelector<HTMLElement>('[data-motion-room]')!
+    // By this name a sheet knows that its height is on its way already (ui/sheetHeight).
+    expect(played.find((p) => p.el === room)!.id).toBe(ROOM)
     expect(played.find((p) => p.el === room)!.frames).toEqual([{ marginTop: '100px' }, { marginTop: '0px' }])
     await show(<At step="b" open />)
     expect(played.find((p) => p.el.dataset.slot === 'reveal')!.cut).toBe(false)
@@ -450,7 +621,7 @@ describe('the tokens', () => {
   })
   it('lie between 150 and 250 ms, but for the release of a press and a sheet or a page that comes in', () => {
     for (const [name, ms] of Object.entries(tokens)) {
-      if (name === 'press' || name === 'rise') continue
+      if (name === 'press' || name === 'rise' || name === 'page') continue
       expect(ms, name).toBeGreaterThanOrEqual(150)
       expect(ms, name).toBeLessThanOrEqual(250)
     }

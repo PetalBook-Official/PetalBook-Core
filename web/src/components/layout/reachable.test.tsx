@@ -48,7 +48,8 @@ describe('on a phone', () => {
     app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/`, { data: scene })
     await barShown()
     await settle(() => links('[data-slot="home-places"]').some((h) => h.endsWith('/folders')), 'the places')
-    const have = links('[data-slot="home-places"]')
+    // (The recent pages beside the first of them.)
+    const have = links('[data-slot="home"]')
     // Home's bar has the space's capsule where the drawer's button is on other pages.
     await app.close()
     app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/recent`, { data: scene })

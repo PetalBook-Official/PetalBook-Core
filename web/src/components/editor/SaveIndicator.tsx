@@ -23,6 +23,8 @@ import { connection } from '@/api/exchange'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { capsuleOf } from '@/components/ui/floatingGap'
+import { Reveal, Swap } from '@/components/ui/motion'
+import { SteadyLabel } from '@/components/ui/steady-label'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
 import { awayNotice } from '@/lib/awayNotice'
@@ -266,6 +268,9 @@ function Sentence({ onAction, ...state }: Shown & { onAction: (action: 'retry' |
   const keep = useKeptFocus()
   const { text, action } = look(state)
   const busy = state.retrying || (state.trying && state.snapshot.again !== undefined)
+  const { retrying, retryNow, retry: again } = t.editor.save
+  const words = [retrying, retryNow, again]
+  const retry = busy ? retrying : state.snapshot.again ? retryNow : again
   // The button goes when its work is done; the focus it had goes to the sentence, which says so.
   const sentence = useRef<HTMLParagraphElement>(null)
   const focused = useRef(false)
@@ -276,10 +281,12 @@ function Sentence({ onAction, ...state }: Shown & { onAction: (action: 'retry' |
   }, [action])
   return (
     <>
-      <p ref={sentence} tabIndex={-1} className="break-words outline-none">
-        {text}
-      </p>
-      {action && (
+      <Swap on={text}>
+        <p ref={sentence} tabIndex={-1} className="break-words outline-none">
+          {text}
+        </p>
+      </Swap>
+      <Reveal open={!!action}>
         <Button
           size="sm"
           variant="outline"
@@ -293,18 +300,12 @@ function Sentence({ onAction, ...state }: Shown & { onAction: (action: 'retry' |
           // Not `disabled`, which would take the focus away.
           aria-disabled={busy || undefined}
           onClick={() => {
-            if (!busy) onAction(action)
+            if (!busy && action) onAction(action)
           }}
         >
-          {action === 'resolve'
-            ? t.editor.save.resolve
-            : busy
-              ? t.editor.save.retrying
-              : state.snapshot.again
-                ? t.editor.save.retryNow
-                : t.editor.save.retry}
+          {action === 'resolve' ? t.editor.save.resolve : <SteadyLabel label={retry} also={words} />}
         </Button>
-      )}
+      </Reveal>
     </>
   )
 }

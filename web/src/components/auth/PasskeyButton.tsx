@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { TILE, TILE_MARK, TILE_TEXT, TileSpinner } from './ProviderButtons'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure } from '@/lib/webauthn'
-import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { inShell } from '@/lib/shell'
 
@@ -52,7 +51,7 @@ export function PasskeyButton({
           e.code === 'local_login_refused'
             ? ts.login.localRefused
             : e.code === 'rate_limited'
-              ? ts.login.rateLimited(t.auth.wait(e.retryAfter ?? 60))
+              ? ts.login.rateLimited
               : e.message,
           e,
         )

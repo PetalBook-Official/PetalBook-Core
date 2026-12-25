@@ -200,11 +200,10 @@ export function GroupsPanel() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={groups.isFetchingNextPage}
+                  busy={groups.isFetchingNextPage && ta.loadingMore}
                   onClick={() => void groups.fetchNextPage()}
                 >
-                  {groups.isFetchingNextPage && <Spinner />}
-                  {groups.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+                  {ta.loadMore}
                 </Button>
               )}
               <span className="text-xs text-muted-foreground">
@@ -242,7 +241,7 @@ function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent sheet className="sm:max-w-md">
         <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
           <DialogHeader>
             <DialogTitle>{ta.createTitle}</DialogTitle>
@@ -538,10 +537,10 @@ function People({ group }: { group: Group }) {
             type="button"
             variant="outline"
             size="sm"
-            disabled={people.isFetchingNextPage}
+            busy={people.isFetchingNextPage && ta.loadingMore}
             onClick={() => void people.fetchNextPage()}
           >
-            {people.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+            {ta.loadMore}
           </Button>
         </div>
       )}
@@ -620,10 +619,10 @@ function GroupSpaces({ group }: { group: Group }) {
             type="button"
             variant="outline"
             size="sm"
-            disabled={spaces.isFetchingNextPage}
+            busy={spaces.isFetchingNextPage && ta.loadingMore}
             onClick={() => void spaces.fetchNextPage()}
           >
-            {spaces.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+            {ta.loadMore}
           </Button>
         </div>
       )}

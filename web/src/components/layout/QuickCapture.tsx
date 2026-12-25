@@ -356,7 +356,7 @@ function CaptureForm({
 
   if (outcome)
     return (
-      <DialogContent finalFocus={opener} className="sm:max-w-md">
+      <DialogContent sheet finalFocus={opener} className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t.capture.partialTitle}</DialogTitle>
           <DialogDescription>{t.capture.partialHelp}</DialogDescription>
@@ -379,6 +379,7 @@ function CaptureForm({
 
   return (
     <DialogContent
+      sheet
       finalFocus={opener}
       className={cn('sm:max-w-md', dragging && 'ring-2 ring-primary')}
       onPaste={onPaste}

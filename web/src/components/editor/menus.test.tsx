@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { EditorToolbar } from './EditorToolbar'
 import { LinkBox } from './LinkBox'
+import { slashOf } from './slash/slashTrigger'
 import { TableControls } from './table/TableControls'
 import { cellAtSelection } from './table/tableOps'
 import { cleanup, click, cursorIn, markdownOf, mount, pageEditor, settle } from './pageTestKit'
@@ -224,14 +225,15 @@ describe('the toolbar', () => {
     await view.unmount()
   })
 
-  it('the + button writes a slash at the cursor, which opens the / menu, and is off in code', async () => {
+  it('the + button opens the / menu at the cursor and writes nothing, and is off in code', async () => {
     const { editor, view } = await toolbar('正文\n')
     cursorIn(editor, '正')
     editor.commands.focus('end')
     await settle()
     expect(byLabel('插入').title).toBe('插入内容（也可以输入 /）')
     await click(byLabel('插入'))
-    expect(editor.state.doc.textContent).toBe('正文 /')
+    expect(editor.state.doc.textContent).toBe('正文')
+    expect(slashOf(editor).trigger).toMatchObject({ query: '', origin: 'button' })
     await view.unmount()
     const code = await toolbar('```\ncode\n```\n')
     code.editor.commands.setTextSelection(3)
