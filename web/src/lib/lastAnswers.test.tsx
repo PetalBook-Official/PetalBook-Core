@@ -87,6 +87,10 @@ async function stop() {
   await act(async () => root!.unmount())
   // An app that was ended writes nothing more.
   ;(await import('@/lib/lastAnswers')).useShelf(null)
+  // Nor does it find the server again: React Query is not loaded anew with the app, and its one focusManager would have
+  // the next app read everything once more.
+  const { connection } = await import('@/api/exchange')
+  vi.spyOn(connection, 'heard').mockImplementation(() => undefined)
   host.remove()
   document.body.innerHTML = ''
   root = undefined
