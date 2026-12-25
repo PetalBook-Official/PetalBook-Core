@@ -71,7 +71,7 @@ function Shell() {
   const [secret, setSecret] = useState(false)
   const [space, setSpace] = useState('a')
   const [look, setLook] = useState('light')
-  const press = useNavPlaces({ places: narrow, person: 'U1', tenant: 'T1', space, look })
+  const press = useNavPlaces({ places: narrow, person: 'U1', tenant: 'T1', space, home: `/s/${space}/`, look })
   useEffect(() => void Object.assign(now, { press, setSpace, setLook, setSecret }), [press])
   const { pathname } = useLocation()
   return (
@@ -708,6 +708,76 @@ describe('a shell that keeps pictures of pages', () => {
     for (const to of ['/notifications', '/s/a/', '/me', '/settings', '/s/a']) expect(await at(to), to).toBe(true)
     for (const to of ['/s/a/recent', '/s/a/f/Work', '/s/a/p/1', '/settings/security', '/admin', '/s/a/search'])
       expect(await at(to), to).toBeUndefined()
+  })
+
+  it("leads Android's back from Notifications and Me to Home, and from there out of the app", async () => {
+    await act(async () => root.unmount())
+    shell = installFakeShell({ platform: 'android', calls: all, events: ['nav.back'] })
+    window.history.replaceState(null, '', '/s/a/')
+    const browser = createOrgRouter([{ element: <Shell />, children: [{ path: '*', element: <p>page</p> }] }])
+    root = createRoot(document.createElement('div'))
+    await act(async () => root.render(<RouterProvider router={browser} />))
+    const does = () => (shell.calls.findLast((c) => c.name === 'nav.back.state')?.payload as { does: string }).does
+    const wait = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))))
+    const to = async (path: string) => {
+      await act(async () => void (await browser.navigate(path)))
+      await wait()
+    }
+    const back = async () => {
+      await act(async () => shell.emit('nav.back', { n: 1 }))
+      await wait()
+    }
+    await wait()
+    expect(does()).toBe('none')
+    await to('/s/a/recent')
+    expect(does()).toBe('shell')
+    for (const path of ['/notifications', '/me']) {
+      await to('/s/a/recent')
+      await to(path)
+      expect(does(), path).toBe('web')
+      await back()
+      expect([browser.state.location.pathname, does()], path).toEqual(['/s/a/', 'none'])
+    }
+    browser.dispose()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it.each(['ios', 'android'] as const)('leaves the web view of %s its own picture of a page', async (platform) => {
+    await act(async () => root.unmount())
+    shell = installFakeShell({ platform, calls: ['nav.layers', 'nav.page'], events: ['nav.back'] })
+    let mode = 'auto'
+    Object.defineProperty(window.history, 'scrollRestoration', {
+      configurable: true,
+      get: () => mode,
+      set: (to: string) => (mode = to),
+    })
+    const left: string[] = []
+    const { pushState } = window.history
+    window.history.pushState = function (this: History, ...args) {
+      left.push(mode)
+      return pushState.apply(this, args)
+    }
+    window.history.replaceState(null, '', '/s/a/')
+    const browser = createOrgRouter([{ element: <Shell />, children: [{ path: '*', element: <p>page</p> }] }])
+    root = createRoot(document.createElement('div'))
+    await act(async () => root.render(<RouterProvider router={browser} />))
+    await act(async () => void (await browser.navigate('/s/a/p/1')))
+    // The entry that is left has what holds as the next one is made.
+    expect([left, mode]).toEqual([[platform === 'ios' ? 'auto' : 'manual'], 'manual'])
+    // Come back to, it is the page's again before anything is drawn.
+    mode = 'auto'
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
+    expect(mode).toBe('manual')
+    // No picture of a secret.
+    await act(async () => now.setSecret!(true))
+    await act(async () => void (await browser.navigate('/s/a/p/2')))
+    expect(left.at(-1)).toBe('manual')
+    await act(async () => now.setSecret!(false))
+    await act(async () => void (await new Promise((r) => setTimeout(r, LEFT_MS + 50))))
+    delete (window.history as Partial<History>).pushState
+    delete (window.history as Partial<History>).scrollRestoration
+    browser.dispose()
+    window.history.replaceState(null, '', '/')
   })
 
   it('is told how another entry comes, and when that began, as its motion starts', async () => {

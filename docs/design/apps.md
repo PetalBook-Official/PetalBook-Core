@@ -1416,7 +1416,11 @@ In an app the shell draws it natively; in a browser the web draws it
     - `first: true` is there on a phone for Home, Notifications, Me and the list of the settings: the
       gesture from the edge of the window goes to no page before them. It is about the gesture alone:
       the way back in the page stays, an open layer is still closed by the gesture
-      (`nav.back.state` says `web`), and Android's own back is never without an effect there.
+      (`nav.back.state` says `web`).
+      Android's own back does not go through the places that were pressed before: from Notifications
+      and Me it leads to Home (`does` is `web`, and the web goes there in place of the page), from
+      the settings to the page they were opened from, or else to Me, and at Home `does` is `none`:
+      it leaves the app.
     - `how` is there only where another entry has come on the screen, so that what the shell draws
       itself (its bar at the bottom) can move in step with the page: `'open'`, the page comes in from
       the right; `'back'`, the page goes out to the right; `'none'`, no motion of a page (the page is
