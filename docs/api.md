@@ -13144,7 +13144,8 @@ line feed, with the bytes of a text right after the line that announces it.
   page that is gone has the id it had. A move is two lines, a page gone from one
   path and there at another. `mode` and `blob` are missing where `deleted`.
 - **`text: true`**: `size` bytes follow, and then the next line. It is said for
-  pages and for the settings under `.petalbook/`. Attachments, other files,
+  pages, for the settings under `.petalbook/`, and for the files `.gitkeep`, which keep
+  folders without a page. Attachments, other files,
   symbolic links (`120000`) and other repositories (`160000`) are only listed.
 - **`also` lists every file with such an id**, when more than one has it.
 - **A page of `also` that the space does not have** is
@@ -13243,8 +13244,11 @@ What a device wrote, as one change: one commit, or nothing.
   many commits the files come has no limit of its own and hardly costs time. The
   change is made whole, and other saves in the space wait while its files are
   written, about a second for each 1,000 pages.
-- **A folder without a page** is kept by the empty file `<folder>/.gitkeep`, the only
-  hidden file that is taken. With a text, or at the top of the space, it is `400 invalid`.
+- **A folder without a page** is kept by the file `<folder>/.gitkeep`, the only hidden
+  file that is taken; at the top of the space it is `400 invalid`. It is empty, but for
+  one that somebody has written a text into: that moves and is deleted with its folder.
+  An empty one for a folder that has one already changes nothing, and is answered with
+  the `blob` that is there.
 - **An attachment**, under `assets/`, is never put over another: other bytes at a path
   that is taken are `409 conflict` with `path`. Some spaces keep their attachments
   outside the repository. For the device the difference is this: `changes` does not

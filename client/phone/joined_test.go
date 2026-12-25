@@ -406,3 +406,68 @@ func TestAPageThatCameBackGoesWithItsFolder(t *testing.T) {
 		}
 	}
 }
+
+// Somebody has committed the file that keeps a folder with a text in it: the
+// phone has the folder as any other, and its text stays what it is.
+func TestAFolderKeptByATextIsAFolder(t *testing.T) {
+	t.Parallel()
+	const text = "keep this folder\n"
+	a := &writer{world: newWorld(t)}
+	a.writes = true
+	commit(t, a.bo, map[string]string{"Docs/.gitkeep": text, "Later/.gitkeep": ""})
+	a.start(t)
+	a.keep(t, a.e, a.bo.ID)
+	b := a.second(t)
+	a.inStep(t)
+	a.refused(t, "POST", a.at+"/folders", obj{"path": "Docs"}, 409, "exists")
+
+	// The text comes to a folder that is here, and to one that is made here.
+	a.ok(t, "POST", a.at+"/folders", obj{"path": "Both"})
+	commit(t, a.bo, map[string]string{"Later/.gitkeep": text, "Both/.gitkeep": text})
+	a.replace(t, a.page1(), "grows", mine)
+	a.sync(t)
+	a.inStep(t)
+	if u := a.unsent(t); len(u.Conflicts) != 0 {
+		t.Errorf("%+v", u)
+	}
+
+	a.ok(t, "POST", a.at+"/folders/move", obj{"from": "Docs", "to": "Papers"})
+	a.ok(t, "DELETE", a.at+"/folders?path=Later", nil)
+	a.ok(t, "DELETE", a.at+"/folders?path=Both", nil)
+	a.ok(t, "POST", a.at+"/folders", obj{"path": "Both"})
+	a.sync(t)
+	a.inStep(t)
+	b.sync(t)
+	b.inStep(t)
+	got := pages(t, a.bo.Root)
+	if got["Papers/.gitkeep"] != text {
+		t.Errorf("%q", got)
+	}
+	for _, p := range []string{"Docs/.gitkeep", "Later/.gitkeep"} {
+		if _, ok := got[p]; ok {
+			t.Errorf("%s is there still", p)
+		}
+	}
+	if len(holding(t, a.bo.Root, mine)) == 0 {
+		t.Error("the edit of a page is not at the server")
+	}
+
+	// A folder is moved to where somebody has just made one: the text is kept, and
+	// nothing waits behind it.
+	b.ok(t, "POST", b.at+"/folders", obj{"path": "Shelf"})
+	b.sync(t)
+	a.ok(t, "POST", a.at+"/folders/move", obj{"from": "Papers", "to": "Shelf"})
+	a.sync(t)
+	b.sync(t)
+	if u := a.unsent(t); len(u.Items) != 0 {
+		t.Errorf("%+v", u)
+	}
+	if len(holding(t, a.bo.Root, "keep this folder")) != 1 {
+		t.Errorf("%q", pages(t, a.bo.Root))
+	}
+	a.replace(t, a.page1(), mine, mine+" too")
+	a.sync(t)
+	if len(holding(t, a.bo.Root, mine+" too")) == 0 {
+		t.Error("the next edit is not at the server")
+	}
+}

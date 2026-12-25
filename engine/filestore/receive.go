@@ -362,11 +362,11 @@ var emptyBlob = gitstore.BlobID(nil)
 // inFolder says whether a file of the server's is written into the folder: a
 // page, the settings of the space, and what keeps a folder that has no page.
 // Everything else is only listed.
-func inFolder(p, mode, blob string) bool {
+func inFolder(p, mode string) bool {
 	if mode != "100644" && mode != "100755" {
 		return false
 	}
-	return isPage(p) || strings.HasPrefix(p, ".petalbook/") || path.Base(p) == ".gitkeep" && blob == emptyBlob
+	return isPage(p) || strings.HasPrefix(p, ".petalbook/") || path.Base(p) == ".gitkeep"
 }
 
 // keepReplaced is how long the text of a page stays after a newer one of the

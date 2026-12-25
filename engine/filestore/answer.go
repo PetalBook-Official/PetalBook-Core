@@ -301,7 +301,7 @@ func (s *Store) settleRow(ctx context.Context, tx *sql.Tx, f *settling, change, 
 				return "", "", err
 			}
 		}
-		here := isAPage || inFolder(f.is.Path, f.is.Mode, f.is.Blob)
+		here := isAPage || inFolder(f.is.Path, f.is.Mode)
 		if !here {
 			_, lerr := os.Lstat(s.abs(f.is.Path))
 			here = lerr == nil

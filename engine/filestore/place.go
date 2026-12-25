@@ -271,7 +271,7 @@ func (s *Store) items(is unsent, files []File, had []row, waiting map[key]theirs
 			i.next.Path = known[k]
 		} else {
 			i.next = side{Path: f.Path, Blob: f.Blob, Mode: f.Mode, Size: f.Size}
-			i.here = inFolder(f.Path, f.Mode, f.Blob) || has && r.here && r.side.same(i.next)
+			i.here = inFolder(f.Path, f.Mode) || has && r.here && r.side.same(i.next)
 		}
 		items[k] = i
 	}
@@ -356,7 +356,7 @@ func (s *Store) items(is unsent, files []File, had []row, waiting map[key]theirs
 		if items[k] == nil && is.recs[k] == nil && is.held[k.fileName()] == nil {
 			r, has := was[k]
 			i := &item{key: k, old: r, has: has, next: t.side, gone: t.gone, second: seconds[k]}
-			i.here = !t.gone && inFolder(t.side.Path, t.side.Mode, t.side.Blob)
+			i.here = !t.gone && inFolder(t.side.Path, t.side.Mode)
 			items[k] = i
 		}
 	}

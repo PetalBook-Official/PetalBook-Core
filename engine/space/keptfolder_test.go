@@ -9,7 +9,7 @@ import (
 
 // A folder without a page is kept by an empty file, the one hidden file a device
 // may send: made, moved and deleted, it is the space's folder; made on both sides
-// it is one; and with a text, or as something else, it is refused.
+// it is one; and as something else it is refused.
 func TestAnApplyKeepsAFolder(t *testing.T) {
 	t.Parallel()
 	s := open(t)
@@ -65,7 +65,6 @@ func TestAnApplyKeepsAFolder(t *testing.T) {
 	apply("gone", from(ApplyFile{Delete: true}, moved.Commit, "Other"))
 	folders("Both")
 	for name, f := range map[string]ApplyFile{
-		"a text":              {Path: "X/.gitkeep", Data: []byte("x")},
 		"of the root":         {Path: ".gitkeep", Data: []byte{}},
 		"in a hidden folder":  {Path: ".x/.gitkeep", Data: []byte{}},
 		"of the attachments":  {Path: "assets/.gitkeep", Data: []byte{}},
