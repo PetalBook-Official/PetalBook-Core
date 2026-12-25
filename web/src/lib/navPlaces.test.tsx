@@ -862,7 +862,8 @@ describe('a shell that keeps pictures of pages', () => {
     })
 
     it.each([
-      ['another page', (): Promise<void> => open('/s/a/late'), 2, 3],
+      // (Which is never drawn here, and of the one on the screen nothing is told any more.)
+      ['another page', (): Promise<void> => open('/s/a/late'), null, 3],
       ['back', async (): Promise<void> => (await open('/s/a/late', true), back()), 2, 1],
     ])('also loaded again, when the browser has gone on to %s as it is drawn', async (_, on, index, after) => {
       for (const to of ['/s/a/recent', '/s/a/p/1']) await open(to)
@@ -872,6 +873,7 @@ describe('a shell that keeps pictures of pages', () => {
       await on()
       expect(window.history.state).toMatchObject({ idx: after })
       await act(async () => sign(true))
+      if (index === null) return expect(pages()).toEqual([])
       const first = pages()[0]!
       if (first.key === key) expect(first.index).toBe(index)
       else expect(first).toMatchObject({ key: (window.history.state as { key: string }).key, index: after })
@@ -930,6 +932,22 @@ describe('a shell that keeps pictures of pages', () => {
     expect(pages().filter((p) => p.key === key)).toEqual([])
     // The page that is on now is an ordinary one once the secret has left the screen.
     expect(pages().map((p) => p.private)).toEqual([true, undefined])
+  })
+
+  it('hears nothing of a page the history has left already, and hears it once that is come back to', async () => {
+    await start(all)
+    await go('/s/a/recent')
+    const { key } = router.state.location
+    shell.calls.length = 0
+    // On to the next one, which is not drawn yet: the app would take what is told for that one's.
+    window.history.pushState({ idx: 7, key: 'next' }, '')
+    await act(async () => now.setSecret!(true))
+    scrollBy(300)
+    vi.advanceTimersByTime(200)
+    expect(pages()).toEqual([])
+    window.history.replaceState({ idx: 6, key }, '')
+    await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+    expect(pages().at(-1)).toMatchObject({ key, private: true })
   })
 
   it('is told nothing where it does not list it', async () => {
