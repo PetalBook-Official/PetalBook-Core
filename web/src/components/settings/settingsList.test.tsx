@@ -252,6 +252,7 @@ describe('the way a page comes and goes', () => {
   afterEach(() => {
     exitGhostSwitch.off = true
     delete (Element.prototype as { animate?: unknown }).animate
+    window.history.replaceState(null, '')
     vi.unstubAllGlobals()
   })
   const slides = () => played.filter((p) => p.frames.some((f) => String(f.transform).includes('100%')))
@@ -274,7 +275,8 @@ describe('the way a page comes and goes', () => {
     expect(told).toEqual(['open'])
     const ground = document.querySelector('[data-slot="dialog-overlay"]')!
     expect(ground.classList).toContain('max-md:hidden')
-    const shades = () => played.filter((p) => p.frames.some((f) => f.opacity !== undefined))
+    // (Not what fades in once it is read, which a quick machine has in the same moment.)
+    const shades = () => played.filter((p) => p.frames.some((f) => f.opacity === 0.1))
     expect(shades()).toHaveLength(1)
     expect(shades()[0]!.frames).toEqual([{ opacity: 0 }, { opacity: 0.1 }])
     // Under the settings, over the page.
@@ -284,7 +286,6 @@ describe('the way a page comes and goes', () => {
     await click(back(dialog()))
     await settle(() => locationText() === '/me', 'closed')
     expect(told).toEqual(['open', 'back'])
-    window.history.replaceState(null, '')
     expect(shades()).toHaveLength(2)
     expect(shades()[1]!.frames).toEqual([{ opacity: 0.1 }, { opacity: 0 }])
     expect(shades()[1]!.el.nextElementSibling).toBe(slides()[1]!.el)
