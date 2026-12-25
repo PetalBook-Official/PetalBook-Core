@@ -762,24 +762,33 @@ function suite(target: Target) {
           expect((await call(browser(), 'GET', '/api/session/reverify')).status).toBe(401)
         })
 
-        it('changing the password: wrong current is 403 forbidden, a short new one 400, the right one 204 and ends the other sessions', async () => {
+        it('changing the password: asked for a verification made for it every time, a short new one is 400, the right one 204 and ends the other sessions', async () => {
           const m = await newMember(uniq('pw'))
           const other = browser()
           expect(
             (await call(other, 'POST', '/api/login', { identifier: m.user.username, password: m.password })).status,
           ).toBe(200)
-          const wrong = await call(m.browser, 'POST', '/api/account/password', {
-            current: 'not-the-one',
-            new: 'another-password',
-          })
-          expect([wrong.status, wrong.json.error]).toEqual([403, 'forbidden'])
-          const short = await call(m.browser, 'POST', '/api/account/password', { current: m.password, new: 'short' })
+          const change = (password: string) => call(m.browser, 'POST', '/api/account/password', { new: password })
+          const verify = (body: object) => call(m.browser, 'POST', '/api/session/reverify/password', body)
+          // Neither the sign-in just made nor a verification for something else is enough.
+          const refused = await change('another-password')
+          expect([refused.status, refused.json.error, refused.json.purpose]).toEqual([
+            403,
+            'reverify_required',
+            'password',
+          ])
+          expect(refused.json.methods).toContain('password')
+          expect((await verify({ password: m.password })).status).toBe(200)
+          expect((await change('another-password')).status).toBe(403)
+          expect((await verify({ password: m.password, purpose: 'other' })).status).toBe(400)
+          const verified = await verify({ password: m.password, purpose: 'password' })
+          expect([verified.status, verified.json.fresh, verified.json.windowSeconds]).toEqual([200, true, 300])
+          const short = await change('short')
           expect([short.status, short.json.error]).toEqual([400, 'invalid'])
-          const ok = await call(m.browser, 'POST', '/api/account/password', {
-            current: m.password,
-            new: 'another-password',
-          })
+          const ok = await change('another-password')
           expect(ok.status).toBe(204)
+          // Used up by the one change.
+          expect((await change('one-more-password')).status).toBe(403)
           expect((await call(m.browser, 'GET', '/api/account')).status).toBe(200)
           expect((await call(other, 'GET', '/api/account')).status).toBe(401)
           const fresh = browser()
@@ -924,11 +933,9 @@ function suite(target: Target) {
           const keys = await call(again, 'GET', '/api/account/passkeys')
           expect([keys.status, keys.json.error]).toEqual([403, 'password_change_required'])
           // Nor is the temporary password a new one.
-          const same = await call(again, 'POST', '/api/account/password', { current: temp, new: temp })
+          const same = await call(again, 'POST', '/api/account/password', { new: temp })
           expect([same.status, same.json.error]).toEqual([400, 'invalid'])
-          expect(
-            (await call(again, 'POST', '/api/account/password', { current: temp, new: 'my-own-password-2' })).status,
-          ).toBe(204)
+          expect((await call(again, 'POST', '/api/account/password', { new: 'my-own-password-2' })).status).toBe(204)
           expect((await call(again, 'GET', '/api/session')).json.hold).toBeNull()
           expect((await call(again, 'GET', '/api/spaces')).status).toBe(200)
           // A person renames themself too.

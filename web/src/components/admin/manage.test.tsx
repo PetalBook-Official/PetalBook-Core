@@ -501,7 +501,7 @@ describe('bulk actions', () => {
     // The first try was refused, and nothing was started.
     expect(m!.fx.data.admin.jobs).toHaveLength(0)
     await type(verify()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'right')
-    await click([...verify()!.querySelectorAll('button')].find((b) => b.textContent?.includes(tr.passwordSubmit)))
+    await click([...verify()!.querySelectorAll('button')].find((b) => b.textContent === tr.passwordSubmit))
     await settle(
       () => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done',
       'the job is done',

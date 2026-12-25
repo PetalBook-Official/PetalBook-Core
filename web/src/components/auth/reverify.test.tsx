@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { installFakeShell } from '@/testing/fakeShell'
-import { useState } from 'react'
+import { act, useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '@/api/client'
 import { reverifyData, type ReverifyRec } from '@/api/fixtures/routes/reverify'
@@ -51,8 +51,11 @@ function Probe() {
 
 const dialog = () => document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')
 const outcome = () => document.querySelector('[data-testid="outcome"]')?.textContent
-const button = (label: string) =>
-  [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent?.includes(label))
+// "Verify" is also a part of other labels: the button with exactly these words comes first.
+const button = (label: string) => {
+  const all = [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+  return all.find((b) => b.textContent === label) ?? all.find((b) => b.textContent?.includes(label))
+}
 const input = (selector: string) => dialog()!.querySelector<HTMLInputElement>(selector)!
 const calls = (method: string, url: string) => m!.requests.filter((r) => r.method === method && r.url.startsWith(url))
 
@@ -76,13 +79,54 @@ describe('verifying again before a high-risk action', () => {
     )
     expect(order.findIndex((s) => s.includes(tr.passkey))).toBeLessThan(order.indexOf('password'))
     expect(order.indexOf('password')).toBeLessThan(order.findIndex((s) => s.includes(tr.emailMe)))
-    // As wide as their words, at the right, and 44 px to a finger.
-    for (const b of [button(tr.passkey), button(tr.emailMe), button(tr.passwordSubmit)]) {
+    // As wide as their words, at the right, and 44 px to a finger; none is a second primary button.
+    for (const b of [button(tr.passkey), button(tr.emailMe)]) {
       expect(b!.className).toContain('self-end')
+      expect(b!.dataset.variant).toBe('outline')
       expect(b!.className).not.toMatch(/(?:^|\s)w-full/)
       expectCompactHit(b!)
     }
     expect(input('input[type="password"]').autocomplete).toBe('current-password')
+  })
+
+  const foot = () =>
+    [...dialog()!.querySelectorAll<HTMLElement>('[data-slot="dialog-footer"] button')].map((b) => b.textContent)
+
+  it('has Cancel and the one button that goes on side by side at its foot, for the password and for the code', async () => {
+    await open()
+    expect(foot()).toEqual([tr.cancel, tr.passwordSubmit])
+    expectCompactHit(button(tr.passwordSubmit)!)
+    expect(dialog()!.querySelectorAll('button[type="submit"]')).toHaveLength(1)
+    await click(button(tr.emailMe))
+    await settle(() => input('input[name="code"]') !== null, 'the code field')
+    expect(foot()).toEqual([tr.cancel, tr.codeSubmit])
+    expect(dialog()!.querySelectorAll('button[type="submit"]')).toHaveLength(1)
+  })
+
+  it('where no way has a field, the first way is the button at the foot', async () => {
+    await open({ methods: ['passkey', 'email'] })
+    expect(foot()).toEqual([tr.cancel, tr.passkey])
+    expect(button(tr.emailMe)!.dataset.variant).toBe('outline')
+    await m!.unmount()
+    await open({ methods: ['email'] })
+    expect(foot()).toEqual([tr.cancel, tr.emailMe])
+    await m!.unmount()
+    const signin = ['a', 'b'].map((slug) => ({ slug, name: slug, start: `/api/auth/oidc/${slug}/start` }))
+    await open({ methods: ['signin'], signin: signin.slice(0, 1) })
+    expect(foot()).toEqual([tr.cancel, tr.signInWith('a')])
+    await m!.unmount()
+    // Of several providers none comes first.
+    await open({ methods: ['signin'], signin })
+    expect(foot()).toEqual([tr.cancel])
+  })
+
+  it('Enter in the field goes on', async () => {
+    await open()
+    const field = input('input[type="password"]')
+    await type(field, 'right')
+    expect(field.form!.id).toBe(button(tr.passwordSubmit)!.getAttribute('form'))
+    await act(async () => field.form!.requestSubmit())
+    await settle(() => outcome() === 'done', 'the action')
   })
 
   it('offers only what the person has', async () => {

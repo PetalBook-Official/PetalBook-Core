@@ -561,14 +561,14 @@ describe('a session held until a passkey is registered', () => {
     vi.resetModules()
   })
 
-  async function boot() {
+  async function boot(hold: 'passkey' | 'password' = 'passkey') {
     // Signed in, and held until a passkey is registered.
     fx = createFixtureServer({
       now: () => Date.now(),
       mode: 'accounts',
       signedIn: true,
       data: (d) => {
-        d.auth.hold = 'passkey'
+        d.auth.hold = hold
       },
     })
     globalThis.fetch = fixtureFetch(fx)
@@ -579,6 +579,18 @@ describe('a session held until a passkey is registered', () => {
     root = createRoot(host)
     await act(async () => root!.render(<App />))
   }
+
+  it('a temporary password: the new one alone is asked for, and choosing it lifts the hold', async () => {
+    await boot('password')
+    await settle(() => text().includes(ts.held.passwordTitle), 'the page')
+    await settle(() => passwordForm() !== null, 'the form')
+    const fields = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')]
+    expect(fields.map((f) => f.autocomplete)).toEqual(['new-password', 'new-password'])
+    for (const f of fields) await type(f, 'a-password-of-mine')
+    await click(buttonWith(t.settings.changePassword))
+    await settle(() => !text().includes(ts.held.passwordTitle), 'the hold lifted')
+    expect(document.querySelector('[data-testid="reverify-dialog"]')).toBeNull()
+  })
 
   it('shows only "Set up a passkey to continue" and a sign-out button, and registering one lets the person in', async () => {
     await boot()

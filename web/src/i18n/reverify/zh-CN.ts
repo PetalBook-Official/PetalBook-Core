@@ -33,6 +33,7 @@ export const reverifyZhCN = {
   signInOnly: '你的账号没有可直接用于验证的方式。重新登录后即可继续。',
   wait: (wait: string) => `尝试次数过多，请 ${wait}后再试。`,
   failed: '验证失败，请重试。',
+  providerFailed: '身份验证未完成',
   cancel: '取消',
   canceled: '未验证身份，操作未执行。',
 }

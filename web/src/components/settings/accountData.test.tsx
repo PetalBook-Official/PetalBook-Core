@@ -209,9 +209,7 @@ describe('asking for it', () => {
     expect(status()).toBeNull()
     await type(dialog()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'right')
     await click(
-      [...dialog()!.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-        b.textContent?.includes(tr.passwordSubmit),
-      ),
+      [...dialog()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === tr.passwordSubmit),
     )
     await settle(() => status() !== null, 'the state')
     expect(dialog()).toBeNull()
