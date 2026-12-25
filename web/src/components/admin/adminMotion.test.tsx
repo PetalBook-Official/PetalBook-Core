@@ -17,7 +17,7 @@ import { tp } from '@/i18n/pressure'
 import { tsec } from '@/i18n/security'
 import { tk } from '@/i18n/tokens'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { layOut, recordMotion } from '@/testing/motionRecord'
+import { asHighAsFull, recordMotion } from '@/testing/motion'
 import { setSite } from '@/testing/adminScene'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { AdminGate } from './AdminGate'
@@ -30,8 +30,7 @@ beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
 
 let m: FxMounted | undefined
-let motion: ReturnType<typeof recordMotion> | undefined
-let flat: (() => void) | undefined
+const motion = recordMotion()
 let host: HTMLElement | undefined
 let root: Root | undefined
 afterEach(async () => {
@@ -40,10 +39,6 @@ afterEach(async () => {
   await act(async () => root?.unmount())
   host?.remove()
   m = root = host = undefined
-  motion?.stop()
-  motion = undefined
-  flat?.()
-  flat = undefined
 })
 
 const draw = async (node: React.ReactNode) => {
@@ -89,7 +84,7 @@ describe('the "Changed" mark', () => {
       </Changed>
     )
     await draw(field(false))
-    motion = recordMotion()
+    motion.start()
     await draw(field(true))
     expect(motion.opening()).toHaveLength(1)
     expect(q('[data-slot="changed-mark"]')!.closest('[data-slot="reveal"]')).not.toBeNull()
@@ -99,7 +94,7 @@ describe('the "Changed" mark', () => {
 describe('adding: the button closes as the form opens', () => {
   const press = async (label: string) => {
     await settle(() => button(label) !== undefined, label)
-    motion = recordMotion()
+    motion.start()
     await click(button(label))
     // The button's own room shuts, and another opens (a part that was still being read may open beside them).
     const has = (p: { el: HTMLElement }) => button(label, p.el) !== undefined
@@ -140,8 +135,7 @@ describe('a dialog in the middle that changes what it shows', () => {
     const d = tc.users.createDialog
     const label = [...dlg().querySelectorAll('label')].find((x) => x.textContent!.startsWith(d.username))!
     await type(dlg().querySelector<HTMLInputElement>(`#${CSS.escape(label.htmlFor)}`)!, 'erin')
-    flat = layOut()
-    motion = recordMotion()
+    motion.start(asHighAsFull)
     await click(button(d.submit, dlg()))
     await settle(() => q('[data-slot="created-mail"]') !== null, 'the answer')
     expect(dlg().querySelector('[data-motion-room]')).not.toBeNull()
@@ -156,10 +150,10 @@ describe('the trend chart, chart to table', () => {
     await draw(
       <TrendChart title="Changes" days={['2026-11-01', '2026-11-02']} values={[1, 2]} format={String} slot="t" />,
     )
-    motion = recordMotion()
+    motion.start()
     await click(q('[data-slot="chart-switch"]'))
     expect(q('[data-slot="chart-table"]')).not.toBeNull()
-    expect(motion.played.filter((p) => p.frames[0]?.opacity === 0)).toHaveLength(1)
+    expect(motion.all().filter((p) => p.frames[0]?.opacity === 0)).toHaveLength(1)
   })
 })
 
@@ -190,11 +184,11 @@ describe('warnings that follow a choice', () => {
     await openAdmin('/admin/security', (d) => setSite(d, 'signin.lockout.scope', 'account'))
     await settle(() => q('[data-slot="scope-warning"]') !== null, 'the warning')
     const scope = () => q<HTMLSelectElement>('#security-lock-scope')!
-    motion = recordMotion()
+    motion.start()
     await type(scope(), 'ip_account')
     expect(motion.closing().some((p) => p.el.querySelector('[data-slot="scope-warning"]'))).toBe(true)
     motion.stop()
-    motion = recordMotion()
+    motion.start()
     await type(scope(), 'account')
     await click(button(tsec.lockout.confirm, q('[role="alertdialog"]')!))
     await settle(() => q('[data-slot="scope-warning"][role="alert"]') !== null, 'the warning again')
@@ -204,19 +198,17 @@ describe('warnings that follow a choice', () => {
 
 describe('a copy button', () => {
   const words = { copy: 'Copy', copied: 'Copied' }
-  it('holds both its words in one cell, so it keeps its width, and says the result', async () => {
+  it('keeps room for both its words, so it keeps its width, and says the result', async () => {
     const pressed = vi.fn()
     await draw(<CopyButton copied={false} words={words} onClick={pressed} />)
     const b = q('button')!
-    const [copy, copied] = [...b.querySelectorAll('[data-slot="copy-word"]')]
-    expect([copy.textContent, copied.textContent]).toEqual(['Copy', 'Copied'])
-    expect(copy.classList.contains('invisible')).toBe(false)
-    expect(copied.classList.contains('invisible')).toBe(true)
+    const room = () => [...b.querySelectorAll<HTMLElement>('[data-words]')].map((el) => el.dataset.words)
+    expect([b.textContent, room()]).toEqual(['Copy', ['Copy', 'Copied']])
     expect(q('[role="status"]')!.textContent).toBe('')
     await click(b)
     expect(pressed).toHaveBeenCalled()
     await draw(<CopyButton copied words={words} onClick={pressed} />)
-    expect(copy.classList.contains('invisible')).toBe(true)
+    expect([b.textContent, room()]).toEqual(['Copied', ['Copy', 'Copied']])
     expect(q('[role="status"]')!.textContent).toBe('Copied')
   })
 })

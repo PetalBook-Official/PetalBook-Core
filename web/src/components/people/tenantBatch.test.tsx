@@ -137,7 +137,7 @@ describe('adding people to the organization by file', () => {
         configurable: true,
         value: { writeText: () => Promise.resolve() },
       })
-      await click(dialog().querySelector('[data-slot="copy-word"]')!.closest('button'))
+      await click(button(t.users.copy, dialog()))
       await press(dialog().querySelector('input[readonly]')!, 'Escape')
       await settle(() => document.querySelector('[role="dialog"]') === null, 'closed')
       expect(question()).toBeNull()

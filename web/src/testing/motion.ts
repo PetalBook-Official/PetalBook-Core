@@ -1,8 +1,8 @@
-import { afterAll, afterEach, beforeAll, vi } from 'vitest'
+import { afterEach, vi } from 'vitest'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 
-// Motion in the unit tests: `animate` is recorded and nothing waits for real time. Everything has a place in one line,
-// after what stands before it and as wide as its words, unless `place` says another.
+// Motion in the unit tests, where it is switched off: from `start` to the end of the test `animate` is recorded, and
+// nothing waits for real time.
 
 export interface Played {
   el: HTMLElement
@@ -11,8 +11,11 @@ export interface Played {
   end: () => void
 }
 
-export function recordMotion(place: (el: Element) => Partial<DOMRect> | undefined = () => undefined) {
-  const seen = { played: [] as Played[], less: false }
+// jsdom lays nothing out. What `start` is given says where an element is, and these are two ways to.
+type Place = (el: Element) => Partial<DOMRect> | undefined
+
+/** Everything in one line, after what stands before it and as wide as its words, unless `place` says another. */
+export function inLine(place: Place = () => undefined): Place {
   const width = (el: Element) => 20 + 8 * (el.textContent?.length ?? 0)
   const left = (el: Element): number => {
     const given = place(el)?.left
@@ -21,8 +24,39 @@ export function recordMotion(place: (el: Element) => Partial<DOMRect> | undefine
     for (let p = el.previousElementSibling; p; p = p.previousElementSibling) x += width(p)
     return x
   }
-  beforeAll(() => {
+  return (el) => {
+    const [x, w] = [left(el), width(el)]
+    return { left: x, x, width: w, height: 20, right: x + w, bottom: 20, ...place(el) }
+  }
+}
+
+/** An element is as high as it has elements in it, so that a change of content is a change of height. */
+export const asHighAsFull: Place = (el) => {
+  const height = 10 * (el.querySelectorAll('*').length + 1)
+  return { width: 300, height, right: 300, bottom: height }
+}
+
+export function recordMotion() {
+  let played: Played[] = []
+  let less = false
+  let undo: (() => void)[] = []
+  const stop = () => {
+    undo.forEach((back) => back())
+    undo = []
+    played = []
+    less = false
+  }
+  // (After what the test file itself does at the end of a test: what it takes off the page still has its motion.)
+  afterEach(stop)
+  const start = (place?: Place) => {
+    stop()
+    const { animate } = Element.prototype
     exitGhostSwitch.off = false
+    undo.push(() => {
+      exitGhostSwitch.off = true
+      if (animate) Element.prototype.animate = animate
+      else delete (Element.prototype as { animate?: unknown }).animate
+    })
     Object.assign(Element.prototype, {
       animate(this: HTMLElement, frames: Keyframe[], { duration }: { duration: number }) {
         let over = () => {}
@@ -37,40 +71,39 @@ export function recordMotion(place: (el: Element) => Partial<DOMRect> | undefine
           cancel: () => over(),
           finish: () => over(),
         }
-        seen.played.push({ el: this, frames, ms: duration, end: () => (over(), a.onfinish?.()) })
+        played.push({ el: this, frames, ms: duration, end: () => (over(), a.onfinish?.()) })
         return a
       },
     })
-  })
-  afterAll(() => {
-    exitGhostSwitch.off = true
-    delete (Element.prototype as { animate?: unknown }).animate
-  })
-  afterEach(() => {
-    seen.played = []
-    seen.less = false
-  })
-  /** For each test, after the shims. */
-  const start = () => {
     const media = window.matchMedia
-    vi.spyOn(window, 'matchMedia').mockImplementation((q) =>
-      q.includes('reduced-motion') ? ({ matches: seen.less, media: q } as MediaQueryList) : media(q),
-    )
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const [x, w] = [left(this), width(this)]
-      const box = { left: x, x, top: 0, y: 0, width: w, height: 20, right: x + w, bottom: 20, ...place(this) }
-      return box as DOMRect
+    const asked = vi
+      .spyOn(window, 'matchMedia')
+      .mockImplementation((q) =>
+        q.includes('reduced-motion') ? ({ matches: less, media: q } as MediaQueryList) : media(q),
+      )
+    undo.push(() => asked.mockRestore())
+    if (!place) return
+    const boxes = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const none = { left: 0, x: 0, top: 0, y: 0, width: 0, height: 0, right: 0, bottom: 0 }
+      return { ...none, ...place(this) } as DOMRect
     })
+    undo.push(() => boxes.mockRestore())
   }
+  const reveals = (to: '0fr' | '1fr') =>
+    played.filter((p) => p.el.dataset.slot === 'reveal' && p.frames[1]?.gridTemplateRows === to)
   return {
     start,
-    clear: () => void (seen.played = []),
-    less: () => void (seen.less = true),
-    all: () => seen.played,
+    stop,
+    clear: () => void (played = []),
+    less: () => void (less = true),
+    all: () => played,
     // What went to another place, by its words.
-    moved: () => seen.played.filter((p) => /^translate/.test(String(p.frames[0]?.transform))),
-    faded: () => seen.played.filter((p) => p.frames[0]?.opacity !== undefined),
+    moved: () => played.filter((p) => /^translate/.test(String(p.frames[0]?.transform))),
+    faded: () => played.filter((p) => p.frames[0]?.opacity !== undefined),
+    // The rooms that open and close.
+    opening: () => reveals('1fr'),
+    closing: () => reveals('0fr'),
     copies: () => [...document.querySelectorAll<HTMLElement>('[data-motion-ghost], [data-exit-ghost]')],
-    end: () => seen.played.forEach((p) => p.end()),
+    end: () => played.forEach((p) => p.end()),
   }
 }

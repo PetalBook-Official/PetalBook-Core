@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import ReportPage from '@/pages/ReportPage'
 import RulesPage from '@/pages/RulesPage'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { recordMotion } from '@/testing/motionRecord'
+import { recordMotion } from '@/testing/motion'
 import LoginPage from './LoginPage'
 import { ForgotPage, RegisterPage } from './mailChunks'
 import { RegisterPage as RegisterForm } from './MailPages'
@@ -16,12 +16,10 @@ beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
 
 let m: FxMounted | undefined
-let motion: ReturnType<typeof recordMotion> | undefined
+const motion = recordMotion()
 afterEach(async () => {
   await m?.unmount()
   m = undefined
-  motion?.stop()
-  motion = undefined
   vi.unstubAllGlobals()
 })
 
@@ -54,12 +52,12 @@ describe('register: join, or create an organization', () => {
   it('opens and closes the two fields, moves no step, and keeps what was typed', async () => {
     await open()
     await type(input('input[autocomplete="name"]'), 'Tang')
-    motion = recordMotion()
+    motion.start()
     await choose(1)
     expect(input('input[autocomplete="organization"]').closest('[data-slot="reveal"]')).not.toBeNull()
     expect(motion.opening()).toHaveLength(1)
     // No step: nothing is carried to another place, and no height is moved for one.
-    expect(motion.played.filter((p) => p.frames.some((f) => 'transform' in f))).toEqual([])
+    expect(motion.all().filter((p) => p.frames.some((f) => 'transform' in f))).toEqual([])
     expect(document.querySelector('[data-motion-room]')).toBeNull()
     expect(input('input[autocomplete="name"]').value).toBe('Tang')
     await choose(0)
@@ -69,7 +67,7 @@ describe('register: join, or create an organization', () => {
 
   it('opens the refusal of the agreement', async () => {
     await open()
-    motion = recordMotion()
+    motion.start()
     await click(document.querySelector('form button[type="submit"]'))
     const error = document.querySelector('[data-slot="agreement"] p')!
     expect(error.closest('[data-slot="reveal"]')).not.toBeNull()

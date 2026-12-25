@@ -26,12 +26,12 @@ import { setListDetail } from '@/lib/listDetails'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { listShell, putViews, seedWork, sender } from '@/testing/listKit'
 import TagsPage from '@/pages/TagsPage'
-import { recordMotion } from '@/testing/motion'
+import { inLine, recordMotion } from '@/testing/motion'
 
 // The motion of the lists and of what stands over them (docs/design/motion.md), with a recorded `animate`.
 
 // The column of a listing is wider for the table of a folder than for its cards, and stands in the middle.
-const motion = recordMotion((el) => {
+const place = inLine((el) => {
   const column = el.closest('.mx-auto')
   if (el.getAttribute('data-slot') === 'sideways' && column) return { left: column.matches('.max-w-7xl') ? 200 : 0 }
   const top = el.getAttribute('data-top')
@@ -43,6 +43,7 @@ const motion = recordMotion((el) => {
       top: [...el.parentElement!.children].indexOf(el) * (el.closest('table')!.querySelector('a .block') ? 40 : 20),
     }
 })
+const motion = recordMotion()
 beforeAll(installDomShims)
 
 let root: Root | undefined
@@ -50,7 +51,7 @@ let host: HTMLElement
 let m: FxMounted | undefined
 beforeEach(() => {
   localStorage.clear()
-  motion.start()
+  motion.start(place)
 })
 afterEach(async () => {
   await act(async () => root?.unmount())
