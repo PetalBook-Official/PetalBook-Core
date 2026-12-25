@@ -1161,13 +1161,18 @@ export function invalidateListings(qc: QueryClient, space: string) {
 
 // A space is asked of the engine in the app from now on, or of the server again (lib/deviceCopies): what is on the screen
 // of it is read there. Not the page somebody has open: its editor keeps its side, and looks for itself.
-export const copyMoved = (space: string) =>
-  void appClients().forEach((qc) =>
-    qc.invalidateQueries({
+// A first read that is still on its way is given up: it would be waited for, and the request that finds out that there is no
+// connection is the one that fails right after the space was moved for it.
+export function copyMoved(space: string): void {
+  for (const qc of appClients()) {
+    const moved = {
       queryKey: ['space', space],
-      predicate: ({ queryKey: [, , part, id] }) => !(part === 'page' && isOpen(space, id as string)),
-    }),
-  )
+      predicate: ({ queryKey: [, , part, id] }: Query) => !(part === 'page' && isOpen(space, id as string)),
+    }
+    const first = (q: Query) => moved.predicate(q) && q.state.data === undefined && q.isActive()
+    void qc.cancelQueries({ ...moved, predicate: first }).then(() => qc.invalidateQueries(moved))
+  }
+}
 export const copyRenewed = (space: string) => appClients().forEach((qc) => void invalidateListings(qc, space))
 
 // What a person's own listings name a page by while they have a draft of it: the server puts the draft's label (its

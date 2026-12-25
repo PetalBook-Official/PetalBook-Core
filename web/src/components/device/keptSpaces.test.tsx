@@ -481,6 +481,25 @@ describe('signing out with changes in a kept space', () => {
   })
 })
 
+describe('a connection that is found gone by the first list of a space', () => {
+  it('shows that list from the device', async () => {
+    let gone = false
+    await start({ kept: true, path: () => '/me', online: () => !gone })
+    const list = () => engine!.asked.some((a) => a.path.startsWith(`/spaces/${space}/pages`))
+    await settle(() => $('[data-nav="home"]') !== null, 'the bar', 750)
+    const through = globalThis.fetch
+    globalThis.fetch = (async (input, init) => {
+      if (gone && !String(input).startsWith('/device/')) throw new TypeError('Failed to fetch')
+      return through(input, init)
+    }) as typeof fetch
+    // Nothing has been read of the space, and nobody knows yet.
+    gone = true
+    await click($('[data-nav="home"]')!)
+    await settle(list, 'the list is asked of the device', 750)
+    await settle(() => document.body.textContent!.includes('一页'), 'the list', 750)
+  }, 40_000)
+})
+
 describe('signing out with texts that no list has', () => {
   const answer = (which: string) =>
     $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
