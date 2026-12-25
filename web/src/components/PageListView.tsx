@@ -889,13 +889,14 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               </PageHeading>
               {above && <div className="mb-2">{above}</div>}
               {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
-              wraps when there is no room, so a phone does not spend a row on a lone "+". */}
+              wraps when there is no room, so a phone does not spend a row on a lone "+". Under the name it starts where
+              the name does. */}
               <Rows
                 as="div"
                 on={`${active?.id}:${modified}`}
                 key={viewsPending ? 'waiting' : 'tools'}
                 data-stands="all"
-                className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 pb-fade empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0"
+                className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 px-2 pb-fade @xl/main:px-0 empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0"
               >
                 {scope && viewsPending && (
                   <>
