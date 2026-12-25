@@ -105,22 +105,12 @@ func (s *Service) takeInto(ctx context.Context, r row, up Upstream, sp *space.Sp
 			return err
 		}
 	}
-	items, err := s.items(ctx, r, st)
-	if err != nil {
-		return err
-	}
-	var held []Held
-	for _, it := range items {
-		if it.Held != "" {
-			held = append(held, Held{Path: it.Path, Reason: it.Held, Limit: it.Limit})
-		}
-	}
-	if err := s.update(ctx, r.ID, func(r *row) {
-		r.Shared, r.Looked, r.Unsent, r.Held = tip, tip, len(items), held
+	if err := s.count(ctx, r.ID, st, func(r *row) {
+		r.Shared, r.Looked = tip, tip
 		if all && !low {
 			r.Synced = s.now()
 		}
-	}, nil); err != nil || !low {
+	}); err != nil || !low {
 		return err
 	}
 	return ErrDiskFull

@@ -2,6 +2,7 @@ package phone
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"net/http"
 
@@ -76,6 +77,7 @@ func (e *Engine) write(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e.api.ServeHTTP(w, r)
+	e.copies.Recount(r.PathValue("space")) // a draft is no change the space tells of
 }
 
 // onlineOnly refuses what is there when the space is asked of the server.
@@ -121,9 +123,7 @@ func (e *Engine) settle(w http.ResponseWriter, r *http.Request) {
 	if readOnly == nil {
 		// One that is not written, since the page is another by now for example, is
 		// found below.
-		if err := e.api.CommitDrafts(ctx, id); err != nil {
-			e.opt.Logger.Warn("not every draft could be written to its file", "space", id, "error", err)
-		}
+		e.commitDrafts(ctx, id)
 	}
 	synced := e.copies.SyncNow(ctx, id)
 	why, err := e.copies.WouldLose(ctx, id)
@@ -143,6 +143,15 @@ func (e *Engine) settle(w http.ResponseWriter, r *http.Request) {
 		e.opt.Logger.Info("a space stays with the device", "space", id, "reason", out.Reason, "left", why, "error", errors.Join(synced, err))
 	}
 	localapi.WriteJSON(w, http.StatusOK, out)
+}
+
+// commitDrafts writes the drafts of a space to its files, so that they are sent.
+// One that cannot be written stays, and is found by who looks whether something is
+// left.
+func (e *Engine) commitDrafts(ctx context.Context, id string) {
+	if err := e.api.CommitDrafts(ctx, id); err != nil {
+		e.opt.Logger.Warn("not every draft could be written to its file", "space", id, "error", err)
+	}
 }
 
 // notSettled is the reason for a space that is not settled: what the person can

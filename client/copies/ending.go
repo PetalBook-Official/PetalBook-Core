@@ -689,7 +689,11 @@ func (s *Service) lostWith(ctx context.Context, r row) string {
 		exported = c.exported
 	}
 	s.mu.Unlock()
-	if why == "" || exported == "" || space.StateClean(s.opt.Layout.StateDir(r.ID)) != "" {
+	unfinished := space.StateClean
+	if s.opt.Stores != nil {
+		unfinished = space.Unfinished
+	}
+	if why == "" || exported == "" || unfinished(s.opt.Layout.StateDir(r.ID)) != "" {
 		return why
 	}
 	if now, err := s.contents(ctx, r.ID); err != nil || now != exported {

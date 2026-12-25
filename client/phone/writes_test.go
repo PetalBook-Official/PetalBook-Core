@@ -221,10 +221,9 @@ func TestASpaceIsWrittenInWithoutANetwork(t *testing.T) {
 	w.ok(t, "POST", w.at+"/pages/batch", obj{"op": "move", "ids": []string{two}, "folder": "Chest"})
 	w.ok(t, "DELETE", w.at+"/pages/"+three, nil)
 
-	want := map[string]string{"One.md": copies.ItemChanged, "Chest/New.md": copies.ItemNew, "Chest/Two.md": copies.ItemMoved, "Three.md": copies.ItemDeleted}
+	want := map[string]string{"One.md": copies.ItemChanged, "Chest/.gitkeep": copies.ItemNew, "Chest/New.md": copies.ItemNew, "Chest/Two.md": copies.ItemMoved, "Three.md": copies.ItemDeleted}
 	for range 2 {
 		got := w.items(t)
-		delete(got, "Chest/.gitkeep")
 		if !maps.Equal(got, want) {
 			t.Errorf("not sent: %v, not %v", got, want)
 		}
@@ -514,30 +513,21 @@ func TestAWriteIsMadeOnce(t *testing.T) {
 func TestSettle(t *testing.T) {
 	t.Parallel()
 	w := newWriter(t)
-	settle := func() (s Settled) {
-		t.Helper()
-		if code := w.do(t, "POST", "/api/copies/"+w.bo.ID+"/settle", obj{}, &s); code != 200 {
-			t.Fatalf("%d", code)
-		}
-		return s
-	}
+	settle := func() Settled { t.Helper(); return w.settle(t) }
 	if s := settle(); !s.Settled || s.Reason != "" || s.Unsent != 0 {
 		t.Errorf("nothing was written: %+v", s)
 	}
-	draft := func(line string) {
-		t.Helper()
-		d := w.with(t, w.page1(), line)
-		d["prev"] = ""
-		w.ok(t, "PUT", w.at+"/pages/"+w.page1()+"/draft", d)
-	}
+	draft := func(line string) { t.Helper(); w.draft(t, w.page1(), line) }
 	draft("drafted\n")
 	s := settle()
 	if b := w.file(t, "One.md"); !strings.HasSuffix(b, "drafted\n") {
 		t.Errorf("the draft is not in the file: %q", b)
 	}
-	// Whether it was sent by now is told by the disk, whoever sends.
-	if why, err := w.e.copies.WouldLose(t.Context(), w.bo.ID); err != nil || s.Settled != (why == "") || !s.Settled && (s.Reason != ReasonUnsent || s.Unsent != 1) {
+	if why, err := w.e.copies.WouldLose(t.Context(), w.bo.ID); err != nil || why != "" || !s.Settled || s.Reason != "" || s.Unsent != 0 {
 		t.Errorf("%+v, and would be lost: %q %v", s, why, err)
+	}
+	if w.bo.Tip(); !strings.HasSuffix(pages(t, w.bo.Root)["One.md"], "drafted\n") {
+		t.Error("the server does not have it")
 	}
 	if err := w.e.Pause(t.Context()); err != nil {
 		t.Fatal(err)

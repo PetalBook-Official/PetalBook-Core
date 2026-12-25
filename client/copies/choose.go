@@ -116,7 +116,7 @@ func neverSent(p string) string {
 	switch {
 	case strings.HasPrefix(p, ".petalbook/"):
 		return HeldSetting
-	case strings.HasPrefix(p, "."), strings.Contains(p, "/."):
+	case strings.HasPrefix(p, "."), strings.Contains(strings.TrimSuffix(p, "/.gitkeep"), "/."): // but for what keeps a folder
 		return HeldName // hidden files are not a space's
 	}
 	return ""

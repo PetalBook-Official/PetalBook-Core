@@ -53,6 +53,13 @@ func (k *kept) send(t *testing.T) {
 	})
 }
 
+// closeUnsent ends the device without a network: it sends as it closes otherwise.
+func (k *kept) closeUnsent() {
+	k.srv.Always("", copiestest.Fault{Drop: "before"})
+	defer k.srv.Always("", copiestest.Fault{})
+	k.d.close()
+}
+
 // onlyOnThePhone is everything that a phone can have and its server not: what to
 // do for it, and the lines that an export has then, by file ("" for any).
 var onlyOnThePhone = map[string]struct {
@@ -96,7 +103,7 @@ var onlyOnThePhone = map[string]struct {
 	}, map[string]string{"Kept/2026-12-25/1/Old.md": "once mine"}},
 	"a record that cannot be read": {func(t *testing.T, k *kept) {
 		k.d.edit(k.id, k.pages[0], add("mine\n"))
-		k.d.close()
+		k.closeUnsent()
 		file := filepath.Join(k.d.dir, "unsent", k.id, k.pages[0]+".unsent")
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -109,7 +116,7 @@ var onlyOnThePhone = map[string]struct {
 	"a change that cannot be read": {func(t *testing.T, k *kept) {
 		k.d.edit(k.id, k.pages[0], add("mine\n"))
 		k.send(t)
-		k.d.close()
+		k.closeUnsent()
 		file := filepath.Join(k.d.dir, "unsent", k.id, "change-1.sent")
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -374,7 +381,7 @@ func TestAnExportOnAPhoneWithoutTheSpace(t *testing.T) {
 	k := newWritten(t, 2)
 	k.d.edit(k.id, k.pages[0], add("mine\n"))
 	k.draft(t, k.pages[1], "a draft\n")
-	k.d.close()
+	k.closeUnsent()
 	list, err := filepath.Glob(filepath.Join(k.d.dir, "state", k.id, "index.db*"))
 	if err != nil || len(list) == 0 {
 		t.Fatal(list, err)

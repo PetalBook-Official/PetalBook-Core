@@ -98,8 +98,8 @@ func (s *Service) sendFiles(ctx context.Context, r row, up Upstream, sp *space.S
 		}
 		var paths []string
 		for _, f := range files {
-			// One that cannot be read stays, and one that no server takes: the file that
-			// keeps an empty folder. The others do not wait for them.
+			// One that cannot be read stays, and one that no server takes. The others do
+			// not wait for them.
 			if p := cmp.Or(f.Path, f.From); p != "" && f.Record == "" && neverSent(p) == "" {
 				paths = append(paths, p)
 			}
@@ -217,7 +217,7 @@ func (s *Service) unsentAtStart(id string) (unsent, onItsWay bool) {
 	if !s.opt.Writes {
 		return false, false
 	}
-	if space.StateClean(s.opt.Layout.StateDir(id)) != "" {
+	if space.Unfinished(s.opt.Layout.StateDir(id)) != "" {
 		unsent = true // the space makes a change of it when it is opened
 	}
 	st, done := s.store(id)

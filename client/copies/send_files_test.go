@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -89,9 +90,8 @@ func TestAPhoneSends(t *testing.T) {
 	}
 }
 
-// A folder without a page is a hidden file, which the server does not take from a
-// device: it stays, is said to, and keeps nothing else from going.
-func TestAnEmptyFolderStaysOnThePhone(t *testing.T) {
+// A folder without a page goes too, and its number is not one of what is left.
+func TestAnEmptyFolderGoes(t *testing.T) {
 	t.Parallel()
 	w := newSender(t)
 	w.d.in(w.id, func(sp *space.Space) {
@@ -99,24 +99,74 @@ func TestAnEmptyFolderStaysOnThePhone(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	w.d.edit(w.id, w.page, add("typed here\n"))
 	soon(w.d)
-	has(t, w.sp.Root, "typed here")
-	u, err := w.d.svc.Unsent(t.Context(), w.id)
-	if err != nil || len(u.Items) != 1 || u.Items[0].Path != "Empty/.gitkeep" || u.Items[0].Held != copies.HeldName {
+	if u, err := w.d.svc.Unsent(t.Context(), w.id); err != nil || len(u.Items) != 0 {
 		t.Errorf("%+v %v", u, err)
 	}
-	if s := w.d.status(w.id); s.Unsent != 1 || len(s.Held) != 1 || s.Error != "" {
+	if s := w.d.status(w.id); s.State != copies.StateOK || s.Unsent != 0 || len(s.Held) != 0 {
 		t.Errorf("%+v", s)
 	}
-	// It is not tried again and again.
-	w.srv.Reset()
-	soon(w.d)
-	w.d.pass(time.Hour)
-	w.d.svc.Poll()
-	if n := w.srv.Count(""); n != 1 {
-		t.Errorf("%d requests", n)
+	if _, err := os.Stat(filepath.Join(w.sp.Root, "Empty", ".gitkeep")); err != nil {
+		t.Error(err)
 	}
+}
+
+// What is written is counted at once, without a sync and without a network, and so
+// is a draft when its owner says so; not while the service is paused, but then.
+func TestWhatIsWrittenIsCounted(t *testing.T) {
+	t.Parallel()
+	w := newSender(t)
+	w.srv.Always("", copiestest.Fault{Drop: "before"})
+	counts := func(n int) {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); w.d.status(w.id).Unsent != n; time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%+v, not %d", w.d.status(w.id), n)
+			}
+		}
+	}
+	draft := func(page string) {
+		t.Helper()
+		if _, err := userstate.PutDraft(t.Context(), w.d.state.Q(), userstate.Draft{SpaceID: w.id, PageID: page, UserID: userstate.LocalUserID, BaseRev: "x",
+			Meta: `{"title":"Page"}`, Body: "a draft", Updated: time.Now()}, "", time.Hour, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		w.d.svc.Recount(w.id)
+	}
+	w.d.edit(w.id, w.page, add("typed here\n"))
+	counts(1)
+	draft(w.page)
+	made := w.d.create(w.id, "Made", "x\n")
+	counts(2)
+	w.d.restart()
+	counts(2) // from the row: the space is not open
+	if err := w.d.svc.Pause(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.d.create(w.id, "Another", "x\n")
+	disk := sizes(t, w.d.dir)
+	w.d.svc.Recount(w.id)
+	time.Sleep(20 * time.Millisecond)
+	if now := sizes(t, w.d.dir); now != disk || w.d.status(w.id).Unsent != 2 {
+		t.Errorf("counted while it is paused")
+	}
+	w.d.svc.Resume()
+	counts(3)
+	// A draft that ends without a change is found by who asks for the list.
+	w.d.in(w.id, func(sp *space.Space) {
+		if err := sp.Delete(space.Author{}, made); err != nil {
+			t.Fatal(err)
+		}
+	})
+	draft("DRAFT00001")
+	counts(3)
+	if _, err := w.d.state.Q().Exec(t.Context(), `DELETE FROM drafts`); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := w.d.svc.Unsent(t.Context(), w.id); err != nil || len(u.Items) != 2 {
+		t.Errorf("%+v %v", u, err)
+	}
+	counts(2)
 }
 
 // The request, or the answer, is lost: what was typed is there once, in one commit,

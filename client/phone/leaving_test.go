@@ -84,7 +84,7 @@ func TestSignOutAsks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w, e := newWriting(t)
-			w.srv.Always("", copiestest.Fault{Drop: "before"})
+			w.sent.off.Store(true)
 			c.do(t, w, e)
 			if err := e.SignOut(t.Context(), copies.NotAsked, ""); !errors.Is(err, copies.ErrUnsent) {
 				t.Fatalf("signed out: %v", err)
@@ -210,6 +210,7 @@ func TestADamagedAccountIsNotForgotten(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w, e := newWriting(t)
+			w.sent.off.Store(true) // or it is sent as the engine closes
 			w.edit(t, e, mine)
 			if err := e.Close(t.Context()); err != nil {
 				t.Fatal(err)

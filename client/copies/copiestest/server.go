@@ -294,8 +294,9 @@ func (s *Server) Next(route string, f ...Fault) {
 	s.faults[route] = append(s.faults[route], f...)
 }
 
-// Always gives every request of a route this fault, but for those that Next
-// gives another; the zero Fault ends that.
+// Always gives every request of a route this fault, or every request there is
+// for the route "", but for those that Next gives another; the zero Fault ends
+// that.
 func (s *Server) Always(route string, f Fault) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -547,7 +548,10 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 		s.seen = append(s.seen, r.Method+" "+r.URL.String())
 		s.clients = append(s.clients, r.Header.Get(copies.ClientHeader))
 		s.installs = append(s.installs, r.Header.Get(copies.InstallHeader))
-		f := s.always[name]
+		f, ok := s.always[name]
+		if !ok {
+			f = s.always[""]
+		}
 		if q := s.faults[name]; len(q) > 0 {
 			f, s.faults[name] = q[0], q[1:]
 		}

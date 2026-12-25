@@ -60,9 +60,15 @@ type world struct {
 
 // sent counts the requests that leave the device. The server sees one that was
 // cut off only later, or not at all.
-type sent struct{ n, open atomic.Int64 }
+type sent struct {
+	n, open atomic.Int64
+	off     atomic.Bool // there is no network, for this device
+}
 
 func (s *sent) RoundTrip(r *http.Request) (*http.Response, error) {
+	if s.off.Load() {
+		return nil, errors.New("there is no network")
+	}
 	s.n.Add(1)
 	s.open.Add(1)
 	defer s.open.Add(-1)

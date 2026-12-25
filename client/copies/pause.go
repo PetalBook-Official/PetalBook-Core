@@ -75,10 +75,17 @@ func (s *Service) Resume() {
 			}
 		}
 	}
-	for _, c := range s.copies {
+	var count []string
+	for id, c := range s.copies {
 		c.due = c.notBefore
+		if c.uncounted {
+			count = append(count, id)
+		}
 	}
 	s.mu.Unlock()
+	for _, id := range count {
+		s.Recount(id)
+	}
 	s.changed()
 	s.poke()
 }

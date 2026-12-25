@@ -69,7 +69,7 @@ func release(root string) {
 
 // SignOut deletes everything that is kept of the account on this device, and
 // closes the engine. how is what the person chose for what is not sent
-// (copies.Leaving). Without a choice, and whenever something is left that the
+// (copies.Leaving); to be sent, drafts are written to their pages first. Without a choice, and whenever something is left that the
 // choice does not cover, it is copies.ErrUnsent: then, as after any error but one
 // of the deleting itself, nothing was deleted and the engine goes on. exportTo is
 // for copies.ExportFirst: a new folder outside of Options.Dir that the person can
@@ -124,6 +124,13 @@ func (e *Engine) leave(ctx context.Context, how copies.Leaving, exportTo string)
 	if how != copies.DiscardThem {
 		if err := e.unlisted(); err != nil {
 			return err
+		}
+	}
+	if how == copies.SendFirst {
+		for _, c := range e.copies.List() {
+			if e.copies.MayWrite(c.ID) == nil && c.State != copies.StateMaking {
+				e.commitDrafts(ctx, c.ID)
+			}
 		}
 	}
 	stay, err := e.copies.Leave(ctx, e.account, how, exportTo)

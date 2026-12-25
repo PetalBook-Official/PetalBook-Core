@@ -3,6 +3,7 @@ package copies
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 )
@@ -77,11 +78,99 @@ func (s *Service) Unsent(ctx context.Context, id string) (Unsent, error) {
 		return Unsent{}, err
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if c := s.copies[id]; c != nil {
 		out.Conflicts = append(out.Conflicts, c.conflictPages...)
+		r = c.row
+	}
+	s.mu.Unlock()
+	if len(out.Items) != r.Unsent {
+		s.Recount(id)
 	}
 	return out, nil
+}
+
+// Recount has the number of what is not sent (Status.Unsent) counted anew, beside:
+// something was written in the copy, or a draft of it. It opens no space. Many calls at a time are one
+// count, and only another number is written down. Paused, it waits for Resume.
+func (s *Service) Recount(id string) {
+	if s.opt.Stores == nil || !s.opt.Writes {
+		return
+	}
+	s.mu.Lock()
+	c := s.copies[id]
+	start := c != nil && c.State != stateMaking && !c.counting
+	if c != nil {
+		c.uncounted = true
+		c.counting = c.counting || start
+	}
+	s.mu.Unlock()
+	if start {
+		s.spawn(func() { s.recount(id, c) })
+	}
+}
+
+func (s *Service) recount(id string, c *copyState) {
+	for {
+		ctx, done, err := s.begin(s.stop)
+		s.mu.Lock()
+		if err != nil || !c.uncounted {
+			c.counting = false
+			s.mu.Unlock()
+			if err == nil {
+				done()
+			}
+			return
+		}
+		c.uncounted = false
+		s.mu.Unlock()
+		err = func() error {
+			sp, release, ok := s.opt.Manager.AcquireOpen(id)
+			if !ok {
+				return nil // it is counted as it is opened (Attach)
+			}
+			defer release()
+			st, ok := sp.Taker().(receiver)
+			if !ok {
+				return errNoReceiver
+			}
+			return s.count(ctx, id, st, func(*row) {})
+		}()
+		done()
+		if err != nil {
+			// The next write, sync or start counts again.
+			s.log.Info("what is not sent of a copy could not be counted", "space", id, "error", err)
+			s.mu.Lock()
+			c.counting = false
+			c.uncounted = c.uncounted || errors.Is(context.Cause(ctx), ErrPaused)
+			s.mu.Unlock()
+			return
+		}
+	}
+}
+
+// count notes how much of a copy is not sent, and what of that is held, with what
+// else f changes.
+func (s *Service) count(ctx context.Context, id string, st receiver, f func(*row)) error {
+	s.countMu.Lock() // or an older count could be noted after a newer
+	defer s.countMu.Unlock()
+	r, ok := s.row(id)
+	if !ok {
+		return ErrNoCopy
+	}
+	items, err := s.items(ctx, r, st)
+	if err != nil {
+		return err
+	}
+	var held []Held
+	for _, it := range items {
+		if it.Held != "" {
+			held = append(held, Held{Path: it.Path, Reason: it.Held, Limit: it.Limit})
+		}
+	}
+	return s.update(ctx, id, func(r *row) {
+		r.Unsent, r.Held = len(items), held
+		f(r)
+	}, nil)
 }
 
 // items are the Items of a copy that st keeps: what the store has in memory, and

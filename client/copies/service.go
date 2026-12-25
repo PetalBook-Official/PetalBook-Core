@@ -211,6 +211,9 @@ type copyState struct {
 	// it to be over because the copy is to go.
 	cancel   context.CancelFunc
 	stopping int
+	// uncounted: something was written since the last count of what is not sent;
+	// counting: one is under way, or about to be (Recount).
+	uncounted, counting bool
 	// exported is what the copy held when it was exported to be signed out.
 	exported string
 }
@@ -218,12 +221,14 @@ type copyState struct {
 // Service keeps the copies. It is safe for concurrent use.
 //
 // Locks, in the order they are taken: a copy's op, the space (the manager's,
-// then the engine's own), wmu, mu. mu guards the maps and what they hold and is
+// then the engine's own), countMu, wmu, mu. mu guards the maps and what they hold and is
 // never held while anything is waited for.
 type Service struct {
 	opt Options
 	now func() time.Time
 	log *slog.Logger
+
+	countMu sync.Mutex // one count of what is not sent at a time (unsent.go)
 
 	wmu sync.Mutex // one change of the rows at a time: file and memory in one order
 
@@ -1134,7 +1139,15 @@ func (s *Service) Attach(ctx context.Context, e spaces.Entry, sp *space.Space) {
 	id := e.ID
 	if s.opt.Stores != nil {
 		if s.opt.Writes {
-			sp.OnKept(func() { s.committed(id) })
+			sp.OnKept(func() {
+				s.committed(id)
+				s.Recount(id)
+			})
+			// The last run may have ended before it was counted.
+			if st, ok := sp.Taker().(receiver); !ok {
+			} else if err := s.count(ctx, id, st, func(*row) {}); err != nil {
+				s.log.Warn("what is not sent of a copy could not be counted", "space", id, "error", err)
+			}
 		}
 		return // what the server has comes by TakeIn
 	}
@@ -1804,6 +1817,8 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 			}
 			if !idle(r, v, kept[r.ID]) || byHand {
 				jobs = append(jobs, job{r.ID, v})
+			} else if r.Unsent > 0 {
+				s.Recount(r.ID) // a draft ends without a word when it is as the page
 			}
 			if h.Role != "" && h.Role != r.Role {
 				if err := s.update(ctx, r.ID, func(r *row) { r.Role = h.Role }, nil); err != nil {
