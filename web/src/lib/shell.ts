@@ -80,6 +80,23 @@ export const sayReady = () => void call('app.ready')
 export const setTitleBar = (bar: TitleBar) => call('titlebar.set', bar)
 // Resolves when the menu closes.
 export const popupMenu = (at: { x: number; y: number }) => call('menu.popup', at)
+
+// A menu of the system's own at an entry of the shell's bar (apps.md §7.6): the page says what is in it, and is told
+// what was chosen, null for nothing.
+export interface MenuChoice {
+  id: string
+  label: string
+  detail: string
+  // Its name in the system's own set of icons.
+  icon: { ios: string; android: string }
+  disabled: boolean
+}
+export const choosesInShell = () => has('nav.bar') && has('menu.choose')
+export async function chooseInShell(entry: string, choices: MenuChoice[]): Promise<string | null> {
+  const a = (await current()!.call('menu.choose', { entry, choices })) as { id?: unknown } | null | undefined
+  return typeof a?.id === 'string' ? a.id : null
+}
+
 export const setShellTheme = (mode: 'light' | 'dark' | 'system') => void call('theme.set', { mode })
 
 // Printing. A phone app's web view has `print` as well, but there it does nothing: a phone's shell prints, or nobody.

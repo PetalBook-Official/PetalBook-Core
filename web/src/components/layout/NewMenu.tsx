@@ -6,15 +6,16 @@ import { Spinner } from '@/components/common'
 import { useFileOps } from '@/components/files/FileOps'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { baseName, pathAfter } from '@/lib/folders'
-import { shellIdentity } from '@/lib/shell'
+import { chooseInShell, choosesInShell, shellIdentity } from '@/lib/shell'
 import { edgePadding, useShellBarPlace } from '@/lib/windowEdges'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
 import { tnav } from '@/i18n/nav'
 import { useQuickCapture } from './QuickCapture'
 
-// What New in the bar of a phone offers: a page, or a quick note. The web draws it over a shell's own bar too, so that
-// there is one list of what can be made; it only takes the shapes of the system it is on.
+// What New in the bar of a phone offers: a page, or a quick note. There is one list of what can be made, and it is this
+// one. A shell that has a menu of its own for it shows it (a page cannot draw an iPhone's glass); else the web
+// draws it, over a shell's own bar too, in the shapes of the system it is on.
 
 // From the bar, as from the other floating bars (ui/floatingGap).
 const GAP = 10
@@ -89,6 +90,50 @@ export function NewMenu({
     // In the press itself: a phone brings its keyboard up for nothing later.
     capture.open()
   }
+  const intoPage = tnav.create.pageIn(folder === '' ? (space?.name ?? '') : baseName(folder))
+  const intoNote = tnav.create.noteIn(t.nav.inbox)
+
+  // The shell's own menu; the web's where that one fails.
+  const [failed, setFailed] = useState(false)
+  const inShell = choosesInShell() && !failed
+  const choose = () =>
+    chooseInShell('new', [
+      {
+        id: 'page',
+        label: tnav.create.page,
+        detail: intoPage,
+        icon: { ios: 'doc.badge.plus', android: 'note_add' },
+        disabled: !ops,
+      },
+      {
+        id: 'note',
+        label: t.nav.quickNote,
+        detail: intoNote,
+        icon: { ios: 'square.and.pencil', android: 'edit_note' },
+        disabled: !capture.available,
+      },
+    ])
+  const chosen = (id: string | null) => {
+    if (id === 'page') void makePage()
+    else if (id === 'note') makeNote()
+    else onOpenChange(false)
+  }
+  const latest = useRef({ choose, chosen })
+  useEffect(() => {
+    latest.current = { choose, chosen }
+  })
+  useEffect(() => {
+    if (!open || !inShell) return
+    let on = true
+    latest.current.choose().then(
+      (id) => on && latest.current.chosen(id),
+      () => on && setFailed(true),
+    )
+    return () => {
+      on = false
+    }
+  }, [open, inShell])
+  if (inShell) return null
 
   return (
     <DropdownMenu
@@ -108,7 +153,7 @@ export function NewMenu({
         <Choice
           icon={making ? <Spinner /> : <FilePlus2 />}
           label={tnav.create.page}
-          into={tnav.create.pageIn(folder === '' ? (space?.name ?? '') : baseName(folder))}
+          into={intoPage}
           className={look.row}
           disabled={!ops}
           onClick={() => void makePage()}
@@ -116,7 +161,7 @@ export function NewMenu({
         <Choice
           icon={<PenLine />}
           label={t.nav.quickNote}
-          into={tnav.create.noteIn(t.nav.inbox)}
+          into={intoNote}
           className={look.row}
           disabled={making || !capture.available}
           onClick={makeNote}

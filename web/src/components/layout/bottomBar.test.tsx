@@ -476,6 +476,62 @@ describe('in a shell that draws the bar', () => {
     await settle(() => visible() === false, 'the quick note over the page')
   })
 
+  it('has New’s choices in the shell’s own menu where it has one, and does what was chosen', async () => {
+    let answer: (a: unknown) => void = () => {}
+    const asked = () => shell!.calls.filter((c) => c.name === 'menu.choose')
+    shell = installFakeShell({
+      calls: ['nav.bar', 'menu.choose'],
+      events: ['nav.select'],
+      controls: 'none',
+      platform: 'ios',
+      answers: { 'menu.choose': () => new Promise((done) => (answer = done)) },
+    })
+    app = await openApp(home)
+    await settle(() => told().at(-1)?.canCreate === true, 'the state')
+    const press = () => act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await press()
+    await settle(() => asked().length === 1, 'the menu')
+    expect(choices()).toHaveLength(0)
+    const { entry: at, choices: said } = asked()[0].payload as { entry: string; choices: Record<string, unknown>[] }
+    expect(at).toBe('new')
+    expect(said).toEqual([
+      {
+        id: 'page',
+        label: tnav.create.page,
+        detail: tnav.create.pageIn(app.fx.data.spaces[0].info.name),
+        icon: { ios: 'doc.badge.plus', android: 'note_add' },
+        disabled: false,
+      },
+      {
+        id: 'note',
+        label: t.nav.quickNote,
+        detail: tnav.create.noteIn(t.nav.inbox),
+        icon: { ios: 'square.and.pencil', android: 'edit_note' },
+        disabled: false,
+      },
+    ])
+    // Closed without a choice, New asks again.
+    await act(async () => answer({ id: null }))
+    expect(dialog()).toBeNull()
+    await press()
+    await settle(() => asked().length === 2, 'the menu again')
+    await act(async () => answer({ id: 'note' }))
+    await settle(() => dialog()?.textContent?.includes(t.capture.title) ?? false, 'the quick note')
+  })
+
+  it('draws New’s choices itself where the shell’s menu fails', async () => {
+    shell = installFakeShell({
+      calls: ['nav.bar', 'menu.choose'],
+      events: ['nav.select'],
+      controls: 'none',
+      answers: { 'menu.choose': () => Promise.reject(new Error('no')) },
+    })
+    app = await openApp(home)
+    await settle(() => told().at(-1)?.canCreate === true, 'the state')
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => choices().length === 2, 'what New offers')
+  })
+
   describe('at the side', () => {
     const open = async (path: string | ((fx: FixtureServer) => string)) => {
       shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select', 'insets'], controls: 'none' })
