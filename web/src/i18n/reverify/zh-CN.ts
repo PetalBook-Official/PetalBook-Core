@@ -3,7 +3,7 @@
 export const reverifyZhCN = {
   title: '请再验证一次身份',
   help: '这个操作会改变账号的保护方式，需要你再验证一次身份才能继续。已填写的内容不会丢失。',
-  or: '或者',
+  others: '其他验证方式',
   passkey: '使用通行密钥',
   passkeyWorking: '正在等待你的通行密钥……',
   passkeyCanceled: '未完成通行密钥验证。可以重试，或换一种方式。',
@@ -16,7 +16,7 @@ export const reverifyZhCN = {
   passwordSubmit: '验证',
   verifying: '正在验证……',
   wrongPassword: '密码不正确，请重试。',
-  emailMe: '通过邮件接收验证码',
+  emailMe: '发送邮件验证码',
   emailSending: '正在发送……',
   emailSent: (address: string) => `验证码已发到 ${address}，10 分钟内有效。`,
   codeLabel: '验证码',

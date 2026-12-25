@@ -239,7 +239,6 @@ export function ReverifyDialog({
     <Button
       type="button"
       variant={atFoot === 'passkey' ? 'default' : 'outline'}
-      className="self-end"
       busy={busy === 'passkey'}
       disabled={busy !== null}
       onClick={() => void presentPasskey()}
@@ -252,7 +251,6 @@ export function ReverifyDialog({
     <Button
       type="button"
       variant={atFoot === 'email' ? 'default' : 'outline'}
-      className="self-end"
       busy={busy === 'send'}
       disabled={busy !== null || cooling}
       onClick={() => void sendCode()}
@@ -268,7 +266,6 @@ export function ReverifyDialog({
           key={p.slug || p.start}
           type="button"
           variant={atFoot === 'signin' ? 'default' : 'outline'}
-          className="self-end"
           busy={leaving !== '' && leaving === p.slug}
           disabled={busy !== null}
           onClick={() => void signInAgain(p.start, p.slug)}
@@ -280,7 +277,6 @@ export function ReverifyDialog({
       <Button
         type="button"
         variant={atFoot === 'signin' ? 'default' : 'outline'}
-        className="self-end"
         disabled={busy !== null}
         onClick={() => void signInAgain()}
       >
@@ -312,9 +308,10 @@ export function ReverifyDialog({
               ? signInButtons
               : null
 
-  // The choices of the body, one after another with "or" between two of them.
+  // What the way at the foot is not: small buttons in one row under it.
   const passkeyInBody = has('passkey') && atFoot !== 'passkey'
   const emailInBody = has('email') && atFoot !== 'email'
+  const signInInBody = has('signin') && atFoot !== 'signin'
 
   return (
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
@@ -329,47 +326,36 @@ export function ReverifyDialog({
               {methods.length === 0 && offer.methods.includes('passkey') && (
                 <p className="text-sm text-muted-foreground">{tr.passkeyUnsupportedInApp}</p>
               )}
-              {passkeyInBody && passkeyButton}
               {has('password') && (
-                <>
-                  {passkeyInBody && <Divider />}
-                  <form
-                    id={`${formId}-password`}
-                    className="flex flex-col gap-3"
-                    onSubmit={(e) => void submitPassword(e)}
-                    noValidate
-                  >
-                    <Field
-                      label={tr.passwordLabel}
-                      help={tr.passwordHelp}
-                      type="password"
-                      name="password"
-                      autoComplete="current-password"
-                      autoFocus={!has('passkey')}
-                      className={field}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                  </form>
-                </>
+                <form id={`${formId}-password`} onSubmit={(e) => void submitPassword(e)} noValidate>
+                  <Field
+                    label={tr.passwordLabel}
+                    help={tr.passwordHelp}
+                    type="password"
+                    name="password"
+                    autoComplete="current-password"
+                    autoFocus={!has('passkey')}
+                    className={field}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </form>
               )}
-              {emailInBody && (
-                <>
-                  {(passkeyInBody || has('password')) && <Divider />}
-                  {emailButton}
-                </>
+              {signInOnly && <p className="text-sm text-muted-foreground">{tr.signInOnly}</p>}
+              {(passkeyInBody || emailInBody || signInInBody) && (
+                <div role="group" aria-label={tr.others} className="flex flex-col gap-2">
+                  {!signInOnly && <p className="text-xs text-muted-foreground">{tr.others}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    {passkeyInBody && passkeyButton}
+                    {emailInBody && emailButton}
+                    {signInInBody && signInButtons}
+                  </div>
+                </div>
               )}
               {has('signin') && (
-                <>
-                  {(passkeyInBody || has('password') || emailInBody) && <Divider />}
-                  <div className="flex flex-col gap-2">
-                    {signInOnly && <p className="text-sm text-muted-foreground">{tr.signInOnly}</p>}
-                    {atFoot !== 'signin' && signInButtons}
-                    <p className="text-xs text-muted-foreground">
-                      {inSheet && providers.length > 0 ? tr.signInHelpInApp : tr.signInHelp}
-                    </p>
-                  </div>
-                </>
+                <p className="text-xs text-muted-foreground">
+                  {inSheet && providers.length > 0 ? tr.signInHelpInApp : tr.signInHelp}
+                </p>
               )}
             </>
           ) : (
@@ -390,7 +376,7 @@ export function ReverifyDialog({
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               />
-              <div className="flex flex-wrap justify-end gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -425,16 +411,6 @@ export function ReverifyDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function Divider() {
-  return (
-    <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
-      <span className="h-px flex-1 bg-border" />
-      {tr.or}
-      <span className="h-px flex-1 bg-border" />
-    </div>
   )
 }
 

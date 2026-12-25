@@ -3,7 +3,7 @@ import type { ReverifyMessages } from '../reverifyTypes.ts'
 export const reverifyEn: ReverifyMessages = {
   title: 'Verify it is you',
   help: 'This changes how your account is protected, so verify yourself again to continue. Nothing you have typed is lost.',
-  or: 'or',
+  others: 'Other ways to verify',
   passkey: 'Use a passkey',
   passkeyWorking: 'Waiting for your passkey…',
   passkeyCanceled: 'The passkey check was not completed. You can try again, or use another way.',

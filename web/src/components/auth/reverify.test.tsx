@@ -69,7 +69,7 @@ async function open(over: Partial<ReverifyRec> = {}) {
 }
 
 describe('verifying again before a high-risk action', () => {
-  it('offers the methods the person has, the passkey first, and a name and a role for the dialog', async () => {
+  it('offers the methods the person has, the field for the password first and the others in one row, and a name and a role for the dialog', async () => {
     await open()
     const d = dialog()!
     expect(d.getAttribute('role')).toBe('dialog')
@@ -77,11 +77,11 @@ describe('verifying again before a high-risk action', () => {
     const order = [...d.querySelectorAll('button, input')].map(
       (el) => (el as HTMLElement).textContent || (el as HTMLInputElement).type,
     )
-    expect(order.findIndex((s) => s.includes(tr.passkey))).toBeLessThan(order.indexOf('password'))
-    expect(order.indexOf('password')).toBeLessThan(order.findIndex((s) => s.includes(tr.emailMe)))
-    // As wide as their words, at the right, and 44 px to a finger; none is a second primary button.
+    expect(order.indexOf('password')).toBeLessThan(order.findIndex((s) => s.includes(tr.passkey)))
+    const others = d.querySelector(`[role="group"][aria-label="${tr.others}"]`)!
+    expect([...others.querySelectorAll('button')].map((b) => b.textContent)).toEqual([tr.passkey, tr.emailMe])
+    // As wide as their words, and 44 px to a finger; none is a second primary button.
     for (const b of [button(tr.passkey), button(tr.emailMe)]) {
-      expect(b!.className).toContain('self-end')
       expect(b!.dataset.variant).toBe('outline')
       expect(b!.className).not.toMatch(/(?:^|\s)w-full/)
       expectCompactHit(b!)
