@@ -93,8 +93,13 @@ export function NewMenu({
   const intoPage = tnav.create.pageIn(folder === '' ? (space?.name ?? '') : baseName(folder))
   const intoNote = tnav.create.noteIn(t.nav.inbox)
 
-  // The shell's own menu; the web's where that one fails.
+  // The shell's own menu; the web's where that one fails, for this time only: the next press asks the shell again.
   const [failed, setFailed] = useState(false)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setFailed(false)
+  }
   const inShell = choosesInShell() && !failed
   const choose = () =>
     chooseInShell('new', [

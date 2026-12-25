@@ -7,13 +7,17 @@ import { installAppReady } from './lib/appReady'
 import { installFocusRing } from './lib/focusRing'
 import { installKeyboardAway } from './lib/keyboardAway'
 import { installLastPointer } from './lib/lastPointer'
+import { setShellLanguage } from './lib/shell'
 import { installStaleChunkHandler } from './lib/staleChunk'
 import { installTitleBar } from './lib/titleBar'
 import { installWindowEdges } from './lib/windowEdges'
+import { lang } from './i18n/current'
 
 installStaleChunkHandler()
 // Before the first render: the rows at the window's top ask as they mount whether the window has a title bar.
 installTitleBar()
+// Another language is another load of the page (i18n/current.ts), so once is enough.
+setShellLanguage(lang)
 // So that the first page drawn already reaches the window's edges.
 installWindowEdges()
 // A tap beside a field, or a drag of the page, puts a touch screen's keyboard away.

@@ -14,6 +14,7 @@ import {
   printsHere,
   setNavBar,
   setNavLayers,
+  setShellLanguage,
   setShellTheme,
   shellGoesBack,
   setTitleBar,
@@ -49,11 +50,15 @@ describe('in a browser', () => {
 
 describe('in a shell', () => {
   it('makes only the calls the shell lists', async () => {
-    fake = installFakeShell({ calls: ['theme.set'] })
+    fake = installFakeShell({ calls: ['theme.set', 'language.set'] })
     expect(inShell()).toBe(true)
     await setTitleBar(bar)
     setShellTheme('dark')
-    expect(fake.calls).toEqual([{ name: 'theme.set', payload: { mode: 'dark' } }])
+    setShellLanguage('zh-CN')
+    expect(fake.calls).toEqual([
+      { name: 'theme.set', payload: { mode: 'dark' } },
+      { name: 'language.set', payload: { tag: 'zh-CN' } },
+    ])
   })
 
   it('swallows a call that fails', async () => {

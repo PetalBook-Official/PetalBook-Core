@@ -98,6 +98,8 @@ export async function chooseInShell(entry: string, choices: MenuChoice[]): Promi
 }
 
 export const setShellTheme = (mode: 'light' | 'dark' | 'system') => void call('theme.set', { mode })
+// The language of the page's own words, a full tag: the shell's words are in it too.
+export const setShellLanguage = (tag: string) => void call('language.set', { tag })
 
 // Printing. A phone app's web view has `print` as well, but there it does nothing: a phone's shell prints, or nobody.
 // A desktop's window prints as a browser does.

@@ -519,17 +519,25 @@ describe('in a shell that draws the bar', () => {
     await settle(() => dialog()?.textContent?.includes(t.capture.title) ?? false, 'the quick note')
   })
 
-  it('draws New’s choices itself where the shell’s menu fails', async () => {
+  it('draws New’s choices itself where the shell’s menu fails, and asks the shell again the next time', async () => {
+    let fails = true
+    const asked = () => shell!.calls.filter((c) => c.name === 'menu.choose').length
     shell = installFakeShell({
       calls: ['nav.bar', 'menu.choose'],
       events: ['nav.select'],
       controls: 'none',
-      answers: { 'menu.choose': () => Promise.reject(new Error('no')) },
+      answers: { 'menu.choose': () => (fails ? Promise.reject(new Error('no')) : new Promise(() => {})) },
     })
     app = await openApp(home)
     await settle(() => told().at(-1)?.canCreate === true, 'the state')
     await act(async () => shell!.emit('nav.select', { id: 'new' }))
     await settle(() => choices().length === 2, 'what New offers')
+    fails = false
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => choices().length === 0, 'the choices closed')
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => asked() === 2, 'the shell asked again')
+    expect(choices()).toHaveLength(0)
   })
 
   describe('at the side', () => {
