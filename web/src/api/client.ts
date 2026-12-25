@@ -428,12 +428,15 @@ function readMarker(): string | null | undefined {
 /** Who is signed in here, as far as this device was told: '' after a sign-out, null or undefined where it does not say. */
 export const signedInMark = readMarker
 
+// Whether the person on the screen is from a kept session, which the server has not confirmed yet.
+let adopted = false
 /** The app begins as the person of a session that was kept (lib/lastAnswers), as if the server had just given it. */
 export function adoptSession(s: SessionInfo) {
   notePlace(s)
   accountsServer = s.mode === 'accounts'
   markSignedIn()
   rememberUser(s.user?.id ?? null)
+  adopted = s.user !== null
 }
 
 const namesAnother = () => {
@@ -1840,9 +1843,10 @@ export const api = {
         rememberUser(s.user.id)
       }
     }
-    // The person the app shows is not signed in any more, as any other request would be told.
-    if (!s.user && accountsServer && before !== null && learned === known && viewAsId() === null)
-      markSignedOut(s.endedReason)
+    // The person the app began as is not signed in any more, as any other request would be told. (Elsewhere the session
+    // itself says that nobody is: a page that needs no sign-in goes on.)
+    if (!s.user && adopted && learned === known && viewAsId() === null) markSignedOut(s.endedReason)
+    adopted = false
     return s
   },
   // The session's current organization, which a request that names none falls back to (the switcher sets it).
