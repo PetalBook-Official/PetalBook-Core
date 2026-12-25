@@ -46,7 +46,8 @@ export function knownPage(qc: QueryClient, space: string, id: string): KnownPage
     for (const child of Object.values(v)) look(child)
   }
   for (const queryKey of [keys.space(space), ['search']])
-    for (const [, data] of qc.getQueriesData({ queryKey })) look(data)
+    // (A page that was read before is no listing: it says nothing of a title, and is out of date before one is.)
+    for (const [key, data] of qc.getQueriesData({ queryKey })) if (key[2] !== 'seen') look(data)
   if (best?.title) return best
   // One that has just been made is in no list yet.
   const made = lastMade(space, id)

@@ -1030,7 +1030,21 @@ export const pageReadMark = (): number => pageReads
 // Whether `page` came from a read that started after `mark` (and so after the page's saves then pending settled).
 export const pageReadAfter = (page: Page, mark: number): boolean => (readNumbers.get(page) ?? 0) > mark
 
+// A page as it was last read, kept for a while after it is left, so that opening it again shows its text at once. For the
+// eye alone: an editor starts from a read of its own (pageReadAfter). In the query client, so it goes with the person's.
+const SEEN_MS = 5 * 60_000
+const seenKey = (space: string, id: string) => [...keys.space(space), 'seen', id] as const
+export const seenPage = (qc: QueryClient, space: string, id: string): Page | null =>
+  qc.getQueryData<Page>(seenKey(space, id)) ?? null
+/** Null: what was kept is out of date. */
+export function keepSeen(qc: QueryClient, space: string, id: string, page: Page | null) {
+  const queryKey = seenKey(space, id)
+  qc.removeQueries({ queryKey, exact: true })
+  if (page) qc.getQueryCache().build<Page, Error>(qc, { queryKey, gcTime: SEEN_MS }).setData(page)
+}
+
 export function usePage(space: string, id: string) {
+  const qc = useQueryClient()
   return useQuery({
     queryKey: keys.page(space, id),
     queryFn: async ({ signal }) => {
@@ -1040,6 +1054,7 @@ export function usePage(space: string, id: string) {
       await settled(pageOf(draftRef(currentPersonId() ?? 'local', space, id)))
       const page = await spaceApi(space).getPage(id, signal)
       readNumbers.set(page, n)
+      keepSeen(qc, space, id, page)
       return page
     },
     // Every read is its own object, even when nothing changed: its number tells when it was made.

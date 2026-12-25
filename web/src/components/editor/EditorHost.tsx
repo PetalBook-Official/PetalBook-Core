@@ -7,6 +7,7 @@ import { usePlaceGone } from '@/lib/navPlaces'
 import type { Page } from '@/api/types'
 import {
   invalidateListings,
+  seenPage,
   pageReadAfter,
   pageReadMark,
   useActiveSpace,
@@ -74,7 +75,11 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   const { page, error, refetch } = useFreshPage(space, id, sessionKey)
   // While the page loads, what it will look like as far as is known: the width its header named when it was last read
   // (else the person's default), and the way the person edits (a peek is rich text alone).
-  const width = widthOfPage(usePage(space, id).data?.meta, useDefaultWidth())
+  const read = usePage(space, id).data
+  // What was read a moment ago stands in until the page is here.
+  const qc = useQueryClient()
+  const seen = page ? null : seenPage(qc, space, id)
+  const width = widthOfPage((read ?? seen)?.meta, useDefaultWidth())
 
   // On a phone the page slides in, and its editor is made once it stands. One that has been made stays.
   const slides = useSliding() && frame.kind === 'page'
@@ -84,10 +89,10 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   const [tap] = useState(() => new StillTap())
   useEffect(() => () => tap.drop(), [tap, sessionKey])
   const press = (button: string) => tap.keep(button)
-  const known = useKnownDocument(space, id, page)
+  const known = useKnownDocument(space, id, page ?? seen)
   const head = useKnownHead(id, known, press)
   const still = useStillPage({
-    page: wait && loadMode() !== 'source' ? page : null,
+    page: loadMode() === 'source' ? null : wait ? page : seen,
     head,
     space,
     userId,
@@ -124,6 +129,8 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
         width={width}
         mode={frame.kind === 'peek' ? 'rich' : loadMode()}
         head={frame.kind === 'peek' ? undefined : still}
+        // With its text in it, the placeholder is not waited for.
+        soon={!!seen && frame.kind !== 'peek' && still !== head}
       />
     </>
   )

@@ -694,6 +694,10 @@ export class SaveController {
   }
   // The file as the server has it. While the text is on an older rev of it, with the header of that one: what is shown
   // and edited goes with the text, and what others wrote is shown when the text has it too.
+  // Its page has been deleted: nothing of it is to be kept.
+  get isDiscarded(): boolean {
+    return this.discarded
+  }
   get page(): Page {
     const tb = this.typedOn()
     if (!tb) return this.file

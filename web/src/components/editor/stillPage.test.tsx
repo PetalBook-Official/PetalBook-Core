@@ -98,17 +98,20 @@ describe('a page that slides in', () => {
     role?: 'editor' | 'viewer'
     // The page is not read before this.
     until?: Promise<unknown>
+    // ... and no later read of it either: what this gives at each one.
+    gate?: () => Promise<unknown> | undefined
     // What a listing says of the page besides its title.
     listed?: Record<string, unknown>
     prepare?: (space: ReturnType<typeof sharedSpace>, id: string, rev: string, user: string) => void
   }
   const open = async (body: string, meta: Record<string, unknown> = {}, scene: Scene = {}) => {
-    const { typed = false, role = 'editor', until, listed = {}, prepare } = scene
+    const { typed = false, role = 'editor', until, gate, listed = {}, prepare } = scene
     let space = ''
     m = await mount(null, {
       signIn: true,
       fixtures: { mode: 'accounts' },
-      delay: (method, url) => (until && method === 'GET' && url.endsWith(`/pages/${id}`) ? until : 0),
+      delay: (method, url) =>
+        method === 'GET' && url.endsWith(`/pages/${id}`) ? (gate?.() ?? until ?? 0) : 0,
       entries: (fx) => {
         const shared = sharedSpace(fx.data, 'editor')
         space = shared.info.id
@@ -149,7 +152,7 @@ describe('a page that slides in', () => {
   }
   const editor = () => document.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')
   const waiting = () => document.querySelector('[data-skeleton="editor"]')
-  const part = (name: string) => document.querySelector(`[data-same="${name}|${id}"]`)
+  const part = (name: string) => document.querySelector(`[data-same^="${name}|${id}|"]`)
 
   it('shows its fields and first lines as they will be, and has its editor once it stands', async () => {
     await open('First line\n\nSecond line', { tags: ['spring'] })
@@ -485,5 +488,73 @@ describe('a page that slides in', () => {
     expect(view.dom.firstChild).toBe(dom)
     expect(state.doc.textContent).toBe('Text')
     await vi.waitFor(() => expect(view.isDestroyed).toBe(true))
+  })
+
+  // --- opened again ---
+  describe('a page that was open a moment ago', () => {
+    let hold: Promise<void> | undefined
+    let release = () => {}
+    const holdReads = () => void (hold = new Promise<void>((r) => (release = r)))
+    const release_ = () => act(async () => release())
+    beforeEach(() => void (hold = undefined))
+    const space = () => m!.fx.data.spaces.at(-1)!.info.id
+    const openAgain = () => act(async () => void go(`/s/${space()}/p/${id}`))
+    const leave = async () => {
+      await act(async () => void go(-1))
+      await settle(() => document.querySelector('[data-slot="list"]') !== null, 'the list')
+      await act(async () => void (await new Promise((r) => setTimeout(r, 30))))
+    }
+    const first = async (body: string) => {
+      await open(body, {}, { gate: () => hold })
+      await move(false)
+      await settle(() => editor() !== null, 'the editor')
+    }
+    const changeElsewhere = (body: string) => {
+      const on = m!.fx.on(space())
+      const page = on('GET', `/pages/${id}`).body as { rev: string; meta: object }
+      expect(on('PUT', `/pages/${id}`, { baseRev: page.rev, meta: page.meta, body }).status).toBe(200)
+    }
+
+    it('shows its text at once, and has its editor from a read of its own', async () => {
+      await first('Old words')
+      await leave()
+      changeElsewhere('New words\n')
+      holdReads()
+      slide.on = false
+      await openAgain()
+      expect(part('text')!.textContent).toBe('Old words')
+      expect(editor()).toBeNull()
+      // It is not waited for: nothing holds it back.
+      expect(waiting()!.getAttribute('style')).toContain('--pb-late: 0s')
+      await release_()
+      await settle(() => editor() !== null, 'the editor')
+      expect(editor()!.textContent).toBe('New words')
+    })
+
+    it('does not show the text from before what was written there', async () => {
+      await first('Old words')
+      await act(async () => void editor()!.editor!.commands.insertContentAt(1, 'Very '))
+      holdReads()
+      await leave()
+      slide.on = false
+      await openAgain()
+      expect(part('text')?.textContent ?? '').not.toBe('Old words')
+      await settle(() => part('text') === null || part('text')!.textContent === 'Very Old words', 'no old text')
+      await release_()
+      await settle(() => editor() !== null, 'the editor')
+      expect(editor()!.textContent).toBe('Very Old words')
+    })
+
+    it('shows nothing of it to who has read nothing themselves', async () => {
+      await first('Old words')
+      await leave()
+      await m!.unmount()
+      holdReads()
+      slide.on = false
+      await open('Old words', {}, { gate: () => hold })
+      expect(waiting()).not.toBeNull()
+      expect(part('text')).toBeNull()
+      await release_()
+    })
   })
 })
