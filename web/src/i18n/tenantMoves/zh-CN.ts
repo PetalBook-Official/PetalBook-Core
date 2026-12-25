@@ -56,7 +56,7 @@ export const tenantMovesZhCN = {
     >,
   },
   merge: {
-    action: '合并到…',
+    action: '合并',
     title: (name: string) => `将「${name}」合并到另一个组织`,
     help: '成员、组和空间都将迁入目标组织。合并后，此组织将被停用并放入回收站，保留期满后清除。',
     target: '合并到',

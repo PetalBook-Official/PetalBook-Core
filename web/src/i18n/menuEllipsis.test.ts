@@ -210,7 +210,14 @@ describe('the "…" of Settings', () => {
   })
 })
 
-// The menu labels that a button shows as they are. A label is followed through the imports of the words and plain
+// Words with "…" that say what is under way ("Saving…"), which a button does show.
+const underWay = (text: string) => /^(?:Confirm in the prompt|Another)…|^(?:\S+ )?\S+ing\b/u.test(text)
+const dotted = (key: string) => {
+  const text = label('en-US', key)
+  return typeof text === 'string' && text.endsWith('…') && !underWay(text)
+}
+
+// The words with "…" that a button shows as they are. A label is followed through the imports of the words and plain
 // constants (`const w = ts.passkeys`).
 const BUTTONS = new Set(['Button', 'button', 'RowAction', 'Tool', 'BarButton', 'MeRow'])
 const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx'], {
@@ -249,7 +256,7 @@ function dottedButtons(path: string, source: string): string[] {
     }
     if (inButton && ts.isPropertyAccessExpression(node)) {
       const key = keyOf(node)
-      if (key !== undefined && ASKS.includes(key))
+      if (key !== undefined && dotted(key))
         found.push(`${path}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${key}`)
     }
     ts.forEachChild(node, (child) => visit(child, inButton))
@@ -258,7 +265,7 @@ function dottedButtons(path: string, source: string): string[] {
   return found
 }
 
-describe('the words of a menu on a button', () => {
+describe('the words of a button', () => {
   it('lose the "…"', () => {
     expect([onButton('Share…'), onButton('分享…'), onButton('Pin')]).toEqual(['Share', '分享', 'Pin'])
   })

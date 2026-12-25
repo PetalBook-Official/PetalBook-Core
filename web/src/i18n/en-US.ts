@@ -347,7 +347,7 @@ export const en: Messages = {
       faultKept:
         'Could not save. The latest changes are still on this device and are sent again when you type on, or with “Try again”.',
       conflicted: 'There is a conflict. Your changes are not saved.',
-      resolve: 'Resolve…',
+      resolve: 'Resolve',
       headerBroken: 'The header has a mistake and cannot be read. Until it is put right, some changes are not saved.',
       notKept: 'Not saved, and not kept on this device',
       notKeptHint:
@@ -537,7 +537,7 @@ export const en: Messages = {
     folderSiteHint: 'A small website you can view offline or publish anywhere',
     spaceTitle: 'Export space',
     spaceHelp: 'Export every page of this space, with the attachments they use, as a zip.',
-    spaceOpen: 'Export space…',
+    spaceOpen: 'Export space',
     spaceDialogTitle: (name) => `Export space “${name}”`,
     formatPrompt: 'Choose a format.',
     planning: 'Checking the export…',
@@ -1200,7 +1200,7 @@ export const en: Messages = {
     checkTitle: 'Problems',
     checkHelp:
       'Files with a problem: no or repeated ids, headers that cannot be read, fields that do not fit, broken links, missing attachments and titles that repeat.',
-    checkLink: 'See the problems…',
+    checkLink: 'See the problems',
     checkCount: (n) => (n === 1 ? 'There is 1 problem now.' : `There are ${n} problems now.`),
     checkNone: 'No problems found now.',
     checkDot: 'Has problems',
@@ -1978,7 +1978,7 @@ export const en: Messages = {
     pageTitle: (space) => `${space} · Import Markdown`,
     settingsTitle: 'Import',
     settingsHelp: 'Bring existing Markdown files (single files, or one .zip) in as pages.',
-    settingsLink: 'Import Markdown…',
+    settingsLink: 'Import Markdown',
     intro:
       'Pick one or more .md or .markdown files, or one .zip (Markdown files and folders inside). Pages that already exist are not replaced.',
     filesLabel: 'Files to import',

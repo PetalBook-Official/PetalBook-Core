@@ -83,7 +83,7 @@ export const groupsEn: GroupsMessages = {
       already > 0 ? `Added ${added}; ${already} were in the group already` : `Added ${added}`,
     tooMany: 'At most 500 people at a time.',
     rename: 'Rename',
-    delete: 'Delete…',
+    delete: 'Delete',
     deleteTitle: (name: string) => `Delete "${name}"?`,
     deleteHelp: 'People, spaces and drafts are not deleted; what people reach through this group is gone at once.',
     deleteConfirm: 'Delete',

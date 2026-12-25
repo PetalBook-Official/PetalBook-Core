@@ -1,7 +1,7 @@
 import type { PeopleMessages } from '../peopleTypes.ts'
 
 export const peopleEn: PeopleMessages = {
-  add: 'Add…',
+  add: 'Add',
   addPeople: 'Add people',
   addGroups: 'Add groups',
   addHelp: 'Pick from the people of your organization, or import a file.',
@@ -229,7 +229,7 @@ export const peopleEn: PeopleMessages = {
     password: 'Password',
     passwordHelp: 'You never see their password. Send a reset link, or set a temporary one.',
     sendReset: 'Send reset link',
-    setTemporary: 'Set a temporary password…',
+    setTemporary: 'Set a temporary password',
     temporaryTitle: 'Set a temporary password',
     temporaryHelp:
       'They must replace it as soon as they sign in with it, and every session they have now ends. You will not see it again after it is set.',

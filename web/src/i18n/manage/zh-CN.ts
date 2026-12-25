@@ -266,7 +266,7 @@ export const manageZhCN: ManageMessages = {
       cache: '服务器上的副本',
       exportTitle: '先导出一份？',
       exportHelp: '导出为 zip 文件，包含空间当前的文件、草稿和远端地址。',
-      exportNow: '先导出…',
+      exportNow: '先导出',
       notExportable: '该空间在服务器上只剩索引，且当前无法连接远端，因此无法导出。',
       reason: '原因（可选，记入审计日志）',
       type: '输入空间名称以确认',

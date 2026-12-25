@@ -151,7 +151,7 @@ export const announcementsZhCN = {
     showMe: '先给自己看',
     shownToMe: '已显示给你，其他人看不到。1 小时后自动消失。',
     showMeFailed: '未能显示给你。',
-    send: '发送…',
+    send: '发送',
     done: '完成',
     loadFailed: '无法读取公告。',
     notFound: '找不到此公告。',

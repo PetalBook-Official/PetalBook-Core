@@ -196,7 +196,7 @@ export const githubZhCN: GitHubMessages = {
       provider_refused: 'GitHub 拒绝了请求。',
       app_missing_permission: 'App 或它的安装缺少权限，需要管理员处理。',
     },
-    showPicker: '从列表中选择…',
+    showPicker: '从列表中选择',
     hidePicker: '收起列表',
     noOwners: '没有可列出同步位置的账号。可直接在上方填写「所有者/名称」。',
     pickOwner: '账号',

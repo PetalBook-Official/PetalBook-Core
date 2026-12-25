@@ -131,7 +131,7 @@ export const pageSharingZhCN = {
   blockTitle: (name: string) => `阻止 ${name} 访问？`,
   blockText: '对方将无法通过此页面的任何链接打开它。作为空间或组织成员所拥有的访问权限不受影响。',
   blockAnyone: '对方退出登录后仍然可以阅读此页面。如需避免，请更换链接。',
-  replaceLink: '更换链接…',
+  replaceLink: '更换链接',
 
   // Before it becomes wider.
   ask: {

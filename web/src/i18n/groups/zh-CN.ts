@@ -82,7 +82,7 @@ export const groupsZhCN = {
       already > 0 ? `已加入 ${added} 人，${already} 人原本已在组中` : `已加入 ${added} 人`,
     tooMany: '一次最多添加 500 人。',
     rename: '改名',
-    delete: '删除…',
+    delete: '删除',
     deleteTitle: (name: string) => `删除「${name}」？`,
     deleteHelp: '组中的成员、空间和草稿都不会被删除；成员通过这个组获得的访问权限将立即失效。',
     deleteConfirm: '删除',

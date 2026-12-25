@@ -149,7 +149,7 @@ export const announcementsEn: AnnouncementMessages = {
     showMe: 'Show me first',
     shownToMe: 'It is shown to you and to nobody else. It disappears after 1 hour.',
     showMeFailed: 'It could not be shown to you.',
-    send: 'Send…',
+    send: 'Send',
     done: 'Done',
     loadFailed: 'The announcement could not be read.',
     notFound: 'This announcement was not found.',

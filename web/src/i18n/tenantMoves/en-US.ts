@@ -55,7 +55,7 @@ export const tenantMovesEn: TenantMovesMessages = {
     },
   },
   merge: {
-    action: 'Merge into…',
+    action: 'Merge',
     title: (name) => `Merge “${name}” into another organization`,
     help: 'Its people, groups and spaces move into the target. Afterward, this organization is disabled and moved to the recycle bin until its retention period ends.',
     target: 'Merge into',

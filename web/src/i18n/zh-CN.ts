@@ -347,7 +347,7 @@ export const zhCN = {
       failedDrafted: '版本保存失败，草稿已在服务器上。',
       faultKept: '保存失败。最新的更改仍保留在此设备上，继续输入时会再次发送，也可以点「重试」。',
       conflicted: '有冲突，你的更改尚未保存。',
-      resolve: '解决…',
+      resolve: '解决',
       headerBroken: '页头有错误，无法读取。改正之前，部分更改不会保存。',
       notKept: '未保存，也无法保留在此设备上',
       notKeptHint:
@@ -535,7 +535,7 @@ export const zhCN = {
     folderSiteHint: '一个小型网站，可离线查看，也可发布到任意位置',
     spaceTitle: '导出空间',
     spaceHelp: '将此空间的所有页面及其用到的附件导出为 zip。',
-    spaceOpen: '导出空间…',
+    spaceOpen: '导出空间',
     spaceDialogTitle: (name: string) => `导出空间「${name}」`,
     formatPrompt: '选择导出格式。',
     planning: '正在检查导出内容…',
@@ -1186,7 +1186,7 @@ export const zhCN = {
     checkTitle: '问题',
     checkHelp:
       '列出有问题的文件：缺失或重复的 id、无法读取的头部、不符合类型的字段、失效的链接、缺失的附件和重复的标题。',
-    checkLink: '查看问题…',
+    checkLink: '查看问题',
     checkCount: (n: number) => `现在有 ${n} 个问题。`,
     checkNone: '现在没有发现问题。',
     checkDot: '有问题',
@@ -1916,7 +1916,7 @@ export const zhCN = {
     pageTitle: (space: string) => `${space} · 导入 Markdown`,
     settingsTitle: '导入',
     settingsHelp: '把已有的 Markdown 文件（单个文件，或一个 .zip）导入成页面。',
-    settingsLink: '导入 Markdown…',
+    settingsLink: '导入 Markdown',
     intro:
       '可一次选择多个 .md 或 .markdown 文件，也可选择一个 .zip（其中包含 Markdown 文件和文件夹）。已有的页面不会被替换。',
     filesLabel: '要导入的文件',

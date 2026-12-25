@@ -55,7 +55,7 @@ export const todosZhCN = {
     tomorrow: '明天 09:00',
     monday: '下周一 09:00',
     field: (name: string) => `在“${name}”当天 09:00`,
-    custom: '自定义…',
+    custom: '自定义',
     date: '日期',
     time: '时间',
     email: '同时发送邮件给我',

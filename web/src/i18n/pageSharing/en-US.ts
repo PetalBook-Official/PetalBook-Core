@@ -140,7 +140,7 @@ export const pageSharingEn: PageSharingMessages = {
   blockText:
     'They will not be able to open this page by any link of it. Access they have as a member of the space or the organization stays.',
   blockAnyone: 'Without signing in, they can still read this page. Replace the link to prevent that.',
-  replaceLink: 'Replace link…',
+  replaceLink: 'Replace link',
 
   // Before it becomes wider.
   ask: {

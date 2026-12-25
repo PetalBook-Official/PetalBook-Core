@@ -74,7 +74,7 @@ export const myExportsEn: MyExportsMessages = {
     copyTitle: 'Copy of my account data',
     copyHelp: 'A zip of the data the server holds about your account, generated in the background.',
     readyNote: 'To request a new copy, delete this one first.',
-    open: 'Request a copy…',
+    open: 'Request a copy',
     dialogTitle: 'Request a copy of my account data',
     confirm: 'Request a copy',
     help: 'A zip of the data the server holds about your account. It is generated in the background and kept for a limited time.',
