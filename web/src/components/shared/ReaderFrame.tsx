@@ -43,9 +43,15 @@ export function ReaderFrame({
         data-stands="frame"
         className="sticky top-0 z-10 flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-background/95 py-2 pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] pt-[max(0.5rem,var(--safe-top),calc(var(--viewas-h)+0.5rem))] backdrop-blur"
       >
-        <Logo />
+        {/* In the narrowest window beside the system's buttons there is room for one of the two, and one row. */}
+        <Logo className={session?.user ? 'max-[359px]:in-data-window-controls:hidden' : undefined} />
         {/* On a phone the button of an account says the name: with it here too, the bar would take two rows. */}
-        <span className={cn('grow text-sm font-semibold whitespace-nowrap', session?.user && 'max-sm:sr-only')}>
+        <span
+          className={cn(
+            'grow text-sm font-semibold whitespace-nowrap max-[359px]:in-data-window-controls:sr-only',
+            session?.user && 'max-sm:sr-only',
+          )}
+        >
           {t.appName}
         </span>
         <div className="ml-auto flex items-center gap-2">

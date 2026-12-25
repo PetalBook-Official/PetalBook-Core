@@ -13,9 +13,10 @@ const base =
 export const topBarFrame =
   'bar-icons bar-line bar-strip sticky top-0 z-30 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background/85 pt-(--app-top) pr-[max(var(--bar-side),var(--clear-r),var(--row-end))] pb-(--topbar-under) pl-[max(var(--bar-side),var(--clear-l),calc(var(--row-l,0px)-var(--bar-l,0px)-var(--main-l)))] backdrop-blur'
 
-/** The head of a side panel: as tall as the bar, inside the panel, with nothing of the window's top to clear. */
+/** The head of a side panel: as tall as the bar, inside the panel, with nothing of the window's top to clear, but the
+ *  system's window buttons where the panel is the whole window (`--panel-l`, edges.css). */
 export const topBarPanelFrame =
-  'bar-icons bar-strip relative z-10 flex h-[calc(3.5rem+var(--bar-raise))] shrink-0 items-center gap-2 border-b bg-background pr-[max(var(--bar-side),var(--clear-r))] pl-(--bar-side)'
+  'bar-icons bar-strip relative z-10 flex h-[calc(3.5rem+var(--bar-raise))] shrink-0 items-center gap-2 border-b bg-background pr-[max(var(--bar-side),var(--clear-r))] pl-[max(var(--bar-side),var(--panel-l,0px))]'
 
 /** A square icon button: 36 px, a 44 px tap area on touch. On a phone it has no border: three or four boxes side by side fill
  *  the bar and crowd the page's name, and the icon alone says as much (the tap area stays). */

@@ -140,9 +140,26 @@ describe('the bar at the bottom', () => {
     fake.emit('insets', { bottom: 1 })
     expect(pressed.mock.calls).toEqual([['me']])
     expect(room.mock.calls).toEqual([
-      [{ top: 0, right: 0, bottom: 83, left: 0, row: null, corner: 0, bar: 'bottom' }],
-      [{ top: 0, right: 84, bottom: 34, left: 0, row: null, corner: 0, bar: 'bottom' }],
+      [{ top: 0, right: 0, bottom: 83, left: 0, row: null, controls: null, corner: 0, bar: 'bottom' }],
+      [{ top: 0, right: 84, bottom: 34, left: 0, row: null, controls: null, corner: 0, bar: 'bottom' }],
     ])
+  })
+})
+
+describe("the system's window buttons in the insets", () => {
+  it('are taken with their row, and as not there where that makes no sense', () => {
+    fake = installFakeShell({ events: ['insets'] })
+    const got: unknown[] = []
+    onInsets((insets) => got.push(insets.controls))
+    const say = (controls: unknown) => fake!.emit('insets', { bottom: 0, top: 53, controls })
+    const whole = { top: 10, height: 43, left: 66, right: 0 }
+    say(whole)
+    say({ top: 10, height: 43, right: 66, left: 'x' })
+    const none = [undefined, null, 66, {}, { ...whole, left: 0 }, { ...whole, height: 0 }, { ...whole, top: -1 }]
+    none.forEach(say)
+    say({ left: 66 })
+    say({ ...whole, left: NaN })
+    expect(got).toEqual([whole, { top: 10, height: 43, left: 0, right: 66 }, ...Array(none.length + 2).fill(null)])
   })
 })
 

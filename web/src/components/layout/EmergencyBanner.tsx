@@ -23,7 +23,7 @@ export function EmergencyBanner({ org, until, onLeave }: { org: string; until: s
       data-slot="emergency-banner"
       className="window-banner fixed inset-x-0 top-0 z-50 flex h-(--banner-h) items-center gap-2 bg-amber-700 text-sm text-white shadow-sm pb-fade dark:bg-amber-900"
     >
-      {'ref' in titleRow && <RowMenuButton className={onBanner} />}
+      {'data-titlebar-row' in titleRow && <RowMenuButton className={onBanner} />}
       <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
       {/* A phone has no room for the sentence: it says the hour the access ends at, which is what matters there, and
           the way out is the icon. The whole sentence is still read out. */}

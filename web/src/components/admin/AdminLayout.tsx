@@ -101,6 +101,8 @@ export function AdminLayout({
   // With controls at the left the window's buttons follow them at one place, over the sidebar's head or, while it is
   // folded and narrower than the controls, over the trail, which then starts at the window's edge.
   const lead = wide && bar.start
+  // The system's buttons alone in that row (a tablet's window): the brand stands beside them, or under them when folded.
+  const beside = !bar.on && bar.start && !bar.banner && !phone
   const current = sections.find((s) => s.key === active)
   // One thing at the top left of a phone: Back on a page opened from a list, the sections everywhere else.
   const [told, setTold] = useState<{ back: () => void } | null>(null)
@@ -128,12 +130,13 @@ export function AdminLayout({
       }
     >
       {lead && <div className="h-14 shrink-0" />}
+      {beside && collapsed && <div data-slot="controls-room" className="h-(--topbar-row) shrink-0" />}
       <Nav
         sections={sections}
         active={active}
         back={back}
         collapsed={collapsed}
-        head={wide && !lead ? titleRow : undefined}
+        head={(wide && !lead) || (beside && !collapsed) ? titleRow : undefined}
         scopeControl={<ScopeSelector variant="side" collapsed={collapsed} active={active} />}
         version={<VersionBadge site={site} collapsed={collapsed} />}
         fold={
@@ -347,7 +350,7 @@ function Nav({
         <div
           data-slot="admin-brand"
           {...head}
-          className={`flex items-center ${head ? 'h-14 pb-px' : 'h-10'} ${collapsed ? 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11' : `gap-2 ${head && has('menu.popup') ? 'pl-1' : 'pl-3'} ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
+          className={`flex items-center ${head ? 'h-14 pb-px' : 'h-10'} ${collapsed ? 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11' : `gap-2 ${head && has('menu.popup') ? 'pl-1' : head || closeRoom ? 'pl-[max(0.75rem,calc(var(--row-l,0px)-0.5rem))]' : 'pl-3'} ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
         >
           {head && !collapsed && <RowMenuButton className="size-7 pointer-coarse:size-7" />}
           <Logo />
