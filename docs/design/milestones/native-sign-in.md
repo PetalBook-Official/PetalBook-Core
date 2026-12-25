@@ -231,7 +231,7 @@ The app never shows another company's password field.
 | Google, GitHub, Apple, an organization's OIDC or SAML | In the browser (§4.3) |
 | Disabled account | No device is made: "This account is disabled", with the way to one's data on the web. A device whose owner is disabled later gets `invalid_grant` with `petalbook_reason: account_disabled` (§9.3) and works again if the account is enabled |
 | An organization's own host (`docs.acme.com`, `acme.<base>`) | The app never loads it; signing in for that organization runs on the official host (§4.4). Links to such a host open in the system browser |
-| Step-up (re-verification) | Password, passkey and mailed code work inside the window through the existing `/api/session/reverify/*` routes. Where the app has no passkeys, the page hides that choice. "Verify with your organization's sign-in" calls `account.reauthenticate`, which runs §4.3 |
+| Step-up (re-verification) | Password, passkey and mailed code work inside the window through the existing `/api/session/reverify/*` routes. Where the app has no passkeys, the page hides that choice. "Verify with your organization's sign-in" calls `account.reauthenticate`, which runs §4.3. For changing the password, a provider verifies the session that asks: `/api/session/reverify/signin/start` gives a ticket, taken to `signin.external` as for a link |
 
 | Passkeys on | How |
 |---|---|

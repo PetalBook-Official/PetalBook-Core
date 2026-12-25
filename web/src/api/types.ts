@@ -2496,6 +2496,9 @@ export interface PasskeyCeremony {
 // for high-risk actions"): a passkey, the password, a code mailed to a verified address, or signing in again through
 // a linked provider.
 export type ReverifyMethod = 'passkey' | 'password' | 'email' | 'signin'
+// What a verification is made for when it counts for that act alone, once (changing the password); any other action
+// takes a verification of any kind.
+export type ReverifyPurpose = 'password'
 export interface ReverifySignIn {
   slug: string
   name: string
@@ -2514,6 +2517,7 @@ export interface ReverifyState {
 }
 // What a refused high-risk request carries: what to verify with.
 export interface ReverifyOffer {
+  purpose?: ReverifyPurpose
   methods: ReverifyMethod[]
   signin: ReverifySignIn[]
 }

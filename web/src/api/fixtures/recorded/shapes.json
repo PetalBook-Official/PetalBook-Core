@@ -8601,7 +8601,10 @@
  "POST /api/account/password 403": {
   "error": "string",
   "message": "string",
-  "request?": "string"
+  "methods": [
+   "string"
+  ],
+  "purpose": "string"
  },
  "POST /api/account/tokens 201": {
   "secret": "string",
@@ -10058,6 +10061,11 @@
   "signin": [],
   "until": "string",
   "windowSeconds": "number"
+ },
+ "POST /api/session/reverify/password 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/session/reverify/password 403": {
   "error": "string",

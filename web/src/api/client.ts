@@ -124,6 +124,7 @@ import type {
   PasskeyCeremony,
   ReverifyMethod,
   ReverifyOffer,
+  ReverifyPurpose,
   ReverifyState,
   ProviderIntent,
   ProviderKind,
@@ -816,7 +817,7 @@ export function setReverifyHost(host: ReverifyHost | null): () => void {
 }
 const METHODS: readonly ReverifyMethod[] = ['passkey', 'password', 'email', 'signin']
 export function reverifyOfferOf(body: unknown): ReverifyOffer {
-  const b = (body ?? {}) as { methods?: unknown; signin?: unknown }
+  const b = (body ?? {}) as { methods?: unknown; signin?: unknown; purpose?: unknown }
   const methods = Array.isArray(b.methods) ? METHODS.filter((m) => (b.methods as unknown[]).includes(m)) : []
   const signin = Array.isArray(b.signin)
     ? (b.signin as unknown[]).filter(
@@ -827,7 +828,11 @@ export function reverifyOfferOf(body: unknown): ReverifyOffer {
           typeof (p as { name?: unknown }).name === 'string',
       )
     : []
-  return { methods, signin: signin.map((p) => ({ slug: String(p.slug ?? ''), name: p.name, start: p.start })) }
+  return {
+    ...(b.purpose === 'password' ? { purpose: b.purpose } : {}),
+    methods,
+    signin: signin.map((p) => ({ slug: String(p.slug ?? ''), name: p.name, start: p.start })),
+  }
 }
 
 // Asks before an action the page knows is high-risk, where a refusal after a click would cost the browser's
@@ -1834,9 +1839,8 @@ export const api = {
     request<{ groups: GroupRef[] }>(`/groups?q=${enc(q)}&limit=20`, { signal }),
   updateAccount: (input: { name?: string; username?: string; email?: string; lang?: string }) =>
     request<{ user: User; emailPending?: string }>('/account', { method: 'PATCH', body: input }),
-  // `current` is left out when the account has no password yet.
-  changePassword: (input: { current?: string; new: string }) =>
-    request<void>('/account/password', { method: 'POST', body: input }),
+  // The first password or another: the server asks for a verification made for it, every time.
+  changePassword: (password: string) => request<void>('/account/password', { method: 'POST', body: { new: password } }),
   // The person's picture (docs/api.md, "A person's avatar"): the image as the body, or the one their GitHub account has
   // (fetched once by the server); removing it goes back to the initials.
   setAvatar: (file: Blob) =>
@@ -1855,23 +1859,30 @@ export const api = {
       body: { purpose: 'signin', ...(ret ? { return: ret } : {}) },
     }),
   removeLink: (id: string) => request<void>(`/account/links/${enc(id)}`, { method: 'DELETE' }),
-  // Verifying the session again (docs/api.md, "Re-verification for high-risk actions"): the state, then each way.
+  // Verifying the session again (docs/api.md, "Re-verification for high-risk actions"): the state, then each way. With a purpose, it is made for that act alone.
   reverifyState: () => request<ReverifyState>('/session/reverify'),
-  reverifyPassword: (password: string) =>
-    request<ReverifyState>('/session/reverify/password', { method: 'POST', body: { password } }),
-  reverifyPasskeyBegin: () => request<PasskeyCeremony>('/session/reverify/passkey/begin', { method: 'POST', body: {} }),
+  reverifyPassword: (password: string, purpose?: ReverifyPurpose) =>
+    request<ReverifyState>('/session/reverify/password', { method: 'POST', body: { password, purpose } }),
+  reverifyPasskeyBegin: (purpose?: ReverifyPurpose) =>
+    request<PasskeyCeremony>('/session/reverify/passkey/begin', { method: 'POST', body: { purpose } }),
   reverifyPasskeyFinish: (ceremony: string, credential: unknown) =>
     request<ReverifyState>(`/session/reverify/passkey/finish?ceremony=${enc(ceremony)}`, {
       method: 'POST',
       body: credential,
     }),
-  reverifyEmailBegin: (address?: string) =>
+  reverifyEmailBegin: (purpose?: ReverifyPurpose) =>
     request<{ sent: boolean; address: string; expires: string }>('/session/reverify/email/begin', {
       method: 'POST',
-      body: address ? { address } : {},
+      body: { purpose },
     }),
   reverifyEmailFinish: (code: string) =>
     request<ReverifyState>('/session/reverify/email/finish', { method: 'POST', body: { code } }),
+  // At a linked provider, for the session that asks: where to send the browser, or in an app a ticket (as startLink).
+  startReverifySignIn: (provider: string, purpose: ReverifyPurpose, ret: string) =>
+    request<{ url: string } | { link: string; provider: string }>('/session/reverify/signin/start', {
+      method: 'POST',
+      body: { provider, purpose, return: ret },
+    }),
   // Registering a passkey: a ceremony, the browser's credential, then the list as it is.
   passkeyRegisterBegin: (name: string) =>
     request<PasskeyCeremony>('/account/passkeys/begin', { method: 'POST', body: { name } }),
