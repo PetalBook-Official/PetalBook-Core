@@ -414,9 +414,9 @@ describe('in a shell that draws the bar', () => {
     expect(told().at(-1)).toMatchObject({ active: 'me', visible: true })
     await act(async () => shell!.emit('nav.select', { id: 'search' }))
     await settle(() => document.querySelector('[data-search-dialog]') !== null, 'the search')
-    await settle(() => told().at(-1)?.visible === false, 'the bar under it')
-    // A dialog over a page that keeps the bar's room: a shell is to hold the page still.
-    expect(told().at(-1)?.room).toBe(true)
+    // The bar holds still beside it, also as the keyboard comes for its field.
+    await settle(() => told().at(-1)?.active === 'search', 'the entry that is on')
+    expect(told().at(-1)).toMatchObject({ visible: true, room: true })
     await act(async () => shell!.emit('nav.select', { id: 'nonsense' }))
     expect(where()).toBe('/me')
     await app.close()
@@ -563,9 +563,9 @@ describe('in a shell that draws the bar', () => {
       await select('search')
       await settle(searching, 'the search')
       expect(told().at(-1)).toMatchObject({ active: 'search', visible: true })
-      // At the bottom it would lie on the search.
+      // At the bottom too.
       await insets({ bar: 'bottom' })
-      expect(told().at(-1)).toMatchObject({ active: 'me', visible: false })
+      expect(told().at(-1)).toMatchObject({ active: 'search', visible: true })
     })
 
     it('goes for a dialog over the settings, and is back after it', async () => {

@@ -1,5 +1,6 @@
 import { useCallback, useRef, type Ref } from 'react'
 import { EASE, flow, motionOk, MS, ROOM } from '@/lib/motion'
+import { beginsDrawn } from '@/lib/drawn'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { give } from '@/lib/backing'
 import { comesUp, FEET, HEIGHT, rises, sunk } from '@/lib/rise'
@@ -13,6 +14,10 @@ import { comesUp, FEET, HEIGHT, rises, sunk } from '@/lib/rise'
 // - The foot stands: it stays at the bottom while the sheet grows over it, and is neither carried off nor brought back.
 // - A sheet that gets lower is above the window's edge for the moment. What would show under it is filled with the ground
 //   that is at its lower edge: under a foot that stands, that foot's own.
+
+// What grows out of its button. On a phone it does that in more time than elsewhere (motion.css), and is seen from the start.
+const GROWS = '[data-slot="dropdown-menu-content"], [data-slot="popover-content"]'
+const PHONE = '(width < 48rem)'
 
 interface Size {
   width: number
@@ -131,7 +136,13 @@ export function useSheetHeight(also?: Ref<HTMLElement>) {
       give(also, node)
       stop.current?.()
       if (node && !exitGhostSwitch.off) comesUp(node)
-      stop.current = node ? followHeight(node) : undefined
+      const height = node ? followHeight(node) : undefined
+      const motion =
+        node?.matches(GROWS) && motionOk() && window.matchMedia(PHONE).matches ? beginsDrawn(node) : undefined
+      stop.current = () => {
+        height?.()
+        motion?.()
+      }
     },
     [also],
   )

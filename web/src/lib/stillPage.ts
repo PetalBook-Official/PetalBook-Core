@@ -29,39 +29,101 @@ export function useStillPage(): boolean {
 
 // Between the first button and the end of what is in view.
 const UNDER = 12
+// While a keyboard comes up it may still say another height; after this the page stands.
+const COMES_MS = 500
 const px = (value: string) => parseFloat(value) || 0
 const inGhost = (el: Element) => el.closest('[data-motion-ghost]') !== null
 
-/** Takes the mark away (`data-low` on the page) where what is worked with has no room beside it. Everything is measured. */
-export function useMarkRoom(shellRef: RefObject<HTMLElement | null>) {
+/**
+ * Where what is worked with stands beside a keyboard on the screen: in the middle of what is left as the keyboard comes, and
+ * then it stays. Another step, a message, or a keyboard with or without its row of suggestions makes it longer below and
+ * moves nothing, unless the first button would be hidden: then it goes up by as much as that takes, and where even that is
+ * not enough the mark makes room (`data-low`). Everything is measured.
+ */
+export function useAuthPlace(shellRef: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const shell = shellRef.current
-    if (!shell) return
+    const above = shell?.firstElementChild as HTMLElement | null | undefined
+    const card = shell?.querySelector<HTMLElement>('[data-slot="auth-card"]')
+    if (!shell || !above || !card) return
     const root = document.documentElement
     const keyboard = () => px(root.style.getPropertyValue('--keyboard'))
     // What the page keeps clear below without a keyboard. (While its border still moves it says something in between.)
     let rest = keyboard() ? 0 : px(getComputedStyle(shell).borderBottomWidth)
     let was = 0
+    // The tallest the keyboard has been since it came: a lower one gives nothing back.
+    let tallest = 0
+    let came = 0
+    let place: number | null = null
+    let width = window.innerWidth
+
+    const least = () => px(getComputedStyle(above).minHeight)
+    const room = (under: number) => window.innerHeight - px(getComputedStyle(shell).borderTopWidth) - under
+    const middle = (inView: number) => {
+      const low = px(getComputedStyle(shell.lastElementChild!).minHeight)
+      const free = inView - card.offsetHeight
+      return Math.round(Math.max(least(), Math.min(free / 2, free - low)))
+    }
+    // Another way of saying the same height is no motion.
+    const at = (flex: string) => {
+      above.style.transition = 'none'
+      above.style.flex = flex
+      void above.offsetHeight
+      above.style.removeProperty('transition')
+    }
+    const go = (to: number) => {
+      // It goes from where it stands, also when that was only the middle.
+      if (!above.style.flex) at(`0 0 ${above.offsetHeight}px`)
+      above.style.flex = `0 0 ${to}px`
+    }
+    const free = () => void (above.style.flex && at(''))
+
     const look = () => {
-      const mark = shell.querySelector<HTMLElement>('[data-slot="auth-mark"]')
-      const card = shell.querySelector<HTMLElement>('[data-slot="auth-card"]')
-      if (!mark || !card) return
-      const inView = window.innerHeight - px(getComputedStyle(shell).borderTopWidth) - (keyboard() || rest)
+      const now = keyboard()
+      const turned = window.innerWidth !== width
+      width = window.innerWidth
+      if (turned) {
+        tallest = 0
+        came = performance.now()
+      }
+      if (now && !tallest && !turned) came = performance.now()
+      const grew = now > tallest
+      tallest = now ? Math.max(tallest, now) : 0
+      const inView = room(tallest || rest)
       const higher = inView > was + 1
       was = inView
+
+      const mark = shell.querySelector<HTMLElement>('[data-slot="auth-mark"]')
       const button = [...card.querySelectorAll('[type="submit"]')].find((el) => !inGhost(el)) ?? card
-      const words = mark.firstElementChild!
-      const own = [...words.children].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)
-      const gaps = px(getComputedStyle(words).rowGap) * Math.max(0, words.children.length - 1)
-      const above = px(getComputedStyle(shell.firstElementChild!).minHeight) + UNDER
-      const needed =
-        above + own + gaps + UNDER + button.getBoundingClientRect().bottom - mark.getBoundingClientRect().bottom
-      if (needed > inView) shell.setAttribute('data-low', '')
-      // (A step that needs less does not bring it back: it would come and go from step to step.)
-      else if (higher) shell.removeAttribute('data-low')
+      const used = button.getBoundingClientRect().bottom - card.getBoundingClientRect().top + UNDER
+      let without = used
+      if (mark) {
+        const words = mark.firstElementChild!
+        const own = [...words.children].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)
+        const gaps = px(getComputedStyle(words).rowGap) * Math.max(0, words.children.length - 1)
+        without = used - mark.getBoundingClientRect().height
+        if (least() + without + own + gaps + UNDER > inView) shell.setAttribute('data-low', '')
+        // (A step that needs less does not bring it back: it would come and go from step to step.)
+        else if (higher) shell.removeAttribute('data-low')
+      }
+
+      if (!now) {
+        if (place !== null) go(middle(inView))
+        place = null
+        return
+      }
+      const fits = Math.max(least(), Math.floor(inView - (shell.hasAttribute('data-low') ? without : used)))
+      const next = Math.min(
+        place === null || (grew && performance.now() - came < COMES_MS) ? middle(inView) : place,
+        fits,
+      )
+      if (next !== place) go(next)
+      place = next
     }
     const settled = (e: TransitionEvent) => {
-      if (e.target !== shell || keyboard()) return
+      if (keyboard()) return
+      if (e.target !== shell) return
+      free()
       rest = px(getComputedStyle(shell).borderBottomWidth)
       look()
     }
@@ -69,8 +131,7 @@ export function useMarkRoom(shellRef: RefObject<HTMLElement | null>) {
     const marks = new MutationObserver(look)
     marks.observe(root, { attributes: true, attributeFilter: ['style', 'data-keyboard'] })
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(look)
-    const card = shell.querySelector('[data-slot="auth-card"]')
-    if (card) sized?.observe(card)
+    sized?.observe(card)
     window.addEventListener('resize', look)
     shell.addEventListener('transitionend', settled)
     return () => {
@@ -78,6 +139,7 @@ export function useMarkRoom(shellRef: RefObject<HTMLElement | null>) {
       sized?.disconnect()
       window.removeEventListener('resize', look)
       shell.removeEventListener('transitionend', settled)
+      free()
     }
   }, [shellRef])
 }

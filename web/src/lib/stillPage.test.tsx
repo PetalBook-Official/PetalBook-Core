@@ -1,7 +1,7 @@
 import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { useMarkRoom } from './stillPage'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuthPlace } from './stillPage'
 
 // jsdom lays nothing out: the heights are what each element says of itself.
 const doc = document.documentElement
@@ -11,18 +11,19 @@ let button = 0
 
 function Page() {
   const shell = useRef<HTMLDivElement>(null)
-  useMarkRoom(shell)
+  useAuthPlace(shell)
   return (
     <div ref={shell} data-slot="auth-shell">
       <div style={{ minHeight: '20px' }} />
-      <div data-slot="auth-mark">
-        <div>
-          <i data-h="60" />
-        </div>
-      </div>
       <div data-slot="auth-card">
+        <div data-slot="auth-mark">
+          <div>
+            <i data-h="60" />
+          </div>
+        </div>
         <button type="submit" data-h="0" />
       </div>
+      <footer />
     </div>
   )
 }
@@ -37,7 +38,7 @@ const keyboard = (height: number) =>
 beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const height = Number((this as HTMLElement).dataset.h ?? 0)
-    return { height, bottom: this.matches('[type="submit"]') ? button : 0 } as DOMRect
+    return { height, top: 0, bottom: this.matches('[type="submit"]') ? button : 0 } as DOMRect
   })
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -78,4 +79,48 @@ it('comes back with the height, and not for a step that needs less', async () =>
   expect(low()).toBe(true)
   await keyboard(0)
   expect(low()).toBe(false)
+})
+
+describe('where it stands beside a keyboard', () => {
+  let card = 300
+  const above = () => (host.querySelector('[data-slot="auth-shell"]')!.firstElementChild as HTMLElement).style.flexBasis
+  beforeEach(async () => {
+    card = 300
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('[data-slot="auth-card"]') ? card : 0
+    })
+    vi.stubGlobal('innerHeight', 900)
+    button = 200
+    await act(async () => root.render(<Page />))
+  })
+  const later = (ms: number) => vi.spyOn(performance, 'now').mockReturnValue(performance.now() + ms)
+
+  it('is the middle of what the keyboard leaves, also when that says its height in two steps', async () => {
+    await keyboard(250)
+    await keyboard(300)
+    expect(above()).toBe('150px')
+  })
+
+  it('another step, and a keyboard with or without its row of suggestions, move nothing', async () => {
+    await keyboard(340)
+    const at = above()
+    later(2000)
+    await keyboard(300)
+    expect(above()).toBe(at)
+    card = 380
+    button = 260
+    await keyboard(340)
+    expect(above()).toBe(at)
+    await keyboard(360)
+    expect(above()).toBe(at)
+  })
+
+  it('goes up by as much as the button needs, and no further', async () => {
+    await keyboard(300)
+    later(2000)
+    button = 500
+    await keyboard(301)
+    // 599 in view, less the button's end and 12 under it.
+    expect(above()).toBe('87px')
+  })
 })

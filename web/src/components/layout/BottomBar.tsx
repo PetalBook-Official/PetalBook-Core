@@ -30,6 +30,7 @@ import { isSettingsPath, type SettingsState } from '@/components/settings/useSet
 import { useTheme } from '@/providers/theme'
 import { tnav } from '@/i18n/nav'
 import { tn } from '@/i18n/notify'
+import { EXIT_MS } from '@/components/ui/exitGhost'
 import { NewMenu } from './NewMenu'
 import { useTenant } from './TenantProvider'
 
@@ -64,7 +65,8 @@ export function BottomBar() {
   return (
     <>
       <Bar
-        active={active}
+        active={searching ? 'search' : active}
+        searching={searching}
         unread={unread}
         creating={creating}
         press={press}
@@ -203,6 +205,7 @@ function useBar(mobile: boolean) {
 
 function Bar({
   active,
+  searching,
   unread,
   creating,
   press,
@@ -211,6 +214,7 @@ function Bar({
   doc,
 }: {
   active: NavId
+  searching: boolean
   unread: number
   creating: boolean
   press: (id: NavId) => void
@@ -219,7 +223,16 @@ function Bar({
   doc: boolean
 }) {
   const waits = useUpdateWaits()
-  const away = keyboard || doc
+  // (Beside the search it holds still: the keyboard lies over it.)
+  const away = doc || (keyboard && !searching)
+  // It is over the search, also while that fades.
+  const [over, setOver] = useState(searching)
+  if (searching && !over) setOver(true)
+  useEffect(() => {
+    if (searching || !over) return
+    const timer = setTimeout(() => setOver(false), EXIT_MS)
+    return () => clearTimeout(timer)
+  }, [searching, over])
   // The room it takes (index.css, --bottom-inset). "away" is for the keyboard, which is over the safe area too; on a
   // document the page keeps that free as it does where there is no bar.
   const room = keyboard ? 'away' : doc ? undefined : 'shown'
@@ -234,8 +247,9 @@ function Bar({
       aria-label={tnav.label}
       data-slot="bottom-bar"
       data-state={away ? 'away' : 'shown'}
+      data-over={over ? '' : undefined}
       inert={away}
-      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) backdrop-blur transition-[translate,visibility] duration-rise ease-move data-[state=away]:invisible data-[state=away]:translate-y-full data-[state=away]:duration-sink print:hidden"
+      className="fixed inset-x-0 bottom-0 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) backdrop-blur data-[state=away]:invisible data-[state=away]:translate-y-full print:hidden"
     >
       {NAV_ENTRIES.map(({ id, icon }) => {
         const Icon = NAV_ICONS[icon.web]
@@ -374,10 +388,11 @@ function ShellBar({
   // written in with no keyboard on the screen. At the bottom it makes room there.
   const side = useShellBarPlace() === 'side'
   const keyboard = useScreenKeyboard()
-  const makesRoom = side ? keyboard : editing || doc || isSettingsPath(pathname)
-  const under = useSyncExternalStore(subscribeOverlaid, side ? overlaidBeside : overlaid, () => false)
+  // (Beside the search it holds still at the bottom: the keyboard lies over it.)
+  const makesRoom = side ? keyboard : (editing && !searching) || doc || isSettingsPath(pathname)
+  const under = useSyncExternalStore(subscribeOverlaid, side || searching ? overlaidBeside : overlaid, () => false)
   // Beside the search, that is the entry that is on.
-  const active = side && searching ? 'search' : of
+  const active = searching ? 'search' : of
   const visible = mobile && !makesRoom && !under
   // Whether the page keeps the bar's height free. A bar at the side has no height to keep, and stays in a document.
   const room = mobile && (side || !doc)

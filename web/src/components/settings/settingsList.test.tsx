@@ -198,6 +198,21 @@ describe('across 768 px', () => {
     expect(list()).not.toBeNull()
   })
 
+  it('what goes under the bar fades, in the list and in a page', async () => {
+    await open()
+    const scrolls = async (box: Element) => {
+      const bar = box.querySelector('header')!
+      expect(bar.hasAttribute('data-scrolled')).toBe(false)
+      const scroller = box.querySelector('[data-slot="settings-scroll"]')!
+      scroller.scrollTop = 40
+      await act(async () => void scroller.dispatchEvent(new Event('scroll')))
+      expect(bar.hasAttribute('data-scrolled')).toBe(true)
+    }
+    await scrolls(list()!)
+    await click(row('security'))
+    await scrolls(page()!)
+  })
+
   it('the close button of the wide window leaves the settings, not only the page', async () => {
     await open(['/me', { pathname: '/settings', state: from() }])
     await click(row('general'))
@@ -212,6 +227,8 @@ describe('the way a page comes and goes', () => {
   beforeEach(() => {
     exitGhostSwitch.off = false
     played = []
+    // (A step the app asked for is over with the event of it, which this router does not send.)
+    window.dispatchEvent(new PopStateEvent('popstate'))
     Object.assign(Element.prototype, {
       animate(this: Element, frames: Keyframe[]) {
         played.push({ el: this, frames })

@@ -2607,6 +2607,19 @@ html[data-bottom-bar="shown"] {
 html[data-bottom-bar="away"] {
     --bottom-inset: 0px;
 }
+/* It comes and goes as a sheet does. Beside the search it stays where it is, over it. */
+[data-slot="bottom-bar"] {
+    z-index: 30;
+    transition:
+        translate var(--transition-duration-rise) var(--ease-move),
+        visibility var(--transition-duration-rise) var(--ease-move);
+    &[data-state="away"] {
+        transition-duration: var(--transition-duration-sink);
+    }
+    &[data-over] {
+        z-index: 51;
+    }
+}
 /* A phone on its side that is narrower than a tablet: a lower bar, the words beside the icons. */
 @custom-variant low (@media (height < 30rem));
 @media (height < 30rem) {

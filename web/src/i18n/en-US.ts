@@ -1239,6 +1239,7 @@ export const en: Messages = {
     presets: { today: 'Today', week: 'Past week', month: 'Past 30 days', custom: 'Custom range' },
     from: 'From',
     to: 'To',
+    pickDay: 'Choose a date',
     apply: 'Apply',
     fromDay: (day) => `from ${day}`,
     toDay: (day) => `to ${day}`,

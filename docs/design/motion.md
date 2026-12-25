@@ -29,7 +29,7 @@ How the web app moves: which changes have a transition, how long it takes, and w
 | `duration-fast` | 150 ms | color, fades, everything that leaves |
 | `duration-base` | 200 ms | arriving, moving, height, steps |
 | `duration-slow` | 250 ms | drawers and large surfaces only |
-| `duration-rise`, `duration-sink` | 320 ms, 250 ms | a [sheet](#sheets) that comes and goes; nothing else |
+| `duration-rise`, `duration-sink` | 320 ms, 250 ms | a [sheet](#sheets) that comes and goes; the first also a menu on a phone |
 | `duration-page` | 400 ms | a [whole page](#from-page-to-page) on a phone, and a [step](#steps) that is one |
 | `ease-enter` | `cubic-bezier(.22, 1, .36, 1)` | what arrives |
 | `ease-leave` | `cubic-bezier(.4, 0, 1, 1)` | what leaves the screen for good (a drawer) |
@@ -95,7 +95,8 @@ A change of theme or palette touches every element. A transition on each of them
 | What | Comes | Goes |
 | --- | --- | --- |
 | Dialog in the middle, its ground | 200 ms, `ease-enter` | 150 ms |
-| Menu, popover, tooltip | 150 ms, `ease-enter` | 150 ms |
+| Menu, popover, tooltip | 150 ms, `ease-enter`, from 95 % | 150 ms |
+| Menu and popover, narrower than 768 px | 320 ms, `ease-move`, out of its button, from 60 % | 200 ms |
 | [Sheet](#sheets): whatever comes from the bottom of the window, its ground | 320 ms, `ease-move` | 250 ms, `ease-move` |
 | Drawer, panel at a side | 250 ms, `ease-move` | 200 ms, `ease-leave` |
 | Floating bar | 200 ms, `ease-enter`; narrower than 768 px as a sheet | 150 ms; as a sheet |
@@ -103,7 +104,11 @@ A change of theme or palette touches every element. A transition on each of them
 | Tools of the editing bar, as it widens or narrows (`Rows`) | 200 ms | 150 ms |
 | Top bar and format bar, while a phone held sideways is typed on | with the keyboard, in its time and curve | with the keyboard, in its time and curve |
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
-| A page of the settings over their list (narrower than 768 px) | 250 ms, `ease-move`, from the right | 200 ms, `ease-leave`, to the right |
+| The settings, and a page of them over their list (narrower than 768 px) | as [a page](#from-page-to-page) | as a page |
+
+What is large, and new on the screen, is drawn before it begins to move (`beginsDrawn`, `lib/drawn`): the first frame of a menu took a phone so long that a third of 150 ms was all that was seen.
+
+The bar at the bottom of a phone holds still while the search is opened and closed beside it.
 
 A dialog whose code is read when it is asked for opens when it is there, with its own motion.
 
@@ -203,9 +208,9 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 - `depth` gives the way: deeper comes from the right, back comes from the left, the same depth only fades.
 - Steps that are pages of their own, alike in shape (the tour), say how far they travel (`shift`): 64 px in 250 ms, the one before out in 200 ms.
 - On a phone the card of the pages without a session is the page (`pages`): the mark stands, and all the rest of the step goes the whole width of the screen, what both steps have as well, in the time and curve of [a page](#from-page-to-page) and without a fade.
-- **A step's clock starts once it was drawn** (`Steps`, `whenDrawn`): a new step costs a phone a long first frame, and by the next one a good part of the way was gone. Until two frames follow each other, 200 ms at most, everything stands where the motion begins, which looks as it did before the press.
+- **A step's clock starts once it was drawn** (`Steps`, `whenDrawn` in `lib/drawn`): a new step costs a phone a long first frame, and by the next one a good part of the way was gone. Until two frames follow each other, 200 ms at most, everything stands where the motion begins, which looks as it did before the press.
 - **With a keyboard on the screen** a step slides first, and the keyboard changes afterwards (`lib/keepKeyboard`): a phone that changes its keyboard draws nothing for a moment, and the slide was seen to stick. Until the slide is over a copy of the old field, which nobody sees, keeps the focus; then the new field gets it. What is typed meanwhile goes into the new field, which gets the focus at once.
-- **The page stands above the keyboard** (`lib/stillPage`, edges.css): the keyboard's room is its border, so its middle is that of what is left, it goes there with the keyboard's own time and curve, and the system has no need to move it. Where the mark, the title, the fields and the first button have no room together in what is in view, the mark and the line under it fade and close, and come back with the height. That is measured, with the text as large as it is and whatever covers the window's edges (`useMarkRoom`): no size of a device is written anywhere. A step that needs more room can take the mark away; it does not come back before the height changes.
+- **The page stands above the keyboard** (`useAuthPlace` in `lib/stillPage`, edges.css). As the keyboard comes, the mark, the title and the card go to the middle of what it leaves, in its own time and curve, so the system has no need to move the page. **Then they stand.** Another step, another kind of keyboard, one with or without its row of suggestions, a message: what is longer grows downwards, and nothing goes up or down for it. The room is that of the tallest the keyboard has been; a lower one gives nothing back. Only where the first button would be hidden does the page go up, by as much as that takes, and where that is not enough the mark and the line under it fade and close. All of it moves again when the keyboard goes, or the window gets another width. That is measured, with the text as large as it is and whatever covers the window's edges: no size of a device is written anywhere.
 - Between two addresses (sign-in and sign-up) there is no way: a fade, and the card goes on from the height of the one before (`join`).
 
 ## The pages without a session

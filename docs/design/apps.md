@@ -1217,11 +1217,13 @@ In an app the shell draws it natively; in a browser the web draws it
   file; none of them keeps a list of its own.
 - **What the web tells the shell**, with `nav.bar`, at the start and on every
   change:
-  - `active`: the id of the entry that the page belongs to.
+  - `active`: the id of the entry that the page belongs to; `search` while the search is open.
   - `visible`: whether the bar is on the screen. False on the pages around the app
     (sign-in, consent, print), under a dialog or a sheet, while the keyboard is
     up, and from 768 px. With the bar at the bottom it is false on a document page,
     reading or editing, and in the settings too; at the side it stays true there.
+    The search does not change it, nor does the keyboard while the search is open
+    over a bar at the bottom: the bar holds still, and the keyboard lies over it.
     The shell keeps its bar hidden until the first `nav.bar`.
   - `unread`: the count on Notifications; 0 shows none, and from 100 it reads
     "99+".
@@ -1236,8 +1238,7 @@ In an app the shell draws it natively; in a browser the web draws it
   entries stand in a strip beside the page (a folded phone whose clock and camera
   take that strip anyway), else `bottom`, which is also what a shell that does not
   send it has. Hiding a bar at the side would give the page no room, so it stays
-  in a document, in the settings, however deep, and beside the search, which is
-  then `active`. A dialog, a sheet or a menu that covers the page still hides it,
+  in a document and in the settings, however deep. A dialog, a sheet or a menu that covers the page still hides it,
   also over the settings. The rule is the web's alone:
   when `bar` changes, the web works out `visible` again and sends it. The shell
   tells nothing else apart.

@@ -8,7 +8,7 @@ import { dropCover, raiseCover } from '@/components/ui/cover'
 import { ContactLink } from '@/components/moderation/ContactLink'
 import { useAuthTenant } from '@/pages/auth/authTenant'
 import { keyboardUp } from '@/hooks/use-keyboard-open'
-import { useMarkRoom, useStillPage } from '@/lib/stillPage'
+import { useAuthPlace, useStillPage } from '@/lib/stillPage'
 import { cn } from '@/lib/utils'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
@@ -53,7 +53,7 @@ export function AuthLayout({
   // Leaving for the app, a copy of the page stays over it until it is there; the next page of this kind has no need of it.
   const shell = useRef<HTMLDivElement>(null)
   const box = useStillPage()
-  useMarkRoom(shell)
+  useAuthPlace(shell)
   useLayoutEffect(() => {
     const el = shell.current
     dropCover()

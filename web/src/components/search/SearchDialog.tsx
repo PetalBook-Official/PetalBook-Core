@@ -45,6 +45,7 @@ import {
   useAllSpacesSearch,
   type SearchScope,
 } from './AllSpaces'
+import { useScrolledUnder } from '@/lib/scrolledUnder'
 import { FORCED_EDGE, FORCED_FOCUS, QUIET, QUIET_PLACEHOLDER } from './capsule'
 import { FilterChips } from './FilterChips'
 import {
@@ -126,7 +127,7 @@ function Kbd({ children }: { children: ReactNode }) {
 // The search field of a phone, 44 px high and higher only with large text; and the circle beside it, which large text
 // makes no wider than a round button of the top bar (bars.css).
 const FIELD = `flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-full bg-(--dialog-capsule) px-[14px] ${FORCED_EDGE} keys:forced-colors:has-[input:focus-visible]:outline-2`
-const CLOSE = `size-[min(2.75rem,max(12vw,44px))] rounded-full bg-(--bar-ground) bg-clip-border shadow-(--bar-shadow) pointer-coarse:size-[min(2.75rem,max(12vw,44px))] ${FORCED_FOCUS}`
+const CLOSE = `size-[min(2.75rem,max(12vw,44px))] rounded-full border-transparent bg-(--dialog-capsule) shadow-none pointer-coarse:size-[min(2.75rem,max(12vw,44px))] ${FORCED_FOCUS}`
 
 const optionId = (id: string) => `search-option-${id}`
 
@@ -153,6 +154,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const keysBar = !phone && !touched
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const chips = useRef<HTMLDivElement>(null)
+  useScrolledUnder(chips, () => ({ box: list.current, window: false }))
 
   // The request follows the text a moment after typing stops. A request that is
   // still on its way when the text changes again is canceled: the query layer
@@ -290,7 +293,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
             </DialogPrimitive.Close>
           </div>
           <div
-            className={`flex flex-wrap items-center justify-between px-3 ${phone ? 'gap-3 py-2.5' : 'gap-2 border-b py-2'}`}
+            ref={chips}
+            className={`flex flex-wrap items-center justify-between px-3 ${phone ? 'bar-strip z-1 isolate gap-3 py-2.5 [--background:var(--popover)]' : 'gap-2 border-b py-2'}`}
           >
             {several && <ScopeSwitch value={scope} onChange={setChosen} compact={phone} className="max-md:w-full" />}
             {scope === 'here' && (

@@ -1224,6 +1224,7 @@ export const zhCN = {
     presets: { today: '今天', week: '过去 7 天', month: '过去 30 天', custom: '自定义范围' },
     from: '从',
     to: '到',
+    pickDay: '选择日期',
     apply: '应用',
     fromDay: (day: string) => `${day} 起`,
     toDay: (day: string) => `至 ${day}`,

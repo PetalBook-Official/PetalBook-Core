@@ -24,6 +24,7 @@ import {
 import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
 import { PHONE, sliding } from '@/components/ui/slide'
+import { whenDrawn } from '@/lib/drawn'
 import { giveKeyboard, keepKeyboard } from '@/lib/keepKeyboard'
 import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
 
@@ -280,10 +281,6 @@ function look(root: HTMLElement, depth: number): Shot {
   }
 }
 
-// Longer than this between two frames is a stop, and a step waits no longer than that for the phone.
-const FRAME_MOST = 40
-const WAIT_MOST = 200
-
 // One surface with several stages. When `step` changes, what is on both steps moves to its new place, what is new comes
 // in and what is gone goes out, the way the depth says (deeper comes from the right), and the surface's height follows.
 // Two different elements with one `data-carry` name count as one that moved. Nothing is measured unless the step
@@ -299,7 +296,7 @@ export class Steps extends Component<
 > {
   private root = createRef<HTMLDivElement>()
   private running: Animation[] = []
-  private waiting = 0
+  private unwait: (() => void) | undefined
   // What is to start once the step is drawn.
   private held: ((start: boolean) => void)[] | null = null
   // The keyboard is kept as it is for this slide (lib/keepKeyboard).
@@ -343,7 +340,7 @@ export class Steps extends Component<
   }
 
   componentWillUnmount() {
-    cancelAnimationFrame(this.waiting)
+    this.unwait?.()
     if (this.keeps) giveKeyboard()
     const root = this.root.current
     const { join } = this.props
@@ -517,19 +514,10 @@ export class Steps extends Component<
   // long that a good part of the way was over when the next frame came. So it begins once frames follow each other; until
   // then the screen shows what it showed before.
   private whenDrawn() {
-    const began = performance.now()
-    let last = began
-    let frames = 0
-    let good = false
-    const look = () => {
-      const now = performance.now()
-      good = ++frames > 1 && now - last < FRAME_MOST
-      last = now
-      if (!good && now - began < WAIT_MOST) return void (this.waiting = requestAnimationFrame(look))
+    this.unwait = whenDrawn(() => {
       this.letGo(true)
       this.untilDone()
-    }
-    this.waiting = requestAnimationFrame(look)
+    })
   }
 
   private letGo(start: boolean) {
@@ -540,7 +528,7 @@ export class Steps extends Component<
 
   // Everything in its final state, now.
   private rest() {
-    cancelAnimationFrame(this.waiting)
+    this.unwait?.()
     this.letGo(false)
     if (this.keeps) giveKeyboard()
     this.keeps = false
