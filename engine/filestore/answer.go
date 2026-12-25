@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strings"
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/internal/osfile"
@@ -133,7 +134,7 @@ func (s *Store) answered(ctx context.Context, head wayHead, sent []*record, a An
 	var over []key        // deletions of second files that are no more
 	if err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		at := map[string]bool{} // where the server has the pages of the change
-		var ahead []key
+		var ahead []aheadFile
 		for i, r := range sent {
 			k := r.key()
 			if now := s.recs[k]; now == nil && s.held[k.fileName()] == nil || now != nil && now.From != r.From {
@@ -149,14 +150,18 @@ func (s *Store) answered(ctx context.Context, head wayHead, sent []*record, a An
 			var said *AnsweredFile
 			if !old {
 				said = &a.Files[i]
-				ahead = append(ahead, k)
+				a, err := aheadOfTip(ctx, tx, f, said)
+				if err != nil {
+					return err
+				}
+				ahead = append(ahead, a)
 			}
 			p, moved, err := s.settleRow(ctx, tx, f, head.ID, a.Commit, said)
 			if err != nil {
 				return err
 			}
 			if moved != "" {
-				ahead = append(ahead, fileKey(moved))
+				ahead = append(ahead, aheadFile{key: fileKey(moved), unknown: true})
 			}
 			if k.page() != "" && p != "" {
 				at[p] = true
@@ -169,6 +174,9 @@ func (s *Store) answered(ctx context.Context, head wayHead, sent []*record, a An
 			return nil
 		}
 		if err := dropSet(ctx, tx); err != nil {
+			return err
+		}
+		if err := noteAnswer(ctx, tx, a.Commit); err != nil {
 			return err
 		}
 		return noteAhead(ctx, tx, ahead)
@@ -262,7 +270,8 @@ func (s *Store) settleRow(ctx context.Context, tx *sql.Tx, f *settling, change, 
 		now = had.side
 	case !isAPage:
 		// The answer has no text of what is no page, which may have another name now.
-		// Every file is asked for next (noteAhead), and until then it is as it is here.
+		// Then every file is asked for next (aheadOfTip), and until then it is as it
+		// is here.
 		if now = f.is; !said.Deleted && said.Path == now.Path && said.Blob == now.Blob {
 			now.Commit = commit
 		}
@@ -353,20 +362,69 @@ func (s *Store) noSeconds(ctx context.Context, tx *sql.Tx, at map[string]bool) (
 	return over, nil
 }
 
-// noteAhead has these be asked for with the next set. What has no id cannot be,
-// and a question has room for so many pages: then every file is compared.
-func noteAhead(ctx context.Context, tx *sql.Tx, ks []key) error {
+// aheadFile is what an answer has brought further than the tip. What is no page
+// has the side the server had at the tip, and cannot be asked for by an id: if the
+// set does not name it, it is that again (backAtTip).
+type aheadFile struct {
+	key     key
+	was     side
+	unknown bool // the answer does not say enough: every file is compared
+}
+
+// aheadOfTip is that of a file of a change, before the answer is noted.
+func aheadOfTip(ctx context.Context, q asker, f *settling, said *AnsweredFile) (a aheadFile, err error) {
+	if a.key = f.key; a.key.page() != "" {
+		return a, nil
+	}
+	if to := f.was.To; said.Deleted != to.none() || !said.Deleted && (said.Path != to.Path || said.Blob != to.Blob) {
+		a.unknown = true
+		return a, nil
+	}
+	t, waits, err := oneTheirs(ctx, q, a.key)
+	if err != nil || waits {
+		if !t.gone {
+			a.was = t.side
+		}
+		return a, err
+	}
+	had, _, err := oneRow(ctx, q, `key = ?`, a.key)
+	a.was = had.side
+	return a, err
+}
+
+// maxAnswers is how many answers are asked after: a server that has lost one has
+// lost those after it too.
+const maxAnswers = 100
+
+func noteAnswer(ctx context.Context, tx *sql.Tx, commit string) error {
+	v, err := getState(ctx, tx, stateAnswers)
+	if err != nil {
+		return err
+	}
+	all := strings.Fields(v)
+	if slices.Contains(all, commit) {
+		return nil
+	}
+	all = append(all, commit)
+	return setState(ctx, tx, stateAnswers, strings.Join(all[max(0, len(all)-maxAnswers):], " "))
+}
+
+// noteAhead has these be compared with the next set, whatever it is about. A
+// question has room for so many pages: with more, or where the answer did not say
+// enough, every file is compared.
+func noteAhead(ctx context.Context, tx *sql.Tx, files []aheadFile) error {
 	if v, err := getState(ctx, tx, stateUnsure); err != nil || v != "" {
 		return err // it is so already
 	}
-	n := len(ks)
-	if n <= maxAlso && !slices.ContainsFunc(ks, func(k key) bool { return k.page() == "" }) {
-		for _, k := range ks {
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO ahead (page) VALUES (?)`, k.page()); err != nil {
+	if !slices.ContainsFunc(files, func(a aheadFile) bool { return a.unknown }) {
+		for _, a := range files {
+			// The first word on a file is of the tip.
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO ahead (key, mode, size, blob) VALUES (?, ?, ?, ?)`, a.key, a.was.Mode, a.was.Size, a.was.Blob); err != nil {
 				return err
 			}
 		}
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM ahead`).Scan(&n); err != nil {
+		n := 0
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM ahead WHERE key >= 'p:'`).Scan(&n); err != nil {
 			return err
 		}
 		if n <= maxAlso {
@@ -379,9 +437,18 @@ func noteAhead(ctx context.Context, tx *sql.Tx, ks []key) error {
 	return setState(ctx, tx, stateUnsure, "1")
 }
 
+// backAtTip puts into a set the files that are no pages, that an answer has
+// brought further than the tip, and that the set does not name: they are again
+// what they were there. It is for before the set has begun.
+func backAtTip(ctx context.Context, q asker, set comingSet) error {
+	_, err := q.ExecContext(ctx, `INSERT OR IGNORE INTO coming (name, page, mode, size, blob, deleted, part)
+		SELECT substr(key, 3), '', mode, size, blob, blob = '', ? FROM ahead WHERE key < 'p:'`, set.Parts)
+	return err
+}
+
 // aheadOf are the pages an answer has brought further than the copy's commit.
 func aheadOf(ctx context.Context, q asker) (ids []string, err error) {
-	rs, err := q.QueryContext(ctx, `SELECT page FROM ahead ORDER BY page`)
+	rs, err := q.QueryContext(ctx, `SELECT substr(key, 3) FROM ahead WHERE key >= 'p:' ORDER BY key`)
 	if err != nil {
 		return nil, err
 	}

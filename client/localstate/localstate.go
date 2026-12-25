@@ -196,6 +196,7 @@ CREATE TABLE copies (
   gone_seen  INTEGER,
   gone_for   INTEGER NOT NULL DEFAULT 0,
   gone_lost  INTEGER NOT NULL DEFAULT 0,
+  aside      TEXT NOT NULL DEFAULT '{}', -- JSON: what is kept beside it and was shown (client/copies/kept.go)
   UNIQUE (account, space)
 );
 
