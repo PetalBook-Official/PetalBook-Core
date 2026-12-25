@@ -249,7 +249,7 @@ function Bar({
       data-state={away ? 'away' : 'shown'}
       data-over={over ? '' : undefined}
       inert={away}
-      className="fixed inset-x-0 bottom-0 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) backdrop-blur data-[state=away]:invisible data-[state=away]:translate-y-full print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 data-over:z-[51] grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) backdrop-blur transition-[translate,visibility] duration-rise ease-move data-[state=away]:invisible data-[state=away]:translate-y-full data-[state=away]:duration-sink print:hidden"
     >
       {NAV_ENTRIES.map(({ id, icon }) => {
         const Icon = NAV_ICONS[icon.web]
