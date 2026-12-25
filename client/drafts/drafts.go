@@ -11,6 +11,7 @@ package drafts
 import (
 	"context"
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"log/slog"
 	"strings"
@@ -854,6 +855,26 @@ func (s *Service) Commit(ctx context.Context, sp *space.Space, spaceID, userID, 
 		return nil, s.conflict(spaceID, pageID, userID, d, ce.Current)
 	}
 	return p, err
+}
+
+// CommitAll commits every draft of a person in a space, held ones too. One that
+// cannot be is left as Commit leaves it, and does not keep the others: the error
+// has all of them.
+func (s *Service) CommitAll(ctx context.Context, sp *space.Space, spaceID, userID string) error {
+	versions, err := userstate.DraftVersions(ctx, s.db.Q(), spaceID, userID)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for id, version := range versions {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(errs, err)...)
+		}
+		if _, err := s.Commit(ctx, sp, spaceID, userID, id, version); err != nil {
+			errs = append(errs, fmt.Errorf("the draft of %s: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // apply saves a draft's content and removes the draft if it has not been

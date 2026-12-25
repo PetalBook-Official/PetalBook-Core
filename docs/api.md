@@ -13490,8 +13490,9 @@ have `PetalBook-Request` (see "Answers that never came").
   types, templates, preferences and all that is kept under `.petalbook/`), and the
   history of a page with its earlier versions. Nothing was changed.
 - **A move or deletion of a folder that would change the settings of the space too**, as
-  that of a folder with a type of its own does, is `409 online_only` as a whole: a device
-  cannot send settings.
+  that of a folder with a type, a look or pinned pages of its own does, is `409 online_only` as a whole: a device
+  cannot send settings. So is the move of a folder with a file in it that is not on the
+  device, which holds pages and lists the rest.
 - `403 no_permission` is a space that this person may only read, or may not write in now.
   A text that is refused stays in the page, and a draft stays where it is.
 
@@ -13574,7 +13575,7 @@ is given up ends it, and nothing is lost by that.
   anything else it stays with the device, and says why.
 - `reason` is there when `settled` is false: `offline` (the server was not reached),
   `held` (the server does not take something), `unsent` (something is left all the same,
-  written meanwhile for example), or a `reason` of the copy.
+  written meanwhile for example), or a `reason` of the copy or of all of them.
 - `unsent` is what is left, counted as above.
 - `404 not_found` as for `unsent`. Asked again it does the same again.
 

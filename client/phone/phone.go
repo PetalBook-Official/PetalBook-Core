@@ -102,6 +102,7 @@ type Engine struct {
 	mgr     *spaces.Manager
 	copies  *copies.Service
 	api     *localapi.Local
+	web     http.Handler // what Handle asks: api behind routes
 	sign    *signIn
 
 	stop context.Context // ends the requests of Handle
@@ -184,7 +185,7 @@ func Open(ctx context.Context, o Options) (_ *Engine, err error) {
 	e.mgr = spaces.New(spaces.Options{Registry: reg, MaxOpen: 4, Logger: o.Logger, Open: func(ctx context.Context, s spaces.Entry) (*space.Space, error) {
 		// Nobody else writes in these folders, so none is looked through again for
 		// a page that is not in the lists.
-		so := space.Options{Root: lay.Root(s), Identity: &space.Identity{SpaceID: s.ID}, StateDir: lay.StateDir(s.ID), ResyncInterval: time.Hour, Logger: o.Logger}
+		so := space.Options{Root: lay.Root(s), Identity: &space.Identity{SpaceID: s.ID}, StateDir: lay.StateDir(s.ID), ResyncInterval: time.Hour, ServerKeeps: true, Logger: o.Logger}
 		e.copies.OpenOptions(s, &so)
 		sp, err := space.Open(so)
 		if err == nil {
@@ -215,6 +216,7 @@ func Open(ctx context.Context, o Options) (_ *Engine, err error) {
 	if e.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: e.mgr, State: e.state, MayWrite: func(id string) bool { return e.copies.MayWrite(id) == nil }, AutoCleanupTick: -1, Logger: o.Logger}); err != nil {
 		return nil, err
 	}
+	e.web = e.routes()
 	e.stop, e.end = context.WithCancel(context.Background())
 	go e.tell()
 	e.copies.Start()
@@ -431,7 +433,7 @@ func (e *Engine) State() State {
 				st.Reason = out.Reason
 			case st.Next > 0:
 				st.Reason = ReasonWaiting
-			case st.State == copies.StateOK:
+			case st.State == copies.StateOK && !e.opt.Writes:
 				st.Reason = ReasonNotYet
 			}
 		}
