@@ -2276,7 +2276,11 @@ mailed code keep the purpose they were begun with). Such a verification
 - also counts for every other action, as any verification does;
 - is made only by a way the account had when the session signed in. A passkey,
   an address or a provider linked since is not offered and does not verify for
-  it, as a recent sign-in is enough to add one. After another sign-in it does.
+  it, as a recent sign-in is enough to add one. After another sign-in it does. A
+  link that only connected repositories counts from when it was made to sign in;
+- is made at a provider only when the account has no password (`signin` is not
+  among the methods otherwise), as a browser still signed in there may come back
+  without a question;
 - at a provider is made by `…/signin/start`, in the same session: a new sign-in
   is no verification for a purpose.
 
@@ -2363,13 +2367,16 @@ failures or lock, and the lock of the password sign-in does not stop it.
 
 `{"provider": "<slug>", "purpose": "password", "return": "/settings/security"}`
 (`return` optional). For a purpose only (`400 invalid` without one), at a
-provider of `signin` (`404 not_found` for any other). `200` with
+provider of `signin` for the purpose (`404 not_found` for any other, and for an
+account that has a password). `200` with
 `{"url": "…"}`, where to send the browser; the attempt cookies are set. The
 provider's callback verifies the session that asked, by the identity its person
 has linked there, makes no new session, and returns to `return`; when it
 fails, to `/settings/security?reverify_error=<code>` (the codes of `sso_error`;
 `different_account` for another person's identity, `expired` when the session is
-no longer the one that asked). In the page of an app it answers
+no longer the one that asked, the account has got a password meanwhile, or the
+provider says that the sign-in is an old one). An OpenID Connect provider other
+than Google and Apple is asked for a new sign-in (`prompt=login`, `max_age=0`). In the page of an app it answers
 `{"link": "…", "provider": "<slug>"}` in place of `url`, the ticket the app
 takes to the provider as for a link (see "A provider, in an app").
 

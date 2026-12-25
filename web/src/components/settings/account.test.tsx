@@ -608,6 +608,18 @@ describe('changing the password', () => {
     expect(bodies('/api/session/reverify/signin/start')[0]).toMatchObject({ provider: 'company', purpose: 'password' })
   })
 
+  it('no provider stands in for a password that the account has', async () => {
+    const signin = [{ slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }]
+    await open('/settings/security', {
+      data: (d) => void (d.auth.reverify = reverifyData({ methods: ['password', 'signin'], signin })),
+    })
+    await fill('a-new-password')
+    await settle(() => verify() !== null, 'the verification')
+    expect(verify()!.textContent).not.toContain('Company SSO')
+    await byPassword()
+    await settle(() => form() === null, 'changed')
+  })
+
   it('in an app the provider is asked in the sheet, with a ticket, and the change goes on', async () => {
     const signin = [{ slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }]
     const shell = installFakeShell({

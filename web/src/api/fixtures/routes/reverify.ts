@@ -122,6 +122,12 @@ export const isHighRisk = (method: string, path: string, body: unknown, d?: Fixt
 const purposeOf = (method: string, path: string): ReverifyPurpose | undefined =>
   method === 'POST' && path === '/api/account/password' ? 'password' : undefined
 
+// For a purpose a provider is a way only where the account has no password.
+const waysFor = (r: ReverifyRec, purpose?: ReverifyPurpose): Pick<ReverifyRec, 'methods' | 'signin'> =>
+  purpose && r.methods.includes('password')
+    ? { methods: r.methods.filter((m) => m !== 'signin'), signin: [] }
+    : { methods: r.methods, signin: r.signin }
+
 const stateOf = (r: ReverifyRec, purpose?: ReverifyPurpose): ReverifyState => {
   const seconds = purpose ? 300 : 600
   const fresh = purpose ? r.purpose === purpose : !r.stale
@@ -129,9 +135,8 @@ const stateOf = (r: ReverifyRec, purpose?: ReverifyPurpose): ReverifyState => {
     fresh,
     ...(fresh ? { until: new Date(Date.now() + seconds * 1000).toISOString(), method: 'password' } : {}),
     windowSeconds: seconds,
-    methods: r.methods,
     addresses: r.addresses,
-    signin: r.signin,
+    ...waysFor(r, purpose),
   }
 }
 
@@ -156,8 +161,7 @@ export function stepUpRefusal(d: FixtureData, method: string, path: string, body
   if (!r || (purpose ? r.purpose === purpose : !r.stale || !isHighRisk(method, path, body, d))) return null
   return new Refusal(403, 'reverify_required', 'Verify yourself again to do this.', {
     ...(purpose ? { purpose } : {}),
-    methods: r.methods,
-    signin: r.signin,
+    ...waysFor(r, purpose),
   })
 }
 
@@ -235,8 +239,9 @@ export const reverifyRoutes: Route[] = [
     '/api/session/reverify/signin/start',
     (c) => {
       const r = need(c.data.auth)
-      if (!asked(c.body.purpose)) throw new Refusal(400, 'invalid', 'Purpose is password.')
-      if (!r.signin.some((p) => p.slug === c.body.provider)) throw new Refusal(404, 'not_found')
+      const purpose = asked(c.body.purpose)
+      if (!purpose) throw new Refusal(400, 'invalid', 'Purpose is password.')
+      if (!waysFor(r, purpose).signin.some((p) => p.slug === c.body.provider)) throw new Refusal(404, 'not_found')
       if (c.data.auth.client === 'app') return { link: 'ticket-1', provider: c.body.provider }
       return { url: `/api/auth/oidc/${c.body.provider}/callback?reverify=1` }
     },

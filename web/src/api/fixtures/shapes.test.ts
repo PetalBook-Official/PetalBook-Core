@@ -442,6 +442,7 @@ function probes(fx: FixtureServer): Call[] {
       'POST',
       '/api/session/reverify/signin/start',
       () => {
+        fx.data.auth.reverify!.methods = ['signin']
         fx.data.auth.reverify!.signin = [
           { slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' },
         ]
