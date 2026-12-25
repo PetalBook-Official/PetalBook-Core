@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import { markSignedIn } from '@/api/client'
+import { keys } from '@/api/hooks'
 import type { FixtureOptions } from '@/api/fixtures/data/model'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createFixtureServer } from '@/api/fixtures/server'
@@ -27,6 +28,7 @@ import { addPage } from '@/testing/adminScene'
 let host: HTMLElement
 let root: Root
 let restoreFetch: typeof fetch
+let qc: QueryClient
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -70,7 +72,7 @@ async function mount(initial: string, ui: (path: string) => React.ReactNode, opt
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () =>
     root.render(
       <QueryClientProvider client={qc}>
@@ -369,6 +371,16 @@ describe('the sidebar tree', () => {
       { inbox: '收件箱' },
     )
   const rowFor = (path: string) => document.querySelector<HTMLElement>(`[data-file-key="f:${path}"]`)
+
+  it('stays as it was read when it is asked for again and no answer comes', async () => {
+    await sidebar()
+    await settle(() => rowFor('随笔') !== null, 'tree')
+    globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'))
+    const key = keys.tree('default')
+    await act(async () => void qc.invalidateQueries({ queryKey: key }))
+    await settle(() => qc.getQueryState(key)?.status === 'error', 'the failed read')
+    expect(rowFor('随笔')).not.toBeNull()
+  })
 
   it('starts with the top level, then its folders, without the inbox', async () => {
     await sidebar()

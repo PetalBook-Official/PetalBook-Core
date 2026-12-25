@@ -42,9 +42,10 @@ import {
 } from '@/api/hooks'
 import type { Page, PageMeta } from '@/api/types'
 import type { VersionContent } from '@/diff'
-import { docToMarkdown, markdownToDoc } from '@/markdown'
-import { planRestore, type Content } from '@/editor/draftRestore'
+import { docToMarkdown, markdownToDoc, type DocJSON } from '@/markdown'
+import { planRestore, planReturn, type Content, type RestorePlan, type UnreadPlan } from '@/editor/draftRestore'
 import {
+  copyNow,
   draftRefFor,
   draftStoreFor,
   draftsToOpen,
@@ -54,8 +55,10 @@ import {
 } from '@/editor/draftStore'
 import { offer, offerOthers } from '@/editor/keptDrafts'
 import { keepHere, losesText } from '@/editor/leaveRule'
+import { noteLeft } from '@/editor/lastRead'
 import { LateBound } from '@/editor/lateBound'
 import { LiveDraft } from '@/editor/liveDraft'
+import { pageOf, settled } from '@/editor/pageLock'
 import {
   buildSave,
   fieldsOf,
@@ -92,6 +95,7 @@ import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { arrive } from '@/components/ui/arrive'
 import { Reveal } from '@/components/ui/motion'
 import { chunk } from '@/lib/chunk'
+import { ErrorState } from '@/components/common'
 import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
@@ -103,6 +107,7 @@ import { BarPageTitle } from '@/components/layout/BarPageTitle'
 import { FOLD, hideFrom } from '@/components/layout/topBarFold'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { AutoTextarea } from '@/components/editor/AutoTextarea'
+import { BacklinksFrame } from '@/components/editor/BacklinksFrame'
 import { ImagePopover, LinkPopover, SelectionBubble } from '@/components/editor/BubbleToolbar'
 import { ConflictDialog } from '@/components/editor/ConflictDialog'
 import { EditorTools } from '@/components/editor/EditorTools'
@@ -142,6 +147,7 @@ import { PageText } from '@/components/editor/PageText'
 import { PANEL_WAITING, PropertyPanel } from '@/components/editor/propertyPanelPart'
 import { fieldsKey, subtitleKey, textKey } from '@/components/editor/stillPage'
 import type { StillTap } from '@/components/editor/stillTap'
+import { planUnread, type UnreadPage } from '@/components/editor/unreadPage'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import { SystemFields } from '@/components/editor/SystemFields'
 import { SourcesEditor } from '@/components/editor/SourceEditor'
@@ -163,6 +169,7 @@ import { LostBar } from '@/components/sharing/LostBar'
 import { useCanShare } from '@/components/sharing/ShareButton'
 import { PageShareDialog } from '@/components/sharing/PageShareDialog'
 import { t } from '@/i18n'
+import { tcn } from '@/i18n/connection'
 import { Checkbox } from '@/components/ui/checkbox'
 
 // The history of a page (and the comparison code with it) loads when it is first
@@ -230,12 +237,15 @@ export function EditorSession({
   space,
   userId,
   initial,
+  unread,
   frame,
   tap,
 }: {
   space: string
   userId: string
   initial: Page
+  // `initial` only stands in for the page, which could not be read: it opens on the text this device keeps.
+  unread?: UnreadPage
   frame: EditorFrame
   // A tap into the text of the page while it slid in.
   tap?: StillTap
@@ -291,17 +301,20 @@ export function EditorSession({
   })
   // What this browser kept is the text of someone who could write; it is not offered back.
   const [{ local, others }] = useState(() => (write ? draftsToOpen(ref) : { local: null, others: [] }))
-  const [{ restore, unreadable }] = useState(() => {
-    const plan = (draft: StoredDraft | null) =>
-      planRestore(write ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
-    try {
-      return { restore: plan(local), unreadable: null }
-    } catch (e) {
-      if (!local) throw e
-      // A draft with a body this version cannot read: the page opens as if there were none.
-      return { restore: plan(null), unreadable: local }
-    }
-  })
+  const [{ restore, unreadable }] = useState(
+    (): { restore: RestorePlan | UnreadPlan; unreadable: StoredDraft | null } => {
+      if (unread) return { restore: planUnread(unread), unreadable: null }
+      const plan = (draft: StoredDraft | null) =>
+        planRestore(write ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+      try {
+        return { restore: plan(local), unreadable: null }
+      } catch (e) {
+        if (!local) throw e
+        // A draft with a body this version cannot read: the page opens as if there were none.
+        return { restore: plan(null), unreadable: local }
+      }
+    },
+  )
   const content: Content | null = restore.kind === 'file' ? null : restore.content
   const [fields, setFields] = useState<Fields>(() => (content ? content.fields : fieldsOf(initial.meta)))
   // What has been typed, readable when a request runs (see LiveDraft).
@@ -354,6 +367,7 @@ export function EditorSession({
   const [reload] = useState(() => new LateBound<[Page]>())
   const [mergeShown] = useState(() => new LateBound<[Merge]>())
   const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
+  const [wasRead] = useState(() => new LateBound<[Page, RestorePlan, boolean]>())
   // What the person's listings name the page by now: the draft's label while there is one, else the file's. A listing
   // is read again only when what is stored or dropped changes it.
   const listedAs = useRef<string | null>(null)
@@ -372,10 +386,15 @@ export function EditorSession({
         page: file,
         draft: initial.draft,
         seed: restore.seed,
-        draftToken:
-          restore.kind === 'local' || restore.kind === 'conflict' || restore.kind === 'server'
-            ? restore.token
-            : undefined,
+        draftToken: restore.kind === 'file' ? undefined : restore.token,
+        unread: unread && {
+          error: unread.error,
+          copy: unread.copy,
+          now: () => copyNow(unread.copy),
+          plan: (page, now, gone) =>
+            planReturn(page, now, gone, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md))),
+          onRead: wasRead.call,
+        },
         onExternalChange: reload.call,
         onMerge: mergeShown.call,
         onSavedOn: savedOnMerge.call,
@@ -385,7 +404,8 @@ export function EditorSession({
           putDraft: (id, input, opts) => client.putDraft(id, input, opts),
           deleteDraft: (id, version, rev) => client.deleteDraft(id, version, rev),
           commit: (id, version) => client.commitPage(id, version),
-          getPage: (id) => client.getPage(id),
+          // (Another window may be sending the very text this one was opened on: see usePage.)
+          getPage: (id) => (unread ? settled(pageOf(ref)).then(() => client.getPage(id)) : client.getPage(id)),
         },
         // What the editor would write for the original text, so an edit that
         // is undone again is recognized as no change at all.
@@ -444,6 +464,15 @@ export function EditorSession({
     maySave: () => !readOnlyRef.current && versionsRef.current,
     rescue: () => rescueWhole.current(),
   })
+  // Left with text the server does not have: what was read of the page serves should nothing answer when it is opened
+  // again. (After the text has been written here, above.)
+  useEffect(
+    () => () => {
+      const token = controller.keptAs
+      if (token && controller.hasUnsaved()) noteLeft(ref, { token, page: controller.page, body: controller.shownBody })
+    },
+    [controller, ref],
+  )
 
   // Before anything is stored: what this page cannot open stays, and its owner is shown the words of it.
   useEffect(() => {
@@ -451,7 +480,9 @@ export function EditorSession({
     drafts.hold(unreadable.token)
     offer(unreadable)
   }, [unreadable, drafts])
-  useEffect(() => offerOthers(initial, others), [initial, others])
+  useEffect(() => {
+    if (!unread) offerOthers(initial, others)
+  }, [initial, others, unread])
 
   useRestored(restore, local, drafts, live, controller)
 
@@ -930,12 +961,13 @@ export function EditorSession({
 
   // Put these fields and this Markdown on screen, replacing what is there.
   // `chosen`: the person picked this content themself, so unfinished source text gives way to it.
-  const showContent = (f: Fields, markdown: string, chosen = false) => {
+  const showContent = (f: Fields, body: string | DocJSON, chosen = false) => {
     if (!editor) return
     live.reset(f)
     setFields(f)
-    if (chosen) editor.commands.setContent(markdownToDoc(markdown), { emitUpdate: false })
-    else showInPlace(editor, markdownToDoc(markdown))
+    const doc = typeof body === 'string' ? markdownToDoc(body) : body
+    if (chosen) editor.commands.setContent(doc, { emitUpdate: false })
+    else showInPlace(editor, doc)
     // After the caller has finished (it may still mark the body as edited).
     noteRich.current({ fields: true, force: chosen })
   }
@@ -957,13 +989,17 @@ export function EditorSession({
   // unsaved: show it. (With something unsaved the controller stores now and the
   // person meets the conflict dialog instead.)
   useEffect(() => {
-    reload.bind((fresh) => {
-      // Source text that does not read was about the page as it was: it is set
-      // aside, the page is shown as it is now, and the person is asked.
-      // (When the browser cannot store it, the view keeps it and says so.)
+    // Source text that does not read was about the page as it was: it is set
+    // aside, the page is shown as it is now, and the person is asked.
+    // (When the browser cannot store it, the view keeps it and says so.)
+    const park = () => {
       const had = sv.hasProblem()
       const parked = had && setAsideBroken()
       if (had && !parked) toast.warning(t.modes.changedUnderBroken, { duration: 12_000 })
+      return parked
+    }
+    reload.bind((fresh) => {
+      const parked = park()
       const plan = planRestore(fresh, null, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
       if (plan.kind === 'file') showContent(fieldsOf(fresh.meta), fresh.body)
       else {
@@ -973,6 +1009,30 @@ export function EditorSession({
       }
       // At once, not after a pause: a keystroke in between would be on the old text.
       if (parked) sv.noteRichChange({ fields: true, now: true })
+    })
+    // The page has been read after all, and the text on screen goes on from it (SaveController, Unread).
+    wasRead.bind((fresh, plan, later) => {
+      offerOthers(
+        fresh,
+        others.filter((d) => d.token !== controller.keptAs),
+      )
+      if (plan.kind === 'file' || ('dropLocal' in plan && plan.dropLocal)) return
+      const opened = fresh.draft ?? fresh
+      listedAs.current = draftLabelKey(opened.meta, opened.body)
+      if (later) {
+        // Another window went on with the text that was on screen: this is what goes on from here.
+        const { fields, doc, markdown, typed } = plan.content
+        const parked = park()
+        showContent(fields, doc ?? markdown ?? fresh.body)
+        if (typed) live.setBodyText(markdown ?? '')
+        else live.bodyChanged()
+        if (parked) sv.noteRichChange({ fields: true, now: true })
+      } else if (live.bodyKind() === 'none') {
+        // Nobody has edited the body: it is what the text stands on by now.
+        showContent(plan.content.fields, plan.content.markdown ?? fresh.body)
+        live.bodyChanged()
+      }
+      noteHeader.current()
     })
     const key = savedMarkerKey(ref)
     const onStorage = (e: StorageEvent) => {
@@ -986,10 +1046,11 @@ export function EditorSession({
     return () => {
       window.removeEventListener('storage', onStorage)
       reload.bind(null)
+      wasRead.bind(null)
     }
     // showContent closes over the editor, which exists once this runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [controller, ref, reload, editor])
+  }, [controller, ref, reload, wasRead, editor])
 
   const move = async (folder: string) => {
     // What is typed becomes the file first; then the file moves as it is.
@@ -1673,6 +1734,11 @@ export function EditorSession({
           onClose={toggleBacklinks}
           overlay={!beside}
           leaving={backlinksPresence.leaving}
+          unread={(retry) => (
+            <BacklinksFrame onClose={toggleBacklinks} overlay={!beside} leaving={backlinksPresence.leaving}>
+              <ErrorState message={tcn.part} error={null} onRetry={retry} />
+            </BacklinksFrame>
+          )}
         />
       )}
 

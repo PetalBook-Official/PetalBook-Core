@@ -80,9 +80,17 @@ export function ConflictDialog({
         initialFocus={() => header.current?.closest<HTMLElement>('[role="dialog"]') ?? true}
       >
         <DialogHeader ref={header}>
-          <DialogTitle>{info.older ? c.olderTitle : draft ? c.draftTitle : c.title}</DialogTitle>
+          <DialogTitle>
+            {info.older ? c.olderTitle : draft ? c.draftTitle : info.gone ? c.goneTitle : c.title}
+          </DialogTitle>
           <DialogDescription>
-            {info.older ? c.olderDescription(when) : draft ? c.draftDescription : c.description}
+            {info.older
+              ? c.olderDescription(when)
+              : draft
+                ? c.draftDescription
+                : info.gone
+                  ? c.goneDescription
+                  : c.description}
             {unsure && <span className="mt-1 block">{c.unsure}</span>}
           </DialogDescription>
         </DialogHeader>

@@ -10,11 +10,10 @@ import { currentPersonId, runAs } from '@/lib/currentPerson'
 import { currentTenantId, runInTenant } from '@/lib/currentTenant'
 import { permissionsOf } from '@/lib/permissions'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
-import { planRestore, type RestorePlan } from './draftRestore'
+import { planRestore, takenOut, type RestorePlan } from './draftRestore'
 import { announce, clearDraftIf, draftTokenOf, loadDraft, rebaseDraft, type StoredDraft } from './draftStore'
 import { alone, pageOf } from './pageLock'
-import { oursOf, reconcile } from './reconcile'
-import { parseMark } from './editMark'
+import { oursOf } from './reconcile'
 import { buildSave, draftAsPage, othersOf, type Draft } from './saveController'
 import { judge, laterIn, onUnsent, unsentToSend } from './unsentTexts'
 
@@ -85,23 +84,6 @@ function toStore(page: Page, plan: RestorePlan & { kind: 'local' }) {
   const asFile = buildSave(file, text, () => normalize(file.body)) === null
   return { input, asFile, base }
 }
-
-// Whether what the server had of this text is gone and is not what the file says: a draft discarded on another device, or
-// made a version that somebody took back since. An open editor asks then (reconcile.ts); stored on the file as it is, what
-// was taken out would be back with nobody looking.
-const takenOut = (page: Page, draft: StoredDraft): boolean =>
-  !page.draft &&
-  reconcile(
-    {
-      fileRev: draft.baseRev,
-      ours: draft.sent ?? [],
-      heldVersion: draft.held,
-      lost: draft.lost,
-      mark: parseMark(draft.mark),
-    },
-    { file: page, draft: null, committed: page.committed },
-    { equalsFile: false, equalsDraft: false },
-  ).kind !== 'proceed'
 
 export function startSending(person: string, onSent: OnSent): () => void {
   let stopped = false
