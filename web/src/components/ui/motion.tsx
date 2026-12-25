@@ -406,7 +406,7 @@ export class Steps extends Component<
         )
     }
     const starts: (() => void)[] = []
-    if (page) this.held = []
+    if (calm) this.held = []
 
     for (const p of after.parts) {
       const same = before.parts.find((o) => o.node === p.node)
