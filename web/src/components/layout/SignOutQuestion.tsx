@@ -74,7 +74,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
   const stay = texts.filter((x) => x.goes === 'stays').length
   const why = noSending(asks, away)
   const maySend = !held && !away && stay < n
-  const note = why || (stay > 0 ? words.someStay(stay) : '')
+  const note = why || (stay > 0 ? words.someStay(stay, !!left) : '')
 
   const send = useRef<HTMLButtonElement>(null)
   const keep = useRef<HTMLButtonElement>(null)
@@ -173,7 +173,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
                 aria-describedby={note ? 'sign-out-note' : undefined}
                 onClick={() => signOutAsk.answer('send')}
               >
-                {words.send}
+                {left ? words.sendAgain : words.send}
               </AlertDialogAction>
             </Fragment>
           ) : (

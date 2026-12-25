@@ -1302,16 +1302,17 @@ export const en: Messages = {
       template: (name: string) => `Template: ${name}`,
       more: (n: number) => `and ${n} more`,
       send: 'Send first',
+      sendAgain: 'Send again',
       keep: 'Keep on this device',
       delete: 'Delete',
       about:
         'Texts kept on this device are shown only to you, after you sign in here again. Deleted texts cannot be recovered.',
       // Of an app that cannot keep them.
       keepsNot: 'This version of the app removes texts when you sign out. Deleted texts cannot be recovered.',
-      someStay: (n: number) =>
+      someStay: (n: number, again: boolean) =>
         n === 1
-          ? '1 of them cannot be sent from here. If you send first, it stays on this device.'
-          : `${n} of them cannot be sent from here. If you send first, they stay on this device.`,
+          ? `1 of them cannot be sent from here. If you send ${again ? 'again' : 'first'}, it stays on this device.`
+          : `${n} of them cannot be sent from here. If you send ${again ? 'again' : 'first'}, they stay on this device.`,
       someCannot: (n: number) => `${n} of them cannot be sent from here. Open each one to review it.`,
       away: 'Not connected. Sending is possible when the connection is back.',
       held: 'Sending is not possible in the current state of the account.',
