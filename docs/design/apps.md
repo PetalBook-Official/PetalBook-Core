@@ -1411,10 +1411,11 @@ In an app the shell draws it natively; in a browser the web draws it
     - `how` is there only where another entry has come on the screen, so that what the shell draws
       itself (its bar at the bottom) can move in step with the page: `'open'`, the page comes in from
       the right; `'back'`, the page goes out to the right; `'none'`, no motion of a page (the page is
-      simply there or fades in: less motion, a wide window, the settings, between the places of the
-      bar). `began` comes with `open` and `back`: when the motion started, in milliseconds since 1970,
-      as in `nav.back` and `keyboard`. `ms` and `curve` come with it: how long the
-      motion takes, and its cubic Bézier as in `keyboard` (§7.8). A web that does not say them has
+      simply there or fades in: less motion, a wide window, between the places of the bar, the settings
+      where their code is still being read). On a phone the settings and their pages, and the
+      administration, come and go as pages do. `began` comes with `open` and `back`: when the motion
+      started, in milliseconds since 1970, as in `nav.back` and `keyboard`. `ms` and `curve` come with
+      it: how long the motion takes, and its cubic Bézier as in `keyboard` (§7.8). A web that does not say them has
       320 ms and `[.32, .72, 0, 1]`.
       The message is sent as the motion starts, and `nav.bar` follows right after it where the bar
       changes. A message without `how` moves nothing.

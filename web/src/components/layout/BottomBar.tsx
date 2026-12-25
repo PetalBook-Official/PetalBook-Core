@@ -347,7 +347,8 @@ function Count({ n }: { n: number }) {
 // A dialog, a sheet or the settings has the screen: the web's own bar is under it, and a shell's is to go. One at the
 // side is beside the settings and the search of a phone, which are pages there, and goes for what else lies over them.
 const OVERLAY = ':is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])'
-const overlaid = () => document.querySelector(OVERLAY) !== null
+// (What the settings leave of their ground as they go is no dialog: the bar comes back with the page.)
+const overlaid = () => document.querySelector(`${OVERLAY}:not([data-page][data-exit-ghost])`) !== null
 const overlaidBeside = () => document.querySelector(`${OVERLAY}:not([data-page])`) !== null
 function subscribeOverlaid(changed: () => void) {
   // What lies over the page is put at the end of the body, and a dialog over the settings at the end of their box there.

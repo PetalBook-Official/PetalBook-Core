@@ -736,16 +736,18 @@ function keepsFocus(root: HTMLElement): boolean {
 // The one frame of the app and the administration (layout/AppShell). When `realm` changes (the app, the administration,
 // an organization's console), a copy of the page that was left fades off the finished new one. Into the administration
 // its page comes from the right and out of it goes back there; between two scopes, which are as deep, nothing travels.
-// The app's page is never moved: it stands where it was left.
+// The app's page is never moved: it stands where it was left. On a phone it has no motion: the whole page slides, as every
+// page does (layout/AppPages), and only the focus is looked after here.
 export class Crossover extends Component<{
   realm: string
   root: HTMLElement | null
   main: HTMLElement | null
   children: ReactNode
 }> {
-  getSnapshotBeforeUpdate(prev: { realm: string }): { into: boolean; big: boolean } | null {
+  getSnapshotBeforeUpdate(prev: { realm: string }): { into: boolean; big: boolean; page?: boolean } | null {
     const { realm, root, main } = this.props
     if (prev.realm === realm || !root) return null
+    if (window.matchMedia(PHONE).matches) return { into: false, big: false, page: true }
     // The sidebar's width is not animated through a crossing (motion.css).
     root.dataset.crossing = ''
     const out = realm === 'app'
@@ -759,11 +761,12 @@ export class Crossover extends Component<{
     return { into: prev.realm === 'app', big: !copied }
   }
 
-  componentDidUpdate(_: unknown, __: unknown, crossed: { into: boolean; big: boolean } | null) {
+  componentDidUpdate(_: unknown, __: unknown, crossed: { into: boolean; big: boolean; page?: boolean } | null) {
     const { root, main } = this.props
     if (!crossed || !root) return
     // In the first frame, so that the page's name is read and Tab goes on into it.
     if (!keepsFocus(root)) main?.focus({ preventScroll: true })
+    if (crossed.page) return dropCover()
     if (crossed.big && main) {
       main.classList.add('pb-fade')
       main.addEventListener('animationend', () => main.classList.remove('pb-fade'), { once: true })

@@ -112,7 +112,9 @@ What dims the page is 10 % black everywhere, and comes and goes in the time and 
 
 What is large, and new on the screen, is drawn before it begins to move (`beginsDrawn`, `lib/drawn`): the first frame of a menu took a phone so long that a third of 150 ms was all that was seen.
 
-The bar at the bottom of a phone holds still while the search is opened and closed beside it.
+The bar at the bottom of a phone holds still while the search is opened and closed beside it. So the search is not a page that slides, though it fills the window: it is an entry of the bar like the others, as deep as they are, and fades in 200 ms like them. A slide would take the bar along.
+
+Under the settings on a phone only the shade of the slide is dark (10 %, in its time and curve); the ground of a dialog is not drawn there.
 
 A dialog whose code is read when it is asked for opens when it is there, with its own motion.
 
@@ -151,9 +153,11 @@ A button without a ground, and a row, counts by what is seen of it: its tap area
 | --- | --- | --- |
 | A page that is opened (a link, a row, a search result), and Forward to it | slides in from the right, over the page before | fades in |
 | Back: the button at the top left, the system's, an app's; also where Back takes the page's place because none was before it | slides out to the right, from over the page that comes | fades in |
-| Between the places of the bar at the bottom, from the sidebar's drawer, and back from there | fades in | fades in |
+| Between the places of the bar at the bottom, from the sidebar's drawer, between the sections and tabs of the administration, and back from there | fades in | fades in |
 | Drawn by the browser (`hasUAVisualTransition`), or moved by an app with the finger (`lib/pageBack`) | nothing | nothing |
-| Between the app and the administration | the crossing below | the crossing below |
+| Into the administration, and out of it (Back, or the way back in its drawer) | as any page: opens, and goes back | the crossing below |
+| Inside the administration: a section from the home page, a person, an organization, its console, and Back from each | as any page | fades in |
+| What takes the place of a page without an address: the version history of a document, a plan of the administration (`PageWithin`) | as any page | the history fades in, a plan is there at once |
 
 - **As the system's swipe does it** (`components/ui/slide`). The page on top goes the full width of the screen, the page below a third of it the same way, darkened by 10 % while it stands aside. Opening and Back are the same motion in opposite directions, `duration-page`, `ease-page`, no fade. The whole page moves with everything on it, the bar at the top and the one at the bottom included, as in a swipe. A banner over the window stays.
 - **The page that comes is the live one** from the first frame. It moves as one box, by `transform` alone: it takes every press at once, scrolls, keeps its focus, and what arrives in it meanwhile moves with it. Nothing starts the motion again or makes it jump.
@@ -167,7 +171,8 @@ A button without a ground, and a row, counts by what is seen of it: its tap area
 - The browser's view transitions are not used: they hold back every press until they have ended.
 - **It starts with the press**, whether or not the content is there. A placeholder on a page that slides shows from the first frame and not after 150 ms. A document's has its title, icon and cover where a list, the tree or a search has said them (`editor/PageHead`), in the place where the page will have them.
 - **Pressed again meanwhile**, each page goes on from where it is: a second Back sends out the page that was coming in, and Back while a page is being opened turns it round. A redirect goes on with the move that led to it.
-- `lib/pageMotion` tells the way. A step in the history goes by its place in it: lower is back, higher is as that entry was first come to. A browser that does not say whether it drew a step gets the fade alone, unless the app asked for the step itself.
+- **A page without an address** (`components/ui/PageWithin`) begins at its top and leaves the page under it as far down as it was. A step back that the browser has drawn closes it with no motion; where the browser does not say, the page under it fades in.
+- `lib/pageMotion` tells the way. A press that leads to a place as deep says so (`goLevel`), and so does one that leads out by a new entry (`goUp`: the way back in the administration's drawer). A step in the history goes by its place in it: lower is back, higher is as that entry was first come to. A browser that does not say whether it drew a step gets the fade alone, unless the app asked for the step itself.
 - Back and the name in the bar have no motion of their own while the page slides.
 - With less motion nothing moves: the page fades in.
 - **Scroll.** Nothing here waits for it or shifts it. A page that is come back to is put where it was, and again as it grows, until a second after its content is there (no placeholder on the screen, or none at all where the page is still too short). Meanwhile nothing is noted as the place it was left at. A page that was never scrolled was left at its top. It ends when somebody scrolls the page or writes. Who scrolled is not guessed from keys, presses or time: meanwhile the browser anchors nothing and the page gets no shorter before it was looked at, so a page that is not where it was put was scrolled, whether by a wheel, by find in page or by a selection that is dragged to the edge. A tap, a key or a finger that scrolls nothing ends nothing (`restoreScroll`). An address of a heading that is typed or followed is a new entry, and is gone to each time.
@@ -184,7 +189,7 @@ In an app that sends its back gesture (`nav.backing`, [apps.md §7.6](apps.md#76
 | Dialog in the middle, menu, popover | shrinks to 90 %, fades to 85 % | on to 85 %, and gone |
 | The ground under any of them | fades along | gone |
 | A layer that would ask first or refuse, and one that is sending | 16 px, or to 98 %; its ground stays | back to its place in 150 ms, then the question |
-| Version history | nothing | the editor fades in, as with its own button |
+| Version history | nothing | narrower than 768 px it slides out [as a page](#from-page-to-page), else the editor fades in; as with its own button |
 
 - Letting go starts at once from where the layer is and takes 200 ms, `ease-enter`; a sheet takes 250 ms, `ease-move`, down as well as back. A sheet that is taken hold of on its way in is held where it is. Giving up, or a layer that is still open afterwards, goes back the same way. A finger that takes hold of it again on its way back does so where it is, also from the other edge.
 - What moves is a held animation of `transform` and `opacity` (of a sheet: `translate`, the property it comes and goes by) that lies over the element's own transitions, so nothing trails behind the finger and nothing is left in the element. The copy of a layer that is unmounted at once goes on from the same place, scrolled as it was (`exits`, `exitGhost.ts`).
@@ -234,7 +239,7 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 
 ## Into the administration
 
-The app and the administration have one frame (`layout/AppShell`). The sidebar's surface, the header's height and line, the phone's header button, the bottom bar and the banners above the app keep their places; only the contents cross over.
+The app and the administration have one frame (`layout/AppShell`). The sidebar's surface, the header's height and line, the phone's header button, the bottom bar and the banners above the app keep their places; only the contents cross over. Narrower than 768 px there is no crossing: the administration comes and goes [as every page does](#from-page-to-page), and so do the pages in it. The table and the cover are for wider windows.
 
 | Change | The page left (a copy) | The new page |
 | --- | --- | --- |
@@ -243,8 +248,8 @@ The app and the administration have one frame (`layout/AppShell`). The sidebar's
 | Site and organization | fades in 200 ms | nothing travels: they are as deep |
 | Section to section, tab to tab, a person or an organization | no copy | the content fades in, 200 ms; the title and the tabs with it where they are another section's |
 
-- **The cover** (`components/ui/cover.ts`, shared with the sign-in). A copy of the whole page as it is on the screen, scrolled as it is, lies over the finished new one, takes no tap and fades. The bottom bar of a phone is left out, so it answers at once. It stays in full for 250 ms at most while something waits under it (`useHoldCover`: every placeholder does, and a redirect). A page of more than 2,500 elements is not copied: the new one fades in.
-- **A drawer** that is open on a phone slides out over the crossing, as it does when a section is chosen: a sheet whose page goes while it closes leaves a copy that goes on from there (`useExitOwner`).
+- **The cover** (`components/ui/cover.ts`, shared with the sign-in). A copy of the whole page as it is on the screen, scrolled as it is, lies over the finished new one, takes no tap and fades. It stays in full for 250 ms at most while something waits under it (`useHoldCover`: every placeholder does, and a redirect). A page of more than 2,500 elements is not copied: the new one fades in.
+- **A drawer** that is open on a phone slides out over the page that comes, as it does when a section is chosen: a sheet whose page goes while it closes leaves a copy that goes on from there (`useExitOwner`).
 - **Code is read ahead** (`chunk(…).ahead`, `lib/preload`) when a way in is reached: the menu that holds the entry opens, or a pointer, a finger or the keyboard touches the entry, a section or a tab. The usual pages are read once the app is idle ([connection.md](connection.md)). Only code: data is never read for a pointer. A page whose code is read is drawn at once, with no placeholder. A read ahead that fails says and does nothing (`readAhead`); only code that was asked for may reload the page after an update.
 - **The way back** leads to the page the administration was entered from, as far down as the person was. It is kept for the tab, the person and the organization. With nothing to return to it leads to the space's home.
 - **Scroll** (`lib/navPlaces`), on every width: a new page opens at the top; Back and Forward put it where it was ([From page to page](#from-page-to-page)). A strip of tabs that brings its current tab into view scrolls itself, never the page. The app's sidebar comes back scrolled as it was left.
