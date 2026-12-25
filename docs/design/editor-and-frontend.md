@@ -700,6 +700,15 @@ every width and size of text.
   name of the last row. So a copied link opens the first page, with no words. A change
   replaces the entry: nothing typed or chosen is a step in the history.
 
+- **A shared page shown alone** (by its link, or `/shared/…`) has the same bar: the
+  logo, the product's name, one capsule with the save state (where the page may be
+  edited), language and theme, and the way on ("Open PetalBook" or "Sign in"). With a
+  mouse they are the bordered buttons of any top bar. A narrow bar gives up the name
+  first, then writes "Open" for "Open PetalBook", then shows an icon alone; the logo
+  keeps its size. The fade is the bar's, or that of a strip of tools under it. Somebody
+  who may only read the page is told "View only", with an eye, beside the day it
+  changed; a page that may be edited says nothing there.
+
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's
   color for it.
