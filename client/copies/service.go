@@ -100,9 +100,17 @@ type Options struct {
 	// (filestore.Options.Look).
 	//
 	// Such a copy is filled from the answers of Upstream.Changes, not by a fetch
-	// (take.go), keeps no attachment but in the cache, and can only be read:
-	// sending from it is not built yet.
+	// (take.go), keeps no attachment but in the cache, and can only be read
+	// without Writes.
 	Stores func(id, root, state string, look bool) gitstore.Store
+	// Writes lets a person write in the copies that Stores keeps, and sends what
+	// they wrote. It is off until all of that is built. A copy with Git is
+	// written in whatever it says.
+	Writes bool
+	// SameIDs gives a copy the id that its space has on the server, where nothing
+	// but the copies of one account is kept. Without it a copy gets an id of its
+	// own, since two accounts may keep one space.
+	SameIDs bool
 	// Beside are the folders that such a store has elsewhere: they go with the
 	// copy.
 	Beside func(id string) []string
@@ -185,11 +193,12 @@ type copyState struct {
 	failed         string // what the last sync hit, "" when it did not
 	quotaAt        string // the commit at which the server had no room for more
 	conflicts      int
-	progress       Progress  // of what is being taken in, without Git
-	taken          int       // how often something was, without Git
-	kept           bool      // to be released, but for what is unsent in it
-	why            string    // one of the Reasons for failed, or ""
-	askedOthers    time.Time // when the other sign-ins were last asked about it
+	conflictPages  []Conflict // what these were, of a copy without Git
+	progress       Progress   // of what is being taken in, without Git
+	taken          int        // how often something was, without Git
+	kept           bool       // to be released, but for what is unsent in it
+	why            string     // one of the Reasons for failed, or ""
+	askedOthers    time.Time  // when the other sign-ins were last asked about it
 	// goneAt is how long the engine had been running at the last answer that
 	// was counted in Gone, nil before the first of this run.
 	goneAt *time.Duration
@@ -202,6 +211,9 @@ type copyState struct {
 	// it to be over because the copy is to go.
 	cancel   context.CancelFunc
 	stopping int
+	// uncounted: something was written since the last count of what is not sent;
+	// counting: one is under way, or about to be (Recount).
+	uncounted, counting bool
 	// exported is what the copy held when it was exported to be signed out.
 	exported string
 }
@@ -209,12 +221,14 @@ type copyState struct {
 // Service keeps the copies. It is safe for concurrent use.
 //
 // Locks, in the order they are taken: a copy's op, the space (the manager's,
-// then the engine's own), wmu, mu. mu guards the maps and what they hold and is
+// then the engine's own), countMu, wmu, mu. mu guards the maps and what they hold and is
 // never held while anything is waited for.
 type Service struct {
 	opt Options
 	now func() time.Time
 	log *slog.Logger
+
+	countMu sync.Mutex // one count of what is not sent at a time (unsent.go)
 
 	wmu sync.Mutex // one change of the rows at a time: file and memory in one order
 
@@ -354,13 +368,17 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 		c := newCopy(r)
 		if r.State != stateMaking {
 			// What the last run left is told by files alone: no Git, nothing
-			// opened. From a store without Git nothing is sent.
-			c.dirty = opt.Stores == nil && (r.Looked == "" || headFile(s.root(r.ID)) != r.Looked || space.StateClean(opt.Layout.StateDir(r.ID)) != "")
-			snd, err := getSend(ctx, opt.DB.Q(), r.ID)
-			if err != nil {
-				return nil, err
+			// opened.
+			if opt.Stores != nil {
+				c.dirty, c.sending = s.unsentAtStart(r.ID)
+			} else {
+				c.dirty = r.Looked == "" || headFile(s.root(r.ID)) != r.Looked || space.StateClean(opt.Layout.StateDir(r.ID)) != ""
+				snd, err := getSend(ctx, opt.DB.Q(), r.ID)
+				if err != nil {
+					return nil, err
+				}
+				c.sending = snd != nil
 			}
-			c.sending = snd != nil
 		}
 		s.copies[r.ID] = c
 		if r.Removing != "" {
@@ -1101,7 +1119,7 @@ func (s *Service) MayWrite(id string) error {
 		return &ReadOnlyError{Reason: c.Reason}
 	case c.halfway:
 		return &ReadOnlyError{Reason: ReasonMoving} // a page may be half of one
-	case s.opt.Stores != nil:
+	case s.opt.Stores != nil && !s.opt.Writes:
 		return &ReadOnlyError{Reason: ReasonNotYet}
 	}
 	return nil
@@ -1118,11 +1136,22 @@ func (s *Service) Attach(ctx context.Context, e spaces.Entry, sp *space.Space) {
 		s.log.Warn("a copy of a server's space is not known any more; it does not sync", "space", e.ID)
 		return
 	}
-	if s.opt.Stores != nil {
-		return // it is written from here, by TakeIn
-	}
-	r, _ := s.row(e.ID)
 	id := e.ID
+	if s.opt.Stores != nil {
+		if s.opt.Writes {
+			sp.OnKept(func() {
+				s.committed(id)
+				s.Recount(id)
+			})
+			// The last run may have ended before it was counted.
+			if st, ok := sp.Taker().(receiver); !ok {
+			} else if err := s.count(ctx, id, st, func(*row) {}); err != nil {
+				s.log.Warn("what is not sent of a copy could not be counted", "space", id, "error", err)
+			}
+		}
+		return // what the server has comes by TakeIn
+	}
+	r, _ := s.row(id)
 	sp.OnCommitted(func([]string) { s.committed(id) })
 	u := s.dial(a.Origin, nil, a.install).Fetch(r.Space)
 	if err := sp.EnableSync(ctx, space.SyncOptions{URL: u, Branch: r.Branch, Partial: true, NetTimeout: s.opt.NetTimeout, StallTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Cred: s.gitToken(id, u)}); err != nil {
@@ -1157,7 +1186,8 @@ func (s *Service) gitToken(id, url string) gitstore.Credential {
 	}}
 }
 
-// committed is told that a copy has a new commit of what was written here.
+// committed is told that a copy has a new commit of what was written here, or,
+// without Git, a change that is in its place.
 func (s *Service) committed(id string) {
 	s.mu.Lock()
 	c := s.copies[id]
@@ -1787,6 +1817,8 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 			}
 			if !idle(r, v, kept[r.ID]) || byHand {
 				jobs = append(jobs, job{r.ID, v})
+			} else if r.Unsent > 0 {
+				s.Recount(r.ID) // a draft ends without a word when it is as the page
 			}
 			if h.Role != "" && h.Role != r.Role {
 				if err := s.update(ctx, r.ID, func(r *row) { r.Role = h.Role }, nil); err != nil {
@@ -1860,7 +1892,19 @@ func (s *Service) syncNow(ctx context.Context, a *account, r row) error {
 	case r.Removing != "":
 		return s.resumeRemoval(ctx, r.ID)
 	case r.State == stateMaking:
-		return s.make(ctx, r.ID)
+		if err := s.make(ctx, r.ID); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		c := s.copies[r.ID]
+		more := c != nil && c.State != stateMaking && (c.dirty || c.sending)
+		if more {
+			r = c.row
+		}
+		s.mu.Unlock()
+		if !more {
+			return nil
+		}
 	}
 	for {
 		cred := s.credOf(r)
@@ -1979,8 +2023,12 @@ type Status struct {
 	// Reason says why, for a copy that is read-only, or that was not made.
 	Reason string
 	// Error is what the last sync hit, "" when it did not.
-	Error     string
-	Unsent    int
+	Error string
+	// Unsent is how many pages and files have something the server does not have.
+	// Without Git it is the number of Items of Unsent, with the drafts.
+	Unsent int
+	// Held are those of them that the server does not take, and Conflicts how many
+	// pages the last change with a conflict had one in, since the start.
 	Held      []Held
 	Conflicts int
 	Synced    time.Time

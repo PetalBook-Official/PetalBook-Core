@@ -22,6 +22,7 @@ import (
 	"io"
 	"time"
 
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/space"
 )
 
@@ -155,10 +156,13 @@ type ChangeFile struct {
 	Base       *space.ApplyBase
 }
 
-// Applied is the answer to an apply: the commit that holds the change.
+// Applied is the answer to an apply: the commit that holds the change, what each
+// of its files is there, in the order they were sent, and what could not be
+// combined.
 type Applied struct {
 	Commit    string
-	Conflicts int
+	Files     []filestore.AnsweredFile
+	Conflicts []Conflict
 	Written   int
 }
 

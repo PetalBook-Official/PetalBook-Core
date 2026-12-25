@@ -156,13 +156,13 @@ func (s *Service) noteUnknown(r row, h Head) {
 	}
 }
 
-// onlyHere is unsentIn, but for a copy that may be the last one of its space all
+// onlyHere is nowhereElse, but for a copy that may be the last one of its space all
 // of it counts.
 func (s *Service) onlyHere(ctx context.Context, r row) string {
 	if r.Gone.last() {
 		return "the server does not have the space"
 	}
-	return s.unsentIn(ctx, r)
+	return s.nowhereElse(ctx, r)
 }
 
 // heldSpaces are the spaces of an account whose copies are held.

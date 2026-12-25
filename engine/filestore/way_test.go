@@ -172,3 +172,29 @@ func TestAStopWhileAChangeIsSent(t *testing.T) {
 		}
 	}
 }
+
+// What was left is told by the names of files, whether the store is open or not,
+// and is told of no store that has nothing.
+func TestWhatIsLeftIsToldWithoutOpening(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	d := copied(t)
+	left := func(unsent, sent bool) {
+		t.Helper()
+		for _, st := range []*Store{d.st, New(Options{Unsent: d.st.opt.Unsent, Look: true})} {
+			if u, s, err := st.Left(); u != unsent || s != sent || err != nil {
+				t.Fatalf("%v %v %v", u, s, err)
+			}
+		}
+	}
+	left(false, false)
+	edited(t, d)
+	left(true, false)
+	if err := d.st.Send(ctx, "change-1", []string{"Alder.md"}); err != nil {
+		t.Fatal(err)
+	}
+	left(true, true)
+	if u, s, err := New(Options{Unsent: filepath.Join(t.TempDir(), "none"), Look: true}).Left(); u || s || err != nil {
+		t.Fatal(u, s, err)
+	}
+}

@@ -301,7 +301,7 @@ func TestNothingIsLeftAtAPathThatIsGone(t *testing.T) {
 	had := []row{{key: pk, side: side{Path: first, Blob: "1"}, here: true}, {key: fk, side: side{Path: second, Blob: "1"}, here: true}}
 	waiting := map[key]theirs{pk: {side: side{Path: second, Blob: "2"}}}
 	for range 30 { // whatever the order of the maps is
-		items, _ := d.st.items(d.st.unsent(), []File{goneFrom(second), {Page: idA, Deleted: true}}, had, waiting, nil, false)
+		items, _ := d.st.items(d.st.unsent(), []File{goneFrom(second), {Page: idA, Deleted: true}}, had, waiting, nil, false, nil)
 		gone := map[key]bool{}
 		for _, i := range items {
 			gone[i.key] = i.gone

@@ -337,6 +337,13 @@ func (p *planned) record(ctx context.Context, k key) (*record, error) {
 			return nil, err
 		}
 		r = full
+		if r.from == nil && !r.From.none() {
+			// It only moved so far; its text may be another one now, and then the one
+			// before has to be in the record.
+			if r.from, _, err = getText(ctx, p.s.db, r.From.Blob); err != nil {
+				return nil, err
+			}
+		}
 	default:
 		had, ok, err := oneRow(ctx, p.s.db, `key = ?`, k)
 		if err != nil {
@@ -344,7 +351,7 @@ func (p *planned) record(ctx context.Context, k key) (*record, error) {
 		}
 		if ok {
 			r.From, r.To = had.side, had.side
-			r.To.Commit = ""
+			r.To.Commit, r.To.Change = "", ""
 			if r.from, ok, err = getText(ctx, p.s.db, had.side.Blob); err != nil {
 				return nil, err
 			} else if !ok {
@@ -539,6 +546,7 @@ func (s *Store) plan(ctx context.Context, files []gitstore.Noted) (*planned, err
 // write writes the records of a change. Hold mu.
 func (s *Store) write(p *planned, files []gitstore.Noted) (gitstore.Noting, error) {
 	n := &noting{s: s, was: map[key]*record{}}
+	s.notings[n] = true
 	for _, f := range files {
 		n.paths = append(n.paths, f.Path)
 		if f.From != "" {
@@ -553,9 +561,11 @@ func (s *Store) write(p *planned, files []gitstore.Noted) (gitstore.Noting, erro
 	// All of them are written, and on the disk, before the first takes its
 	// place: what fails for want of room fails here, with nothing changed.
 	if err := s.writeAll(keys, p.next); err != nil {
+		n.ended()
 		return nil, err
 	}
 	if err := s.step("records written"); err != nil {
+		n.ended()
 		return nil, err
 	}
 	for _, k := range keys {
@@ -624,14 +634,16 @@ func (s *Store) writeAll(keys []key, next map[key]*record) error {
 	return err
 }
 
-func (s *Store) writeNew(k key, r *record) error {
+func (s *Store) writeNew(k key, r *record) error { return s.writeRecord(s.recordPath(k)+newExt, r) }
+
+// writeRecord writes a record into a file, whole.
+func (s *Store) writeRecord(file string, r *record) error {
 	same := r.From.Blob == r.To.Blob
 	r.FromText, r.ToText = r.from != nil && !same, r.to != nil && !same
 	data, err := r.encode()
 	if err != nil {
 		return err
 	}
-	file := s.recordPath(k) + newExt
 	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
@@ -688,7 +700,7 @@ func (n *noting) Done(context.Context) error {
 	if err := osfile.SyncDir(s.opt.Unsent); err != nil {
 		return err
 	}
-	n.over = true
+	n.ended()
 	return s.step("records ended")
 }
 
@@ -735,8 +747,52 @@ func (n *noting) undo() error {
 		}
 		os.Remove(file + newExt)
 	}
-	n.over = true
+	n.ended()
 	return osfile.WriteOut(s.opt.Unsent)
+}
+
+func (n *noting) ended() {
+	n.over = true
+	delete(n.s.notings, n)
+}
+
+// isNoting says whether a change of the record of k is being made. Hold mu.
+func (s *Store) isNoting(k key) bool {
+	for n := range s.notings {
+		if _, ok := n.was[k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// rebase has the record that the change would be taken back to begin from what was
+// sent, as the record itself does (Store.rebaseRecords). Hold mu.
+func (n *noting) rebase(f *settling) error {
+	was := n.was[f.key]
+	if was == nil || was.From != f.was.From {
+		return nil
+	}
+	name := f.key.fileName() + prevExt
+	r, err := n.s.recordIn(name)
+	if gone(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	r.From, r.from = f.is, f.text
+	file := filepath.Join(n.s.opt.Unsent, name)
+	if err := n.s.writeRecord(file+newExt, r); err != nil {
+		os.Remove(file + newExt)
+		return err
+	}
+	if err := osfile.Rename(file+newExt, file); err != nil {
+		return err
+	}
+	c := *r
+	c.from, c.to = nil, nil
+	n.was[f.key] = &c
+	return nil
 }
 
 // --- putting right ------------------------------------------------------------

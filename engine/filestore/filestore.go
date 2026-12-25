@@ -18,6 +18,7 @@ package filestore
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -38,6 +39,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -102,8 +104,10 @@ type Store struct {
 	held map[string]error
 	// sent are the changes on their way (way.go); wayBad says that one of them
 	// cannot be read.
-	sent   map[string][]key
+	sent   map[string]map[key]bool
 	wayBad bool
+	// notings are the changes that are being made: noted, and not done.
+	notings map[*noting]bool
 	// tables is another number when what the server has was changed by something
 	// other than Place.
 	tables int
@@ -134,7 +138,7 @@ func New(o Options) *Store {
 	if o.Log == nil {
 		o.Log = func(string, ...any) {}
 	}
-	return &Store{opt: o}
+	return &Store{opt: o, notings: map[*noting]bool{}}
 }
 
 // PhoneIndex are the limits for space.Options.Index on a phone. With 10,000
@@ -356,8 +360,8 @@ func (s *Store) text(ctx context.Context, r row) (data []byte, ok bool, err erro
 }
 
 // byID is a content by its id, from wherever this device has it. Hold mu.
-func (s *Store) byID(ctx context.Context, id string) (data []byte, ok bool, err error) {
-	if data, ok, err = getText(ctx, s.db, id); ok || err != nil {
+func (s *Store) byID(ctx context.Context, q asker, id string) (data []byte, ok bool, err error) {
+	if data, ok, err = getText(ctx, q, id); ok || err != nil {
 		return data, ok, err
 	}
 	for k, r := range s.recs {
@@ -379,7 +383,7 @@ func (s *Store) byID(ctx context.Context, id string) (data []byte, ok bool, err 
 			where = append(where, p)
 		}
 	}
-	rs, err := rows(ctx, s.db, `WHERE blob = ? AND here = 1`, id)
+	rs, err := rows(ctx, q, `WHERE blob = ? AND here = 1`, id)
 	if err != nil {
 		return nil, false, err
 	}
@@ -535,7 +539,7 @@ func (s *Store) ReadBlobsByID(ctx context.Context, ids []string) (map[string][]b
 	out := make(map[string][]byte, len(ids))
 	err := s.use(ctx, func() error {
 		for _, id := range ids {
-			data, ok, err := s.byID(ctx, id)
+			data, ok, err := s.byID(ctx, s.db, id)
 			if err != nil {
 				return err
 			}
@@ -562,7 +566,7 @@ func (s *Store) BlobSizes(ctx context.Context, ids []string) (map[string]int64, 
 	out := map[string]int64{}
 	err := s.use(ctx, func() error {
 		for _, id := range ids {
-			data, ok, err := s.byID(ctx, id)
+			data, ok, err := s.byID(ctx, s.db, id)
 			if err != nil {
 				return err
 			}
@@ -606,6 +610,33 @@ func (s *Store) FlushFiles(_ context.Context, ps []string, _ bool) error {
 // Unsent are the paths of what the server does not have, with what cannot be
 // read.
 func (s *Store) Unsent(ctx context.Context) (out []string, err error) {
+	files, err := s.UnsentFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		out = append(out, cmp.Or(f.Record, f.Path, f.From))
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// UnsentFile is a page, or another file, of which the server does not have what
+// is here. It is one, whatever became of it.
+type UnsentFile struct {
+	Page string // the id, "" for what is no page
+	// Path is where it is, "" for one that is deleted, and From where the server
+	// has it, "" for one that is new. Both are "" for one that was made and
+	// deleted while a change on its way names it.
+	Path, From string
+	// Record is the name of a record that cannot be read, "" for every other. Of
+	// such a file nothing is known but, for most pages, the id.
+	Record string
+}
+
+// UnsentFiles are what Unsent names, with what became of each, in the order of
+// their paths. It reads no file and asks no database.
+func (s *Store) UnsentFiles(ctx context.Context) (out []UnsentFile, err error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -613,14 +644,36 @@ func (s *Store) Unsent(ctx context.Context) (out []string, err error) {
 	defer s.mu.RUnlock()
 	for k, r := range s.recs {
 		if !s.ended(k, r) {
-			out = append(out, r.at())
+			out = append(out, UnsentFile{Page: r.Page, Path: r.To.Path, From: r.From.Path})
 		}
 	}
 	for name := range s.held {
-		out = append(out, name)
+		f := UnsentFile{Record: name}
+		if id := strings.TrimSuffix(name, recordExt); page.ValidID(id) {
+			f.Page = id
+		}
+		out = append(out, f)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, func(a, b UnsentFile) int {
+		return cmp.Or(strings.Compare(cmp.Or(a.Path, a.From), cmp.Or(b.Path, b.From)), strings.Compare(a.Page, b.Page), strings.Compare(a.Record, b.Record))
+	})
 	return out, nil
+}
+
+// Left says, by the names of files alone and also of a store that is not opened,
+// whether there are records of what is not sent, and a change that is on its way.
+// One that says nothing any more counts.
+func (s *Store) Left() (unsent, onItsWay bool, err error) {
+	es, err := os.ReadDir(s.opt.Unsent)
+	if gone(err) {
+		return false, false, nil
+	}
+	for _, e := range es {
+		name := strings.TrimSuffix(e.Name(), prevExt)
+		unsent = unsent || strings.HasSuffix(name, recordExt)
+		onItsWay = onItsWay || strings.HasSuffix(name, wayExt)
+	}
+	return unsent, onItsWay, err
 }
 
 // Mark changes with everything that is here.

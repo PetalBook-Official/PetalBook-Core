@@ -38,6 +38,9 @@ func (s *Space) checkApply(ctx context.Context, by Author, repo gitstore.Reposit
 			named = f.Path
 		}
 		usable := func(p string) error {
+			if dir, ok := keptFolder(p); ok && checkRel(dir) == nil {
+				return nil
+			}
 			asset := strings.HasPrefix(p, AssetsDir+"/")
 			if p == "" || (asset && !validAssetPath(p)) || (!asset && checkRel(p) != nil) {
 				return refuseApply(ErrApplyPath, p)
@@ -88,6 +91,10 @@ func (s *Space) checkApply(ctx context.Context, by Author, repo gitstore.Reposit
 		if !f.page {
 			at[f.Path] = at[f.Path] || !f.Delete
 			from[f.from] = true
+		}
+		_, keeps := keptFolder(f.Path)
+		if _, kept := keptFolder(f.from); f.from != "" && kept != keeps {
+			return nil, refuseApply(ErrApplyPath, named) // it becomes nothing else
 		}
 		if f.Delete {
 			out = append(out, f)
@@ -150,6 +157,23 @@ func (s *Space) checkApply(ctx context.Context, by Author, repo gitstore.Reposit
 		}
 	}
 	return out, nil
+}
+
+var emptyBlob = gitstore.BlobID(nil)
+
+// keptFolder is the folder that the file at p keeps while it has no page
+// (CreateFolder). It is the one hidden file a device may send. The application makes
+// it empty; a text that somebody has written into it moves with the folder.
+func keptFolder(p string) (dir string, ok bool) {
+	dir, ok = strings.CutSuffix(p, "/.gitkeep")
+	return dir, ok && dir != ""
+}
+
+// onlyKeeps says whether a file of this content at p says no more than that its
+// folder is there.
+func onlyKeeps(p, blob string) bool {
+	_, ok := keptFolder(p)
+	return ok && blob == emptyBlob
 }
 
 // blobOfFile is the blob id and the size of a file, read once in a fixed

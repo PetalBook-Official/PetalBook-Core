@@ -169,6 +169,15 @@ func (s *Service) carryOut(ctx context.Context, id string, v verdict, byHand boo
 	return nil
 }
 
+// stays has a copy that was to go for a reason stay for what is unsent in it:
+// read-only, or, when it was not made yet, saying why it is not.
+func (r *row) stays(reason string) {
+	if r.State != stateMaking {
+		r.State = stateReadOnly
+	}
+	r.Reason = reason
+}
+
 // setAccess says whether a person may write in a copy.
 func (s *Service) setAccess(ctx context.Context, id, state, reason string) error {
 	r, ok := s.row(id)
@@ -467,11 +476,11 @@ func (s *Service) remove(ctx context.Context, id, reason string, confirm bool) e
 	if r, ok = s.row(id); !ok {
 		return nil
 	}
-	if !forced(reason) && reason != reasonUnkept && r.State != stateMaking {
+	if !forced(reason) && reason != reasonUnkept && !s.nothingYet(r) {
 		// Seen from outside, before anybody's work is disturbed.
-		if why := s.unsentIn(ctx, r); why != "" {
+		if why := s.nowhereElse(ctx, r); why != "" {
 			s.keepIt(id)
-			return s.setAccess(ctx, id, stateReadOnly, reason)
+			return s.update(ctx, id, func(r *row) { r.stays(reason) }, nil)
 		}
 	}
 	if forced(r.Removing) && !forced(reason) {
@@ -543,7 +552,7 @@ func (s *Service) removeNoted(ctx context.Context, id string) error {
 		return err
 	}
 	there := err == nil
-	if there && whole && !forced(r.Removing) {
+	if (there && whole || r.State == stateMaking && !s.nothingYet(r)) && !forced(r.Removing) {
 		if why := s.lostWith(ctx, r); why != "" && r.Removing == reasonUnkept {
 			s.log.Info("a copy that was turned off is kept, for what is unsent in it", "space", id, "why", why)
 			return cmp.Or(s.update(ctx, id, func(r *row) { r.Removing, r.Confirm = "", false }, nil), ErrUnsent)
@@ -551,7 +560,8 @@ func (s *Service) removeNoted(ctx context.Context, id string) error {
 			s.keepIt(id)
 			s.log.Info("a copy that was to be released is kept, for what is unsent in it", "space", id, "why", why)
 			return s.update(ctx, id, func(r *row) {
-				r.State, r.Reason, r.Removing, r.Confirm = stateReadOnly, r.Removing, "", false
+				r.stays(r.Removing)
+				r.Removing, r.Confirm = "", false
 			}, nil)
 		}
 	}
@@ -622,6 +632,11 @@ func (s *Service) forget(ctx context.Context, r row) error {
 	return nil
 }
 
+// nothingYet says that a copy which is still being made has nothing of a person's
+// for sure: it has a new id. Without Git it may have the id of one that there was
+// here, whose row is lost (Options.SameIDs), and what that one had not sent.
+func (s *Service) nothingYet(r row) bool { return r.State == stateMaking && s.opt.Stores == nil }
+
 // unsentIn says what would be lost with a copy, "" when that is nothing: words
 // in a draft, a change whose fate is not known, files that are not in the last
 // commit the server is known to have. What cannot be found out counts.
@@ -647,13 +662,39 @@ func (s *Service) unsentIn(ctx context.Context, r row) string {
 	}
 	st, done := s.store(r.ID)
 	defer done()
-	return space.Remains(ctx, st, s.opt.Layout.StateDir(r.ID), has)
+	if why := space.Remains(ctx, st, s.opt.Layout.StateDir(r.ID), has); why != "" {
+		return why
+	}
+	if own, ok := st.(records); ok {
+		// One that is damaged may name no page that is unsent.
+		if on, err := own.Sent(ctx); err != nil {
+			return "the changes on their way cannot be read"
+		} else if len(on) > 0 {
+			return "a change is on its way"
+		}
+	}
+	return ""
 }
 
-// lostWith is unsentIn, or onlyHere when it is the person who lets the copy go,
+// nowhereElse is unsentIn, and what was taken out of the space and kept beside
+// it, which no server is ever sent. It is the question before a copy is deleted.
+func (s *Service) nowhereElse(ctx context.Context, r row) string {
+	if why := s.unsentIn(ctx, r); why != "" {
+		return why
+	}
+	switch files, err := s.keptFiles(r.ID); {
+	case err != nil:
+		return "what is kept beside the copy cannot be looked at"
+	case len(files) > 0:
+		return "there are files that were kept beside the copy"
+	}
+	return ""
+}
+
+// lostWith is nowhereElse, or onlyHere when it is the person who lets the copy go,
 // but for what was exported and is still the same. The space is not open.
 func (s *Service) lostWith(ctx context.Context, r row) string {
-	why := s.unsentIn(ctx, r)
+	why := s.nowhereElse(ctx, r)
 	if r.Removing == reasonUnkept {
 		why = s.onlyHere(ctx, r)
 	}
@@ -663,7 +704,11 @@ func (s *Service) lostWith(ctx context.Context, r row) string {
 		exported = c.exported
 	}
 	s.mu.Unlock()
-	if why == "" || exported == "" || space.StateClean(s.opt.Layout.StateDir(r.ID)) != "" {
+	unfinished := space.StateClean
+	if s.opt.Stores != nil {
+		unfinished = space.Unfinished
+	}
+	if why == "" || exported == "" || unfinished(s.opt.Layout.StateDir(r.ID)) != "" {
 		return why
 	}
 	if now, err := s.contents(ctx, r.ID); err != nil || now != exported {
@@ -672,8 +717,8 @@ func (s *Service) lostWith(ctx context.Context, r row) string {
 	return ""
 }
 
-// contents is a mark of all that is in a copy: its commit, its files and its
-// drafts.
+// contents is a mark of all that is in a copy: its commit, its files, what is
+// kept beside it and its drafts.
 func (s *Service) contents(ctx context.Context, id string) (string, error) {
 	st, done := s.store(id)
 	defer done()
@@ -683,6 +728,13 @@ func (s *Service) contents(ctx context.Context, id string) (string, error) {
 	}
 	h := sha256.New()
 	fmt.Fprintln(h, in)
+	beside, err := s.keptFiles(id)
+	if err != nil {
+		return "", err
+	}
+	for _, f := range beside {
+		fmt.Fprintf(h, "%q %d %d\n", f.path, f.size, f.changed.UnixNano())
+	}
 	for page, user := "", ""; ; {
 		drafts, err := userstate.SpaceDraftTexts(ctx, s.opt.DB.Q(), id, page, user, 100)
 		if err != nil {
@@ -708,20 +760,24 @@ func (s *Service) exportLeaving(ctx context.Context, id, dir string) error {
 		return err
 	}
 	defer c.unlock()
-	sp, release, err := s.opt.Manager.AcquireQuiet(ctx, id)
-	if err != nil {
-		return err
+	if s.opt.Stores == nil { // else nothing waits for a commit
+		sp, release, err := s.opt.Manager.AcquireQuiet(ctx, id)
+		if err != nil {
+			return err
+		}
+		defer release()
+		if err := sp.Flush(); err != nil {
+			return err
+		}
 	}
-	defer release()
-	if err := sp.Flush(); err != nil {
-		return err
-	}
+	r, _ := s.row(id)
+	s.readyToRead(ctx, r)
 	// Before the export: what comes after this is not in it for sure.
 	in, err := s.contents(ctx, id)
 	if err != nil {
 		return err
 	}
-	if err := s.ExportUnsent(ctx, id, dir); err != nil {
+	if err := s.exportUnsent(ctx, r, dir); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -744,7 +800,7 @@ func (s *Service) Unkeep(ctx context.Context, id string, discard bool) error {
 	if !ok {
 		return ErrNoCopy
 	}
-	if !discard && r.State != stateMaking {
+	if !discard && !s.nothingYet(r) {
 		if why := s.onlyHere(ctx, r); why != "" {
 			return ErrUnsent
 		}
@@ -797,34 +853,40 @@ func (s *Service) LetGo(ctx context.Context, accountID string) {
 	wg.Wait()
 }
 
-// Leaving is what becomes of unsent changes at a sign-out.
+// Leaving is what becomes of unsent changes at a sign-out, as the person chose.
 type Leaving int
 
 const (
-	// SendFirst: they are sent; when that cannot be, nothing is signed out.
-	SendFirst Leaving = iota
+	// NotAsked: nobody chose. With anything unsent nothing is signed out, and
+	// it is ErrUnsent.
+	NotAsked Leaving = iota
+	// SendFirst: they are sent; when that cannot be, nothing is signed out. A
+	// draft is no change yet and is not sent: it is ErrUnsent until it is saved or
+	// discarded.
+	SendFirst
 	// ExportFirst: they are written to a folder.
 	ExportFirst
 	// DiscardThem: they are lost, as the person chose.
 	DiscardThem
 )
 
-// SignOut takes an account and all its copies off this device. exportTo is the
-// folder for ExportFirst. Until it is done or has failed nobody writes in the
-// copies: what is written in the middle of it would be in no export. When
-// something was written all the same, by another program say, it is ErrUnsent;
-// the account and that copy stay. ErrFilesLeft is no failure: the account is
-// signed out, and the last of its files go later.
-func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, exportTo string) error {
+// startLeaving closes the copies of an account for writing. end opens them again,
+// unless the account is gone by then.
+func (s *Service) startLeaving(accountID string, how Leaving, exportTo string) (a *account, end func(), err error) {
+	if how < NotAsked || how > DiscardThem {
+		return nil, nil, fmt.Errorf("%d says nothing about what is not sent", how)
+	}
+	if how == ExportFirst && !filepath.IsAbs(exportTo) {
+		return nil, nil, errors.New("an export needs a folder")
+	}
 	s.mu.Lock()
-	a := s.accounts[accountID]
+	defer s.mu.Unlock()
+	a = s.accounts[accountID]
 	if a == nil || a.leaving {
-		s.mu.Unlock()
-		return ErrNoAccount
+		return nil, nil, ErrNoAccount
 	}
 	a.leaving, a.quiet = true, how != SendFirst
-	s.mu.Unlock()
-	defer func() {
+	return a, func() {
 		s.mu.Lock()
 		if s.accounts[accountID] == a { // it failed
 			a.leaving, a.quiet = false, false
@@ -836,28 +898,116 @@ func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, ex
 		}
 		s.mu.Unlock()
 		s.poke()
-	}()
+	}, nil
+}
+
+// settleLeaving does with what is unsent in the copies of an account as the
+// person chose, and gives the copies. exportTo gets a folder for each.
+func (s *Service) settleLeaving(ctx context.Context, accountID string, how Leaving, exportTo string) ([]row, error) {
 	s.wmu.Lock() // a copy that is just being noted is one of them
 	rows := s.rowsOf(accountID)
 	s.wmu.Unlock()
 	for _, r := range rows {
-		if r.State == stateMaking || how == DiscardThem || s.onlyHere(ctx, r) == "" {
+		if s.nothingYet(r) || forced(r.Removing) || how == DiscardThem || s.onlyHere(ctx, r) == "" {
 			continue
 		}
 		switch how {
 		case SendFirst:
 			if err := s.SyncNow(ctx, r.ID); err != nil {
-				return err
+				return nil, err
 			}
 			if now, ok := s.row(r.ID); ok && s.onlyHere(ctx, now) != "" {
-				return ErrUnsent
+				return nil, ErrUnsent
 			}
 		case ExportFirst:
 			if err := s.exportLeaving(ctx, r.ID, filepath.Join(exportTo, r.ID)); err != nil {
-				return err
+				return nil, err
 			}
 			s.at("exported")
+		default:
+			return nil, ErrUnsent
 		}
+	}
+	return rows, nil
+}
+
+// Leave does what SignOut does before anything is deleted, for an app that
+// deletes all there is of an account by itself. Without an error nothing is left
+// that the person was not asked about, and it stays so: until stay is called
+// nobody is given the spaces, for reading neither, but for DiscardThem, with
+// which what is written meanwhile goes too. stay is for an app that does not
+// delete it after all. After an error all is as it was.
+func (s *Service) Leave(ctx context.Context, accountID string, how Leaving, exportTo string) (stay func(), err error) {
+	_, end, err := s.startLeaving(accountID, how, exportTo)
+	if err != nil {
+		return nil, err
+	}
+	var closed []string
+	open := func() {
+		for _, id := range closed {
+			s.opt.Manager.Restore(id)
+		}
+		end()
+	}
+	defer func() {
+		if err != nil {
+			open()
+		}
+	}()
+	rows, err := s.settleLeaving(ctx, accountID, how, exportTo)
+	if err != nil {
+		return nil, err
+	}
+	if how == DiscardThem {
+		return open, nil
+	}
+	wait, cancel := context.WithTimeout(ctx, retireWait)
+	defer cancel()
+	for _, r := range rows {
+		c, _ := s.get(r.ID)
+		if c == nil || s.nothingYet(r) || forced(r.Removing) {
+			continue
+		}
+		if err := s.takeOver(wait, c); err != nil {
+			return nil, err
+		}
+		err := s.opt.Manager.Retire(wait, r.ID)
+		c.unlock()
+		if err != nil {
+			return nil, err
+		}
+		if r.Removing == "" { // else nobody was given it before
+			closed = append(closed, r.ID)
+		}
+		// Once more, now that nobody writes.
+		now, ok := s.row(r.ID)
+		if !ok {
+			continue
+		}
+		now.Removing = reasonUnkept
+		if why := s.lostWith(ctx, now); why != "" {
+			s.log.Info("an account is not signed out, for what is unsent in a copy", "space", r.ID, "why", why)
+			return nil, ErrUnsent
+		}
+	}
+	return open, nil
+}
+
+// SignOut takes an account and all its copies off this device. exportTo is a new
+// folder for ExportFirst. Until it is done or has failed nobody writes in the
+// copies: what is written in the middle of it would be in no export. When
+// something was written all the same, by another program say, it is ErrUnsent;
+// the account and that copy stay. ErrFilesLeft is no failure: the account is
+// signed out, and the last of its files go later.
+func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, exportTo string) error {
+	a, end, err := s.startLeaving(accountID, how, exportTo)
+	if err != nil {
+		return err
+	}
+	defer end()
+	rows, err := s.settleLeaving(ctx, accountID, how, exportTo)
+	if err != nil {
+		return err
 	}
 	reason := reasonUnkept // each is looked at once more
 	if how == DiscardThem {
