@@ -124,9 +124,9 @@ function useSheetTouch(root: React.RefObject<HTMLElement | null>, open: boolean)
 const sideInsets =
   'pl-[max(0px,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0px,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
-// The capsules stand as far from the sides as those at the top, and out of the round corners.
+// The capsule is nearly as wide as the keyboard under it, 8 px from the sides, and out of the round corners.
 const barInsets =
-  'pl-[max(var(--bar-side),calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(var(--bar-side),calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
+  'pl-[max(0.5rem,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0.5rem,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
 // A keyboard with an arrow down: a bare arrow is what the system's keyboards have for "more", right below.
 function KeyboardDown() {
