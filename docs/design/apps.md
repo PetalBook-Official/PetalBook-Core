@@ -1234,6 +1234,9 @@ In an app the shell draws it natively; in a browser the web draws it
     768 px; it stays true on another page while a dialog only hides the bar.
 - **What the shell tells the web**: `nav.select` for every press, and `insets` with
   the height of its bar in `bottom`. Pages, notices and floating bars end above it.
+  A bar that floats counts from the window's edge to 8 px above it. What scrolls
+  behind it fades into the ground there; the shell draws that with its bar, and
+  only the bar itself takes a press.
 - **Where the bar is** is the shell's: `bar` in `insets` is `side` where the
   entries stand in a strip beside the page (a folded phone whose clock and camera
   take that strip anyway), else `bottom`, which is also what a shell that does not
