@@ -172,7 +172,12 @@ describe('the groups of a space: an owner', () => {
 
   it('marks a member who is also in a group, with the role the two give together', async () => {
     await openAsOwner((fx, space) => {
-      fx.on(space)('POST', '/members', { username: 'tang', role: 'viewer' })
+      // Already a member: adding someone to a space of the personal home invites them.
+      const tang = fx.data.auth.users.find((u) => u.username === 'tang')!.id
+      fx.data.area.members[space] = [
+        { userId: fx.data.auth.signedIn!, role: 'owner' },
+        { userId: tang, role: 'viewer' },
+      ]
       fx.on(space)('POST', '/groups', {
         groupId: fx.data.admin.groups.find((g) => g.name === 'Engineering')!.id,
         role: 'editor',

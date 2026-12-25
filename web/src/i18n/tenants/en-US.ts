@@ -340,7 +340,7 @@ export const tenantsEn: TenantsMessages = {
       },
       'people.homeSearch': {
         all: 'Everyone',
-        known: 'Only people one shares a space with, or by whole username or email address',
+        known: 'People sharing a space',
       },
       'sharing.maxOpen': {
         anyone: 'Anyone with the link',

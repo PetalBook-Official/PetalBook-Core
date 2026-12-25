@@ -325,7 +325,7 @@ export const tenantsZhCN = {
       },
       'people.homeSearch': {
         all: '所有用户',
-        known: '仅限共用空间的用户，或通过完整用户名或邮箱地址查找',
+        known: '仅共用空间的用户',
       },
       'sharing.maxOpen': {
         anyone: '知道链接的任何人',

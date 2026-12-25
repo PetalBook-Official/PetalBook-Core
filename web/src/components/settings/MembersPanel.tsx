@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Flag, LogOut, Plus, Trash2 } from 'lucide-react'
+import { Ban, Flag, LogOut, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   forgetSpace,
@@ -11,7 +11,10 @@ import {
   useSetMemberRole,
 } from '@/api/hooks'
 import { Avatar } from '@/components/people/Avatar'
-import type { Member, RoleRef, SpaceInfo } from '@/api/types'
+import type { Member, MemberInvite, RoleRef, SpaceInfo } from '@/api/types'
+import { useInvitesTo } from '@/api/spaceInvites'
+import { BlockDialog, type Blockee } from '@/components/people/BlockDialog'
+import { tbl } from '@/i18n/blocking'
 import { peopleApi, usePickRunner } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
@@ -75,7 +78,7 @@ export function MembersPanel({ space }: { space: string }) {
   return (
     <div className={SECTION_STACK_Y}>
       <MembersAccess space={current} />
-      <MemberList space={current} members={members.data.members} manage={manage} />
+      <MemberList space={current} members={members.data.members} invited={members.data.invited ?? []} manage={manage} />
       {current.personal ? (
         <SettingsNote>{t.members.personalNote}</SettingsNote>
       ) : (
@@ -142,7 +145,17 @@ function DisabledSpace({ space }: { space: SpaceInfo }) {
   )
 }
 
-function MemberList({ space, members, manage }: { space: SpaceInfo; members: Member[]; manage: boolean }) {
+function MemberList({
+  space,
+  members,
+  invited,
+  manage,
+}: {
+  space: SpaceInfo
+  members: Member[]
+  invited: MemberInvite[]
+  manage: boolean
+}) {
   const qc = useQueryClient()
   // The list carries no pictures yet; the caller's own is in the session.
   const mine = useSession().data?.user?.avatar
@@ -154,7 +167,11 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
   // An owner giving up their own ownership is asked first: they cannot take it back.
   const [demoting, setDemoting] = useState<{ member: Member; role: RoleRef } | null>(null)
   const [adding, setAdding] = useState(false)
-  const reportable = useReportAvailable() && reportableSpace(space)
+  // A person with an account, in their own name, may report and block others.
+  const acting = useReportAvailable()
+  const reportable = acting && reportableSpace(space)
+  const invites = useInvitesTo(space)
+  const [blocking, setBlocking] = useState<Blockee | null>(null)
   const [reporting, setReporting] = useState<Member | null>(null)
   const list = useLongList(members, (m) => `${m.name} ${m.username}`, { first: 10, step: 50 })
 
@@ -189,7 +206,7 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
         <div className="flex justify-end">
           <Button type="button" onClick={() => setAdding(true)}>
             <Plus aria-hidden="true" />
-            {tp.add}
+            {invites ? tbl.members.invite : tp.add}
           </Button>
         </div>
       )}
@@ -197,7 +214,7 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
         <FormMessage>{error}</FormMessage>
       </Reveal>
       {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={t.longList.members} />}
-      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+      <Rows className="rounded-lg border empty:hidden" data-slot="members-list">
         {list.shown.map((m) => (
           <li key={m.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}>
             <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
@@ -246,6 +263,15 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
                 ...(m.you && !space.personal
                   ? [{ label: t.members.leave, icon: <LogOut />, onSelect: () => setAsking(m) }]
                   : []),
+                ...(acting && !m.you
+                  ? [
+                      {
+                        label: tbl.menu.block,
+                        icon: <Ban />,
+                        onSelect: () => setBlocking({ id: m.userId, name: m.name }),
+                      },
+                    ]
+                  : []),
                 ...(reportable && !m.you
                   ? [{ label: tmo.report.person, icon: <Flag />, onSelect: () => setReporting(m) }]
                   : []),
@@ -258,6 +284,12 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
         ))}
       </Rows>
       <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
+      <Reveal open={invited.length > 0}>
+        {invited.length > 0 && (
+          <Invited space={space} invited={invited} manage={manage} onBlock={acting ? setBlocking : undefined} />
+        )}
+      </Reveal>
+      {blocking && <BlockDialog person={blocking} onClose={() => setBlocking(null)} />}
       <AlertDialog open={demoting !== null} onOpenChange={(o) => !o && setDemoting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -313,6 +345,8 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
         <AddMemberDialog
           space={space.id}
           members={members}
+          invited={invited}
+          invites={invites}
           options={picker.options}
           open={adding}
           onOpenChange={setAdding}
@@ -322,15 +356,111 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
   )
 }
 
+// Those who are invited and have not answered, below the members, muted.
+function Invited({
+  space,
+  invited,
+  manage,
+  onBlock,
+}: {
+  space: SpaceInfo
+  invited: MemberInvite[]
+  manage: boolean
+  onBlock?: (who: Blockee) => void
+}) {
+  const words = tbl.members
+  const remove = useRemoveMember(space.id)
+  const [asking, setAsking] = useState<MemberInvite | null>(null)
+  const list = useLongList(invited, (i) => `${i.user.name} ${i.user.username}`, { first: 6, step: 50 })
+  const withdraw = async (i: MemberInvite) => {
+    try {
+      await remove.mutateAsync(i.user.id)
+      toast.success(words.withdrawn)
+    } catch (e) {
+      toast.error(memberError(e))
+    }
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-3" data-slot="members-invited">
+      {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={t.longList.members} />}
+      <Rows className="rounded-lg border empty:hidden">
+        {list.shown.map((i) => (
+          <li
+            key={i.user.id}
+            className={`flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
+          >
+            <div className="flex min-w-0 flex-1 basis-48 items-center gap-3 text-muted-foreground">
+              <span className="opacity-60">
+                <Avatar id={i.user.id} name={i.user.name} username={i.user.username} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm">{i.user.name}</div>
+                <div className="truncate text-xs">
+                  {[i.user.username, words.invited, spaceRoleName(i.role), i.by && words.by(i.by.name)]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              </div>
+            </div>
+            <RowMenu
+              label={t.fmt.labeled(tp.list.more, i.user.name)}
+              actions={[
+                ...(onBlock
+                  ? [
+                      {
+                        label: tbl.menu.block,
+                        icon: <Ban />,
+                        onSelect: () => onBlock({ id: i.user.id, name: i.user.name }),
+                      },
+                    ]
+                  : []),
+                ...(manage
+                  ? [{ label: words.withdraw, icon: <Trash2 />, onSelect: () => setAsking(i), destructive: true }]
+                  : []),
+              ]}
+            />
+          </li>
+        ))}
+      </Rows>
+      <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
+      <AlertDialog open={asking !== null} onOpenChange={(o) => !o && setAsking(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{asking ? words.withdrawTitle(asking.user.name) : ''}</AlertDialogTitle>
+            <AlertDialogDescription>{words.withdrawText(space.name)}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.members.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                const i = asking
+                setAsking(null)
+                if (i) void withdraw(i)
+              }}
+            >
+              {words.withdrawConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}
+
 function AddMemberDialog({
   space,
   members,
+  invited,
+  invites,
   options,
   open,
   onOpenChange,
 }: {
   space: string
   members: Member[]
+  invited: MemberInvite[]
+  invites: boolean
   options: RoleOption[]
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -343,13 +473,14 @@ function AddMemberDialog({
     <AddPeopleDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t.members.addTitle}
+      title={invites ? tbl.members.inviteTitle : t.members.addTitle}
       lost={lost}
-      description={tp.addHelp}
+      description={invites ? tbl.members.inviteHelp : tp.addHelp}
+      invites={invites}
       kind="people"
       roles={options}
       defaultRole={startRole(options, 'editor')}
-      excluded={new Set(members.map((m) => m.userId))}
+      excluded={new Set([...members.map((m) => m.userId), ...invited.map((i) => i.user.id)])}
       scope={{ space }}
       pick={pick}
       csvRun={run}

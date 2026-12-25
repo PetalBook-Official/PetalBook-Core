@@ -1898,6 +1898,11 @@ export type ErrorCode =
   // An account that exists joining an organization (3.7).
   | 'already_member'
   | 'last_admin'
+  | 'already_invited'
+  | 'blocked_person'
+  | 'blocks_full'
+  | 'invites_full'
+  | 'too_many_new_people'
   | 'invite_new_account'
   | 'invite_other_address'
   | 'sign_in_required'

@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Arrive, Reveal, Rows } from '@/components/ui/motion'
 import { useDebounced } from '@/lib/useDebounced'
+import { useHomeSearch } from '@/lib/features'
+import { tbl } from '@/i18n/blocking'
 import { tp } from '@/i18n/people'
 
 // Something to pick: a person (by username, which is what a batch names) or a group (by id).
@@ -30,11 +32,16 @@ export interface Found {
   error: boolean
 }
 
-function usePicks(kind: 'people' | 'groups', q: string, scope?: PeopleScope): Found {
-  const text = useDebounced(q.trim(), 250)
-  const people = usePeopleSearch(text, kind === 'people', scope)
+// A whole "@name" or address is one account, and each time it is looked for counts: the typing rests longer first.
+const REST = 250
+const REST_WHOLE = 800
+
+function usePicks(kind: 'people' | 'groups', q: string, scope?: PeopleScope, home = false): Found {
+  const whole = home && q.includes('@')
+  const text = useDebounced(q.trim(), whole ? REST_WHOLE : REST)
+  const people = usePeopleSearch(text, kind === 'people' && !(home && text === '@'), scope)
   const groups = useGroupSearch(text, kind === 'groups')
-  const enough = [...text].length >= (kind === 'people' ? 2 : 1)
+  const enough = [...text].length >= (kind === 'people' ? (home && text.startsWith('@') ? 3 : 2) : 1)
   const query = kind === 'people' ? people : groups
   const items: Pick[] = !enough
     ? []
@@ -66,13 +73,16 @@ export function PickBody({
   label?: string
 }) {
   const [q, setQ] = useState('')
-  const found = usePicks(kind, q, scope)
   const people = kind === 'people'
+  // In the personal home who is listed follows a setting, which is told there only.
+  const setting = useHomeSearch()
+  const home = people && !scope?.group ? setting : undefined
+  const found = usePicks(kind, q, scope, !!home)
   return (
     <PickList
       {...{ label, q, setQ, found, selected, setSelected, excluded }}
       placeholder={people ? tp.searchPeoplePlaceholder : tp.searchGroupsPlaceholder}
-      help={people ? tp.tenantOnly : ''}
+      help={home ? tbl.picker[home] : people ? tp.tenantOnly : ''}
       start={people ? tp.minChars : tp.typeToSearch}
     />
   )

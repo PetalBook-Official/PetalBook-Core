@@ -1,5 +1,9 @@
 import { useId, useState, type FormEvent, useRef, type RefObject } from 'react'
+import { useBlocks } from '@/api/blocks'
 import { api, ApiError } from '@/api/client'
+import { BlockDialog } from '@/components/people/BlockDialog'
+import { onButton } from '@/i18n/menuWords'
+import { tbl } from '@/i18n/blocking'
 import {
   REPORT_CATEGORIES,
   REPORT_TEXT_MAX,
@@ -44,10 +48,21 @@ export function ReportDialog({
   const { current } = useTenant()
   // Closing is refused while it sends: opened again it would offer the same report to be sent a second time.
   const sending = useRef(false)
+  // After a report of a person, blocking them is one press away: its dialog takes this one's place.
+  const [blocking, setBlocking] = useState(false)
+  if (blocking && target.kind === 'person')
+    return <BlockDialog person={{ id: target.user, name: subject ?? '' }} onClose={onClose} />
   return (
     <Dialog open asks={() => sending.current} onOpenChange={(o) => !o && !sending.current && onClose()}>
       <DialogContent sheet className="sm:max-w-md" data-slot="report-dialog">
-        <Form key={current} target={target} subject={subject} sending={sending} onClose={onClose} />
+        <Form
+          key={current}
+          target={target}
+          subject={subject}
+          sending={sending}
+          onBlock={() => setBlocking(true)}
+          onClose={onClose}
+        />
       </DialogContent>
     </Dialog>
   )
@@ -65,11 +80,13 @@ function Form({
   target,
   subject,
   sending,
+  onBlock,
   onClose,
 }: {
   target: ReportTarget
   subject?: string
   sending: RefObject<boolean>
+  onBlock: () => void
   onClose: () => void
 }) {
   const w = tmo.report
@@ -132,6 +149,7 @@ function Form({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
+          {target.kind === 'person' && <BlockAfter user={target.user} onBlock={onBlock} />}
           <Button type="button" onClick={onClose}>
             {w.done}
           </Button>
@@ -221,5 +239,16 @@ function Form({
         </Button>
       </DialogFooter>
     </form>
+  )
+}
+
+// Not offered for someone who is blocked already, or before that is known.
+function BlockAfter({ user, onBlock }: { user: string; onBlock: () => void }) {
+  const blocks = useBlocks()
+  if (!blocks.data || blocks.data.blocks.some((b) => b.user.id === user)) return null
+  return (
+    <Button type="button" variant="outline" className="pb-fade" onClick={onBlock}>
+      {onButton(tbl.menu.block)}
+    </Button>
   )
 }

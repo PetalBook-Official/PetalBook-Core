@@ -55,7 +55,7 @@ describe('a list of a hundred', () => {
         },
       },
     )
-    const rows = () => all('[data-slot="settings-dialog"] ul.divide-y > li')
+    const rows = () => all('[data-slot="settings-dialog"] [data-slot="members-list"] > li')
     await settle(() => rows().length > 0, 'the members')
     expect(rows()).toHaveLength(10)
     await click(button(t.longList.showMore(50)))

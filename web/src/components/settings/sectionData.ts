@@ -1,5 +1,6 @@
 import type { QueryClient, QueryFunction, QueryKey } from '@tanstack/react-query'
 import { ACCOUNT_DELETION_KEY, accountDeletionApi } from '@/api/accountDeletion'
+import { blocksApi, blocksKey } from '@/api/blocks'
 import { api, spaceApi } from '@/api/client'
 import { dailyPrefsQuery, keys, remoteQuery } from '@/api/hooks'
 import { MY_EXPORTS_KEY } from '@/api/myExports'
@@ -30,6 +31,8 @@ function reads(id: SectionId, space: string): Read[] {
       ]
     case 'security':
       return [account, [[...keys.account, 'sessions'], ({ signal }) => api.accountSessions(signal)]]
+    case 'blocked':
+      return [[blocksKey, ({ signal }) => blocksApi.list(signal), 5_000]]
     case 'tokens':
       return [
         [keys.tokens, ({ signal }) => api.tokens(signal)],

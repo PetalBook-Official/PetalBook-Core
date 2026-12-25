@@ -2,8 +2,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { t } from '@/i18n'
+import { tbl } from '@/i18n/blocking'
 import { tg } from '@/i18n/groups'
-import { tp } from '@/i18n/people'
 import { tr } from '@/i18n/roles'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { addGroup, addPerson } from '@/api/fixtures/data/scenes'
@@ -133,7 +133,7 @@ describe("a space's role picker", () => {
   it('offers the same roles when adding people, the ones that may not be given disabled', async () => {
     await openAsOwner(['read', 'write', 'members'])
     await settle(() => options(tangRole()).includes('Site keeper'), 'the roles read')
-    const add = [...dialog().querySelectorAll('button')].find((b) => b.textContent?.trim() === tp.add)!
+    const add = [...dialog().querySelectorAll('button')].find((b) => b.textContent?.trim() === tbl.members.invite)!
     await click(add)
     await settle(() => document.querySelector('#add-people-role') !== null, 'the add dialog')
     const role = document.querySelector<HTMLSelectElement>('#add-people-role')!

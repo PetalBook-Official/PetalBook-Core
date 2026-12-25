@@ -90,6 +90,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.profile,
       t.settingsUi.sections.preferences,
       t.settingsUi.sections.security,
+      t.settingsUi.sections.blocked,
       t.settingsUi.sections.tokens,
       t.settingsUi.sections.usage,
       t.settingsUi.sections.organizations,
@@ -178,11 +179,11 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await open('/settings/profile')
     // Entries that depend on what the server offers come and go with their answers: wait for all of them.
     await settle(
-      () => navLinks().length === 15 && !navLinks().includes(t.settingsUi.sections.connections),
+      () => navLinks().length === 16 && !navLinks().includes(t.settingsUi.sections.connections),
       'the sections',
     )
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(15)
+    expect(items).toHaveLength(16)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 

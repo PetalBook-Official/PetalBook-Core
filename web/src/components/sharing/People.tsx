@@ -12,6 +12,9 @@ import type { Permission, RoleRef, SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Avatar } from '@/components/people/Avatar'
+import { RowMenu } from '@/components/people/RowMenu'
+import { tbl } from '@/i18n/blocking'
+import { tp } from '@/i18n/people'
 import { groupMemberError, memberError } from '@/components/settings/memberErrors'
 import { useSpaceRoleChoices } from '@/components/settings/SpaceRolePicker'
 import { Button } from '@/components/ui/button'
@@ -39,7 +42,7 @@ import { tsh } from '@/i18n/sharing'
 
 // Someone in the list, or a group.
 export interface Holder {
-  kind: 'person' | 'group'
+  kind: 'person' | 'group' | 'invited'
   id: string
   name: string
   // Someone who is in one of the groups too.
@@ -166,6 +169,32 @@ export function PeopleList({
     roleName: g.roleName,
     permissions: g.permissions,
   }))
+  const invited = (members.data.invited ?? []).map((i) => ({
+    key: i.user.id,
+    words: [i.user.name, i.user.username],
+    leaving: leaving === i.user.id,
+    node: (
+      <>
+        <span className="opacity-60">
+          <Avatar id={i.user.id} name={i.user.name} username={i.user.username} />
+        </span>
+        <Names name={i.user.name} under={i.user.username} note={tbl.members.invited} />
+        <span className="max-w-[30%] shrink-0 truncate text-sm text-muted-foreground">
+          {spaceRoleName(i.role, [], picker.names)}
+        </span>
+        <RowMenu
+          label={t.fmt.labeled(tp.list.more, i.user.name)}
+          actions={[
+            {
+              label: tbl.members.withdraw,
+              onSelect: () => onRemove({ kind: 'invited', id: i.user.id, name: i.user.name }),
+              destructive: true,
+            },
+          ]}
+        />
+      </>
+    ),
+  }))
   const rows = [...people, ...groups].map((r) => ({
     key: r.holder.id,
     words: [r.holder.name, r.username],
@@ -195,7 +224,7 @@ export function PeopleList({
   }))
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <LongList rows={rows} view={view} />
+      <LongList rows={[...rows, ...invited]} view={view} />
       <FormNotice attempt={notice.attempt} stale={notice.stale}>
         {notice.text}
       </FormNotice>
@@ -219,6 +248,7 @@ export function LongList({
   search = tsh.searchPeople,
   none = tsh.noPeopleMatch,
   all: allWords = tsh.showAll,
+  labelledBy = 'share-people-title',
 }: {
   rows: readonly ListRow[]
   view: ListView
@@ -226,6 +256,8 @@ export function LongList({
   none?: string
   // The button that shows all of them.
   all?: (n: number) => string
+  // The id of what names the list.
+  labelledBy?: string
 }) {
   const { all, setAll, q, setQ, topRef } = view
   const box = useRef<HTMLDivElement>(null)
@@ -278,7 +310,7 @@ export function LongList({
         ref={box}
         role="group"
         tabIndex={searchable ? 0 : -1}
-        aria-labelledby="share-people-title"
+        aria-labelledby={labelledBy}
         data-slot="share-people-box"
         onScroll={(e) => (topRef.current = e.currentTarget.scrollTop)}
         style={q ? { minHeight: room } : undefined}

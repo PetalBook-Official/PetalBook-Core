@@ -1152,6 +1152,7 @@ export const en: Messages = {
       profile: 'Profile',
       preferences: 'Preferences',
       security: 'Security',
+      blocked: 'Blocked people',
       tokens: 'API tokens',
       connections: 'Connected accounts',
       usage: 'Usage',

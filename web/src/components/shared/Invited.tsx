@@ -8,6 +8,9 @@ import { toast } from 'sonner'
 import { useAnswerInvitation } from '@/api/pageSharing'
 import type { PageInvitation } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
+import { RowMenu } from '@/components/people/RowMenu'
+import { usePersonActions } from '@/components/people/usePersonActions'
+import { tbl } from '@/i18n/blocking'
 import { Button } from '@/components/ui/button'
 import { failureText } from '@/lib/failure'
 import { t } from '@/i18n'
@@ -29,6 +32,8 @@ export function Invited({
   const navigate = useNavigate()
   const [failed, setFailed] = useState('')
   const words = tps.reader
+  const person = usePersonActions()
+  const actions = person.actions({ id: invitation.byId, name: invitation.by })
   const say = async (yes: boolean) => {
     setFailed('')
     try {
@@ -52,6 +57,8 @@ export function Invited({
       <Button type="button" busy={answer.isPending && answer.variables?.yes} onClick={() => void say(true)}>
         {words.accept}
       </Button>
+      {actions.length > 0 && <RowMenu label={tbl.invites.more(invitation.by)} actions={actions} />}
+      {person.dialogs}
       <FormNotice className="basis-full">{failed}</FormNotice>
     </ShareNotice>
   )

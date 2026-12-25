@@ -67,6 +67,8 @@ const TemplatesPanel = chunk(() => import('./TemplatesPanel'))
 const TokensPanel = chunk(() => import('./TokensPanel'))
 // Usage has the words of quotas with it.
 const UsagePanel = chunk(() => import('./UsagePanel'))
+// The blocked people have words of their own.
+const BlockedPanel = chunk(() => import('./BlockedPanel'))
 // Publishing has the words of public pages with it.
 const PublishingPanel = chunk(() => import('./PublishingPanel'))
 
@@ -79,6 +81,7 @@ const CODE: Partial<Record<SectionId, { ahead: () => void }>> = {
   tokens: TokensPanel,
   usage: UsagePanel,
   publishing: PublishingPanel,
+  blocked: BlockedPanel,
 }
 
 // A row of the navigation whose section is not yet known to be offered: the room it takes if it is, so the rest does not
@@ -278,6 +281,9 @@ export default function SettingsRoute() {
         break
       case 'security':
         body = <SecurityPanel />
+        break
+      case 'blocked':
+        body = <BlockedPanel waiting={<SectionSkeleton />} />
         break
       case 'tokens':
         body = <TokensPanel waiting={<SectionSkeleton />} />

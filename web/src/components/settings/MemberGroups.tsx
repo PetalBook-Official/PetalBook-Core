@@ -89,7 +89,7 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
       </Reveal>
       {groups.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tgs.none}</p>}
       {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={t.longList.groups} />}
-      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden" data-slot="space-groups">
+      <Rows className="rounded-lg border empty:hidden" data-slot="space-groups">
         {list.shown.map((g) => (
           <li
             key={g.groupId}
@@ -248,10 +248,7 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
                     {q ? tgs.effectiveNoMatch(q) : tgs.effectiveNone}
                   </p>
                 )}
-                <Rows
-                  className="divide-y divide-border/60 rounded-lg border empty:hidden"
-                  data-slot="effective-members"
-                >
+                <Rows className="rounded-lg border empty:hidden" data-slot="effective-members">
                   {items.map((m) => (
                     <li
                       key={m.userId}
