@@ -226,15 +226,14 @@ export function deleteBlock(tr: Transaction, block: Block, schema: Schema = tr.d
 
 // An empty block after this one, to write in: a paragraph, or in a list an empty item. `text` is what it starts
 // with. The cursor goes after it.
-export function addBlockAfter(tr: Transaction, block: Block, text: string): boolean {
+export function addBlockAfter(tr: Transaction, block: Block): boolean {
   const there = stillThere(tr.doc, block)
   if (!there) return false
   const { schema } = tr.doc.type
   const end = there.pos + there.node.nodeSize
-  const paragraph = schema.nodes.paragraph.create(null, text ? schema.text(text) : undefined)
+  const paragraph = schema.nodes.paragraph.create()
   const node = there.kind === 'item' ? there.node.type.create(null, paragraph) : paragraph
-  closeHistory(tr)
   tr.insert(end, node)
-  tr.setSelection(TextSelection.create(tr.doc, end + (there.kind === 'item' ? 2 : 1) + text.length))
+  tr.setSelection(TextSelection.create(tr.doc, end + (there.kind === 'item' ? 2 : 1)))
   return true
 }
