@@ -165,6 +165,24 @@ describe('a step', () => {
     expect(of('page-1')[0].frames[1]).toMatchObject({ opacity: 0, transform: 'translateX(64px)' })
   })
 
+  // Frames come when a test says so, each with the time since the one before.
+  function byHand() {
+    let now = 1000
+    let due = new Map<number, FrameRequestCallback>()
+    let id = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => (due.set(++id, cb), id))
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((n) => void due.delete(n))
+    return (...gaps: number[]) => {
+      for (const gap of gaps) {
+        now += gap
+        const run = [...due.values()]
+        due = new Map()
+        run.forEach((cb) => cb(now))
+      }
+    }
+  }
+
   it('on a phone the steps of a page go the whole width without a fade, and only the mark stands', async () => {
     const Page = ({ n }: { n: number }) => (
       <Steps step={`${n}`} depth={n} pages data-at="card">
@@ -183,10 +201,20 @@ describe('a step', () => {
     vi.mocked(window.matchMedia).mockImplementation(
       (media: string) => ({ matches: media.includes('max-width'), media }) as MediaQueryList,
     )
+    const frames = byHand()
     await show(<Page n={0} />)
     played.length = 0
     await show(<Page n={1} />)
     const w = window.innerWidth
+    // Until the step was drawn once, everything stands where the motion begins: the clock is not running yet.
+    const next = document.querySelector<HTMLElement>('[data-at="page-1"]')!
+    expect(next.style.transform).toBe(`translateX(${w}px)`)
+    expect(next.style.transition).toBe('none')
+    frames(60, 90)
+    expect(played).toHaveLength(0)
+    frames(16)
+    expect(next.style.transform).toBe('')
+    expect(next.style.transition).toBe('')
     expect(of('page-1')[0].frames[0]).toEqual({ transform: `translateX(${w}px)` })
     expect(of('page-0')[0].frames.map((f) => f.transform)).toEqual(['none', `translateX(${-w}px)`])
     expect(new Set(of('page-0')[0].frames.map((f) => f.opacity)).size).toBe(1)
@@ -224,7 +252,9 @@ describe('a step', () => {
     try {
       await show(<Page n={0} />)
       expect(host.contains(at())).toBe(true)
+      const frames = byHand()
       await show(<Page n={1} />)
+      frames(16, 16)
       expect(at().dataset.keyboardKeeper).toBe('')
       expect(at().type).toBe('text')
       expect(played.length).toBeGreaterThan(0)

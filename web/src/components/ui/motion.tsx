@@ -280,6 +280,10 @@ function look(root: HTMLElement, depth: number): Shot {
   }
 }
 
+// Longer than this between two frames is a stop, and a step waits no longer than that for the phone.
+const FRAME_MOST = 40
+const WAIT_MOST = 200
+
 // One surface with several stages. When `step` changes, what is on both steps moves to its new place, what is new comes
 // in and what is gone goes out, the way the depth says (deeper comes from the right), and the surface's height follows.
 // Two different elements with one `data-carry` name count as one that moved. Nothing is measured unless the step
@@ -295,6 +299,9 @@ export class Steps extends Component<
 > {
   private root = createRef<HTMLDivElement>()
   private running: Animation[] = []
+  private waiting = 0
+  // What is to start once the step is drawn.
+  private held: ((start: boolean) => void)[] | null = null
   // The keyboard is kept as it is for this slide (lib/keepKeyboard).
   private keeps = false
   private ghosts: HTMLElement | null = null
@@ -336,6 +343,7 @@ export class Steps extends Component<
   }
 
   componentWillUnmount() {
+    cancelAnimationFrame(this.waiting)
     if (this.keeps) giveKeyboard()
     const root = this.root.current
     const { join } = this.props
@@ -398,6 +406,7 @@ export class Steps extends Component<
         )
     }
     const starts: (() => void)[] = []
+    if (page) this.held = []
 
     for (const p of after.parts) {
       const same = before.parts.find((o) => o.node === p.node)
@@ -476,16 +485,63 @@ export class Steps extends Component<
     const jumped = before.root === root ? before.top - root.getBoundingClientRect().top : 0
     if (Math.abs(jumped) > 0.5)
       this.move(root, { transform: `translateY(${jumped}px)` }, calm ? asPage : { ease: EASE.move })
+    if (this.held) this.whenDrawn()
+    else this.untilDone()
+  }
+
+  // Starts one motion of a step, or, while they are held, puts the element where the motion begins. By its own style: a
+  // motion that is started and stopped at its first frame was not drawn there by every phone.
+  private move(el: HTMLElement, frames: Keyframe | Keyframe[], how: Parameters<typeof flow>[2]) {
+    if (!this.held) return void this.running.push(flow(el, frames, how))
+    const first = Object.entries((Array.isArray(frames) ? frames[0] : frames)!) as [string, string | number][]
+    const kept = first.map(([name]) => [name, el.style[name as 'transform']] as const)
+    const transition = el.style.transition
+    // (A button would go there by a transition of its own.)
+    el.style.transition = 'none'
+    for (const [name, value] of first) el.style[name as 'transform'] = `${value}`
+    this.held.push((start) => {
+      for (const [name, value] of kept) el.style[name as 'transform'] = value
+      if (start) this.running.push(flow(el, frames, how))
+      // The style is worked out with none, so nothing is left for a transition to do.
+      void getComputedStyle(el).transform
+      el.style.transition = transition
+    })
+  }
+
+  private untilDone() {
     const mine = this.running
     void Promise.allSettled(mine.map((a) => a.finished)).then(() => this.running === mine && this.rest())
   }
 
-  private move(el: HTMLElement, frames: Keyframe | Keyframe[], how: Parameters<typeof flow>[2]) {
-    this.running.push(flow(el, frames, how))
+  // The new step is laid out and drawn for the first time in the frame its motion would begin in. That takes a phone so
+  // long that a good part of the way was over when the next frame came. So it begins once frames follow each other; until
+  // then the screen shows what it showed before.
+  private whenDrawn() {
+    const began = performance.now()
+    let last = began
+    let frames = 0
+    let good = false
+    const look = () => {
+      const now = performance.now()
+      good = ++frames > 1 && now - last < FRAME_MOST
+      last = now
+      if (!good && now - began < WAIT_MOST) return void (this.waiting = requestAnimationFrame(look))
+      this.letGo(true)
+      this.untilDone()
+    }
+    this.waiting = requestAnimationFrame(look)
+  }
+
+  private letGo(start: boolean) {
+    const held = this.held
+    this.held = null
+    held?.forEach((go) => go(start))
   }
 
   // Everything in its final state, now.
   private rest() {
+    cancelAnimationFrame(this.waiting)
+    this.letGo(false)
     if (this.keeps) giveKeyboard()
     this.keeps = false
     const was = this.running
