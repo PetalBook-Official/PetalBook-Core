@@ -365,7 +365,9 @@ func (e *Engine) Drop(ctx context.Context, id string, sure bool) error {
 // Export writes what of a copy is only on this device to dir, a new folder
 // outside of Options.Dir (copies.Service.ExportUnsent). It needs neither a
 // network nor access to the space, so it is what to offer before Drop for a copy
-// that has something unsent and can send no more. Nothing is deleted by it.
+// that has something unsent and can send no more. Nothing is deleted by it, and texts
+// kept beside the copy count as told of only once the page says so, after the person
+// has saved the files (POST /device/api/copies/{space}/aside).
 func (e *Engine) Export(ctx context.Context, id, dir string) error {
 	e.mu.Lock()
 	closed := e.closed
@@ -429,6 +431,8 @@ type SpaceState struct {
 	// since the State is asked for often: which ones they are is in
 	// copies.Service.Unsent, and for the web app in /device/api/copies/{space}/unsent.
 	Unsent, Held, Conflicts int
+	// Aside is copies.Unsent.Aside.
+	Aside int
 	// Times in milliseconds since 1970, 0 for none: the last sync, until when a
 	// copy is held that the server does not give any more, and the next try.
 	Synced, KeptUntil, Next int64
@@ -456,7 +460,7 @@ func (e *Engine) State() State {
 	}
 	for _, s := range e.copies.List() {
 		st := SpaceState{ID: s.ID, Space: s.Space, Name: s.Name, Personal: s.Personal, State: s.State, Reason: s.Reason, Error: s.Error,
-			Files: s.Progress.Files, Of: s.Progress.Of, Unsent: s.Unsent, Held: len(s.Held), Conflicts: s.Conflicts, Synced: ms(s.Synced), KeptUntil: ms(s.KeptUntil), Next: ms(s.Next)}
+			Files: s.Progress.Files, Of: s.Progress.Of, Unsent: s.Unsent, Held: len(s.Held), Conflicts: s.Conflicts, Aside: s.Aside, Synced: ms(s.Synced), KeptUntil: ms(s.KeptUntil), Next: ms(s.Next)}
 		if st.Reason == "" {
 			switch {
 			case out.Reason != "":

@@ -493,7 +493,7 @@ func draftsDeleted(t *testing.T, b Backend) {
 		t.Helper()
 		n := 0
 		for _, u := range []string{"A", "B"} {
-			m, err := userstate.UserDrafts(ctx, b.Q, "S1", u, []string{"P1", "P2"})
+			m, err := userstate.UserDrafts(ctx, b.Q, "S1", u, []string{"P1", "P2", "P3"})
 			must(t, err)
 			n += len(m)
 		}
@@ -524,6 +524,24 @@ func draftsDeleted(t *testing.T, b Backend) {
 	if count() != 0 {
 		t.Fatalf("a page's drafts: %d", count())
 	}
+	put("P1", "A")
+	put("P1", "B")
+	put("P2", "A")
+	put("P3", "A")
+	many := []string{"P1", "P3"}
+	for i := range 1200 { // more than one statement asks for
+		many = append(many, fmt.Sprint("NONE", i))
+	}
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S2", many))
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", nil))
+	if count() != 4 {
+		t.Fatalf("another space, and no page: %d", count())
+	}
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", many))
+	if count() != 1 {
+		t.Fatalf("the drafts of many pages: %d", count())
+	}
+	must(t, userstate.DeletePageDrafts(ctx, b.Q, "S1", "P2"))
 }
 
 // --- favorites ----------------------------------------------------------------

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -328,6 +329,22 @@ func DeleteDraftVersion(ctx context.Context, q Q, spaceID, pageID, userID, versi
 func DeletePageDrafts(ctx context.Context, q Q, spaceID, pageID string) error {
 	_, err := q.Exec(ctx, `DELETE FROM drafts WHERE space_id = ? AND page_id = ?`, spaceID, pageID)
 	return err
+}
+
+// DeletePagesDrafts is DeletePageDrafts of several pages, with a statement for
+// each draftHeadIDs of them. After an error those of some may be gone.
+func DeletePagesDrafts(ctx context.Context, q Q, spaceID string, pageIDs []string) error {
+	for ids := range slices.Chunk(pageIDs, draftHeadIDs) {
+		args := make([]any, 0, len(ids)+1)
+		args = append(args, spaceID)
+		for _, id := range ids {
+			args = append(args, id)
+		}
+		if _, err := q.Exec(ctx, `DELETE FROM drafts WHERE space_id = ? AND page_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // HoldDraft marks a draft the sweeper must skip until it is stored again.

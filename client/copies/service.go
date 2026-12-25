@@ -191,17 +191,23 @@ type copyState struct {
 	notBefore      time.Time // nor by hand: Retry-After
 	fails          int
 	failed         string // what the last sync hit, "" when it did not
-	quotaAt        string // the commit at which the server had no room for more
-	conflicts      int
-	conflictPages  []Conflict // what these were, of a copy without Git
-	progress       Progress   // of what is being taken in, without Git
-	taken          int        // how often something was, without Git
-	kept           bool       // to be released, but for what is unsent in it
-	why            string     // one of the Reasons for failed, or ""
-	askedOthers    time.Time  // when the other sign-ins were last asked about it
+	// quotaAt is the commit at which the server had no room for more; without Git
+	// it is the store's Mark then, and quotaDate and quotaRan say when that was.
+	quotaAt       string
+	quotaDate     time.Time
+	quotaRan      time.Duration
+	conflicts     int
+	conflictPages []Conflict // what these were, of a copy without Git
+	progress      Progress   // of what is being taken in, without Git
+	taken         int        // how often something was, without Git
+	kept          bool       // to be released, but for what is unsent in it
+	why           string     // one of the Reasons for failed, or ""
+	askedOthers   time.Time  // when the other sign-ins were last asked about it
 	// goneAt is how long the engine had been running at the last answer that
 	// was counted in Gone, nil before the first of this run.
 	goneAt *time.Duration
+	// asideAt is the same for what is kept beside it (kept.go).
+	asideAt *time.Duration
 	// halfway: a move of the files failed and could not be put right yet.
 	halfway bool
 	// unknown: the last word of the server on the space is one this version does
@@ -221,13 +227,14 @@ type copyState struct {
 // Service keeps the copies. It is safe for concurrent use.
 //
 // Locks, in the order they are taken: a copy's op, the space (the manager's,
-// then the engine's own), countMu, wmu, mu. mu guards the maps and what they hold and is
+// then the engine's own), asideMu, countMu, wmu, mu. mu guards the maps and what they hold and is
 // never held while anything is waited for.
 type Service struct {
 	opt Options
 	now func() time.Time
 	log *slog.Logger
 
+	asideMu sync.Mutex // one look at what is kept beside a copy at a time (kept.go)
 	countMu sync.Mutex // one count of what is not sent at a time (unsent.go)
 
 	wmu sync.Mutex // one change of the rows at a time: file and memory in one order
@@ -583,7 +590,7 @@ func (s *Service) update(ctx context.Context, id string, f func(*row), with func
 }
 
 func sameRow(a, b row) bool {
-	if !slices.Equal(a.Held, b.Held) || a.Move != b.Move {
+	if !slices.Equal(a.Held, b.Held) || a.Aside.New != b.Aside.New || !slices.Equal(a.Aside.Days, b.Aside.Days) || a.Move != b.Move {
 		return false
 	}
 	a.Held, b.Held = nil, nil
@@ -1543,6 +1550,8 @@ func reasonOf(err error) string {
 		return ReasonSpace
 	case errors.As(err, new(*NamesError)):
 		return ReasonNames
+	case errors.Is(err, errQuota):
+		return ReasonServerFull
 	}
 	return ""
 }
@@ -2031,7 +2040,10 @@ type Status struct {
 	// pages the last change with a conflict had one in, since the start.
 	Held      []Held
 	Conflicts int
-	Synced    time.Time
+	// Aside is how many files are kept beside the copy that the person was not told
+	// of yet (Unsent.Aside).
+	Aside  int
+	Synced time.Time
 	// Progress is how far a first copy without Git is, while StateMaking.
 	Progress Progress
 	// KeptUntil is, for ReasonGone and ReasonUnshared, the date until which the copy is held as
@@ -2075,7 +2087,7 @@ func (s *Service) List() []Status {
 
 func (s *Service) statusLocked(c *copyState) Status {
 	st := Status{ID: c.ID, Account: c.Account, Space: c.Space, Name: c.Name, Personal: c.Personal, Role: c.Role, Reason: c.Reason, Error: c.failed,
-		Unsent: c.Unsent, Held: slices.Clone(c.Held), Conflicts: c.conflicts, Synced: c.Synced}
+		Unsent: c.Unsent, Held: slices.Clone(c.Held), Conflicts: c.conflicts, Aside: c.Aside.New, Synced: c.Synced}
 	if (c.Reason == ReasonGone || c.Reason == ReasonUnshared) && c.Gone.held() && !c.Gone.over() {
 		st.KeptUntil = c.Gone.until(s.now())
 	}
@@ -2102,6 +2114,7 @@ func (s *Service) statusLocked(c *copyState) Status {
 		}
 	case c.syncing:
 		st.State = StateSyncing
+		st.Reason = cmp.Or(st.Reason, c.why) // until this one has ended
 	case c.State == stateReadOnly:
 		st.State = StateReadOnly
 	case a != nil && a.offline:

@@ -632,6 +632,15 @@ type UnsentFile struct {
 	// Record is the name of a record that cannot be read, "" for every other. Of
 	// such a file nothing is known but, for most pages, the id.
 	Record string
+	// Blob and Size are the content here, and FromBlob and FromSize the one it
+	// began from; "" and 0 where there is none.
+	Blob, FromBlob string
+	Size, FromSize int64
+	// Commit is the server's commit that From is of, "" when that is not
+	// confirmed, and Change set when no commit has it (OnItsWay.BaseChange).
+	Commit, Change string
+	// Listed: the content is another one than at From, and is not on this device.
+	Listed bool
 }
 
 // UnsentFiles are what Unsent names, with what became of each, in the order of
@@ -644,7 +653,8 @@ func (s *Store) UnsentFiles(ctx context.Context) (out []UnsentFile, err error) {
 	defer s.mu.RUnlock()
 	for k, r := range s.recs {
 		if !s.ended(k, r) {
-			out = append(out, UnsentFile{Page: r.Page, Path: r.To.Path, From: r.From.Path})
+			out = append(out, UnsentFile{Page: r.Page, Path: r.To.Path, From: r.From.Path, Blob: r.To.Blob, FromBlob: r.From.Blob, Size: r.To.Size, FromSize: r.From.Size,
+				Commit: r.From.Commit, Change: r.From.Change, Listed: !r.To.none() && !r.ToText && r.To.Blob != r.From.Blob})
 		}
 	}
 	for name := range s.held {
@@ -701,6 +711,8 @@ const (
 	// stateUnsure: the database was built from the folder, so that what the
 	// server has is to be compared with it before anything newer is asked for.
 	stateUnsure = "unsure"
+	// stateAnswers are the commits of the answers since the tip, the newest last.
+	stateAnswers = "answers"
 )
 
 const (

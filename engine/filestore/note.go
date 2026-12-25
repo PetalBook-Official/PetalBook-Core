@@ -1,6 +1,7 @@
 package filestore
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -1095,5 +1096,31 @@ func (s *Store) keepAside(file, p string) error {
 			return err
 		}
 		return osfile.WriteOut(filepath.Dir(to))
+	}
+}
+
+// keepText writes a text into Options.Kept, under the day and its path p, once.
+func (s *Store) keepText(p string, data []byte) error {
+	day := filepath.Join(s.opt.Kept, s.opt.Now().UTC().Format("2006-01-02"))
+	for i := 1; ; i++ {
+		to := filepath.Join(day, fmt.Sprint(i), filepath.FromSlash(p))
+		if had, err := osfile.ReadFile(to); err == nil && bytes.Equal(had, data) {
+			return nil // before a stop
+		} else if _, err := os.Lstat(to); err == nil {
+			continue
+		}
+		dir := filepath.Dir(to)
+		if err := makeDir(dir); err != nil {
+			return err
+		}
+		tmp, err := writeTempIn(dir, data, 0o600, true)
+		if err != nil {
+			return err
+		}
+		if err := osfile.Rename(tmp, to); err != nil {
+			os.Remove(tmp)
+			return err
+		}
+		return osfile.WriteOut(dir)
 	}
 }
