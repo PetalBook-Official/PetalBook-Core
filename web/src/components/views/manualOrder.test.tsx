@@ -104,6 +104,24 @@ describe('a list sorted by hand', () => {
     expect(puts()).toHaveLength(0)
   })
 
+  it('keeps a finger on the handle to itself: the menu of the list, which a long press opens, stays away', async () => {
+    await open(LIST)
+    const menu = () => document.querySelector('[data-slot="context-menu-content"]')
+    const hold = async (el: Element) => {
+      const e = new Event('touchstart', { bubbles: true, cancelable: true })
+      Object.assign(e, { touches: [{ clientX: 5, clientY: 5 }] })
+      await act(async () => {
+        el.dispatchEvent(e)
+        await new Promise((r) => setTimeout(r, 650))
+      })
+    }
+    await hold(byLabel(t.list.manual.handle('C'))!)
+    expect(menu()).toBeNull()
+    // Beside the handle a long press still opens it.
+    await hold(items()[0].querySelector('a')!)
+    expect(menu()).not.toBeNull()
+  })
+
   it('is dragged by the handle: a page dropped on the lower half of another goes after it', async () => {
     await open(LIST)
     const handle = byLabel(t.list.manual.handle('C'))!
