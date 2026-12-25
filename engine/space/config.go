@@ -703,6 +703,9 @@ func (s *Space) planSpaceInline(tx *txn, edit func(root *yaml.Node) (bool, error
 	if !changed {
 		return nil, false, nil, nil
 	}
+	if err := s.serversOwn(spaceFile); err != nil {
+		return nil, false, nil, err
+	}
 	kept := ""
 	if rep != nil && s.heal != nil {
 		if kept, err = s.heal.keep(spaceSettings, s.keepIn(tx)); err != nil {

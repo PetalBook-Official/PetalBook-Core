@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -241,7 +242,7 @@ func (s *Space) changedFiles(ctx context.Context, repo gitstore.Repository, req 
 	there := map[string]bool{}
 	add := func(p, mode, typ, blob string) {
 		f := changed{ChangedFile: ChangedFile{Path: p, Mode: mode, Blob: blob}}
-		f.text = typ == "blob" && ordinary(mode) && (isPagePath(p) || strings.HasPrefix(p, ".petalbook/"))
+		f.text = typ == "blob" && ordinary(mode) && (isPagePath(p) || strings.HasPrefix(p, ".petalbook/") || path.Base(p) == ".gitkeep")
 		there[p] = true
 		files = append(files, f)
 	}

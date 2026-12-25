@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -147,7 +148,7 @@ func copiedOf(t testing.TB, files map[string]string, more ...func(*Options)) *de
 	d.open()
 	d.receive(commit(1), "", allOf(files)...)
 	d.takeIn()
-	if c := d.coming(); c != (Coming{Tip: commit(1)}) {
+	if c := d.coming(); !reflect.DeepEqual(c, (Coming{Tip: commit(1)})) {
 		t.Fatalf("%+v", c)
 	}
 	return d
@@ -222,7 +223,7 @@ func TestTakingIn(t *testing.T) {
 			if got := d.unsent(); got != unsent {
 				t.Errorf("not sent: %q, not %q", got, unsent)
 			}
-			if got := d.coming(); got != (Coming{Tip: commit(2)}) {
+			if got := d.coming(); !reflect.DeepEqual(got, (Coming{Tip: commit(2)})) {
 				t.Errorf("%+v", got)
 			}
 			// The same at the next start, with nothing to put right.
@@ -534,7 +535,7 @@ func TestAfterTheDatabaseWasLost(t *testing.T) {
 	d.receive(commit(2), "", files...)
 	d.takeIn()
 	d.is(with(seeds, "Birch.md", b2, "Wood/Dogwood.md", "", "Alder.md", pageText(idA, "Alder", "mine\n")))
-	if c := d.coming(); c != (Coming{Tip: commit(2)}) {
+	if c := d.coming(); !reflect.DeepEqual(c, (Coming{Tip: commit(2)})) {
 		t.Fatalf("%+v", c)
 	}
 }

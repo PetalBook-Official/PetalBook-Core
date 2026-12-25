@@ -36,6 +36,10 @@ type side struct {
 	// Commit is the server's commit it is from, "" when that is not confirmed.
 	// Only of the server's side.
 	Commit string `json:"commit,omitempty"`
+	// Change is set when no commit has this: it is what was sent in the change of
+	// this id, which the server merged and made Commit for. Only of a page, and of
+	// the server's side.
+	Change string `json:"change,omitempty"`
 	Path   string `json:"path,omitempty"`
 	Blob   string `json:"blob,omitempty"`
 	Mode   string `json:"mode,omitempty"`

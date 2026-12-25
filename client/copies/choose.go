@@ -111,13 +111,21 @@ func (p *pass) choose(ctx context.Context, changes []space.TreeChange) (picked, 
 	return p.fit(ctx, items)
 }
 
+// neverSent says why the server takes no file at this path, "" when it does.
+func neverSent(p string) string {
+	switch {
+	case strings.HasPrefix(p, ".petalbook/"):
+		return HeldSetting
+	case strings.HasPrefix(p, "."), strings.Contains(strings.TrimSuffix(p, "/.gitkeep"), "/."): // but for what keeps a folder
+		return HeldName // hidden files are not a space's
+	}
+	return ""
+}
+
 // unsendable says why a file cannot go, by what is known without reading it.
 func (p *pass) unsendable(it *item, was int64) string {
-	if strings.HasPrefix(it.Path, ".petalbook/") {
-		return HeldSetting
-	}
-	if strings.HasPrefix(it.Path, ".") || strings.Contains(it.Path, "/.") {
-		return HeldName // hidden files are not a space's
+	if why := neverSent(it.Path); why != "" {
+		return why
 	}
 	for _, h := range slices.Concat(p.refused, p.earlier()) {
 		if h.Path == it.Path && h.Blob == it.NewID {

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -191,7 +192,7 @@ func (d *device) finish(all, set []File) {
 	d.t.Helper()
 	for range 4 {
 		switch c := d.coming(); {
-		case c == (Coming{Tip: commit(2)}):
+		case reflect.DeepEqual(c, (Coming{Tip: commit(2)})):
 			d.takeIn() // nothing
 			return
 		case c.Whole:

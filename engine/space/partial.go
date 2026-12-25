@@ -248,6 +248,31 @@ func StateClean(stateDir string) string {
 	return ""
 }
 
+// Unfinished is StateClean of a space kept without a repository: every change is
+// in the records of its store before a file is touched, so only one whose end the
+// journal does not have exists nowhere else. The others are in the journal until
+// it is trimmed, after a quiet period. The space may be open.
+func Unfinished(stateDir string) string {
+	data, err := osfile.ReadFile(filepath.Join(stateDir, "pending.journal"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "the journal of changes could not be read"
+	}
+	got := readJournal(data)
+	if got.cut != "" || len(got.damage) > 0 {
+		return "the journal of changes cannot be read to its end"
+	}
+	over := map[uint64]bool{}
+	for _, r := range got.recs {
+		over[r.Tx] = over[r.Tx] || r.Op == "a" || r.Op == "k"
+	}
+	for _, r := range got.recs {
+		if r.Op == "x" && !over[r.Tx] {
+			return "a change in the journal is not finished"
+		}
+	}
+	return ""
+}
+
 // ClearJournal empties the journal of a space that is not open, and removes the
 // content staged beside it, and returns how many records it held. It is for a
 // space whose clone is made again from its remote: the journal records changes
