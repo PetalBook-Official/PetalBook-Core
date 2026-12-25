@@ -1,9 +1,10 @@
 // Verifying again before a high-risk action (docs/api.md, "Re-verification for high-risk actions"): while the data says
 // the session is stale, the high-risk routes answer 403 `reverify_required` with the ways the person has, and any one
 // of the ways makes it fresh. The fixture keeps no clock: a test or the dev mock says when the session is stale, and
-// `again` makes it stale after each high-risk action, so that every one of them can be seen asking.
+// `again` makes it stale after each high-risk action, so that every one of them can be seen asking. Changing the
+// password asks for a verification made for it, every time, and uses it up, fresh session or not.
 
-import type { ReverifyMethod, ReverifySignIn, ReverifyState } from '../../types.ts'
+import type { ReverifyMethod, ReverifyPurpose, ReverifySignIn, ReverifyState } from '../../types.ts'
 import type { AuthData, FixtureData } from '../data/model.ts'
 import { Refusal, reply, type Route } from '../kit.ts'
 
@@ -17,6 +18,9 @@ export interface ReverifyRec {
   // The code the mailed code is checked against, and how many wrong ones it has had.
   code: string
   tries: number
+  // The purpose the last code or ceremony was begun for, and the one the session is verified for.
+  begun?: ReverifyPurpose
+  purpose?: ReverifyPurpose
 }
 
 export const reverifyData = (over: Partial<ReverifyRec> = {}): ReverifyRec => ({
@@ -114,28 +118,57 @@ export const isHighRisk = (method: string, path: string, body: unknown, d?: Fixt
   return HIGH_RISK.some(([m, re, when]) => m === method && re.test(path) && when(body, d as FixtureData))
 }
 
-const stateOf = (r: ReverifyRec): ReverifyState => ({
-  fresh: !r.stale,
-  ...(r.stale ? {} : { until: new Date(Date.now() + 600_000).toISOString(), method: 'password' }),
-  windowSeconds: 600,
-  methods: r.methods,
-  addresses: r.addresses,
-  signin: r.signin,
-})
+// What asks for a verification made for it alone (the server's `highRiskPurpose`).
+const purposeOf = (method: string, path: string): ReverifyPurpose | undefined =>
+  method === 'POST' && path === '/api/account/password' ? 'password' : undefined
+
+// For a purpose a provider is a way only where the account has no password.
+const waysFor = (r: ReverifyRec, purpose?: ReverifyPurpose): Pick<ReverifyRec, 'methods' | 'signin'> =>
+  purpose && r.methods.includes('password')
+    ? { methods: r.methods.filter((m) => m !== 'signin'), signin: [] }
+    : { methods: r.methods, signin: r.signin }
+
+const stateOf = (r: ReverifyRec, purpose?: ReverifyPurpose): ReverifyState => {
+  const seconds = purpose ? 300 : 600
+  const fresh = purpose ? r.purpose === purpose : !r.stale
+  return {
+    fresh,
+    ...(fresh ? { until: new Date(Date.now() + seconds * 1000).toISOString(), method: 'password' } : {}),
+    windowSeconds: seconds,
+    addresses: r.addresses,
+    ...waysFor(r, purpose),
+  }
+}
+
+const verified = (r: ReverifyRec, purpose?: ReverifyPurpose): ReverifyState => {
+  r.stale = false
+  if (purpose) r.purpose = purpose
+  return stateOf(r, purpose)
+}
+
+const asked = (purpose: unknown): ReverifyPurpose | undefined => {
+  if (purpose === undefined || purpose === '' || purpose === 'password') return purpose || undefined
+  throw new Refusal(400, 'invalid', 'Purpose is password, or left out.')
+}
 
 // The refusal a high-risk request gets while the session is stale, or null.
 export function stepUpRefusal(d: FixtureData, method: string, path: string, body: unknown): Refusal | null {
-  const r = d.auth.reverify
-  if (!r || !r.stale || !d.auth.signedIn || !isHighRisk(method, path, body, d)) return null
+  if (!d.auth.signedIn) return null
+  const purpose = purposeOf(method, path)
+  // Who has just signed in with a temporary password is not asked for it again.
+  if (purpose && d.auth.hold === 'password') return null
+  const r = purpose ? need(d.auth) : d.auth.reverify
+  if (!r || (purpose ? r.purpose === purpose : !r.stale || !isHighRisk(method, path, body, d))) return null
   return new Refusal(403, 'reverify_required', 'Verify yourself again to do this.', {
-    methods: r.methods,
-    signin: r.signin,
+    ...(purpose ? { purpose } : {}),
+    ...waysFor(r, purpose),
   })
 }
 
 // After a high-risk request that went through: stale again, when the data says so.
 export function afterHighRisk(d: FixtureData, method: string, path: string, body: unknown, status: number): void {
   const r = d.auth.reverify
+  if (r && status < 300 && purposeOf(method, path)) r.purpose = undefined
   if (r?.again && status < 300 && isHighRisk(method, path, body, d)) r.stale = true
 }
 
@@ -145,31 +178,33 @@ const need = (a: AuthData): ReverifyRec => {
 }
 
 export const reverifyRoutes: Route[] = [
-  ['GET', '/api/session/reverify', (c) => stateOf(need(c.data.auth))],
+  ['GET', '/api/session/reverify', (c) => stateOf(need(c.data.auth), asked(c.query.get('purpose') ?? undefined))],
   [
     'POST',
     '/api/session/reverify/password',
     (c) => {
       const r = need(c.data.auth)
+      const purpose = asked(c.body.purpose)
       if (c.body.password === 'slow')
         return reply(429, { error: 'rate_limited', message: 'Too many tries.' }, { 'Retry-After': '20' })
       if (!c.body.password || c.body.password === 'wrong') throw new Refusal(403, 'reverify_failed')
-      r.stale = false
-      return stateOf(r)
+      return verified(r, purpose)
     },
   ],
   [
     'POST',
     '/api/session/reverify/passkey/begin',
-    () => ({ ceremony: 'reverify', options: { publicKey: { challenge: 'AAAA', rpId: 'localhost', timeout: 60000 } } }),
+    (c) => {
+      need(c.data.auth).begun = asked(c.body.purpose)
+      return { ceremony: 'reverify', options: { publicKey: { challenge: 'AAAA', rpId: 'localhost', timeout: 60000 } } }
+    },
   ],
   [
     'POST',
     '/api/session/reverify/passkey/finish',
     (c) => {
       const r = need(c.data.auth)
-      r.stale = false
-      return stateOf(r)
+      return verified(r, r.begun)
     },
   ],
   [
@@ -179,6 +214,7 @@ export const reverifyRoutes: Route[] = [
       const r = need(c.data.auth)
       const to = c.body.address || r.addresses[0]
       if (!to) throw new Refusal(409, 'no_verified_email')
+      r.begun = asked(c.body.purpose)
       r.tries = 0
       c.data.sent.mail.push({ to, kind: 'reverify_code', code: r.code })
       return reply(202, { sent: true, address: to, expires: new Date(Date.now() + 600_000).toISOString() })
@@ -193,8 +229,21 @@ export const reverifyRoutes: Route[] = [
         r.tries++
         throw new Refusal(403, 'reverify_failed')
       }
-      r.stale = false
-      return stateOf(r)
+      return verified(r, r.begun)
+    },
+  ],
+  // At a linked provider, which the fixture is not: the address (or, in an app, the ticket), and a test says that the
+  // person came back by setting `purpose`.
+  [
+    'POST',
+    '/api/session/reverify/signin/start',
+    (c) => {
+      const r = need(c.data.auth)
+      const purpose = asked(c.body.purpose)
+      if (!purpose) throw new Refusal(400, 'invalid', 'Purpose is password.')
+      if (!waysFor(r, purpose).signin.some((p) => p.slug === c.body.provider)) throw new Refusal(404, 'not_found')
+      if (c.data.auth.client === 'app') return { link: 'ticket-1', provider: c.body.provider }
+      return { url: `/api/auth/oidc/${c.body.provider}/callback?reverify=1` }
     },
   ],
 ]

@@ -153,7 +153,7 @@
 | Google、GitHub、Apple、组织的 OIDC 或 SAML | 在浏览器中（§4.3） |
 | 已停用的账户 | 不创建设备：显示“此账号已停用”，并说明如何在网页上获取自己的数据。设备的所有者之后被停用时，刷新返回 `invalid_grant` 和 `petalbook_reason: account_disabled`（§9.3）；账户重新启用后恢复可用 |
 | 组织自己的主机（`docs.acme.com`、`acme.<base>`） | 应用从不加载它；为该组织登录在官方主机上进行（§4.4）。指向这类主机的链接在系统浏览器中打开 |
-| 二次验证 | 密码、通行密钥和邮件验证码通过现有的 `/api/session/reverify/*` 接口在窗口内完成。应用不支持通行密钥时，页面隐藏该选项。“通过组织的登录方式验证”调用 `account.reauthenticate`，即运行 §4.3 |
+| 二次验证 | 密码、通行密钥和邮件验证码通过现有的 `/api/session/reverify/*` 接口在窗口内完成。应用不支持通行密钥时，页面隐藏该选项。“通过组织的登录方式验证”调用 `account.reauthenticate`，即运行 §4.3。修改密码时，由登录服务验证发起请求的会话：`/api/session/reverify/signin/start` 返回一张凭据，与关联账号时一样交给 `signin.external` |
 
 | 通行密钥 | 方式 |
 |---|---|

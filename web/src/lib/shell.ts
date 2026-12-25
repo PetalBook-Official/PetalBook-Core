@@ -98,6 +98,8 @@ export async function chooseInShell(entry: string, choices: MenuChoice[]): Promi
 }
 
 export const setShellTheme = (mode: 'light' | 'dark' | 'system') => void call('theme.set', { mode })
+// The language of the page's own words, a full tag: the shell's words are in it too.
+export const setShellLanguage = (tag: string) => void call('language.set', { tag })
 
 // Printing. A phone app's web view has `print` as well, but there it does nothing: a phone's shell prints, or nobody.
 // A desktop's window prints as a browser does.
@@ -157,7 +159,8 @@ export interface ProviderSignIn {
   address?: string
   // The token of the invitation it accepts.
   invite?: string
-  // The ticket of a link to the account that is signed in (api.startLink).
+  // The ticket of a link to the account that is signed in (api.startLink), or of a verification of the session
+  // (api.startReverifySignIn).
   link?: string
 }
 export const signsInByShell = () => has('signin.external')

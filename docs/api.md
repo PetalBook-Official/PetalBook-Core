@@ -1927,7 +1927,7 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `sessions_ended` | a site administrator ended a person's session or all of them, or a person ended their own | `by` (`admin`, `self`), `count` |
 | `sessions_viewed` | a site administrator looked at another person's sessions; at most once an hour for the two; the audit log shows it to the site's administrators only, and the person's own account data has it too, saying only that an administrator looked | |
 | `passkey_added`, `passkey_removed` | a passkey was registered or deleted | `passkey`, `by` (`user`, `admin`) |
-| `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`) |
+| `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`, `signin`: at a linked provider) |
 | `secret_changed` | a secret of the site or of a tenant was set or cleared (see "Secrets") | `name`, `scope` (`site`, `tenant`), `change` (`set`, `cleared`); never the value. The captcha's secret and the mail password also write it, through their own forms, as `setting_changed` with `key` `captcha.secret` and `to` `"changed"`, and `mail_changed` |
 | `provider_created`, `provider_changed`, `provider_deleted` | a sign-in provider changed | `slug`, `kind`, the changed fields (secrets as `"changed"`) |
 | `tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted` | a tenant's own sign-in provider changed (3.6 d3; its tenant's rows) | as `provider_*` |
@@ -1970,7 +1970,7 @@ The codes of this section, besides those of "Conventions":
 | `local_login_refused` | 403 | `ssoOnly` is in effect and a non-administrator signed in with a password or a passkey, or accepted an invite with a password |
 | `passkey_required` | 403 | the password was right but this person must use a passkey; or the session is held until a passkey is registered |
 | `passkey_failed` | 401 (sign-in), 400 (registration) | the ceremony is unknown or expired, or the credential did not verify |
-| `reverify_required` | 403 | the action is high-risk and the session is not fresh; `methods` says how to verify again (see "Re-verification for high-risk actions") |
+| `reverify_required` | 403 | the action is high-risk and the session is not fresh; `methods` says how to verify again, and `purpose`, where there is one, what the verification has to be made for (see "Re-verification for high-risk actions") |
 | `reverify_failed` | 403 | a password, code or passkey given to verify again did not verify |
 | `email_code_failed` | 401 | a mailed sign-in code was wrong, expired or used, or the address was sent none (one answer for all) |
 | `email_code_off` | 403 | signing in with a mailed code is off for the request's tenant (`signin.emailCode`), or for the organization a sign-up would join |
@@ -2079,13 +2079,19 @@ by another account while mail is off (nothing could prove it). Audit:
 
 ### `POST /api/account/password`
 
-`{"current": "…", "new": "…"}`. `current` is required when the user has a
-password and must be left out when they have none (an account made through
-single sign-on). Wrong `current`: `403 forbidden`. `204`. The person's other
-sessions end; their API tokens and OAuth grants stay (they changed it
+`{"new": "…"}`: sets the first password or another. It takes no password: the
+session has to have been verified for this (`403 reverify_required` with
+`purpose: "password"` otherwise, see "A verification for one purpose"), and
+the change uses that verification up, so it is asked every time. A new
+password that is refused (`400 invalid`) uses nothing up. `204`. The person's
+other sessions end; their API tokens and OAuth grants stay (they changed it
 themselves and still hold the account; an administrator's temporary password,
-below, ends those too). In a session held for a new password, `new` equal to
-`current` (the temporary password) is `400 invalid`; a person who must have a
+below, ends those too). In a session held for a new password, nothing is asked
+within ten minutes of the sign-in: the person has just given the temporary
+password, and the session can do nothing else. After that it is asked as
+anywhere, and the re-verification routes are open to such a session for it
+(verifying does not lift the hold). There `new` equal to the temporary password
+is `400 invalid`; a person who must have a
 passkey and has none of this host stays held, now with `hold: "passkey"`,
 instead of the hold being lifted.
 
@@ -2256,9 +2262,33 @@ the provider (`start` is its sign-in address; a new session made by a
 sign-in is fresh), so nobody is shut out of their own account. The client
 repeats the request after one of the routes below succeeds.
 
+**A verification for one purpose.** Changing the password takes no password,
+so neither the sign-in, however recent, nor a verification made for something
+else is enough for it: whoever holds an unlocked device would have either. Its
+refusal carries `"purpose": "password"` beside the methods, and the client
+sends that `purpose` with the way the person chooses (`…/password`,
+`…/passkey/begin`, `…/email/begin`, `…/signin/start`; a passkey's ceremony and a
+mailed code keep the purpose they were begun with). Such a verification
+
+- counts for that one act, for five minutes, in the session that made it, and
+  is used up by the act in the same transaction: of two changes at once, one
+  is answered `reverify_required`;
+- also counts for every other action, as any verification does;
+- is made only by a way the account had when the session signed in. A passkey,
+  an address or a provider linked since is not offered and does not verify for
+  it, as a recent sign-in is enough to add one. After another sign-in it does. A
+  link that only connected repositories counts from when it was made to sign in;
+- is made at a provider only when the account has no password (`signin` is not
+  among the methods otherwise), as a browser still signed in there may come back
+  without a question;
+- at a provider is made by `…/signin/start`, in the same session: a new sign-in
+  is no verification for a purpose.
+
+`password` is the only purpose; another is `400 invalid`.
+
 **The actions that ask** (`reverify_required`):
 
-- set or change the password (`POST /api/account/password`);
+- set or change the password (`POST /api/account/password`), every time, by a verification made for it;
 - add a passkey (`POST /api/account/passkeys/begin` and `/finish`) or delete one (`DELETE /api/account/passkeys/{id}`);
 - add an address, make one the primary, remove one (`POST /api/account/emails`, `POST /api/account/emails/primary`, `DELETE /api/account/emails/{email}`), and change the primary address through `PATCH /api/account` (`email` other than the current);
 - link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`, `POST /api/auth/{kind}/{slug}/start` with `intent: "link"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
@@ -2287,12 +2317,16 @@ joins it on purpose.
 "signin": []}`. `method` is how it became fresh (`signin` for the sign-in
 itself, else `password`, `passkey` or `email`); `until` is absent when the
 session was never fresh; `addresses` are the verified addresses a code can be
-mailed to, the primary first. The web asks before an action that it knows is
+mailed to, the primary first. With `?purpose=password` it answers for that
+purpose: `fresh` is whether a verification for it waits to be used,
+`windowSeconds` 300, and the methods are those that count for it. The web asks before an action that it knows is
 high-risk.
 
 #### `POST /api/session/reverify/password`
 
-`{"password": "…"}`. `200` with the answer of the `GET`. A wrong password is
+`{"password": "…", "purpose": "password"}` (`purpose` optional, as in the
+routes below). `200` with the answer of the `GET` (for the purpose, if there is
+one). A wrong password is
 `403 reverify_failed` and counts like a wrong password at sign-in: the same
 failure caps and lock-out (`429 rate_limited` with `Retry-After`), shared with
 the sign-in. `409 no_password` for an account that has none.
@@ -2300,7 +2334,8 @@ the sign-in. `409 no_password` for an account that has none.
 #### `POST /api/session/reverify/passkey/begin`, `…/finish?ceremony={id}`
 
 As presenting a passkey to one's session ("When a passkey is required"), for
-this purpose only: `begin` is `{"ceremony", "options"}` (`409 no_passkey`,
+re-verification only: `begin` takes `{"purpose"}` (optional) and answers
+`{"ceremony", "options"}` (`409 no_passkey`,
 `409 passkey_not_presentable`), `finish` takes the credential and answers as
 the password does. The ceremony is the session's own. Like a passkey sign-in,
 it is never stopped by the lock of the account's password sign-in (which
@@ -2309,8 +2344,8 @@ anyone can set off by typing wrong passwords), and a wrong passkey
 
 #### `POST /api/session/reverify/email/begin`, `…/finish`
 
-`begin` takes `{"address": "…"}` (optional; the primary when it is left out)
-and mails a six-digit code, by the site's sender, to an address the account
+`begin` takes `{"address": "…", "purpose": "password"}` (both optional; the
+primary address when it is left out) and mails a six-digit code, by the site's sender, to an address the account
 holds verified, never to another or to an unverified one (`404 not_found`;
 `409 no_verified_email` when the account has none; `409 mail_not_configured`).
 It answers `202 {"sent": true, "address": "…", "expires": "…"}`. The code
@@ -2327,6 +2362,23 @@ nothing, as it proves the mailbox). `finish` takes `{"code": "…"}` and
 answers as the password does; a wrong one is `403 reverify_failed`, counted by
 the code's own five tries and the caps below, never towards the sign-in's
 failures or lock, and the lock of the password sign-in does not stop it.
+
+#### `POST /api/session/reverify/signin/start`
+
+`{"provider": "<slug>", "purpose": "password", "return": "/settings/security"}`
+(`return` optional). For a purpose only (`400 invalid` without one), at a
+provider of `signin` for the purpose (`404 not_found` for any other, and for an
+account that has a password). `200` with
+`{"url": "…"}`, where to send the browser; the attempt cookies are set. The
+provider's callback verifies the session that asked, by the identity its person
+has linked there, makes no new session, and returns to `return`; when it
+fails, to `/settings/security?reverify_error=<code>` (the codes of `sso_error`;
+`different_account` for another person's identity, `expired` when the session is
+no longer the one that asked, the account has got a password meanwhile, or the
+provider says that the sign-in is an old one). An OpenID Connect provider other
+than Google and Apple is asked for a new sign-in (`prompt=login`, `max_age=0`). In the page of an app it answers
+`{"link": "…", "provider": "<slug>"}` in place of `url`, the ticket the app
+takes to the provider as for a link (see "A provider, in an app").
 
 Every attempt, by any method, is also held to a cap per session and per
 account over ten minutes. Each success is audited as `reverified` with the

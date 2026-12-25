@@ -519,17 +519,25 @@ describe('in a shell that draws the bar', () => {
     await settle(() => dialog()?.textContent?.includes(t.capture.title) ?? false, 'the quick note')
   })
 
-  it('draws New’s choices itself where the shell’s menu fails', async () => {
+  it('draws New’s choices itself where the shell’s menu fails, and asks the shell again the next time', async () => {
+    let fails = true
+    const asked = () => shell!.calls.filter((c) => c.name === 'menu.choose').length
     shell = installFakeShell({
       calls: ['nav.bar', 'menu.choose'],
       events: ['nav.select'],
       controls: 'none',
-      answers: { 'menu.choose': () => Promise.reject(new Error('no')) },
+      answers: { 'menu.choose': () => (fails ? Promise.reject(new Error('no')) : new Promise(() => {})) },
     })
     app = await openApp(home)
     await settle(() => told().at(-1)?.canCreate === true, 'the state')
     await act(async () => shell!.emit('nav.select', { id: 'new' }))
     await settle(() => choices().length === 2, 'what New offers')
+    fails = false
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => choices().length === 0, 'the choices closed')
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => asked() === 2, 'the shell asked again')
+    expect(choices()).toHaveLength(0)
   })
 
   describe('at the side', () => {
@@ -568,24 +576,20 @@ describe('in a shell that draws the bar', () => {
       expect(told().at(-1)).toMatchObject({ active: 'search', visible: true })
     })
 
-    it('comes back at the bottom with the page, not after the ground of settings that are gone', async () => {
+    it('says nothing for the ground of settings, nor for what is left of it as they go', async () => {
       await open('/me')
       await insets({ bar: 'bottom' })
       expect(visible()).toBe(true)
+      const sent = told().length
       const ground = document.createElement('div')
       ground.dataset.slot = 'dialog-overlay'
       ground.dataset.page = ''
       await act(async () => void document.body.appendChild(ground))
-      await settle(() => visible() === false, 'the ground')
-      // What is left of it, for the eye alone, on its way out.
       const copy = ground.cloneNode() as HTMLElement
       copy.dataset.exitGhost = ''
-      const sent = told().length
       await act(async () => ground.replaceWith(copy))
-      await settle(() => visible() === true, 'the bar')
-      expect(told()).toHaveLength(sent + 1)
       await act(async () => copy.remove())
-      expect(told()).toHaveLength(sent + 1)
+      expect(told()).toHaveLength(sent)
     })
 
     it('goes for a dialog over the settings, and is back after it', async () => {
@@ -641,6 +645,25 @@ describe('in a shell that draws the bar', () => {
       await select('me')
       await settle(() => !searching() && where() === '/me', 'Me')
       expect(told().at(-1)).toMatchObject({ active: 'me', visible: true })
+    })
+
+    it.each(['home', 'me'])('at the bottom it holds still while the search goes for %s', async (id) => {
+      await open(home)
+      await insets({ bar: 'bottom' })
+      await select('search')
+      await settle(searching, 'the search')
+      const sent = told().length
+      await select(id)
+      await settle(() => !searching(), 'the page')
+      // The ground of the search is a moment longer on the screen than the search.
+      const ground = document.createElement('div')
+      ground.dataset.slot = 'dialog-overlay'
+      ground.dataset.page = ''
+      await act(async () => void document.body.appendChild(ground))
+      await act(async () => ground.remove())
+      const since = told().slice(sent)
+      expect(since.at(-1)).toMatchObject({ active: id, visible: true })
+      expect(since.filter((b) => b.visible === false)).toEqual([])
     })
 
     it('New and Search leave the settings for the page under them first', async () => {

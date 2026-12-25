@@ -188,7 +188,8 @@ What the server has for clients that are not a browser:
   full-page navigation from the web (`LoginPage.tsx`).
 - **Step-up** (the server's docs/design/step-up.md): a session is fresh for ten minutes after
   sign-in or re-verification; an organization's own sensitive acts also count
-  its single sign-on within ten minutes.
+  its single sign-on within ten minutes. Changing the password asks every time, for a
+  verification made for it.
 
 The web's seams a shell meets:
 
@@ -962,6 +963,7 @@ Calls (web to shell):
 | `notify.show` | `{id, title, body, path}` | none | The browser's `Notification`, as `BrowserNotifier` does |
 | `badge.set` | `{count}` (0 clears) | none | Nothing |
 | `theme.set` | `{mode: 'light' \| 'dark' \| 'system'}` | none | Nothing (the page's own theme still applies) |
+| `language.set` | `{tag}`: a full tag such as `en-US` or `zh-CN`, sent once at every load | none | Nothing |
 | `titlebar.set` | `{height, color, symbolColor}`: CSS px, an integer from 24 to 120; `#rrggbb`, what is behind the controls; `#rrggbb` | none | Nothing: the window keeps a title bar of its own (§7.5) |
 | `menu.popup` | `{x, y}`: CSS px in the page | none, when the menu closes | No menu button is shown (§7.5) |
 | `downloads.state` | none | `{state, progress}`, as `downloads.changed` sends it (§7.7) | No icon until the first event |
@@ -1290,7 +1292,10 @@ In an app the shell draws it natively; in a browser the web draws it
   Android do: beside a real bar an imitation looks foreign, and a page cannot draw iOS's glass. The
   web still says what is in it, after the same `nav.select`: an option that is added later needs no
   new app. The menu stands at the entry, and is closed as the system closes its menus. Where the
-  call fails, the web draws its own.
+  call fails, the web draws its own, that time only: the next press asks the shell again.
+- **The words of the shell** (the bar's, its menus' and its own pages') are in the language of
+  `language.set`, which can differ from the system's. It is kept for the next start; before the
+  first one, or for a language the shell has no words in, the system's order of languages decides.
 - **Shell without `nav.bar`**: the web draws its own bar.
 - **Back with a layer open** (a dialog, a sheet, a menu, a popover, the search,
   the version history). In a browser, and in a shell that does not list both

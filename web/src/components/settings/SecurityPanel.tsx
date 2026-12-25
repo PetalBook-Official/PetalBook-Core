@@ -1,6 +1,5 @@
 import { useContext, useEffect, useRef, useState, type FormEvent } from 'react'
 import { KeyRound } from 'lucide-react'
-import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/api/client'
@@ -8,6 +7,8 @@ import { keys, useAccount, useSession } from '@/api/hooks'
 import type { AccountInfo } from '@/api/types'
 import { ssoErrorMessage } from '@/pages/auth/LoginPage'
 import { Field, FormMessage } from '@/components/auth/Field'
+import { signInFailure } from '@/components/auth/signInFailure'
+import { useParamOnce } from '@/lib/useParamOnce'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { t } from '@/i18n'
+import { tr } from '@/i18n/reverify'
 import { ts } from '@/i18n/signin'
 import { SignedInDevices } from './SignedInDevices'
 import { SignInMethods } from './SignInMethods'
@@ -50,38 +52,25 @@ export function SecurityPanel() {
 }
 
 function Sections({ account }: { account: AccountInfo }) {
-  const [params, setParams] = useSearchParams()
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [passwordBusy, setPasswordBusy] = useState(false)
   const has = account.hasPassword
-  // `?sso_error=` from a link that failed at the provider: shown once, then taken out of the address.
-  const [linkError] = useState(() => ssoErrorMessage(params.get('sso_error')))
-  useEffect(() => {
-    if (params.has('sso_error'))
-      setParams(
-        (p) => {
-          const next = new URLSearchParams(p)
-          next.delete('sso_error')
-          return next
-        },
-        { replace: true },
-      )
-    // Once, on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  // `?sso_error=` from a link that failed at the provider, and `?reverify_error=` from a verification that did: shown
+  // once.
+  const linkError = ssoErrorMessage(useParamOnce('sso_error'))
+  const verifyError = useParamOnce('reverify_error')
+  const failure = linkError
+    ? t.fmt.labeled(ts.identities.linkFailed, linkError)
+    : verifyError && t.fmt.labeled(tr.providerFailed, signInFailure(verifyError))
   const messageRef = useRef<HTMLParagraphElement>(null)
   // Unseen until the page is there (ui/page-gate), where nothing takes the focus.
   const shown = useContext(PageShown)
   useEffect(() => {
-    if (shown && linkError) messageRef.current?.focus()
-  }, [shown, linkError])
+    if (shown && failure) messageRef.current?.focus()
+  }, [shown, failure])
   return (
     <>
-      <Reveal open={!!linkError}>
-        {linkError && (
-          <FormMessage focusRef={messageRef}>{t.fmt.labeled(ts.identities.linkFailed, linkError)}</FormMessage>
-        )}
-      </Reveal>
+      <Reveal open={!!failure}>{failure && <FormMessage focusRef={messageRef}>{failure}</FormMessage>}</Reveal>
       <SignInMethods account={account} onPassword={() => setPasswordOpen(true)} />
       <SignedInDevices />
       <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
@@ -118,7 +107,8 @@ function Sections({ account }: { account: AccountInfo }) {
 }
 
 // The form is built when the dialog opens and dropped when it closes, so it
-// starts empty each time.
+// starts empty each time. It asks for the new password only: who the person is, the verification that the server asks
+// for finds out (components/auth/ReverifyDialog).
 const PASSWORD_FORM = 'password-form'
 
 // With a `formId` the form has no button of its own: the one who places it puts the submit button elsewhere (a dialog's
@@ -136,33 +126,29 @@ export function PasswordForm({
 }) {
   const qc = useQueryClient()
   const has = account.hasPassword
-  const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => onBusy?.(busy), [busy, onBusy])
   const [error, setError] = useState('')
-  const [fieldError, setFieldError] = useState<{ current?: string; password?: string }>({})
+  const [fieldError, setFieldError] = useState('')
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
     setError('')
-    const problems: typeof fieldError = {}
-    if (next.length < 8) problems.password = t.auth.tooShort
-    else if (next !== again) problems.password = t.auth.mismatch
-    setFieldError(problems)
-    if (Object.keys(problems).length) return
+    const problem = next.length < 8 ? t.auth.tooShort : next !== again ? t.auth.mismatch : ''
+    setFieldError(problem)
+    if (problem) return
     setBusy(true)
     try {
-      // `current` is left out when the account has no password yet.
-      await api.changePassword(has ? { current, new: next } : { new: next })
+      await api.changePassword(next)
       if (!has) qc.setQueryData<AccountInfo>(keys.account, (prev) => prev && { ...prev, hasPassword: true })
       onDone(has ? t.settings.done : t.settings.doneSet)
       return
     } catch (err) {
-      if (err instanceof ApiError && err.status === 403) setFieldError({ current: t.settings.wrongCurrent })
-      else if (err instanceof ApiError && err.code === 'invalid') setFieldError({ password: err.message })
+      if (err instanceof ApiError && err.code === 'reverify_required') setError(tr.canceled)
+      else if (err instanceof ApiError && err.code === 'invalid') setFieldError(err.message)
       else setError(err instanceof ApiError ? err.message : t.auth.failed)
     }
     setBusy(false)
@@ -172,21 +158,10 @@ export function PasswordForm({
     <form id={formId} className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
       {/* Lets a password manager tie the new password to this account. */}
       <input type="text" name="username" autoComplete="username" value={account.user.username} readOnly hidden />
-      {has && (
-        <Field
-          label={t.settings.current}
-          error={fieldError.current}
-          type="password"
-          value={current}
-          onChange={(e) => setCurrent(e.target.value)}
-          autoComplete="current-password"
-          required
-        />
-      )}
       <Field
         label={t.settings.newPassword}
         help={t.auth.passwordHelp}
-        error={fieldError.password}
+        error={fieldError}
         type="password"
         value={next}
         onChange={(e) => setNext(e.target.value)}

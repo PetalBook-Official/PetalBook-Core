@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowRightLeft, Clock, Folder, Inbox, ListChecks, Share2, Tag, type LucideIcon } from 'lucide-react'
+import { ArrowRightLeft, Folder, Inbox, ListChecks, Share2, Tag, type LucideIcon } from 'lucide-react'
 import { useActiveSpace, useTree, useUrls } from '@/api/hooks'
 import { useTodoDue } from '@/api/todos'
 import { useDropAvailable } from '@/components/drop/DropShortcut'
@@ -46,7 +46,8 @@ function Place({
 }
 
 // On a phone the places of the sidebar are on Home too: the bar at the bottom of the screen has no room for them, and a
-// phone app has no sidebar to open. Each is there on the terms it has in the sidebar.
+// phone app has no sidebar to open. Each is there on the terms it has in the sidebar. The recent pages are not among them:
+// Home lists the first of them itself, with the way to all.
 export function HomePlaces(): ReactNode {
   return useIsMobile() ? <Places /> : null
 }
@@ -64,10 +65,9 @@ function Places() {
   const tops = new Set(folders.filter((f) => f.path !== '' && f.path !== inbox).map((f) => f.path.split('/', 1)[0]))
   return (
     <nav aria-label={tnav.places} data-slot="home-places">
-      {/* One column where the text is so large that two would cut the names (the width counts in rem). */}
+      {/* What has a count comes first, side by side. One column where the text is so large that two would cut the names (the width counts in rem). */}
       <ul className="grid grid-cols-2 gap-2 @max-[18rem]:grid-cols-1">
         {inbox !== undefined && <Place to={urls.folder(inbox)} Icon={Inbox} label={t.nav.inbox} count={waiting} />}
-        <Place to={urls.recent()} Icon={Clock} label={t.nav.recent} />
         {todos && (
           <Place
             to="/todos"
@@ -77,10 +77,10 @@ function Places() {
             name={due > 0 ? ttd.navDue(due) : undefined}
           />
         )}
-        {drop && <Place to="/drop" Icon={ArrowRightLeft} label={tdr.nav} />}
-        {drop && <Place to="/shared" Icon={Share2} label={tps.shared.title} />}
         <Place to={urls.folder('')} Icon={Folder} label={t.nav.folders} />
         <Place to={urls.tags()} Icon={Tag} label={t.nav.tags} />
+        {drop && <Place to="/drop" Icon={ArrowRightLeft} label={tdr.nav} />}
+        {drop && <Place to="/shared" Icon={Share2} label={tps.shared.title} />}
       </ul>
       {tops.size > FOLDERS_SHOWN && (
         <Link
