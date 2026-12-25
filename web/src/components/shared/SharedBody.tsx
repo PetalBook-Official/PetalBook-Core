@@ -10,10 +10,10 @@ import { MathBlockWithView, MathInlineWithView } from '@/components/editor/math/
 import { arrive } from '@/components/ui/arrive'
 import { AnchorMaker } from '@/lib/anchors'
 import { linkOpening } from '@/lib/fileAddress'
-import { shortDate } from '@/lib/time'
 import { createExtensions, markdownToDoc } from '@/markdown'
 import { tps } from '@/i18n/pageSharing'
 import { SharedCover } from './SharedCover'
+import { Updated } from './Updated'
 import { sharedDoc, type SharedAt } from './sharedDoc'
 
 export function SharedBody({
@@ -89,9 +89,7 @@ export function SharedBody({
         <h1 ref={titleRef} className="pb-title [overflow-wrap:anywhere]">
           {data.title || tps.reader.untitled}
         </h1>
-        <p className="mt-1 mb-4 text-sm text-muted-foreground">
-          {tps.reader.updated(shortDate(new Date(data.updated)))}
-        </p>
+        <Updated at={data.updated} viewOnly={data.access === 'read'} />
         {data.readOnly && (
           <p className="mb-4 text-sm text-muted-foreground">
             {data.readOnly === 'quota' ? tps.editing.quota : tps.editing.whole}

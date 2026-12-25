@@ -580,11 +580,6 @@ html[data-keyboard] [data-slot="popover-content"] {
 /* ---- what lies over the page, beside the system's window buttons ----
    Its first line shares their row: it stands on their middle line and begins after them. */
 html[data-window-controls] {
-    & [data-slot="reader"] > header {
-        padding-top: calc(max(var(--status-top), var(--viewas-h)) + 0.5rem);
-        padding-left: max(0.75rem, var(--row-l));
-        padding-right: max(0.75rem, var(--safe-right), var(--row-end));
-    }
     & [data-slot="print-bar"] {
         --print-l: max(0px, calc(var(--row-l) - 1.25rem));
         --row-r: var(--row-end);

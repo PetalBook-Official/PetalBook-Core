@@ -83,7 +83,9 @@ async function open(
 const text = () => document.body.textContent ?? ''
 const says = (words: string) => settle(() => text().includes(words), words)
 const button = (label: string) =>
-  [...document.querySelectorAll<HTMLElement>('button, a')].find((b) => b.textContent?.trim() === label)
+  [...document.querySelectorAll<HTMLElement>('button, a')].find(
+    (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === label,
+  )
 
 // The key is in the body of the request that opens the link, and nowhere else the app keeps or sends things.
 function expectKeyOnlyInOpen(mounted: FxMounted) {

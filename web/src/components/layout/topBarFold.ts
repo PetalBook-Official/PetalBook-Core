@@ -51,3 +51,18 @@ export const hideBefore = {
 
 /** Counts again what each group of the bar shows (TopBar), for a part of one that comes or goes. */
 export const BarRecount = createContext<() => void>(() => {})
+
+// How many buttons each group of the bar shows at this step: one alone is a circle, and none is nothing (bars.css).
+export function countGroups(bar: HTMLElement) {
+  for (const group of bar.querySelectorAll<HTMLElement>('[data-slot="bar-group"]')) {
+    const shown = [...group.children].filter((el) => {
+      const { display, position } = getComputedStyle(el)
+      // (A menu that is open puts guards for the focus beside its button, out of the flow.)
+      return display !== 'none' && position !== 'fixed' && position !== 'absolute'
+    })
+    // A choice counts as the buttons in it: two of them are no circle.
+    group.dataset.n = String(
+      shown.reduce((n, el) => n + (el.matches('.bar-choice') ? el.querySelectorAll(':scope > button').length : 1), 0),
+    )
+  }
+}
