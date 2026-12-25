@@ -685,7 +685,8 @@ describe('a shell that keeps pictures of pages', () => {
     await go('/s/a/recent')
     const { key } = router.state.location
     expect(pages()).toEqual([{ key, index: expect.any(Number), scroll: 0, scope: expect.any(String), how: 'none' }])
-    const { how: _how, ...first } = pages()[0]!
+    const { how, ...first } = pages()[0]!
+    expect(how).toBe('none')
     scrollBy(200)
     scrollBy(300.4)
     expect(pages()).toHaveLength(1)
@@ -817,7 +818,8 @@ describe('a shell that keeps pictures of pages', () => {
   it('is told of a secret before that is painted, and that it is gone only when nothing of it is left', async () => {
     await start(all)
     await go('/s/a/recent')
-    const { how: _how, ...page } = pages().at(-1)!
+    const { how, ...page } = pages().at(-1)!
+    expect(how).toBe('none')
     expect(page).not.toHaveProperty('private')
     shell.calls.length = 0
     // Drawn, and no task has begun since: nothing was painted.
