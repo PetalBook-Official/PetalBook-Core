@@ -193,6 +193,12 @@ func TestNotFoundAndMethods(t *testing.T) {
 	}
 }
 
+// readOnly is as copies.ReadOnlyError, which this package cannot import.
+type readOnly struct{}
+
+func (readOnly) Error() string    { return "it can only be read now" }
+func (readOnly) ReadOnly() string { return "moving" }
+
 func TestFailAnswersTheEngineErrors(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -207,6 +213,8 @@ func TestFailAnswersTheEngineErrors(t *testing.T) {
 		{&CodedError{Code: "bad_language", Msg: "No."}, 400, "bad_language"},
 		{BadQuery("At most 3 tags."), 400, "invalid"},
 		{&space.InvalidError{Msg: "No."}, 400, "invalid"},
+		{fmt.Errorf("saving: %w", readOnly{}), 403, "no_permission"},
+		{space.ErrServerKeeps, 409, CodeOnlineOnly},
 		{errors.New("disk on fire"), 500, "internal"},
 	} {
 		w := httptest.NewRecorder()

@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"petalbook.app/core/client/localapi"
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/space"
 )
 
 const (
@@ -34,6 +36,9 @@ const (
 	filesIdle = 2 * time.Minute
 	// maxAnswer bounds a JSON answer.
 	maxAnswer = 32 << 20
+	// maxApplied bounds that to an apply, which may have every text that was sent,
+	// merged, and written as JSON.
+	maxApplied = 2 * space.MaxApplyText
 )
 
 type httpUpstream struct {
@@ -210,10 +215,10 @@ func retryAfter(v string, now time.Time) time.Duration {
 func (h *httpUpstream) call(ctx context.Context, timeout time.Duration, method, path string, in, out any) error {
 	ctx, cancel := h.within(ctx, timeout)
 	defer cancel()
-	return h.exchange(ctx, nil, method, path, in, out)
+	return h.exchange(ctx, nil, method, path, in, out, maxAnswer)
 }
 
-func (h *httpUpstream) exchange(ctx context.Context, moved func(), method, path string, in, out any) error {
+func (h *httpUpstream) exchange(ctx context.Context, moved func(), method, path string, in, out any, most int64) error {
 	var body func() (io.ReadCloser, int64, error)
 	if in != nil {
 		data, err := json.Marshal(in)
@@ -236,7 +241,7 @@ func (h *httpUpstream) exchange(ctx context.Context, moved func(), method, path 
 	if ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); ct != "application/json" {
 		return offline(fmt.Errorf("the answer is %q, not JSON", ct))
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, most))
 	if err != nil {
 		return offline(err)
 	}
@@ -448,19 +453,38 @@ func (h *httpUpstream) Apply(ctx context.Context, space string, c Change) (Appli
 		in.Files = append(in.Files, w)
 	}
 	var a struct {
-		Commit    string            `json:"commit"`
+		Commit string `json:"commit"`
+		Files  []struct {
+			Page    string  `json:"page"`
+			Path    string  `json:"path"`
+			Blob    string  `json:"blob"`
+			Deleted bool    `json:"deleted"`
+			Content *string `json:"content"`
+		} `json:"files"`
 		Conflicts []json.RawMessage `json:"conflicts"`
 		Written   int               `json:"written"`
 	}
 	ctx, moved, done := h.moving(ctx, h.sendIdle)
 	defer done()
-	if err := h.exchange(ctx, moved, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/apply", in, &a); err != nil {
+	if err := h.exchange(ctx, moved, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/apply", in, &a, maxApplied); err != nil {
 		return Applied{}, err
 	}
 	if !isCommit(a.Commit) {
 		return Applied{}, offline(errors.New("the answer names no commit"))
 	}
-	return Applied{Commit: a.Commit, Conflicts: len(a.Conflicts), Written: a.Written}, nil
+	out := Applied{Commit: a.Commit, Files: make([]filestore.AnsweredFile, len(a.Files)), Conflicts: make([]Conflict, len(a.Conflicts)), Written: a.Written}
+	for i, f := range a.Files {
+		out.Files[i] = filestore.AnsweredFile{Page: f.Page, Path: f.Path, Blob: f.Blob, Deleted: f.Deleted}
+		if f.Content != nil {
+			out.Files[i].Text = []byte(*f.Content)
+		}
+	}
+	for i, c := range a.Conflicts {
+		if json.Unmarshal(c, &out.Conflicts[i]) != nil {
+			out.Conflicts[i] = Conflict{} // of a later server: it counts as one, and no more is known
+		}
+	}
+	return out, nil
 }
 
 func (h *httpUpstream) Files(ctx context.Context, space string, paths []string, each func(string, int64, io.Reader) error) error {

@@ -59,9 +59,19 @@ type Part struct {
 type Coming struct {
 	// Tip is the commit the copy is complete at, "" before the first.
 	Tip string
-	// Unsure: the server's side was read from the folder. Only a set of every
-	// file (Since "") is taken, with or without texts.
+	// Unsure: the server's side was read from the folder, or Also cannot say what
+	// has to be asked for. Only a set of every file (Since "") is taken, with or
+	// without texts.
 	Unsure bool
+	// Also are the ids of pages that an answer (Answered) has brought further than
+	// Tip. What others did to them since may not differ from Tip, so the question
+	// for what changed since Tip names them (space.ChangesRequest.Also), and they
+	// are here until a set that was asked for with them is placed. Of a set that
+	// is being received they are those it was begun with, for every part: an answer
+	// that brings others gives the set up. A file
+	// without an id cannot be named, and a question has room for
+	// space.MaxChangesAsk: with more than that, the copy is Unsure.
+	Also []string
 	// Commit is that of the set that is being received or placed, "" when there
 	// is none, and Since what it begins from.
 	Commit, Since string
@@ -129,6 +139,16 @@ func getComing(ctx context.Context, q asker) (c comingSet, err error) {
 	return c, nil
 }
 
+// dropSet gives up the set that is being received. The texts that came stay until
+// they are swept.
+func dropSet(ctx context.Context, q asker) error {
+	if _, err := q.ExecContext(ctx, `DELETE FROM coming`); err != nil {
+		return err
+	}
+	_, err := q.ExecContext(ctx, `DELETE FROM state WHERE name = ?`, stateComing)
+	return err
+}
+
 func setComing(ctx context.Context, q asker, c comingSet) error {
 	v, err := json.Marshal(c)
 	if err != nil {
@@ -168,7 +188,10 @@ func (s *Store) Coming(ctx context.Context) (c Coming, err error) {
 			return err
 		}
 		v, err := getState(ctx, s.db, stateUnsure)
-		c.Unsure = v != ""
+		if c.Unsure = v != ""; c.Unsure || err != nil {
+			return err
+		}
+		c.Also, err = aheadOf(ctx, s.db)
 		return err
 	})
 	return c, err
@@ -339,11 +362,11 @@ var emptyBlob = gitstore.BlobID(nil)
 // inFolder says whether a file of the server's is written into the folder: a
 // page, the settings of the space, and what keeps a folder that has no page.
 // Everything else is only listed.
-func inFolder(p, mode, blob string) bool {
+func inFolder(p, mode string) bool {
 	if mode != "100644" && mode != "100755" {
 		return false
 	}
-	return isPage(p) || strings.HasPrefix(p, ".petalbook/") || path.Base(p) == ".gitkeep" && blob == emptyBlob
+	return isPage(p) || strings.HasPrefix(p, ".petalbook/") || path.Base(p) == ".gitkeep"
 }
 
 // keepReplaced is how long the text of a page stays after a newer one of the
@@ -405,6 +428,16 @@ func allTheirs(ctx context.Context, q asker) (map[key]theirs, error) {
 		out[k] = t
 	}
 	return out, rs.Err()
+}
+
+// oneTheirs is the line of k, ok false when nothing waits for it.
+func oneTheirs(ctx context.Context, q asker, k key) (t theirs, ok bool, err error) {
+	err = q.QueryRowContext(ctx, `SELECT path, mode, size, blob, commit_id, gone, blocked FROM theirs WHERE key = ?`, k).
+		Scan(&t.side.Path, &t.side.Mode, &t.side.Size, &t.side.Blob, &t.side.Commit, &t.gone, &t.blocked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return theirs{}, false, nil
+	}
+	return t, err == nil, scanned(err)
 }
 
 func putTheirs(ctx context.Context, q asker, k key, t theirs) error {

@@ -24,6 +24,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   answer_reveals_secret: '对方的响应包含密钥，已被拒绝。',
   not_cached: (p) =>
     p.wait ? `这个空间的内容还不在服务器上，请 ${p.wait}后再试。` : '这个空间的内容还不在服务器上，请稍后再试。',
+  online_only: '联网后可用。',
   no_move: '该空间尚未迁移过。',
   restoring: (p) => (p.eta ? `这个空间正在恢复，约 ${p.eta} 秒，请稍后再试。` : '这个空间正在恢复，请稍后再试。'),
   history_incomplete:

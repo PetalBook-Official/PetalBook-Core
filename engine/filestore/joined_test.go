@@ -4,8 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -29,9 +28,7 @@ import (
 // The two halves of a phone's copy together, without a network: two spaces kept
 // here and one with Git, which is the server. What Changes says is received and
 // taken in; what is not sent is written down by Send, goes to Apply, and its
-// answer ends in Settled. Between Send and Settled stands what no package has
-// yet, and what is here only as far as this test needs it: the change made from
-// what Send wrote down, and the answer put into the database and the records.
+// answer is taken in by Answered.
 
 const joinedEnv = "PB_TEST_JOINED"
 
@@ -41,28 +38,36 @@ var (
 	joinedFirst = flag.Int64("joinedfirst", 1, "the first of them")
 )
 
+// withGit has the test run in a process of its own, which has a git, and says
+// whether this is that one. Else it has run when withGit returns.
+func withGit(t *testing.T) bool {
+	t.Helper()
+	if os.Getenv(joinedEnv) != "" {
+		return true
+	}
+	t.Parallel()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(self, "-test.run", "^"+t.Name()+"$", "-joined", fmt.Sprint(*joinedSeeds), "-joinedfirst", fmt.Sprint(*joinedFirst))
+	cmd.Env = append(cmd.Environ(), joinedEnv+"=1")
+	if pathBefore != "" {
+		cmd.Env = append(cmd.Env, "PATH="+pathBefore)
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return false
+}
+
 // Two phones, the web and somebody in the server's folder write, move, delete and
 // copy pages; answers are lost, requests arrive again, and phones stop. A line
 // that somebody wrote is at the server, or not sent yet, or somebody who had seen
 // it took it away; and once all is sent and taken in, the phones have exactly the
 // server's files.
-//
-// The runs are in a process of their own, which has a git.
 func TestTwoPhonesAndAServer(t *testing.T) {
-	if os.Getenv(joinedEnv) == "" {
-		t.Parallel()
-		self, err := os.Executable()
-		if err != nil {
-			t.Fatal(err)
-		}
-		cmd := exec.Command(self, "-test.run", "^TestTwoPhonesAndAServer$", "-joined", fmt.Sprint(*joinedSeeds), "-joinedfirst", fmt.Sprint(*joinedFirst))
-		cmd.Env = append(cmd.Environ(), joinedEnv+"=1")
-		if pathBefore != "" {
-			cmd.Env = append(cmd.Env, "PATH="+pathBefore)
-		}
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%v\n%s", err, out)
-		}
+	if !withGit(t) {
 		return
 	}
 	for i := range *joinedSeeds {
@@ -70,11 +75,80 @@ func TestTwoPhonesAndAServer(t *testing.T) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			w := newJoined(t, seed)
+			w.stops = seed%2 == 0
 			for w.round = range 12 {
 				w.play()
 			}
 			w.settleAll()
 		})
+	}
+}
+
+// Somebody types while a change goes, the server merges the change with an edit of
+// others, who took a line away, and more is typed after the answer. That line does
+// not come back, and nothing else goes: also when the phone starts anew between the
+// answer and the next edit, and when its database is lost there.
+func TestALineOthersRemovedStaysAway(t *testing.T) {
+	if !withGit(t) {
+		return
+	}
+	for _, between := range []string{"nothing", "a start", "the database lost"} {
+		for _, typed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, typed while it went: %v", between, typed), func(t *testing.T) {
+				t.Parallel()
+				w := newJoined(t, 1)
+				p := w.phones[0]
+				const id = "0A00000000"
+				add := func(line string) {
+					w.must(edit(p.s, id, func(b string) string { return b + line + "\n" }), "an edit")
+				}
+				add("mine")
+				w.send(p)
+				w.must(edit(w.srv, id, func(b string) string { return strings.Replace(b, "two\n", "", 1) }), "the web")
+				res, err := w.apply(w.change(p))
+				w.must(err, "apply")
+				if typed {
+					add("while it went")
+				}
+				c := w.change(p)
+				w.must(p.st.Answered(context.Background(), c.id, w.said(p, c, res)), "the answer")
+				if between != "nothing" {
+					p.close()
+					if between == "the database lost" {
+						w.must(os.RemoveAll(filepath.Join(p.dir, "copy")), "the database")
+					}
+					p.open()
+				}
+				want := "one\nthree\nfour\nfive\nmine\n"
+				if typed || between != "the database lost" { // else what was sent is nobody's edit, and every file is compared
+					add("after it")
+					w.send(p)
+					c = w.change(p)
+					if c.files[0].Base.Change == "" {
+						t.Fatalf("%+v", c.files[0].Base)
+					}
+					res, err = w.apply(c)
+					w.must(err, "apply")
+					if len(res.Conflicts) > 0 {
+						t.Fatalf("%+v", res.Conflicts)
+					}
+					w.must(p.st.Answered(context.Background(), c.id, w.said(p, c, res)), "the answer")
+					if typed {
+						want += "while it went\n"
+					}
+					want += "after it\n"
+				}
+				w.takeIn(p)
+				pg, err := w.srv.Get(id)
+				w.must(err, "get")
+				if pg.Body != want {
+					t.Fatalf("the server has %q", pg.Body)
+				}
+				if pg, err = p.s.Get(id); err != nil || pg.Body != want {
+					t.Fatalf("the phone has %q: %v", pg.Body, err)
+				}
+			})
+		}
 	}
 }
 
@@ -86,6 +160,7 @@ type joined struct {
 	marks  int
 	made   int
 	alive  map[string]bool         // lines that nobody took away
+	stops  bool                    // the phones are stopped while they take an answer in
 	half   map[string]map[int]bool // see TestTwoPhonesRandomly in engine/space
 	phones []*phone
 	log    []string
@@ -95,14 +170,7 @@ type joined struct {
 type phone struct {
 	*device
 	n, sent int
-	based   map[key]basedOn // pages whose base is a change
-	ahead   map[key]bool    // what an answer says, that is of a later commit than the copy
-	old     []sentChange    // answered
-}
-
-type basedOn struct {
-	change, commit, path string
-	text                 []byte
+	old     []sentChange // answered
 }
 
 type sentChange struct {
@@ -124,7 +192,7 @@ func newJoined(t *testing.T, seed int64) *joined {
 		w.write(path.Join([]string{"", "Sub"}[i%2], fmt.Sprintf("P%d.md", i)), pageText(fmt.Sprintf("0A0000000%d", i), fmt.Sprintf("P%d", i), "one\ntwo\nthree\nfour\nfive\n"))
 	}
 	for n := range 2 {
-		p := &phone{device: newDevice(t).open(), n: n, based: map[key]basedOn{}, ahead: map[key]bool{}}
+		p := &phone{device: newDevice(t).open(), n: n}
 		w.phones = append(w.phones, p)
 		w.takeIn(p)
 	}
@@ -223,36 +291,8 @@ func (w *joined) takeIn(p *phone) {
 		if c.Unsure {
 			req.Since = ""
 		}
-		// A set since the copy's commit says nothing of what an answer has moved
-		// ahead of that, and may have gone back or gone away since: the pages are
-		// asked for by their ids, and where they are no more is said here. A second
-		// file cannot be asked for: then every file is compared.
-		for k := range p.ahead {
-			if k.page() == "" {
-				req.Since = ""
-			}
-			req.Also = append(req.Also, k.page())
-		}
-		if req.Since == "" {
-			req.Also = nil
-		}
+		req.Also = c.Also
 		a := w.ask(req)
-		if len(req.Also) > 0 {
-			had, err := rows(context.Background(), p.st.db, ``)
-			w.must(err, "rows")
-			waiting, err := allTheirs(context.Background(), p.st.db)
-			w.must(err, "what waits")
-			known, named := lastKnown(had, waiting), map[string]bool{}
-			for _, f := range a.files {
-				named[f.Path] = true
-			}
-			for k := range p.ahead {
-				if at := known[k]; at != "" && !named[at] {
-					a.files = append(a.files, goneFrom(at))
-				}
-			}
-		}
-		clear(p.ahead)
 		if req.Since != "" && !a.start.Follows || a.end.After != "" {
 			w.fail("%+v %+v", a.start, a.end)
 		}
@@ -291,20 +331,19 @@ func (w *joined) send(p *phone) {
 }
 
 // change is what goes to the server of what Send wrote down.
-func (w *joined) change(p *phone) (c sentChange, pages []OnItsWay) {
+func (w *joined) change(p *phone) (c sentChange) {
 	w.t.Helper()
 	on, err := p.st.Sent(context.Background())
 	w.must(err, "sent")
 	if len(on) == 0 {
-		return c, nil
+		return c
 	}
 	c.id = on[0].ID
 	for _, o := range on[0].Pages {
 		f := space.ApplyFile{Page: o.Page, Path: o.Path, Delete: o.Path == "", Data: o.Text}
-		switch b, ok := p.based[wayKey(o)]; {
-		case ok:
-			f.Base = &space.ApplyBase{Change: b.change, Commit: b.commit, Path: b.path, Content: b.text}
-		case o.From != "":
+		if o.BaseChange != "" {
+			f.Base = &space.ApplyBase{Change: o.BaseChange, Commit: o.Commit, Path: o.From, Content: o.BaseText}
+		} else if o.From != "" {
 			f.Base = &space.ApplyBase{Commit: o.Commit, Path: o.From, Blob: o.Base}
 		}
 		if f.Delete {
@@ -312,219 +351,76 @@ func (w *joined) change(p *phone) (c sentChange, pages []OnItsWay) {
 		}
 		c.files = append(c.files, f)
 	}
-	return c, on[0].Pages
-}
-
-func wayKey(o OnItsWay) key {
-	switch {
-	case o.Page != "":
-		return pageKey(o.Page)
-	case o.Path != "":
-		return fileKey(o.Path)
-	}
-	return fileKey(o.From)
+	return c
 }
 
 func (w *joined) apply(c sentChange) (*space.ApplyResult, error) {
 	return w.srv.Apply(context.Background(), space.Author{Name: "Bo", Email: "bo@example.test"}, c.id, c.files)
 }
 
-// answer takes in what the server says about a change. The server's side of each
-// page becomes what was sent, which is what is in the folder but for what was
-// written since; and what the server made of it waits, as what comes with a set
-// does, for Place to put it there. So nothing here touches a file.
-func (w *joined) answer(p *phone, c sentChange, pages []OnItsWay, res *space.ApplyResult) {
+// answer has a phone take in what the server says about a change. Now and then it
+// is stopped on the way, and other things come before it is answered again.
+func (w *joined) answer(p *phone, c sentChange, res *space.ApplyResult) {
 	w.t.Helper()
-	ctx, s := context.Background(), p.st
-	// A set that was received since may be of a later commit than the answer: then
-	// it has said all there is to say, and the answer is old.
-	tip := p.coming().Tip
-	late := tip == res.Commit || len(w.ask(space.ChangesRequest{Since: tip, At: tip, Ask: []string{res.Commit}}).start.Asked) > 0
-	err := func() error {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.folds() // finds out, for unused
-		waiting, err := allTheirs(ctx, s.db)
-		if err != nil {
-			return err
-		}
-		all, err := rows(ctx, s.db, ``)
-		if err != nil {
-			return err
-		}
-		had := map[key]row{}
-		for _, r := range all {
-			had[r.key] = r
-		}
-		now := map[key]*theirs{} // what the server has, nil for nothing
-		texts := map[string][]byte{}
-		var undo []row
-		taken := map[string]key{} // where the answer puts pages
-		for i, o := range pages {
-			k, f := wayKey(o), res.Files[i]
-			switch t, ok := waiting[k]; {
-			case late && ok && !t.gone:
-				now[k] = &t
-			case late && !ok && had[k].key != "":
-				now[k] = &theirs{side: had[k].side}
-			case !late && !f.Deleted && f.Page == "" && f.Blob != o.Base:
-				// Others changed the second file that was deleted here, and the answer
-				// has no text of what is no page: it stays as it was here until it comes
-				// with a set.
-				now[k] = &theirs{side: had[k].side}
-				if ok {
-					now[k] = &t
-				}
-			case !late && !f.Deleted:
-				text := f.Text
-				if text == nil {
-					text = o.Text
-				}
-				if text == nil {
-					if text, _, err = getText(ctx, s.db, f.Blob); err != nil {
-						return err
-					}
-				}
-				if gitstore.BlobID(text) != f.Blob {
-					return fmt.Errorf("the answer about %s is not its text: %+v", k, f)
-				}
-				texts[f.Blob] = text
-				now[k] = &theirs{side: side{Commit: res.Commit, Path: f.Path, Blob: f.Blob, Mode: modeFile, Size: int64(len(text))}}
-			}
-			if n := now[k]; n != nil && k.page() != "" {
-				taken[n.side.Path] = k
-			}
-		}
-		// A path holds one file (docs/api.md): where the answer puts a page, there is
-		// no second file any more, and no deletion of one.
-		drop := map[key]bool{}
-		forget := map[key]bool{} // of these, those whose path is another page's here
-		for i, o := range pages {
-			if res.Files[i].Deleted && o.Page == "" {
-				delete(taken, o.From)
-			}
-		}
-		for at := range taken {
-			fk := fileKey(at)
-			if had[fk].key != "" {
-				drop[fk] = true
-			}
-			if r := s.recs[fk]; r != nil && r.To.none() {
-				drop[fk] = true
-				if forget[fk] = !s.unused(s.unsent(), at, fk, all); !forget[fk] {
-					undo = append(undo, row{key: fk, side: had[fk].side, here: had[fk].here})
-				}
-			} else if r != nil {
-				drop[fk] = false // an edit: it stays what it is
-			}
-		}
-		if err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-			for blob, text := range texts {
-				if err := putText(ctx, tx, blob, text); err != nil {
-					return err
-				}
-			}
-			for _, o := range pages {
-				k := wayKey(o)
-				if !late {
-					p.ahead[k] = true
-					if t, ok := waiting[k]; ok && now[k] != nil && t.side.Path != now[k].side.Path {
-						// The page is another file than the one that waited, which may be a
-						// second one now: the answer does not say.
-						p.ahead[fileKey(t.side.Path)] = true
-					}
-				}
-				if drop[k] {
-					continue
-				}
-				r, err := s.readRecord(k)
-				if err != nil {
-					return err
-				}
-				// What was sent is what the server had, from now on.
-				sent := side{Commit: res.Commit, Path: o.Path, Mode: modeFile, Blob: gitstore.BlobID(o.Text), Size: int64(len(o.Text))}
-				text := o.Text
-				if o.Path != "" && o.Text == nil { // it only moved
-					if text, _, err = getText(ctx, tx, o.Base); err != nil {
-						return err
-					}
-					sent.Blob, sent.Size = o.Base, int64(len(text))
-				}
-				delete(p.based, k)
-				if o.Path == "" {
-					sent = side{}
-					_, err = tx.ExecContext(ctx, `DELETE FROM file WHERE key = ?`, k)
-				} else {
-					if n := now[k]; n != nil && n.side.same(sent) {
-						sent.Commit = n.side.Commit // which may be a later one's
-					} else {
-						p.based[k] = basedOn{change: c.id, commit: res.Commit, path: o.Path, text: text}
-					}
-					if err = putText(ctx, tx, sent.Blob, text); err == nil {
-						err = putRow(ctx, tx, row{key: k, side: sent, here: true})
-					}
-				}
-				if err != nil {
-					return err
-				}
-				switch n := now[k]; {
-				case n != nil && !n.side.same(sent):
-					err = putTheirs(ctx, tx, k, *n)
-				case n == nil && !sent.none():
-					err = putTheirs(ctx, tx, k, theirs{side: side{Path: sent.Path}, gone: true})
-				default:
-					err = dropTheirs(ctx, tx, k)
-				}
-				if err != nil {
-					return err
-				}
-				if r.From, r.from, r.FromText = sent, text, !sent.none(); r.From.none() {
-					r.from = nil
-				}
-				if err := s.writeAll([]key{k}, map[key]*record{k: r}); err != nil {
-					return err
-				}
-				if err := os.Rename(s.recordPath(k)+newExt, s.recordPath(k)); err != nil {
-					return err
-				}
-				s.remember(r)
-			}
-			for fk, is := range drop {
-				if forget[fk] {
-					if _, err := tx.ExecContext(ctx, `DELETE FROM file WHERE key = ?`, fk); err != nil {
-						return err
-					}
-					if err := dropTheirs(ctx, tx, fk); err != nil {
-						return err
-					}
-					if err := os.Remove(s.recordPath(fk)); err != nil {
-						return err
-					}
-					s.forget(fk)
-				} else if is {
-					if err := putTheirs(ctx, tx, fk, theirs{side: side{Path: strings.TrimPrefix(string(fk), "f:")}, gone: true}); err != nil {
-						return err
-					}
-				}
+	ctx := context.Background()
+	stops := false
+	if left := w.rnd.Intn(15); w.stops {
+		p.fail = func(string) error {
+			if left--; left < 0 {
+				stops = true
+				return errStop
 			}
 			return nil
-		}); err != nil {
-			return err
-		}
-		return s.undelete(ctx, undo)
-	}()
-	w.must(err, "the answer")
-	w.must(s.Settled(ctx, c.id), "settled")
-	p.old = append(p.old, c)
-	p.takeIn()
-	for k, b := range p.based {
-		// Also of a page with nothing unsent, while what the server has waits for
-		// its name.
-		if r, ok, err := oneRow(ctx, s.db, `key = ?`, k); err != nil || !ok || !r.side.same(side{Path: b.path, Blob: gitstore.BlobID(b.text)}) || r.side.Commit != b.commit {
-			delete(p.based, k)
 		}
 	}
+	err := p.st.Answered(ctx, c.id, w.said(p, c, res))
+	p.fail = nil
+	if stops {
+		if err == nil {
+			w.fail("phone%d: a step failed, and nobody said so", p.n)
+		}
+		w.note("phone%d is stopped while it takes %s in", p.n, c.id)
+		if w.rnd.Intn(2) == 0 {
+			p.close()
+			p.open()
+		}
+		w.check("a phone was stopped")
+		if w.rnd.Intn(2) == 0 {
+			w.types(p)
+		}
+		if w.rnd.Intn(2) == 0 {
+			w.takeIn(p)
+		}
+		on, err := p.st.Sent(ctx)
+		w.must(err, "sent")
+		if len(on) > 0 {
+			if res, err = w.apply(c); err != nil || !res.Repeated {
+				w.fail("sent again: %+v %v", res, err)
+			}
+			w.must(p.st.Answered(ctx, c.id, w.said(p, c, res)), "the answer again")
+		}
+	} else {
+		w.must(err, "the answer")
+	}
+	p.old = append(p.old, c)
+	p.takeIn()
 	w.sound(p)
+}
+
+var errStop = errors.New("stopped")
+
+// said is an answer as a phone has it. A set that was received since the change
+// was sent may be of a later commit: that is asked.
+func (w *joined) said(p *phone, c sentChange, res *space.ApplyResult) Answer {
+	w.t.Helper()
+	a := Answer{Commit: res.Commit}
+	for _, f := range res.Files {
+		a.Files = append(a.Files, AnsweredFile{Page: f.Page, Path: f.Path, Blob: f.Blob, Deleted: f.Deleted, Text: f.Text})
+	}
+	if tip := p.coming().Tip; tip != p.onItsWay(c.id).Tip {
+		a.Old = len(w.ask(space.ChangesRequest{Since: tip, At: tip, Ask: []string{res.Commit}}).start.Asked) > 0
+	}
+	return a
 }
 
 // --- what people do -----------------------------------------------------------
@@ -716,7 +612,7 @@ func (w *joined) check(when string) {
 func (w *joined) goes(p *phone, lost bool) {
 	w.t.Helper()
 	w.send(p)
-	c, pages := w.change(p)
+	c := w.change(p)
 	if len(c.files) == 0 {
 		return
 	}
@@ -731,7 +627,7 @@ func (w *joined) goes(p *phone, lost bool) {
 	w.check("a phone sent")
 	if !lost {
 		w.types(p) // while the answer is on its way
-		w.answer(p, c, pages, res)
+		w.answer(p, c, res)
 	} else {
 		w.note("phone%d is not answered", p.n)
 	}
@@ -769,13 +665,14 @@ func (w *joined) play() {
 // settleAll has everything be sent and taken in: then all have the same.
 func (w *joined) settleAll() {
 	w.t.Helper()
+	w.stops = false // which has more written
 	for range 3 {
 		for _, p := range w.phones {
 			w.send(p)
-			if c, pages := w.change(p); len(c.files) > 0 {
+			if c := w.change(p); len(c.files) > 0 {
 				res, err := w.apply(c)
 				w.must(err, "apply")
-				w.answer(p, c, pages, res)
+				w.answer(p, c, res)
 			}
 			w.takeIn(p)
 		}
