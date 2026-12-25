@@ -9,7 +9,7 @@ import { useSearchDialog } from '@/components/search/SearchDialog'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useKeyboardOpen } from '@/hooks/use-keyboard-open'
 import { useKeyboardOpen as useScreenKeyboard } from '@/hooks/use-visual-viewport'
-import { useShellBarPlace } from '@/lib/windowEdges'
+import { keepBarRoom, useShellBarPlace } from '@/lib/windowEdges'
 import {
   activeEntry,
   isDocumentPath,
@@ -397,6 +397,9 @@ function ShellBar({
   const visible = mobile && !makesRoom && !under
   // Whether the page keeps the bar's height free. A bar at the side has no height to keep, and stays in a document.
   const room = mobile && (side || !doc)
+  // (Before the page is put back where it was, which useNavPlaces does in the component around this one.)
+  useLayoutEffect(() => keepBarRoom(room), [room])
+  useLayoutEffect(() => () => keepBarRoom(false), [])
   useEffect(() => setNavBar({ active, visible, unread, canCreate, room }), [active, visible, unread, canCreate, room])
   // The pages around signing in have no bar.
   useEffect(() => () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false, room: false }), [])

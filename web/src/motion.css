@@ -77,7 +77,8 @@
         var(--animate-pulse),
         pb-fade var(--transition-duration-fast) ease-out var(--pb-late, 150ms) backwards;
 }
-/* The mark of a request that runs, in a button: a quick answer never shows it. */
+/* The mark of a request that runs, in a button. Beside its words, which change as it is pressed, it comes with them. In
+   their place it waits a tenth of a second, still at once to the eye: a quick answer does not take the words away. */
 .pb-spinner {
     animation: pb-fade var(--transition-duration-fast) ease-out var(--pb-wait) backwards;
 }
@@ -92,7 +93,10 @@
 }
 .pb-spinner,
 .pb-words-wait {
-    --pb-wait: 300ms;
+    --pb-wait: 100ms;
+}
+[data-busy="beside"] > .pb-spinner {
+    --pb-wait: 0ms;
 }
 
 /* The theme or the palette changes (providers/theme): a picture of the page in its old colors fades out over the page in

@@ -23,6 +23,7 @@ import type { NavBackResult, NavPage } from './shell'
 import { throughLayers } from './layers'
 import { createOrgRouter } from './orgAddress'
 import { LEFT_MS, usePrivate } from './privateEntry'
+import { installWindowEdges, keepBarRoom } from './windowEdges'
 
 // Where a press on the phone's bar goes, and what is on the screen then. The window's scroll is made up: jsdom has none.
 
@@ -509,6 +510,71 @@ describe('putting a scroll back', () => {
   })
 })
 
+// The page is 1000 px and the room its shell asks for at the bottom, which is the bar's again once the shell has heard.
+describe('coming back to the end of a page from one without the bar of a shell', () => {
+  const BAR = { top: 0, right: 0, bottom: 83, left: 0 }
+  const NONE = { ...BAR, bottom: 34 }
+  const most = () =>
+    1000 + (parseFloat(document.documentElement.style.getPropertyValue('--shell-bottom')) || 0) - window.innerHeight
+  let shell: FakeShell
+  let stop: () => void
+  let end = () => {}
+  beforeEach(() => {
+    vi.useFakeTimers()
+    shell = installFakeShell({ platform: 'ios', calls: ['nav.bar'], events: ['insets'], insets: BAR })
+    stop = installWindowEdges()
+    keepBarRoom(true)
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockImplementation(() => most() + window.innerHeight)
+    window.scrollTo = ((o: { top: number }) => void (y = Math.min(o.top, most()))) as typeof scrollTo
+    y = most()
+    end = () => {}
+  })
+  afterEach(() => {
+    end()
+    stop()
+    shell.remove()
+  })
+  // The document is opened, and left again.
+  const comeBack = (from: number) => {
+    keepBarRoom(false)
+    shell.emit('insets', NONE)
+    y = 0
+    keepBarRoom(true)
+    end = restoreScroll(from)
+  }
+
+  it('is there at once, and does not move as the shell says its bar is back', () => {
+    const left = y
+    comeBack(left)
+    expect(y).toBe(left)
+    shell.emit('insets', BAR)
+    resized()
+    vi.advanceTimersByTime(1000)
+    resized()
+    expect(y).toBe(left)
+  })
+
+  it('is there also where the page reports a scroll of before, which ends the putting back', () => {
+    const left = y
+    comeBack(left)
+    const put = y
+    scrollBy(0)
+    // What was asked for comes after all.
+    scrollBy(put)
+    shell.emit('insets', BAR)
+    resized()
+    expect(y).toBe(left)
+  })
+
+  it('leaves the page to a person who scrolls', () => {
+    comeBack(y)
+    scrollBy(120)
+    shell.emit('insets', BAR)
+    resized()
+    expect(y).toBe(120)
+  })
+})
+
 describe('coming back to a page whose content is read again', () => {
   // The page is as long as what is in it: a placeholder is a screen and a little.
   let tall = 5000
@@ -862,7 +928,8 @@ describe('a shell that keeps pictures of pages', () => {
     })
 
     it.each([
-      ['another page', (): Promise<void> => open('/s/a/late'), 2, 3],
+      // (Which is never drawn here, and of the one on the screen nothing is told any more.)
+      ['another page', (): Promise<void> => open('/s/a/late'), null, 3],
       ['back', async (): Promise<void> => (await open('/s/a/late', true), back()), 2, 1],
     ])('also loaded again, when the browser has gone on to %s as it is drawn', async (_, on, index, after) => {
       for (const to of ['/s/a/recent', '/s/a/p/1']) await open(to)
@@ -872,6 +939,7 @@ describe('a shell that keeps pictures of pages', () => {
       await on()
       expect(window.history.state).toMatchObject({ idx: after })
       await act(async () => sign(true))
+      if (index === null) return expect(pages()).toEqual([])
       const first = pages()[0]!
       if (first.key === key) expect(first.index).toBe(index)
       else expect(first).toMatchObject({ key: (window.history.state as { key: string }).key, index: after })
@@ -930,6 +998,22 @@ describe('a shell that keeps pictures of pages', () => {
     expect(pages().filter((p) => p.key === key)).toEqual([])
     // The page that is on now is an ordinary one once the secret has left the screen.
     expect(pages().map((p) => p.private)).toEqual([true, undefined])
+  })
+
+  it('hears nothing of a page the history has left already, and hears it once that is come back to', async () => {
+    await start(all)
+    await go('/s/a/recent')
+    const { key } = router.state.location
+    shell.calls.length = 0
+    // On to the next one, which is not drawn yet: the app would take what is told for that one's.
+    window.history.pushState({ idx: 7, key: 'next' }, '')
+    await act(async () => now.setSecret!(true))
+    scrollBy(300)
+    vi.advanceTimersByTime(200)
+    expect(pages()).toEqual([])
+    window.history.replaceState({ idx: 6, key }, '')
+    await act(async () => window.dispatchEvent(new PopStateEvent('popstate')))
+    expect(pages().at(-1)).toMatchObject({ key, private: true })
   })
 
   it('is told nothing where it does not list it', async () => {

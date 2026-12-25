@@ -14,7 +14,7 @@ export const keptEn = {
     title: 'Keep your pages at hand',
     body: 'Pages you have opened stay on this device. Your whole personal space can be kept here as well.',
     label: 'Keep your personal space on this device',
-    help: 'View and edit it without a connection. The first copy and attachments wait for Wi‑Fi.',
+    help: 'View and edit it without a connection. The first copy waits for Wi‑Fi, and attachments are downloaded when opened.',
     note: 'You can change this in the menu of the space at any time.',
     done: 'Continue',
   },

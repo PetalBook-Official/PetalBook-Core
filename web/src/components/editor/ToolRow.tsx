@@ -68,7 +68,8 @@ export function BarButton({
 // A button above the keyboard on a touch screen: the box of the format bar at the top, with a clear border for boxes
 // that touch (bars.css).
 // (The rows cut what overflows them, so a box laid around a smaller button, as `touch-hit` does, would be cut.)
-export const touchPlace = 'pointer-coarse:size-(--bar-tool) pointer-coarse:border-(length:--bar-inset-touching)'
+export const touchPlace =
+  "pointer-coarse:size-(--bar-tool) pointer-coarse:border-(length:--bar-inset-touching) pointer-coarse:[&_svg:not([class*='size-'])]:size-5"
 
 // "Mod-k" as ARIA writes it.
 const keysOf = (shortcut: string) =>
@@ -146,7 +147,8 @@ export function ToolButton({
   )
 }
 
-export const Sep = () => <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden />
+// (A bar that wants no lines gives `--sep`: the groups keep their distance.)
+export const Sep = () => <span className="mx-1 h-4 w-px shrink-0 bg-(--sep,var(--border))" aria-hidden />
 
 // What a divider with the gaps on both sides of it takes, and the gap, where they cannot be measured.
 const BETWEEN = 13

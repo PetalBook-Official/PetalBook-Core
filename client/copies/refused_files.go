@@ -788,7 +788,7 @@ func (p *sending) takeAll(ctx context.Context) error {
 	if p.s.low() {
 		return ErrDiskFull
 	}
-	tip, err := p.s.take(ctx, p.r, p.up, p.st, func(ctx context.Context) error { return p.s.place(ctx, p.r, p.sp) })
+	tip, err := p.s.take(ctx, ctx, p.r, p.up, p.st, func(ctx context.Context) error { return p.s.place(ctx, p.r, p.sp) })
 	if err != nil {
 		return err
 	}

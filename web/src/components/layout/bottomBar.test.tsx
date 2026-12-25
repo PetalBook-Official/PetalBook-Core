@@ -450,6 +450,22 @@ describe('in a shell that draws the bar', () => {
     await settle(() => visible() === false, 'the settings')
   })
 
+  it('has the room for it on the page that is come back to before the shell says so', async () => {
+    shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select', 'insets'], controls: 'none' })
+    app = await openApp(home)
+    await settle(() => visible() === true, 'the bar')
+    const page = document_()
+    const room = () => document.documentElement.style.getPropertyValue('--shell-bottom')
+    await insets({ bottom: 83 })
+    await go(page)
+    await settle(() => told().at(-1)?.room === false, 'the document')
+    await insets({ bottom: 34 })
+    expect(room()).toBe('34px')
+    await go('/me')
+    await settle(() => told().at(-1)?.room === true, 'the first page')
+    expect(room()).toBe('83px')
+  })
+
   it('is to keep it in both while it is at the side, but not under a dialog, and says so as the place changes', async () => {
     shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select', 'insets'], controls: 'none' })
     app = await openApp(home)

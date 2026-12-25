@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { act, lazy, StrictMode, Suspense, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { installDomShims } from '@/testing/harness'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { chunk, CodeWait } from '@/lib/chunk'
 import { arrive } from './arrive'
@@ -257,6 +258,15 @@ describe('what was waited for', () => {
       </header>,
     )
     expect(names()).toEqual(['words'])
+  })
+
+  it('leaves no blank window where the whole of it says that the app cannot be reached', async () => {
+    await show(<PanelSkeleton />)
+    await show(<ErrorState place="screen" error={null} message="Failed." />)
+    expect(names()).toEqual([])
+    await show(<PanelSkeleton />)
+    await show(<ErrorState place="page" error={null} message="Failed." />)
+    expect(names()).toEqual(['error-state'])
   })
 
   it('works for what React.lazy waits for', async () => {

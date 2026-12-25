@@ -1188,8 +1188,15 @@ so no call hands a page over.
   ids), the blob staging, the heads call, the attachments route, the
   credential handling, conflict display, the bridge calls. A phone engine
   uses them unchanged.
-- **Mobile data.** On phones the first copy and attachments wait for Wi-Fi unless
-  the person allows mobile data. Later syncs send only what changed.
+- **Mobile data.** The app tells the engine whether the network is metered
+  (`Engine.Metered`), and the engine decides what waits; the app sends every
+  request all the same. While it is, the first copy of a space does not begin, one
+  that runs stops and later goes on from what it has, and the space says
+  `waits_for_wifi`, which is no failure. One with every file here is finished all the
+  same, and one with something written that is not sent does not wait. Later syncs send only what changed and go
+  on, as does sending what was written. An attachment is fetched only when a
+  person opens it, so none has to wait. A person allows mobile data by the app not
+  calling the network metered.
 - **The engine for phones reads** (`client/phone`); writing on a phone is not built.
   Until an app has it, the phone keeps no copies and does not show the switch, and
   pages opened before stay readable (apps.md §9.5).

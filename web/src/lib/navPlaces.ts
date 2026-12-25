@@ -333,8 +333,14 @@ export function useNavPlaces({
   // (`visit`: come to again it is another visit of the same entry.)
   const shown = useRef({ key, whose, first: false, index: 0, visit: 0 })
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // Something of the page on the screen was not told, because the history had left it.
+  const owing = useRef(false)
   const tell = useCallback((y = pageScroll(), coming?: Pick<NavPage, 'how' | 'began' | 'ms' | 'curve'>) => {
     clearTimeout(rest.current)
+    // The history is at another entry already, whose page is not drawn yet: the app would take this for that one's.
+    const entry = keyNow()
+    owing.current = entry !== undefined && entry !== shown.current.key
+    if (owing.current) return
     tellPage(shown.current.key, shown.current.index, y, shown.current.whose, shown.current.first, coming)
   }, [])
   // Two frames: the page has been painted where it stands. (Where nothing is painted, a moment.)
@@ -522,6 +528,7 @@ export function useNavPlaces({
       // The entry may say otherwise (lib/orgAddress, withPicture).
       window.history.scrollRestoration = 'manual'
       const { key } = shown.current
+      if (owing.current) tell()
       if (!backAwaited() || (keyNow() ?? 'default') !== key) return
       if (here.current === null) {
         stopSettings.current?.()

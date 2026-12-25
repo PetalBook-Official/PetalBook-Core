@@ -149,7 +149,7 @@ export function ChipInput({
               // Drawn at 16px; on a touch screen the box of touch-hit makes 44px to hit.
               className="flex size-4 shrink-0 touch-hit items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
             >
-              <X className="size-3" />
+              <X className="size-3 shrink-0" />
             </button>
           </span>
         ))}

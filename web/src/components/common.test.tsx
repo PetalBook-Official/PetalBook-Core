@@ -69,6 +69,13 @@ describe('a notice that PetalBook cannot be reached', () => {
     expect(host.querySelector('[role]:not(button)')).toBeNull()
   })
 
+  it('stands at once where it is the whole window, which would be blank while it faded in', async () => {
+    await draw(<ErrorState place="screen" error={lost()} message="Failed." onRetry={() => {}} />)
+    expect(document.querySelector('[data-slot="error-state"] .pb-fade')).toBeNull()
+    await draw(<ErrorState place="page" error={lost()} message="Failed." onRetry={() => {}} />)
+    expect(document.querySelectorAll('[data-slot="error-state"] .pb-fade')).toHaveLength(2)
+  })
+
   it('says there is no network when the system says so, and keeps its own title on the whole screen', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     await goAway()

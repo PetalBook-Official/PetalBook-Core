@@ -696,8 +696,9 @@ device.
   introduction, there or before, or closing the page keeps nothing. Who did the
   introduction on another device sees this page alone. It is asked once for each person
   and device, and never again.
-- Phones, once they have copies: the first copy and attachments wait for Wi-Fi
-  unless mobile data is allowed.
+- Phones, once they have copies: the first copy waits for Wi-Fi unless mobile
+  data is allowed. Attachments are fetched only when opened
+  ([server-spaces-offline.md §8](milestones/server-spaces-offline.md#8-phones-what-carries-over)).
 
 **Unsent text.** `unsent.changed {count}` (§7.2) reports the pages whose text
 exists only in this window's storage. The page `/app/unsent` is part of the
@@ -983,6 +984,7 @@ Calls (web to shell):
 | `app.readyToQuit` | none | none | Not needed |
 | `app.facts` (not built; `app.state` is the event) | none | The facts for `firstView` (§6.8) | Not needed |
 | `app.ready` | none, after the first screen (§10) | none | Not needed |
+| `app.shown` | none, once: the page has something to show (§7.10) | none | Not needed |
 | `unsent.changed` | `{count}` (§6.8) | none | Nothing |
 | `signin.finish` | none | `{result: 'done'}`, or `{needs, …}` as the server's `409 signin_unfinished` says it, or `{result: 'failed', code?}` | The web's sign-in ends by itself |
 | `signin.external` | `{provider, address?, invite?, link?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
@@ -1263,6 +1265,9 @@ In an app the shell draws it natively; in a browser the web draws it
   and not in the menu.) The shell hides its own when `visible` is false there, and
   sends `insets` without its height when `room` is false. While only `visible` is
   false it keeps the height, so that the page behind a dialog holds still.
+  When `room` is true again the web takes the height the bar had at once, so that a page
+  left at its end stands there from its first frame; the next `insets` counts, and
+  without one within a second the last ones do.
 - **The top left of a document** is one Back, in a browser as in the apps: to the
   page before in the app, else to the page's folder, at the top level to the
   space's home; an open dialog, search or history view closes first. There is no
@@ -1759,6 +1764,42 @@ and it lists `update.state`, `update.check`, `update.download`,
 - The first start of a newer version says so once.
 - The state may carry `news`, an https address of what is new in `next`. The
   app's list has no such field yet, so no link is shown today.
+
+### 7.10 The start of a phone app
+
+From the press on the icon to the first screen a phone app shows the mark, never an
+empty page.
+
+- **What moves.** On the brand's magenta (`#be185d`, in light and dark) the bud grows
+  from its foot (from 0.35 of its size, fading in, 450 ms from 100 ms on), then the two
+  leaves unfold from their common foot (from 48° inward and 0.2 of their size, 450 ms
+  from 280 ms on), both with `cubic-bezier(.22, 1, .36, 1)`. The mark is the flat one of
+  the brand (`icon-small.svg`) without its square, 132 px high and wide on the screen's
+  middle. The system's own launch screen, which cannot move, has the same ground and no
+  mark, so that nothing jumps.
+- **Then the mark stands** until the page has something to show, however long that is.
+  It leaves with its ground in 250 ms, fading and growing to 1.12, with the page already
+  whole under it.
+- **When it leaves:** both its motion has ended and the web has said `app.shown`. The web
+  says it once for a page load, after it has painted the first screen with its content,
+  the sign-in, a page that says the server cannot be reached, or what it shows when it
+  breaks. Where the content takes more than four seconds, it says it with the shapes
+  that wait for the content. A few pale bars on an empty screen do not count: there the
+  mark stands on until the page says that it takes long, with a way to try again, which it
+  then does after five seconds. If nothing has been said ten seconds after the
+  start, or the app shows an error page of its own, the app takes the mark away by itself.
+  Where the page's process ends meanwhile and the app loads the page again, the mark stays
+  for the `app.shown` of the new load, within the same ten seconds. (`app.ready` is another matter:
+  whether a new interface is good.)
+- **Only at a cold start**, also after the system ended the app in the background. A window
+  made anew during the motion (a phone that is folded) shows the finished mark and does not
+  play it again. Not when the app comes back from the background, nor when the
+  page is loaded again. It lies over the page and the bar, takes no press, and is hidden
+  from a screen reader. A question of the system or the page is above it. The page loads
+  meanwhile: the motion never delays it.
+- **With less motion** the mark stands whole from the first frame and only fades.
+- The interface comes with the app, so its first paint needs no network. What is in it
+  comes from the server until the app has its engine (§8), and then from the device.
 
 ## 8. Sign-in for native clients
 

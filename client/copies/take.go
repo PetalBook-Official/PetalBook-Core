@@ -59,8 +59,9 @@ var errNoReceiver = errors.New("the store of the copy takes nothing in")
 
 // fillStore makes the folder of a copy without Git, or goes on with it, and
 // returns the commit it is at. The space is not registered yet, so nobody has it
-// open and the store is written directly.
-func (s *Service) fillStore(ctx context.Context, r row) (tip string, err error) {
+// open and the store is written directly. net is ctx for what is asked of the
+// server: it ends earlier when the network becomes metered.
+func (s *Service) fillStore(ctx, net context.Context, r row) (tip string, err error) {
 	given := s.opt.Stores(r.ID, s.root(r.ID), s.opt.Layout.StateDir(r.ID), false)
 	st, ok := given.(receiver)
 	if !ok {
@@ -79,7 +80,7 @@ func (s *Service) fillStore(ctx context.Context, r row) (tip string, err error) 
 	if _, err := st.PutRight(ctx); err != nil {
 		return "", s.orFull(ctx, err)
 	}
-	return s.take(ctx, r, s.credOf(r).up, st, func(ctx context.Context) error {
+	return s.take(ctx, net, r, s.credOf(r).up, st, func(ctx context.Context) error {
 		var took time.Duration
 		for {
 			st.Plan(ctx)
@@ -104,7 +105,7 @@ func (s *Service) takeInto(ctx context.Context, r row, up Upstream, sp *space.Sp
 	low := fetch && s.low()
 	if fetch && !low {
 		var err error
-		if tip, err = s.take(ctx, r, up, st, func(ctx context.Context) error { return s.place(ctx, r, sp) }); err != nil {
+		if tip, err = s.take(ctx, ctx, r, up, st, func(ctx context.Context) error { return s.place(ctx, r, sp) }); err != nil {
 			return err
 		}
 		if err := s.dropOld(ctx, r, st); err != nil {
@@ -159,10 +160,12 @@ func (s *Service) draftsOf(ctx context.Context, id string) (map[string]bool, err
 }
 
 // take asks for what the server has and has it placed. It returns the commit
-// the store is complete at then.
-func (s *Service) take(ctx context.Context, r row, up Upstream, st receiver, place func(context.Context) error) (string, error) {
+// the store is complete at then. When net, the ctx of the requests, is cut because
+// the network is metered, what is here is placed all the same, and the commit is the
+// one that is reached with that; without one the error is errMetered.
+func (s *Service) take(ctx, net context.Context, r row, up Upstream, st receiver, place func(context.Context) error) (string, error) {
 	t := &taking{s: s, id: r.ID, space: r.Space, up: up, st: st}
-	tip, err := t.run(ctx, place)
+	tip, err := t.run(ctx, net, place)
 	switch {
 	case err == nil:
 		s.at("take:done")
@@ -219,7 +222,7 @@ func (s *Service) dropOld(ctx context.Context, r row, st gitstore.Store) error {
 	return a.cache.keepOnly(ctx, r.Space, now)
 }
 
-func (t *taking) run(ctx context.Context, place func(context.Context) error) (string, error) {
+func (t *taking) run(ctx, net context.Context, place func(context.Context) error) (string, error) {
 	missing := -1  // how many texts were, the last time some were
 	begun := false // the set is one of this run: when it is placed, that is all
 	anew := false  // the set before is given up
@@ -239,6 +242,8 @@ func (t *taking) run(ctx context.Context, place func(context.Context) error) (st
 		if err != nil {
 			return "", err
 		}
+		cut := metered(net)
+		t.whole(c.Begun || c.Whole && !anew || cut && reached(c))
 		if c.Begun || c.Whole && !anew {
 			var need *filestore.NeedTextError
 			if err := place(ctx); errors.As(err, &need) {
@@ -247,7 +252,8 @@ func (t *taking) run(ctx context.Context, place func(context.Context) error) (st
 					return "", offline(errors.New("the server does not send the texts it is asked for"))
 				}
 				missing = n
-				err := t.texts(ctx, c.Commit, need)
+				t.whole(false)
+				err := t.texts(ctx, net, c.Commit, need)
 				if saysAtUnknown(err) {
 					err = renew(err)
 				}
@@ -267,6 +273,13 @@ func (t *taking) run(ctx context.Context, place func(context.Context) error) (st
 			}
 			return c.Tip, nil
 		}
+		if cut {
+			// What is new since is asked for when the copy is made, as a change.
+			if !reached(c) {
+				return "", errMetered
+			}
+			return c.Tip, place(ctx)
+		}
 		q, had := space.ChangesRequest{Since: c.Tip, Also: c.Also}, 0
 		if c.Unsure || byID {
 			q = space.ChangesRequest{NoText: true} // most of the texts are here
@@ -285,12 +298,14 @@ func (t *taking) run(ctx context.Context, place func(context.Context) error) (st
 				q.Ask = append(slices.Clone(q.Ask), c.Tip)
 			}
 		}
-		switch err := t.set(ctx, q, c.Tip, had); {
+		switch err := t.set(ctx, net, q, c.Tip, had); {
 		case err == nil:
 			begun, anew, missing = true, false, -1
 		case err == errNothingNew:
 			// What the server made of a sent page may wait, or one whose draft has gone.
 			return c.Tip, place(ctx)
+		case err == errMetered:
+			// The next round does with what is here.
 		case err == errWentBack && !byID:
 			byID = true
 		case saysAtUnknown(err) && q.At != "" && !renewed:
@@ -298,6 +313,33 @@ func (t *taking) run(ctx context.Context, place func(context.Context) error) (st
 		default:
 			return "", err
 		}
+	}
+}
+
+// reached says that a store is complete at a commit, and knows it.
+func reached(c filestore.Coming) bool { return c.Tip != "" && !c.Unsure }
+
+// changes asks the server; the error is errMetered when the network, being metered,
+// is what cut the answer off.
+func (t *taking) changes(net context.Context, q space.ChangesRequest, start func(space.ChangesStart) error, each func(space.ChangedFile, []byte) error) (space.ChangesEnd, error) {
+	end, err := t.up.Changes(net, t.space, q, start, each)
+	if err != nil && metered(net) && (errors.Is(err, context.Canceled) || errors.As(err, new(*Unavailable))) {
+		err = errMetered
+	}
+	return end, err
+}
+
+// whole notes whether every file is here, to be shown.
+func (t *taking) whole(is bool) {
+	t.s.mu.Lock()
+	c := t.s.copies[t.id]
+	other := c != nil && c.whole != is
+	if other {
+		c.whole = is
+	}
+	t.s.mu.Unlock()
+	if other {
+		t.s.changed()
 	}
 }
 
@@ -313,14 +355,14 @@ var (
 
 // set receives a set of files, or the rest of one, of which had are here. tip is
 // the commit the copy is at.
-func (t *taking) set(ctx context.Context, q space.ChangesRequest, tip string, had int) error {
+func (t *taking) set(ctx, net context.Context, q space.ChangesRequest, tip string, had int) error {
 	back := false
 	step := t.step(func(files []filestore.File, after, next string) error {
 		return t.st.Receive(ctx, filestore.Part{Commit: q.At, Since: q.Since, After: after, Back: back, Read: giving(files, next)})
 	})
 	step.after = q.After
 	for {
-		end, err := t.up.Changes(ctx, t.space, q, func(st space.ChangesStart) error {
+		end, err := t.changes(net, q, func(st space.ChangesStart) error {
 			switch {
 			case q.Since != "" && !st.Follows:
 				return errWentBack
@@ -353,7 +395,7 @@ func (t *taking) set(ctx context.Context, q space.ChangesRequest, tip string, ha
 }
 
 // texts brings texts that a set came without, of the same commit.
-func (t *taking) texts(ctx context.Context, commit string, need *filestore.NeedTextError) error {
+func (t *taking) texts(ctx, net context.Context, commit string, need *filestore.NeedTextError) error {
 	step := t.step(func(files []filestore.File, _, _ string) error {
 		return t.st.Receive(ctx, filestore.Part{Commit: commit, More: true, Read: giving(files, "")})
 	})
@@ -367,7 +409,7 @@ func (t *taking) texts(ctx context.Context, commit string, need *filestore.NeedT
 	for ids := range slices.Chunk(need.Pages, space.MaxChangesAsk) {
 		q := space.ChangesRequest{At: commit, Since: commit, Also: ids}
 		for {
-			end, err := t.up.Changes(ctx, t.space, q, started, with)
+			end, err := t.changes(net, q, started, with)
 			if err != nil {
 				return err
 			}
@@ -384,7 +426,7 @@ func (t *taking) texts(ctx context.Context, commit string, need *filestore.NeedT
 		enough := errors.New("the last one is here")
 		q := space.ChangesRequest{At: commit, After: paths[0][:len(paths[0])-1]}
 		for {
-			end, err := t.up.Changes(ctx, t.space, q, started, func(f space.ChangedFile, text []byte) error {
+			end, err := t.changes(net, q, started, func(f space.ChangedFile, text []byte) error {
 				if _, ok := slices.BinarySearch(paths, f.Path); ok {
 					if err := with(f, text); err != nil {
 						return err

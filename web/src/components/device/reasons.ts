@@ -52,6 +52,7 @@ export const SAID_ELSEWHERE: readonly string[] = [
   'removed',
   'unsent',
   'waiting',
+  'waits_for_wifi', // said where the space is chosen to be kept
 ]
 const isWord = (table: object, code: string | undefined): code is string => !!code && Object.hasOwn(table, code)
 
