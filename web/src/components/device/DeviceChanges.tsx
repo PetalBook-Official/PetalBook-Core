@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { knownPages } from '@/components/editor/PageHead'
@@ -9,7 +9,7 @@ import { unsentOf } from '@/editor/unsentOf'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { currentPersonId } from '@/lib/currentPerson'
-import type { DeviceItem } from '@/lib/deviceCopies'
+import { readCopies, type DeviceItem } from '@/lib/deviceCopies'
 import { ROW_TITLE, ROW_UNTITLED } from '@/lib/listRow'
 import { spaceUrls } from '@/lib/urls'
 import { keptTwice, kindOf, shownName, whyHeld, type ShownName } from './reasons'
@@ -44,6 +44,8 @@ export function DeviceChanges({
 
 function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
   const { copies, changes, stays } = useCopies()
+  // Another page may have taken the place of one, at the same numbers.
+  useEffect(() => void readCopies(), [])
   const { list } = tk
   const got = changes.get(space)
   const waits = !got && (copies.find((c) => c.space === space)?.unsent ?? 0) > 0

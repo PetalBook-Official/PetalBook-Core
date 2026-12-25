@@ -131,11 +131,19 @@ export function fakeEngine(
           }
         }),
       })
-    const [, id, what] = /^\/copies\/([^/]+)\/(unsent|settle)$/.exec(path) ?? []
+    const [, id, what] = /^\/copies\/([^/]+)\/(unsent|settle|aside)$/.exec(path) ?? []
     const space = decodeURIComponent(id ?? /^\/spaces\/([^/?]+)/.exec(path)?.[1] ?? '')
     if (!find(device, space)) return json({ error: 'not_found' }, 404)
     if (what === 'unsent') return json({ items: listOf(space), conflicts: conflictsOf(space) })
     if (what === 'settle') return json(settle(space))
+    if (what === 'aside') {
+      const copy = said.get(space)?.copy ?? {}
+      if ((JSON.parse(body ?? '{}') as { shown?: number }).shown === copy.aside) {
+        said.set(space, { ...said.get(space), copy: { ...copy, aside: undefined } })
+        setTimeout(changed)
+      }
+      return json({ aside: said.get(space)?.copy?.aside ?? 0 })
+    }
     const res = await answer(`/api${path}`, init)
     if (method !== 'GET') setTimeout(changed)
     return res

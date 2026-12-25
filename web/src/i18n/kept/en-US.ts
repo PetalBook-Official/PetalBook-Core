@@ -35,6 +35,14 @@ export const keptEn = {
       n === 1
         ? 'A page was changed here and elsewhere. Both versions were kept.'
         : `${n} pages were changed here and elsewhere. Both versions of each were kept.`,
+    notKept: (space: string, reason: string) => `“${space}” could not be kept on this device: ${reason}`,
+    notCurrent: (space: string, reason: string) => `“${space}” on this device is not up to date: ${reason}`,
+    // Texts that a server put back to an older state does not have, or for which the space had no place.
+    aside: (n: number, space: string, days: number) =>
+      n === 1
+        ? `One text from “${space}” is only on this device and no longer in the space. It is deleted ${days} days after you dismiss this message or save it as a file.`
+        : `${n} texts from “${space}” are only on this device and no longer in the space. They are deleted ${days} days after you dismiss this message or save them as files.`,
+    saveFailed: 'The files could not be saved. Try again later.',
     view: 'View changes',
     dismiss: 'Dismiss',
   },
@@ -47,9 +55,21 @@ export const keptEn = {
     notAFile: 'the file is not an ordinary file.',
     withHeld: 'it belongs with a file that cannot be sent.',
     refused: 'the server did not accept it.',
+    copySetting: 'settings of a space can only be changed online.',
+    missing: 'its content is neither on this device nor on the server.',
     unreadable: 'it cannot be read on this device.',
     several: (n: number) => `${n} files cannot be sent.`,
     readonly: 'you can no longer edit this space.',
+    unshared: 'this space is no longer shared with you.',
+    gone: 'this space is no longer on the server.',
+    disabled: 'this space is disabled.',
+    restoring: 'this space is being restored.',
+    signedOut: 'you are signed out on this device. Sign in again.',
+    serverFull: 'the server is out of storage space.',
+    deviceFull: 'the storage on this device is full.',
+    tooOld: 'this version of the app is too old. Update the app.',
+    names: 'some systems cannot store the names of some of its files.',
+    otherState: 'the copy on this device no longer matches the space on the server.',
     window: 'the server or this device did not accept some text.',
   },
   list: {
@@ -90,6 +110,11 @@ export const keptEn = {
     // A space kept here goes with the sign-out, so its changes cannot stay.
     removes:
       'Spaces kept on this device are removed when you sign out. Changes that were not sent cannot be recovered.',
+    // No changes: texts kept beside a space, and whatever else the app has that the page cannot name.
+    aside: (n: number, space: string) => `${n} ${n === 1 ? 'text' : 'texts'} no longer in “${space}”`,
+    others: 'Other texts on this device',
+    // Of these alone.
+    cannotSend: 'These texts cannot be sent.',
     export: 'Save as files',
     unsent: 'This device could not be cleared, because changes were not sent. Try again.',
   },

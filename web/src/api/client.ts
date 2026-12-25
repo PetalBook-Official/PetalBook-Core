@@ -281,6 +281,8 @@ export class ApiError extends Error {
   waits?: number
   // Where what a write made is (the Location of the answer).
   location?: string
+  // Of a sign-out that the app refused: it has something that was not sent.
+  unsent?: boolean
   // The server's number for the request that was refused, and when the answer came (components/common, "Copy details").
   request?: string
   at?: number
@@ -1925,7 +1927,8 @@ export const api = {
   logout: async (keep: boolean, changes?: LeaveChanges): Promise<string | null> => {
     if (signsOutByShell()) {
       await signOutByShell(keep, changes).catch((e: { code?: unknown } | null) => {
-        throw new ApiError(0, 'unknown', e?.code === 'unsent' ? tk.signOut.unsent : t.auth.failed)
+        const unsent = e?.code === 'unsent'
+        throw Object.assign(new ApiError(0, 'unknown', unsent ? tk.signOut.unsent : t.auth.failed), { unsent })
       })
       forgetLastAccount()
       rememberUser(null)

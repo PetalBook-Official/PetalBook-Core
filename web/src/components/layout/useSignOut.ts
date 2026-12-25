@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api, isSignedOut } from '@/api/client'
+import { api, ApiError, isSignedOut } from '@/api/client'
 import { applySession } from '@/api/hooks'
 import type { Why } from '@/editor/draftSender'
 import { draftSent, noteSent } from '@/editor/draftSent'
@@ -23,7 +23,7 @@ import { tk } from '@/i18n/kept'
 import { shownName, whyHeld } from '@/components/device/reasons'
 import { knownPages } from '@/components/editor/PageHead'
 import { appClients } from '@/lib/tenantClient'
-import { NAMED, signOutAsk } from './signOutAsk'
+import { BESIDE, NAMED, signOutAsk } from './signOutAsk'
 
 export interface SignOutOptions {
   // Aborted when the dialog it was begun in is gone, which takes back what is asked; what comes after the answer goes on.
@@ -91,16 +91,26 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
     if (!same()) return stay()
   }
   // What it did not take is asked about. (Of a view as a person nothing is on this device.)
-  const settled = who === null || viewAsId() !== null ? NOTHING : await settleTexts(qc, who, same, o)
+  const asks = who !== null && viewAsId() === null
+  let settled = asks ? await settleTexts(qc, who, same, o) : NOTHING
   if (!settled || !same()) return stay()
-  const { remove, changes } = settled
   signOutAsk.phase({ is: 'leaving' })
   // What was set since the last batch goes to the person's file before the session ends.
   if (!o.held) await within(2000, syncedPrefs()?.flush())
   if (!same()) return stay()
+  const leave = ({ remove, changes }: Settled) => madeFor(() => api.logout(textsStay(remove), changes))
   let idp: string | null
   try {
-    idp = await madeFor(() => api.logout(textsStay(remove), changes))
+    idp = await leave(settled).catch(async (e: unknown) => {
+      if (!asks || !(e instanceof ApiError && e.unsent) || !same()) throw e
+      // The app has something that no list told of: the person says what becomes of it, or nobody could ever sign out.
+      settled = await settleTexts(qc, who, same, o, true)
+      if (!same()) settled = null
+      if (!settled) return null
+      signOutAsk.phase({ is: 'leaving' })
+      return leave(settled)
+    })
+    if (!settled) return stay()
   } catch (e) {
     stay()
     if (!same()) return false
@@ -109,6 +119,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
     else toast.error(message)
     return false
   }
+  const { remove } = settled
   // Only now, and before the editors go: they write what they have once more.
   if (remove.length > 0) {
     deleteTexts(remove)
@@ -135,8 +146,19 @@ function textsNow(who: string): UnsentText[] {
   return unsentOf(who, !keepsAtSignOut())
 }
 
+const beside = (space: string, name: string, raw: string): UnsentText => ({
+  kind: 'device',
+  id: BESIDE + space,
+  ref: '',
+  space,
+  raw,
+  name,
+  goes: 'stays',
+})
+
 // And the changes in spaces an app keeps here: these go with the sign-out. (A page with a text above is there once.)
-async function allNow(who: string): Promise<UnsentText[]> {
+// `others`: the app has said that there is something, also when nothing is found.
+async function allNow(who: string, others: boolean): Promise<UnsentText[]> {
   await readCopies()
   const texts = textsNow(who)
   const { copies, changes } = deviceCopies.get()
@@ -169,7 +191,9 @@ async function allNow(who: string): Promise<UnsentText[]> {
     }
     // What it did not name.
     if (c.unsent > items.length) more('', '', c.name, 'send')
+    if (c.aside) texts.push(beside(c.space, tk.signOut.aside(c.aside, c.name), String(c.aside)))
   }
+  if (others && !texts.some((x) => x.kind === 'device')) texts.push(beside('', tk.signOut.others, ''))
   await Promise.all(nameless)
   return texts
 }
@@ -187,8 +211,9 @@ async function settleTexts(
   who: string,
   same: () => boolean,
   { signal, held = false }: SignOutOptions,
+  others = false,
 ): Promise<Settled | null> {
-  let texts = await allNow(who)
+  let texts = await allNow(who, others)
   let left: Map<string, Why> | undefined
   while (texts.length > 0) {
     if (!same()) return null
@@ -205,7 +230,7 @@ async function settleTexts(
     if (answer === 'export') return { remove: [], changes: 'export' }
     if (answer === 'delete') {
       const asked = texts
-      const now = await allNow(who)
+      const now = await allNow(who, others)
       const since = now.filter((x) => !asked.some((y) => sameText(x, y)))
       if (since.length === 0 || (keeps && !since.some((x) => x.kind === 'device')))
         return { remove: asked, changes: ofDevice ? 'discard' : undefined }
@@ -217,7 +242,7 @@ async function settleTexts(
     const stop = new AbortController()
     left = await send(qc, who, texts, stop)
     if (!same() || isSignedOut()) return null
-    texts = await allNow(who)
+    texts = await allNow(who, others)
     if (stop.signal.aborted) {
       if (texts.length === 0) return null
       left = undefined

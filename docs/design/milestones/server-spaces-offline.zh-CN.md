@@ -917,6 +917,7 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 | `copies.changed` | 事件 | `{space, state}` | | |
 | `engine.request` | 调用 | `{method, path, headers, body}`：`/device/api` 下的一次写入 | `{status, headers, body}`，即引擎的回答 | 页面用 `fetch` 发送 |
 | `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件" |
+| `copies.export` | 调用 | `{space}` | 无；该空间未发送的更改和保留在空间之外的文字已保存为文件，位置由用户选择。用户没有选择时以 `code: 'canceled'` 拒绝，失败时以其他代码拒绝 | 页面不提示保留在空间之外的文字 |
 | `net.changed` | 事件 | `{online}` | | `navigator.onLine` |
 
 - 外壳同时列出 `copies.set` 和 `copies.changed`，且引擎回答
@@ -926,7 +927,10 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
   `fetch`。
 - 使用引擎的页面在 `account.signOut` 中带 `changes`。`send`：没有剩余的更改，如果有，外壳
   以 `code: 'unsent'` 拒绝。`export`：外壳先把更改保存为文件，未完成时拒绝。`discard`：
-  用户选择删除它们。
+  用户选择删除它们。收到 `unsent` 后，页面会再次询问用户，即使它自己没有找到任何内容：App
+  中可能有不在列表中的空间的文字。
+- 保留在空间之外的文字（`aside`，docs/api.md）在告知用户 30 天后删除，所以只有外壳列出
+  `copies.export` 时页面才提示。用户关闭提示时，页面报告已告知；导出由引擎计为已告知。
 
 它们是新增的调用和事件，桥的主版本仍为 1。现在一个都不存在，随桌面端的账户窗口
 一起实现。窗口不切换位置，所以没有移交页面的调用。

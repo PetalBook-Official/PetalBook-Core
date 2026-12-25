@@ -7,6 +7,9 @@ import type { UnsentText } from '@/editor/unsentOf'
 /** So many texts are named; the others are counted. */
 export const NAMED = 3
 
+/** The `id` of texts nobody can send from here: those beside a kept space (with its id), and what only the app knows of. */
+export const BESIDE = 'beside:'
+
 export interface Asks {
   texts: UnsentText[]
   // After a round of sending: why which text is still here, by its `id`.

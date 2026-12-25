@@ -1160,6 +1160,7 @@ From the server, or from a device:
 | `copies.changed` | event | `{space, state}` | | |
 | `engine.request` | call | `{method, path, headers, body}`: a write below `/device/api` | `{status, headers, body}`, as the engine answered | The page sends it with `fetch` |
 | `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as files" is not offered |
+| `copies.export` | call | `{space}` | none, once the changes of that space that were not sent, and the texts kept beside it, are saved as files where the person chose; rejects with `code: 'canceled'` when they chose nothing, and with another when it failed | The page says nothing of texts kept beside a space |
 | `net.changed` | event | `{online}` | | `navigator.onLine` |
 
 - A phone's page uses the engine when the shell lists both `copies.set` and
@@ -1170,7 +1171,11 @@ From the server, or from a device:
 - `account.signOut` gets `changes` from a page that uses the engine. `send`: nothing is
   left, and the shell rejects with `code: 'unsent'` when something is. `export`: the shell
   saves the changes as files first, and rejects when that was not done. `discard`: the
-  person chose to delete them.
+  person chose to delete them. After `unsent` the page asks the person again, also when it
+  found nothing itself: the app may have texts of a space that is on no list.
+- Texts kept beside a space (`aside`, docs/api.md) are deleted 30 days after the person was
+  told of them, so the page tells of them only where `copies.export` is listed. It reports
+  them as told when the message is put away; the engine counts an export as told.
 
 They are added calls and events, so the bridge major stays 1. None exists yet;
 they are built with the desktop's account window. The window does not change place,

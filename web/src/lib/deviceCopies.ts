@@ -29,6 +29,8 @@ export interface Copy {
   synced?: number
   keptUntil?: number
   next?: number
+  // Texts kept beside the space, on this device only, that the person was not told of yet.
+  aside?: number
 }
 export interface DeviceItem {
   // Left out for a file that is no page.
@@ -71,6 +73,9 @@ export const handBack = {
   longest: 5 * 60_000,
 }
 
+/** So many days after the person was told of them, texts kept beside a space are deleted (client/copies, goneKeep). */
+export const ASIDE_DAYS = 30
+
 const NONE: Copies = { on: false, copies: [], changes: new Map(), stays: new Map() }
 let state: Copies = NONE
 const listeners = new Set<() => void>()
@@ -87,12 +92,12 @@ export const deviceCopies = {
 }
 export const copyOf = (space: string): Copy | undefined => state.copies.find((c) => c.space === space)
 
-async function ask<T>(o: Pick<ToDevice, 'method' | 'path' | 'patient'>): Promise<T> {
+async function ask<T>(o: Pick<ToDevice, 'method' | 'path' | 'patient'> & { body?: object }): Promise<T> {
   const write = o.method !== 'GET'
   const { status, text } = await toDevice({
     ...o,
     headers: { Accept: 'application/json', ...(write ? { 'Content-Type': 'application/json' } : {}) },
-    body: write ? '{}' : undefined,
+    body: write ? JSON.stringify(o.body ?? {}) : undefined,
   })
   if (status !== 200) throw new Error(`the engine answered ${status}`)
   return JSON.parse(text) as T
@@ -123,10 +128,12 @@ export function watchCopies(
   copiesOf(person)
   // The numbers its list of changes was read for.
   const readFor = new Map<string, string>()
+  // Goes up when the lists are to be read again whatever the numbers are.
+  let asked = 0
   const syncedAt = new Map<string, number | undefined>()
 
   async function changesOf(c: Copy): Promise<void> {
-    const numbers = `${c.unsent} ${c.held} ${c.conflicts}`
+    const numbers = `${asked} ${c.unsent} ${c.held} ${c.conflicts}`
     if (readFor.get(c.space) === numbers) return
     if (c.unsent + c.conflicts === 0) {
       readFor.set(c.space, numbers)
@@ -278,7 +285,10 @@ export function watchCopies(
     }),
   ]
   void read()
-  refresh = read
+  refresh = () => {
+    asked++
+    return read()
+  }
   return () => {
     over = true
     refresh = null
@@ -289,7 +299,7 @@ export function watchCopies(
 }
 
 let refresh: (() => Promise<void>) | null = null
-/** What the engine has now, for a question that must not go by the last word of it. */
+/** What the engine has now, with its lists, for what must not go by the last word of it. */
 export async function readCopies(): Promise<void> {
   await refresh?.()
 }
@@ -309,4 +319,13 @@ export async function sendCopy(space: string): Promise<string | null> {
   } catch {
     return 'offline'
   }
+}
+
+/**
+ * The person was told of `n` texts kept beside a space, which starts the time until they are deleted. With another number
+ * by now the engine notes nothing, and the copies say the new one.
+ */
+export async function toldOfAside(space: string, n: number): Promise<void> {
+  await ask({ method: 'POST', path: at(space, 'aside'), body: { shown: n } })
+  await readCopies()
 }

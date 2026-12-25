@@ -252,6 +252,17 @@ export async function setCopy(space: string, keep: boolean, sure = false): Promi
     return (e as { code?: unknown } | null)?.code === 'unsent' ? 'unsent' : 'failed'
   }
 }
+// The app saves what a kept space has that the server does not, and the texts kept beside it, as files; the person says
+// where. `canceled`: they did not.
+export const exportsCopies = () => keepsSpaces() && has('copies.export')
+export async function exportCopy(space: string): Promise<'done' | 'canceled' | 'failed'> {
+  try {
+    await current()!.call('copies.export', { space })
+    return 'done'
+  } catch (e) {
+    return (e as { code?: unknown } | null)?.code === 'canceled' ? 'canceled' : 'failed'
+  }
+}
 // The engine is asked over the bridge, where the web view hands it no bodies.
 export interface EngineAnswer {
   status: number

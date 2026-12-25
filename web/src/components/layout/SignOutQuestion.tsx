@@ -17,7 +17,7 @@ import type { UnsentText } from '@/editor/unsentOf'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { touchHit } from '@/lib/touch'
-import { NAMED, signOutAsk, type Asks, type Shown } from './signOutAsk'
+import { BESIDE, NAMED, signOutAsk, type Asks, type Shown } from './signOutAsk'
 
 // The question before somebody signs out with texts on this device that the server does not have: send them first, keep
 // them here, or delete them. Closing it means that they do not sign out. It names three at most, so with a hundred it is as
@@ -53,6 +53,7 @@ function nameOf(x: UnsentText): string {
 function noSending({ held, texts, keeps }: Asks, away: boolean): string {
   const words = t.unsent.signOut
   if (held) return words.held
+  if (texts.every((x) => x.id.startsWith(BESIDE))) return tk.signOut.cannotSend
   if (texts.every((x) => x.goes === 'stays')) return words.allStay(texts.length)
   if (away) return words.away
   const stay = texts.filter((x) => x.goes === 'stays').length

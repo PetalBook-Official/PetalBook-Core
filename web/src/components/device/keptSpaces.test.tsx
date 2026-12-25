@@ -313,6 +313,102 @@ describe('what was not sent, and pages kept twice', () => {
   })
 })
 
+describe('what the engine says of a whole copy', () => {
+  const notice = () => $('[data-slot="device-notice"]')
+  const says = (copy: Record<string, unknown>) => act(async () => engine!.says(space, { copy }))
+  const there = async (kind: string, words: string) => {
+    await settle(() => notice()?.dataset.kind === kind, `the notice of ${kind}`, 750)
+    expect(notice()!.textContent).toContain(words)
+  }
+  const name = () => app!.fx.data.spaces.find((s) => s.info.id === space)!.info.name
+
+  it.each([
+    ['server_full', 'error', tk.why.serverFull],
+    ['client_too_old', 'error', tk.why.tooOld],
+    ['unshared', 'readonly', tk.why.unshared],
+    ['no_permission', 'readonly', tk.why.readonly],
+    ['another_word', 'readonly', tk.why.readonly],
+  ])('says why nothing goes: %s', async (reason, state, words) => {
+    await start({ kept: true, online: () => false })
+    await says({ state, reason, unsent: 2 })
+    await there('held', tk.notice.notSent(name(), words))
+  })
+
+  it('says that a space could not be kept, and not that something was not sent', async () => {
+    await start({ kept: true })
+    await says({ state: 'error', reason: 'names', unsent: 0, held: 1, synced: undefined })
+    await there('copy', tk.notice.notKept(name(), tk.why.names))
+    expect(button(tk.notice.view)).toBeUndefined()
+    await says({ state: 'error', reason: 'disk_full', unsent: 0, held: 0, synced: 1 })
+    await settle(() => !!notice()?.textContent?.includes(tk.notice.notCurrent(name(), tk.why.deviceFull)), 'the other')
+  })
+
+  it.each(['waiting', 'offline', 'paused', 'failed'])('says nothing of what passes: %s', async (reason) => {
+    await start({ kept: true, online: () => false })
+    await says({ state: 'unsent', reason, unsent: 1 })
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    expect(notice()).toBeNull()
+  })
+
+  const aside = () => engine!.asked.filter((a) => a.path.endsWith('/aside')).map((a) => a.body)
+  it('tells of texts beside the space, and tells the engine only when that is put away', async () => {
+    await start({ kept: true, shell: { calls: ['copies.export'] } })
+    await says({ aside: 3 })
+    await there('aside', tk.notice.aside(3, name(), 30))
+    expect(aside()).toEqual([])
+    await click($(`[aria-label="${tk.notice.dismiss}"]`))
+    await settle(() => aside().length === 1, 'the engine was told')
+    expect(aside()).toEqual(['{"shown":3}'])
+    await settle(() => !notice() || notice()!.closest('[inert], [aria-hidden="true"]') !== null, 'gone', 750)
+  })
+
+  it('has them saved by the app, and does not say itself that they were seen', async () => {
+    let fails = true
+    await start({
+      kept: true,
+      shell: {
+        calls: ['copies.export'],
+        answers: {
+          'copies.export': () => {
+            if (fails) throw Object.assign(new Error('closed'), { code: 'canceled' })
+            engine!.says(space, { copy: { aside: undefined } })
+          },
+        },
+      },
+    })
+    await says({ aside: 1 })
+    await there('aside', tk.notice.aside(1, name(), 30))
+    const exports = () => engine!.shell.calls.filter((c) => c.name === 'copies.export').map((c) => c.payload)
+    await click(button(tk.signOut.export)!)
+    await settle(() => exports().length === 1, 'the first call')
+    await there('aside', tk.notice.aside(1, name(), 30))
+    fails = false
+    await click(button(tk.signOut.export)!)
+    await settle(() => !notice() || notice()!.closest('[inert], [aria-hidden="true"]') !== null, 'gone', 750)
+    expect(exports()).toEqual([{ space }, { space }])
+    expect(aside()).toEqual([])
+  })
+
+  it('says nothing of them in an app that cannot save them: they stay until one can', async () => {
+    await start({ kept: true })
+    await says({ aside: 3 })
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    expect(notice()).toBeNull()
+    expect(aside()).toEqual([])
+  })
+
+  it('reads the list again when it is opened, also when there are as many as before', async () => {
+    await start({ kept: true, online: () => false })
+    const held = { kind: 'changed', held: 'refused' }
+    await act(async () => engine!.says(space, { items: [{ page: 'A', path: '甲.md', ...held }] }))
+    await settle(() => button(tk.notice.view) !== undefined, 'the notice', 750)
+    // Another one is held by now.
+    await act(async () => engine!.says(space, { items: [{ page: 'B', path: '乙.md', ...held }] }))
+    await click(button(tk.notice.view)!)
+    await settle(() => $('[data-slot="device-changes"]')?.textContent?.includes('乙') === true, 'the list of now', 750)
+  })
+})
+
 describe('signing out with changes in a kept space', () => {
   const answer = (which: string) =>
     $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
@@ -382,6 +478,52 @@ describe('signing out with changes in a kept space', () => {
     await click(answer('export'))
     await settle(() => leaves().length === 1, 'signed out', 750)
     expect(leaves()).toEqual([{ keep: false, changes: 'export' }])
+  })
+})
+
+describe('signing out with texts that no list has', () => {
+  const answer = (which: string) =>
+    $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
+  const leaves = () => engine!.shell.calls.filter((c) => c.name === 'account.signOut').map((c) => c.payload)
+  const calls = ['account.signOut', 'account.signOut.keep', 'account.signOut.export']
+  const press = async () => {
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+  }
+
+  it('asks about those kept beside a space, which nothing sends', async () => {
+    await start({ kept: true, path: () => '/me', shell: { calls } })
+    await act(async () => engine!.says(space, { copy: { aside: 2 } }))
+    await press()
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
+    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.aside(2, name))
+    expect(answer('send')!.disabled).toBe(true)
+    await click(answer('export'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(leaves()).toEqual([{ keep: false, changes: 'export' }])
+  })
+
+  it('asks when the app says that there is something the page does not know of', async () => {
+    await start({
+      kept: true,
+      path: () => '/me',
+      shell: {
+        calls,
+        answers: {
+          'account.signOut': (p: unknown) => {
+            if ((p as { changes?: string }).changes === 'send') throw Object.assign(new Error(), { code: 'unsent' })
+          },
+        },
+      },
+    })
+    await press()
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.others)
+    expect(leaves()).toEqual([{ keep: false, changes: 'send' }])
+    await click(answer('delete'))
+    await settle(() => leaves().length === 2, 'signed out', 750)
+    expect(leaves()[1]).toEqual({ keep: false, changes: 'discard' })
   })
 })
 
