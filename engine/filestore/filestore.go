@@ -104,8 +104,10 @@ type Store struct {
 	held map[string]error
 	// sent are the changes on their way (way.go); wayBad says that one of them
 	// cannot be read.
-	sent   map[string][]key
+	sent   map[string]map[key]bool
 	wayBad bool
+	// notings are the changes that are being made: noted, and not done.
+	notings map[*noting]bool
 	// tables is another number when what the server has was changed by something
 	// other than Place.
 	tables int
@@ -136,7 +138,7 @@ func New(o Options) *Store {
 	if o.Log == nil {
 		o.Log = func(string, ...any) {}
 	}
-	return &Store{opt: o}
+	return &Store{opt: o, notings: map[*noting]bool{}}
 }
 
 // PhoneIndex are the limits for space.Options.Index on a phone. With 10,000
@@ -358,8 +360,8 @@ func (s *Store) text(ctx context.Context, r row) (data []byte, ok bool, err erro
 }
 
 // byID is a content by its id, from wherever this device has it. Hold mu.
-func (s *Store) byID(ctx context.Context, id string) (data []byte, ok bool, err error) {
-	if data, ok, err = getText(ctx, s.db, id); ok || err != nil {
+func (s *Store) byID(ctx context.Context, q asker, id string) (data []byte, ok bool, err error) {
+	if data, ok, err = getText(ctx, q, id); ok || err != nil {
 		return data, ok, err
 	}
 	for k, r := range s.recs {
@@ -381,7 +383,7 @@ func (s *Store) byID(ctx context.Context, id string) (data []byte, ok bool, err 
 			where = append(where, p)
 		}
 	}
-	rs, err := rows(ctx, s.db, `WHERE blob = ? AND here = 1`, id)
+	rs, err := rows(ctx, q, `WHERE blob = ? AND here = 1`, id)
 	if err != nil {
 		return nil, false, err
 	}
@@ -537,7 +539,7 @@ func (s *Store) ReadBlobsByID(ctx context.Context, ids []string) (map[string][]b
 	out := make(map[string][]byte, len(ids))
 	err := s.use(ctx, func() error {
 		for _, id := range ids {
-			data, ok, err := s.byID(ctx, id)
+			data, ok, err := s.byID(ctx, s.db, id)
 			if err != nil {
 				return err
 			}
@@ -564,7 +566,7 @@ func (s *Store) BlobSizes(ctx context.Context, ids []string) (map[string]int64, 
 	out := map[string]int64{}
 	err := s.use(ctx, func() error {
 		for _, id := range ids {
-			data, ok, err := s.byID(ctx, id)
+			data, ok, err := s.byID(ctx, s.db, id)
 			if err != nil {
 				return err
 			}

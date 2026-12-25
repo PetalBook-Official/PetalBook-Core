@@ -157,7 +157,7 @@ func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB, open []gitstore.
 			}
 			had[r.From.Path] = true
 			from := r.From
-			from.Commit = ""
+			from.Commit, from.Change = "", ""
 			full, err := s.readRecord(k)
 			if err != nil {
 				return err
