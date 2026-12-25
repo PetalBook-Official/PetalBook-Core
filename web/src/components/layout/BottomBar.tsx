@@ -131,8 +131,9 @@ function useBar(mobile: boolean) {
   // (Whether the first row begins after the system's window buttons.)
   const { start } = useTitleBar()
   const look = JSON.stringify([rights, viewAsId(), signedIn, dark, palette, document.documentElement.lang, start])
-  const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '', look })
-  const roots = { home: space ? urls.home() : '/', notifications: NOTIFICATIONS_PATH, me: ME_PATH }
+  const home = space ? urls.home() : '/'
+  const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '', home, look })
+  const roots = { home, notifications: NOTIFICATIONS_PATH, me: ME_PATH }
 
   // Search and New open over the page: from the settings the page under them comes back first, and then this is pressed.
   const later = useRef<{ id: NavId; at: number } | null>(null)

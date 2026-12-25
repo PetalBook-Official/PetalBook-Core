@@ -42,3 +42,6 @@ export const isDocumentPath = (pathname: string) => /^\/s\/[^/]+\/p\/[^/]+\/?$/.
 // A folder's list, the top one too: Back alone on a phone as well, and the bar at the bottom stays.
 export const isFolderPath = (pathname: string) => /^\/s\/[^/]+\/f(\/.*)?$/.test(pathname)
 export const isHomePath = (pathname: string) => pathname === '/' || /^\/s\/[^/]+\/?$/.test(pathname)
+// Where a phone's places begin, and the list of the settings: the gesture back leads to no page before them.
+export const isRootPath = (pathname: string) =>
+  isHomePath(pathname) || /^\/(notifications|me|settings)\/?$/.test(pathname)

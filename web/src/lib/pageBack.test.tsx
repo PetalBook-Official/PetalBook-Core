@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { installDomShims } from '@/testing/harness'
 import { answerButton, question } from '@/testing/question'
-import { onItsWay, useLayer, useStepInPage } from './layers'
+import { backFromRoots, onItsWay, useLayer, useStepInPage } from './layers'
 import { forgetPlaces, forgetTold, useNavPlaces } from './navPlaces'
 import { createOrgRouter } from './orgAddress'
 import { forgetBack, PICTURE_MS, STEP_MS, underPicture } from './pageBack'
@@ -161,6 +161,45 @@ afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+describe('back where a place begins', () => {
+  const does = () => (shell.calls.findLast((c) => c.name === 'nav.back.state')?.payload as { does: string }).does
+  const last = () => window.location.pathname
+
+  it('leads to Home whatever was pressed before, and from there out of the app', async () => {
+    await boot()
+    const off = backFromRoots((path) =>
+      path === '/p/home'
+        ? null
+        : path === '/p/me'
+          ? () => void router.navigate('/p/home', { replace: true })
+          : undefined,
+    )
+    for (const to of ['/p/a', '/p/me']) {
+      await act(async () => open(to))
+      await settle()
+    }
+    expect(does()).toBe('web')
+    const before = place()
+    await act(async () => back(false))
+    await settle()
+    expect([last(), place(), does()]).toEqual(['/p/home', before, 'none'])
+    expect(answers()).toEqual([{ result: 'stayed', n: 1 }])
+    // A page opened from there goes back to it as ever.
+    await act(async () => open('/p/b'))
+    await settle()
+    expect(does()).toBe('shell')
+    await act(async () => back())
+    await settle()
+    expect([last(), does()]).toEqual(['/p/home', 'none'])
+    // A layer is closed first.
+    await act(async () => setLayer(true))
+    expect(does()).toBe('web')
+    await act(async () => back(false))
+    expect([last(), does()]).toEqual(['/p/home', 'none'])
+    off()
+  })
 })
 
 describe('every nav.back with a number has an answer of its own', () => {
