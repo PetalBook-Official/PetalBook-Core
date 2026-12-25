@@ -359,7 +359,8 @@ export default function SettingsRoute() {
               key="list"
               ref={list}
               under={!listShown}
-              ready={drawn}
+              // (Not for the account, which only says whether there is one row more: the list is there as the slide begins.)
+              ready={!!session && !resolving}
               listed={listed}
               pending={pending}
               user={session?.user}

@@ -84,8 +84,12 @@ const from = (to = '/me') => ({ from: to })
 const locationTo = (entries: Parameters<typeof mount>[1]['entries']) =>
   Array.isArray(entries) ? entries.at(-1) : undefined
 
-async function open(entries: Parameters<typeof mount>[1]['entries'] = ['/settings'], more: object = {}) {
-  m = await mount(routes, { entries, signIn: true, fixtures: { mode: 'accounts', ...more } })
+async function open(
+  entries: Parameters<typeof mount>[1]['entries'] = ['/settings'],
+  more: object = {},
+  delay?: Parameters<typeof mount>[1]['delay'],
+) {
+  m = await mount(routes, { entries, signIn: true, delay, fixtures: { mode: 'accounts', ...more } })
   if (locationTo(entries) !== '/me') await settle(() => row('general') !== null || width >= 768, 'the settings')
 }
 
@@ -106,6 +110,13 @@ describe('the list of the settings', () => {
     expect(row('members')!.textContent).toBe(t.settingsUi.sections.members)
     // The language in use, at the end of its row.
     expect(row('preferences')!.textContent).toBe(t.settingsUi.sections.preferences + languageName(lang))
+  })
+
+  it('has its rows before the account has answered: a slide begins with them', async () => {
+    await open(['/settings'], {}, (_, url) => (url === '/api/account' ? Infinity : 0))
+    expect(m!.requests.some((r) => r.url === '/api/account')).toBe(true)
+    expect(row('profile')!.textContent).toContain(DEMO_ADMIN.email)
+    expect(row('security')).not.toBeNull()
   })
 
   it('is not there in a wide window, where /settings is its first page', async () => {
@@ -186,7 +197,7 @@ describe('a page of the settings in a narrow window', () => {
 
   it('a page that does not exist is the list; a sign-in link that failed is still said on its page', async () => {
     await open(['/settings/nothing'])
-    expect(locationText()).toBe('/settings')
+    await settle(() => locationText() === '/settings', 'the list')
     await act(async () => void navigate('/settings?sso_error=denied'))
     await settle(() => locationText().startsWith('/settings/security'), 'security')
     expect(page()).not.toBeNull()
