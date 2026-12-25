@@ -4,6 +4,8 @@ import type { Editor } from '@tiptap/core'
 import { GripHorizontal, GripVertical, Plus, Table2 } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { t } from '@/i18n'
+import { blocksMoving } from '../block/blockMotion'
+import { HandleLayer } from '../HandleLayer'
 import { useExclusiveMenu } from './exclusiveMenu'
 import { ColumnItems, RowItems, TableItems } from './TableMenus'
 import { cellAtSelection, cellRefAt, insertColumn, insertRow, type CellRef } from './tableOps'
@@ -92,6 +94,7 @@ export function TableControls({ editor }: { editor: Editor }) {
   const menus = useRef(0)
   const frame = useRef(0)
 
+  const again = useRef(() => {})
   const refresh = useCallback(() => {
     cancelAnimationFrame(frame.current)
     frame.current = requestAnimationFrame(() => {
@@ -108,8 +111,13 @@ export function TableControls({ editor }: { editor: Editor }) {
       // A menu that went away with its controls cannot report closing.
       if (!next) menus.current = 0
       setLayout((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+      // They go along with their table.
+      if (blocksMoving()) again.current()
     })
   }, [editor])
+  useEffect(() => {
+    again.current = refresh
+  }, [refresh])
 
   useEffect(() => {
     if (!editor.isEditable) return
@@ -169,10 +177,10 @@ export function TableControls({ editor }: { editor: Editor }) {
   })
 
   return createPortal(
-    <div
+    <HandleLayer
+      editor={editor}
       role="group"
       aria-label={t.toolbar.tableControls}
-      className="pointer-events-none fixed inset-0 z-10"
       onMouseEnter={() => clearTimeout(hideTimer.current)}
     >
       {/* Along the bottom edge: a row at the end. */}
@@ -268,7 +276,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           </DropdownMenuContent>
         </ExclusiveMenu>
       )}
-    </div>,
+    </HandleLayer>,
     document.body,
   )
 }

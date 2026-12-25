@@ -5,6 +5,7 @@
 import { buttonVariants } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { connection } from '@/api/exchange'
+import { motionOk } from '@/lib/motion'
 
 export type PictureFault = 'missing' | 'forbidden' | 'offline' | 'unshowable'
 
@@ -49,6 +50,21 @@ async function faultOf(src: string): Promise<Finding> {
     connection.failedOne(false)
     return { why: 'offline' }
   }
+}
+
+// A picture that is still to come fades in when it is there, once (index.css); one that is there already is simply drawn.
+export function comesIn(img: HTMLImageElement): () => void {
+  if (img.complete || !motionOk()) return () => {}
+  const done = (e?: Event) => {
+    img.removeAttribute('data-coming')
+    if (e?.type === 'load') img.setAttribute('data-came', '')
+    img.removeEventListener('load', done)
+    img.removeEventListener('error', done)
+  }
+  img.setAttribute('data-coming', '')
+  img.addEventListener('load', done)
+  img.addEventListener('error', done)
+  return done
 }
 
 // lucide's "image-off", as the rest of the app draws its icons.
@@ -187,6 +203,12 @@ export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset
 
   img.addEventListener('error', failed)
   img.addEventListener('load', loaded)
+  // (The editor gives it its address right after this.)
+  let stopped = false
+  let shown = () => {}
+  queueMicrotask(() => {
+    if (!stopped) shown = comesIn(img)
+  })
   return {
     // The address changed: what was said is of the old one.
     reset() {
@@ -197,6 +219,8 @@ export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset
     },
     stop() {
       clear()
+      stopped = true
+      shown()
       img.removeEventListener('error', failed)
       img.removeEventListener('load', loaded)
     },

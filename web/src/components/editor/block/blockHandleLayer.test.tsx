@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
+import { undoDepth } from '@tiptap/pm/history'
 import { installLastPointer } from '@/lib/lastPointer'
 import { cleanup, click, cursorIn, markdownOf, mount, pageEditor, settle } from '../pageTestKit'
 import { SlashMenu } from '../slash/SlashMenu'
@@ -63,6 +64,16 @@ async function hover(editor: Editor, text: string) {
 }
 
 describe('the handle', () => {
+  it('fades in once: from one block to the next it is the same element', async () => {
+    const { editor, view } = await page('甲\n\n乙\n')
+    await hover(editor, '甲')
+    const layer = grip()!.closest('.pb-fade')
+    expect(layer).not.toBeNull()
+    await hover(editor, '乙')
+    expect(grip()!.closest('.pb-fade')).toBe(layer)
+    await view.unmount()
+  })
+
   it('shows a + and a grip beside the block under the pointer, and goes when the pointer leaves', async () => {
     const { editor, view } = await page('甲\n\n乙\n')
     expect(grip()).toBeNull()
@@ -199,13 +210,24 @@ describe('the handle', () => {
 })
 
 describe('the + button', () => {
-  it('writes a slash in a new paragraph below the block, which opens the menu', async () => {
+  const escape = (editor: Editor) =>
+    act(async () => {
+      editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await Promise.resolve()
+    })
+
+  it('opens the menu in a new paragraph below the block, and writes nothing in it', async () => {
     const { editor, view } = await page('甲\n\n乙\n')
     await hover(editor, '甲')
     await click(plus()!)
-    expect(markdownOf(editor)).toBe('甲\n\n/\n\n乙\n')
-    expect(editor.state.selection.$from.parent.textContent).toBe('/')
+    expect(editor.state.doc.childCount).toBe(3)
+    expect(editor.state.doc.child(1).textContent).toBe('')
+    expect(editor.state.selection.$from.index(0)).toBe(1)
     expect(slashOf(editor).trigger).toMatchObject({ origin: 'button', query: '' })
+    // Closed with nothing typed, all is as it was, and there is nothing to undo.
+    await escape(editor)
+    expect(editor.state.doc.childCount).toBe(2)
+    expect(undoDepth(editor.state)).toBe(0)
     await view.unmount()
   })
 
@@ -213,16 +235,15 @@ describe('the + button', () => {
     const { editor, view } = await page('- a\n- b\n')
     await hover(editor, 'a')
     await click(plus()!)
-    expect(markdownOf(editor)).toBe('- a\n- /\n- b\n')
+    expect(editor.state.doc.child(0).childCount).toBe(3)
     expect(slashOf(editor).trigger).toMatchObject({ origin: 'button' })
     // Closed with nothing typed, the item it added goes again.
-    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await act(async () => void (await Promise.resolve()))
+    await escape(editor)
     expect(markdownOf(editor)).toBe('- a\n- b\n')
     await view.unmount()
   })
 
-  it('writes the slash in an empty paragraph instead of adding another', async () => {
+  it('opens it in an empty paragraph instead of adding another, which stays when it is closed', async () => {
     const { editor, view } = await page('甲\n')
     editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'paragraph' })
     await hover(editor, '甲')
@@ -231,7 +252,9 @@ describe('the + button', () => {
     await frames()
     await click(plus()!)
     expect(editor.state.doc.childCount).toBe(2)
-    expect(editor.state.doc.child(1).textContent).toBe('/')
+    expect(slashOf(editor).trigger).toMatchObject({ origin: 'button', query: '' })
+    await escape(editor)
+    expect(editor.state.doc.childCount).toBe(2)
     await view.unmount()
   })
 })

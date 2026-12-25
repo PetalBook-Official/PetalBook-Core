@@ -93,13 +93,15 @@ describe('the motion of a sheet', () => {
         .map(() => path),
     )
     expect(looks).toEqual([])
-    // The times of a sheet are for sheets, and for a whole page on a phone.
+    // The times of a sheet are for sheets, for a whole page on a phone, and for a popover there (motion.css; editor/pop.ts
+    // draws it by hand).
     const TIMED = ['sheets.css', 'motion.css', 'lib/motion.ts', 'lib/backing.ts', 'components/ui/sheetHeight.ts']
     expect(
       found(/duration-(?:rise|sink)|MS\.(?:rise|sink)/, [
         ...TIMED,
         BAR,
         'components/editor/KeyboardBar.tsx',
+        'components/editor/pop.ts',
         'components/ui/floating-bar.tsx',
         'components/ui/slide.ts',
       ]),
