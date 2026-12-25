@@ -349,6 +349,8 @@ function NewSpaceForm({
     const body = err.body as { repo?: { fullName?: string; htmlUrl?: string } } | undefined
     const code = err.code as string
     switch (code) {
+      case 'content_refused':
+        return setFieldError({ name: err.message })
       case 'name_taken':
         setTaken(true)
         return setFieldError({ repo: tg.newSpace.errors.nameTaken })

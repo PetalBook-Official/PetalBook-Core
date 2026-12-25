@@ -1665,6 +1665,8 @@ export type ErrorCode =
   | 'temporarily_unavailable'
   | 'tag_changed'
   | 'views_full'
+  | 'content_refused'
+  | 'words_full'
   | 'pin_limit'
   | 'page_people_limit'
   | 'share_reference'

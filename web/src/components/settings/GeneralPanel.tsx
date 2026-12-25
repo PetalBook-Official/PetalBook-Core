@@ -71,7 +71,7 @@ function NameSection({ space, readOnly, why }: { space: SpaceInfo; readOnly: boo
       toast.success(t.general.nameSaved)
     } catch (err) {
       setError(
-        err instanceof ApiError && err.code === 'invalid'
+        err instanceof ApiError && (err.code === 'invalid' || err.code === 'content_refused')
           ? err.message
           : t.fmt.labeled(t.spaces.failed, err instanceof Error ? err.message : ''),
       )
