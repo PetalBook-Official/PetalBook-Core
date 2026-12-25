@@ -441,8 +441,7 @@ describe('a failure and what is said of it', () => {
     await settle(() => reason() !== apiErrorText('remote_unavailable', {}), 'the refusal')
     const said = reason()!
     expect(said).not.toContain('raw words')
-    if (status === 429) expect(said).toContain('2')
-    else expect(said).toBe(code === 'unavailable' ? tm.connect.notReached : apiErrorText(code, {}))
+    expect(said).toBe(code === 'unavailable' ? tm.connect.notReached : apiErrorText(code, {}))
   })
 
   it('says only what the new job says when a retry ran and failed', async () => {
