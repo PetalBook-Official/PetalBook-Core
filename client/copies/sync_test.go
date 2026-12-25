@@ -57,6 +57,39 @@ func (p *pair) settle(t *testing.T) {
 	}
 }
 
+// A folder without a page goes between two copies, with Git and without: made,
+// moved and deleted.
+func TestAnEmptyFolderGoesAround(t *testing.T) {
+	t.Parallel()
+	for name, device := range map[string]func(*testing.T) *device{"with Git": newDevice, "without": newWriting} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := pairOf(t, device, func(sp *space.Space) { create(t, sp, "One", text) })
+			for _, step := range []struct {
+				do   func(sp *space.Space) error
+				want string
+			}{
+				{func(sp *space.Space) error { _, err := sp.CreateFolder(space.Author{}, "Shelf"); return err }, "Shelf"},
+				{func(sp *space.Space) error { _, err := sp.MoveFolder(space.Author{}, "Shelf", "Box"); return err }, "Box"},
+				{func(sp *space.Space) error { _, err := sp.DeleteFolder(space.Author{}, "Box", false); return err }, ""},
+			} {
+				p.a.in(p.ia, func(sp *space.Space) {
+					if err := step.do(sp); err != nil {
+						t.Fatal(err)
+					}
+				})
+				p.settle(t)
+				for _, root := range []string{p.sp.Root, p.b.svc.Root(p.ib)} {
+					got, err := filepath.Glob(filepath.Join(root, "*", ".gitkeep"))
+					if err != nil || step.want == "" && len(got) != 0 || step.want != "" && (len(got) != 1 || filepath.Base(filepath.Dir(got[0])) != step.want) {
+						t.Errorf("%q %v, not %q", got, err, step.want)
+					}
+				}
+			}
+		})
+	}
+}
+
 const text = "first line\n\nsecond line\n\nthird line\n\nfourth line\n"
 
 func TestSendAndReceive(t *testing.T) {
