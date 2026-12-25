@@ -6,7 +6,7 @@ import { Reveal, Swap } from '@/components/ui/motion'
 import { useCopies } from '@/hooks/use-copies'
 import { tk } from '@/i18n/kept'
 import { currentPersonId } from '@/lib/currentPerson'
-import { ASIDE_DAYS, readCopies, toldOfAside } from '@/lib/deviceCopies'
+import { ASIDE_DAYS, toldOfAside } from '@/lib/deviceCopies'
 import { exportCopy, exportsCopies } from '@/lib/shell'
 import { DeviceChanges } from './DeviceChanges'
 import { copyTrouble, keptTwice, reasonOf } from './reasons'
@@ -61,8 +61,8 @@ export function DeviceNotice({ space }: { space: SpaceInfo }) {
   const save = async () => {
     const done = await exportCopy(space.id)
     if (done === 'failed') toast.error(tk.notice.saveFailed)
-    // The engine counts it as told.
-    if (done === 'done') await readCopies()
+    // An export alone does not count as told: the app may not have got it to a place of the person's.
+    if (done === 'done') await toldOfAside(space.id, aside)
   }
   const dismiss = () => {
     if (last.kind === 'aside') return void during(toldOfAside(space.id, aside))

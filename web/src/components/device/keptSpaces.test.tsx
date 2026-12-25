@@ -362,7 +362,7 @@ describe('what the engine says of a whole copy', () => {
     await settle(() => !notice() || notice()!.closest('[inert], [aria-hidden="true"]') !== null, 'gone', 750)
   })
 
-  it('has them saved by the app, and does not say itself that they were seen', async () => {
+  it('has them saved by the app, and says that they were seen only once they are', async () => {
     let fails = true
     await start({
       kept: true,
@@ -371,7 +371,6 @@ describe('what the engine says of a whole copy', () => {
         answers: {
           'copies.export': () => {
             if (fails) throw Object.assign(new Error('closed'), { code: 'canceled' })
-            engine!.says(space, { copy: { aside: undefined } })
           },
         },
       },
@@ -382,11 +381,12 @@ describe('what the engine says of a whole copy', () => {
     await click(button(tk.signOut.export)!)
     await settle(() => exports().length === 1, 'the first call')
     await there('aside', tk.notice.aside(1, name(), 30))
+    expect(aside()).toEqual([])
     fails = false
     await click(button(tk.signOut.export)!)
     await settle(() => !notice() || notice()!.closest('[inert], [aria-hidden="true"]') !== null, 'gone', 750)
     expect(exports()).toEqual([{ space }, { space }])
-    expect(aside()).toEqual([])
+    expect(aside()).toEqual(['{"shown":1}'])
   })
 
   it('says nothing of them in an app that cannot save them: they stay until one can', async () => {

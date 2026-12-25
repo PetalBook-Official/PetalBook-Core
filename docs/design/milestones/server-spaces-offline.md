@@ -1175,7 +1175,8 @@ From the server, or from a device:
   found nothing itself: the app may have texts of a space that is on no list.
 - Texts kept beside a space (`aside`, docs/api.md) are deleted 30 days after the person was
   told of them, so the page tells of them only where `copies.export` is listed. It reports
-  them as told when the message is put away; the engine counts an export as told.
+  them as told when the message is put away or `copies.export` has answered; an export alone
+  does not count, since the person may not have got the files.
 
 They are added calls and events, so the bridge major stays 1. None exists yet;
 they are built with the desktop's account window. The window does not change place,
