@@ -531,6 +531,14 @@ export function flushAllSaves(): Promise<void> {
   return Promise.all([...live].map((c) => (c.hasUnsaved() ? c.flush() : undefined))).then(() => undefined)
 }
 
+// The editor that is open in this window on a page, if any.
+export const openEditor = (scope: string, id: string): SaveController | undefined =>
+  [...live].find((c) => c.isFor(scope, id))
+// The person deleted texts as they signed out: an editor that still shows one of them neither writes nor sends it again.
+export function discardOpen(isDeleted: (mark: string) => boolean): void {
+  for (const c of [...live]) if (isDeleted(c.textMark)) c.discard()
+}
+
 // A save of a page's header alone is about to be made in this tab, beside the editors open on it (see hold): what they
 // have typed is stored now, and nothing more is sent until the returned function is called, after the save has been
 // announced to them. Requests of an editor that was left and is still finishing are waited for too.
@@ -763,6 +771,10 @@ export class SaveController {
   // The token of the copy this device has of the text.
   get keptAs(): string | undefined {
     return this.draftToken
+  }
+  // Which edits the text has in it now, as the copy on this device says it.
+  get textMark(): string {
+    return formatMark(this.mark())
   }
   private noteKept(kept: boolean) {
     if (this.refused !== kept) return

@@ -21,6 +21,7 @@
 import type { DocJSON } from '@/markdown'
 import type { PageMeta } from '@/api/types'
 import { contains, parseMark } from './editMark'
+import { markLetGo, pruneLetGo } from './letGo'
 import type { Fields } from './saveController'
 
 // What is kept. The body is the editor document, not Markdown: reading it is
@@ -406,6 +407,7 @@ export function clearDraft(id: string, storage: KeyValueStorage | null = browser
 // draft at all. Run when the store is opened; cheap, since there are few keys.
 export function pruneExpired(storage: KeyValueStorage | null = browserStorage(), now: number = Date.now()): void {
   if (!storage) return
+  pruneLetGo(storage, now, DRAFT_MAX_AGE_MS)
   try {
     const doomed: string[] = []
     for (let i = 0; i < storage.length; i++) {
@@ -549,6 +551,8 @@ export function draftStoreFor(
   return {
     hold: (token) => void (held = token),
     write: (content, was) => {
+      // The person deleted this very text as they signed out, in this window or another: there is nothing to keep.
+      if (markLetGo(id, content.mark, storage)) return true
       if (!unchanged() && !putAside(id, content, was, held, storage)) return false
       if (!saveDraft(id, content, storage)) return false
       last = written.get(id)
