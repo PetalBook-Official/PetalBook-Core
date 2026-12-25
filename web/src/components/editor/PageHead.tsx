@@ -23,6 +23,7 @@ const words = (v: unknown) => (typeof v === 'string' ? v : undefined)
 
 export interface KnownPage {
   folder: string
+  path?: string
   title?: string
   untitled?: boolean
   subtitle?: string

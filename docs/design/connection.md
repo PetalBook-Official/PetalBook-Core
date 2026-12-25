@@ -64,6 +64,20 @@ Each page is a file of its own that is read when it is first needed (`lib/chunk`
 - **When the connection goes during the reading**, the part's place says so, with Try again, under the page's own bar. It is read again by itself when the connection is back: nothing can have been typed there. A dialog has no place in the page, so it says it in a message and is not opened.
 - **A file that is gone** after an update looks the same to the browser. So the server is asked, and the page is loaded again for the new build, once, only when it answers (`lib/staleChunk`). Offline that reload would put the browser's error page in the app's place.
 
+## A page with unsent text
+
+A page that gets no answer has the notice of "What is said". One with text on this device that the server does not have opens on that text, in the editor (`components/editor/unreadPage.ts`, `EditorHost`).
+
+- It is the person's own text of that page, as `draftsToOpen` gives it. Without write access as far as it is known, or with a text this version cannot read, the notice stays. So it does when only the title was written and the text under it is not known any more: an empty page would look like the page.
+- What stands in for the page comes from the copy, from what this window read before the page was left (`editor/lastRead.ts`, in memory, a few pages), and from what a list says of it. There is no cache of pages.
+- The save controller begins with a step that reads the page (`Unread` in `editor/saveController.ts`). Nothing is sent before it. Until something is typed the copy stays as it was found, with its mark, so that a later text of another window is known as later.
+- Where nothing was typed, the copy is looked at again when the page has been read (`copyNow`). A text of another window that goes on from it is shown and sent in its place. When the copy is gone and the server has neither it nor a later one, it was let go in another window: nothing is sent and the person is asked, and asked again if they leave without an answer.
+- Once the page is read, the text as it is by then goes through the same rule as at any opening (`planReturn`, `planRestore`): it goes on, or the person is asked, or the server's text is shown when it has this one or a later one. All of it happens in one go and in the same editor, so the caret, the undo steps and what is being typed stay.
+- When the page is gone or may not be opened any more, nothing is sent. The text stays on screen and on this device, as in any open editor, and the next opening offers it.
+- Left before the page was read, the text waits and goes like any other (`editor/draftSender.ts`).
+- What is around the page says in its own place that it cannot be read: backlinks, history, sharing, pictures. The folders stay as they were last read.
+- A page shared on its own is not opened this way, and the app itself does not start without a connection.
+
 ## Few connections
 
 Over HTTP/1.1 a browser opens 6 connections to a server. At most 4 reads run at once there, so that a change and a ping always find one free. The newest read goes first; one that has been silent for 10 seconds makes room for one that waits, at most once in 10 seconds, and never a repeat.

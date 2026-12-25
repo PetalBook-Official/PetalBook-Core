@@ -23,7 +23,7 @@ const OUTSIDE: Record<string, string> = {
 // Drawn by hand over the page, with a backdrop: each says it.
 const BY_HAND = [
   'components/history/HistoryMode.tsx',
-  'components/editor/BacklinksPanel.tsx',
+  'components/editor/BacklinksFrame.tsx',
   'components/editor/KeyboardBar.tsx',
   'components/search/SearchDialog.tsx',
 ]

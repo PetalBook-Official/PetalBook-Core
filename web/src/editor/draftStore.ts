@@ -312,6 +312,19 @@ export function draftsToOpen(
   return { local: aside[0], others: aside.slice(1) }
 }
 
+// What has become of a copy since it was found: the copy itself (it can have learned what was sent of it), or the text that
+// goes on from it, which another window has written. Null when there is neither: the text was let go.
+export function copyNow(found: StoredDraft, storage: KeyValueStorage | null = browserStorage()): StoredDraft | null {
+  const { local, others } = draftsToOpen(found.id.split('/').slice(0, 3).join('/'), storage)
+  const there = [...(local ? [local] : []), ...others]
+  const mark = parseMark(found.mark)
+  return (
+    there.find((d) => d.token !== found.token && contains(parseMark(d.mark), mark)) ??
+    there.find((d) => d.token === found.token) ??
+    null
+  )
+}
+
 // Everything of this person's that is stored here.
 export function storedDraftsOf(userId: string, storage: KeyValueStorage | null = browserStorage()): StoredDraft[] {
   try {
