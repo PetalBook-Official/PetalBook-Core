@@ -7076,7 +7076,8 @@ however long the header is (up to 256 KB).
 file in that version. `change` is `add`, `edit` (content changed), `move`
 (only the path changed) or `delete`. A version in which the page was deleted
 has no `rev`. `via` is `mcp` or `token` for a commit made through MCP or with an API
-token (its `Changed-via` trailer, see "MCP"), and absent otherwise.
+token (its `Changed-via` trailer, see "MCP"), `offline` for a change that a device made
+in its copy of the space ("Offline copies: the routes of a device"), and absent otherwise.
 
 #### `GET /api/spaces/{space}/pages/{id}/versions/{commit}`
 
