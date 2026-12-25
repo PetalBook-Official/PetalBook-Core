@@ -741,13 +741,18 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
 }
 
 // The strip of tools above the text (a page that can be written in has one), in the column of the text.
+const TOOLBAR_STRIP = `bar-strip border-b ${editorStrip} pointer-coarse:max-md:hidden`
+/** Its room alone, over a page that is only read until the server has given it. */
+export function ToolbarRoom() {
+  return (
+    <div className={TOOLBAR_STRIP} aria-hidden="true">
+      <div className="h-(--editor-bar-h)" />
+    </div>
+  )
+}
 function ToolbarBars({ width }: { width: PageWidth }) {
   return (
-    <div
-      data-skeleton="editor-toolbar"
-      className={`bar-strip border-b ${editorStrip} pointer-coarse:max-md:hidden`}
-      aria-hidden="true"
-    >
+    <div data-skeleton="editor-toolbar" className={TOOLBAR_STRIP} aria-hidden="true">
       <div className={editorToolbarColumn(width)}>
         <div className="bar-capsule flex h-(--editor-bar-h) items-center gap-2">
           <Skeleton className="h-5 w-48" />

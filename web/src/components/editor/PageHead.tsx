@@ -27,6 +27,8 @@ export interface KnownPage {
   path?: string
   title?: string
   untitled?: boolean
+  // What the lists call it: without a title, the first line of its text.
+  label?: string
   subtitle?: string
   icon?: string
   color?: string
@@ -34,36 +36,46 @@ export interface KnownPage {
   effectiveType?: string
 }
 
-/** The page as far as what has been read tells it: nothing is asked for it. */
-export function knownPage(qc: QueryClient, space: string, id: string): KnownPage | undefined {
-  let best: KnownPage | undefined
+/** Pages as far as what has been read tells them: nothing is asked for them, and what has been read is gone through once. */
+export function knownPages(qc: QueryClient, space: string, ids: Iterable<string>): Map<string, KnownPage> {
+  const best = new Map<string, KnownPage>()
+  // Those of which no title was found yet.
+  const open = new Set(ids)
+  const all = [...open]
   const look = (v: unknown): void => {
-    if (!v || typeof v !== 'object' || best?.title) return
+    if (!v || typeof v !== 'object' || open.size === 0) return
     const o = v as { id?: unknown; folder?: unknown; title?: unknown }
-    if (o.id === id && typeof o.folder === 'string') {
+    if (typeof o.id === 'string' && open.has(o.id) && typeof o.folder === 'string') {
       // (One that says no more than the folder is better than none.)
-      if (!best || typeof o.title === 'string' || (v as KnownPage).untitled) best = v as KnownPage
+      if (!best.has(o.id) || typeof o.title === 'string' || (v as KnownPage).untitled) best.set(o.id, v as KnownPage)
+      if (best.get(o.id)!.title) open.delete(o.id)
       return
     }
     for (const child of Object.values(v)) look(child)
   }
   for (const queryKey of [keys.space(space), ['search']])
     // (A page that was read before is no listing: it says nothing of a title, and is out of date before one is.)
-    for (const [key, data] of qc.getQueriesData({ queryKey })) if (key[2] !== 'seen') look(data)
-  if (best?.title) return best
-  // One that has just been made is in no list yet.
-  const made = lastMade(space, id)
-  if (made)
-    return {
-      folder: made.folder,
-      title: words(made.meta.title) ?? '',
-      icon: words(made.meta.icon),
-      color: words(made.meta.color),
-      effectiveType: made.effectiveType,
-    }
-  // (A listing says of a page without a title that it has none.)
-  return best?.untitled ? { ...best, title: '' } : best
+    for (const [key, data] of open.size ? qc.getQueriesData({ queryKey }) : []) if (key[2] !== 'seen') look(data)
+  for (const id of all) {
+    const page = best.get(id)
+    if (page?.title) continue
+    // One that has just been made is in no list yet.
+    const made = lastMade(space, id)
+    if (made)
+      best.set(id, {
+        folder: made.folder,
+        title: words(made.meta.title) ?? '',
+        icon: words(made.meta.icon),
+        color: words(made.meta.color),
+        effectiveType: made.effectiveType,
+      })
+    // (A listing says of a page without a title that it has none.)
+    else if (page?.untitled) best.set(id, { ...page, title: '' })
+  }
+  return best
 }
+export const knownPage = (qc: QueryClient, space: string, id: string): KnownPage | undefined =>
+  knownPages(qc, space, [id]).get(id)
 
 export const useKnownPage = (space: string, id: string) => {
   const qc = useQueryClient()
@@ -147,6 +159,8 @@ export function useKnownHead(
   id: string,
   known: KnownDocument | undefined,
   onPress: (button: string) => void = () => {},
+  // Nothing of it can be pressed: only the room of the buttons is there.
+  fixed = false,
 ): KnownHead | undefined {
   const { write } = useSpacePermissions()
   const ops = useFileOps()
@@ -157,14 +171,16 @@ export function useKnownHead(
   if (!known) return undefined
   const press = (slot: string) => () => onPress(`[data-slot="${slot}"]`)
   const writes = known.readOnly === false && !known.byPage
-  const icons = write && !!ops
+  const icons = write && !!ops && !fixed
+  // Whether the row above the title has a button, once there is an editor.
+  const row = (write && !!ops && !style.icon) || (writes && !known.cover)
   return {
     cover: known.cover ? (
       <KnownCover src={known.cover}>
         <CoverBanner
           src={known.cover}
           peek={false}
-          write={writes}
+          write={writes && !fixed}
           onChange={press('cover-change')}
           onRemove={press('cover-remove')}
         />
@@ -175,9 +191,9 @@ export function useKnownHead(
       <TitleRow
         id={id}
         onIcon={icons && !style.icon && (!typed || types.isSuccess) ? press('add-icon') : undefined}
-        onCover={writes && !known.cover ? press('add-cover') : undefined}
+        onCover={writes && !known.cover && !fixed ? press('add-cover') : undefined}
         // Whether the type has an icon is not known yet.
-        room={write && typed && !types.isSuccess}
+        room={(write && typed && !types.isSuccess) || (fixed && row)}
       />
     ),
     title: (

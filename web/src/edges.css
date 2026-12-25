@@ -253,6 +253,52 @@ html[data-corner]:not([data-status-row]) [data-slot="sidebar-container"] [data-s
     padding-left: var(--side-l);
 }
 
+/* What a space says above its pages begins under what the window keeps free at its top, and the top bar, which leaves the
+   same room above itself, follows without a gap: over that room of the bar's stands the end of the last line. (A page with
+   no top bar has that room already, below.) */
+[data-slot="sidebar-inset"]:has(.bar-line, [data-skeleton="topbar"]) .space-banners {
+    position: relative;
+    z-index: 31;
+    flex: none;
+    padding-top: var(--app-top);
+    margin-bottom: calc(-1 * var(--app-top));
+    pointer-events: none;
+}
+/* What the window keeps free above the first of them has its color, and goes with it. */
+.space-banners {
+    --banner-ground: transparent;
+    --banner-from: calc(-1 * var(--app-top));
+    position: relative;
+    z-index: 31;
+}
+[data-slot="sidebar-inset"]:has(.bar-line, [data-skeleton="topbar"]) .space-banners {
+    --banner-from: 0px;
+}
+.space-banners::before {
+    content: "";
+    position: absolute;
+    inset: var(--banner-from) 0 auto 0;
+    height: var(--app-top);
+    background: linear-gradient(var(--banner-ground), var(--banner-ground)) var(--background);
+    opacity: 0;
+    transition: opacity var(--transition-duration-base) ease-out;
+    pointer-events: none;
+}
+.space-banners:has(> :first-child:not([inert]) [data-ground])::before {
+    opacity: 1;
+}
+.space-banners:has(> :first-child [data-ground="amber"]) {
+    --banner-ground: color-mix(in oklab, var(--color-amber-500) 10%, transparent);
+}
+.space-banners:has(> :first-child [data-ground="red"]) {
+    --banner-ground: color-mix(in oklab, var(--destructive) 10%, transparent);
+}
+.space-banners:has(> :first-child [data-ground="gray"]) {
+    --banner-ground: color-mix(in oklab, var(--muted) 50%, transparent);
+}
+.space-banners > * {
+    pointer-events: auto;
+}
 /* A page with no top bar: the top stays free, on a ground that what scrolls goes under, and fades into. */
 html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
     content: "";

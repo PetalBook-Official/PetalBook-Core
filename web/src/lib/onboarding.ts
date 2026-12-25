@@ -40,13 +40,15 @@ export function writeOnboarding(userId: string, state: Onboarding['state'], at =
   void store.flush?.()
 }
 
-export type TourStep = 'welcome' | 'page' | 'editor' | 'favorites' | 'search' | 'repo' | 'admin' | 'done'
+export type TourStep = 'welcome' | 'device' | 'page' | 'editor' | 'favorites' | 'search' | 'repo' | 'admin' | 'done'
 
 // The steps of the tour for this person: the repository step only when the site or the organization asks for one that is
-// not connected yet, the administrators' step only for administrators.
-export function tourSteps(o: { admin: boolean; repo: boolean }): TourStep[] {
+// not connected yet, the administrators' step only for administrators, and the one of what is kept on this device only in
+// an app that has not asked yet.
+export function tourSteps(o: { admin: boolean; repo: boolean; device?: boolean }): TourStep[] {
   return [
     'welcome',
+    ...(o.device ? (['device'] as const) : []),
     'page',
     'editor',
     'favorites',

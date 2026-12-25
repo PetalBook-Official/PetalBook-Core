@@ -692,6 +692,10 @@ device.
   first sign-in, in the apps only, with one sentence on what it is good for (owner,
   2026-12-24). Whoever turns it off there, or never came to that page, has only the pages
   they opened, to read (§9.5). Every other space is chosen in its own menu.
+  The page's own button is the answer: going back says nothing, and skipping the
+  introduction, there or before, or closing the page keeps nothing. Who did the
+  introduction on another device sees this page alone. It is asked once for each person
+  and device, and never again.
 - Phones, once they have copies: the first copy waits for Wi-Fi unless mobile
   data is allowed. Attachments are fetched only when opened
   ([server-spaces-offline.md §8](milestones/server-spaces-offline.md#8-phones-what-carries-over)).
@@ -985,7 +989,7 @@ Calls (web to shell):
 | `signin.finish` | none | `{result: 'done'}`, or `{needs, …}` as the server's `409 signin_unfinished` says it, or `{result: 'failed', code?}` | The web's sign-in ends by itself |
 | `signin.external` | `{provider, address?, invite?, link?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
 | `passkey.get`, `passkey.create` | The server's options, the content of `publicKey` in the JSON form of WebAuthn | The credential in its JSON form; rejects with `code: 'canceled'` when the person closed the sheet. Used when both are listed | `navigator.credentials` |
-| `copies.list`, `copies.set` | server-spaces-offline.md §7 | | Hidden |
+| `copies.list`, `copies.set`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
 
 Where a payload or a result is only described, slice A1 fixes its form.
 
@@ -1052,6 +1056,8 @@ an app". A shell that lists `signin.finish` does all of this:
   else, until the server has heard of it (`native-sign-in.md` §12.6). While the page is in
   a sign-in that is not finished it ends that alone, and a device that was signed in before stays so.
   `keep` holds then too; a shell that does not list it is not called while texts are there.
+- A page that uses the engine on a phone adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
+  spaces kept there, which go with the sign-out (server-spaces-offline.md §7).
 
 Mobile only (a desktop shell does not list them; the web does not depend on
 them on desktop):
@@ -2027,7 +2033,9 @@ storage: at most 50 MB and 30 days, least used first out.
 
 - A page or list seen before **is shown at once** while the server is asked.
 - **Telling it apart.** For the first second there is no mark, to avoid flicker.
-  Then the top row says "Showing the version from 14:20. Updating…".
+  Then a page says in the row above it "This is the version from 14:20 on this
+  device. Updating…". Lists have no mark: the row of §9.6 says when there is no
+  connection.
 - **Nobody edits old text unknowingly.** The page can be read but not edited until
   the server confirms the same version of page and draft. If it differs, the new
   text replaces the old at the same place, and then editing opens. This is
@@ -2044,6 +2052,24 @@ storage: at most 50 MB and 30 days, least used first out.
 - **It is cleared** on sign-out and removal. A space's part goes when access is
   lost. Nothing is stored for organizations that forbid offline copies. Browsers
   keep nothing.
+
+**Built** (`web/src/lib/lastAnswers.ts`, `answerShelf.ts`). An app also starts from
+this store: the session, the settings, the list of spaces and the lists are read
+before the first screen is drawn (it waits 500 ms for them at most), and each is
+asked for again as it is shown.
+
+- One table of the web view's IndexedDB, a row for each question, under
+  `person|organization|space|question`: a space, an organization or a person goes
+  with one range delete. The sizes are in an index, so room is made without a text
+  being read. Answers that come together are written in one transaction, and one that
+  has not changed is not written again within a day.
+- Nothing of an organization is written before its settings have been read in this
+  start: they say whether copies are allowed.
+- A start uses it only while the device says that this person is signed in. A session
+  that ended, or another person's, empties it.
+- Of a long list the first part is kept; a search and what an administrator only views
+  are not. Pictures are not in it yet. Texts that were not sent are stored elsewhere,
+  and its limits do not touch them.
 
 ### 9.6 Connected, but nothing loads
 

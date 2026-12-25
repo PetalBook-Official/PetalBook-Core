@@ -1,23 +1,29 @@
 import { useNavigate } from 'react-router'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api, isSignedOut } from '@/api/client'
+import { api, ApiError, isSignedOut } from '@/api/client'
 import { applySession } from '@/api/hooks'
 import type { Why } from '@/editor/draftSender'
 import { draftSent, noteSent } from '@/editor/draftSent'
 import { keepHere, losesText, onceSavesHadTheirTime, onScreenAlone } from '@/editor/leaveRule'
+import { draftRef } from '@/editor/draftStore'
 import { discardOpen, flushAllSaves, unsavedEditors } from '@/editor/saveController'
-import { deleteTexts, sameText, textsStay, unsentOf, type UnsentText } from '@/editor/unsentOf'
+import { deleteTexts, nameOfText, sameText, textsStay, unsentOf, type UnsentText } from '@/editor/unsentOf'
 import { signOutTo } from '@/lib/auth'
 import { notesSaved } from '@/lib/capture'
 import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
-import { keepsAtSignOut } from '@/lib/shell'
+import { copiedPage, deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
+import { exportsAtSignOut, keepsAtSignOut, type LeaveChanges } from '@/lib/shell'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
-import { signOutAsk } from './signOutAsk'
+import { tk } from '@/i18n/kept'
+import { shownName, whyHeld } from '@/components/device/reasons'
+import { knownPages } from '@/components/editor/PageHead'
+import { appClients } from '@/lib/tenantClient'
+import { BESIDE, NAMED, signOutAsk } from './signOutAsk'
 
 export interface SignOutOptions {
   // Aborted when the dialog it was begun in is gone, which takes back what is asked; what comes after the answer goes on.
@@ -85,15 +91,26 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
     if (!same()) return stay()
   }
   // What it did not take is asked about. (Of a view as a person nothing is on this device.)
-  const remove = who === null || viewAsId() !== null ? [] : await settleTexts(qc, who, same, o)
-  if (!remove || !same()) return stay()
+  const asks = who !== null && viewAsId() === null
+  let settled = asks ? await settleTexts(qc, who, same, o) : NOTHING
+  if (!settled || !same()) return stay()
   signOutAsk.phase({ is: 'leaving' })
   // What was set since the last batch goes to the person's file before the session ends.
   if (!o.held) await within(2000, syncedPrefs()?.flush())
   if (!same()) return stay()
+  const leave = ({ remove, changes }: Settled) => madeFor(() => api.logout(textsStay(remove), changes))
   let idp: string | null
   try {
-    idp = await madeFor(() => api.logout(textsStay(remove)))
+    idp = await leave(settled).catch(async (e: unknown) => {
+      if (!asks || !(e instanceof ApiError && e.unsent) || !same()) throw e
+      // The app has something that no list told of: the person says what becomes of it, or nobody could ever sign out.
+      settled = await settleTexts(qc, who, same, o, true)
+      if (!same()) settled = null
+      if (!settled) return null
+      signOutAsk.phase({ is: 'leaving' })
+      return leave(settled)
+    })
+    if (!settled) return stay()
   } catch (e) {
     stay()
     if (!same()) return false
@@ -102,6 +119,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
     else toast.error(message)
     return false
   }
+  const { remove } = settled
   // Only now, and before the editors go: they write what they have once more.
   if (remove.length > 0) {
     deleteTexts(remove)
@@ -128,46 +146,112 @@ function textsNow(who: string): UnsentText[] {
   return unsentOf(who, !keepsAtSignOut())
 }
 
-// Asks what is to become of them, until that is done or the person stays (null). Resolves to those to delete.
+const beside = (space: string, name: string, raw: string): UnsentText => ({
+  kind: 'device',
+  id: BESIDE + space,
+  ref: '',
+  space,
+  raw,
+  name,
+  goes: 'stays',
+})
+
+// And the changes in spaces an app keeps here: these go with the sign-out. (A page with a text above is there once.)
+// `others`: the app has said that there is something, also when nothing is found.
+async function allNow(who: string, others: boolean): Promise<UnsentText[]> {
+  await readCopies()
+  const texts = textsNow(who)
+  const { copies, changes } = deviceCopies.get()
+  const { change } = tk.signOut
+  // Pages without a title that no list has said the words of: the device is asked, for those that are named.
+  const nameless: Promise<void>[] = []
+  for (const c of copies) {
+    const items = changes.get(c.space)?.items ?? []
+    // (`raw` is what was done, by which it is told from another change; the name is only shown.)
+    const more = (id: string, raw: string, name: string, goes: UnsentText['goes']) =>
+      texts.push({ kind: 'device', id: `device:${c.space}/${id}`, ref: '', space: c.space, raw, name, goes })
+    // As the lists have them, in whichever organization the space was opened.
+    const ids = items.flatMap((x) => (x.page ? [x.page] : []))
+    const known = appClients().map((qc) => (ids.length ? knownPages(qc, c.space, ids) : new Map<string, never>()))
+    for (const x of items) {
+      if (x.page && texts.some((y) => y.kind === 'page' && y.ref === draftRef(who, c.space, x.page!))) continue
+      const say = x.kind === 'new' || x.kind === 'moved' || x.kind === 'deleted' ? change[x.kind] : change.changed
+      const page = x.page ? known.map((k) => k.get(x.page!)).find((k) => k?.title !== undefined) : undefined
+      const shown = shownName(x.page, x.path, page)
+      more(x.page ?? `/${x.path ?? ''}`, `${x.kind} ${x.path ?? ''}`, say(shown.text), whyHeld(x) ? 'stays' : 'send')
+      if (x.page && shown.untitled && !page && x.kind !== 'deleted' && texts.length <= NAMED) {
+        const it = texts.at(-1)!
+        const read = copiedPage(c.space, x.page).then((p) => {
+          const as = p?.draft ?? p
+          const words = as ? nameOfText(as.meta.title, as.body) : ''
+          if (words) it.name = say(words)
+        })
+        nameless.push(read)
+      }
+    }
+    // What it did not name.
+    if (c.unsent > items.length) more('', '', c.name, 'send')
+    if (c.aside) texts.push(beside(c.space, tk.signOut.aside(c.aside, c.name), String(c.aside)))
+  }
+  if (others && !texts.some((x) => x.kind === 'device')) texts.push(beside('', tk.signOut.others, ''))
+  await Promise.all(nameless)
+  return texts
+}
+
+interface Settled {
+  // To be deleted here.
+  remove: UnsentText[]
+  changes?: LeaveChanges
+}
+const NOTHING: Settled = { remove: [] }
+
+// Asks what is to become of them, until that is done or the person stays (null).
 async function settleTexts(
   qc: QueryClient,
   who: string,
   same: () => boolean,
   { signal, held = false }: SignOutOptions,
-): Promise<UnsentText[] | null> {
-  const keeps = keepsAtSignOut()
-  let texts = textsNow(who)
+  others = false,
+): Promise<Settled | null> {
+  let texts = await allNow(who, others)
   let left: Map<string, Why> | undefined
   while (texts.length > 0) {
+    if (!same()) return null
+    const ofDevice = texts.some((x) => x.kind === 'device')
+    const keeps = keepsAtSignOut() && !ofDevice
+    const exports = exportsAtSignOut() && texts.every((x) => x.kind === 'device')
     const withdraw = () => signOutAsk.answer(null)
     if (signal?.aborted) return null
     signal?.addEventListener('abort', withdraw, { once: true })
-    const answer = await signOutAsk.ask({ texts, left, held, keeps })
+    const answer = await signOutAsk.ask({ texts, left, held, keeps, exports })
     signal?.removeEventListener('abort', withdraw)
     if (answer === null || !same() || isSignedOut()) return null
-    if (answer === 'keep') return []
+    if (answer === 'keep') return NOTHING
+    if (answer === 'export') return { remove: [], changes: 'export' }
     if (answer === 'delete') {
       const asked = texts
-      const since = textsNow(who).filter((x) => !asked.some((y) => sameText(x, y)))
-      if (since.length === 0 || keeps) return asked
+      const now = await allNow(who, others)
+      const since = now.filter((x) => !asked.some((y) => sameText(x, y)))
+      if (since.length === 0 || (keeps && !since.some((x) => x.kind === 'device')))
+        return { remove: asked, changes: ofDevice ? 'discard' : undefined }
       // An app that takes everything away would take these unseen.
-      texts = textsNow(who)
+      texts = now
       left = undefined
       continue
     }
     const stop = new AbortController()
     left = await send(qc, who, texts, stop)
     if (!same() || isSignedOut()) return null
-    texts = textsNow(who)
+    texts = await allNow(who, others)
     if (stop.signal.aborted) {
       if (texts.length === 0) return null
       left = undefined
       continue
     }
     // What nobody can send from here stays, as was said.
-    if (keeps && texts.every((x) => x.goes === 'stays')) return []
+    if (keeps && texts.every((x) => x.goes === 'stays' && x.kind !== 'device')) return NOTHING
   }
-  return []
+  return NOTHING
 }
 
 async function send(qc: QueryClient, who: string, texts: UnsentText[], stop: AbortController) {
@@ -185,12 +269,24 @@ async function send(qc: QueryClient, who: string, texts: UnsentText[], stop: Abo
   progress(1, texts.filter((x) => x.goes === 'send').length)
   try {
     const { sendNow } = await import('@/editor/draftSender')
-    return await sendNow(who, texts, {
+    const mine = texts.filter((x) => x.kind !== 'device')
+    const left = await sendNow(who, mine, {
       signal: stop.signal,
       onProgress: progress,
       onSent: (space, page) => draftSent(qc, who, space, page),
       onNote: (space) => noteSent(qc, space),
     })
+    // The app sends its own, with what this window has just handed over to it.
+    await readCopies()
+    for (const c of deviceCopies.get().copies) {
+      if (stop.signal.aborted) break
+      if (c.unsent === 0) continue
+      const why = await sendCopy(c.space)
+      const said = why === 'offline' ? 'answer' : 'now'
+      if (why !== null)
+        texts.filter((x) => x.kind === 'device' && x.space === c.space).forEach((x) => left.set(x.id, said))
+    }
+    return left
   } catch {
     // Its code could not be read, or the locks failed.
     return new Map(texts.map((x) => [x.id, 'answer' as Why]))

@@ -37,7 +37,13 @@ import { ProblemDot } from '@/components/settings/ProblemDot'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useContact } from '@/lib/features'
@@ -234,12 +240,24 @@ function Spaces() {
                   <ProblemDot className="absolute top-1.5 right-1.5" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-48">
-                  {own.map(({ key, label, disabled, run }) => (
-                    <DropdownMenuItem key={key} disabled={disabled} onClick={run}>
-                      {label}
-                      {key === 'settings' && <ProblemDot className="ml-auto" />}
-                    </DropdownMenuItem>
-                  ))}
+                  {own.map(({ key, label, disabled, checked, run }) =>
+                    checked === undefined ? (
+                      <DropdownMenuItem key={key} disabled={disabled} onClick={run}>
+                        {label}
+                        {key === 'settings' && <ProblemDot className="ml-auto" />}
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuCheckboxItem
+                        key={key}
+                        checked={checked}
+                        disabled={disabled}
+                        closeOnClick
+                        onClick={run}
+                      >
+                        {label}
+                      </DropdownMenuCheckboxItem>
+                    ),
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}

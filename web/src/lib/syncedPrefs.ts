@@ -35,6 +35,8 @@ export interface SyncedPrefs extends PrefsStore {
   reset(): void
   // hydrated: the file was read; settled: an attempt to read it ended (read, or not: this browser's copy stands).
   status(): { hydrated: boolean; settled: boolean; personal: boolean; waiting: number }
+  // Whether this device has the person's file as it was last read.
+  has(userId: string): boolean
   // Called when the status changes.
   subscribe(fn: () => void): () => void
   // Asks for the file again now, when it could not be read before.
@@ -297,6 +299,7 @@ export function createSyncedPrefs(o: {
       changed()
     },
     status: () => ({ hydrated, settled, personal, waiting: Object.keys(waiting).length }),
+    has: (userId) => readMirror(local)?.user === userId,
     subscribe(fn) {
       listeners.add(fn)
       return () => void listeners.delete(fn)

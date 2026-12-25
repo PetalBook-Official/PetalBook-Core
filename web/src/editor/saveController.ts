@@ -534,6 +534,10 @@ export function flushAllSaves(): Promise<void> {
 // The editor that is open in this window on a page, if any.
 export const openEditor = (scope: string, id: string): SaveController | undefined =>
   [...live].find((c) => c.isFor(scope, id))
+export const editorsOf = (scope: string): SaveController[] => [...live].filter((c) => c.isFor(scope, c.page.id))
+// What editors of the space that were left are still saving.
+export const savesOf = (scope: string): Promise<unknown> =>
+  Promise.allSettled([...inflightByKey, ...heldByKey].filter(([k]) => k.startsWith(`${scope}/`)).map(([, p]) => p))
 // The person deleted texts as they signed out: an editor that still shows one of them neither writes nor sends it again.
 export function discardOpen(isDeleted: (mark: string) => boolean): void {
   for (const c of [...live]) if (isDeleted(c.textMark)) c.discard()

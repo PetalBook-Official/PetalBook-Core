@@ -913,9 +913,24 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 | 名称 | 类型 | 参数 | 结果 | 没有时 |
 |---|---|---|---|---|
 | `copies.list` | 调用 | 无 | `[{space, state, unsent}]` | 隐藏 |
-| `copies.set` | 调用 | `{space, keep: bool}` | 无 | 隐藏 |
+| `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户 | 隐藏 |
 | `copies.changed` | 事件 | `{space, state}` | | |
+| `engine.request` | 调用 | `{method, path, headers, body}`：`/device/api` 下的一次写入 | `{status, headers, body}`，即引擎的回答 | 页面用 `fetch` 发送 |
+| `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件" |
+| `copies.export` | 调用 | `{space}` | 无；该空间未发送的更改和保留在空间之外的文字已保存为文件，位置由用户选择。用户没有选择时以 `code: 'canceled'` 拒绝，失败时以其他代码拒绝 | 页面不提示保留在空间之外的文字 |
 | `net.changed` | 事件 | `{online}` | | `navigator.onLine` |
+
+- 外壳同时列出 `copies.set` 和 `copies.changed`，且引擎回答
+  `GET /device/api/copies`（docs/api.md，"Kept spaces on a phone"）时，手机上的页面才
+  使用引擎。列表向引擎询问，不用 `copies.list`。
+- `engine.request` 用于不把被拦截请求的正文交给 App 的网页视图，例如 Android。读取始终用
+  `fetch`。
+- 使用引擎的页面在 `account.signOut` 中带 `changes`。`send`：没有剩余的更改，如果有，外壳
+  以 `code: 'unsent'` 拒绝。`export`：外壳先把更改保存为文件，未完成时拒绝。`discard`：
+  用户选择删除它们。收到 `unsent` 后，页面会再次询问用户，即使它自己没有找到任何内容：App
+  中可能有不在列表中的空间的文字。
+- 保留在空间之外的文字（`aside`，docs/api.md）在告知用户 30 天后删除，所以只有外壳列出
+  `copies.export` 时页面才提示。用户关闭提示或 `copies.export` 成功后，页面报告已告知；仅有导出不算，因为用户可能没有拿到文件。
 
 它们是新增的调用和事件，桥的主版本仍为 1。现在一个都不存在，随桌面端的账户窗口
 一起实现。窗口不切换位置，所以没有移交页面的调用。

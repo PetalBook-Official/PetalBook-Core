@@ -59,9 +59,19 @@ func TestAFirstCopyStopsForWifi(t *testing.T) {
 				}
 			})
 			k.srv.Reset()
+			if step == "take:received" {
+				// The rest is still to come when the first part is written down.
+				k.srv.Next(copiestest.Changes, copiestest.Fault{CutAt: 3_000_000, Stall: true})
+			}
 			k.d.svc.Poll()
 			k.waits(t)
 			_, first := k.srv.Bytes()
+			// The server counts an answer when it is done with it, which is later than the
+			// device is when that was cut off.
+			for end := time.Now().Add(10 * time.Second); step == "take:received" && first < 1000 && time.Now().Before(end); {
+				time.Sleep(5 * time.Millisecond)
+				_, first = k.srv.Bytes()
+			}
 			k.srv.Reset()
 			k.d.pass(time.Hour)
 			k.d.svc.Poll()

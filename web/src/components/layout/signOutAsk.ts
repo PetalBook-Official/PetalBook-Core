@@ -4,6 +4,12 @@
 import type { Why } from '@/editor/draftSender'
 import type { UnsentText } from '@/editor/unsentOf'
 
+/** So many texts are named; the others are counted. */
+export const NAMED = 3
+
+/** The `id` of texts nobody can send from here: those beside a kept space (with its id), and what only the app knows of. */
+export const BESIDE = 'beside:'
+
 export interface Asks {
   texts: UnsentText[]
   // After a round of sending: why which text is still here, by its `id`.
@@ -12,8 +18,10 @@ export interface Asks {
   held: boolean
   // Texts can stay on this device.
   keeps: boolean
+  // They are changes in spaces the app keeps here, which go with the sign-out: it can save them as files first.
+  exports?: boolean
 }
-export type Answer = 'send' | 'keep' | 'delete'
+export type Answer = 'send' | 'keep' | 'export' | 'delete'
 export type Phase =
   | { is: 'asking' }
   | { is: 'sending'; at: number; of: number; stop: () => void; stopping: boolean }

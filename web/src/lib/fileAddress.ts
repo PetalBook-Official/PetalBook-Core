@@ -10,6 +10,8 @@
 // right when the page moves); only what the browser is asked to load is mapped.
 
 import { API_BASE, fileUrl } from '@/api/client'
+import { DEVICE_BASE } from '@/api/engine'
+import { isHere } from './deviceSides'
 
 export type Resolved = { kind: 'external'; url: string } | { kind: 'file'; path: string; suffix: string }
 
@@ -52,6 +54,15 @@ export function addressToUrl(space: string, folder: string, address: string): st
   return r.kind === 'external' ? r.url : fileUrl(space, r.path) + r.suffix
 }
 
+// The address of a file of a space as it is asked for now: the space may have gone from the server to the device since, or back.
+const OF_SPACE = /^(?:\/device)?\/api\/spaces\/([^/]+)\/files\//
+export function addressNow(url: string): string {
+  const space = OF_SPACE.exec(url)?.[1]
+  if (space === undefined) return url
+  const base = isHere(decodeURIComponent(space)) ? DEVICE_BASE : API_BASE
+  return base + url.slice(url.indexOf('/spaces/'))
+}
+
 // The extensions the files endpoint sends to be shown (`inlineTypes` in client/localapi/files.go). Everything else it
 // sends to be saved.
 const SHOWN = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|mp3|m4a|ogg|wav|mp4|webm|mov|pdf|txt)$/i
@@ -60,7 +71,9 @@ const SHOWN = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|mp3|m4a|ogg|wav|mp4|webm|m
 // window for it would open empty and close again), under the name the server sends; anything else opens a new window.
 export function linkOpening(url: string): { download: '' } | { target: '_blank' } {
   const path = url.split(/[?#]/, 1)[0]!
-  const file = path.startsWith(`${API_BASE}/spaces/`) || path.startsWith(`${API_BASE}/shared/`)
+  const file = [`${API_BASE}/spaces/`, `${API_BASE}/shared/`, `${DEVICE_BASE}/spaces/`].some((at) =>
+    path.startsWith(at),
+  )
   const saved = file && path.includes('/files/') && !SHOWN.test(path)
   return saved ? { download: '' } : { target: '_blank' }
 }

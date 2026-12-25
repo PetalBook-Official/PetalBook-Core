@@ -1,0 +1,569 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FixtureServer } from '@/api/fixtures/server'
+import type { Page } from '@/api/types'
+import { tk } from '@/i18n/kept'
+import { to } from '@/i18n/onboard'
+import { t } from '@/i18n'
+import { forgetPlaces } from '@/lib/navPlaces'
+import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
+import { click, installDomShims, settle } from '@/testing/harness'
+import { openApp, type PhoneApp } from '@/testing/phoneApp'
+
+// What an app with an engine shows of the spaces it keeps: the switch of the introduction and of the menu, the notice
+// with its list, and the question before somebody signs out.
+
+beforeAll(installDomShims)
+
+let app: PhoneApp | undefined
+let engine: FakeEngine | undefined
+let space = ''
+let id = ''
+beforeEach(() => {
+  localStorage.clear()
+  forgetPlaces()
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+})
+afterEach(async () => {
+  await app?.close()
+  engine?.remove()
+  app = engine = undefined
+  window.history.replaceState(null, '', '/')
+})
+
+const $ = (sel: string) => document.querySelector<HTMLElement>(sel)
+const button = (words: string) =>
+  [...document.querySelectorAll<HTMLElement>('button, [role^="menuitem"]')].find((b) => b.textContent?.trim() === words)
+const sets = () => engine!.shell.calls.filter((c) => c.name === 'copies.set').map((c) => c.payload)
+const asked = () => localStorage.getItem(`pb.keep-asked.${app!.fx.data.auth.users[0].id}`)
+
+interface Start extends NonNullable<Parameters<typeof fakeEngine>[1]> {
+  kept?: boolean
+  tour?: boolean
+  before?: (fx: FixtureServer) => void
+  path?: (space: string) => string
+}
+async function start({ kept = false, tour = false, readOnly, online, shell, before, path }: Start = {}) {
+  app = await openApp((fx) => {
+    const { info } = fx.data.spaces.find((s) => s.info.personal) ?? fx.data.spaces[0]
+    space = info.id
+    id = (fx.on(space)('POST', '/pages', { folder: '', meta: { title: '一页' }, body: '字\n' }).body as Page).id
+    if (tour) localStorage.clear()
+    engine = fakeEngine(fx, { shell, readOnly, online })
+    if (kept) engine.keep(space)
+    before?.(fx)
+    globalThis.fetch = engine.wire(globalThis.fetch)
+    return path?.(space) ?? `/s/${space}/recent`
+  })
+}
+
+describe('the personal space in the introduction', () => {
+  it('is a step of the tour, on, and is kept once the step is left', async () => {
+    await start({ tour: true })
+    await settle(() => $('[data-slot="tour"]') !== null, 'the tour')
+    await settle(() => $('[data-slot="tour-progress"]')!.textContent!.includes('8'), 'the step more', 750)
+    await click(button(to.tour.next)!)
+    await settle(() => $('[data-slot="keep-switch"]') !== null, 'the switch')
+    expect($('[data-slot="keep-switch"] [role="switch"]')!.getAttribute('aria-checked')).toBe('true')
+    expect(sets()).toEqual([])
+    await click(button(to.tour.next)!)
+    await settle(() => sets().length === 1, 'the call')
+    expect(sets()).toEqual([{ space, keep: true }])
+    expect(asked()).toBe('1')
+  })
+
+  const toSwitch = async () => {
+    await start({ tour: true })
+    await settle(() => $('[data-slot="tour"]') !== null, 'the tour')
+    await settle(() => $('[data-slot="tour-progress"]')!.textContent!.includes('8'), 'the step more', 750)
+    await click(button(to.tour.next)!)
+    await settle(() => $('[data-slot="keep-switch"]') !== null, 'the switch')
+  }
+
+  it('is not kept by who skips the tour on that page, and is not asked again', async () => {
+    await toSwitch()
+    await click(button(to.tour.skip)!)
+    await settle(() => $('[data-slot="tour"]') === null, 'closed', 750)
+    expect(asked()).toBe('1')
+    expect(sets()).toEqual([])
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    expect($('[data-slot="keep-offer"]')).toBeNull()
+  })
+
+  it('is not asked alone of who skipped the tour before that page', async () => {
+    await start({ tour: true })
+    await settle(() => $('[data-slot="tour"]') !== null, 'the tour')
+    await settle(() => $('[data-slot="tour-progress"]')!.textContent!.includes('8'), 'the step more', 750)
+    await click(button(to.tour.skip)!)
+    await settle(() => $('[data-slot="tour"]') === null, 'closed', 750)
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    expect($('[data-slot="keep-offer"]')).toBeNull()
+    expect(asked()).toBe('1')
+    expect(sets()).toEqual([])
+  })
+
+  it('follows the switch when somebody goes back to that page', async () => {
+    await toSwitch()
+    // Back says nothing yet, and the page is still there afterwards.
+    await click(button(to.tour.back)!)
+    expect(asked()).toBeNull()
+    await click(button(to.tour.next)!)
+    await settle(() => $('[data-slot="keep-switch"]') !== null, 'the switch again')
+    await click(button(to.tour.next)!)
+    await settle(() => sets().length === 1, 'kept')
+    await click(button(to.tour.back)!)
+    await settle(() => $('[data-slot="keep-switch"]') !== null, 'the switch a third time')
+    await click($('[data-slot="keep-switch"] [role="switch"]')!)
+    await click(button(to.tour.next)!)
+    await settle(() => sets().length === 2, 'let go')
+    expect(sets()).toEqual([
+      { space, keep: true },
+      { space, keep: false },
+    ])
+  })
+
+  it('is kept by the button of the question alone, not by closing it', async () => {
+    await start()
+    await settle(() => $('[data-slot="keep-offer"]') !== null, 'the question', 750)
+    await act(async () => {
+      $('[data-slot="keep-offer"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    await settle(() => $('[data-slot="keep-offer"]') === null, 'closed', 750)
+    expect(sets()).toEqual([])
+    expect(asked()).toBe('1')
+  })
+
+  it('is asked alone where the tour was done elsewhere, and switched off it is never asked again', async () => {
+    await start()
+    await settle(() => $('[data-slot="keep-offer"]') !== null, 'the question', 750)
+    await click($('[data-slot="keep-offer"] [role="switch"]')!)
+    await click(button(tk.offer.done)!)
+    await settle(() => $('[data-slot="keep-offer"]') === null, 'closed', 750)
+    expect(sets()).toEqual([])
+    expect(asked()).toBe('1')
+    await act(async () => engine!.changed())
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    expect($('[data-slot="keep-offer"]')).toBeNull()
+  })
+
+  it.each([
+    ['the space is kept', { kept: true }],
+    ['the engine does not write', { readOnly: true }],
+    [
+      'the organization allows no copies',
+      { before: (fx: FixtureServer) => void Object.assign(fx.data.features, { 'features.offline': false }) },
+    ],
+  ])('is not asked where %s', async (_, o) => {
+    await start(o)
+    await act(async () => void (await new Promise((r) => setTimeout(r, 400))))
+    expect($('[data-slot="keep-offer"]')).toBeNull()
+    expect(asked()).toBeNull()
+  })
+})
+
+describe('“Keep on this device” in the menu of a space', () => {
+  const menu = async () => {
+    const more = () => $(`main button[aria-haspopup="menu"][aria-label^="${t.spaces.current}"]`)
+    await settle(() => more() !== null, 'the menu of the space', 750)
+    await click(more())
+    await settle(() => button(tk.keep) !== undefined, 'the switch', 750)
+    return button(tk.keep)!
+  }
+
+  it('switches it on, and asks before it lets go of changes that are only here', async () => {
+    let refuses = true
+    await start({
+      path: () => '/me',
+      shell: {
+        answers: {
+          'copies.set': (p: unknown) => {
+            const o = p as { keep: boolean; sure?: boolean }
+            if (!o.keep && !o.sure && refuses) throw Object.assign(new Error('unsent'), { code: 'unsent' })
+            if (o.keep) engine!.keep(space)
+            setTimeout(engine!.changed)
+          },
+        },
+      },
+      before: (fx) => localStorage.setItem(`pb.keep-asked.${fx.data.auth.users[0].id}`, '1'),
+    })
+    const item = await menu()
+    expect(item.getAttribute('aria-checked')).toBe('false')
+    await click(item)
+    await settle(() => sets().length === 1, 'the call')
+    expect(sets()[0]).toEqual({ space, keep: true })
+    await settle(() => button(tk.keep) === undefined, 'closed', 750)
+    const again = await menu()
+    await settle(() => again.getAttribute('aria-checked') === 'true', 'on')
+    await click(again)
+    await settle(() => button(tk.remove.cancel) !== undefined, 'the question', 750)
+    await click(button(tk.remove.cancel)!)
+    expect(sets()).toHaveLength(2)
+    refuses = true
+    await settle(() => button(tk.remove.cancel) === undefined, 'gone', 750)
+    await click(await menu())
+    await settle(() => button(tk.remove.confirm) !== undefined, 'the question', 750)
+    await click(button(tk.remove.confirm)!)
+    await settle(() => sets().length === 4, 'the second word')
+    expect(sets().at(-1)).toEqual({ space, keep: false, sure: true })
+  })
+})
+
+describe('what was not sent, and pages kept twice', () => {
+  it('says why, and lists all of it', async () => {
+    await start({ kept: true })
+    await act(async () =>
+      engine!.says(space, {
+        items: [
+          { page: 'NEW', path: '文/新.md', kind: 'new' },
+          { page: id, path: '一页.md', kind: 'changed', held: 'too_large', limit: 1024 * 1024 },
+          { path: '旧.md', kind: 'deleted' },
+        ],
+      }),
+    )
+    await settle(() => $('[data-slot="device-notice"]') !== null, 'the notice', 750)
+    expect($('[data-slot="device-notice"]')!.textContent).toContain('1 MB')
+    await click(button(tk.notice.view)!)
+    await settle(() => $('[data-slot="device-changes"]') !== null, 'the list')
+    const rows = [...document.querySelectorAll('[data-slot="device-changes"] li')]
+    expect(rows.map((r) => r.querySelector('p')!.textContent)).toEqual(['一页', '新', '旧'])
+    expect(rows[0].querySelector('a')!.getAttribute('href')).toContain(id)
+    expect(rows[2].querySelector('a')).toBeNull()
+  })
+
+  it('says nothing of two places or names, of which no second page was kept', async () => {
+    await start({ kept: true })
+    await act(async () =>
+      engine!.says(space, {
+        conflicts: [
+          { kind: 'path', page: id, path: '一页.md' },
+          { kind: 'body', page: id, path: '一页.md', copyPage: 'COPY', copyPath: '一页 (conflict copy).md' },
+        ],
+      }),
+    )
+    await settle(() => $('[data-slot="device-notice"]') !== null, 'the notice', 750)
+    expect($('[data-slot="device-notice"]')!.textContent).toContain(tk.notice.conflicts(1))
+    await click(button(tk.notice.view)!)
+    await settle(() => $('[data-slot="device-changes"]') !== null, 'the list')
+    expect(document.querySelectorAll('[data-slot="device-changes"] section li')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-slot="device-changes"] section a')).toHaveLength(2)
+  })
+
+  it('names a page without a title as the lists do, and never by its file', async () => {
+    let bare = ''
+    await start({
+      kept: true,
+      // (Else it sends them at once.)
+      online: () => false,
+      before: (fx) => {
+        const made = fx.on(space)('POST', '/pages', { folder: '', meta: {}, body: '买一把剪刀\n' }).body as Page
+        bare = made.id
+        engine!.keep(space)
+      },
+    })
+    const file = (page: string) => `2026-11-21-${page.slice(-4).toLowerCase()}.md`
+    await act(async () =>
+      engine!.says(space, {
+        items: [
+          { page: bare, path: `文/${file(bare)}`, from: file(bare), kind: 'moved' },
+          { page: 'UNKNOWN9X4K', path: file('UNKNOWN9X4K'), kind: 'new' },
+          { page: 'GONE7Q2M', path: '2026-11-21-2q4k.md', kind: 'changed' },
+          { page: id, path: '一页.md', from: '旧名.md', kind: 'moved' },
+          { page: 'AWAY', path: '新/书.md', from: '旧/书.md', kind: 'moved' },
+        ],
+      }),
+    )
+    await act(async () =>
+      engine!.says(space, { conflicts: [{ kind: 'body', page: id, path: '一页.md', copyPage: 'C' }] }),
+    )
+    await settle(() => button(tk.notice.view) !== undefined, 'the notice', 750)
+    await click(button(tk.notice.view)!)
+    await settle(() => document.querySelectorAll('[data-slot="device-changes"] ul')[0]?.children.length === 5, 'rows')
+    const rows = [...document.querySelectorAll('[data-slot="device-changes"] ul')[0].children].map((r) =>
+      [...r.querySelectorAll('p')].map((p) => p.textContent),
+    )
+    expect(rows).toEqual([
+      ['买一把剪刀', tk.list.kinds.movedOnly],
+      [t.editor.untitled, tk.list.kinds.new],
+      // (Somebody's own title: its end is not the page's.)
+      ['2026-11-21-2q4k', tk.list.kinds.changed],
+      ['一页', tk.list.kinds.renamed('旧名')],
+      ['书', tk.list.kinds.moved('旧')],
+    ])
+  })
+
+  it('tells of a page kept twice until that is put away', async () => {
+    await start({ kept: true })
+    const twice = { kind: 'body', page: id, path: '一页.md', copyPage: 'COPY', copyPath: '一页 (conflict copy).md' }
+    await act(async () => engine!.says(space, { conflicts: [twice] }))
+    await settle(() => $('[data-slot="device-notice"]')?.dataset.kind === 'conflicts', 'the notice', 750)
+    await click($(`[aria-label="${tk.notice.dismiss}"]`))
+    await settle(
+      () =>
+        $('[data-slot="device-notice"]')?.closest('[aria-hidden="true"], [inert]') != null ||
+        $('[data-slot="device-notice"]') === null,
+      'gone',
+      750,
+    )
+    await act(async () => engine!.says(space, { conflicts: [twice, { ...twice, copyPage: 'COPY2' }] }))
+    await settle(
+      () => $('[data-slot="device-notice"]') !== null && !$('[data-slot="device-notice"]')!.closest('[inert]'),
+      'another one',
+      750,
+    )
+  })
+})
+
+describe('what the engine says of a whole copy', () => {
+  const notice = () => $('[data-slot="device-notice"]')
+  const says = (copy: Record<string, unknown>) => act(async () => engine!.says(space, { copy }))
+  const there = async (kind: string, words: string) => {
+    await settle(() => notice()?.dataset.kind === kind, `the notice of ${kind}`, 750)
+    expect(notice()!.textContent).toContain(words)
+  }
+  const name = () => app!.fx.data.spaces.find((s) => s.info.id === space)!.info.name
+
+  it.each([
+    ['server_full', 'error', tk.why.serverFull],
+    ['client_too_old', 'error', tk.why.tooOld],
+    ['unshared', 'readonly', tk.why.unshared],
+    ['no_permission', 'readonly', tk.why.readonly],
+    ['another_word', 'readonly', tk.why.readonly],
+  ])('says why nothing goes: %s', async (reason, state, words) => {
+    await start({ kept: true, online: () => false })
+    await says({ state, reason, unsent: 2 })
+    await there('held', tk.notice.notSent(name(), words))
+  })
+
+  it('says that a space could not be kept, and not that something was not sent', async () => {
+    await start({ kept: true })
+    await says({ state: 'error', reason: 'names', unsent: 0, held: 1, synced: undefined })
+    await there('copy', tk.notice.notKept(name(), tk.why.names))
+    expect(button(tk.notice.view)).toBeUndefined()
+    await says({ state: 'error', reason: 'disk_full', unsent: 0, held: 0, synced: 1 })
+    await settle(() => !!notice()?.textContent?.includes(tk.notice.notCurrent(name(), tk.why.deviceFull)), 'the other')
+  })
+
+  it.each(['waiting', 'offline', 'paused', 'failed'])('says nothing of what passes: %s', async (reason) => {
+    await start({ kept: true, online: () => false })
+    await says({ state: 'unsent', reason, unsent: 1 })
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    expect(notice()).toBeNull()
+  })
+
+  const aside = () => engine!.asked.filter((a) => a.path.endsWith('/aside')).map((a) => a.body)
+  it('tells of texts beside the space, and tells the engine only when that is put away', async () => {
+    await start({ kept: true, shell: { calls: ['copies.export'] } })
+    await says({ aside: 3 })
+    await there('aside', tk.notice.aside(3, name(), 30))
+    expect(aside()).toEqual([])
+    await click($(`[aria-label="${tk.notice.dismiss}"]`))
+    await settle(() => aside().length === 1, 'the engine was told')
+    expect(aside()).toEqual(['{"shown":3}'])
+    await settle(() => !notice() || notice()!.closest('[inert], [aria-hidden="true"]') !== null, 'gone', 750)
+  })
+
+  it('has them saved by the app, and says that they were seen only once they are', async () => {
+    let fails = true
+    await start({
+      kept: true,
+      shell: {
+        calls: ['copies.export'],
+        answers: {
+          'copies.export': () => {
+            if (fails) throw Object.assign(new Error('closed'), { code: 'canceled' })
+          },
+        },
+      },
+    })
+    await says({ aside: 1 })
+    await there('aside', tk.notice.aside(1, name(), 30))
+    const exports = () => engine!.shell.calls.filter((c) => c.name === 'copies.export').map((c) => c.payload)
+    await click(button(tk.signOut.export)!)
+    await settle(() => exports().length === 1, 'the first call')
+    await there('aside', tk.notice.aside(1, name(), 30))
+    expect(aside()).toEqual([])
+    fails = false
+    await click(button(tk.signOut.export)!)
+    await settle(() => !notice() || notice()!.closest('[inert], [aria-hidden="true"]') !== null, 'gone', 750)
+    expect(exports()).toEqual([{ space }, { space }])
+    expect(aside()).toEqual(['{"shown":1}'])
+  })
+
+  it('says nothing of them in an app that cannot save them: they stay until one can', async () => {
+    await start({ kept: true })
+    await says({ aside: 3 })
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    expect(notice()).toBeNull()
+    expect(aside()).toEqual([])
+  })
+
+  it('reads the list again when it is opened, also when there are as many as before', async () => {
+    await start({ kept: true, online: () => false })
+    const held = { kind: 'changed', held: 'refused' }
+    await act(async () => engine!.says(space, { items: [{ page: 'A', path: '甲.md', ...held }] }))
+    await settle(() => button(tk.notice.view) !== undefined, 'the notice', 750)
+    // Another one is held by now.
+    await act(async () => engine!.says(space, { items: [{ page: 'B', path: '乙.md', ...held }] }))
+    await click(button(tk.notice.view)!)
+    await settle(() => $('[data-slot="device-changes"]')?.textContent?.includes('乙') === true, 'the list of now', 750)
+  })
+})
+
+describe('signing out with changes in a kept space', () => {
+  const answer = (which: string) =>
+    $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
+  const leaves = () => engine!.shell.calls.filter((c) => c.name === 'account.signOut').map((c) => c.payload)
+  const signOut = async (o: Start = {}, items?: Record<string, unknown>[] | (() => Record<string, unknown>[])) => {
+    // (Not sent by itself before it is asked.)
+    let sends = false
+    await start({
+      kept: true,
+      path: () => '/me',
+      online: () => sends,
+      ...o,
+      shell: { calls: ['account.signOut', 'account.signOut.keep', ...(o.shell?.calls ?? [])], ...o.shell },
+    })
+    if (items) await act(async () => engine!.says(space, { items: Array.isArray(items) ? items : items() }))
+    else
+      await act(async () => {
+        engine!.device.data.spaces[0].pages.find((p) => p.id === id)!.body = '在设备上写的\n'
+        engine!.changed()
+      })
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    sends = true
+  }
+
+  it('sends them first: the server has them, and the app is told that nothing is left', async () => {
+    await signOut()
+    await click(button(tk.signOut.view)!)
+    expect($('[data-slot="sign-out-texts"]')!.textContent).toContain('一页')
+    expect(answer('keep')!.disabled).toBe(true)
+    await click(answer('send'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(leaves()).toEqual([{ keep: false, changes: 'send' }])
+    expect(app!.fx.data.spaces.find((s) => s.info.id === space)!.pages.find((p) => p.id === id)!.body).toBe(
+      '在设备上写的\n',
+    )
+  })
+
+  it('deletes them only when that is the answer, and says so to the app', async () => {
+    await signOut({}, [{ page: id, path: '一页.md', kind: 'changed', held: 'refused' }])
+    expect(answer('send')!.disabled).toBe(true)
+    expect(leaves()).toEqual([])
+    await click(answer('delete'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(leaves()).toEqual([{ keep: false, changes: 'discard' }])
+  })
+
+  it('names a page without a title that no list has read by the first words the device has', async () => {
+    let bare = ''
+    const before = (fx: FixtureServer) => {
+      bare = (fx.on(space)('POST', '/pages', { folder: '', meta: {}, body: '## 买一把剪刀\n' }).body as Page).id
+      engine!.keep(space)
+    }
+    await signOut({ before }, () => [
+      { page: bare, path: `2026-11-21-${bare.slice(-4).toLowerCase()}.md`, kind: 'changed' },
+    ])
+    await click(button(tk.signOut.view)!)
+    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.change.changed('买一把剪刀'))
+  })
+
+  it('names a page without a title as the lists do', async () => {
+    await signOut({}, [{ page: 'UNKNOWN9X4K', path: '2026-11-21-9x4k.md', kind: 'new' }])
+    await click(button(tk.signOut.view)!)
+    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.change.new(t.editor.untitled))
+  })
+
+  it('has them saved as files by an app that can', async () => {
+    await signOut({ shell: { calls: ['account.signOut', 'account.signOut.keep', 'account.signOut.export'] } })
+    await click(answer('export'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(leaves()).toEqual([{ keep: false, changes: 'export' }])
+  })
+})
+
+describe('a connection that is found gone by the first list of a space', () => {
+  it('shows that list from the device', async () => {
+    let gone = false
+    await start({ kept: true, path: () => '/me', online: () => !gone })
+    const list = () => engine!.asked.some((a) => a.path.startsWith(`/spaces/${space}/pages`))
+    await settle(() => $('[data-nav="home"]') !== null, 'the bar', 750)
+    const through = globalThis.fetch
+    globalThis.fetch = (async (input, init) => {
+      if (gone && !String(input).startsWith('/device/')) throw new TypeError('Failed to fetch')
+      return through(input, init)
+    }) as typeof fetch
+    // Nothing has been read of the space, and nobody knows yet.
+    gone = true
+    await click($('[data-nav="home"]')!)
+    await settle(list, 'the list is asked of the device', 750)
+    await settle(() => document.body.textContent!.includes('一页'), 'the list', 750)
+  }, 40_000)
+})
+
+describe('signing out with texts that no list has', () => {
+  const answer = (which: string) =>
+    $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
+  const leaves = () => engine!.shell.calls.filter((c) => c.name === 'account.signOut').map((c) => c.payload)
+  const calls = ['account.signOut', 'account.signOut.keep', 'account.signOut.export']
+  const press = async () => {
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+  }
+
+  it('asks about those kept beside a space, which nothing sends', async () => {
+    await start({ kept: true, path: () => '/me', shell: { calls } })
+    await act(async () => engine!.says(space, { copy: { aside: 2 } }))
+    await press()
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
+    await click(button(tk.signOut.view)!)
+    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.aside(2, name))
+    expect(answer('send')!.disabled).toBe(true)
+    await click(answer('export'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(leaves()).toEqual([{ keep: false, changes: 'export' }])
+  })
+
+  it('asks when the app says that there is something the page does not know of', async () => {
+    await start({
+      kept: true,
+      path: () => '/me',
+      shell: {
+        calls,
+        answers: {
+          'account.signOut': (p: unknown) => {
+            if ((p as { changes?: string }).changes === 'send') throw Object.assign(new Error(), { code: 'unsent' })
+          },
+        },
+      },
+    })
+    await press()
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    await click(button(tk.signOut.view)!)
+    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.others)
+    expect(leaves()).toEqual([{ keep: false, changes: 'send' }])
+    await click(answer('delete'))
+    await settle(() => leaves().length === 2, 'signed out', 750)
+    expect(leaves()[1]).toEqual({ keep: false, changes: 'discard' })
+  })
+})
+
+describe('a start with changes of an earlier one', () => {
+  it('reads the space from the device until the server has them, with a connection too', async () => {
+    await start({
+      kept: true,
+      path: (s) => `/s/${s}/p/${id}`,
+      before: () => void (engine!.device.data.spaces[0].pages.find((p) => p.id === id)!.body = '昨天写的\n'),
+    })
+    const words = () => $('.tiptap.pb-prose')?.textContent
+    await settle(() => words() !== undefined, 'the page', 750)
+    expect(words()).toBe('昨天写的')
+    const stored = () => app!.fx.data.spaces.find((s) => s.info.id === space)!.pages.find((p) => p.id === id)!.body
+    await settle(() => stored() === '昨天写的\n', 'the server has it', 1500)
+    expect(words()).toBe('昨天写的')
+  }, 40_000)
+})

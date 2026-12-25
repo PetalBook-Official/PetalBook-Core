@@ -63,6 +63,7 @@ export function AdminViewBanner({ space }: { space: SpaceInfo }) {
     <div
       role="status"
       data-slot="admin-view-banner"
+      data-ground="amber"
       className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200"
     >
       <Eye aria-hidden className="size-4 shrink-0" />

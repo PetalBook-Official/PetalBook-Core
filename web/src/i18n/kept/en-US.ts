@@ -1,0 +1,122 @@
+// The spaces a phone's app keeps on the device (docs/design/apps.md, §6.8; server-spaces-offline.md, §4.3).
+export const keptEn = {
+  // Of each space, in its menu.
+  keep: 'Keep on this device',
+  keepFailed: 'The setting could not be changed. Try again later.',
+  remove: {
+    title: (space: string) => `Remove “${space}” from this device?`,
+    text: 'Some changes in this space are only on this device. They will be deleted and cannot be recovered.',
+    confirm: 'Remove and delete changes',
+    cancel: 'Cancel',
+  },
+  // The step of the tour, also shown alone.
+  offer: {
+    title: 'Keep your pages at hand',
+    body: 'Pages you have opened stay on this device. Your whole personal space can be kept here as well.',
+    label: 'Keep your personal space on this device',
+    help: 'View and edit it without a connection. The first copy waits for Wi‑Fi, and attachments are downloaded when opened.',
+    note: 'You can change this in the menu of the space at any time.',
+    done: 'Continue',
+  },
+  // The marks of the lists.
+  marks: {
+    new: 'New',
+    newHelp: 'New: the page is on this device and will be sent automatically',
+    moved: 'Moved',
+    movedHelp: 'Moved: the change is on this device and will be sent automatically',
+    deleted: 'Deleted',
+    deletedHelp: 'Deleted: the change is on this device and will be sent automatically',
+    held: 'Not accepted',
+    heldHelp: 'Not accepted: the change is kept on this device and cannot be sent as it is',
+  },
+  notice: {
+    notSent: (space: string, reason: string) => `Changes in “${space}” were not sent: ${reason}`,
+    conflicts: (n: number) =>
+      n === 1
+        ? 'A page was changed here and elsewhere. Both versions were kept.'
+        : `${n} pages were changed here and elsewhere. Both versions of each were kept.`,
+    notKept: (space: string, reason: string) => `“${space}” could not be kept on this device: ${reason}`,
+    notCurrent: (space: string, reason: string) => `“${space}” on this device is not up to date: ${reason}`,
+    // Texts that a server put back to an older state does not have, or for which the space had no place.
+    aside: (n: number, space: string, days: number) =>
+      n === 1
+        ? `One text from “${space}” is only on this device and no longer in the space. It is deleted ${days} days after you dismiss this message or save it as a file.`
+        : `${n} texts from “${space}” are only on this device and no longer in the space. They are deleted ${days} days after you dismiss this message or save them as files.`,
+    saveFailed: 'The files could not be saved. Try again later.',
+    view: 'View changes',
+    dismiss: 'Dismiss',
+  },
+  // Why something was not sent; it follows a colon, or stands alone under the name of a page.
+  why: {
+    tooLarge: (limit: string) => `the page is larger than ${limit}.`,
+    tooLargeUnknown: 'the page is too large.',
+    name: 'some systems cannot store this name.',
+    notAPage: 'the file is not a valid page.',
+    notAFile: 'the file is not an ordinary file.',
+    withHeld: 'it belongs with a file that cannot be sent.',
+    refused: 'the server did not accept it.',
+    copySetting: 'settings of a space can only be changed online.',
+    missing: 'its content is neither on this device nor on the server.',
+    unreadable: 'it cannot be read on this device.',
+    several: (n: number) => `${n} files cannot be sent.`,
+    readonly: 'you can no longer edit this space.',
+    unshared: 'this space is no longer shared with you.',
+    gone: 'this space is no longer on the server.',
+    disabled: 'this space is disabled.',
+    restoring: 'this space is being restored.',
+    signedOut: 'you are signed out on this device. Sign in again.',
+    serverFull: 'the server is out of storage space.',
+    deviceFull: 'the storage on this device is full.',
+    tooOld: 'this version of the app is too old. Update the app.',
+    names: 'some systems cannot store the names of some of its files.',
+    otherState: 'the copy on this device no longer matches the space on the server.',
+    window: 'the server or this device did not accept some text.',
+  },
+  list: {
+    title: 'Changes on this device',
+    help: 'Not yet sent to the server.',
+    none: 'All changes were sent.',
+    loading: 'Loading…',
+    kinds: {
+      new: 'New',
+      changed: 'Changed',
+      moved: (from: string) => `Moved from ${from}`,
+      movedOnly: 'Moved',
+      renamed: (from: string) => `Renamed from ${from}`,
+      deleted: 'Deleted',
+      draft: 'Draft',
+      unreadable: 'Cannot be read',
+    },
+    conflicts: 'Two versions kept',
+    conflictsHelp: 'Compare them, then delete the one you do not need.',
+    original: 'Version on the server',
+    copy: 'Version from this device',
+    more: (n: number) => `and ${n} more`,
+  },
+  save: {
+    saved: (when: string) => `Saved on this device, ${when}. It will be sent to the server automatically.`,
+    savedName: 'Saved on this device',
+  },
+  signOut: {
+    title: (n: number) => `Sign out with ${n} ${n === 1 ? 'change' : 'changes'} not sent?`,
+    help: 'Only on this device. Deleted changes cannot be recovered.',
+    view: 'View changes',
+    more: (n: number) => `and ${n} more`,
+    change: {
+      new: (name: string) => `New: ${name}`,
+      changed: (name: string) => `Changed: ${name}`,
+      moved: (name: string) => `Moved: ${name}`,
+      deleted: (name: string) => `Deleted: ${name}`,
+    },
+    // A space kept here goes with the sign-out, so its changes cannot stay.
+    removes:
+      'Spaces kept on this device are removed when you sign out. Changes that were not sent cannot be recovered.',
+    // No changes: texts kept beside a space, and whatever else the app has that the page cannot name.
+    aside: (n: number, space: string) => `${n} ${n === 1 ? 'text' : 'texts'} no longer in “${space}”`,
+    others: 'Other texts on this device',
+    // Of these alone.
+    cannotSend: 'These texts cannot be sent.',
+    export: 'Save as files',
+    unsent: 'This device could not be cleared, because changes were not sent. Try again.',
+  },
+}

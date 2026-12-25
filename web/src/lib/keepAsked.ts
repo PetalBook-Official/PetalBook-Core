@@ -1,0 +1,56 @@
+// Whether a person was asked on this device to keep their personal space here (docs/design/apps.md, §6.8): once, in the
+// introduction. What they chose is the app's to know; that they were asked is written here, so that a space they let go
+// later is not offered again.
+
+import { useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { useSession, useSpaces } from '@/api/hooks'
+import { useCopies } from '@/hooks/use-copies'
+import { tk } from '@/i18n/kept'
+import { currentPersonId } from './currentPerson'
+import { useFeature } from './features'
+import { setCopy } from './shell'
+import { viewAsId } from './viewAs'
+
+const keyOf = (who: string) => `pb.keep-asked.${who}`
+const listeners = new Set<() => void>()
+const subscribe = (fn: () => void) => {
+  listeners.add(fn)
+  return () => void listeners.delete(fn)
+}
+// (Where nothing can be written down it would be asked at every start: not at all, then.)
+function wasAsked(who: string): boolean {
+  try {
+    return localStorage.getItem(keyOf(who)) !== null
+  } catch {
+    return true
+  }
+}
+
+/** The personal space, while the question is still to be put. */
+export function useKeepOffer(): string | null {
+  const who = useSession().data?.user?.id
+  const spaces = useSpaces().data?.spaces
+  const { on, copies } = useCopies()
+  const allowed = useFeature('features.offline')
+  const asked = useSyncExternalStore(subscribe, () => !who || wasAsked(who))
+  const own = spaces?.find((s) => s.personal && !s.disabled)?.id
+  if (!on || asked || allowed !== true || !own || viewAsId() !== null) return null
+  return copies.some((c) => c.space === own) ? null : own
+}
+
+/** What was chosen, on the page about it. Who leaves it without choosing keeps what everybody has: the pages they opened. */
+export function answerKeep(space: string, keep: boolean): void {
+  const who = currentPersonId()
+  if (who === null) return
+  try {
+    localStorage.setItem(keyOf(who), '1')
+  } catch {
+    // Asked again another time.
+  }
+  listeners.forEach((fn) => fn())
+  if (keep) letCopy(space, true)
+}
+/** Who comes back to that page may choose again. */
+export const letCopy = (space: string, keep: boolean): void =>
+  void setCopy(space, keep).then((done) => done !== 'done' && toast.error(tk.keepFailed))

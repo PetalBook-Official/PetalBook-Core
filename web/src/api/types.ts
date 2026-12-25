@@ -1028,7 +1028,7 @@ export interface HistoryItem {
   rev?: string
   change: VersionChange
   // How the change was made, when it did not come from the web app.
-  via?: 'mcp' | 'token'
+  via?: 'mcp' | 'token' | 'offline'
 }
 export interface HistoryList {
   items: HistoryItem[]

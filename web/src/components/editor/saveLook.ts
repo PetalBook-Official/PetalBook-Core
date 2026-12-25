@@ -1,6 +1,7 @@
 import { ApiError } from '@/api/client'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
+import { tk } from '@/i18n/kept'
 import { tps } from '@/i18n/pageSharing'
 import { tu } from '@/i18n/usage'
 import { fileTooLargeText } from '@/lib/fileTooLarge'
@@ -40,6 +41,7 @@ export function saveLook({
   kept,
   savedAt,
   local,
+  device = false,
   headerBroken = false,
   trying = false,
   away = false,
@@ -52,6 +54,8 @@ export function saveLook({
   kept: boolean
   savedAt: string
   local: boolean
+  // The page is with the engine in the app (lib/deviceSides), which sends it: what is saved is on this device.
+  device?: boolean
   // The source view has a header that cannot be read: what depends on it is not sent (source/useSourceView).
   headerBroken?: boolean
   // Another try after a failure is out.
@@ -89,7 +93,13 @@ export function saveLook({
   if (headerBroken && snapshot.state !== 'error' && snapshot.state !== 'conflict')
     return failed('warning', s.headerBroken)
 
-  if (away && !local) {
+  if (device && (snapshot.state === 'saved' || snapshot.state === 'drafted'))
+    return {
+      ...look(away ? 'cloud-off' : 'cloud-upload', 'laptop-minimal', 'muted', tk.save.saved(when())),
+      name: tk.save.savedName,
+    }
+
+  if (away && !local && !device) {
     if (snapshot.state === 'saved')
       return { ...off(s.offlineUpToDate(when())), name: s.offlineUpToDateName, action: undefined }
     if (snapshot.state === 'drafted')

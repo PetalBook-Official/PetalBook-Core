@@ -14,8 +14,9 @@ import { letGo } from './letGo'
 
 // page: a page's own draft. aside: a second text of a page, from another window. shared: of a page that is shared on its
 // own. source: source text whose header does not read. note: a quick note. template: one that met a newer version.
-// unread: a draft in a format this version does not read.
-export type UnsentKind = 'page' | 'aside' | 'shared' | 'source' | 'note' | 'template' | 'unread'
+// unread: a draft in a format this version does not read. device: a change in a space an app keeps on the device, which
+// is no text of this window (lib/deviceCopies has them; components/layout/useSignOut adds them).
+export type UnsentKind = 'page' | 'aside' | 'shared' | 'source' | 'note' | 'template' | 'unread' | 'device'
 
 export interface UnsentText {
   kind: UnsentKind
@@ -70,6 +71,9 @@ function wordsIn(node: DocJSON | undefined): string {
   }
   return words
 }
+/** What a page is called that is told by its title and its text alone; '' when there are neither. */
+export const nameOfText = (title: unknown, body: string): string =>
+  (typeof title === 'string' && cut(title)) || firstWords(body)
 const nameOfDraft = (d: StoredDraft): string =>
   cut(d.fields.title) || (d.bodyText !== undefined ? firstWords(d.bodyText) : cut(wordsIn(d.bodyJson)))
 function nameOfSource(text: string): string {

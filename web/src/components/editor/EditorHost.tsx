@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -8,26 +8,28 @@ import { usePlaceGone } from '@/lib/navPlaces'
 import type { Page } from '@/api/types'
 import {
   invalidateListings,
-  seenPage,
   pageReadAfter,
   pageReadMark,
   useActiveSpace,
   usePage,
+  useSeenPage,
   useSession,
   useSpacePermissions,
   useUrls,
 } from '@/api/hooks'
 import { docToMarkdown } from '@/markdown'
-import { draftRef, draftRefFor, draftsToOpen } from '@/editor/draftStore'
+import { draftRef, draftRefFor, draftsToOpen, loadDraft } from '@/editor/draftStore'
 import { hold, pageOf, settled } from '@/editor/pageLock'
 import { waitForSaves } from '@/editor/saveController'
 import { recoverDraft } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/components/common'
 import { EditorSkeleton } from '@/components/skeletons'
+import { Reveal } from '@/components/ui/motion'
 import { useSliding } from '@/components/ui/slide'
 import { EditorSession } from '@/components/editor/EditorSession'
 import { knownPage, useKnownDocument, useKnownHead, type KnownDocument } from '@/components/editor/PageHead'
+import { KeptBar, KeptPage, putBack, useLate, type KeptNote } from '@/components/editor/KeptPage'
 import { StillBar } from '@/components/editor/StillBar'
 import { useStillPage } from '@/components/editor/stillPage'
 import { StillTap } from '@/components/editor/stillTap'
@@ -36,6 +38,8 @@ import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
 import { failureText, isLost } from '@/lib/failure'
+import { onSides, sideOf } from '@/lib/deviceSides'
+import { inShell } from '@/lib/shell'
 import { useDefaultWidth, widthOfPage } from '@/lib/pageWidth'
 import { loadMode } from '@/source/editMode'
 import { t } from '@/i18n'
@@ -43,10 +47,40 @@ import { tcn } from '@/i18n/connection'
 import { inPlace } from '@/lib/place'
 
 const isAway = () => connection.state() === 'away'
+const onReach = (fn: () => void) => {
+  const off = [connection.subscribe(fn), onSides(fn)]
+  return () => off.forEach((f) => f())
+}
+
+// What says nothing of the page itself: no answer, or a fault of the server's.
+const isPassing = (e: Error) => isLost(e) || (e instanceof ApiError && (e.status >= 500 || e.status === 429))
+
+export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
+  // The line above a page that is shown as it was kept comes and goes over whatever the page is drawn as.
+  const [note, setNote] = useState<KeptNote | null>(null)
+  return (
+    <>
+      <Reveal edge open={!!note}>
+        {note && <KeptBar note={note} />}
+      </Reveal>
+      <PageLoader space={space} id={id} frame={frame} onKept={setNote} />
+    </>
+  )
+}
 
 // The editor's loader: reads the page, shows its state while it loads or when it cannot be read, and opens one
 // editor session per page, in the full page or in a side peek (`frame`).
-export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
+function PageLoader({
+  space,
+  id,
+  frame,
+  onKept,
+}: {
+  space: string
+  id: string
+  frame: EditorFrame
+  onKept: (note: KeptNote | null) => void
+}) {
   // Local drafts belong to a person: `local` in single-user mode.
   const userId = useSession().data?.user?.id ?? 'local'
   const { write, erase, quota } = useSpacePermissions()
@@ -79,13 +113,31 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   const sessionKey = `${userId}/${space}/${id}/${gained}`
   // (Over a quota a page that was being written on goes on being typed: EditorSession.)
   const mayWrite = write || (erase && quota !== null)
-  const { page, unread, error, refetch } = useFreshPage(space, id, sessionKey, userId, mayWrite)
+  const { page, unread, error, refetch, away } = useFreshPage(space, id, sessionKey, userId, mayWrite)
   // While the page loads, what it will look like as far as is known: the width its header named when it was last read
   // (else the person's default), and the way the person edits (a peek is rich text alone).
   const read = usePage(space, id).data
   // What was read a moment ago stands in until the page is here.
-  const qc = useQueryClient()
-  const seen = page ? null : seenPage(qc, space, id)
+  const { page: seen, at, looking } = useSeenPage(space, id, !page)
+  // In an app it stands there whole, to read, when the answer is late or does not come. (Not where this device has text
+  // that the page would not show, unless it cannot be opened either.)
+  const late = useLate(inShell() && !!seen, sessionKey)
+  const kept =
+    inShell() && !!seen && (error ? isPassing(error) : (late || away) && !loadDraft(draftRefFor(userId, space, id)))
+  const asking = !error && !away
+  useEffect(() => {
+    onKept(kept ? { at, asking, write } : null)
+  }, [onKept, kept, at, asking, write])
+  // The editor takes its place where it was read.
+  const scrolled = useRef(0)
+  const leaves = useCallback((y: number) => void (scrolled.current = y), [])
+  const opened = !!page
+  useLayoutEffect(() => {
+    if (!opened || scrolled.current === 0) return
+    const y = scrolled.current
+    scrolled.current = 0
+    return putBack(y)
+  }, [opened])
   const width = widthOfPage((read ?? seen)?.meta, useDefaultWidth())
 
   // On a phone the page slides in, and its editor is made once it stands. One that has been made stays.
@@ -97,7 +149,7 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   useEffect(() => () => tap.drop(), [tap, sessionKey])
   const press = (button: string) => tap.keep(button)
   const known = useKnownDocument(space, id, page ?? seen)
-  const head = useKnownHead(id, known, press)
+  const head = useKnownHead(id, known, press, kept)
   const still = useStillPage({
     page: loadMode() === 'source' ? null : wait ? page : seen,
     head,
@@ -125,7 +177,14 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
       />
     )
   }
-  if (error) {
+  if (kept)
+    return (
+      <>
+        <FrameBar frame={frame} space={space} id={id} known={known} fixed />
+        <KeptPage page={seen} space={space} head={head} width={width} write={write} onLeave={leaves} />
+      </>
+    )
+  if (error && !looking) {
     const missing = error instanceof ApiError && error.code === 'not_found'
     // Whatever was typed here and never saved is kept: offer it back.
     if (missing) return <MissingPage space={space} id={id} userId={userId} frame={frame} />
@@ -201,7 +260,9 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
   }
   // It is known already that nothing answers: the page is not waited for, only what was still on its way when it was
   // left (the text may change by that).
-  const away = useSyncExternalStore(connection.subscribe, isAway)
+  // (A page that an app has on the device is read from there.)
+  const outOfReach = () => isAway() && sideOf(space, id) === 'server'
+  const away = useSyncExternalStore(onReach, outOfReach)
   const waits = away && !current.page
   const openKept = useEffectEvent(() => {
     const lost = Object.assign(new ApiError(0, 'network', tcn.reach.none.title), { lost: 'read' as const })
@@ -214,7 +275,7 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
     void waitForSaves(space, id)
       .then(() => settled(pageOf(draftRef(userId, space, id))))
       .then(() => {
-        if (!over && isAway()) openKept()
+        if (!over && isAway() && sideOf(space, id) === 'server') openKept()
       })
     return () => void (over = true)
   }, [waits, space, id, userId])
@@ -231,6 +292,7 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
     unread: current.unread,
     error: current.page || query.isFetching ? null : query.error,
     refetch,
+    away,
   }
 }
 
@@ -241,6 +303,7 @@ function FrameBar({
   id,
   known,
   onPress,
+  fixed,
 }: {
   frame: EditorFrame
   space: string
@@ -248,6 +311,7 @@ function FrameBar({
   // Of a page that is loading.
   known?: KnownDocument
   onPress?: (button: string) => void
+  fixed?: boolean
 }) {
   const urls = useUrls()
   const qc = useQueryClient()
@@ -256,7 +320,8 @@ function FrameBar({
     const folder = knownPage(qc, space, id)?.folder
     return folder ? urls.folder(folder) : urls.home()
   }
-  if (frame.kind === 'page') return <StillBar space={space} id={id} known={known} up={up} onPress={onPress} />
+  if (frame.kind === 'page')
+    return <StillBar space={space} id={id} known={known} up={up} onPress={onPress} fixed={fixed} />
   return (
     <TopBar variant="panel">
       <PeekControls frame={frame} id={id} />

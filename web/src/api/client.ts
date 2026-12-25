@@ -11,12 +11,27 @@ import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { noteRestoring } from '@/lib/restoring'
 import {
+  askedOfDevice,
+  isHere,
+  noteSidesKnown,
+  noteDeviceWrite,
+  noteOfDevice,
+  noteServerDraft,
+  isOfDevice,
+  sidesKnown,
+  sideOf,
+  spacesHere,
+  whenSidesKnown,
+} from '@/lib/deviceSides'
+import {
   beginSignIn,
   beginsSignIn,
   onAccountChanged,
   renewSession,
   renewsSession,
   signOutByShell,
+  keepsSpaces,
+  type LeaveChanges,
   signsOutByShell,
   type AccountAnswer,
 } from '@/lib/shell'
@@ -29,10 +44,12 @@ import {
 } from '@/lib/currentPerson'
 import { currentTenantId, keepMadeFor, runInTenant, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 import { tcn } from '@/i18n/connection'
+import { tk } from '@/i18n/kept'
 
 import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, waitOf, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
-import { REQUEST_HEADER, writeIds, type WriteId } from './writeIds'
+import { DEVICE_BASE, toDevice } from './engine'
+import { randomId, REQUEST_HEADER, writeIds, type WriteId } from './writeIds'
 
 import { ENDED_REASONS } from './types'
 import type { AnnouncementBar } from './announcementTypes'
@@ -264,6 +281,8 @@ export class ApiError extends Error {
   waits?: number
   // Where what a write made is (the Location of the answer).
   location?: string
+  // Of a sign-out that the app refused: it has something that was not sent.
+  unsent?: boolean
   // The server's number for the request that was refused, and when the answer came (components/common, "Copy details").
   request?: string
   at?: number
@@ -404,6 +423,20 @@ function readMarker(): string | null | undefined {
   } catch {
     return undefined
   }
+}
+
+/** Who is signed in here, as far as this device was told: '' after a sign-out, null or undefined where it does not say. */
+export const signedInMark = readMarker
+
+// Whether the person on the screen is from a kept session, which the server has not confirmed yet.
+let adopted = false
+/** The app begins as the person of a session that was kept (lib/lastAnswers), as if the server had just given it. */
+export function adoptSession(s: SessionInfo) {
+  notePlace(s)
+  accountsServer = s.mode === 'accounts'
+  markSignedIn()
+  rememberUser(s.user?.id ?? null)
+  adopted = s.user !== null
 }
 
 const namesAnother = () => {
@@ -905,6 +938,13 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const who = bound ?? (opts.anyone || SIGN_IN_PATHS.test(barePath) ? currentPersonId() : actingPersonId())
   const kind = kindOf(method, barePath, opts.blob !== undefined, opts.body)
   const write = method !== 'GET'
+  // (An app that keeps spaces says at once which of them have changes here.)
+  if (!write && !sidesKnown() && barePath.startsWith('/spaces/') && keepsSpaces() && viewAsId() === null)
+    await Promise.race([whenSidesKnown(), new Promise((r) => setTimeout(r, SIDES_MS))]).then(noteSidesKnown)
+  // Of a space that is with the engine in the app. (Not a write that the server may have made already.)
+  const copy = opts.id?.before ? null : askedOfDevice(barePath, who)
+  if (copy !== null || (barePath === '/search' && connection.state() === 'away' && spacesHere().length > 0))
+    return askDevice<T>(path, method, kind, opts, copy)
   const body = opts.blob ?? (opts.body === undefined ? (write ? '{}' : undefined) : JSON.stringify(opts.body))
   const place = [method, path, tenant ?? '', scope ?? ''].join('\n')
   const id = write ? (opts.id ?? writeIds.take(place, body, connection.instance())) : null
@@ -1063,6 +1103,108 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   }
 }
 
+// How long the engine is waited for as the app starts. (It answers from memory.)
+const SIDES_MS = 2_000
+// The same of the engine in the app (lib/deviceSides). It is on this device: the connection has no part in it, and what it
+// refuses says nothing of the session or of the space on the server.
+async function askDevice<T>(
+  path: string,
+  method: Method,
+  kind: Kind,
+  opts: RequestOptions,
+  space: string | null,
+): Promise<T> {
+  // A device sends no files.
+  if (opts.blob) throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? t.errors.unknown)
+  const write = method !== 'GET'
+  const headers = {
+    Accept: 'application/json',
+    'Accept-Language': lang,
+    ...(write ? { 'Content-Type': 'application/json', [REQUEST_HEADER]: opts.id?.id ?? randomId() } : {}),
+  }
+  const body = write ? JSON.stringify(opts.body ?? {}) : undefined
+  const ask = async (at: string, how: Method) => {
+    const {
+      status,
+      headers: said,
+      text,
+    } = await toDevice({
+      path: at,
+      method: how,
+      headers,
+      body: how === 'GET' ? undefined : body,
+      signal: opts.signal,
+      keepalive: opts.keepalive && byteLength(body ?? '') < KEEPALIVE_LIMIT,
+    })
+    if (status === 204) return undefined as T
+    let json: unknown
+    try {
+      json = text ? JSON.parse(text) : null
+    } catch {
+      throw new Lost('cut')
+    }
+    if (status < 200 || status >= 300) throw refusalOf(status, said, json)
+    noteOfDevice(json)
+    return json as T
+  }
+  const done = write && space !== null ? noteDeviceWrite(space) : undefined
+  const release = holdWork(path, { method, kind, background: opts.background })
+  try {
+    try {
+      return await ask(path, method)
+    } catch (e) {
+      // Once more, a write with its id: the engine makes it once.
+      if (!(e instanceof Lost) || opts.signal?.aborted) throw e
+      return await ask(path, method)
+    }
+  } catch (e) {
+    if (e instanceof Lost)
+      throw Object.assign(new ApiError(0, 'network', write ? tcn.write.unknown : tcn.part), {
+        lost: write ? ('unknown' as const) : ('read' as const),
+      })
+    if (e instanceof ApiError && e.code === 'already_done') {
+      const made = e.location?.replace(DEVICE_BASE, API_BASE)
+      if (made?.startsWith(`${API_BASE}/spaces/`)) return await ask(made.slice(API_BASE.length), 'GET')
+      if (method === 'DELETE') return undefined as T
+    }
+    throw e
+  } finally {
+    done?.()
+    release()
+  }
+}
+
+// What a refusal says, for whoever asked.
+function refusalOf(status: number, headers: Headers, json: unknown): ApiError {
+  const err = (json ?? {}) as {
+    error?: string
+    message?: string
+    current?: Page
+    draft?: PageDraft | null
+    committed?: CommittedDraft
+  }
+  const wait = waitOf((h) => headers.get(h))
+  // The text for people is by code; only a code the client has no text for shows what the server said.
+  const text = err.error ? apiErrorText(err.error, errorParams(err.error, json, wait), err.message) : undefined
+  const refusal = new ApiError(
+    status,
+    (err.error as ErrorCode) || 'unknown',
+    text || err.message || t.errors.requestFailed(status),
+    // What the server did with the draft that is gone travels with the page it made.
+    err.current && err.committed ? { ...err.current, committed: err.committed } : err.current,
+    (status === 429 || err.error === 'restoring') && wait ? wait : undefined,
+    err.draft,
+    typeof err.error === 'string' && DAILY_CODES.has(err.error)
+      ? reasonOf(err as { error: string; header?: unknown; field?: unknown })
+      : undefined,
+    json ?? undefined,
+    err.message,
+  )
+  refusal.waits = wait
+  refusal.location = headers.get('Location') ?? undefined
+  return refusal
+}
+
 interface Sending {
   path: string
   method: Method
@@ -1209,24 +1351,7 @@ async function send<T>(s: Sending): Promise<T> {
       const space = /^\/spaces\/([^/]+)/.exec(barePath)?.[1]
       if (space && loud) noteRestoring(decodeURIComponent(space), json, wait)
     }
-    // The text for people is by code; only a code the client has no text for shows what the server said.
-    const text = err.error ? apiErrorText(err.error, errorParams(err.error, json, wait), err.message) : undefined
-    const refusal = new ApiError(
-      res.status,
-      (err.error as ErrorCode) || 'unknown',
-      text || err.message || t.errors.requestFailed(res.status),
-      // What the server did with the draft that is gone travels with the page it made.
-      err.current && err.committed ? { ...err.current, committed: err.committed } : err.current,
-      (res.status === 429 || err.error === 'restoring') && wait ? wait : undefined,
-      err.draft,
-      typeof err.error === 'string' && DAILY_CODES.has(err.error)
-        ? reasonOf(err as { error: string; header?: unknown; field?: unknown })
-        : undefined,
-      json ?? undefined,
-      err.message,
-    )
-    refusal.waits = wait
-    refusal.location = res.headers.get('Location') ?? undefined
+    const refusal = refusalOf(res.status, res.headers, json)
     if (gone && s.renews) throw new SessionGone(numbered(refusal), endedReasonOf(err.reason))
     throw numbered(refusal)
   }
@@ -1277,7 +1402,8 @@ const scopeQuery = (s: ViewScope) => ('folder' in s ? `folder=${enc(s.folder)}` 
 // is from the root of the space, and each segment is percent-encoded.
 export function fileUrl(space: string, path: string): string {
   const segments = path.split('/').filter((s) => s !== '')
-  return `${API_BASE}/spaces/${enc(space)}/files/${segments.map(enc).join('/')}`
+  // (Of a space that is with the engine in the app, from there.)
+  return `${isHere(space) ? DEVICE_BASE : API_BASE}/spaces/${enc(space)}/files/${segments.map(enc).join('/')}`
 }
 
 // Where a file of a page shared on its own is (docs/api.md, "Sharing one page, and links"): `path` is what the page's
@@ -1326,7 +1452,11 @@ export function spaceApi(space: string, tenant?: string) {
       request<ViewList>(base(`/views?${scopeQuery(scope)}`), { signal }),
     putViews: (scope: ViewScope, input: PutViewsInput, signal?: AbortSignal) =>
       request<ViewList>(base('/views'), { method: 'PUT', body: { ...scope, ...input }, signal }),
-    getPage: (id: string, signal?: AbortSignal, quiet?: boolean) => request<Page>(pageBase(id), { signal, quiet }),
+    getPage: async (id: string, signal?: AbortSignal, quiet?: boolean) => {
+      const page = await request<Page>(pageBase(id), { signal, quiet })
+      if (!isOfDevice(page)) noteServerDraft(space, id, !!page.draft)
+      return page
+    },
     // `id`: of the write, where it is remembered for longer than this window lives (lib/capture).
     createPage: (input: CreatePageInput = {}, opts: { quiet?: boolean; id?: WriteId } = {}) =>
       request<Page>(base('/pages'), { method: 'POST', body: input, ...opts }),
@@ -1342,17 +1472,27 @@ export function spaceApi(space: string, tenant?: string) {
     batchPages: (input: BatchPagesInput) => request<BatchAnswer>(base('/pages/batch'), { method: 'POST', body: input }),
 
     // Drafts: what autosave writes. The file changes only on commit.
-    putDraft: (id: string, input: DraftInput, opts: { keepalive?: boolean; quiet?: boolean } = {}) =>
-      request<DraftReceipt>(pageBase(id, '/draft'), { method: 'PUT', body: input, ...opts }),
+    putDraft: (id: string, input: DraftInput, opts: { keepalive?: boolean; quiet?: boolean } = {}) => {
+      // (Before it goes out: it may arrive though its answer does not.)
+      if (sideOf(space, id) === 'server') noteServerDraft(space, id, true)
+      return request<DraftReceipt>(pageBase(id, '/draft'), { method: 'PUT', body: input, ...opts })
+    },
     // With a version, only that draft is deleted (409 when it is another).
-    deleteDraft: (id: string, version?: string, rev?: string, quiet?: boolean) =>
-      request<void>(
+    deleteDraft: async (id: string, version?: string, rev?: string, quiet?: boolean) => {
+      const side = sideOf(space, id)
+      await request<void>(
         pageBase(id, `/draft${version ? `?version=${enc(version)}${rev ? `&rev=${enc(rev)}` : ''}` : ''}`),
         { method: 'DELETE', quiet },
-      ),
+      )
+      if (side === 'server') noteServerDraft(space, id, false)
+    },
     // Only the draft of that version is committed (409 with the page and the draft otherwise).
-    commitPage: (id: string, version: string) =>
-      request<Page>(pageBase(id, '/commit'), { method: 'POST', body: { version } }),
+    commitPage: async (id: string, version: string) => {
+      const side = sideOf(space, id)
+      const page = await request<Page>(pageBase(id, '/commit'), { method: 'POST', body: { version } })
+      if (side === 'server') noteServerDraft(space, id, !!page.draft)
+      return page
+    },
 
     // Who links to a page (20 at a time), and where its own links lead.
     backlinks: (id: string, cursor?: string, signal?: AbortSignal) =>
@@ -1674,6 +1814,7 @@ export const api = {
   // --- session and signing in ---
   session: async (signal?: AbortSignal, of: Pick<RequestOptions, 'tenant'> = {}) => {
     const before = currentPersonId()
+    const known = learned
     let s: SessionInfo
     for (let read = 1; ; read++) {
       const said = readMarker()
@@ -1702,6 +1843,10 @@ export const api = {
         rememberUser(s.user.id)
       }
     }
+    // The person the app began as is not signed in any more, as any other request would be told. (Elsewhere the session
+    // itself says that nobody is: a page that needs no sign-in goes on.)
+    if (!s.user && adopted && learned === known && viewAsId() === null) markSignedOut(s.endedReason)
+    adopted = false
     return s
   },
   // The session's current organization, which a request that names none falls back to (the switcher sets it).
@@ -1782,11 +1927,12 @@ export const api = {
   // Ends the session. A session made through a SAML provider that has a logout service of its own answers where to
   // go on to sign out there (a signed request): that address, else null.
   // In an app it is the app's sign-in that ends, and this session with it. `keep`: texts that are on no server stay on this
-  // device, whoever typed them (editor/unsentOf, `textsStay`).
-  logout: async (keep: boolean): Promise<string | null> => {
+  // device, whoever typed them (editor/unsentOf, `textsStay`). `changes`: what becomes of those in the spaces kept there.
+  logout: async (keep: boolean, changes?: LeaveChanges): Promise<string | null> => {
     if (signsOutByShell()) {
-      await signOutByShell(keep).catch(() => {
-        throw new ApiError(0, 'unknown', t.auth.failed)
+      await signOutByShell(keep, changes).catch((e: { code?: unknown } | null) => {
+        const unsent = e?.code === 'unsent'
+        throw Object.assign(new ApiError(0, 'unknown', unsent ? tk.signOut.unsent : t.auth.failed), { unsent })
       })
       forgetLastAccount()
       rememberUser(null)

@@ -1,6 +1,6 @@
 // TanStack Query hooks over the API client.
 
-import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMatch } from 'react-router'
 import {
   keepPreviousData,
@@ -16,11 +16,14 @@ import {
   skipToken,
 } from '@tanstack/react-query'
 import { forgetKept } from '@/lib/kept'
+import { isLost } from '@/lib/failure'
+import { keepsAnswers, pageOnDevice } from '@/lib/lastAnswers'
 import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
 import { currentTenantId } from '@/lib/currentTenant'
 import { currentPersonId } from '@/lib/currentPerson'
-import { forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
+import { appClients, forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
+import { isOpen } from '@/lib/deviceSides'
 import { browserNotifyOn } from '@/lib/browserNotify'
 import { draftRef } from '@/editor/draftStore'
 import { pageOf, settled } from '@/editor/pageLock'
@@ -246,6 +249,10 @@ export const syncOf = (s: SpaceInfo | undefined): SyncState => s?.sync ?? 'local
 //
 // One for the tab, whatever organization it acts in: it is read from the site's client even under an organization's
 // (lib/tenantClient). Its `current` and permissions are those of the organization the tab acts in (the requests carry it).
+// A read that got no answer is made again by lib/connectionWatch, not by every part that is drawn meanwhile.
+const unlessLost = <T, K extends QueryKey>(q: Query<T, Error, T, K>) =>
+  q.state.data === undefined || !isLost(q.state.error)
+
 export function useSession() {
   const qc = mainClientOf(useQueryClient())
   return useQuery(
@@ -254,6 +261,7 @@ export function useSession() {
       queryFn: ({ signal }) => api.session(signal),
       staleTime: Infinity,
       gcTime: Infinity,
+      refetchOnMount: unlessLost,
     },
     qc,
   )
@@ -275,6 +283,7 @@ export function useSpaces() {
     queryKey: keys.spaces,
     queryFn: ({ signal }) => api.spaces(signal),
     staleTime: Infinity,
+    refetchOnMount: unlessLost,
     retryOnMount: useUnwatched(keys.spaces),
     // Someone else may have removed this person from a space, or deleted it: coming
     // back to the window asks once, however long it has been.
@@ -1054,6 +1063,33 @@ export function keepSeen(qc: QueryClient, space: string, id: string, page: Page 
   if (page) qc.getQueryCache().build<Page, Error>(qc, { queryKey, gcTime: SEEN_MS }).setData(page)
 }
 
+export interface SeenPage {
+  page: Page | null
+  // When the server gave it.
+  at: number
+  // An app may have it from an earlier start, which is being looked for (lib/lastAnswers).
+  looking: boolean
+}
+/** A page as it was last read, in this start or, in an app, in one before. */
+export function useSeenPage(space: string, id: string, wanted: boolean): SeenPage {
+  const qc = useQueryClient()
+  const key = `${space}/${id}`
+  const [found, setFound] = useState<{ key: string; page: Page | null; at: number } | null>(null)
+  const here = wanted ? seenPage(qc, space, id) : null
+  const looks = wanted && !here && found?.key !== key && keepsAnswers()
+  useEffect(() => {
+    if (!looks) return
+    let live = true
+    void pageOnDevice(tenantOfClient(qc) ?? '', space, id).then((kept) => {
+      if (live) setFound({ key, page: kept?.page ?? null, at: kept?.at ?? 0 })
+    })
+    return () => void (live = false)
+  }, [looks, qc, space, id, key])
+  if (here) return { page: here, at: qc.getQueryState(seenKey(space, id))?.dataUpdatedAt ?? 0, looking: false }
+  const kept = wanted && found?.key === key ? found : null
+  return { page: kept?.page ?? null, at: kept?.at ?? 0, looking: looks }
+}
+
 export function usePage(space: string, id: string) {
   const qc = useQueryClient()
   return useQuery({
@@ -1122,6 +1158,22 @@ export function invalidateListings(qc: QueryClient, space: string) {
     qc.invalidateQueries({ queryKey: keys.sidebar(space) }),
   ])
 }
+
+// A space is asked of the engine in the app from now on, or of the server again (lib/deviceCopies): what is on the screen
+// of it is read there. Not the page somebody has open: its editor keeps its side, and looks for itself.
+// A first read that is still on its way is given up: it would be waited for, and the request that finds out that there is no
+// connection is the one that fails right after the space was moved for it.
+export function copyMoved(space: string): void {
+  for (const qc of appClients()) {
+    const moved = {
+      queryKey: ['space', space],
+      predicate: ({ queryKey: [, , part, id] }: Query) => !(part === 'page' && isOpen(space, id as string)),
+    }
+    const first = (q: Query) => moved.predicate(q) && q.state.data === undefined && q.isActive()
+    void qc.cancelQueries({ ...moved, predicate: first }).then(() => qc.invalidateQueries(moved))
+  }
+}
+export const copyRenewed = (space: string) => appClients().forEach((qc) => void invalidateListings(qc, space))
 
 // What a person's own listings name a page by while they have a draft of it: the server puts the draft's label (its
 // title, else the first line of its body that has text, as plain text and cut) in place of the file's, for them alone.

@@ -1,0 +1,179 @@
+// A stand-in for the engine of a phone's app (docs/api.md, "Kept spaces on a phone: `/device/api`"), for tests only: a
+// second fixture server that holds the kept spaces, asked below `/device/api`, and what the app says of it on the
+// bridge. It sends what it has when it is asked to settle, as the real one does by itself too. Never imported by the app.
+
+import type { SpaceData, StoredPage } from '@/api/fixtures/data/model'
+import { fixtureFetch } from '@/api/fixtures/fetch'
+import { sweepDrafts } from '@/api/fixtures/routes/drafts'
+import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
+import { installFakeShell, type FakeShell } from './fakeShell'
+import { ours } from './ours'
+
+type Item = Record<string, unknown>
+export interface FakeEngine {
+  shell: FakeShell
+  // What the device holds.
+  device: FixtureServer
+  // What was asked of the device.
+  asked: { method: string; path: string; body?: string }[]
+  // `fetch` with the device in front of `through`.
+  wire: (through: typeof fetch) => typeof fetch
+  keep: (space: string) => void
+  // What the device says of a copy, in place of what it finds.
+  says: (space: string, what: { copy?: Item; items?: Item[]; conflicts?: Item[] }) => void
+  changed: () => void
+  remove: () => void
+}
+
+const copyOf = <T>(v: T): T => structuredClone(v)
+const same = (a: StoredPage, b: StoredPage) =>
+  a.body === b.body && a.folder === b.folder && a.file === b.file && JSON.stringify(a.meta) === JSON.stringify(b.meta)
+const pathOf = (p: StoredPage) => (p.folder ? `${p.folder}/${p.file}` : p.file)
+
+export function fakeEngine(
+  server: FixtureServer,
+  o: {
+    // Whether the engine can reach the server now.
+    online?: () => boolean
+    shell?: Parameters<typeof installFakeShell>[0]
+    // Only what is there before writing is switched on.
+    readOnly?: boolean
+  } = {},
+): FakeEngine {
+  const device = createFixtureServer({ now: () => Date.now(), mode: 'accounts' })
+  Object.assign(device.data, copyOf(server.data), { spaces: [] })
+  const synced = new Map<string, SpaceData>()
+  const said = new Map<string, { copy?: Item; items?: Item[]; conflicts?: Item[] }>()
+  const asked: FakeEngine['asked'] = []
+  const find = (d: FixtureServer, id: string) => d.data.spaces.find((s) => s.info.id === id)
+  const take = (id: string) => {
+    const there = find(server, id)!
+    device.data.spaces = [...device.data.spaces.filter((s) => s.info.id !== id), { ...copyOf(there), drafts: {} }]
+    synced.set(id, copyOf(there))
+  }
+  const itemsOf = (id: string): Item[] => {
+    const now = find(device, id)!
+    const was = synced.get(id)!
+    const items: Item[] = []
+    for (const p of now.pages) {
+      const before = was.pages.find((x) => x.id === p.id)
+      const draft = !!now.drafts[p.id]
+      if (before && same(before, p)) {
+        if (draft) items.push({ page: p.id, path: pathOf(p), kind: 'draft' })
+      } else if (!before) items.push({ page: p.id, path: pathOf(p), kind: 'new' })
+      else if (pathOf(before) !== pathOf(p))
+        items.push({ page: p.id, path: pathOf(p), from: pathOf(before), kind: 'moved' })
+      else items.push({ page: p.id, path: pathOf(p), kind: 'changed' })
+    }
+    for (const p of was.pages)
+      if (!now.pages.some((x) => x.id === p.id)) items.push({ page: p.id, path: pathOf(p), kind: 'deleted' })
+    return items
+  }
+  const listOf = (id: string) => said.get(id)?.items ?? itemsOf(id)
+  const conflictsOf = (id: string) => said.get(id)?.conflicts ?? []
+  const changed = () => shell.emit('copies.changed', {})
+
+  const settle = (id: string) => {
+    if (o.online && !o.online()) return { settled: false, reason: 'offline', unsent: listOf(id).length }
+    const held = said.get(id)?.items?.filter((x) => x.held) ?? []
+    if (held.length) return { settled: false, reason: 'held', unsent: held.length }
+    sweepDrafts(device.data, Date.now(), 0, 0)
+    const now = find(device, id)!
+    const was = synced.get(id)!
+    const there = find(server, id)!
+    const inConflict: Item[] = []
+    for (const p of now.pages) {
+      const before = was.pages.find((x) => x.id === p.id)
+      if (before && same(before, p)) continue
+      const at = there.pages.findIndex((x) => x.id === p.id)
+      if (at < 0) there.pages.push(copyOf(p))
+      else if (before && same(before, there.pages[at])) there.pages[at] = copyOf(p)
+      else {
+        const copy = { ...copyOf(p), id: `${p.id}C`, file: p.file.replace(/\.md$/, ' (conflict copy).md') }
+        there.pages.push(copy)
+        inConflict.push({ kind: 'body', page: p.id, path: pathOf(p), copyPage: copy.id, copyPath: pathOf(copy) })
+      }
+    }
+    for (const p of was.pages)
+      if (!now.pages.some((x) => x.id === p.id)) there.pages = there.pages.filter((x) => x.id !== p.id)
+    take(id)
+    said.set(id, { conflicts: inConflict })
+    changed()
+    return { settled: true, unsent: 0 }
+  }
+
+  const answer = fixtureFetch(device)
+  const json = (body: unknown, status = 200) => ours(JSON.stringify(body), { status })
+  const wire: FakeEngine['wire'] = (through) => async (input, init) => {
+    const url = String(input)
+    if (!url.startsWith('/device/api/')) return through(input, init)
+    const method = init?.method ?? 'GET'
+    const path = url.slice('/device/api'.length)
+    const body = typeof init?.body === 'string' ? init.body : undefined
+    asked.push({ method, path, body })
+    if (o.readOnly && (method !== 'GET' || path.startsWith('/copies'))) return json({ error: 'no_permission' }, 403)
+    if (path === '/copies')
+      return json({
+        copies: device.data.spaces.map(({ info }) => {
+          const items = listOf(info.id)
+          return {
+            space: info.id,
+            name: info.name,
+            personal: !!info.personal,
+            state: items.length ? 'unsent' : 'ok',
+            files: 0,
+            of: 0,
+            unsent: items.length,
+            held: items.filter((x) => x.held).length,
+            conflicts: conflictsOf(info.id).length,
+            synced: 1,
+            ...said.get(info.id)?.copy,
+          }
+        }),
+      })
+    const [, id, what] = /^\/copies\/([^/]+)\/(unsent|settle|aside)$/.exec(path) ?? []
+    const space = decodeURIComponent(id ?? /^\/spaces\/([^/?]+)/.exec(path)?.[1] ?? '')
+    if (!find(device, space)) return json({ error: 'not_found' }, 404)
+    if (what === 'unsent') return json({ items: listOf(space), conflicts: conflictsOf(space) })
+    if (what === 'settle') return json(settle(space))
+    if (what === 'aside') {
+      const copy = said.get(space)?.copy ?? {}
+      if ((JSON.parse(body ?? '{}') as { shown?: number }).shown === copy.aside) {
+        said.set(space, { ...said.get(space), copy: { ...copy, aside: undefined } })
+        setTimeout(changed)
+      }
+      return json({ aside: said.get(space)?.copy?.aside ?? 0 })
+    }
+    const res = await answer(`/api${path}`, init)
+    if (method !== 'GET') setTimeout(changed)
+    return res
+  }
+  const shell = installFakeShell({
+    platform: 'ios',
+    ...o.shell,
+    calls: ['app.ready', 'copies.set', 'unsent.changed', ...(o.shell?.calls ?? [])],
+    events: ['copies.changed', ...(o.shell?.events ?? [])],
+    answers: {
+      'copies.set': (p: unknown) => {
+        const { space, keep } = p as { space: string; keep: boolean }
+        if (keep) take(space)
+        else device.data.spaces = device.data.spaces.filter((s) => s.info.id !== space)
+        setTimeout(changed)
+      },
+      ...o.shell?.answers,
+    },
+  })
+  return {
+    shell,
+    device,
+    asked,
+    wire,
+    keep: take,
+    says: (space, what) => {
+      said.set(space, { ...said.get(space), ...what })
+      changed()
+    },
+    changed,
+    remove: shell.remove,
+  }
+}

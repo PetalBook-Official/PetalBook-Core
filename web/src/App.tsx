@@ -96,6 +96,7 @@ import { UpdateHost } from '@/components/update/UpdateHost'
 import { watchConnection, watchQueries } from '@/lib/connectionWatch'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
+import { keepsFor } from '@/lib/lastAnswers'
 import { t } from '@/i18n'
 import { tdr } from '@/i18n/drop'
 import { tps } from '@/i18n/pageSharing'
@@ -162,7 +163,10 @@ const PREFS_WAIT_MS = 1200
 function PrefsGate({ userId, children }: { userId: string; children: ReactNode }) {
   // A view as a person reads nothing of the person's own: the browser's copy is used, and nothing is written back.
   const viewing = viewAsId() !== null
-  const [ready, setReady] = useState(viewing || prefs.status().hydrated)
+  // An app that begins with what is on the device has the file as it was last read, and does not wait.
+  const [ready, setReady] = useState(
+    () => viewing || prefs.status().hydrated || (keepsFor(userId) && prefs.has(userId)),
+  )
   useEffect(() => {
     if (viewing) return
     let live = true
