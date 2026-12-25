@@ -861,6 +861,9 @@ function lostText(kind: Kind, path: string, lost: NonNullable<ApiError['lost']>,
 // first time: it may have been made (docs/api.md, "Answers that never came").
 const CHECKS_FIRST = [401, 403, 404, 507]
 
+const appRefused = (code = 'app_refused') =>
+  new ApiError(403, code as ErrorCode, apiErrorText(code, {}) ?? t.errors.unknown)
+
 const lostSession = () =>
   Object.assign(new ApiError(0, 'network', lostText('read', '/session', 'read', false)), { lost: 'read' as const })
 
@@ -952,7 +955,12 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
         throw noAnswer('unknown')
       }
     }
-    if (begins && (await beginSignIn()) === 'offline') throw noAnswer('notSent')
+    if (begins) {
+      const { result, code } = await beginSignIn()
+      if (result === 'offline') throw noAnswer('notSent')
+      // Going on would make a browser's session in the app, which could not be finished.
+      if (result === 'refused') throw appRefused(code)
+    }
     for (;;) {
       const instance = connection.instance()
       const since = renewals
@@ -1005,9 +1013,12 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
           if (!(await reverifyHost(reverifyOfferOf(e.body)))) throw e
           continue
         }
-        if (e.code === 'signin_expired' && begins && !begun) {
+        // Refused before anything was done, on any route: the server knows the app's sign-in no more.
+        if (e.code === 'signin_expired' && !begun && beginsSignIn()) {
           begun = true
-          if ((await beginSignIn(true)) === 'ok') continue
+          const { result, code } = await beginSignIn(true)
+          if (result === 'ok') continue
+          if (result === 'refused') throw appRefused(code)
         }
         if (e.code === 'already_done') {
           if (id) writeIds.made(place, id)

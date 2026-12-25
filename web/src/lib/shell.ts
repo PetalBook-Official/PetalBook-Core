@@ -171,18 +171,30 @@ export async function finishSignIn(): Promise<Finished> {
 // `ended`: the app has no credential, or the server takes it no more. What failed otherwise is no such word: a page must
 // not be taken away because of it.
 export type AccountAnswer = 'ok' | 'ended' | 'offline'
-async function account(name: string, payload?: object): Promise<AccountAnswer> {
+async function account(
+  name: string,
+  payload?: object,
+  look?: (answer: Record<string, unknown>) => void,
+): Promise<AccountAnswer> {
   try {
-    const { result } = ((await current()!.call(name, payload)) ?? {}) as { result?: unknown }
+    const answer = ((await current()!.call(name, payload)) ?? {}) as Record<string, unknown>
+    look?.(answer)
+    const { result } = answer
     return result === 'ok' || result === 'ended' ? result : 'offline'
   } catch {
     return 'offline'
   }
 }
 // Before the page asks for a session of its own: the app begins a sign-in, or goes on with the one it has begun.
-// `again`: the server no longer knows that one.
+// `again`: the server no longer knows that one. `refused`: the server takes no app, or not this one.
 export const beginsSignIn = () => has('account.signIn')
-export const beginSignIn = (again = false) => account('account.signIn', again ? { again: true } : {})
+export async function beginSignIn(again = false): Promise<{ result: AccountAnswer | 'refused'; code?: string }> {
+  let refused: { code?: string } | undefined
+  const result = await account('account.signIn', again ? { again: true } : {}, (a) => {
+    if (a.result === 'refused') refused = typeof a.code === 'string' ? { code: a.code } : {}
+  })
+  return refused ? { result: 'refused', ...refused } : { result }
+}
 // The page's session ended: the app makes another from its credential.
 export const renewsSession = () => has('account.renew')
 export const renewSession = () => account('account.renew')

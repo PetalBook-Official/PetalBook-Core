@@ -968,7 +968,7 @@ Calls (web to shell):
 | `update.restart` | none; `denied` when no version is ready or the window is not in front | none; the answer may not arrive | Nothing of updates is shown |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name}]` | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
-| `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
+| `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
 | `account.reauthenticate` | `{provider, tenant?}`: slugs | As `signin.external` | The page goes to the provider, as today |
 | `account.signOut` | none | none, once this device holds nothing of the person any more, without a network too; rejects when that failed | `POST /api/logout` as today |
@@ -1008,8 +1008,10 @@ an app". A shell that lists `signin.finish` does all of this:
   passkey, an invitation, a registration), also while somebody is signed in: an invitation can be
   accepted there as another person. The shell begins an attempt (`POST /api/app/signin`, without
   the access token), or keeps the open one, and from then on adds `PetalBook-Signin` to
-  the page's requests to `/api`. After `409 signin_expired` the page calls it once more with
-  `again: true`, which begins a new attempt, and repeats the request.
+  the page's requests to `/api`. After `409 signin_expired`, on any route, the page calls it once more with
+  `again: true`, which begins a new attempt, and repeats the request. When the server refuses the attempt
+  (`403 app_refused`) it answers `refused` with the server's code: the page says so, stays where it is and
+  sends nothing. Attempts are in the server's memory, so after a restart it knows none of them.
 - `signin.external` is for a provider. The shell begins an attempt if none is open, opens the
   sheet, checks `state`, sends the code, and puts the session it gets into the cookies of the
   page; only then it answers `signedIn`. `link` is the ticket of a link: that attempt is begun

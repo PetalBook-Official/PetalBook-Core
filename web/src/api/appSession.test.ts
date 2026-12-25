@@ -3,6 +3,7 @@
 // was asked meanwhile goes on.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { badWire } from '@/testing/badWire'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { ours } from '@/testing/ours'
 import {
@@ -13,6 +14,7 @@ import {
   rememberUser,
   spaceApi,
   watchAccount,
+  type ApiError,
 } from './client'
 import { DEMO_MEMBER, MOCK_ADMIN } from './fixtures/data/people'
 import { fixtureFetch } from './fixtures/fetch'
@@ -133,6 +135,35 @@ describe('what makes a session', () => {
     fx.fail('POST', '/api/login', 409, { code: 'signin_expired' }, { times: 1 })
     await accountApi.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
     expect(named('account.signIn').map((c) => c.payload)).toEqual([{}, { again: true }])
+  })
+
+  it.each([['app_refused'], [undefined]])('stops where the server takes no app (%s), and says so', async (code) => {
+    rememberUser(null)
+    fx.data.auth.signedIn = null
+    shell.remove()
+    shell = installFakeShell({
+      platform: 'ios',
+      calls: ['account.signIn'],
+      answers: { 'account.signIn': { result: 'refused', code } },
+    })
+    const e = await accountApi
+      .login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
+      .catch((err: unknown) => err)
+    expect(e).toMatchObject({ status: 403, code: 'app_refused', message: apiErrorText('app_refused', {}) })
+    expect(net.asked.filter((r) => r.method === 'POST')).toHaveLength(0)
+  })
+
+  it('a step before it goes out again too when the server knows the sign-in no more, once', async () => {
+    fx.fail('POST', '/api/auth/email/begin', 409, { code: 'signin_expired' }, { times: 1 })
+    await accountApi
+      .emailCodeBegin({ email: 'somebody@example.com' })
+      .catch((e: ApiError) => expect(e.code).not.toBe('signin_expired'))
+    expect(named('account.signIn').map((c) => c.payload)).toEqual([{ again: true }])
+    fx.fail('POST', '/api/auth/email/begin', 409, { code: 'signin_expired' }, { times: 5 })
+    await expect(accountApi.emailCodeBegin({ email: 'somebody@example.com' })).rejects.toMatchObject({
+      code: 'signin_expired',
+    })
+    expect(named('account.signIn')).toHaveLength(2)
   })
 
   // An invitation, or a link that confirms an account, may be opened where somebody is signed in: without a sign-in of
