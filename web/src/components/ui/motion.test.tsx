@@ -164,10 +164,13 @@ describe('a step', () => {
     expect(of('page-1')[0].frames[1]).toMatchObject({ opacity: 0, transform: 'translateX(64px)' })
   })
 
-  it('on a phone the steps of a page go the whole width without a fade, and what stays stands', async () => {
+  it('on a phone the steps of a page go the whole width without a fade, and only the mark stands', async () => {
     const Page = ({ n }: { n: number }) => (
       <Steps step={`${n}`} depth={n} pages data-at="card">
-        <p data-at="mark">mark</p>
+        <p data-at="mark" data-carry="mark">
+          mark
+        </p>
+        <p data-at="both">{`on ${n}`}</p>
         <p key={n} data-at={`page-${n}`}>
           {n}
         </p>
@@ -187,6 +190,10 @@ describe('a step', () => {
     expect(of('page-0')[0].frames.map((f) => f.transform)).toEqual(['none', `translateX(${-w}px)`])
     expect(new Set(of('page-0')[0].frames.map((f) => f.opacity)).size).toBe(1)
     expect(of('mark')).toHaveLength(0)
+    // What both steps have goes with its page, and the copy says what it said.
+    const both = of('both').map((p) => [p.el.textContent, p.frames.at(-1)?.transform])
+    expect(both).toHaveLength(2)
+    expect(both).toContainEqual(['on 0', `translateX(${-w}px)`])
     const card = document.querySelector<HTMLElement>('[data-at="card"]')!
     expect(card.style.overflowX).toBe('clip')
     await act(async () => played.forEach((p) => p.end()))

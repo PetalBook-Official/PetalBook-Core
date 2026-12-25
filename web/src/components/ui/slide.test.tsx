@@ -129,7 +129,7 @@ describe('the two pages', () => {
     expect(slideNow()).toBeNull()
     prepareSlide(main, true)
     startSlide(main)
-    expect(slideNow()).toEqual({ how: 'back', began: 5100 })
+    expect(slideNow()).toEqual({ how: 'back', began: 5100, ms: 400 })
   })
 
   it('stand at once: nothing fades in on the one that comes until it stands', () => {

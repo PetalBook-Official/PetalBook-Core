@@ -287,7 +287,8 @@ function look(root: HTMLElement, depth: number): Shot {
 // that shrinks to nothing (or grows from less than nothing), so the surface always has the height of its content, and
 // a message or a captcha that opens meanwhile has its room.
 // `shift` is for one whose steps are pages of their own, all alike in shape: they travel that far instead of a little.
-// `pages`: on a phone each step is the page, and goes the width of the screen as one does (ui/slide).
+// `pages`: on a phone each step is the page, and all of it but the mark goes the width of the screen, as one does
+// (ui/slide).
 export class Steps extends Component<
   { step?: string; depth?: number; join?: string; shift?: number; pages?: boolean } & ComponentProps<'div'>
 > {
@@ -314,9 +315,16 @@ export class Steps extends Component<
         this.running.push(flow(p.node, { opacity: 0, transform: `translateY(${SHIFT}px)` }))
   }
 
+  // On a phone, with a way to go: the step is the page.
+  private isPage = (depth: number) => !!this.props.pages && depth !== this.depth && window.matchMedia(PHONE).matches
+
   getSnapshotBeforeUpdate(prev: { step?: string; depth?: number }): Shot | null {
     if (prev.step === this.props.step || !this.root.current || !motionOk()) return null
-    return look(this.root.current, prev.depth ?? 0)
+    const depth = prev.depth ?? 0
+    const shot = look(this.root.current, depth)
+    if (!this.isPage(depth)) return shot
+    // All of it goes, also what the next step has: copies of it as it still is.
+    return { ...shot, parts: shot.parts.map((p) => ({ ...p, node: makeGhost(p.node) })) }
   }
 
   componentDidUpdate(_: unknown, __: unknown, before: Shot | null) {
@@ -348,7 +356,7 @@ export class Steps extends Component<
     layer.setAttribute('inert', '')
     layer.setAttribute('aria-hidden', 'true')
     layer.style.cssText = 'position:absolute;inset:0;margin:0;pointer-events:none'
-    const page = !!this.props.pages && dir !== 0 && window.matchMedia(PHONE).matches
+    const page = dir !== 0 && this.isPage(before.depth)
     const far = page ? window.innerWidth : this.props.shift
     const asPage = { ms: MS.page, ease: EASE.move }
     const side = dir * (far ?? SHIFT)
@@ -385,7 +393,9 @@ export class Steps extends Component<
     for (const p of after.parts) {
       const same = before.parts.find((o) => o.node === p.node)
       const name = carryOf(p.node)
-      const from = same ?? (name === undefined ? undefined : before.parts.find((o) => carryOf(o.node) === name))
+      // (Of a page only the mark stands.)
+      const carried = page ? name === 'mark' : name !== undefined
+      const from = same ?? (carried ? before.parts.find((o) => carryOf(o.node) === name) : undefined)
       if (!from) {
         starts.push(() =>
           this.running.push(
@@ -440,7 +450,8 @@ export class Steps extends Component<
     const more = before.height - after.height
     if (Math.abs(more) > 0.5) {
       // Only what is below is cut off: at the sides a focus ring may reach over the edge.
-      root.style.overflowY = 'clip'
+      // (Nothing of a page: it is on the ground of the window.)
+      if (!page) root.style.overflowY = 'clip'
       const gap = parseFloat(getComputedStyle(root).rowGap) || 0
       const room = document.createElement('div')
       room.dataset.motionRoom = ''

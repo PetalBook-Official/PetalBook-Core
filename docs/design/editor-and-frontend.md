@@ -505,6 +505,8 @@ a finger a button of the bar is a box of 44 px, here as at the top, and two
 buttons are 8 px apart as drawn (`bars.css`): at the top with 2 px between the
 boxes, above the keyboard with the boxes touching, so that a phone's row shows six
 at 375 px and four at 320. The fade says that the row goes on.
+`+` stands at the start of the row in a filled circle, and stays there while the
+rest of the row is swiped.
 
 A sheet comes up from the bottom over the row: `+` (or a typed `/`) lists what can
 be inserted, "…" has the actions of the block with the cursor, which is outlined

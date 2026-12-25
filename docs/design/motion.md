@@ -201,7 +201,7 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 - On a scrolled page the motion starts from where the surface was on the screen, not from where the browser put it for the new step.
 - `depth` gives the way: deeper comes from the right, back comes from the left, the same depth only fades.
 - Steps that are pages of their own, alike in shape (the tour), say how far they travel (`shift`): 64 px in 250 ms, the one before out in 200 ms.
-- On a phone the card of the pages without a session is the page (`pages`): what is new comes in over the whole width of the screen and what is gone leaves the same way, in the time and curve of [a page](#from-page-to-page) and without a fade. What is on both steps, the mark for one, stands.
+- On a phone the card of the pages without a session is the page (`pages`): the mark stands, and all the rest of the step goes the whole width of the screen, what both steps have as well, in the time and curve of [a page](#from-page-to-page) and without a fade.
 - Between two addresses (sign-in and sign-up) there is no way: a fade, and the card goes on from the height of the one before (`join`).
 
 ## The pages without a session

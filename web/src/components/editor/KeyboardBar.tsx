@@ -2,7 +2,7 @@ import { Component, useCallback, useEffect, useLayoutEffect, useRef, useSyncExte
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import { useEditorState } from '@tiptap/react'
-import { Copy, MoreHorizontal, Trash2, X } from 'lucide-react'
+import { Copy, MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { keyboardSeen, useKeyboardOpen } from '@/hooks/use-visual-viewport'
@@ -395,7 +395,13 @@ function MainRow({
   useRovingToolbar(row)
   const tools = useEditTools(editor, { seen: (id) => fit.roomy && fit.shown(id), pickers })
   const s = tools.state
-  const items = { ...tools.items, plus: { ...tools.items.plus, run: onInsert } }
+  // The one that leads to everything else: it stands out from the tools beside it.
+  const plus = (
+    <span data-plus className="flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
+      <Plus />
+    </span>
+  )
+  const items = { ...tools.items, plus: { ...tools.items.plus, icon: plus, run: onInsert } }
   // In a table the table tool is the sheet, which has the table's tiles.
   if (s.table)
     items.table = { ...items.table, label: t.toolbar.table, active: true, disabled: s.codeBlock, run: onBlock }
@@ -427,8 +433,12 @@ function MainRow({
   if (!fit.roomy)
     return (
       <>
+        {/* It stays where it is as the row is swiped. */}
+        <div className="flex shrink-0 pl-1">
+          <ToolButton editor={editor} item={items.plus} keyboard="swiped" />
+        </div>
         <SwipedRow up={up}>
-          {SWIPED.map((id) => (
+          {SWIPED.filter((id) => id !== 'plus').map((id) => (
             <ToolButton key={id} editor={editor} item={items[id]} keyboard="swiped" />
           ))}
         </SwipedRow>
@@ -466,7 +476,7 @@ function SwipedRow({ up, children }: { up: boolean; children: ReactNode }) {
   // That the row goes on past the edge has to show (swipeHint.ts).
   useSwipeHint(fade, up)
   return (
-    <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0 px-1`}>
+    <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0 pr-1`}>
       {children}
     </div>
   )
