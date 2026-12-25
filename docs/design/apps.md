@@ -986,7 +986,7 @@ Events (shell to web):
 | Name | Payload | When |
 |---|---|---|
 | `nav.open` | `{path}` | A deep link, a notice clicked, a menu item that opens a page |
-| `menu.command` | `{id}`: `newPage`, `search`, `quickCapture`, `preferences` | A menu item or its shortcut |
+| `menu.command` | `{id}`: `preferences`; later `newPage`, `search`, `quickCapture` | A menu item or its shortcut. `preferences` opens the settings, as "Settings…" with Command or Ctrl and the comma; nothing happens while they are open, nor before the sign-in |
 | `app.quitting` | none | Before quit or update; the web saves what is pending, then calls `app.readyToQuit` |
 | `downloads.changed` | `{state: 'none' \| 'idle' \| 'active' \| 'paused' \| 'attention' \| 'done', progress: 0..1 or null}` | What the download icon shows changed (§7.7) |
 | `update.changed` | The state of the app's updates (§7.9) | It changed; sent to every window |

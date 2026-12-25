@@ -258,6 +258,15 @@ export function onAppFocus(handler: (focused: boolean) => void): (() => void) | 
   })
 }
 
+// A command chosen in the app's menu bar, or by its shortcut; null where the shell sends none.
+export function onMenuCommand(handler: (id: string) => void): (() => void) | null {
+  if (!hasEvent('menu.command')) return null
+  return current()!.on('menu.command', (payload) => {
+    const id = (payload as { id?: unknown } | null)?.id
+    if (typeof id === 'string') handler(id)
+  })
+}
+
 // The bar at the bottom of a phone, drawn by the shell (lib/navEntries has its entries). A shell that lists `nav.bar`
 // draws it, and the web then draws none.
 export interface NavBar {
