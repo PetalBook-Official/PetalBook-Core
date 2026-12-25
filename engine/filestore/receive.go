@@ -59,9 +59,18 @@ type Part struct {
 type Coming struct {
 	// Tip is the commit the copy is complete at, "" before the first.
 	Tip string
-	// Unsure: the server's side was read from the folder. Only a set of every
-	// file (Since "") is taken, with or without texts.
+	// Unsure: the server's side was read from the folder, or Also cannot say what
+	// has to be asked for. Only a set of every file (Since "") is taken, with or
+	// without texts.
 	Unsure bool
+	// Also are the ids of pages that an answer (Answered) has brought further than
+	// Tip. What others did to them since may not differ from Tip, so the question
+	// for what changed since Tip names them (space.ChangesRequest.Also), and they
+	// are here until a set that was asked for with them is placed. Of a set that
+	// is being received they are those it was begun with, for every part. A file
+	// without an id cannot be named, and a question has room for
+	// space.MaxChangesAsk: with more than that, the copy is Unsure.
+	Also []string
 	// Commit is that of the set that is being received or placed, "" when there
 	// is none, and Since what it begins from.
 	Commit, Since string

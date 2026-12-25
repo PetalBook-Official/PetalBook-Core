@@ -41,7 +41,10 @@ type wayHead struct {
 
 // Change is a change that is on its way.
 type Change struct {
-	ID    string
+	ID string
+	// Tip is the commit the copy was at (Coming.Tip) when Send wrote the change
+	// down: while it is there still, no answer to the change is Old.
+	Tip   string
 	Pages []OnItsWay
 	// Damaged: it cannot be sent again. The server may have it; Settled ends it
 	// once that is dealt with. Pages has what can still be told, without texts.
@@ -55,8 +58,14 @@ type OnItsWay struct {
 	From    string // the path the server had it at, "" for a new one
 	Base    string // the content the server had, by its id
 	Commit  string // the commit that is from, "" when it is not confirmed
-	Path    string // "" for one that is deleted
-	Text    []byte // nil for one that is deleted, and what is in the folder only
+	// BaseChange is set when no commit has that content: the page was changed
+	// again after it was sent, and the server had merged what was sent. It is the
+	// id of that earlier change, Commit the commit made for it, From the path and
+	// BaseText the text it was sent with. "" and nil for every other.
+	BaseChange string
+	BaseText   []byte
+	Path       string // "" for one that is deleted
+	Text       []byte // nil for one that is deleted, one that only moved, and what is in the folder only
 }
 
 // ErrOnItsWay: a page is part of a change that has no answer yet.
@@ -178,9 +187,9 @@ func (s *Store) Sent(ctx context.Context) (out []Change, err error) {
 	return out, nil
 }
 
-// Settled ends the change id: it has its answer, and what the server has of its
-// pages now stands in the database and in their records; or it never came there.
-// Records that say nothing more go.
+// Settled ends the change id without an answer: it never came to the server, and
+// what it named is unsent as before. Records that say nothing more go. One that
+// has its answer is ended by Answered.
 func (s *Store) Settled(ctx context.Context, id string) error {
 	if err := s.mayWrite(ctx); err != nil {
 		return err

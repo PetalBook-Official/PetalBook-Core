@@ -43,6 +43,8 @@ type device struct {
 	live bool
 	// phone: there is no Git; the copies are kept by engine/filestore.
 	phone bool
+	// writes: it may be written in all the same (Options.Writes).
+	writes bool
 	// app, when set, is the app's sign-in: a token is in no file.
 	app copies.Credential
 	// final, when set, bounds the last sending of a close.
@@ -127,7 +129,7 @@ func (d *device) open() {
 		beside := func(id string) []string {
 			return []string{filepath.Join(d.dir, "unsent", id), filepath.Join(d.dir, "kept", id)}
 		}
-		opt.Beside = beside
+		opt.Beside, opt.Writes, opt.SameIDs = beside, d.writes, true
 		opt.Stores = func(id, root, state string, look bool) gitstore.Store {
 			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Look: look})
 		}

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -445,7 +446,7 @@ func TestTakingInEndsWhileASetIsReceived(t *testing.T) {
 	if err := same(with(want, "Birch.md", "", "New/Elm.md", e), d.files()); err != nil {
 		t.Fatal(err)
 	}
-	if c := d.coming(); d.waiting() != "Alder.md" || c != (Coming{Tip: commit(3)}) {
+	if c := d.coming(); d.waiting() != "Alder.md" || !reflect.DeepEqual(c, (Coming{Tip: commit(3)})) {
 		t.Fatalf("waiting: %s, %+v", d.waiting(), c)
 	}
 }

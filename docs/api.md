@@ -50,6 +50,7 @@ The web app talks to the server only through this API.
   `app_refused`, `app_session_scope`, `copy_removed` (403), `device_limit`,
   `signin_expired`, `signin_failed` and `signin_unfinished` (409); see "Offline copies: the routes of a device" and
   "The sign-in of an app, and the copies an organization sees".
+  An engine on a phone adds `online_only` (409); see "Kept spaces on a phone".
 - **Cross-site requests.** These rules keep other web sites from using a
   browser to change pages, and in loopback-only mode from reading them. They
   apply to every request. With `--insecure-no-auth` a site that controls a DNS
@@ -13454,6 +13455,128 @@ An item is `{"user": {"id", "username", "name"}, "space": {"id", "name"}, "insta
 "removalAsked", "removed"}`. `state` is `kept`, `removal_asked` (the device has not said
 yet that the copy is gone) or `removed`. `seen` is exact to the day. `lastFetch`,
 `unsentAt`, `removalAsked` and `removed` are left out while there is nothing to say.
+
+## Kept spaces on a phone: `/device/api`
+
+A phone app has the engine in it (`client/phone`), which keeps spaces of one person of
+one server on the device. The app hands it each request of the web app whose address
+begins with `/device/api/` (`docs/design/apps.md` §6.9). Nothing listens on the network,
+and no cookie, credential or `Authorization` reaches it. The page chooses by the address
+whom it asks, a server (`/api`) or the device.
+
+**The routes are the server's.** `/device/api/<route>` is asked and answers as
+`/api/<route>` does, errors included, and is about the kept spaces only: another space is
+`404 not_found`. **A space has the same id as on the server**, in addresses, bodies and
+answers, and so do pages. An address or an id can be used on either side as it is.
+
+**Writing has a switch**, `Options.Writes`, which the app does not set yet. While it is
+off, every request but `GET` and `HEAD` is `403 no_permission`, an earlier version of a
+page is `503 not_cached`, and `/device/api/copies` with what is below it is not answered.
+What follows holds when it is on. A write needs `Content-Type: application/json`, and may
+have `PetalBook-Request` (see "Answers that never came").
+
+| Written on the device | Route below `/device/api/spaces/{space}` |
+|---|---|
+| A page's text | `PUT /pages/{id}` |
+| A draft, and its end | `PUT` and `DELETE /pages/{id}/draft`, `POST /pages/{id}/commit` |
+| Properties | `PATCH /pages/{id}/props` |
+| New, moved and deleted pages | `POST /pages`, `POST /pages/{id}/move`, `DELETE /pages/{id}`, `POST /pages/batch` |
+| Folders | `POST /folders`, `POST /folders/move`, `DELETE /folders` |
+
+- **`200` says that it is on the disk** of the device, in the file and in the record of
+  what is not sent. It says nothing of the server.
+- **Everything else is `409 online_only`**: it is there when the space is asked of the
+  server. That is every other write (attachments, import, pins, favorites, views, tags,
+  types, templates, preferences and all that is kept under `.petalbook/`), and the
+  history of a page with its earlier versions. Nothing was changed.
+- **A move or deletion of a folder that would change the settings of the space too**, as
+  that of a folder with a type of its own does, is `409 online_only` as a whole: a device
+  cannot send settings.
+- `403 no_permission` is a space that this person may only read, or may not write in now.
+  A text that is refused stays in the page, and a draft stays where it is.
+
+### `GET /device/api/copies`
+
+The spaces that are kept on the device, or about to be, from memory: it waits for nothing
+and asks no server. The app says when to ask again, with the event `copies.changed`.
+
+```json
+{"copies": [{"space": "01JD3K8Q7Z", "name": "My notes", "personal": true, "state": "unsent",
+  "files": 0, "of": 0, "unsent": 3, "held": 1, "conflicts": 0, "synced": 1797500000000}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `reason` (beside `copies`) | Why nothing is asked of the server for any of them: `other_person`, `locked` (before the first unlock after a start) or `paused`. Left out when it is asked |
+| `space`, `name`, `personal` | The space, and whether it is the person's own |
+| `state` | `making` (the first copy; it cannot be opened yet), `syncing`, `ok`, `unsent`, `offline`, `readonly`, `removing` or `error` |
+| `reason` | Why, or what it waits for: a word such as `unshared`, `gone`, `client_too_old`, `disk_full` or `waiting`. One that is not known is passed over. Left out when there is none |
+| `files`, `of` | How far the first copy is; `of` is 0 when that is not known |
+| `unsent` | How many pages and files have something the server does not have. **Each counts once**, whatever was done to it: a page with a draft, one that was moved and changed, and a deleted one are 1 each. Those in `held` are among them |
+| `held` | How many of them the server does not take. They stay on the device, and the others are sent |
+| `conflicts` | Of how many pages both versions were kept, in the last change that had such a page, since the app started |
+| `synced`, `keptUntil`, `next` | Milliseconds since 1970: the last sync; until when a copy is held that the server does not give any more; the next try. Left out when there is none |
+
+### `GET /device/api/copies/{space}/unsent`
+
+Which pages these numbers are. `404 not_found` for a space that is not kept, or whose
+first copy is not whole.
+
+```json
+{"items": [
+  {"page": "01JD3K8Q80", "path": "New.md", "kind": "new"},
+  {"page": "01JD3K8Q81", "path": "Moved/Page.md", "from": "Page.md", "kind": "moved"},
+  {"page": "01JD3K8Q82", "path": "Long.md", "kind": "changed", "held": "too_large", "limit": 5242880},
+  {"page": "01JD3K8Q83", "kind": "draft"}],
+ "conflicts": [{"kind": "body", "page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "copyPage": "01JD3K8Q84", "copyPath": "Tang/暮雪 (conflict copy).md"}]}
+```
+
+- **`items` has one entry for each page or file**, as many as `unsent` says. A window that
+  has texts of its own which it did not hand over adds those of its pages whose `page` is
+  not in `items`: then there is one number for both.
+- `page` is left out for a file that is no page. `path` is where it is, or where the
+  server has it when it is deleted. It is left out where it is not known.
+- `kind` is one of
+
+| `kind` | Meaning |
+|---|---|
+| `new` | The server does not have it |
+| `changed` | Its text is another |
+| `moved` | It is at another place, `from` is where the server has it, and its text may be another too |
+| `deleted` | It is deleted here |
+| `draft` | Only a draft of it is here |
+| `unreadable` | What was written cannot be read from the disk any more. It is not deleted, and nothing is sent of it |
+
+- `held` is there when the server does not take it: `too_large` (`limit` is the largest
+  size in bytes), `refused`, `name` (some systems cannot store the name), `not_a_page` (a
+  page without a usable id, or not text), `not_an_ordinary_file` or `with_a_held_file` (it
+  belongs with one that is held). It is tried again when it is another text.
+- `conflicts` are as in the answer of `apply` (see "Offline copies: the routes of a
+  device"), and a kind that is not known is passed over.
+
+The list has no parts. It is short but for a folder with thousands of pages that was
+moved, so it is asked for when it is shown or when `unsent` is another number, and not
+with every change.
+
+### `POST /device/api/copies/{space}/settle`
+
+Before a space is asked of the server again: writes the drafts of the space to its files,
+sends everything, takes in what the server has, and then looks on the disk whether
+anything is left that the server does not have. `unsent` alone would not do: it is the
+number of the last look. The body is `{}`. It takes as long as the sending; a request that
+is given up ends it, and nothing is lost by that.
+
+```json
+{"settled": false, "reason": "held", "unsent": 1}
+```
+
+- **Only after `settled: true` may the page ask the server for this space.** After
+  anything else it stays with the device, and says why.
+- `reason` is there when `settled` is false: `offline` (the server was not reached),
+  `held` (the server does not take something), `unsent` (something is left all the same,
+  written meanwhile for example), or a `reason` of the copy.
+- `unsent` is what is left, counted as above.
+- `404 not_found` as for `unsent`. Asked again it does the same again.
 
 ## Usage by platform and version
 
