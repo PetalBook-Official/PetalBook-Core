@@ -8,6 +8,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
+import { ForgotPage, RegisterPage } from './mailChunks'
 import { Mail, RectangleEllipsis } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -53,7 +54,6 @@ import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { safeReturn } from '@/lib/auth'
-import { readAhead } from '@/lib/staleChunk'
 import { hostReturn, useTenantHost } from '@/lib/orgHost'
 import { HostReturn } from './hostReturn'
 import {
@@ -114,7 +114,8 @@ const DEPTH = { identify: 0, password: 1, code: 1, sso: 1, signup: 2, requested:
 // The pages a person goes on to from here are read ahead once this one is at rest, so going there shows no wait.
 function useReadAhead() {
   useEffect(() => {
-    const read = () => void readAhead(() => import('./MailPages'))
+    // Each page on its own: that the file has arrived does not make a page ready to draw.
+    const read = () => [RegisterPage, ForgotPage].forEach((page) => page.ahead())
     const timer = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(read) : read()), 1500)
     return () => clearTimeout(timer)
   }, [])
