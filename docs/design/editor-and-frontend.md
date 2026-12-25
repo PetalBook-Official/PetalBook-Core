@@ -503,10 +503,11 @@ in the row or in one of the two sheets, and at the end are "…" and "Done", whi
 puts the keyboard away. Both rows are one Tab stop with arrows, Home and End. To
 a finger a button of the bar is a box of 44 px, here as at the top, and two
 buttons are 8 px apart as drawn (`bars.css`): at the top with 2 px between the
-boxes, above the keyboard with the boxes touching, so that a phone's row shows six
-at 375 px and four at 320. The fade says that the row goes on.
-`+` stands at the start of the row in a filled circle, and stays there while the
-rest of the row is swiped.
+boxes, above the keyboard with the boxes touching. There they stand in two capsules
+like those at the top, 44 px high, with no line: the tools, and beside them "…" and
+the button that puts the keyboard away. `+` stands at the start of the tools in a
+filled circle, and stays there while the rest is swiped: four more show at 375 px and
+three at 320. The fade says that the row goes on.
 
 A sheet comes up from the bottom over the row: `+` (or a typed `/`) lists what can
 be inserted, "…" has the actions of the block with the cursor, which is outlined

@@ -124,9 +124,9 @@ function useSheetTouch(root: React.RefObject<HTMLElement | null>, open: boolean)
 const sideInsets =
   'pl-[max(0px,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0px,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
-// The bar's own first and last buttons keep out of the round corners too (4 px of it are the row's).
+// The capsules stand as far from the sides as those at the top, and out of the round corners.
 const barInsets =
-  'pl-[max(0.5rem,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0.5rem,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
+  'pl-[max(var(--bar-side),calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(var(--bar-side),calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
 // A keyboard with an arrow down: a bare arrow is what the system's keyboards have for "more", right below.
 function KeyboardDown() {
@@ -219,7 +219,8 @@ export function KeyboardBar({
   // The row's own width says whether it is swiped or holds what fits (a panel may be narrower than the window).
   const [row, measure, fit] = useToolFit('pageLinkPicker' in editor.storage ? GROUPS : GROUPS_WITHOUT_PAGES, {
     from: SWIPE_MAX,
-    pad: 4,
+    // (Between the two capsules.)
+    pad: 8,
   })
   useBarMotion(row, up)
   const gone = fit.roomy ? fit.groups.flat().filter((id) => !fit.shown(id)) : []
@@ -340,7 +341,7 @@ export function KeyboardBar({
         aria-label={t.keyboardBar.label}
         onKeyDown={onToolbarKeyDown}
         className={cn(
-          'flex h-[calc(3rem+var(--view-under))] touch-pan-x items-center border-t bg-background/95 pb-(--view-under) backdrop-blur',
+          'bar-foot relative flex h-[calc(3.5rem+var(--view-under))] touch-pan-x items-center gap-2 bg-background pb-(--view-under)',
           barInsets,
         )}
       >
@@ -366,6 +367,9 @@ export function KeyboardBar({
     </div>
   )
 }
+
+// The capsule of the tools, beside that of what is always in reach (bars.css).
+const TOOLS = 'bar-group min-w-0 flex-1 gap-0 overflow-hidden px-0'
 
 type Fit = ReturnType<typeof useToolFit>
 
@@ -397,7 +401,7 @@ function MainRow({
   const s = tools.state
   // The one that leads to everything else: it stands out from the tools beside it.
   const plus = (
-    <span data-plus className="flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
+    <span data-plus className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
       <Plus />
     </span>
   )
@@ -408,7 +412,7 @@ function MainRow({
   const hasTiles = sheetTools(gone, s.table).length > 0
   // Always in reach, at the end: more for this block, and the keyboard away.
   const end = (narrow: boolean) => (
-    <div className="flex shrink-0 items-center gap-0 border-l px-0">
+    <div className="bar-group shrink-0 gap-0 px-0">
       <BarButton
         editor={editor}
         label={t.keyboardBar.block}
@@ -433,15 +437,15 @@ function MainRow({
   if (!fit.roomy)
     return (
       <>
-        {/* It stays where it is as the row is swiped. */}
-        <div className="flex shrink-0 pl-1">
+        <div className={TOOLS}>
+          {/* It stays where it is as the row is swiped. */}
           <ToolButton editor={editor} item={items.plus} keyboard="swiped" />
+          <SwipedRow up={up}>
+            {SWIPED.filter((id) => id !== 'plus').map((id) => (
+              <ToolButton key={id} editor={editor} item={items[id]} keyboard="swiped" />
+            ))}
+          </SwipedRow>
         </div>
-        <SwipedRow up={up}>
-          {SWIPED.filter((id) => id !== 'plus').map((id) => (
-            <ToolButton key={id} editor={editor} item={items[id]} keyboard="swiped" />
-          ))}
-        </SwipedRow>
         {end(false)}
       </>
     )
@@ -462,7 +466,9 @@ function MainRow({
   }
   return (
     <>
-      <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="gap-0 pl-1" />
+      <div className={TOOLS}>
+        <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="gap-0" />
+      </div>
       {end(true)}
     </>
   )

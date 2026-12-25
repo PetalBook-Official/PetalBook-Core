@@ -144,6 +144,18 @@ html[data-palette="gruvbox"].dark {
         opacity: 0;
     }
 
+    /* The bar above the keyboard: its tools float in capsules like those at the top, and the text goes under it the same
+       way, with no line. */
+    .bar-foot::before {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        bottom: 100%;
+        height: 1.125rem;
+        background: linear-gradient(transparent, var(--background));
+        pointer-events: none;
+    }
+
     /* ---- what floats ---- */
     .bar-button:not(.bar-group *, [data-slot="window-buttons"] *),
     .bar-group,
