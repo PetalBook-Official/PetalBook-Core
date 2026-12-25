@@ -55,6 +55,7 @@ type world struct {
 	changed  func()
 	freeDisk func() (int64, error)
 	sent     *sent
+	writes   bool // Options.Writes
 }
 
 // sent counts the requests that leave the device. The server sees one that was
@@ -111,7 +112,7 @@ func (w *world) open(t *testing.T, person string) *Engine {
 }
 
 func (w *world) tryOpen(dir, person string) (*Engine, error) {
-	o := Options{Dir: dir, Origin: w.srv.URL, Person: person, Name: person, Host: w.boApp, Device: "phone", Changed: w.changed, FreeDisk: w.freeDisk, Transport: w.sent,
+	o := Options{Dir: dir, Origin: w.srv.URL, Person: person, Name: person, Host: w.boApp, Device: "phone", Changed: w.changed, FreeDisk: w.freeDisk, Transport: w.sent, Writes: w.writes,
 		Client: copies.Client{Platform: "ios", Version: "0.1.0", OS: "26.1", Bridge: 1, Engine: "0.3.0"}}
 	if person == "kim" {
 		o.Host = w.kimsApp

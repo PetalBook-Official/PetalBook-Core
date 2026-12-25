@@ -61,6 +61,7 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		coded *CodedError
 		dc    *drafts.Conflict
 		itl   images.ErrTooLarge
+		ro    interface{ ReadOnly() string } // copies.ReadOnlyError
 	)
 	switch {
 	case errors.As(err, &dc):
@@ -101,6 +102,10 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		WriteJSON(w, http.StatusServiceUnavailable, ErrorBody{Error: "not_cached", Message: nc.Error(), Fetching: &f})
 	case errors.As(err, &coded):
 		WriteCoded(w, coded)
+	case errors.As(err, &ro):
+		WriteError(w, http.StatusForbidden, "no_permission", err.Error())
+	case errors.Is(err, space.ErrServerKeeps):
+		WriteError(w, http.StatusConflict, CodeOnlineOnly, "This is available when you are online.")
 	case errors.As(err, &ue):
 		WriteError(w, http.StatusServiceUnavailable, "unavailable", ue.Msg)
 	case errors.As(err, &urle):

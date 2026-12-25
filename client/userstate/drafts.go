@@ -410,6 +410,25 @@ type DraftText struct {
 	Meta, Body     string
 }
 
+// DraftVersions are the versions of a person's drafts in a space, by page. The
+// primary key serves it, and no text is read.
+func DraftVersions(ctx context.Context, q Q, spaceID, userID string) (map[string]string, error) {
+	rows, err := q.Query(ctx, `SELECT page_id, version FROM drafts WHERE space_id = ? AND user_id = ?`, spaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, version string
+		if err := rows.Scan(&id, &version); err != nil {
+			return nil, err
+		}
+		out[id] = version
+	}
+	return out, rows.Err()
+}
+
 // SpaceDraftTexts reads the texts of the drafts of a space, every person's,
 // held ones included, in the order of (page, user), limit at a time: the ones
 // after (afterPage, afterUser), "" and "" for the first. The primary key
