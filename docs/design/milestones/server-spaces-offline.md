@@ -496,7 +496,9 @@ provider or bucket credential ever reaches a device.
 
 **On a phone** pages and attachments are always apart: `changes` (§8) only lists
 attachments, also those in the space's repository, and they come through `files`
-into the cache.
+into the cache. For one in the repository the copy knows which content is at its
+path. After each taking in, a cached file that was changed or deleted on the server
+goes.
 
 New attachments made offline are kept in the copy and sent with the next
 apply (§1.3), which stores them where the space keeps attachments.
@@ -554,8 +556,9 @@ apply (§1.3), which stores them where the space keeps attachments.
     those of a membership it ended, and all of them when it turns offline use off.
     While a copy is held no new text of others arrives. The settings of the
     organization say so.
-  - *State:* the reason is in the contract and in heads. The device side still
-    releases every `unshared` copy; holding it comes with the store for phones.
+  - A held copy of a space that was lost is not the last one: "Don't keep" deletes
+    it without the question that a `gone` one asks. When the answer goes from one of
+    the two to the other, the 30 days begin again.
 - **A space the server does not know** (deleted, or the server was restored from
   a backup older than it): fetch and apply answer `404` too, and heads reports
   `gone`. The copy may be the last one, so it is not removed at once. It is
@@ -907,7 +910,7 @@ All under `/api/app/`, all needing a credential (§5.1):
 
 | Route | Purpose |
 |---|---|
-| `GET /api/app/copies` | What this credential may copy: id, name, whether it is the personal space, role, permissions, organization, sizes (§3.1), attachment backend, state |
+| `GET /api/app/copies` | `{"copies": […]}`: what this credential may copy: id, name, whether it is the personal space, role, permissions, organization, sizes (§3.1), attachment backend, state |
 | `POST /api/app/copies/heads` | Body `{"spaces": [{"id", "unsent"}]}`, at most 100. Answer `{"spaces": [{"id", "tip", "role", "state", "reason"}]}`. `tip` may be `null`; `reason` comes with `unshared` (§3.4). The states are below |
 | `GET /api/app/copies/{space}` | What opting in needs: name, branch, sizes, the attachment backend, the per-file limit, the role and permissions, the organization |
 | `PUT` / `DELETE /api/app/copies/{space}` | The device says it now keeps, or no longer keeps, a copy. `PUT` takes `{"install", "deviceName"}` (§5.3) and answers `403 copy_removed` while a removal holds |
@@ -1139,8 +1142,50 @@ so no call hands a page over.
   uses them unchanged.
 - **Mobile data.** On phones the first copy and attachments wait for Wi-Fi unless
   the person allows mobile data. Later syncs send only what changed.
-- **Until phones have an engine** they keep no copies and do not show the switch.
-  Pages opened before stay readable (apps.md §9.5).
+- **The engine for phones reads** (`client/phone`); writing on a phone is not built.
+  Until an app has it, the phone keeps no copies and does not show the switch, and
+  pages opened before stay readable (apps.md §9.5).
+- **One folder for each account.** On a phone the engine is opened for one signed-in
+  person of one server, and everything of theirs is below one folder: the state
+  (`local.db`), the spaces, what is not sent, the attachments. Two accounts share no
+  file and no search. The desktop keeps one state for all of them, since its window
+  shows them together.
+  - **Signing out deletes the folder.** A mark is written in it first, then it gets
+    another name, then it goes. A sign-out that is cut off is finished by the next
+    start, or by `Forget`. It works without a network; the server is told if it
+    answers within three seconds. Until the folder is gone the account cannot be
+    opened again, so nothing of a new one goes with the old.
+  - **No token is written.** The engine asks the app for one when it sends a request
+    and keeps it in memory.
+  - **A token is used once the server has said whose it is.** One of another person
+    stops the account (`other_person`), and nothing is taken in with it. When a token
+    is refused before that, the copies become read-only at most, whatever the refusal
+    says of them: it may be about another person's. What is to become of this
+    person's the app hears in the refused refresh (§3.6), and passes on.
+  - **Every start registers the copies again**, and so does a sign-in that goes on
+    after it had ended, or that the app says is new. The engine cannot tell a new
+    sign-in from another token of the same one, and a new one is told of a removal
+    (§3.7) only for what was registered with it. It is one request for each copy.
+    That it is still to be done is written down, so it goes on after a failure or a
+    start.
+  - **A sign-in that cannot be read yet**, before the first unlock after a start, is
+    no end of it: nothing is concluded, and the engine goes on after the unlock.
+- **A copy without Git is taken in small steps**: about 1 MiB of text or 200 files at a
+  time, each of them whole on the disk before the next. What was taken stays when the
+  answer breaks off or the app is stopped, and the next request goes on after it. The
+  copy is said to be complete, and pages are taken away, only when the last part is
+  there with its last line.
+  - When the server does not know the commit of a part any more, the part is begun
+    again once. After that it is waited as after any failure.
+  - The first copy is a space to open only when it is whole.
+  - It needs four times the space's text free, and 1 GiB beside that. Below 64 MB free
+    nothing is taken in, and what is here stays readable.
+- **In the background** the engine is paused: what is asked is cut off, a step that is
+  being written ends, and nothing begins. That is no failure, and adds nothing to the
+  time before the next try. Pages can be read meanwhile.
+- **The interface reads through `/device/api`.** The app hands the request to the engine;
+  nothing listens on the network. Only `GET` and `HEAD` are answered, and neither
+  cookies nor credentials are passed on.
 - **The read is `GET …/changes`**, because a phone has no Git (decided 2026-12-23).
   The desktop goes on fetching with `upload-pack`.
   - The device says which commit it has and gets the files that differ, with the text
@@ -1181,6 +1226,7 @@ slices of the sign-in and of the window (A1, A4, A6b, N1, DS4) are in
 | **W1** | Core (web) | The conflict interface of §2.3 and the Offline page of the local place | C1; final check after E2b |
 | **W2** | Core (web) | Copies per token, and the organization's Offline copies page | S1, W1, A6b |
 | **P2** | Core | The contract for phones: `changes`, a base for every file of `apply` and an answer that names every file, the reason in heads, the number of the form | E1b, E2a |
+| **P4** | Core | Phones keep spaces to read: copies without Git, the 30 days for a space that was lost, pause and resume, `client/phone` | P2 |
 | **P3** | Server | `changes` beside the reading routes of S1. S2 takes `apply` in the form of P2 | S1, P2 |
 | **X1** | both | End to end with real engines, and the measurements that set the caps and decide on bitmaps | S2, E2b, W1, W2 |
 

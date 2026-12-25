@@ -10,7 +10,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { isDocumentPath, isFolderPath, isHomePath } from '@/lib/navEntries'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
-import { FOLD_MAX, pickFold } from './topBarFold'
+import { BarRecount, FOLD_MAX, pickFold } from './topBarFold'
 import { arrive, leaveName } from '@/components/ui/arrive'
 import { drawnStep } from '@/lib/swiped'
 import { useScrolledUnder, type Under } from '@/lib/scrolledUnder'
@@ -116,6 +116,9 @@ export function TopBar({
   const back = !panel && !titleBar.on && (phone ? backOnly : coarse && !isHomePath(pathname) && (doc || canGoBack))
   // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
   const grab = titleBar.on && !titleBar.banner && !panel
+
+  // For what comes into a group that is not laid out, or leaves one empty: the bar's size does not tell of either.
+  const [recount] = useState(() => () => void (bar.current && countGroups(bar.current)))
 
   // What the fit tells where Back and the name stand (topBarMove).
   const kept = useRef<() => void>(() => {})
@@ -248,10 +251,12 @@ export function TopBar({
       >
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && (
-          <BarGroup>
-            <DownloadsButton />
-            <NotificationBell />
-          </BarGroup>
+          <BarRecount value={recount}>
+            <BarGroup>
+              <DownloadsButton />
+              <NotificationBell />
+            </BarGroup>
+          </BarRecount>
         )}
       </div>
       {controlsAtEnd && (

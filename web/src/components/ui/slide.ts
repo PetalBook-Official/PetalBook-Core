@@ -22,6 +22,8 @@ const PHONE = '(max-width: 767px)'
 
 interface Slide {
   back: boolean
+  // When its motion started (`Date.now()`, the clock a shell has too).
+  began: number
   main: HTMLElement
   copy: HTMLElement
   end: () => void
@@ -33,6 +35,10 @@ let ready: { start: (main: HTMLElement) => void } | null = null
 // motion, and by the clock where that does not end (a tab that is hidden).
 const leaving = new Map<HTMLElement, ReturnType<typeof setTimeout>>()
 const MOST_MS = 2 * MS.rise
+
+/** Which way the page on the screen is coming, and since when; null where none is in motion. */
+export const slideNow = (): { how: 'open' | 'back'; began: number } | null =>
+  running && { how: running.back ? 'back' : 'open', began: running.began }
 
 /** Whether a page is on its way, or about to be: nothing else is to move it, or to bring it in. */
 export const sliding = () => ready !== null || running !== null
@@ -188,6 +194,7 @@ function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live:
   let over = false
   const slide: Slide = {
     back,
+    began: Date.now(),
     main,
     copy,
     end: () => {

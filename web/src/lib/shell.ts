@@ -296,6 +296,10 @@ export interface NavPage {
   scope: string
   // It shows a secret once (lib/privateEntry): no picture of it is kept.
   private?: true
+  // Only when another entry comes on the screen: how the page goes (none: no motion), and, with a motion, when it
+  // started (`Date.now()`).
+  how?: 'open' | 'back' | 'none'
+  began?: number
 }
 export const setNavPage = (page: NavPage) => void call('nav.page', page)
 // Its picture, or the plain ground in place of one, is taken away. A shell that does not say so is given 4 s.

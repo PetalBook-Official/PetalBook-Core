@@ -369,6 +369,14 @@ focus goes to nothing, which is before the keyboard does, the room behind it is 
 out already. With less motion the bar is at its place at once, and the text is still
 cut only at the end.
 
+A bar that goes with the keyboard lies below the shell's end on the way down, with a
+negative margin as high as itself. It is taken away when the keyboard is down, before the
+shell or with it, and the box of the text must not grow by the bar for that moment: a page
+at its end was scrolled back by the bar's height in one step. Such a page goes that much
+further with the keyboard instead. Where the bar was to stay and the focus goes only on the
+way down, the text makes up the difference on the rest of the way. In an app with less motion the text stands
+still until the keyboard is down, and goes in one step then.
+
 In an app a field that is left for nothing that is typed in (the bar's own button, or a
 press beside the text; the focus may then be on the page's `<main>`) sets the keyboard
 going for the page at once: it is taken to go as it moved last, by the shell's word, and the message corrects that. Without a message or a resize

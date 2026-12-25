@@ -1,3 +1,5 @@
+import { createContext } from 'react'
+
 // How a top bar gives up room. It has steps, 0 (everything shown) to FOLD_MAX (only what cannot be missing); each
 // control says from which step it folds away. The bar takes the smallest step at which it fits, by measuring itself,
 // so the choice follows what is really in it (a long title, a translation with longer words) and not a guess at the
@@ -46,3 +48,6 @@ export const hideBefore = {
   3: 'calm-3:hidden',
   4: 'calm-4:hidden',
 } as const
+
+/** Counts again what each group of the bar shows (TopBar), for a part of one that comes or goes. */
+export const BarRecount = createContext<() => void>(() => {})
