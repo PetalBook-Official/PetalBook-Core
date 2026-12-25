@@ -34,8 +34,16 @@ function fakeAnimate(this: HTMLElement, frames: Keyframe[], { duration }: { dura
   const m = {
     onfinish: null as (() => void) | null,
     currentTime: 0,
-    startTime: null as number | null,
+    from: null as number | null,
     playState: 'running',
+    get startTime() {
+      return m.from
+    },
+    // (As a browser: one that is given a start runs.)
+    set startTime(at: number | null) {
+      m.from = at
+      m.playState = at === null ? 'paused' : 'running'
+    },
     ready: Promise.resolve(),
     finished: new Promise(() => {}),
     finish() {},
@@ -167,7 +175,7 @@ describe('the two pages', () => {
     expect(slideNow()).toBeNull()
   })
 
-  describe('opened, wait to be drawn', () => {
+  describe('wait to be drawn', () => {
     const still = () => played.filter((p) => !p.runs())
 
     it('all at the first frame, with the edge of the page in the window, and then go together', async () => {
@@ -198,11 +206,18 @@ describe('the two pages', () => {
       expect(slideNow()).toMatchObject({ how: 'open' })
     })
 
-    it('not on the way back, where both are in the window', async () => {
-      slide(true)
-      expect(still()).toEqual([])
-      await vi.advanceTimersByTimeAsync(0)
+    it('on the way back too, and one that waits as Back is pressed again goes out by itself', async () => {
+      const main = slide(true, '<p>three</p>')
+      expect(still()).toHaveLength(4)
+      const [out] = played.filter((p) => p.el === copies()[0])
+      prepareSlide(main, true)
+      startSlide(main)
+      expect(out!.runs()).toBe(true)
+      expect(copies()).toHaveLength(2)
+      await drawn()
       expect(slideNow()).toMatchObject({ how: 'back' })
+      finish()
+      clean()
     })
 
     it('and what tells an app of it waits with them, in its order', async () => {
@@ -603,6 +618,7 @@ describe('the pages of the app', () => {
     window.dispatchEvent(new PopStateEvent('popstate'))
     await go(-1)
     expect(wayOf(main())).toEqual([x(-W / 3), x(0)])
+    await begun()
     expect(slideNow()).toMatchObject({ how: 'back' })
     finish()
     clean()

@@ -44,8 +44,9 @@ const CURVE = EASE.page.match(/[\d.]+/g)!.map(Number)
 // How a slide starts. A page that is opened stands beside the window, and what is there the browser draws last: its motion
 // would run by the clock while nothing of it can be shown yet, and the page would jump. So all that moves is first held
 // at the motion's first frame, where the edge of the page is just in the window: what has a part in it is drawn before
-// the frame is shown. From there all of them run, on one clock. Going back, both pages are in the window from the start,
-// and nothing is held.
+// the frame is shown. From there all of them run, on one clock. (Going back, both pages are in the window from the start,
+// and could do without. But only what is held can be told when to start, and an app hears of that in time: a start that
+// the browser chooses is known some frames later.)
 //
 // Drawn, that is the third frame. In the first the page is handed over. Chrome asks for the second while it still draws
 // that, but takes the second only once it is on the screen, and asks for the third after that; so the second has to have
@@ -55,48 +56,39 @@ const EDGE_MS = 16
 // the page takes before that, to be laid out, holds up any motion.)
 const WAIT_MS = 100
 
-/** Lets `all` go together, `held` until they are drawn. `begun` is told when they did (`Date.now()`). Returns what ends the wait. */
-function setOff(all: Animation[], held: boolean, begun: (at: number) => void): () => void {
-  let off = false
-  let gone = false
+/** Lets `all` go together, once they are drawn where they start. `begun` is told when (`Date.now()`). Returns what ends the wait. */
+function setOff(all: Animation[], begun: (at: number) => void): () => void {
+  let over = false
   let limit: ReturnType<typeof setTimeout> | undefined
+  const stop = () => {
+    over = true
+    clearTimeout(limit)
+  }
   const go = () => {
-    if (gone || off) return
-    gone = true
-    clearTimeout(limit)
-    if (held) all.forEach((m) => m.play())
-    const [first] = all
-    first!.ready.then(
-      () => {
-        if (off) return
-        const at = first!.startTime
-        // (A browser may start each by itself.)
-        if (at !== null) for (const m of all) if (m.startTime !== at) m.startTime = at
-        begun(Math.round(Date.now() - (at === null ? 0 : performance.now() - Number(at))))
-      },
-      () => {},
-    )
+    if (over) return
+    stop()
+    // Their start is set here and not left to the browser, which says it only when the page has time again: an app would
+    // hear of it late. It is now, and not the time of the frame, which may be long ago on a slow phone; until the next
+    // frame they are where they begin (`held`). (The clock of the page's motions is that of `performance`.)
+    const at = performance.now()
+    for (const m of all) m.startTime = at
+    begun(Date.now())
   }
-  if (held) {
-    for (const m of all) {
-      m.pause()
-      m.currentTime = EDGE_MS
-    }
+  for (const m of all) {
+    m.pause()
+    m.currentTime = EDGE_MS
+  }
+  requestAnimationFrame(() => {
+    if (over) return
     requestAnimationFrame(() => {
-      if (off) return
-      requestAnimationFrame(() => {
-        if (gone || off) return
-        for (const m of all) m.currentTime = EDGE_MS + 1
-        requestAnimationFrame(go)
-      })
-      // (A task of its own, which comes after this frame.)
-      limit = setTimeout(() => (limit = setTimeout(go, WAIT_MS)))
+      if (over) return
+      for (const m of all) m.currentTime = EDGE_MS + 1
+      requestAnimationFrame(go)
     })
-  } else go()
-  return () => {
-    off = true
-    clearTimeout(limit)
-  }
+    // (A task of its own, which comes after this frame.)
+    limit = setTimeout(() => (limit = setTimeout(go, WAIT_MS)))
+  })
+  return stop
 }
 
 // What comes and goes alike and is no page of these (the settings, components/settings/pageWay), until it has begun.
@@ -121,7 +113,7 @@ export function slidesAlike(back: boolean, moves: Animation[] = []) {
     before.moves.forEach((m) => m.cancel())
   }
   if (moves.length > 0)
-    stop = setOff(moves, !back, (at) => {
+    stop = setOff(moves, (at) => {
       me.began = at
       tellHeld()
       me.end()
@@ -292,7 +284,7 @@ const along = ([from, to]: number[]) => [{ transform: `translateX(${from}px)` },
 function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live: number[]; copy: number[] }) {
   const root = main.parentElement!
   const bar = root.querySelector<HTMLElement>(':scope > [data-slot="bottom-bar"]')
-  const motion = { ms: MS.page, ease: EASE.page }
+  const motion = { ms: MS.page, ease: EASE.page, held: true }
   const shade = document.createElement('div')
   shade.dataset.motionGhost = ''
   shade.setAttribute('aria-hidden', 'true')
@@ -350,6 +342,8 @@ function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live:
       }
       if (keeps) out.cancel()
       else if (!back) gone()
+      // What was still to go out goes by itself.
+      else if (slide.began === null) out.startTime = performance.now()
       stands()
     },
   }
@@ -357,7 +351,7 @@ function begin(main: HTMLElement, copy: HTMLElement, back: boolean, way: { live:
   out.onfinish = gone
   live[0]!.onfinish = () => slide.end()
   running = slide
-  const stopWait = setOff([...live, out], !back, (at) => {
+  const stopWait = setOff([...live, out], (at) => {
     slide.began = at
     tellHeld()
   })

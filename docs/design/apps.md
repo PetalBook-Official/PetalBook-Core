@@ -1424,11 +1424,11 @@ In an app the shell draws it natively; in a browser the web draws it
       page's own animation, by the browser's clock. `ms` and `curve` come with
       it: how long the motion takes, and its cubic Bézier as in `keyboard` (§7.8). A web that does not say them has
       320 ms and `[.32, .72, 0, 1]`.
-      The message is sent once the motion has started, so `began` is a few milliseconds ago (more
-      on a slow phone), and the shell goes on from where the page is by then. `nav.bar` follows right
+      The message is sent as the motion starts; the first frame that shows it moving comes after it.
+      The shell goes by `began`, and not by when it hears of it. `nav.bar` follows right
       after it where the bar changes, and `nav.back.done` never comes before it. A message without
       `how` moves nothing.
-    - A page that is opened is drawn beside the screen before it moves
+    - A page is drawn where it starts before it moves
       ([motion.md](motion.md#from-page-to-page)): some frames after the press, and 100 ms at most
       from when it is laid out. Until then the page before is on the screen, and nothing is said of
       the new one but `nav.back.state`, which comes at once. If another page is opened meanwhile,

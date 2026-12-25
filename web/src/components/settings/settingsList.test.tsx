@@ -298,6 +298,7 @@ describe('the way a page comes and goes', () => {
     at(0)
     await click(back(dialog()))
     await settle(() => locationText() === '/me', 'closed')
+    await settle(() => told.length > 1, 'the way back')
     expect(told).toEqual(['open', 'back'])
     expect(shades()).toHaveLength(2)
     expect(shades()[1]!.frames).toEqual([{ opacity: 0.1 }, { opacity: 0 }])

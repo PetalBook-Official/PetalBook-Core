@@ -12,7 +12,7 @@ const OUT = 'translateX(100%)'
 const DARK = 0.1
 // That of the settings.
 const LAYER = '50'
-const WAY = { ms: MS.page, ease: EASE.page }
+const WAY = { ms: MS.page, ease: EASE.page, held: true }
 
 // What gives way to the last one, and the dark over it.
 let below: Animation[] = []
