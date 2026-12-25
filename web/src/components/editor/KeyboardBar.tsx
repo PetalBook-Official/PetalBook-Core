@@ -219,8 +219,6 @@ export function KeyboardBar({
   // The row's own width says whether it is swiped or holds what fits (a panel may be narrower than the window).
   const [row, measure, fit] = useToolFit('pageLinkPicker' in editor.storage ? GROUPS : GROUPS_WITHOUT_PAGES, {
     from: SWIPE_MAX,
-    // (Between the two capsules.)
-    pad: 8,
   })
   useBarMotion(row, up)
   const gone = fit.roomy ? fit.groups.flat().filter((id) => !fit.shown(id)) : []
@@ -341,7 +339,7 @@ export function KeyboardBar({
         aria-label={t.keyboardBar.label}
         onKeyDown={onToolbarKeyDown}
         className={cn(
-          'bar-foot relative flex h-[calc(3.5rem+var(--view-under))] touch-pan-x items-center gap-2 bg-background pb-(--view-under)',
+          'bar-foot relative flex h-[calc(3.5rem+var(--view-under))] touch-pan-x items-center bg-background pb-(--view-under)',
           barInsets,
         )}
       >
@@ -368,8 +366,8 @@ export function KeyboardBar({
   )
 }
 
-// The capsule of the tools, beside that of what is always in reach (bars.css).
-const TOOLS = 'bar-group min-w-0 flex-1 gap-0 overflow-hidden px-0'
+// One capsule (bars.css): the tools, and at its end what is always in reach.
+const CAPSULE = 'bar-group flex min-w-0 flex-1 items-center gap-0 overflow-hidden px-0 [--sep:transparent]'
 
 type Fit = ReturnType<typeof useToolFit>
 
@@ -412,7 +410,7 @@ function MainRow({
   const hasTiles = sheetTools(gone, s.table).length > 0
   // Always in reach, at the end: more for this block, and the keyboard away.
   const end = (narrow: boolean) => (
-    <div className="bar-group shrink-0 gap-0 px-0">
+    <div className="flex shrink-0 items-center">
       <BarButton
         editor={editor}
         label={t.keyboardBar.block}
@@ -436,18 +434,16 @@ function MainRow({
   )
   if (!fit.roomy)
     return (
-      <>
-        <div className={TOOLS}>
-          {/* It stays where it is as the row is swiped. */}
-          <ToolButton editor={editor} item={items.plus} keyboard="swiped" />
-          <SwipedRow up={up}>
-            {SWIPED.filter((id) => id !== 'plus').map((id) => (
-              <ToolButton key={id} editor={editor} item={items[id]} keyboard="swiped" />
-            ))}
-          </SwipedRow>
-        </div>
+      <div className={CAPSULE}>
+        {/* It stays where it is as the row is swiped, and so does the end. */}
+        <ToolButton editor={editor} item={items.plus} keyboard="swiped" />
+        <SwipedRow up={up}>
+          {SWIPED.filter((id) => id !== 'plus').map((id) => (
+            <ToolButton key={id} editor={editor} item={items[id]} keyboard="swiped" />
+          ))}
+        </SwipedRow>
         {end(false)}
-      </>
+      </div>
     )
   const draw = (id: ToolId, { word, measure: measuring }: { word: boolean; measure: boolean }) => {
     if (id !== 'style')
@@ -465,12 +461,10 @@ function MainRow({
     )
   }
   return (
-    <>
-      <div className={TOOLS}>
-        <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="gap-0" />
-      </div>
+    <div className={CAPSULE}>
+      <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="gap-0" />
       {end(true)}
-    </>
+    </div>
   )
 }
 

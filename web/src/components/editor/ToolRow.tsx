@@ -146,7 +146,8 @@ export function ToolButton({
   )
 }
 
-export const Sep = () => <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden />
+// (A bar that wants no lines gives `--sep`: the groups keep their distance.)
+export const Sep = () => <span className="mx-1 h-4 w-px shrink-0 bg-(--sep,var(--border))" aria-hidden />
 
 // What a divider with the gaps on both sides of it takes, and the gap, where they cannot be measured.
 const BETWEEN = 13

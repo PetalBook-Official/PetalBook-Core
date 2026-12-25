@@ -614,6 +614,10 @@ describe('the tokens', () => {
     expect(tokens).toEqual(MS)
     for (const [name, curve] of Object.entries(EASE)) expect(css).toContain(`--ease-${name}: ${curve};`)
   })
+  it('a spinner beside words that change comes with them, and one in their place waits a tenth of a second', () => {
+    expect(css).toMatch(/\.pb-spinner,\s*\.pb-words-wait \{\s*--pb-wait: 100ms;/)
+    expect(css).toMatch(/\[data-busy="beside"\] > \.pb-spinner \{\s*--pb-wait: 0ms;/)
+  })
   it('less motion takes the movement away, not the wait before a spinner or a placeholder', () => {
     const calm = css.slice(css.indexOf('prefers-reduced-motion'))
     expect(calm).toMatch(/\.pb-spinner[^}]*animation-delay: var\(--pb-wait\) !important/)

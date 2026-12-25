@@ -925,6 +925,13 @@ describe('a wide bar above the keyboard', () => {
   // between two as drawn (bars.css).
   const finger = ['pointer-coarse:size-(--bar-tool)', 'pointer-coarse:border-(length:--bar-inset-touching)']
 
+  // The tools and the end stand in one, which has no room of its own at its sides: the buttons' clear border does that.
+  const oneCapsule = () => {
+    const [capsule, ...more] = bar()!.querySelectorAll('.bar-group')
+    expect(more).toEqual([])
+    expect(capsule!.className.split(' ')).toEqual(expect.arrayContaining(['px-0', 'gap-0']))
+    for (const button of bar()!.querySelectorAll('button')) expect(capsule!.contains(button)).toBe(true)
+  }
   it('gives each button of the row that holds what fits the box of a finger, as the format bar at the top has', async () => {
     wide = 600
     await up('甲\n')
@@ -932,18 +939,18 @@ describe('a wide bar above the keyboard', () => {
       expect(byLabel(label).className.split(' '), label).toEqual(expect.arrayContaining(finger))
     // No gap between two boxes: in the row, and at its end.
     for (const label of ['撤销', '收起键盘'])
-      expect(byLabel(label).parentElement!.className.split(' '), label).toContain('gap-0')
+      expect(byLabel(label).parentElement!.className, label).not.toMatch(/(^| )(gap|p[xlr])-[^01]/)
+    oneCapsule()
   })
 
   it('gives each button of the swiped row the same', async () => {
     wide = 0
     await up('甲\n')
-    // The end takes no room of its own at its sides: the clear border does that, and six buttons fit at 375 px.
-    expect(byLabel('收起键盘').parentElement!.className.split(' ')).toContain('px-0')
     for (const button of bar()!.querySelectorAll('button'))
       expect(button.className.split(' ')).toEqual(expect.arrayContaining(finger))
     for (const label of ['撤销', '收起键盘'])
-      expect(byLabel(label).parentElement!.className.split(' '), label).toContain('gap-0')
+      expect(byLabel(label).parentElement!.className, label).not.toMatch(/(^| )(gap|p[xlr])-[^01]/)
+    oneCapsule()
   })
 
   it('has its text style menu closed when the row that had it is swiped, and after', async () => {
