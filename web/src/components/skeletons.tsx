@@ -776,7 +776,20 @@ export interface KnownHead {
 // Shown at once, not after the moment a placeholder waits (motion.css).
 const SOON = { '--pb-late': '0s' } as CSSProperties
 
-function RichBars({ width, head, soon }: { width: PageWidth; head?: KnownHead; soon?: boolean }) {
+// A tap on the bars of the text, by one who may write.
+type OnPress = (text: Element, at: { clientX: number; clientY: number }) => void
+
+function RichBars({
+  width,
+  head,
+  soon,
+  onPress,
+}: {
+  width: PageWidth
+  head?: KnownHead
+  soon?: boolean
+  onPress?: OnPress
+}) {
   const style = soon ? SOON : undefined
   const bars = (
     <Busy slot="editor" className={`group/title ${editorColumn(width)}`} style={style}>
@@ -797,7 +810,11 @@ function RichBars({ width, head, soon }: { width: PageWidth; head?: KnownHead; s
         </div>
       )}
       {head?.text ?? (
-        <div className="grid gap-3">
+        <div
+          className="grid gap-3"
+          data-pressable={onPress ? true : undefined}
+          onClick={onPress && ((e) => onPress(e.currentTarget, e))}
+        >
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-5/6" />
@@ -851,8 +868,10 @@ export function EditorSkeleton({
   mode = 'rich',
   head,
   soon,
+  onPress,
 }: {
   toolbar?: boolean
+  onPress?: OnPress
   // What it shows is to be seen at once.
   soon?: boolean
   head?: KnownHead
@@ -866,14 +885,14 @@ export function EditorSkeleton({
         <SourceSkeleton width={width} className="max-md:hidden" />
         <div className="min-w-0">
           {toolbar && <ToolbarBars width={width} />}
-          <RichBars width={width} head={head} soon={soon} />
+          <RichBars width={width} head={head} soon={soon} onPress={onPress} />
         </div>
       </Busy>
     )
   return (
     <>
       {toolbar && <ToolbarBars width={width} />}
-      <RichBars width={width} head={head} soon={soon} />
+      <RichBars width={width} head={head} soon={soon} onPress={onPress} />
     </>
   )
 }

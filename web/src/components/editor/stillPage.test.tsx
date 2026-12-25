@@ -110,8 +110,7 @@ describe('a page that slides in', () => {
     m = await mount(null, {
       signIn: true,
       fixtures: { mode: 'accounts' },
-      delay: (method, url) =>
-        method === 'GET' && url.endsWith(`/pages/${id}`) ? (gate?.() ?? until ?? 0) : 0,
+      delay: (method, url) => (method === 'GET' && url.endsWith(`/pages/${id}`) ? (gate?.() ?? until ?? 0) : 0),
       entries: (fx) => {
         const shared = sharedSpace(fx.data, 'editor')
         space = shared.info.id
@@ -490,6 +489,95 @@ describe('a page that slides in', () => {
     await vi.waitFor(() => expect(view.isDestroyed).toBe(true))
   })
 
+  // --- tapped while the bars are there ---
+  describe('a tap in the text before it is read', () => {
+    const bars = () => document.querySelector<HTMLElement>('[data-skeleton="editor"] [data-pressable]')
+    const field = () => document.querySelector<HTMLTextAreaElement>('[data-slot="still-field"]')
+    const tap = (clientX: number, clientY: number) =>
+      act(async () => void bars()!.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY })))
+    const read = async (let_go: () => Promise<void>) => {
+      await let_go()
+      await move(false)
+      await settle(() => editor() !== null, 'the editor')
+    }
+
+    it('is kept: the editor opens with the caret there, and with what was typed since', async () => {
+      const asked = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue({ pos: 6, inside: 0 })
+      const { until, let_go } = held()
+      await open('First line\n\nSecond line', {}, { until })
+      await tap(40, 30)
+      expect(document.activeElement).toBe(field())
+      field()!.value = '<b>'
+      await read(let_go)
+      await settle(() => document.activeElement === editor(), 'the focus in the text')
+      expect(asked).toHaveBeenCalledWith({ left: 40, top: 30 })
+      expect(editor()!.textContent).toBe('First<b> lineSecond line')
+    })
+
+    // What the page is measured at: the text of the editor, 300 by 40, at the top left of the window.
+    const measured = () => {
+      const real = Element.prototype.getBoundingClientRect
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return this.matches('.ProseMirror') ? new DOMRect(0, 0, 300, 40) : real.call(this)
+      })
+    }
+
+    it('below a short text puts the caret at its end, and beside it at the nearest place', async () => {
+      const asked = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue({ pos: 3, inside: 0 })
+      measured()
+      let held_ = held()
+      await open('Short', {}, { until: held_.until })
+      await tap(20, 500)
+      await read(held_.let_go)
+      await settle(() => document.activeElement === editor(), 'the focus in the text')
+      expect(editor()!.editor!.state.selection.from).toBe(6)
+      await m!.unmount()
+      slide.on = false
+      held_ = held()
+      await open('Short', {}, { until: held_.until })
+      await tap(900, 20)
+      await read(held_.let_go)
+      await settle(() => document.activeElement === editor(), 'the focus in the text')
+      expect(asked).toHaveBeenLastCalledWith({ left: 299, top: 20 })
+      expect(editor()!.editor!.state.selection.from).toBe(3)
+    })
+
+    it('is taken for the place on the screen where the page has been scrolled since', async () => {
+      const asked = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue({ pos: 1, inside: 0 })
+      const real = Element.prototype.getBoundingClientRect
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.matches('[data-pressable]')) return new DOMRect(0, 100, 300, 100)
+        return this.matches('.ProseMirror') ? new DOMRect(0, 10, 300, 400) : real.call(this)
+      })
+      const { until, let_go } = held()
+      await open('Text', {}, { until })
+      await tap(40, 130)
+      vi.spyOn(window, 'scrollY', 'get').mockReturnValue(200)
+      await read(let_go)
+      expect(asked).toHaveBeenCalledWith({ left: 40, top: 130 })
+    })
+
+    it('is forgotten when the person has gone on to something else', async () => {
+      const asked = vi.spyOn(EditorView.prototype, 'posAtCoords')
+      const { until, let_go } = held()
+      await open('Text', {}, { until })
+      await tap(40, 30)
+      const other = document.body.appendChild(document.createElement('input'))
+      other.focus()
+      await read(let_go)
+      expect(asked).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(other)
+      expect(field()).toBeNull()
+      other.remove()
+    })
+
+    it('is nothing to who may only read, and where that is not known', async () => {
+      await open('Text', {}, { role: 'viewer', until: new Promise(() => {}) })
+      expect(waiting()).not.toBeNull()
+      expect(bars()).toBeNull()
+    })
+  })
+
   // --- opened again ---
   describe('a page that was open a moment ago', () => {
     let hold: Promise<void> | undefined
@@ -525,7 +613,7 @@ describe('a page that slides in', () => {
       expect(part('text')!.textContent).toBe('Old words')
       expect(editor()).toBeNull()
       // It is not waited for: nothing holds it back.
-      expect(waiting()!.getAttribute('style')).toContain('--pb-late: 0s')
+      expect(parseFloat((waiting() as HTMLElement).style.getPropertyValue('--pb-late'))).toBeLessThanOrEqual(0)
       await release_()
       await settle(() => editor() !== null, 'the editor')
       expect(editor()!.textContent).toBe('New words')

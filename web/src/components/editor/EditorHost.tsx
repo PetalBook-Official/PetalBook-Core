@@ -100,6 +100,11 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
     onPress: (text, at) => tap.press(text, at),
   })
 
+  // A page that cannot be read takes no tap: the field, and the keyboard with it, go.
+  useEffect(() => {
+    if (error) tap.drop()
+  }, [error, tap])
+
   if (page && !wait) {
     return <EditorSession key={sessionKey} space={space} userId={userId} initial={page} frame={frame} tap={tap} />
   }
@@ -131,6 +136,11 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
         head={frame.kind === 'peek' ? undefined : still}
         // With its text in it, the placeholder is not waited for.
         soon={!!seen && frame.kind !== 'peek' && still !== head}
+        onPress={
+          frame.kind === 'page' && known?.readOnly === false && loadMode() === 'rich'
+            ? (text, at) => tap.press(text, at, true)
+            : undefined
+        }
       />
     </>
   )
