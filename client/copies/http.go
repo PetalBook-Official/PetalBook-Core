@@ -83,6 +83,10 @@ type wireError struct {
 	Path    string   `json:"path"`
 	Copies  *string  `json:"copies"`
 	Remove  []string `json:"remove"`
+	Files   []struct {
+		Page string `json:"page"`
+		Path string `json:"path"`
+	} `json:"files"`
 }
 
 // send makes one request with a token. body is asked for again when the token
@@ -171,12 +175,16 @@ func scrubbed(err error, tok string) error {
 	return errors.New(strings.ReplaceAll(gitstore.Scrub(err.Error()), tok, "***"))
 }
 
+// maxRefused is how much is read of a refusal: one that names every file of the
+// largest change is a few megabytes.
+const maxRefused = 16 << 20
+
 // refused reads an answer that is not a success.
 func (h *httpUpstream) refused(resp *http.Response) error {
 	after := retryAfter(resp.Header.Get("Retry-After"), h.now())
 	var e wireError
 	ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	data, rerr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	data, rerr := io.ReadAll(io.LimitReader(resp.Body, maxRefused))
 	well := rerr == nil && ct == "application/json" && json.Unmarshal(data, &e) == nil && e.Error != ""
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode/100 == 5 && resp.StatusCode != http.StatusInsufficientStorage:
@@ -185,7 +193,7 @@ func (h *httpUpstream) refused(resp *http.Response) error {
 		}
 		return &Unavailable{RetryAfter: after, Err: fmt.Errorf("%d %s", resp.StatusCode, e.Error)}
 	case !well || !ours(resp) || resp.StatusCode/100 == 3:
-		return &Unavailable{Offline: true, RetryAfter: after, Err: fmt.Errorf("what answered (%d) is not the server", resp.StatusCode)}
+		return &Unavailable{Offline: true, TooLarge: resp.StatusCode == http.StatusRequestEntityTooLarge, RetryAfter: after, Err: fmt.Errorf("what answered (%d) is not the server", resp.StatusCode)}
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden && (e.Copies != nil || len(e.Remove) > 0) {
 		ended := &Ended{Remove: e.Remove, Code: e.Error, Msg: e.Message}
@@ -194,7 +202,11 @@ func (h *httpUpstream) refused(resp *http.Response) error {
 		}
 		return ended
 	}
-	return &Refusal{Status: resp.StatusCode, Code: e.Error, Msg: e.Message, Path: e.Path, RetryAfter: after}
+	re := &Refusal{Status: resp.StatusCode, Code: e.Error, Msg: e.Message, Path: e.Path, RetryAfter: after}
+	for _, f := range e.Files {
+		re.Files = append(re.Files, RefusedFile{Page: f.Page, Path: f.Path})
+	}
+	return re
 }
 
 // retryAfter reads the header, in seconds or as a date; 0 for none. A day is

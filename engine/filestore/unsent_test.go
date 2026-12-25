@@ -19,6 +19,9 @@ func TestWhatBecameOfWhatIsNotSent(t *testing.T) {
 	is := func(want ...UnsentFile) {
 		t.Helper()
 		got, err := d.st.UnsentFiles(ctx)
+		for i, f := range got {
+			got[i] = UnsentFile{Page: f.Page, Path: f.Path, From: f.From, Record: f.Record}
+		}
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("%+v %v, not %+v", got, err, want)
 		}

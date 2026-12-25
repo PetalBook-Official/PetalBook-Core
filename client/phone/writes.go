@@ -53,6 +53,7 @@ func (e *Engine) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /api/copies/{space}/unsent", e.unsent)
 	mux.HandleFunc("POST /api/copies/{space}/settle", e.settle)
+	mux.HandleFunc("POST /api/copies/{space}/aside", e.aside)
 	for _, p := range []string{"/", "/api/spaces/{space}/{rest...}"} {
 		mux.HandleFunc(p, e.others)
 	}
@@ -95,6 +96,31 @@ func (e *Engine) onlineOnly(w http.ResponseWriter, r *http.Request) {
 func (e *Engine) unsent(w http.ResponseWriter, r *http.Request) {
 	if u, ok := e.left(w, r); ok {
 		localapi.WriteJSON(w, http.StatusOK, u)
+	}
+}
+
+// aside answers POST /api/copies/{space}/aside: the person was told how many texts
+// are kept beside the copy.
+func (e *Engine) aside(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Shown int `json:"shown"`
+	}
+	if !localapi.ReadJSON(w, r, &in, false, 1<<10) {
+		return
+	}
+	if in.Shown < 0 {
+		localapi.WriteError(w, http.StatusBadRequest, "invalid", "Say how many were shown.")
+		return
+	}
+	left, err := e.copies.ShowedAside(r.Context(), r.PathValue("space"), in.Shown)
+	switch {
+	case errors.Is(err, copies.ErrNoCopy):
+		localapi.WriteError(w, http.StatusNotFound, "not_found", "No such space.")
+	case err != nil:
+		e.opt.Logger.Error("what is kept beside a space cannot be read", "space", r.PathValue("space"), "error", err)
+		localapi.WriteError(w, http.StatusInternalServerError, "internal", "What is kept beside the space cannot be read.")
+	default:
+		localapi.WriteJSON(w, http.StatusOK, map[string]int{"aside": left})
 	}
 }
 

@@ -31,9 +31,11 @@ var ErrNotEmpty = errors.New("the folder for the export is not empty")
 // Markdown at the paths it has in the space: the pages and files that differ
 // from what the server is known to have, files no commit has, and drafts, each
 // as a page of its own that is not public. The folder opens as a space. Nothing
-// in the copy changes. Files that were deleted here are not in it: there is
-// nothing to write. Of a copy that is held because the server does not have the
-// space it is everything, with the attachments that are on this device.
+// in the copy changes, and what is kept beside it does not count as told of: whether
+// the person saved these files is not known here (ShowedAside). Files that were
+// deleted here are not in it: there is nothing to write. Of a copy that is held
+// because the server does not have the space it is everything, with the attachments
+// that are on this device.
 //
 // Of a copy without Git there is besides: a page as it was sent, when the change
 // has no answer and the page is another now; under Kept what was taken out of the
@@ -440,8 +442,13 @@ func (s *Service) keptFiles(id string) (out []keptFile, err error) {
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && p == dir {
 			return nil // nothing was ever kept
-		} else if err != nil || d.IsDir() {
+		} else if err != nil {
 			return err
+		} else if d.IsDir() {
+			if strings.HasPrefix(d.Name(), goingDay) && filepath.Dir(p) == dir {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		fi, err := d.Info()
 		if err != nil || !fi.Mode().IsRegular() {

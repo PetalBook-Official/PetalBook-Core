@@ -95,6 +95,7 @@ func openDevice(t *testing.T, dir string, more ...func(*device)) *device {
 
 func (d *device) open() {
 	d.t.Helper()
+	d.gone = false
 	ctx := context.Background()
 	if err := os.MkdirAll(d.dir, 0o700); err != nil {
 		d.t.Fatal(err)
@@ -140,7 +141,7 @@ func (d *device) open() {
 		}
 		opt.Beside, opt.Writes, opt.SameIDs = beside, d.writes, true
 		opt.Stores = func(id, root, state string, look bool) gitstore.Store {
-			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Look: look})
+			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Look: look, Now: opt.Now})
 		}
 	}
 	if d.app != nil {
@@ -182,7 +183,6 @@ func (d *device) close() {
 func (d *device) restart() {
 	d.t.Helper()
 	d.close()
-	d.gone = false
 	d.open()
 }
 

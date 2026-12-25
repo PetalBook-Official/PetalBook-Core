@@ -207,6 +207,11 @@ func (s *Store) planSet(ctx context.Context, pl *placing, is unsent, look looker
 			for _, id := range ids {
 				asked[id] = true
 			}
+			if !set.Begun {
+				if err := backAtTip(ctx, s.db, set); err != nil {
+					return err
+				}
+			}
 		}
 		loose, err := getState(ctx, s.db, stateLoose)
 		pl.loose = loose != ""
