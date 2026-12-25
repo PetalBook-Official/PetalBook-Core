@@ -127,6 +127,7 @@ describe('a shared page that can be edited', () => {
     await save()
     await settle(() => text().includes(tps.editing.toReadText), 'the notice')
     expect(text()).toContain('Mine Agenda')
+    await settle(() => !!document.querySelector('[data-slot="view-only"]'), 'that it is only read now')
     expect(text()).toContain(tsh.copyText)
     expect(body()).not.toContain('Mine')
   })

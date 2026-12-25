@@ -220,7 +220,8 @@ describe("the system's window buttons in the first row", () => {
   })
   it('are cleared by the first line of every layer that reaches them', () => {
     expect(css).toMatch(/> \[data-slot="sheet-header"\] \{[^}]*padding-left: max\([^;]*var\(--tb-l/)
-    expect(css).toMatch(/\[data-slot="reader"\] > header \{[^}]*padding-left: max\([^;]*var\(--row-l\)/)
+    // The bar of a page shown alone is the app's own, which clears them itself.
+    expect(sources['/src/components/shared/ReaderBar.tsx']).toContain('${topBarFrame}')
     expect(css).toMatch(/\[data-layer="window"\] \{\s*--panel-l: calc\(var\(--tb-l/)
     expect(css).toMatch(/\[data-full\] \{\s*--panel-l: [^;]*var\(--tb-l/)
     expect(sources['/src/components/layout/topBarStyles.ts']).toMatch(

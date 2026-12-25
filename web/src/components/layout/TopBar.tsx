@@ -10,7 +10,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { isDocumentPath, isFolderPath, isHomePath } from '@/lib/navEntries'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
-import { BarRecount, FOLD_MAX, pickFold } from './topBarFold'
+import { BarRecount, countGroups, FOLD_MAX, pickFold } from './topBarFold'
 import { arrive, leaveName } from '@/components/ui/arrive'
 import { drawnStep } from '@/lib/swiped'
 import { useScrolledUnder, type Under } from '@/lib/scrolledUnder'
@@ -22,21 +22,6 @@ export const useBarFold = () => useContext(FoldContext)
 
 // The step the last bar like this one came to: the next one most likely comes to the same.
 const lastFold = new Map<string, number>()
-
-// How many buttons each group of the bar shows at this step: one alone is a circle, and none is nothing (bars.css).
-function countGroups(bar: HTMLElement) {
-  for (const group of bar.querySelectorAll<HTMLElement>('[data-slot="bar-group"]')) {
-    const shown = [...group.children].filter((el) => {
-      const { display, position } = getComputedStyle(el)
-      // (A menu that is open puts guards for the focus beside its button, out of the flow.)
-      return display !== 'none' && position !== 'fixed' && position !== 'absolute'
-    })
-    // A choice counts as the buttons in it: two of them are no circle.
-    group.dataset.n = String(
-      shown.reduce((n, el) => n + (el.matches('.bar-choice') ? el.querySelectorAll(':scope > button').length : 1), 0),
-    )
-  }
-}
 
 // What goes under the bar of a page: the page in the window, or, while the keyboard is up and in a panel, in the
 // scroller after the bar.

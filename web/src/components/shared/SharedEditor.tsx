@@ -50,12 +50,12 @@ import { useTouchPhone } from '@/hooks/use-mobile'
 import { useLowView } from '@/hooks/use-visual-viewport'
 import { rescueText } from '@/lib/rescuedText'
 import type { Under } from '@/lib/scrolledUnder'
-import { shortDate } from '@/lib/time'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import { t } from '@/i18n'
 import { tps } from '@/i18n/pageSharing'
 import { SharedCover } from './SharedCover'
+import { Updated } from './Updated'
 import { sharedHref, type SharedAt } from './sharedDoc'
 import { asPage, sharedDrafts } from './sharedSaves'
 import { StatusSlot } from './statusSlot'
@@ -454,9 +454,7 @@ export default function SharedEditor({
                     </span>
                   )}
                 </h1>
-                <p className="mt-1 mb-4 text-sm text-muted-foreground">
-                  {tps.reader.updated(shortDate(new Date(controller.page.updated)))}
-                </p>
+                <Updated at={controller.page.updated} viewOnly={data.access === 'read'} />
               </header>
               {editor && (
                 <div onClick={open}>
