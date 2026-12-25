@@ -102,7 +102,9 @@ export function useAuthPlace(shellRef: RefObject<HTMLElement | null>) {
         const own = [...words.children].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)
         const gaps = px(getComputedStyle(words).rowGap) * Math.max(0, words.children.length - 1)
         without = used - mark.getBoundingClientRect().height
-        if (least() + without + own + gaps + UNDER > inView) shell.setAttribute('data-low', '')
+        // Only a keyboard takes the mark: without one the page scrolls.
+        if (!now) shell.removeAttribute('data-low')
+        else if (least() + without + own + gaps + UNDER > inView) shell.setAttribute('data-low', '')
         // (A step that needs less does not bring it back: it would come and go from step to step.)
         else if (higher) shell.removeAttribute('data-low')
       }

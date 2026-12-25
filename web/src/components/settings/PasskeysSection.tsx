@@ -332,8 +332,8 @@ function AddPasskeyDialog({
           <Button type="button" variant="outline" onClick={() => change(false)}>
             {ts.passkeys.cancel}
           </Button>
-          <Button type="submit" form="add-passkey-form" disabled={busy}>
-            {busy ? ts.passkeys.adding : ts.passkeys.proceed}
+          <Button type="submit" form="add-passkey-form" busy={busy && ts.passkeys.adding}>
+            {ts.passkeys.proceed}
           </Button>
         </>
       }

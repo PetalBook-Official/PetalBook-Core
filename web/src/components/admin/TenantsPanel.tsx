@@ -1,7 +1,8 @@
 import { HOME_TENANT } from '@/lib/currentTenant'
+import { CopyButton } from '@/components/ui/copy-button'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { CircleCheck, Copy, Eye, GitMerge, Package, Plus, Save, Trash2, UserCog } from 'lucide-react'
+import { CircleCheck, Eye, GitMerge, Package, Plus, Save, Trash2, UserCog } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import {
   useCreateTenant,
@@ -379,18 +380,16 @@ function InviteNotice({ tenant, onClose }: { tenant: CreatedTenant; onClose: () 
       )}
       <div className="flex gap-2">
         {origin !== null && (
-          <Button
-            type="button"
+          <CopyButton
             size="sm"
             variant="outline"
             disabled={link === ''}
+            copied={copied}
+            words={tl}
             onClick={() => {
               void navigator.clipboard?.writeText(link).then(() => setCopied(true))
             }}
-          >
-            <Copy aria-hidden="true" />
-            {copied ? tl.copied : tl.copy}
-          </Button>
+          />
         )}
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>
           {tl.close}

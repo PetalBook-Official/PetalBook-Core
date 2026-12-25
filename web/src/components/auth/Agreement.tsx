@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Reveal } from '@/components/ui/motion'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { rulesHref } from '@/lib/rulesHref'
 import { useAuthTenant } from '@/pages/auth/authTenant'
@@ -42,7 +43,7 @@ export function Agreement({
           {privacyUrl && link(privacyUrl, tm.register.privacy)}
         </span>
       </label>
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      <Reveal open={!!error}>{error && <p className="text-xs text-destructive">{error}</p>}</Reveal>
     </div>
   )
 }

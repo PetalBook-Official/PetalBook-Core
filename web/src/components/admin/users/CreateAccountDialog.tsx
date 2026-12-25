@@ -1,12 +1,13 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Copy, UserPlus } from 'lucide-react'
+import { focusStep } from '@/lib/focusStep'
+import { CopyButton } from '@/components/ui/copy-button'
+import { UserPlus } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
 import { adminApi, useTenants } from '@/api/admin'
 import { keys } from '@/api/hooks'
 import type { CreatedAccount, Role } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -23,7 +24,7 @@ import { isAdminAccount } from '@/lib/access'
 import { useInScope } from '@/lib/scopedClient'
 import { tc } from '@/i18n/console'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Reveal } from '@/components/ui/motion'
+import { Reveal, Steps } from '@/components/ui/motion'
 import { CARD_EDGE } from '@/lib/density'
 import { usePrivate } from '@/lib/privateEntry'
 
@@ -82,93 +83,95 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent sheet className="sm:max-w-md" data-slot="create-account-dialog">
-        {made ? (
-          <Made made={made} onClose={onClose} />
-        ) : (
-          <form onSubmit={(e) => void submit(e)} className="grid min-w-0 gap-4" noValidate>
-            <DialogHeader>
-              <DialogTitle>{d.title}</DialogTitle>
-              <DialogDescription>{d.help}</DialogDescription>
-            </DialogHeader>
-            <Field label={d.name} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-            <Field
-              label={d.email}
-              type="email"
-              inputMode="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="off"
-            />
-            <Field
-              label={d.username}
-              help={d.usernameHelp}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              maxLength={32}
-            />
-            <div className="grid items-start grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="grid gap-1.5">
-                <Label htmlFor="create-account-role">{d.role}</Label>
-                <NativeSelect id="create-account-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                  <option value="member">{tc.users.roleMember}</option>
-                  <option value="viewer">{tc.users.roleViewer}</option>
-                  <option value="admin">{tc.users.roleAdmin}</option>
-                </NativeSelect>
-              </div>
-              {across && (
+        <Steps step={made ? 'made' : 'form'} depth={made ? 1 : 0} className="flex min-w-0 flex-col gap-4">
+          {made ? (
+            <Made key="made" made={made} onClose={onClose} />
+          ) : (
+            <form onSubmit={(e) => void submit(e)} className="grid min-w-0 gap-4" noValidate>
+              <DialogHeader>
+                <DialogTitle>{d.title}</DialogTitle>
+                <DialogDescription>{d.help}</DialogDescription>
+              </DialogHeader>
+              <Field label={d.name} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+              <Field
+                label={d.email}
+                type="email"
+                inputMode="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="off"
+              />
+              <Field
+                label={d.username}
+                help={d.usernameHelp}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={32}
+              />
+              <div className="grid items-start grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="grid gap-1.5">
-                  <Label htmlFor="create-account-tenant">{d.tenant}</Label>
-                  <NativeSelect
-                    id="create-account-tenant"
-                    value={chosen}
-                    onChange={(e) => setTenant(e.target.value)}
-                    disabled={tenants.isPending}
-                  >
-                    {list.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.default ? d.tenantDefault(x.name) : x.name}
-                      </option>
-                    ))}
+                  <Label htmlFor="create-account-role">{d.role}</Label>
+                  <NativeSelect id="create-account-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+                    <option value="member">{tc.users.roleMember}</option>
+                    <option value="viewer">{tc.users.roleViewer}</option>
+                    <option value="admin">{tc.users.roleAdmin}</option>
                   </NativeSelect>
                 </div>
-              )}
-            </div>
-            <Reveal open={!!asksSiteAdmin}>
-              {asksSiteAdmin && (
-                <div className="grid gap-1.5" data-slot="site-admin-choice">
-                  <label className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={wholeServer} onChange={(e) => setWholeServer(e.target.checked)} />
-                    {d.siteAdminLabel}
-                  </label>
-                  <Reveal open={!!wholeServer}>
-                    {wholeServer && (
-                      <p
-                        role="status"
-                        data-slot="site-admin-warning"
-                        className={`rounded-md border border-brand/40 bg-brand/5 px-3 py-2 text-sm ${CARD_EDGE}`}
-                      >
-                        {d.siteAdminWarning}
-                      </p>
-                    )}
-                  </Reveal>
-                </div>
-              )}
-            </Reveal>
-            <FormNotice>{error}</FormNotice>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose}>
-                {d.cancel}
-              </Button>
-              <Button type="submit" disabled={busy}>
-                {busy ? <Spinner /> : <UserPlus aria-hidden="true" />}
-                {busy ? d.creating : d.submit}
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
+                {across && (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="create-account-tenant">{d.tenant}</Label>
+                    <NativeSelect
+                      id="create-account-tenant"
+                      value={chosen}
+                      onChange={(e) => setTenant(e.target.value)}
+                      disabled={tenants.isPending}
+                    >
+                      {list.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.default ? d.tenantDefault(x.name) : x.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                )}
+              </div>
+              <Reveal open={!!asksSiteAdmin}>
+                {asksSiteAdmin && (
+                  <div className="grid gap-1.5" data-slot="site-admin-choice">
+                    <label className="flex items-center gap-2 text-sm">
+                      <Checkbox checked={wholeServer} onChange={(e) => setWholeServer(e.target.checked)} />
+                      {d.siteAdminLabel}
+                    </label>
+                    <Reveal open={!!wholeServer}>
+                      {wholeServer && (
+                        <p
+                          role="status"
+                          data-slot="site-admin-warning"
+                          className={`rounded-md border border-brand/40 bg-brand/5 px-3 py-2 text-sm ${CARD_EDGE}`}
+                        >
+                          {d.siteAdminWarning}
+                        </p>
+                      )}
+                    </Reveal>
+                  </div>
+                )}
+              </Reveal>
+              <FormNotice>{error}</FormNotice>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={onClose}>
+                  {d.cancel}
+                </Button>
+                <Button type="submit" busy={busy && d.creating}>
+                  <UserPlus aria-hidden="true" />
+                  {d.submit}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </Steps>
       </DialogContent>
     </Dialog>
   )
@@ -194,7 +197,7 @@ function Made({ made, onClose }: { made: CreatedAccount; onClose: () => void }) 
   }
   const mail = made.mail === 'sent' ? d.mailSent(made.user.email) : made.mail === 'limited' ? d.mailLimited : d.mailNone
   return (
-    <div className="grid min-w-0 gap-4">
+    <div data-step="made" tabIndex={-1} ref={focusStep} className="grid min-w-0 gap-4 outline-none">
       <DialogHeader>
         <DialogTitle>{d.title}</DialogTitle>
         <DialogDescription>{d.created(made.user.name || made.user.username)}</DialogDescription>
@@ -219,10 +222,7 @@ function Made({ made, onClose }: { made: CreatedAccount; onClose: () => void }) 
               aria-label={d.linkTitle}
               onFocus={(e) => e.currentTarget.select()}
             />
-            <Button type="button" onClick={() => void copy()}>
-              <Copy aria-hidden="true" />
-              {copied ? d.copied : d.copy}
-            </Button>
+            <CopyButton copied={copied} words={d} onClick={() => void copy()} />
           </div>
           <span role="status" className="text-xs text-destructive">
             {failed ? d.copyFailed : ''}

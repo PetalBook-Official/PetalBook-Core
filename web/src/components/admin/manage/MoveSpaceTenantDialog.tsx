@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { focusStep } from '@/lib/focusStep'
 import { useQueryClient } from '@tanstack/react-query'
 import { useStartSpaceMove, useSpaceMovePlan, useTenants } from '@/api/admin'
 import { keys, useSession } from '@/api/hooks'
@@ -20,7 +21,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Reveal } from '@/components/ui/motion'
+import { Reveal, Steps } from '@/components/ui/motion'
 import { administeredTenants } from '@/lib/access'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { formatBytes } from '@/lib/bytes'
@@ -97,79 +98,90 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
         <DialogBody className={`${planBody} -mb-1 pb-1`}>
           {/* With what scrolls: large text on a small screen leaves the title and the buttons little room. */}
           <DialogDescription>{tmv.space.help}</DialogDescription>
-          {running ? (
-            job.data ? (
-              <JobView job={job.data} />
+          <Steps step={running ? 'job' : 'form'} depth={running ? 1 : 0} className="flex min-w-0 flex-col">
+            {running ? (
+              <div key="job" data-step="job" tabIndex={-1} ref={focusStep} className="outline-none">
+                {job.data ? <JobView job={job.data} /> : <Spinner />}
+              </div>
             ) : (
-              <Spinner />
-            )
-          ) : (
-            <div className="grid gap-4">
-              <div className="grid gap-1.5">
-                <Label htmlFor="move-target">{tmv.space.target}</Label>
-                <NativeSelect
-                  id="move-target"
-                  aria-label={tmv.space.target}
-                  value={target}
-                  disabled={loading}
-                  onChange={(e) => {
-                    setTarget(e.target.value)
-                    setOwner(null)
-                    setError('')
-                  }}
-                >
-                  <option value="">{tmv.space.choose}</option>
-                  {!home && <option value={PERSONAL}>{tmv.space.personal}</option>}
-                  {options.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-                <Reveal open={!!(tenants.isError && site)}>
-                  {tenants.isError && site && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {tmv.space.loadTargetsFailed}
-                    </p>
-                  )}
-                </Reveal>
-                <Reveal open={!!(!loading && !tenants.isError && home && options.length === 0)}>
-                  {!loading && !tenants.isError && home && options.length === 0 && (
-                    <p className="text-xs text-muted-foreground">{tmv.space.noTargets}</p>
+              <div key="form" className="grid gap-4">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="move-target">{tmv.space.target}</Label>
+                  <NativeSelect
+                    id="move-target"
+                    aria-label={tmv.space.target}
+                    value={target}
+                    disabled={loading}
+                    onChange={(e) => {
+                      setTarget(e.target.value)
+                      setOwner(null)
+                      setError('')
+                    }}
+                  >
+                    <option value="">{tmv.space.choose}</option>
+                    {!home && <option value={PERSONAL}>{tmv.space.personal}</option>}
+                    {options.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                  <Reveal open={!!(tenants.isError && site)}>
+                    {tenants.isError && site && (
+                      <p role="alert" className="text-xs text-destructive">
+                        {tmv.space.loadTargetsFailed}
+                      </p>
+                    )}
+                  </Reveal>
+                  <Reveal open={!!(!loading && !tenants.isError && home && options.length === 0)}>
+                    {!loading && !tenants.isError && home && options.length === 0 && (
+                      <p className="text-xs text-muted-foreground">{tmv.space.noTargets}</p>
+                    )}
+                  </Reveal>
+                </div>
+                <Reveal open={!!target}>
+                  {target && (
+                    <div className="grid gap-4">
+                      <div className="grid gap-2" data-slot="move-owner">
+                        {data?.ownerRequired && <Badge className="w-fit">{tmv.space.ownerMark}</Badge>}
+                        <UserPicker
+                          label={tmv.space.owner}
+                          value={owner}
+                          onChange={setOwner}
+                          tenant={target === PERSONAL ? '' : target}
+                        />
+                        {!data?.ownerRequired && (
+                          <p className="text-xs text-muted-foreground">{tmv.space.ownerOptional}</p>
+                        )}
+                      </div>
+                      {/* The check gives way to what it found, and the dialog's height goes along. */}
+                      <Steps
+                        step={plan.isError ? 'error' : data && !plan.isFetching ? 'plan' : 'checking'}
+                        depth={data && !plan.isFetching ? 1 : 0}
+                        className="flex min-w-0 flex-col"
+                      >
+                        {plan.isError ? (
+                          <p key="error" role="alert" className="text-sm text-destructive" data-slot="move-plan-error">
+                            {tmv.space.checkFailed}: {manageError(plan.error, '')}
+                          </p>
+                        ) : data && !plan.isFetching ? (
+                          <Plan key="plan" plan={data} owner={owner} from={from} />
+                        ) : (
+                          <p
+                            key="checking"
+                            className="flex items-center gap-2 text-sm text-muted-foreground"
+                            data-slot="move-checking"
+                          >
+                            <Spinner /> {tmv.space.checking}
+                          </p>
+                        )}
+                      </Steps>
+                    </div>
                   )}
                 </Reveal>
               </div>
-              <Reveal open={!!target}>
-                {target && (
-                  <div className="grid gap-4">
-                    <div className="grid gap-2" data-slot="move-owner">
-                      {data?.ownerRequired && <Badge className="w-fit">{tmv.space.ownerMark}</Badge>}
-                      <UserPicker
-                        label={tmv.space.owner}
-                        value={owner}
-                        onChange={setOwner}
-                        tenant={target === PERSONAL ? '' : target}
-                      />
-                      {!data?.ownerRequired && (
-                        <p className="text-xs text-muted-foreground">{tmv.space.ownerOptional}</p>
-                      )}
-                    </div>
-                    {plan.isError ? (
-                      <p role="alert" className="text-sm text-destructive" data-slot="move-plan-error">
-                        {tmv.space.checkFailed}: {manageError(plan.error, '')}
-                      </p>
-                    ) : data && !plan.isFetching ? (
-                      <Plan plan={data} owner={owner} from={from} />
-                    ) : (
-                      <p className="flex items-center gap-2 text-sm text-muted-foreground" data-slot="move-checking">
-                        <Spinner /> {tmv.space.checking}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </Reveal>
-            </div>
-          )}
+            )}
+          </Steps>
         </DialogBody>
         <FormNotice>{error}</FormNotice>
         <DialogFooter>

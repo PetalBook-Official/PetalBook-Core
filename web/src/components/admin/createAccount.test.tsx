@@ -95,8 +95,9 @@ describe('Create account', () => {
     expect(dlg()!.textContent).toContain(d.created('Erin'))
     // Mail is off: the administrator is told to hand it over.
     expect(dlg()!.querySelector('[data-slot="created-mail"]')!.textContent).toBe(d.mailNone)
-    await click(button(d.copy, dlg()!))
-    await settle(() => button(d.copied, dlg()!) !== undefined, 'copied')
+    // Both words are in the button (ui/copy-button): the result is read where it is said.
+    await click(dlg()!.querySelector('[data-slot="copy-word"]')!.closest('button'))
+    await settle(() => dlg()!.querySelector('[role="status"].sr-only')!.textContent === d.copied, 'copied')
     expect(copied).toHaveBeenCalledWith(link)
     await click(button(d.done, dlg()!))
     await settle(() => dlg() === null, 'closed')

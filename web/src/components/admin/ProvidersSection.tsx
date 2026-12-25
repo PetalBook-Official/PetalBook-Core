@@ -1,4 +1,5 @@
 import { CardRowsSkeleton, PanelSkeleton } from '@/components/skeletons'
+import { CopyButton } from '@/components/ui/copy-button'
 import {
   createContext,
   useContext,
@@ -13,7 +14,6 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
-  Copy,
   Eraser,
   FileKey,
   FlaskConical,
@@ -1484,10 +1484,7 @@ function ReadOnly({
             onFocus={(e) => e.currentTarget.select()}
           />
         )}
-        <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
-          <Copy aria-hidden="true" />
-          {copied ? tp.copied : tp.copy}
-        </Button>
+        <CopyButton variant="outline" size="sm" copied={copied} words={tp} onClick={() => void copy()} />
       </div>
       {help && <p className="text-xs text-muted-foreground">{help}</p>}
     </div>
