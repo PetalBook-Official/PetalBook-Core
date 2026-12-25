@@ -14,7 +14,7 @@ import { SourcesEditor } from './SourceEditor'
 import { SystemFields } from './SystemFields'
 import { TagsEditor } from './TagsEditor'
 
-// A page that has been read while it slides in (ui/slide). Its editor is made once the page stands: making it would hold
+// A page that has been read while it slides in (ui/slide), or was read a moment ago. Its editor is made once the page stands: making it would hold
 // up the motion. Until then its first lines are drawn as they will be, where they will be, and stay as the editor takes
 // their place (`data-stands`, ui/arrive).
 
@@ -49,10 +49,11 @@ export function firstBlocks(markdown: string): DocJSON[] | null {
 const blank = (blocks: DocJSON[]) =>
   blocks.length === 0 || (blocks.length === 1 && blocks[0]!.type === 'paragraph' && !blocks[0]!.content?.length)
 
-/** What the fields and the text of a page are told by, from the still page to the editor. */
-export const fieldsKey = (id: string) => `fields|${id}`
-export const subtitleKey = (id: string) => `subtitle|${id}`
-export const textKey = (id: string) => `text|${id}`
+/** What the fields and the text of a page are told by, from the still page to the editor: of another reading of the
+ *  page they are others, and fade in. */
+export const fieldsKey = (page: Page) => `fields|${page.id}|${page.rev}`
+export const subtitleKey = (page: Page) => `subtitle|${page.id}|${page.rev}`
+export const textKey = (page: Page) => `text|${page.id}|${page.rev}`
 
 function Stays({ on, className, children }: { on: string; className?: string; children: ReactNode }) {
   return (
@@ -100,14 +101,14 @@ export function useStillPage({
     subtitle:
       write || fields.subtitle ? (
         <Stays
-          on={subtitleKey(page.id)}
+          on={subtitleKey(page)}
           className="pb-subtitle mt-1 break-words whitespace-pre-wrap pointer-coarse:min-h-9"
         >
           {fields.subtitle || <span className="opacity-50">{t.editor.subtitlePlaceholder}</span>}
         </Stays>
       ) : null,
     fields: (
-      <Stays on={fieldsKey(page.id)} className="mt-4 mb-6 flex flex-col gap-2">
+      <Stays on={fieldsKey(page)} className="mt-4 mb-6 flex flex-col gap-2">
         <TagsEditor tags={fields.tags} onChange={nothing} suggestions={[]} readOnly={!write} />
         <SourcesEditor sources={fields.source} onChange={nothing} used={[]} presets={[]} readOnly={!write} />
         <SystemFields id={page.id} created={typeof created === 'string' ? created : undefined} />
@@ -121,7 +122,7 @@ export function useStillPage({
     text: (
       // (What is inert takes no press: it is the box around it that is pressed.)
       <div data-pressable={write || undefined} onClick={write ? (e) => onPress(e.currentTarget, e) : undefined}>
-        <Stays on={textKey(page.id)}>
+        <Stays on={textKey(page)}>
           {write && blank(blocks) ? (
             // What an empty page is for, as the editor says it.
             <div className="pb-prose">

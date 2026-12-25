@@ -26,6 +26,13 @@ import { LEFT_MS, usePrivate } from './privateEntry'
 
 // Where a press on the phone's bar goes, and what is on the screen then. The window's scroll is made up: jsdom has none.
 
+// No page is drawn here, so none slides: what the slide would say of itself is made up.
+const slid = vi.hoisted(() => ({ now: null as { how: 'open' | 'back'; began: number } | null }))
+vi.mock('@/components/ui/slide', async (real) => ({
+  ...(await real<typeof import('@/components/ui/slide')>()),
+  slideNow: () => slid.now,
+}))
+
 let y = 0
 // What the shell of the app last drew with.
 const now: {
@@ -667,22 +674,53 @@ describe('a shell that keeps pictures of pages', () => {
     pageBack.backTaken()
   }
   const backDone = (result: NavBackResult) => pageBack.backDone(last, result)
-  afterEach(() => shell.remove())
+  afterEach(() => {
+    shell.remove()
+    slid.now = null
+  })
 
   it('is told the entry that is on the screen, and its scroll when that has come to rest', async () => {
     await start(all)
     shell.calls.length = 0
     await go('/s/a/recent')
     const { key } = router.state.location
-    expect(pages()).toEqual([{ key, index: expect.any(Number), scroll: 0, scope: expect.any(String) }])
+    expect(pages()).toEqual([{ key, index: expect.any(Number), scroll: 0, scope: expect.any(String), how: 'none' }])
+    const { how, ...first } = pages()[0]!
+    expect(how).toBe('none')
     scrollBy(200)
     scrollBy(300.4)
     expect(pages()).toHaveLength(1)
     vi.advanceTimersByTime(200)
-    expect(pages().at(-1)).toEqual({ ...pages()[0], scroll: 300 })
+    expect(pages().at(-1)).toEqual({ ...first, scroll: 300 })
     await go('/s/a/p/1')
     await go(-1)
-    expect(pages().at(-1)).toEqual({ ...pages()[0], scroll: 300 })
+    expect(pages().at(-1)).toEqual({ ...first, scroll: 300, how: 'none' })
+  })
+
+  it('is told how another entry comes, and when that began, as its motion starts', async () => {
+    await start(all)
+    shell.calls.length = 0
+    slid.now = { how: 'open', began: 1000 }
+    await go('/s/a/recent')
+    expect(pages()).toEqual([expect.objectContaining({ how: 'open', began: 1000 })])
+    // The scroll comes to rest while it still moves: that is no other entry.
+    scrollBy(200)
+    vi.advanceTimersByTime(200)
+    expect(pages().at(-1)!.scroll).toBe(200)
+    expect(pages().at(-1)).not.toHaveProperty('how')
+    expect(pages().at(-1)).not.toHaveProperty('began')
+    // Told again as it is: nothing is sent.
+    const sent = pages().length
+    scrollBy(200)
+    vi.advanceTimersByTime(200)
+    expect(pages()).toHaveLength(sent)
+    slid.now = { how: 'back', began: 2000 }
+    await go(-1)
+    expect(pages().at(-1)).toMatchObject({ how: 'back', began: 2000 })
+    slid.now = null
+    await go('/s/a/away')
+    expect(pages().at(-1)!.how).toBe('none')
+    expect(pages().at(-1)).not.toHaveProperty('began')
   })
 
   describe('is told the place of an entry in the history', () => {
@@ -780,7 +818,8 @@ describe('a shell that keeps pictures of pages', () => {
   it('is told of a secret before that is painted, and that it is gone only when nothing of it is left', async () => {
     await start(all)
     await go('/s/a/recent')
-    const page = pages().at(-1)!
+    const { how, ...page } = pages().at(-1)!
+    expect(how).toBe('none')
     expect(page).not.toHaveProperty('private')
     shell.calls.length = 0
     // Drawn, and no task has begun since: nothing was painted.

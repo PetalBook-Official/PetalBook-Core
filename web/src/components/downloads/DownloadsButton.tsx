@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { use, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, Check, Download, Pause } from 'lucide-react'
 import { topBarButton } from '@/components/layout/topBarStyles'
+import { BarRecount } from '@/components/layout/topBarFold'
 import { Swap } from '@/components/ui/motion'
 import { useDownloads, type Downloads } from '@/lib/downloads'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
@@ -133,12 +134,20 @@ export function DownloadsButton() {
   // Drawn with the bar it is simply there: only a change that happens in front of the person moves.
   const was = useRef(shown)
 
+  // The motion that runs, or the one that holds what has left shut until it is out of the page.
   const motion = useRef<Animation | null>(null)
+  const recount = use(BarRecount)
 
   useLayoutEffect(() => {
     if (was.current === shown) return
     was.current = shown
-    const el = room.current
+    // Before anything is measured: its group, empty until now, is not laid out.
+    recount()
+    const own = room.current
+    // With a ground of its own round it alone (a finger's bar, where no bell is), the ground comes and goes with it.
+    const group = own?.parentElement
+    const alone = group?.matches('[data-slot="bar-group"]') && group.childElementCount === 1
+    const el = alone && getComputedStyle(group!).display !== 'contents' ? group! : own
     // Turned round halfway, it goes on from where it is.
     const { width, marginRight, opacity } = el && motion.current ? getComputedStyle(el) : ({} as CSSStyleDeclaration)
     motion.current?.cancel()
@@ -164,11 +173,21 @@ export function DownloadsButton() {
     motion.current = m
     m.onfinish = () => {
       if (motion.current !== m) return
-      motion.current = null
       el.style.overflow = ''
-      if (!shown) setThere(false)
+      if (shown) motion.current = null
+      else setThere(false)
     }
-  }, [shown])
+  }, [shown, recount])
+  // Out of the page: a group it leaves empty is not laid out again, and is not held shut.
+  const left = useRef(there)
+  useLayoutEffect(() => {
+    if (left.current === there) return
+    left.current = there
+    if (there) return
+    motion.current?.cancel()
+    motion.current = null
+    recount()
+  }, [there, recount])
   useLayoutEffect(
     () => () => {
       motion.current?.cancel()
