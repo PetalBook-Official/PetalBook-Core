@@ -44,6 +44,7 @@ Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a 
 | --- | --- | --- |
 | Press | `pb-press` with an `active:` look; built into `Button` | darker in the same frame, lets go in 100 ms |
 | Busy | `<Button busy>` | keeps its full color and its place, takes no second press; the spinner comes after 300 ms. A button as wide as its words takes `busy={waiting && 'Saving…'}`: it keeps its words and its width, the spinner takes their place, and the text is for screen readers |
+| Steady label | `ui/steady-label` | a button whose words change (Copy, then Copied; Retry, then Retrying…) is as wide as the widest of them from the start, so it keeps its width while its request runs |
 | Appear | the first card of `Steps join` | a surface whose room is already there: its content fades in from 8 px below |
 | Fade | `pb-fade`, `<Swap on>` | content that takes the place of other content, or that appears where nothing was and moves nothing |
 | Sweep | `pb-sweep` | a ring that arrives is drawn once around, 250 ms, `ease-enter`; with less motion it is there at once |
@@ -51,6 +52,7 @@ Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a 
 | Open | `useOpening(on)` | a tab or a view that takes the place of another fades in, also when it is there at once; a page does too, except on a phone, where it slides (below) |
 | Rows | `<Rows>` | a list whose rows come, go and change places (below) |
 | Reveal | `<Reveal open>` | something that needs room of its own (a message, a section, a banner with `edge`): the room opens and closes, and the gap of a flex column, or of a grid of one column, with it. Never directly in `space-y-*`, whose margins it does not know |
+| Disclosure | `ui/disclosure` | what is folded away under a line opens and closes with its room. Never `<details>`, which does both in one frame |
 | Pill | `Segmented`, `SegmentedIndicator` | the ground under the chosen one of a few choices or tabs slides to the next in 200 ms |
 | Sideways | `<Sideways on>` | what stands over a view goes along to its place at the side when another view makes the column wider or narrower |
 | Steps | `<Steps step depth>` | one surface with several stages (below) |
@@ -91,6 +93,8 @@ A change of theme or palette touches every element. A transition on each of them
 - A list that became another one, or was sorted anew, fades in as a whole. One row that was moved goes to its place, and the others make room.
 - **The same rows in another size** (a chip that gets or loses its value, a line of details in every row) are told by `on`: when it changes, the others move to their new places as well, once. Everything in one line that makes room for each other is one `Rows`: buttons that come with a choice, a button that becomes a question.
 - One thing that takes the place of one other (a button that becomes a form) fades in as the other fades out.
+- A button that opens a form in its place closes as the form opens, in the same time.
+- **A mark beside a setting** (saved, set by the site) goes on the line of the setting's title, where there is room for it: it fades in and moves nothing.
 - Nothing is measured unless the keys or `on` change. Rows that follow typing stay still by themselves; `still` is for a list under a hand that drags.
 - In a table the rows move, and what is gone goes at once: a table has no place for a copy.
 
@@ -100,6 +104,7 @@ A change of theme or palette touches every element. A transition on each of them
 | --- | --- | --- |
 | Dialog in the middle, its ground | 200 ms, `ease-enter` | 150 ms |
 | Menu, popover, tooltip | 150 ms, `ease-enter`, from 95 % | 150 ms |
+| Panel at a link, a selection or a picture; suggestions of a field | as a popover | as a popover |
 | Menu and popover, and the menu of a folder or tag row, narrower than 768 px | 320 ms, `ease-move`, out of its button, from 60 % | 200 ms |
 | [Sheet](#sheets): whatever comes from the bottom of the window, its ground | 320 ms, `ease-move` | 250 ms, `ease-move` |
 | Drawer, panel at a side | 250 ms, `ease-move` | 200 ms, `ease-leave` |
@@ -123,6 +128,10 @@ Under the settings on a phone only the shade of the slide is dark (10 %, in its 
 
 A dialog whose code is read when it is asked for opens when it is there, with its own motion.
 
+The suggestions of a field, and the entries of a menu that is typed in, change at once as they are filtered: nothing moves under the hand that types.
+
+A dialog that goes from one state to another (a plan, then its job) does it as [Steps](#steps). What the answer has said already is shown with the new state, so that nothing stands empty between the two.
+
 The list of the settings stays under the page that covers it, so it is where it was when the page goes; the row of that page has the focus and is marked for a second. A step back or forward that the browser has drawn itself (a swipe, `lib/swiped`) has no motion of the app's, and neither has one of a browser that does not say whether it did.
 
 ### Sheets
@@ -134,6 +143,7 @@ Everything that comes from the bottom of the window moves in one way: a dialog t
 - **In one piece.** The whole sheet comes up from under the window's lower edge and goes back under it. It is never see-through, and nothing in it fades or moves by itself because the sheet does: what is in it from the start is there in its first frame (`comesUp`, `lib/rise`). Only what comes later fades in, and a placeholder that has waited. Only its ground fades, in the same time. The ground has no blur: it would be worked out anew in every frame.
 - **It turns round.** It is a transition of `translate`, so closing it on its way in goes back from where it is. A sheet that its owner takes off the page leaves a copy that goes on from there (`midway` and `movesOf`, `lib/rise`), also in the middle of a change of its height. No fade in the copy starts over. One that is drawn open from the start comes up too (`@starting-style`; a browser without it shows the sheet at once).
 - **Its height** changes at the bottom of the window, so its top would jump: when content comes late, a list gets shorter, or the keyboard comes or goes. `ui/sheetHeight` lays the sheet out once, at its new height, puts it back where it was by `transform`, and lets it go to its place in 320 ms. The foot stands at the bottom meanwhile, with its own ground down to the window's edge. A sheet that gets lower is above the window's edge for that time, and what would show under it is filled with the ground that is at its lower edge.
+- **While somebody types** the sheet is at its new height at once: what follows the words does not trail behind them. Only a change of the keyboard's room still moves it.
 - **One motion on the way out.** A sheet that is closing keeps what it shows, and its height is not followed any more.
 - **The keyboard.** The sheet reaches down behind it, so it comes up from behind its top. Closing a sheet often sends the keyboard away in the same moment: the copy keeps the room it was laid out in (`roomOf`), and goes down from where it stood.
 - **Less motion:** it fades in and out in 150 ms, in its place.
@@ -214,6 +224,13 @@ A folder's or a list's name in the bar comes when its big title has scrolled out
 The pill under a chosen one of several in a capsule slides to the next in 200 ms (the move curve, transform only); where it was nowhere, or the buttons moved, it is there at once, and so it is with less motion.
 
 The star of a page fills with its color, and empties, in 200 ms; with less motion at once.
+
+### In a document
+
+- A block or a row of a table that is moved, added or removed by a command goes to its place in 200 ms, and the others make room. Typing, Undo and what is dropped by hand move nothing: there the eye is at the place already.
+- The handles of a block and of a table fade in and out where they are. From one block to the next they only change their place, and they go along with a block that moves.
+- A picture that had to be waited for fades in once. One that is there already, and one that is drawn anew, stand at once.
+- When the top row gets another height, its edge and what is under it move together.
 
 ### Steps
 
