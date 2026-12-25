@@ -216,6 +216,27 @@ function probes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/account/sessions'],
     ['GET', '/api/spaces/default/publishing/traffic'],
     ['GET', '/api/account'],
+    // blocking, and an invitation that waits
+    ['POST', '/api/account/blocks', { user: '@olive' }],
+    ['PUT', `/api/account/blocks/${olive.id}`, {}],
+    ['GET', '/api/account/blocks'],
+    ['DELETE', `/api/account/blocks/${olive.id}`],
+    ...['GET', 'POST', 'DELETE'].map((method): Call => {
+      const invite = () => {
+        fx.data.area.spaceInvites = [
+          {
+            space: '01FSINVITE',
+            name: '邀请',
+            userId: fx.data.auth.signedIn!,
+            role: 'editor',
+            by: olive.id,
+            at: '2026-12-01T00:00:00Z',
+          },
+        ]
+        return undefined
+      }
+      return [method, `/api/account/space-invites${method === 'GET' ? '' : '/01FSINVITE'}`, invite]
+    }),
     ['GET', '/api/account/links'],
     ['GET', '/api/spaces'],
     ['POST', '/api/spaces', { name: '另一个空间' }],

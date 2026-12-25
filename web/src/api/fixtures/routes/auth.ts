@@ -610,6 +610,15 @@ export const authRoutes: Route[] = [
         ...(c.data.admin.storageRules?.cooldownHours !== undefined
           ? [{ key: 'storage.moveCooldownHours', effective: c.data.admin.storageRules.cooldownHours }]
           : []),
+        // Who the people search lists, told only in the personal home.
+        ...(c.data.auth.mode === 'accounts' && actingTenant(c) === HOME_ID
+          ? [
+              {
+                key: 'people.homeSearch',
+                effective: c.data.admin.settings.find((s) => s.key === 'people.homeSearch')?.site.value ?? 'known',
+              },
+            ]
+          : []),
         // What the organization may do in a new space (docs/api.md, "Sharing: a space open to its organization").
         ...(c.data.auth.mode === 'accounts' ? [newSpaceSharing(c)] : []),
         // Where attachments may go: the bucket only while the site has one (docs/api.md, "Attachments in an S3-compatible

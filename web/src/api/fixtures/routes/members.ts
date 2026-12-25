@@ -5,18 +5,21 @@ import type {
   EffectiveMember,
   GroupMember,
   Member,
+  MemberInvite,
   MembersResponse,
   Permission,
   RoleRef,
   SpaceRole,
 } from '../../types.ts'
-import type { BatchRowOut } from '../../peopleTypes.ts'
+import type { BatchRowOut, InvitedAnswer } from '../../peopleTypes.ts'
 import { current } from './auth.ts'
 import type { AreaData } from '../data/area.ts'
 import type { FixtureData, SpaceData } from '../data/model.ts'
 import type { UserRec } from '../data/people.ts'
+import { blockedBy, homeSearch, invitesTo } from '../data/blocks.ts'
 import { openToOf } from '../data/sharing.ts'
-import { Refusal, remove, type Ctx, type Route } from '../kit.ts'
+import { Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { actingTenant, HOME_ID } from '../places.ts'
 import { spaceOf } from './files.ts'
 import { permissionsOfKeys } from './roles.ts'
 
@@ -130,6 +133,32 @@ function groupMember(d: FixtureData, g: { groupId: string; role: RoleRef }): Gro
 }
 
 const personRef = ({ id, username, name }: UserRec) => ({ id, username, name })
+
+const invitedTo = (d: FixtureData, s: SpaceData, userId: string) =>
+  d.area.spaceInvites.find((i) => i.space === s.info.id && i.userId === userId)
+
+function invite(c: Ctx, s: SpaceData, userId: string, role: RoleRef) {
+  c.data.area.spaceInvites.unshift({
+    space: s.info.id,
+    name: s.info.name,
+    userId,
+    role: role as SpaceRole,
+    by: meOf(c.data)?.id ?? '',
+    at: rfc3339(c.now()),
+  })
+}
+
+// The open invitations as GET members says them: newest first, only for who manages members.
+function invitedList(d: FixtureData, s: SpaceData): MemberInvite[] {
+  if (!invitesTo(d, s) || !s.info.permissions.includes('members')) return []
+  return d.area.spaceInvites
+    .filter((i) => i.space === s.info.id)
+    .flatMap((i) => {
+      const u = userOf(d, i.userId)
+      const by = userOf(d, i.by)
+      return u ? [{ user: personRef(u), role: i.role, by: by ? personRef(by) : null, created: i.at }] : []
+    })
+}
 const matches = (u: { username?: string; name?: string }, q: string) =>
   (u.username ?? '').toLowerCase().includes(q.toLowerCase()) || (u.name ?? '').toLowerCase().includes(q.toLowerCase())
 
@@ -153,11 +182,29 @@ function batchRow(
   const u = c.data.auth.users.find(
     (x) => (x.username === name || (name.includes('@') && x.email === name)) && sameTenant(c.data, x),
   )
-  if (!u) return out('not_found')
+  const me = meOf(c.data)?.id ?? ''
+  const home = invitesTo(c.data, s)
+  // Someone who blocked the caller is as nobody, unless they are in or invited already.
+  const there = !!u && direct(c.data, s).some((m) => m.userId === u.id)
+  if (!u || (home && !there && !invitedTo(c.data, s, u.id) && blockedBy(c.data, u.id, me))) return out('not_found')
   if (seen.has(u.id)) return out('duplicate', u)
   seen.add(u.id)
-  if (direct(c.data, s).some((m) => m.userId === u.id)) return out('already_member', u)
-  return out('ok', u)
+  if (there) return out('already_member', u)
+  if (!home) return out('ok', u)
+  if (invitedTo(c.data, s, u.id)) return out('already_invited', u)
+  if (blockedBy(c.data, me, u.id)) return out('blocked_person', u)
+  return out('invited', u)
+}
+
+// The people search: by the rules of the personal home there, and by name in an organization.
+function found(c: Ctx, home: boolean) {
+  const q = c.query.get('q') ?? ''
+  const d = c.data
+  const rows =
+    home && d.auth.mode === 'accounts'
+      ? homeSearch(d, meOf(d)?.id ?? '', q)
+      : d.auth.users.filter((u) => sameTenant(d, u) && matches(u, q))
+  return rows.slice(0, 20).map(personRef)
 }
 
 export const memberRoutes: Route[] = [
@@ -171,15 +218,26 @@ export const memberRoutes: Route[] = [
         members: rows.map((r) => memberOf(c.data, s, r)),
         groups: groupsIn(c.data, s).map((g) => groupMember(c.data, g)),
         general: openToOf(c.data, s),
+        invited: invitedList(c.data, s),
       }
     },
   ],
   [
     'POST',
     '/api/spaces/:space/members',
-    (c): Member => {
+    (c): Member | ReturnType<typeof reply> => {
       const s = spaceOf(c)
       const u = c.data.auth.users.find((x) => x.username === c.body.username)
+      const me = meOf(c.data)?.id ?? ''
+      if (invitesTo(c.data, s) && s.info.role !== '') {
+        if (u && direct(c.data, s).some((m) => m.userId === u.id))
+          throw new Refusal(409, 'already_member', 'Already a member.')
+        if (u && invitedTo(c.data, s, u.id)) throw new Refusal(409, 'already_invited', 'There is an open invitation.')
+        if (u && blockedBy(c.data, me, u.id)) throw new Refusal(409, 'blocked_person', 'You blocked this person.')
+        if (!u || blockedBy(c.data, u.id, me)) throw new Refusal(404, 'user_not_found', 'There is no such person.')
+        invite(c, s, u.id, c.body.role)
+        return reply(202, { invited: true } satisfies InvitedAnswer)
+      }
       if (!u) throw new Refusal(404, 'not_found', 'nobody has that name')
       const row = { userId: u.id, role: c.body.role as RoleRef }
       direct(c.data, s).push(row)
@@ -199,6 +257,7 @@ export const memberRoutes: Route[] = [
       if (!c.body.dryRun)
         for (const r of results)
           if (r.status === 'ok') direct(c.data, s).push({ userId: r.userId!, role: r.role || 'editor' })
+          else if (r.status === 'invited') invite(c, s, r.userId!, r.role || 'editor')
       return { dryRun: !!c.body.dryRun, results, summary }
     },
   ],
@@ -260,6 +319,10 @@ export const memberRoutes: Route[] = [
       const rows = direct(c.data, s)
       const row = rows.find((m) => m.userId === c.params.user)
       if (row) remove(rows, row)
+      else {
+        const open = invitedTo(c.data, s, c.params.user)
+        if (open && s.info.permissions.includes('members')) remove(c.data.area.spaceInvites, open)
+      }
       // Leaving: the space is no longer the person's.
       if (c.params.user === meOf(c.data)?.id) c.data.spaces = c.data.spaces.filter((x) => x !== s)
     },
@@ -303,23 +366,9 @@ export const memberRoutes: Route[] = [
   [
     'GET',
     '/api/spaces/:space/people',
-    (c) => ({
-      people: c.data.auth.users
-        .filter((u) => sameTenant(c.data, u) && matches(u, c.query.get('q') ?? ''))
-        .slice(0, 20)
-        .map(personRef),
-    }),
+    (c) => ({ people: found(c, invitesTo(c.data, spaceOf(c)) || spaceOf(c).info.personal) }),
   ],
-  [
-    'GET',
-    '/api/people',
-    (c) => ({
-      people: c.data.auth.users
-        .filter((u) => sameTenant(c.data, u) && matches(u, c.query.get('q') ?? ''))
-        .slice(0, 20)
-        .map(personRef),
-    }),
-  ],
+  ['GET', '/api/people', (c) => ({ people: found(c, actingTenant(c) === HOME_ID && !c.query.get('group')) })],
   [
     'GET',
     '/api/groups',

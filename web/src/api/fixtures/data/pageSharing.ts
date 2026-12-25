@@ -5,6 +5,7 @@ import type { GeneralAccess, GeneralWho, PageLevel, PageSharing, SharedPage } fr
 import { hash, newId, rfc3339 } from '../kit.ts'
 import { HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
 import type { FixtureData, PageSharingRec, SpaceData, StoredPage } from './model.ts'
+import { blockedBy } from './blocks.ts'
 import { accessOf, generalOf, isMember, maxEditOf, maxOpenOf, numberOf } from './sharing.ts'
 
 export const STEPS: GeneralWho[] = ['members', 'organization', 'signedIn', 'anyone']
@@ -193,8 +194,12 @@ export function editingOf(
 // The invitation that waits for an address of the one who asks.
 export const inviteOf = (d: FixtureData, s: SpaceData, page: string, now: number) => {
   const u = d.auth.users.find((x) => x.id === d.auth.signedIn)
+  // One the holder blocked is not shown to them, unless they are a member of the space's organization.
   return u?.emailVerified
-    ? s.pageSharing?.[page]?.invited?.find((x) => x.email === u.email && x.expires > now && !x.declined)
+    ? s.pageSharing?.[page]?.invited?.find(
+        (x) =>
+          x.email === u.email && x.expires > now && !x.declined && (!blockedBy(d, u.id, x.by) || isInsider(d, s, u.id)),
+      )
     : undefined
 }
 

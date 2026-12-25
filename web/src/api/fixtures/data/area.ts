@@ -17,6 +17,7 @@ import type {
   Passkey,
   Provider,
   RoleRef,
+  SpaceRole,
   AdminForge,
   AssetsRemote,
   Remote,
@@ -102,6 +103,9 @@ export interface AreaData {
   // the role the space's info says.
   members: Record<string, { userId: string; role: RoleRef }[]>
   spaceGroups: Record<string, { groupId: string; role: RoleRef }[]>
+  // Who blocked whom (user ids), and the invitations to spaces that wait; `name` is the space's (data/blocks.ts).
+  blocks: { by: string; user: string; at: string }[]
+  spaceInvites: { space: string; name: string; userId: string; role: SpaceRole; by: string; at: string }[]
 }
 
 export function createArea(): AreaData {
@@ -133,6 +137,8 @@ export function createArea(): AreaData {
     prefs: {},
     members: {},
     spaceGroups: {},
+    blocks: [],
+    spaceInvites: [],
   }
 }
 

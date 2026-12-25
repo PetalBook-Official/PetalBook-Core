@@ -111,6 +111,32 @@ export function invitedBy(fx: FixtureServer, who = 'sharer', role: SpaceRole = '
   return shared
 }
 
+// The signed-in person is invited to a space of the personal home: the invitation that waits, and its notice.
+export function inviteMe(
+  d: FixtureData,
+  who = 'olive',
+  role: SpaceRole = 'editor',
+  name = '团队',
+  at = '2026-12-20T10:00:00Z',
+) {
+  const me = d.auth.users[0].id
+  const by = d.auth.users.find((u) => u.username === who) ?? addPerson(d, who)
+  const space = newId(d, '01FSI')
+  d.area.spaceInvites.push({ space, name, userId: me, role, by: by.id, at })
+  addNotification(d, 'invite', space, { space: name, role, by: by.name, byId: by.id, invited: true }, at)
+  return { space, by }
+}
+
+// `n` people the signed-in person has blocked, the latest first.
+export function blockPeople(d: FixtureData, n: number, names: string[] = []) {
+  const me = d.auth.users[0].id
+  return Array.from({ length: n }, (_, i) => {
+    const u = addPerson(d, `blocked${i + 1}`, names[i] ? { name: names[i] } : {})
+    d.area.blocks.push({ by: me, user: u.id, at: new Date(Date.UTC(2026, 11, 1) - i * 3_600_000).toISOString() })
+    return u
+  })
+}
+
 // `n` more spaces of the person's own, named "Space 01"…, for a list that needs a search box and a page of all of
 // them. Each has the visit time `visits[i]` (minutes ago, when given) and is pinned when `pinned` holds its index.
 // The first is not the personal one: that stays the demo's.
