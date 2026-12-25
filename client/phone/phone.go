@@ -8,7 +8,7 @@
 // the device is asked in the name of another person, and signing out is deleting
 // that folder.
 //
-// The spaces can only be read: writing on a phone is not built yet.
+// Without Options.Writes the spaces can only be read.
 package phone
 
 import (
@@ -80,6 +80,9 @@ type Options struct {
 	Device string
 	// CacheLimit bounds the attachments, in bytes (DefaultCacheLimit when 0).
 	CacheLimit int64
+	// Writes lets the person write in the spaces that are kept, also without a
+	// network, and sends it. It stays off until all of that is built.
+	Writes bool
 	// FreeDisk says how many bytes the app may still write (what the file system
 	// says when nil).
 	FreeDisk func() (int64, error)
@@ -192,7 +195,7 @@ func Open(ctx context.Context, o Options) (_ *Engine, err error) {
 	beside := func(id string) []string {
 		return []string{filepath.Join(e.root, "unsent", id), filepath.Join(e.root, "kept", id)}
 	}
-	co := copies.Options{DB: e.state, Registry: reg, Manager: e.mgr, Layout: lay, Inbox: locale.WordsFor("", "").Inbox, Device: o.Device, Client: o.Client, CacheLimit: o.CacheLimit, Transport: o.Transport, Logger: o.Logger,
+	co := copies.Options{DB: e.state, Registry: reg, Manager: e.mgr, Layout: lay, Inbox: locale.WordsFor("", "").Inbox, Device: o.Device, Client: o.Client, CacheLimit: o.CacheLimit, Writes: o.Writes, SameIDs: true, Transport: o.Transport, Logger: o.Logger,
 		Credentials: func(string, string) copies.Credential { return e.sign },
 		Changed:     e.changed,
 		IndexLimits: filestore.PhoneIndex,
@@ -302,7 +305,7 @@ type Offer struct {
 	// Size is about how many bytes the copy takes, without attachments, and 0
 	// when the server has not measured the space.
 	Size int64
-	// Kept is the id of the copy there is, "" for none.
+	// Kept is the id of the copy there is, which is Space, "" for none.
 	Kept string
 }
 
@@ -331,7 +334,8 @@ func (e *Engine) Spaces(ctx context.Context) ([]Offer, error) {
 }
 
 // Keep keeps a space of the server on the device from now on, and answers with
-// the id it has here. State says how far the copy is.
+// the id it has here: the same as on the server, since only this account is in
+// the folder. State says how far the copy is.
 func (e *Engine) Keep(ctx context.Context, space string) (id string, err error) {
 	return e.copies.Keep(ctx, e.account, space)
 }
@@ -377,7 +381,8 @@ type State struct {
 
 // SpaceState is a space that is kept, or about to be.
 type SpaceState struct {
-	// ID is the space's id on the device, Space the one on the server.
+	// ID is the space's id on the device, Space the one on the server. They are
+	// the same.
 	ID, Space, Name string
 	Personal        bool
 	// State is one of the States of package copies, and Reason says why, or what
@@ -385,7 +390,13 @@ type SpaceState struct {
 	State, Reason, Error string
 	// Files of Of are here of a first copy; 0 of 0 when that is not known yet.
 	Files, Of int
-	Unsent    int
+	// Unsent is how many pages and files have something the server does not have:
+	// each once, also with a draft, and a deletion is one. Held are those of them
+	// that the server does not take, and Conflicts the pages of which the server
+	// has two versions since the last change that had any. They are numbers only,
+	// since the State is asked for often: which ones they are is in
+	// copies.Service.Unsent, and for the web app in /device/api/copies/{space}/unsent.
+	Unsent, Held, Conflicts int
 	// Times in milliseconds since 1970, 0 for none: the last sync, until when a
 	// copy is held that the server does not give any more, and the next try.
 	Synced, KeptUntil, Next int64
@@ -413,7 +424,7 @@ func (e *Engine) State() State {
 	}
 	for _, s := range e.copies.List() {
 		st := SpaceState{ID: s.ID, Space: s.Space, Name: s.Name, Personal: s.Personal, State: s.State, Reason: s.Reason, Error: s.Error,
-			Files: s.Progress.Files, Of: s.Progress.Of, Unsent: s.Unsent, Synced: ms(s.Synced), KeptUntil: ms(s.KeptUntil), Next: ms(s.Next)}
+			Files: s.Progress.Files, Of: s.Progress.Of, Unsent: s.Unsent, Held: len(s.Held), Conflicts: s.Conflicts, Synced: ms(s.Synced), KeptUntil: ms(s.KeptUntil), Next: ms(s.Next)}
 		if st.Reason == "" {
 			switch {
 			case out.Reason != "":
