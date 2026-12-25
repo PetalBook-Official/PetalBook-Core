@@ -1532,11 +1532,9 @@ export const en: Messages = {
     setHelp:
       'This account can only sign in with single sign-on. After you set a password you can also sign in with your username and password.',
     passwordIsSet: 'A password is set for this account.',
-    current: 'Current password',
     newPassword: 'New password',
     done: 'Password updated. Other devices have been signed out.',
     doneSet: 'Password set.',
-    wrongCurrent: 'The current password is wrong.',
     identities: 'Linked sign-in methods',
     noIdentities: 'No single sign-on is linked yet.',
     identitiesHelp: 'Sign in with another provider, or remove one you no longer use.',

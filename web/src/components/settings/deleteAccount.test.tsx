@@ -175,9 +175,7 @@ describe('the dialog', () => {
     expect(posts()).toHaveLength(0)
     await type(reverify()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'right')
     await click(
-      [...reverify()!.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-        b.textContent?.includes(tr.passwordSubmit),
-      ),
+      [...reverify()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === tr.passwordSubmit),
     )
     await settle(() => signedOutPage() !== null, 'the sign-in page')
     expect(posts()).toHaveLength(1)

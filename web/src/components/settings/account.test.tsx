@@ -10,6 +10,7 @@ import { apiErrorText } from '@/i18n/apiErrors'
 import { ts } from '@/i18n/signin'
 import { tr } from '@/i18n/reverify'
 import { reverifyData } from '@/api/fixtures/routes/reverify'
+import { reverifyLeave } from '@/components/auth/ReverifyDialog'
 import { keys } from '@/api/hooks'
 import type { AccountInfo, AccountMethod } from '@/api/types'
 import {
@@ -535,5 +536,125 @@ describe('the list of sign-in methods', () => {
     await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
     const items = [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)
     expect(items).toEqual([ts.passkeys.rename, ts.passkeys.remove])
+  })
+})
+
+describe('changing the password', () => {
+  const verify = () => document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')
+  const form = () => document.querySelector<HTMLFormElement>('#password-form')
+  const bodies = (path: string) => calls('POST', path).map((r) => JSON.parse(r.body!))
+
+  async function fill(password: string) {
+    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePassword)
+    await settle(() => form() !== null, 'the form')
+    for (const f of form()!.querySelectorAll<HTMLInputElement>('input[type="password"]')) await type(f, password)
+    await click(document.querySelector('button[form="password-form"]')!)
+  }
+  async function byPassword() {
+    await settle(() => verify() !== null, 'the verification')
+    await type(verify()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'the-old-one')
+    await click(buttonWith(tr.passwordSubmit, verify()!))
+  }
+
+  it('asks who it is once, by the verification, and every time, however fresh the session is', async () => {
+    await open('/settings/security', {
+      data: (d) => void (d.auth.reverify = reverifyData({ stale: false, methods: ['password'] })),
+    })
+    for (const n of [1, 2]) {
+      await fill(`a-new-password-${n}`)
+      await byPassword()
+      await settle(() => form() === null, 'changed')
+      expect(bodies('/api/session/reverify/password')).toHaveLength(n)
+    }
+    expect(bodies('/api/session/reverify/password')[0]).toEqual({ password: 'the-old-one', purpose: 'password' })
+    // Refused, then made again with the same: the new password and nothing else.
+    expect(bodies('/api/account/password')).toEqual([1, 1, 2, 2].map((n) => ({ new: `a-new-password-${n}` })))
+  })
+
+  it('a code is mailed for this purpose', async () => {
+    await open('/settings/security', {
+      data: (d) => void (d.auth.reverify = reverifyData({ stale: false, methods: ['password', 'email'] })),
+    })
+    await fill('a-new-password')
+    await settle(() => verify() !== null, 'the verification')
+    await click(buttonWith(tr.emailMe, verify()!))
+    await settle(() => verify()!.querySelector('input[name="code"]') !== null, 'the code field')
+    await type(verify()!.querySelector<HTMLInputElement>('input[name="code"]')!, '123456')
+    await click(buttonWith(tr.codeSubmit, verify()!))
+    await settle(() => form() === null, 'changed')
+    expect(bodies('/api/session/reverify/email/begin')).toEqual([{ purpose: 'password' }])
+  })
+
+  it('giving up the verification says that nothing was changed, and keeps what was typed', async () => {
+    await open('/settings/security', { data: (d) => void (d.auth.reverify = reverifyData({ methods: ['password'] })) })
+    await fill('a-new-password')
+    await settle(() => verify() !== null, 'the verification')
+    await click(buttonWith(tr.cancel, verify()!))
+    await settle(() => form()!.textContent!.includes(tr.canceled), 'the message')
+    expect(form()!.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe('a-new-password')
+  })
+
+  it('at a provider, this session is verified there: the browser is sent to it', async () => {
+    const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
+    const signin = [{ slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }]
+    await open('/settings/security', {
+      data: (d) => void (d.auth.reverify = reverifyData({ methods: ['signin'], signin })),
+    })
+    await fill('a-new-password')
+    await settle(() => verify() !== null, 'the verification')
+    await click(buttonWith(tr.signInWith('Company SSO'), verify()!))
+    await settle(() => to.mock.calls.length > 0, 'the provider')
+    expect(to).toHaveBeenCalledWith('/api/auth/oidc/company/callback?reverify=1')
+    expect(bodies('/api/session/reverify/signin/start')[0]).toMatchObject({ provider: 'company', purpose: 'password' })
+  })
+
+  it('no provider stands in for a password that the account has', async () => {
+    const signin = [{ slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }]
+    await open('/settings/security', {
+      data: (d) => void (d.auth.reverify = reverifyData({ methods: ['password', 'signin'], signin })),
+    })
+    await fill('a-new-password')
+    await settle(() => verify() !== null, 'the verification')
+    expect(verify()!.textContent).not.toContain('Company SSO')
+    await byPassword()
+    await settle(() => form() === null, 'changed')
+  })
+
+  it('in an app the provider is asked in the sheet, with a ticket, and the change goes on', async () => {
+    const signin = [{ slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }]
+    const shell = installFakeShell({
+      platform: 'ios',
+      calls: ['signin.external'],
+      answers: {
+        'signin.external': () => {
+          m!.fx.data.auth.reverify!.purpose = 'password'
+          return { result: 'signedIn' }
+        },
+      },
+    })
+    try {
+      await open('/settings/security', {
+        data: (d) => {
+          d.auth.client = 'app'
+          d.auth.reverify = reverifyData({ methods: ['signin'], signin })
+        },
+      })
+      await fill('a-new-password')
+      await settle(() => verify() !== null, 'the verification')
+      expect(verify()!.textContent).toContain(tr.signInHelpInApp)
+      await click(buttonWith(tr.signInWith('Company SSO'), verify()!))
+      await settle(() => form() === null, 'changed')
+      expect(shell.calls.filter((c) => c.name === 'signin.external')).toEqual([
+        { name: 'signin.external', payload: { provider: 'company', link: 'ticket-1' } },
+      ])
+    } finally {
+      shell.remove()
+    }
+  })
+
+  it('?reverify_error= says that the verification failed, once', async () => {
+    await open('/settings/security?reverify_error=different_account')
+    expect(document.body.textContent).toContain(t.fmt.labeled(tr.providerFailed, ts.ssoErrors.different_account))
+    await settle(() => !locationText().includes('reverify_error'), 'the address is clean')
   })
 })

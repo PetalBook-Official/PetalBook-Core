@@ -438,6 +438,17 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/session/reverify/passkey/begin', {}],
     ['POST', '/api/session/reverify/passkey/finish?ceremony=c', { id: 'cred' }],
     ['POST', '/api/session/reverify/email/begin', {}],
+    [
+      'POST',
+      '/api/session/reverify/signin/start',
+      () => {
+        fx.data.auth.reverify!.methods = ['signin']
+        fx.data.auth.reverify!.signin = [
+          { slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' },
+        ]
+        return { provider: 'company', purpose: 'password' }
+      },
+    ],
     ['POST', '/api/session/reverify/email/finish', { code: '123456' }],
     ['POST', '/api/session/verify/passkey/begin', {}],
     ['POST', '/api/session/verify/passkey/finish?ceremony=c', { id: 'cred' }],
@@ -555,7 +566,8 @@ function probes(fx: FixtureServer): Call[] {
     ['PUT', `/api/spaces/${fx.data.spaces[0].info.id}/icon`],
     ['GET', `/api/avatars/spaces/${fx.data.spaces[0].info.id}`],
     ['DELETE', `/api/spaces/${fx.data.spaces[0].info.id}/icon`],
-    ['POST', '/api/account/password', { current: 'x', new: 'a-long-password' }],
+    ['POST', '/api/session/reverify/password', { password: 'x', purpose: 'password' }],
+    ['POST', '/api/account/password', { new: 'a-long-password' }],
     ['DELETE', '/api/account/links/id1'],
     ['POST', '/api/account/links/company/start', { purpose: 'signin', return: '/settings' }],
     ['PATCH', '/api/account/passkeys/pk1', { name: 'Phone' }],
@@ -690,6 +702,7 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/session/reverify/passkey/finish 200': 'needs a passkey',
   'POST /api/session/reverify/email/begin 202': 'needs mail',
   'POST /api/session/reverify/email/finish 200': 'needs mail',
+  'POST /api/session/reverify/signin/start 200': 'needs a linked provider',
   'POST /api/session/emergency/begin 200': 'needs a passkey',
   'POST /api/account/passkeys/finish 200': 'needs a passkey',
   'POST /api/register 202': 'needs mail',
