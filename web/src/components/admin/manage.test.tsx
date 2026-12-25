@@ -465,14 +465,16 @@ describe('bulk actions', () => {
     await settle(() => document.querySelector('[data-slot="job"]') !== null, 'the job')
     seen.disconnect()
     expect(bare).toBe(false)
+    // (The mock's answer to the start has it done already, so what counts is what is said after the second question.)
     await settle(
-      () => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done',
+      () =>
+        sent('GET', '/api/admin/jobs/').length > 1 &&
+        document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done',
       'the job is done',
     )
     expect(dlg().textContent).toContain(tg.bulk.doneAll(2))
     expect(sent('POST', '/api/admin/confirm')).toHaveLength(1)
     expect(sent('POST', '/api/admin/bulk')).toHaveLength(1)
-    expect(sent('GET', '/api/admin/jobs/').length).toBeGreaterThan(1)
     await click(buttonIn(dlg(), tg.bulk.close))
     await settle(() => rows().length === 3, 'two are gone')
   })
