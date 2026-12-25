@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, lazy, StrictMode, Suspense, type ComponentType, type ReactNode } from 'react'
+import { act, lazy, StrictMode, Suspense, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { installDomShims } from '@/testing/harness'
 import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
@@ -158,6 +158,13 @@ describe('what was waited for', () => {
     expect(names()).toEqual([])
     expect(host.querySelector('#field')).toBe(field)
     expect(document.activeElement).toBe(field)
+  })
+
+  it('leaves what shows at once as it is, also right after another wait', async () => {
+    await show(<Answer />)
+    await show(null)
+    await show(<Skeleton style={{ '--pb-late': '0s' } as CSSProperties} />)
+    expect(parseFloat(late())).toBeLessThanOrEqual(0)
   })
 
   it('leaves what was there before alone', async () => {
