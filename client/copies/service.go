@@ -122,7 +122,9 @@ type Options struct {
 	Changed func()
 	// IndexLimits bound the memory of a rebuild of an index, on a phone.
 	IndexLimits index.Limits
-	disk        disk // a test's
+	// Metered is what Service.Metered is told, as the service starts.
+	Metered bool
+	disk    disk // a test's
 }
 
 // credential is one way to reach an account.
@@ -191,6 +193,9 @@ type copyState struct {
 	notBefore      time.Time // nor by hand: Retry-After
 	fails          int
 	failed         string // what the last sync hit, "" when it did not
+	// unanswered: it did not for want of a connection, or the server was not
+	// to be had (503). A network that is back may mend that.
+	unanswered bool
 	// quotaAt is the commit at which the server had no room for more; without Git
 	// it is the store's Mark then, and quotaDate and quotaRan say when that was.
 	quotaAt       string
@@ -257,6 +262,10 @@ type Service struct {
 	quiet  chan struct{}
 	run    context.Context
 	halt   context.CancelCauseFunc
+	// metered: the network is (metered.go). cheap ends when it becomes so.
+	metered bool
+	cheap   context.Context
+	cut     context.CancelCauseFunc
 
 	wake chan struct{}
 	stop context.Context
@@ -346,6 +355,8 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 		system: runtime.GOOS, disk: opt.disk}
 	s.stop, s.end = context.WithCancel(context.Background())
 	s.run, s.halt = context.WithCancelCause(s.stop)
+	s.cheap, s.cut = context.WithCancelCause(s.stop)
+	s.metered = opt.Metered
 	accounts, creds, err := loadAccounts(ctx, opt.DB.Q())
 	if err != nil {
 		return nil, err
@@ -689,12 +700,13 @@ func (s *Service) hold(ctx context.Context, c *copyState) (held context.Context,
 	}, nil
 }
 
-// stopped is err, or errStopped or ErrPaused when that is why there is one.
+// stopped is err, or errStopped, ErrPaused or errMetered when that is why there
+// is one.
 func stopped(held context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
-	if why := context.Cause(held); why == errStopped || why == ErrPaused {
+	if why := context.Cause(held); why == errStopped || why == ErrPaused || why == errMetered {
 		return why
 	}
 	return err
@@ -1276,8 +1288,9 @@ func (c *credential) askNow(now time.Time) {
 	}
 }
 
-// Hint makes the accounts that wait ask now. What a server asked to wait for is
-// still waited for. What is being asked at this moment may have begun without the
+// Hint makes the accounts that wait ask now. With NetworkBack a first copy that
+// got no answer is also tried now when its account is not taken to be offline.
+// What a server asked to wait for is still waited for. What is being asked at this moment may have begun without the
 // network that is back now: when it fails, it is asked again at once.
 func (s *Service) Hint(h Hint) {
 	s.mu.Lock()
@@ -1292,6 +1305,11 @@ func (s *Service) Hint(h Hint) {
 			}
 		}
 		if h != WindowSwitched && !a.offline {
+			for _, c := range s.copies {
+				if c.Account == a.ID && c.State == stateMaking && c.unanswered {
+					c.due = c.notBefore
+				}
+			}
 			continue
 		}
 		for _, c := range a.creds {
@@ -1342,7 +1360,7 @@ func (s *Service) poll() time.Time {
 		case c.Removing != "":
 			c.syncing = true
 			removing = append(removing, id)
-		case c.State == stateMaking && c.Reason != ReasonNames:
+		case c.State == stateMaking && c.Reason != ReasonNames && !s.metered:
 			c.syncing = true
 			making = append(making, id)
 		case c.halfway:
@@ -1476,7 +1494,7 @@ func (s *Service) finish(id string, err error) {
 	c.syncing, c.again = false, false
 	now := s.now()
 	if err == nil {
-		c.fails, c.failed, c.why, c.due, c.notBefore = 0, "", "", time.Time{}, time.Time{}
+		c.fails, c.failed, c.why, c.due, c.notBefore, c.unanswered = 0, "", "", time.Time{}, time.Time{}, false
 		if a := s.accounts[c.Account]; a != nil {
 			a.offline = false
 			if c.dirty && c.State == stateOK { // written while it synced
@@ -1489,9 +1507,10 @@ func (s *Service) finish(id string, err error) {
 		}
 		return
 	}
-	if s.stop.Err() != nil || errors.Is(err, errStopped) || errors.Is(err, ErrPaused) {
+	if s.stop.Err() != nil || errors.Is(err, errStopped) || errors.Is(err, ErrPaused) || errors.Is(err, errMetered) {
 		return
 	}
+	c.unanswered = unanswered(err)
 	if errors.Is(err, errNotUnderstood) { // shown for as long as it is said
 		c.due = now.Add(backoff(s.opt.Interval, c.fails))
 		c.fails++
@@ -1893,6 +1912,9 @@ func (s *Service) SyncNow(ctx context.Context, id string) error {
 		// The loop passes over what is being worked on, and may sleep for long.
 		s.poke()
 	}
+	if errors.Is(err, errMetered) {
+		return nil // it waits, which is no failure
+	}
 	return err
 }
 
@@ -2103,6 +2125,9 @@ func (s *Service) statusLocked(c *copyState) Status {
 	}
 	if c.unknown && c.Removing == "" {
 		st.Error = errNotUnderstood.Error()
+	}
+	if s.metered && c.State == stateMaking && c.Removing == "" && c.Reason == "" {
+		st.Reason, st.Error, st.Next = ReasonWaitsForWifi, "", time.Time{}
 	}
 	switch {
 	case c.Removing != "":

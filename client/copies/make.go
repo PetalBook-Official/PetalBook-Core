@@ -264,6 +264,11 @@ func (s *Service) makeLocked(ctx context.Context, id string, c *copyState, a *ac
 	if cred == nil || cred.Ended {
 		return noSignIn()
 	}
+	ctx, over, err := s.unmetered(ctx)
+	if err != nil {
+		return err
+	}
+	defer over()
 	s.at("make:row")
 	if err := cred.up.Register(ctx, r.Space, a.install, s.opt.Device); err != nil {
 		return err

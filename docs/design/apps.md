@@ -688,8 +688,9 @@ device.
   is left out.
 - The same switch is in Settings. Turning it off sends unsent changes first, then
   offers to remove the copy.
-- Phones, once they have copies: the first copy and attachments wait for Wi-Fi
-  unless mobile data is allowed.
+- Phones, once they have copies: the first copy waits for Wi-Fi unless mobile
+  data is allowed. Attachments are fetched only when opened
+  ([server-spaces-offline.md §8](milestones/server-spaces-offline.md#8-phones-what-carries-over)).
 
 **Unsent text.** `unsent.changed {count}` (§7.2) reports the pages whose text
 exists only in this window's storage. The page `/app/unsent` is part of the
