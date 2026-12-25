@@ -22,6 +22,7 @@ import {
   type NavId,
 } from '@/lib/navEntries'
 import { useNavPlaces } from '@/lib/navPlaces'
+import { canWrite as canWriteIn } from '@/lib/permissions'
 import { has, onNavSelect, setNavBar } from '@/lib/shell'
 import { useTitleBar } from '@/lib/titleBar'
 import { viewAsId } from '@/lib/viewAs'
@@ -29,7 +30,7 @@ import { isSettingsPath, type SettingsState } from '@/components/settings/useSet
 import { useTheme } from '@/providers/theme'
 import { tnav } from '@/i18n/nav'
 import { tn } from '@/i18n/notify'
-import { useQuickCapture } from './QuickCapture'
+import { NewMenu } from './NewMenu'
 import { useTenant } from './TenantProvider'
 
 // The bar at the bottom of a phone's screen, on every page of the app: the same five entries as in the apps
@@ -39,24 +40,41 @@ import { useTenant } from './TenantProvider'
 export function BottomBar() {
   const mobile = useIsMobile()
   const byShell = has('nav.bar')
-  const { active, searching, unread, canCreate, press, roots } = useBar(mobile)
+  const { active, searching, unread, canCreate, creating, setCreating, press, roots } = useBar(mobile)
   const keyboard = useKeyboardOpen()
   const doc = useOnDocument(mobile)
+  const choices = <NewMenu open={creating} onOpenChange={setCreating} />
   if (byShell)
     return (
-      <ShellBar
-        active={active}
-        searching={searching}
-        unread={unread}
-        canCreate={canCreate}
-        press={press}
-        mobile={mobile}
-        editing={keyboard}
-        doc={doc}
-      />
+      <>
+        <ShellBar
+          active={active}
+          searching={searching}
+          unread={unread}
+          canCreate={canCreate}
+          press={press}
+          mobile={mobile}
+          editing={keyboard}
+          doc={doc}
+        />
+        {mobile && choices}
+      </>
     )
   if (!mobile) return null
-  return <Bar active={active} unread={unread} press={press} roots={roots} keyboard={keyboard} doc={doc} />
+  return (
+    <>
+      <Bar
+        active={active}
+        unread={unread}
+        creating={creating}
+        press={press}
+        roots={roots}
+        keyboard={keyboard}
+        doc={doc}
+      />
+      {choices}
+    </>
+  )
 }
 
 // Whether the page is a document: with the settings open over it, still the page under them. In a narrow window a page
@@ -78,6 +96,9 @@ function useOnDocument(mobile: boolean) {
   return here === 'document' || (mobile && here === 'peek')
 }
 
+// From the press on New that closes its choices to the click of the same press.
+const CLICK_MS = 700
+
 // What the bar shows and does, whoever draws it.
 function useBar(mobile: boolean) {
   const { pathname, state, key } = useLocation()
@@ -86,7 +107,16 @@ function useBar(mobile: boolean) {
   const { id: space, spaces, resolving } = useActiveSpace()
   const { current: tenant } = useTenant()
   const urls = useUrls()
-  const capture = useQuickCapture()
+  const canCreate = canWriteIn(spaces.find((s) => s.id === space))
+  // What New offers is open: on the page and in the space it was opened on.
+  const [createOn, setCreateOn] = useState<string | null>(null)
+  const place = `${space ?? ''} ${pathname}`
+  const creating = createOn === place && canCreate && mobile
+  const closedByEntry = useRef(-Infinity)
+  const setCreating = (open: boolean, byEntry = false) => {
+    if (byEntry) closedByEntry.current = performance.now()
+    setCreateOn(open ? place : null)
+  }
   const search = useSearchDialog()
   const viewing = viewAsId() !== null
   // The person's own notifications: none without an account, nor in a view as another person (as for the bell).
@@ -122,13 +152,17 @@ function useBar(mobile: boolean) {
       return
     }
     later.current = null
+    if (id !== 'new') setCreating(false)
     if (id === 'search') {
       if (!search.isOpen && !leaveSettings(id)) search.open()
     } else if (id === 'new') {
-      if (capture.available) {
+      if (canCreate) {
         if (leaveSettings(id)) return
         search.close()
-        capture.open()
+        // Pressed again it closes. (The press has closed it already in the web's own bar.)
+        const closed = performance.now() - closedByEntry.current < CLICK_MS
+        closedByEntry.current = -Infinity
+        if (!closed) setCreating(!creating)
       } else if (!resolving) say(spaces.length === 0 ? tnav.noSpace : tnav.readOnly)
     } else if (id === 'notifications' && viewing) say(tnav.notInView)
     else if (id === 'notifications' && !signedIn) say(tnav.needAccount)
@@ -159,7 +193,9 @@ function useBar(mobile: boolean) {
     active,
     searching: search.isOpen,
     unread: viewing || !signedIn ? 0 : unread,
-    canCreate: capture.available,
+    canCreate,
+    creating,
+    setCreating,
     press,
     roots,
   }
@@ -168,6 +204,7 @@ function useBar(mobile: boolean) {
 function Bar({
   active,
   unread,
+  creating,
   press,
   roots,
   keyboard,
@@ -175,6 +212,7 @@ function Bar({
 }: {
   active: NavId
   unread: number
+  creating: boolean
   press: (id: NavId) => void
   roots: Record<'home' | 'notifications' | 'me', string>
   keyboard: boolean
@@ -209,7 +247,10 @@ function Bar({
               className={`relative flex items-center justify-center transition-transform duration-fast group-active/nav:scale-95 h-[22px] ${id === 'new' ? 'w-[48px] text-primary' : ''}`}
             >
               {id === 'new' && (
-                <span aria-hidden="true" className="absolute inset-x-0 -inset-y-[2px] rounded-full bg-primary/12" />
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-x-0 -inset-y-[2px] rounded-full transition-colors duration-fast ${creating ? 'bg-primary/25' : 'bg-primary/12'}`}
+                />
               )}
               <Icon
                 aria-hidden="true"
@@ -235,7 +276,8 @@ function Bar({
               type="button"
               data-nav={id}
               data-touch-free
-              aria-haspopup="dialog"
+              aria-haspopup={id === 'new' ? 'menu' : 'dialog'}
+              aria-expanded={id === 'new' ? creating : undefined}
               aria-current={on ? 'page' : undefined}
               onClick={() => press(id)}
               className={look}

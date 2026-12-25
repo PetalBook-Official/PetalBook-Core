@@ -5,6 +5,12 @@ export const navZhCN = {
   noSpace: '请先创建空间。',
   needAccount: '通知功能需要账号。',
   notInView: '查看他人期间不显示通知。',
+  create: {
+    label: '新建内容',
+    page: '页面',
+    pageIn: (where: string) => `新建于「${where}」`,
+    noteIn: (inbox: string) => `存入「${inbox}」`,
+  },
   places: '快捷入口',
   appearance: '外观',
 }

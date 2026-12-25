@@ -13,7 +13,7 @@ export interface NavEntry {
   order: number
   // The root of a place. Home's is the home of the space in use, where there is one.
   path?: string
-  action?: 'search' | 'quickCapture'
+  action?: 'search' | 'new'
   icon: { web: string; ios: string; android: string }
   label: ByContent<string>
 }

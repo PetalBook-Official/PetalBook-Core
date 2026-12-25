@@ -30,11 +30,15 @@ function DropdownMenuContent({
   side = 'bottom',
   sideOffset,
   collisionPadding,
+  anchor,
   className,
   ref,
   ...props
 }: MenuPrimitive.Popup.Props &
-  Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding'>) {
+  Pick<
+    MenuPrimitive.Positioner.Props,
+    'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding' | 'anchor'
+  >) {
   const popup = useLayerPart('popup', useSheetHeight(ref))
   const edges = useEdgeRoom()
   const place = React.useContext(TriggerContext)
@@ -45,6 +49,7 @@ function DropdownMenuContent({
       <MenuPrimitive.Positioner
         ref={underBar}
         className="isolate z-50 outline-none"
+        anchor={anchor}
         align={align}
         alignOffset={alignOffset}
         side={side}

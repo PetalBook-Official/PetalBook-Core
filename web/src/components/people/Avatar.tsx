@@ -8,10 +8,10 @@ type InitialsAvatar = { initials: string; colour: number }
 export type AvatarSize = 20 | 24 | 32 | 40 | 64 | 96
 
 // The letters keep to their circle where the system makes all text larger, sizes in pixels too (Android): they are
-// drawn as much smaller as `1em` came out larger. Where lengths cannot be divided the rule is left out.
+// drawn as much smaller as a line of them came out larger (`1lh`: Android's web view enlarges the text and not `1em`). Where lengths cannot be divided the rule is left out.
 function Letters({ size, children }: { size: number; children: string }) {
   return (
-    <span className="whitespace-nowrap" style={{ transform: `scale(min(1, ${size}px / 1em))` }}>
+    <span className="leading-none whitespace-nowrap" style={{ transform: `scale(min(1, ${size}px / 1lh))` }}>
       {children}
     </span>
   )

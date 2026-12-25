@@ -17,7 +17,8 @@ import {
   Bell,
   Pin,
   PinOff,
-  Plus,
+  FilePlus2,
+  PenLine,
   Maximize2,
   Save,
   Search,
@@ -150,6 +151,7 @@ export function PageMenu({
   const fold = useBarFold()
   const search = useSearchDialog()
   const capture = useQuickCapture()
+  const mayCreate = useCan('write')
   // A phone has no bar at the bottom of a document (BottomBar): Search and New are here. A shell's bar at the side stays.
   const phone = useIsMobile()
   const barPlace = useShellBarPlace()
@@ -207,11 +209,21 @@ export function PageMenu({
       icon: <Search />,
       onSelect: search.open,
     },
-    new: barAway && {
-      id: 'new',
-      label: navLabel('new'),
-      keywords: `${bothLabels((m) => m.nav.quickNote)} new note`,
-      icon: <Plus />,
+    newPage: barAway &&
+      !!ops && {
+        id: 'newPage',
+        label: t.manage.newPage,
+        keywords: `${bothLabels((m) => m.manage.newPage)} new page 新建`,
+        icon: <FilePlus2 />,
+        disabled: !mayCreate,
+        reason: mayCreate ? undefined : tnav.readOnly,
+        onSelect: () => void ops.newPage(folder),
+      },
+    quickNote: barAway && {
+      id: 'quickNote',
+      label: t.nav.quickNote,
+      keywords: `${bothLabels((m) => m.nav.quickNote)} new note 新建`,
+      icon: <PenLine />,
       disabled: !capture.available,
       reason: capture.available ? undefined : tnav.readOnly,
       onSelect: capture.open,
@@ -363,7 +375,7 @@ export function PageMenu({
   }
   const only = (...ids: string[]) => ids.map((id) => actions[id]).filter((a): a is ActionItem => !!a)
   const groups: ActionGroup[] = [
-    { id: 'go', actions: only('folder', 'search', 'new') },
+    { id: 'go', actions: only('folder', 'search', 'newPage', 'quickNote') },
     { id: 'open', actions: only('openFull', 'newTab') },
     {
       id: 'page',
