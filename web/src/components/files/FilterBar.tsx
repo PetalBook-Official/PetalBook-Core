@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { filterableFields, filterCount, noFilters, type TableFilters } from '@/lib/folderTable'
 import { t } from '@/i18n'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { LIST_TOOL_ICON, listTool } from './listTool'
 
 const sorts = [
   ['-updated', () => t.list.sorts['-updated']],
@@ -150,9 +151,9 @@ export function FilterBar({
         <PopoverTrigger
           data-slot="filter-button"
           aria-label={t.ftable.filterLabel}
-          className="inline-flex h-8 pointer-coarse:h-9 items-center gap-1.5 rounded-lg border px-3 text-sm touch-hit-y outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+          className={listTool('touch-hit-y px-3')}
         >
-          <ListFilter className="size-4" strokeWidth={1.75} aria-hidden />
+          <ListFilter {...LIST_TOOL_ICON} />
           {label}
           {count > 0 && (
             <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground tabular-nums pb-fade">

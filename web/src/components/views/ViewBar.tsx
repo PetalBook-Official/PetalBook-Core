@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/common'
+import { LIST_TOOL_ICON, listTool } from '@/components/files/listTool'
 import { StarButton } from '@/components/favorites/StarButton'
 import { viewTarget } from '@/lib/favorites'
 import {
@@ -89,6 +90,7 @@ export function ViewBar({
   const [removing, setRemoving] = useState<SavedView | null>(null)
   const drag = useRef<string | null>(null)
   const full = views.length >= MAX_VIEWS
+  const addLabel = full ? t.views.tooMany(MAX_VIEWS) : t.views.add
 
   // Writes the whole list. Nothing is thrown: the person is told what happened. Whatever the answer, the views are read
   // again before the write settles, so after a 409 the tabs show what the other person made. A write that ran out of
@@ -251,14 +253,19 @@ export function ViewBar({
           />
         )}
         {write && (
-          <IconButton
+          <button
             key="add"
-            label={full ? t.views.tooMany(MAX_VIEWS) : t.views.add}
+            type="button"
+            aria-label={addLabel}
+            title={addLabel}
+            aria-haspopup="dialog"
+            aria-expanded={dialog?.kind === 'create'}
             disabled={busy || full}
             onClick={() => setDialog({ kind: 'create' })}
+            className={listTool('touch-hit w-8 pointer-coarse:w-9')}
           >
-            <Plus />
-          </IconButton>
+            <Plus {...LIST_TOOL_ICON} />
+          </button>
         )}
         {write && active && (
           <div key="actions" className="flex flex-wrap items-center gap-0.5">
