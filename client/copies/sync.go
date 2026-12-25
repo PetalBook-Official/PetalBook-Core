@@ -126,7 +126,7 @@ func (s *Service) sync(ctx context.Context, id string, v verdict, byHand bool) e
 	}
 	defer release()
 	if s.opt.Stores != nil {
-		return stopped(ctx, s.syncFiles(ctx, r, cred.up, sp, v))
+		return stopped(ctx, s.syncFiles(ctx, r, cred.up, sp, v, byHand))
 	}
 	p := &pass{s: s, id: id, r: r, c: c, a: a, up: cred.up, sp: sp, byHand: byHand, send: v.Send, fetch: v.Fetch, last: !v.Fetch, current: v.Current, files: s.partFiles, text: maxPartText}
 	if err := p.run(ctx); err != nil {

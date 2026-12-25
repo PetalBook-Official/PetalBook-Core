@@ -39,7 +39,9 @@ const layoutVersion = 1
 //	coming  a set that is being received (receive.go), and what of it is not
 //	        placed yet
 //	was     the pages' texts that were replaced, and when, in Unix seconds
-//	ahead   pages that an answer has brought further than the tip (answer.go)
+//	ahead   what an answer has brought further than the tip (answer.go): pages by
+//	        their keys, and other files with what the server had at the tip, a
+//	        blob '' for nothing
 //	state   tip and flags, by name
 const schema = `
 CREATE TABLE file (
@@ -59,7 +61,9 @@ CREATE TABLE coming (
 	part INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE TABLE was (blob TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (blob, key)) WITHOUT ROWID;
-CREATE TABLE ahead (page TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE ahead (
+	key TEXT PRIMARY KEY, mode TEXT NOT NULL, size INTEGER NOT NULL, blob TEXT NOT NULL
+) WITHOUT ROWID;
 CREATE TABLE state (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 `
 

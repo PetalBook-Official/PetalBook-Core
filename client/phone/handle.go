@@ -104,6 +104,9 @@ func (e *Engine) Handle(ctx context.Context, r Request) (*Response, error) {
 			a.WriteHeader(http.StatusInternalServerError) // when nothing was said
 			out.Close()
 		}()
+		// Not every route is the api's own, and the web app takes no answer
+		// without this for the engine's.
+		e.api.Mark(a, req)
 		e.web.ServeHTTP(a, req)
 		a.WriteHeader(http.StatusOK)
 	}()
@@ -173,5 +176,5 @@ func refuse(status int, code, msg string) *Response {
 	if err != nil {
 		panic(errors.Join(errors.New("phone: a refusal cannot be written"), err))
 	}
-	return &Response{Status: status, Header: map[string]string{"Content-Type": "application/json", "Cache-Control": "no-store"}, Body: io.NopCloser(bytes.NewReader(b))}
+	return &Response{Status: status, Header: map[string]string{"Content-Type": "application/json", "Cache-Control": "no-store", http.CanonicalHeaderKey(localapi.APIHeader): "1"}, Body: io.NopCloser(bytes.NewReader(b))}
 }

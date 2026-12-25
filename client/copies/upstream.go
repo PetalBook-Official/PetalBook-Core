@@ -172,9 +172,15 @@ type Refusal struct {
 	Status    int
 	Code, Msg string
 	// Path is the file a refused apply is about, "" when it does not say.
-	Path       string
+	Path string
+	// Files are, for SaysBaseUnknown, those that come from something the server does
+	// not have.
+	Files      []RefusedFile
 	RetryAfter time.Duration
 }
+
+// RefusedFile is a file of a refused change, as the change named it.
+type RefusedFile struct{ Page, Path string }
 
 func (r *Refusal) Error() string {
 	return fmt.Sprintf("the server refused: %s (%d %s)", r.Msg, r.Status, r.Code)
@@ -231,7 +237,9 @@ func noSignIn() error {
 // Unavailable is no answer, or one that says nothing but to come later.
 type Unavailable struct {
 	// Offline: the server was not reached, or what answered is not it.
-	Offline    bool
+	Offline bool
+	// TooLarge: what answered is not the server, and takes no request of that size.
+	TooLarge   bool
 	RetryAfter time.Duration
 	Err        error
 }
