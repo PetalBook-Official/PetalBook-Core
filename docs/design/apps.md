@@ -1053,6 +1053,7 @@ them on desktop):
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
 | `keyboard` | event | `{height, duration, curve, began?}` (§7.8), as the system announces that the keyboard comes, goes or changes its height, before it moves | The page moves with the keyboard, and is told before `visualViewport` says anything. A shell that lists it needs no `keyboard.frame` |
 | `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
+| `menu.choose` | call | `{entry, choices: [{id, label, detail, icon: {ios, android}, disabled}]}`; answers `{id}`, null when it was closed without a choice (§7.6) | The system's own menu at that entry of the shell's bar, in the order given; `icon` is an SF Symbol and a Material Symbol, and one the app does not have is left out. Asked again while it is open, the first is answered null. Not listed: the web draws the menu |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
 | `insets` | event | `{top, right, bottom, left, row?, controls?, corner?, bar?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}`, `controls` is `{top, height, left, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
@@ -1277,6 +1278,11 @@ In an app the shell draws it natively; in a browser the web draws it
   space, and a quick note. It stands 10 px from the middle of the bar, where New is, and takes
   the corners of the system. The bar stays (`visible` is true); New pressed again closes it, and
   any other entry closes it and leads on. The shell only sends `nav.select`.
+  **A shell that lists `menu.choose` shows the system's own menu instead**, as the apps for iOS and
+  Android do: beside a real bar an imitation looks foreign, and a page cannot draw iOS's glass. The
+  web still says what is in it, after the same `nav.select`: an option that is added later needs no
+  new app. The menu stands at the entry, and is closed as the system closes its menus. Where the
+  call fails, the web draws its own.
 - **Shell without `nav.bar`**: the web draws its own bar.
 - **Back with a layer open** (a dialog, a sheet, a menu, a popover, the search,
   the version history). In a browser, and in a shell that does not list both
