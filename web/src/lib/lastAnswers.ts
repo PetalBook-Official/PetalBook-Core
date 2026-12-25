@@ -1,0 +1,343 @@
+// The last answers of the server that an app showed, kept on the device (docs/design/apps.md §9.5): the session, the
+// settings, the list of spaces, the lists that were looked at, and the pages that were opened. A start draws them at
+// once and asks the server at the same time; what it says takes their place. A browser keeps nothing.
+//
+//   - What is kept is what the query caches got (api/hooks), under the same question. Only the questions of `partOf` are,
+//     and of a space only while the person may read it as a member, or as anybody of its organization.
+//   - It is one person's. It is shown only where the device says that they are still signed in (`pb.signedIn`, which a
+//     sign-out empties at once), and it is all taken away when the session is over or somebody else's.
+//   - What the server refuses goes: a page, or a space with all that was read in it.
+//   - At most 50 MB, and nothing that was of no use for 30 days; what was used last stays. Texts that were not sent are
+//     kept elsewhere (editor/draftStore) and have no part in this.
+
+import { hashKey, type Query, type QueryCacheNotifyEvent, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { api, ApiError, adoptSession, signedInMark } from '@/api/client'
+import type { MySettings, Page, SessionInfo, SpaceInfo } from '@/api/types'
+import { openShelf, type Row, type Shelf } from './answerShelf'
+import { inShell } from './shell'
+import { viewAsId } from './viewAs'
+
+const DAY = 86_400_000
+const MOST_BYTES = 50 * 1024 * 1024
+const MOST_AGE = 30 * DAY
+// One answer larger than this is not kept.
+const MOST_ROW = 5 * 1024 * 1024
+// Room is made at a start, and again after so much was written.
+const TRIM_AFTER = 2 * 1024 * 1024
+
+// In milliseconds. `settle`: what comes in quick succession is written once. `open`: a start does not wait longer for the
+// device's own database, which on some systems now and then does not answer.
+export const pacing = { settle: 500, open: 500 }
+
+let shelf: Shelf | null | undefined
+/** For tests. */
+export function useShelf(s: Shelf | null): void {
+  shelf = s
+}
+const theShelf = () => (shelf === undefined ? (shelf = 'indexedDB' in globalThis ? openShelf() : null) : shelf)
+/** Whether answers are kept here. */
+export const keepsAnswers = (): boolean => inShell() && viewAsId() === null && theShelf() !== null
+// What fails here only means that there is less to show at the next start.
+const quietly = (work: Promise<unknown> | undefined) => void work?.catch(() => undefined)
+
+// Whose the answers are; null: nobody's yet.
+let owner: string | null = null
+// What a start read, and what was written since, by key.
+const frames = new Map<string, Row>()
+// Answers that came and are not written yet.
+const waiting = new Map<string, { qc: QueryClient; query: Query; part: Part }>()
+let timer: ReturnType<typeof setTimeout> | undefined
+let written = 0
+// What is put into a cache here is no answer of the server's.
+let putting = false
+function put(work: () => void) {
+  putting = true
+  try {
+    work()
+  } finally {
+    putting = false
+  }
+}
+
+// --- what is kept ----------------------------------------------------------------------
+
+interface Part {
+  kind: Row['kind']
+  // '' for what is of no space.
+  space: string
+}
+const SPACE_PARTS = ['tree', 'tags', 'types', 'sidebar', 'views', 'favorites', 'appearance', 'daily', 'dailyPrefs']
+const LISTS = ['list', 'top', 'table', 'groups', 'board', 'range']
+const isSpaces = (key: QueryKey) => key[0] === 'spaces' && key.length === 1
+const isFeatures = (key: QueryKey) => key[0] === 'settings' && key[1] === 'features'
+const featuresOf = (who: string) => ['settings', 'features', who]
+
+function partOf(key: QueryKey): Part | null {
+  const [what, id, part, list] = key
+  if (isSpaces(key) || isFeatures(key)) return { kind: 'frame', space: '' }
+  if (typeof id !== 'string') return null
+  if (what === 'openedSpace') return { kind: 'frame', space: id }
+  if (what !== 'space' || typeof part !== 'string') return null
+  if (part === 'seen') return { kind: 'page', space: id }
+  if (part === 'pages') {
+    const searches = key.some((k) => typeof k === 'object' && k !== null && !!(k as { q?: string }).q)
+    return LISTS.includes(list as string) && !searches ? { kind: 'frame', space: id } : null
+  }
+  return SPACE_PARTS.includes(part) ? { kind: 'frame', space: id } : null
+}
+
+const SESSION = ['session']
+const sessionKey = (who: string) => `${who}|session`
+const ofTenant = (who: string, tenant: string) => `${who}|t|${tenant}|`
+const ofSpace = (who: string, tenant: string, space: string) => `${ofTenant(who, tenant)}${space}|`
+const keyOf = (who: string, tenant: string, space: string, hash: string) => ofSpace(who, tenant, space) + hash
+
+// A person who may use the app: one held at a page of its own (a password, terms) or whose sign-in is not finished is not
+// taken past it by a start.
+const isWhole = (s: SessionInfo): boolean =>
+  s.mode === 'accounts' && !!s.user && !s.setup && !s.hold && !s.restricted && !s.viewAs && s.client !== 'signin'
+// (An administrator who is no member reads a space in a view that is written down: nothing of that stays here.)
+const isReadable = (s: SpaceInfo): boolean => !s.disabled && !s.view && !!s.role && s.permissions.includes('read')
+// Whether the organization allows copies on a device; undefined until the server has said so in this start.
+function allowsCopies(qc: QueryClient, who: string): boolean | undefined {
+  const said = qc.getQueryState<MySettings>(featuresOf(who))
+  return said?.data && said.dataUpdateCount > 0 ? said.data.features['features.offline'] !== false : undefined
+}
+
+function mayKeep(qc: QueryClient, { space }: Part): boolean {
+  if (!space) return true
+  const listed = qc.getQueryData<{ spaces: SpaceInfo[] }>(['spaces'])?.spaces.find((s) => s.id === space)
+  if (listed) return isReadable(listed)
+  const opened = qc.getQueryData<SpaceInfo | null>(['openedSpace', space])
+  return !!opened && !opened.disabled && !opened.view && opened.permissions.includes('read')
+}
+
+// A list is kept with its first part: a start asks for no more than that.
+const firstPart = (data: unknown): unknown => {
+  const { pages, pageParams } = (data ?? {}) as { pages?: unknown[]; pageParams?: unknown[] }
+  return Array.isArray(pages) && Array.isArray(pageParams)
+    ? { pages: pages.slice(0, 1), pageParams: pageParams.slice(0, 1) }
+    : data
+}
+// What a database keeps of a text: a byte for each letter, or two where one of them needs it.
+const bytesOf = (json: string) => (/[\u0100-\uffff]/.test(json) ? json.length * 2 : json.length)
+
+function parsed<T>(row: Row): T | null {
+  try {
+    return JSON.parse(row.json) as T
+  } catch {
+    return null
+  }
+}
+
+// --- writing ---------------------------------------------------------------------------
+
+function write(rows: Row[]) {
+  const [who, table] = [owner, theShelf()]
+  if (!who || !table || rows.length === 0) return
+  const room = () => table.trim(MOST_BYTES, Date.now() - MOST_AGE)
+  written += rows.reduce((sum, r) => sum + r.bytes, 0)
+  const trims = written >= TRIM_AFTER
+  if (trims) written = 0
+  quietly(
+    table
+      .put(rows, () => owner === who)
+      .then(
+        () => (trims ? room() : undefined),
+        // The device is full: half of it is let go, which others may need more.
+        () => table.trim(MOST_BYTES / 2, Date.now() - MOST_AGE),
+      ),
+  )
+}
+
+// A row as it is to be written; null where the device has it already, and lately.
+function rowOf(key: string, kind: Row['kind'], data: unknown, at: number): Row | null {
+  const json = JSON.stringify(data)
+  const had = frames.get(key)
+  if (had?.json === json && at - had.used < DAY) {
+    had.at = at
+    return null
+  }
+  const row: Row = { key, kind, json, at, used: Date.now(), bytes: bytesOf(json) }
+  if (row.bytes > MOST_ROW) return null
+  if (kind === 'frame') frames.set(key, row)
+  return row
+}
+
+function drop(prefix: string) {
+  for (const key of [...frames.keys()]) if (key.startsWith(prefix)) frames.delete(key)
+  for (const key of [...waiting.keys()]) if (key.startsWith(prefix)) waiting.delete(key)
+  quietly(theShelf()?.drop(prefix))
+}
+
+function flush() {
+  clearTimeout(timer)
+  timer = undefined
+  const come = [...waiting]
+  waiting.clear()
+  const who = owner
+  if (!who || !keepsAnswers()) return
+  const rows: Row[] = []
+  const unsaid = new Set<QueryClient>()
+  for (const [key, it] of come) {
+    const { qc, query, part } = it
+    const { data, dataUpdatedAt } = query.state
+    const allowed = allowsCopies(qc, who)
+    if (allowed === undefined) {
+      // Kept once it is known that it may be: the answer brings all of it here again.
+      waiting.set(key, it)
+      unsaid.add(qc)
+      continue
+    }
+    if (data === undefined || data === null || !allowed || !mayKeep(qc, part)) continue
+    const row = rowOf(key, part.kind, firstPart(data), dataUpdatedAt)
+    if (row) rows.push(row)
+  }
+  write(rows)
+  // Not every screen needs the settings, so they are asked for here where nothing has.
+  for (const qc of unsaid)
+    quietly(qc.fetchQuery({ queryKey: featuresOf(who), queryFn: ({ signal }) => api.settings(undefined, signal) }))
+}
+function writeSoon() {
+  timer ??= setTimeout(flush, pacing.settle)
+}
+if (typeof document !== 'undefined')
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush()
+  })
+
+// --- whose it is -----------------------------------------------------------------------
+
+function forget() {
+  owner = null
+  frames.clear()
+  waiting.clear()
+  quietly(theShelf()?.clear())
+}
+
+function sessionCame(s: SessionInfo, at: number) {
+  if (s.mode !== 'accounts' || s.viewAs) return
+  if (!s.user) return forget()
+  const who = s.user.id
+  if (owner !== who) {
+    if (owner !== null) forget()
+    owner = who
+    // What a start did not read in time may still be another person's.
+    quietly(theShelf()?.keepOnly(`${who}|`))
+  }
+  const key = sessionKey(who)
+  if (!isWhole(s)) return drop(key)
+  const row = rowOf(key, 'frame', s, at)
+  if (row) write([row])
+}
+
+// --- following the caches --------------------------------------------------------------
+
+const updated = (ev: QueryCacheNotifyEvent) => (ev.type === 'updated' ? ev.action : null)
+
+function followSession(main: QueryClient) {
+  main.getQueryCache().subscribe((ev) => {
+    if (putting || ev.query.queryKey[0] !== SESSION[0] || updated(ev)?.type !== 'success' || !keepsAnswers()) return
+    sessionCame(ev.query.state.data as SessionInfo, ev.query.state.dataUpdatedAt)
+  })
+}
+
+// 401 is about the session, and what gets no answer says nothing.
+const isRefusal = (e: unknown) => e instanceof ApiError && [403, 404, 410].includes(e.status)
+
+/** The answers of an organization's cache are kept, and a question that is asked anew begins with the kept one. */
+export function followAnswers(qc: QueryClient, who: string | null, tenant: string): void {
+  if (who === null || !keepsAnswers()) return
+  const cache = qc.getQueryCache()
+  const spacesCame = (now: SpaceInfo[]) => {
+    const before = frames.get(keyOf(who, tenant, '', hashKey(['spaces'])))
+    const had = (before && parsed<{ spaces: SpaceInfo[] }>(before)?.spaces) || []
+    const left = new Set(now.filter(isReadable).map((s) => s.id))
+    for (const s of had) if (!left.has(s.id)) drop(ofSpace(who, tenant, s.id))
+  }
+  const refused = (query: Query) => {
+    const [what, space, part, id] = query.queryKey
+    if (what === 'space' && part === 'page' && typeof space === 'string') {
+      const seen = ['space', space, 'seen', id]
+      qc.removeQueries({ queryKey: seen, exact: true })
+      return drop(keyOf(who, tenant, space, hashKey(seen)))
+    }
+    const kept = partOf(query.queryKey)
+    if (!kept) return
+    drop(keyOf(who, tenant, kept.space, query.queryHash))
+    // Never answered since the start: what is on screen is the device's.
+    if (query.state.dataUpdateCount === 0 && query.state.data !== undefined)
+      query.setState({ data: undefined, dataUpdatedAt: 0 })
+  }
+  cache.subscribe((ev) => {
+    if (putting || owner !== who) return
+    const { query } = ev
+    if (ev.type === 'added') {
+      const part = partOf(query.queryKey)
+      if (part?.kind !== 'frame' || query.state.data !== undefined) return
+      const row = frames.get(keyOf(who, tenant, part.space, query.queryHash))
+      const data = row && parsed(row)
+      // Out of date from the first moment: whoever shows it asks the server.
+      if (data) put(() => query.setState({ data, dataUpdatedAt: row.at, status: 'success', isInvalidated: true }))
+      return
+    }
+    const action = updated(ev)
+    if (action?.type === 'error' && isRefusal(action.error)) return refused(query)
+    if (action?.type !== 'success') return
+    const part = partOf(query.queryKey)
+    if (!part) return
+    const { data } = query.state
+    if (isSpaces(query.queryKey)) spacesCame((data as { spaces: SpaceInfo[] }).spaces)
+    // Not open to the person any more.
+    if (query.queryKey[0] === 'openedSpace' && data === null) return drop(ofSpace(who, tenant, part.space))
+    if (isFeatures(query.queryKey) && allowsCopies(qc, who) === false) return drop(ofTenant(who, tenant))
+    waiting.set(keyOf(who, tenant, part.space, query.queryHash), { qc, query, part })
+    writeSoon()
+  })
+}
+
+// --- reading ---------------------------------------------------------------------------
+
+/** A page as it was last opened here, and when the server gave it. */
+export async function pageOnDevice(
+  tenant: string,
+  space: string,
+  id: string,
+): Promise<{ page: Page; at: number } | null> {
+  const who = owner
+  if (!who || !keepsAnswers()) return null
+  const row = await theShelf()!
+    .get(keyOf(who, tenant, space, hashKey(['space', space, 'seen', id])))
+    .catch(() => null)
+  const page = row && owner === who ? parsed<Page>(row) : null
+  if (!row || !page) return null
+  if (Date.now() - row.used > DAY) write([{ ...row, used: Date.now() }])
+  return { page, at: row.at }
+}
+
+/** Before the first screen of an app is drawn: it begins as the person who was signed in last, with what they saw. */
+export async function startFromDevice(main: QueryClient): Promise<void> {
+  if (!keepsAnswers()) return
+  followSession(main)
+  const table = theShelf()!
+  const who = signedInMark()
+  // Signed out, or nothing is known: nothing is shown, and what a sign-out could not take away goes now.
+  if (!who) return quietly(table.clear())
+  let late: ReturnType<typeof setTimeout> | undefined
+  const rows = await Promise.race([
+    table.frames(`${who}|`).catch(() => null),
+    new Promise<null>((done) => (late = setTimeout(() => done(null), pacing.open))),
+  ])
+  clearTimeout(late)
+  quietly(table.keepOnly(`${who}|`).then(() => table.trim(MOST_BYTES, Date.now() - MOST_AGE)))
+  const kept = rows?.find((r) => r.key === sessionKey(who))
+  const session = kept && Date.now() - kept.used <= MOST_AGE ? parsed<SessionInfo>(kept) : null
+  if (!kept || !session || !isWhole(session) || session.user!.id !== who) return
+  owner = who
+  for (const row of rows!) frames.set(row.key, row)
+  adoptSession(session)
+  put(() => main.setQueryData(SESSION, session, { updatedAt: kept.at }))
+  main.getQueryCache().find({ queryKey: SESSION, exact: true })?.invalidate()
+}
+/** Whether what is kept here is of that person. */
+export const keepsFor = (who: string): boolean => owner === who

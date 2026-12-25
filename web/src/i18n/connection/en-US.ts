@@ -44,6 +44,11 @@ export const connectionEn: ConnectionMessages = {
     page: { title: 'This page cannot be opened right now', body: 'It opens by itself when the connection returns.' },
     part: { title: 'This cannot be loaded right now', body: 'The app keeps trying to connect.' },
   },
+  kept: {
+    at: (when) => `This is the version from ${when} on this device.`,
+    asking: 'Updating…',
+    later: 'You can edit it when the connection returns.',
+  },
   tryAgain: 'Try again',
   // The title and the sentence after it, as one text.
   whole: (title, body) => `${title}. ${body}`,

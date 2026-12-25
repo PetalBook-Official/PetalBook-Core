@@ -1944,7 +1944,9 @@ storage: at most 50 MB and 30 days, least used first out.
 
 - A page or list seen before **is shown at once** while the server is asked.
 - **Telling it apart.** For the first second there is no mark, to avoid flicker.
-  Then the top row says "Showing the version from 14:20. Updating…".
+  Then a page says in the row above it "This is the version from 14:20 on this
+  device. Updating…". Lists have no mark: the row of §9.6 says when there is no
+  connection.
 - **Nobody edits old text unknowingly.** The page can be read but not edited until
   the server confirms the same version of page and draft. If it differs, the new
   text replaces the old at the same place, and then editing opens. This is
@@ -1961,6 +1963,24 @@ storage: at most 50 MB and 30 days, least used first out.
 - **It is cleared** on sign-out and removal. A space's part goes when access is
   lost. Nothing is stored for organizations that forbid offline copies. Browsers
   keep nothing.
+
+**Built** (`web/src/lib/lastAnswers.ts`, `answerShelf.ts`). An app also starts from
+this store: the session, the settings, the list of spaces and the lists are read
+before the first screen is drawn (it waits 500 ms for them at most), and each is
+asked for again as it is shown.
+
+- One table of the web view's IndexedDB, a row for each question, under
+  `person|organization|space|question`: a space, an organization or a person goes
+  with one range delete. The sizes are in an index, so room is made without a text
+  being read. Answers that come together are written in one transaction, and one that
+  has not changed is not written again within a day.
+- Nothing of an organization is written before its settings have been read in this
+  start: they say whether copies are allowed.
+- A start uses it only while the device says that this person is signed in. A session
+  that ended, or another person's, empties it.
+- Of a long list the first part is kept; a search and what an administrator only views
+  are not. Pictures are not in it yet. Texts that were not sent are stored elsewhere,
+  and its limits do not touch them.
 
 ### 9.6 Connected, but nothing loads
 

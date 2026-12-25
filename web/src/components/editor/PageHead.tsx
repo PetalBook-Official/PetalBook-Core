@@ -146,6 +146,8 @@ export function useKnownHead(
   id: string,
   known: KnownDocument | undefined,
   onPress: (button: string) => void = () => {},
+  // Nothing of it can be pressed: only the room of the buttons is there.
+  fixed = false,
 ): KnownHead | undefined {
   const { write } = useSpacePermissions()
   const ops = useFileOps()
@@ -156,14 +158,16 @@ export function useKnownHead(
   if (!known) return undefined
   const press = (slot: string) => () => onPress(`[data-slot="${slot}"]`)
   const writes = known.readOnly === false && !known.byPage
-  const icons = write && !!ops
+  const icons = write && !!ops && !fixed
+  // Whether the row above the title has a button, once there is an editor.
+  const row = (write && !!ops && !style.icon) || (writes && !known.cover)
   return {
     cover: known.cover ? (
       <KnownCover src={known.cover}>
         <CoverBanner
           src={known.cover}
           peek={false}
-          write={writes}
+          write={writes && !fixed}
           onChange={press('cover-change')}
           onRemove={press('cover-remove')}
         />
@@ -174,9 +178,9 @@ export function useKnownHead(
       <TitleRow
         id={id}
         onIcon={icons && !style.icon && (!typed || types.isSuccess) ? press('add-icon') : undefined}
-        onCover={writes && !known.cover ? press('add-cover') : undefined}
+        onCover={writes && !known.cover && !fixed ? press('add-cover') : undefined}
         // Whether the type has an icon is not known yet.
-        room={write && typed && !types.isSuccess}
+        room={(write && typed && !types.isSuccess) || (fixed && row)}
       />
     ),
     title: (

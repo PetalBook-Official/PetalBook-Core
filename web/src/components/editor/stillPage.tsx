@@ -51,7 +51,7 @@ const blank = (blocks: DocJSON[]) =>
 
 /** What the fields and the text of a page are told by, from the still page to the editor: of another reading of the
  *  page they are others, and fade in. */
-export const fieldsKey = (page: Page) => `fields|${page.id}|${page.rev}`
+export const fieldsKey = (page: Pick<Page, 'id' | 'rev'>) => `fields|${page.id}|${page.rev}`
 export const subtitleKey = (page: Page) => `subtitle|${page.id}|${page.rev}`
 export const textKey = (page: Page) => `text|${page.id}|${page.rev}`
 
@@ -64,6 +64,25 @@ function Stays({ on, className, children }: { on: string; className?: string; ch
 }
 
 const nothing = () => {}
+
+/** The fields under the title as they are read, before there is an editor. `rev`: of the page as it was read. */
+export function StillFields({ page, rev = page.rev, write }: { page: Page; rev?: string; write: boolean }) {
+  const fields = fieldsOf(page.meta)
+  const { created } = page.meta
+  const typeName = page.effectiveType ?? ''
+  return (
+    <Stays on={fieldsKey({ id: page.id, rev })} className="mt-4 mb-6 flex flex-col gap-2">
+      <TagsEditor tags={fields.tags} onChange={nothing} suggestions={[]} readOnly={!write} />
+      <SourcesEditor sources={fields.source} onChange={nothing} used={[]} presets={[]} readOnly={!write} />
+      <SystemFields id={page.id} created={typeof created === 'string' ? created : undefined} />
+      <Reveal open={typeName !== ''}>
+        {typeName !== '' && (
+          <PropertyPanel typeName={typeName} values={othersOf(page.meta)} onChange={nothing} readOnly={!write} />
+        )}
+      </Reveal>
+    </Stays>
+  )
+}
 
 /** The head of a page with its first lines, or as it was given where the page may come to look otherwise. */
 export function useStillPage({
@@ -95,7 +114,6 @@ export function useStillPage({
   const fields = fieldsOf(page.meta)
   const blocks = firstBlocks(page.body)
   if (!blocks) return head
-  const { created } = page.meta
   return {
     ...head,
     subtitle:
@@ -107,18 +125,7 @@ export function useStillPage({
           {fields.subtitle || <span className="opacity-50">{t.editor.subtitlePlaceholder}</span>}
         </Stays>
       ) : null,
-    fields: (
-      <Stays on={fieldsKey(page)} className="mt-4 mb-6 flex flex-col gap-2">
-        <TagsEditor tags={fields.tags} onChange={nothing} suggestions={[]} readOnly={!write} />
-        <SourcesEditor sources={fields.source} onChange={nothing} used={[]} presets={[]} readOnly={!write} />
-        <SystemFields id={page.id} created={typeof created === 'string' ? created : undefined} />
-        <Reveal open={typeName !== ''}>
-          {typeName !== '' && (
-            <PropertyPanel typeName={typeName} values={othersOf(page.meta)} onChange={nothing} readOnly={!write} />
-          )}
-        </Reveal>
-      </Stays>
-    ),
+    fields: <StillFields page={page} write={write} />,
     text: (
       // (What is inert takes no press: it is the box around it that is pressed.)
       <div data-pressable={write || undefined} onClick={write ? (e) => onPress(e.currentTarget, e) : undefined}>
