@@ -11114,14 +11114,15 @@ never fails because of it.
 (site and tenant, default `refuse`, the site's `lower` `tighten`: an
 organization can only be stricter):
 
-| `moderation.filter` | a built-in word or a `refuse` word | a `flag` word |
+| `moderation.filter` | a built-in or a `refuse` word | a built-in word that is only flagged, or a `flag` word |
 |---|---|---|
 | `refuse` | refused (`422 content_refused`), or the version of a public page is not served | public, and a report is opened |
 | `flag` | public, and a report is opened | public, and a report is opened |
 | `off` | nothing | nothing |
 
 The words are the server's own short list (English and Chinese) and those of
-`moderation.words`. Public pages, the public title and address, and the names of
+`moderation.words`. In the server's list, what novels, history, court rulings or
+news quote is only flagged. Public pages, the public title and address, and the names of
 shared spaces follow the values of the space's organization; names of people and
 of organizations follow the site's.
 
@@ -11138,7 +11139,8 @@ the one made from the title), its folder while the space shows folders, the
 header fields listed in `publish.fields` (names and values), and the text the
 public page shows of its body: headings, paragraphs, lists, quotes, tables,
 footnotes, link texts, alt texts and code. Not link targets and titles, bare web
-addresses, raw HTML and comments, formulas, fence languages or any other header
+addresses, a link's text that is only its own address (a host with a dot, or a
+mail address at one), raw HTML and comments, formulas, fence languages or any other header
 field.
 
 #### `422 content_refused`
@@ -11239,10 +11241,13 @@ organization, so a `flag` word in an organization's name does nothing.
   words in `text`, one a line. A copy of a page is `markdown`: the text the
   filter read (title, shown fields, body), with the page's revision and no files.
 - No report is opened when every word of the version is in the filter's entry of
-  a report of this target that is open, or was closed without action. So "no
-  action" clears these words for later versions; another word opens a report or
+  a report of this target with the same administrators (the site's, or those of
+  one organization) that is open, or was closed without action: an organization
+  settles nothing for the site, nor the site for it. So "no action" clears these words for later versions; another word opens a report or
   joins the open one; and after a report closed with an action, a later version
   with the same word is reported again.
+- A report that could not be written (the server stopped, the database was busy)
+  is written after the next rendering of the space.
 - It counts in nobody's daily limit. The handlers are told and mailed as of any
   report.
 

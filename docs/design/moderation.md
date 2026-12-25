@@ -1152,7 +1152,15 @@ What the design left open or had otherwise:
   a site administrator changes it later, and theirs is not refused.
 - **Tables:** `public_pages` also gains `flags` and `flagged`, the flagged words
   of the version and those a report was sent for, so that a stop between the
-  verdict and the report loses nothing; `space_publish` gains `title_ok`.
-- **The built-in list starts with 40 to 80 entries a language**, fewer than 7.2
+  verdict and the report loses nothing; words of an organization's own alone are
+  kept apart there, with its id. `space_publish` gains `title_ok`, and `flag_due`,
+  which is set with a flagged title or address and emptied once it is reported.
+- **"No action" is for the administrators who took it.** An organization that
+  flagged a word itself and closed the report would otherwise have switched the
+  site's `flag` for the same word off.
+- **The built-in list starts with 30 to 80 entries a language**, fewer than 7.2
   said: a false refusal costs a person their page, and reports cover what is
-  missing. Both lists are read by a person before they ship.
+  missing. **Most are only flagged**: insults and offers are quoted in novels,
+  history, court rulings, police warnings and news, so only what nobody quotes is
+  refused. Texts of each kind are in the tests (`testdata/pass`,
+  `testdata/quoted`). Both lists are read by a person before they ship.
