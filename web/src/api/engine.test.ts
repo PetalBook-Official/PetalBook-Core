@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { adoptCurrentPersonId } from '@/lib/currentPerson'
-import { copiesOf, moveSpace, noteServerDraft, noteSidesKnown } from '@/lib/deviceSides'
+import { askedOfDevice, copiesOf, moveSpace, noteServerDraft, noteSidesKnown } from '@/lib/deviceSides'
 import { addressNow } from '@/lib/fileAddress'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { ApiError, fileUrl, spaceApi } from './client'
@@ -46,6 +46,13 @@ describe('a space with the engine', () => {
     expect(fileUrl('S', 'a/b.png')).toMatch(/^\/device\/api\/spaces\/S\/files\//)
     moveSpace('S', 'server')
     expect(addressNow('/device/api/spaces/S/files/b.png')).toBe('/api/spaces/S/files/b.png')
+  })
+
+  it('asks the server for what no copy has: the organization, a to-do, the person’s own settings', async () => {
+    const parts = ['tenant', 'pages/P/todo', 'pages/P/sharing', 'pages/P/publish', 'daily/prefs', 'people']
+    expect(parts.filter((x) => askedOfDevice(`/spaces/S/${x}`, 'me') !== null)).toEqual([])
+    const kept = ['pages/P', 'pages/batch', 'pages/P/draft', 'daily', 'daily/settings', 'tree', 'folders/move', 'tags']
+    expect(kept.filter((x) => askedOfDevice(`/spaces/S/${x}`, 'me') !== 'S')).toEqual([])
   })
 
   it('leaves a page with a draft on the server to the server', async () => {

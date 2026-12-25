@@ -124,10 +124,10 @@ export const isOpen = (space: string, page: string): boolean => open.has(pageKey
 
 // --- requests --------------------------------------------------------------------------------
 
-// What a copy has of its space. The rest (its people, sharing, publishing, storage, exports) is the server's alone.
+// What a copy has of its space. The rest (its organization, people, to-dos, sharing, publishing, storage, exports) is the server's alone.
 const HAS =
-  /^\/spaces\/([^/]+)\/(pages|folders|tree|tenant|tags|types|appearance|sources|templates|checks|views|files|daily|favorites|import|attachments|export)(\/|$)/
-const NOT_OF_PAGE = /^\/spaces\/[^/]+\/pages\/[^/]+\/(sharing|publish)(\/|$)/
+  /^\/spaces\/([^/]+)\/(pages|folders|tree|tags|types|appearance|sources|templates|checks|views|files|daily|favorites|import|attachments|export)(\/|$)/
+const NOT_OF_COPY = /^\/spaces\/[^/]+\/(pages\/[^/]+\/(sharing|publish|todo)|daily\/prefs)(\/|$)/
 const PAGE = /^\/spaces\/[^/]+\/pages\/([^/]+)/
 const NO_PAGES = ['batch', 'groups']
 
@@ -135,7 +135,7 @@ const NO_PAGES = ['batch', 'groups']
 export function askedOfDevice(path: string, who: string | null): string | null {
   if (here.size === 0 || who !== person) return null
   const [, part] = HAS.exec(path) ?? []
-  if (part === undefined || NOT_OF_PAGE.test(path)) return null
+  if (part === undefined || NOT_OF_COPY.test(path)) return null
   const space = decodeURIComponent(part)
   const id = PAGE.exec(path)?.[1]
   const page = id === undefined || NO_PAGES.includes(id) ? undefined : decodeURIComponent(id)
