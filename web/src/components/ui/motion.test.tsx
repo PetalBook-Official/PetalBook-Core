@@ -164,6 +164,35 @@ describe('a step', () => {
     expect(of('page-1')[0].frames[1]).toMatchObject({ opacity: 0, transform: 'translateX(64px)' })
   })
 
+  it('on a phone the steps of a page go the whole width without a fade, and what stays stands', async () => {
+    const Page = ({ n }: { n: number }) => (
+      <Steps step={`${n}`} depth={n} pages data-at="card">
+        <p data-at="mark">mark</p>
+        <p key={n} data-at={`page-${n}`}>
+          {n}
+        </p>
+      </Steps>
+    )
+    await show(<Page n={0} />)
+    await show(<Page n={1} />)
+    expect(of('page-1')[0].frames[0]).toMatchObject({ opacity: 0, transform: 'translateX(8px)' })
+    vi.mocked(window.matchMedia).mockImplementation(
+      (media: string) => ({ matches: media.includes('max-width'), media }) as MediaQueryList,
+    )
+    await show(<Page n={0} />)
+    played.length = 0
+    await show(<Page n={1} />)
+    const w = window.innerWidth
+    expect(of('page-1')[0].frames[0]).toEqual({ transform: `translateX(${w}px)` })
+    expect(of('page-0')[0].frames.map((f) => f.transform)).toEqual(['none', `translateX(${-w}px)`])
+    expect(new Set(of('page-0')[0].frames.map((f) => f.opacity)).size).toBe(1)
+    expect(of('mark')).toHaveLength(0)
+    const card = document.querySelector<HTMLElement>('[data-at="card"]')!
+    expect(card.style.overflowX).toBe('clip')
+    await act(async () => played.forEach((p) => p.end()))
+    expect(card.style.overflowX).toBe('')
+  })
+
   it('the address is one thing on both steps: it goes from the field to its row without fading', async () => {
     await show(<Card step="address" depth={0} />)
     await show(<Card step="password" depth={1} />)
@@ -450,7 +479,7 @@ describe('the tokens', () => {
   })
   it('lie between 150 and 250 ms, but for the release of a press and a sheet or a page that comes in', () => {
     for (const [name, ms] of Object.entries(tokens)) {
-      if (name === 'press' || name === 'rise') continue
+      if (name === 'press' || name === 'rise' || name === 'page') continue
       expect(ms, name).toBeGreaterThanOrEqual(150)
       expect(ms, name).toBeLessThanOrEqual(250)
     }

@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/arrive'
 import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
-import { sliding } from '@/components/ui/slide'
+import { PHONE, sliding } from '@/components/ui/slide'
 import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
 
 // The shared pieces of the app's motion (docs/design/motion.md). In every one of them React puts the finished page in
@@ -287,8 +287,9 @@ function look(root: HTMLElement, depth: number): Shot {
 // that shrinks to nothing (or grows from less than nothing), so the surface always has the height of its content, and
 // a message or a captcha that opens meanwhile has its room.
 // `shift` is for one whose steps are pages of their own, all alike in shape: they travel that far instead of a little.
+// `pages`: on a phone each step is the page, and goes the width of the screen as one does (ui/slide).
 export class Steps extends Component<
-  { step?: string; depth?: number; join?: string; shift?: number } & ComponentProps<'div'>
+  { step?: string; depth?: number; join?: string; shift?: number; pages?: boolean } & ComponentProps<'div'>
 > {
   private root = createRef<HTMLDivElement>()
   private running: Animation[] = []
@@ -347,7 +348,9 @@ export class Steps extends Component<
     layer.setAttribute('inert', '')
     layer.setAttribute('aria-hidden', 'true')
     layer.style.cssText = 'position:absolute;inset:0;margin:0;pointer-events:none'
-    const far = this.props.shift
+    const page = !!this.props.pages && dir !== 0 && window.matchMedia(PHONE).matches
+    const far = page ? window.innerWidth : this.props.shift
+    const asPage = { ms: MS.page, ease: EASE.move }
     const side = dir * (far ?? SHIFT)
 
     const leave = (p: Part, to: Keyframe, how: { ms: number; ease: string }) => {
@@ -371,7 +374,7 @@ export class Steps extends Component<
             ghost,
             [
               { opacity: p.opacity, transform: 'none' },
-              { opacity: 0, ...to },
+              { opacity: page ? p.opacity : 0, ...to },
             ],
             how,
           ),
@@ -388,8 +391,8 @@ export class Steps extends Component<
           this.running.push(
             flow(
               p.node,
-              { opacity: 0, transform: `translateX(${side}px)` },
-              far ? { ms: MS.slow, ease: EASE.move } : { ms: MS.fast, delay: 75 },
+              { ...(page ? {} : { opacity: 0 }), transform: `translateX(${side}px)` },
+              page ? asPage : far ? { ms: MS.slow, ease: EASE.move } : { ms: MS.fast, delay: 75 },
             ),
           ),
         )
@@ -423,10 +426,12 @@ export class Steps extends Component<
           leave(
             p,
             { transform: `translateX(${-side}px)` },
-            { ms: far ? MS.base : MS.fast, ease: far ? EASE.move : 'ease-out' },
+            page ? asPage : { ms: far ? MS.base : MS.fast, ease: far ? EASE.move : 'ease-out' },
           ),
         )
 
+    // What is beside the screen does not make the page scroll sideways.
+    if (page) root.style.overflowX = 'clip'
     if (layer.childElementCount) {
       root.append(layer)
       this.ghosts = layer
@@ -466,12 +471,12 @@ export class Steps extends Component<
     this.ghosts = null
     this.room?.remove()
     this.room = null
-    if (this.root.current) this.root.current.style.overflowY = ''
+    if (this.root.current) this.root.current.style.overflowX = this.root.current.style.overflowY = ''
   }
 
   render() {
-    const { step: _step, depth: _depth, join: _join, shift: _shift, className, ...props } = this.props
-    void [_step, _depth, _join, _shift]
+    const { step: _step, depth: _depth, join: _join, shift: _shift, pages: _pages, className, ...props } = this.props
+    void [_step, _depth, _join, _shift, _pages]
     return <div ref={this.root} {...props} className={cn('relative *:shrink-0', className)} />
   }
 }

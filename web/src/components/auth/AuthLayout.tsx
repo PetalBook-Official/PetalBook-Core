@@ -64,6 +64,7 @@ export function AuthLayout({
       <main className="@container/tiles flex w-full flex-col items-center px-0 sm:px-4">
         <Steps
           join="auth"
+          pages
           step={step}
           depth={depth}
           data-slot="auth-card"

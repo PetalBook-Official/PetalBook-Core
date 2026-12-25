@@ -27,7 +27,7 @@ import { LEFT_MS, usePrivate } from './privateEntry'
 // Where a press on the phone's bar goes, and what is on the screen then. The window's scroll is made up: jsdom has none.
 
 // No page is drawn here, so none slides: what the slide would say of itself is made up.
-const slid = vi.hoisted(() => ({ now: null as { how: 'open' | 'back'; began: number } | null }))
+const slid = vi.hoisted(() => ({ now: null as { how: 'open' | 'back'; began: number; ms: number } | null }))
 vi.mock('@/components/ui/slide', async (real) => ({
   ...(await real<typeof import('@/components/ui/slide')>()),
   slideNow: () => slid.now,
@@ -700,9 +700,9 @@ describe('a shell that keeps pictures of pages', () => {
   it('is told how another entry comes, and when that began, as its motion starts', async () => {
     await start(all)
     shell.calls.length = 0
-    slid.now = { how: 'open', began: 1000 }
+    slid.now = { how: 'open', began: 1000, ms: 400 }
     await go('/s/a/recent')
-    expect(pages()).toEqual([expect.objectContaining({ how: 'open', began: 1000 })])
+    expect(pages()).toEqual([expect.objectContaining({ how: 'open', began: 1000, ms: 400 })])
     // The scroll comes to rest while it still moves: that is no other entry.
     scrollBy(200)
     vi.advanceTimersByTime(200)
@@ -714,7 +714,7 @@ describe('a shell that keeps pictures of pages', () => {
     scrollBy(200)
     vi.advanceTimersByTime(200)
     expect(pages()).toHaveLength(sent)
-    slid.now = { how: 'back', began: 2000 }
+    slid.now = { how: 'back', began: 2000, ms: 400 }
     await go(-1)
     expect(pages().at(-1)).toMatchObject({ how: 'back', began: 2000 })
     slid.now = null
