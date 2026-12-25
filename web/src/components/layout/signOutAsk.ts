@@ -1,0 +1,75 @@
+// What useSignOut asks before somebody signs out with texts that the server does not have, and SignOutQuestion shows.
+// The question is mounted once, above every page, so that the pages a session is held at ask it too.
+
+import type { Why } from '@/editor/draftSender'
+import type { UnsentText } from '@/editor/unsentOf'
+
+export interface Asks {
+  texts: UnsentText[]
+  // After a round of sending: why which text is still here, by its `id`.
+  left?: ReadonlyMap<string, Why>
+  // The session is held: nothing of the person can be reached.
+  held: boolean
+  // Texts can stay on this device.
+  keeps: boolean
+}
+export type Answer = 'send' | 'keep' | 'delete'
+export type Phase =
+  | { is: 'asking' }
+  | { is: 'sending'; at: number; of: number; stop: () => void; stopping: boolean }
+  // The answer is given, and the session is being ended.
+  | { is: 'leaving' }
+export interface Shown {
+  open: boolean
+  asks: Asks
+  phase: Phase
+}
+
+let shown: Shown | null = null
+let reply: ((answer: Answer | null) => void) | null = null
+let hosts = 0
+const listeners = new Set<() => void>()
+function set(next: Shown | null) {
+  shown = next
+  listeners.forEach((fn) => fn())
+}
+
+export const signOutAsk = {
+  shown: () => shown,
+  subscribe: (fn: () => void) => {
+    listeners.add(fn)
+    return () => void listeners.delete(fn)
+  },
+  // The part that shows it is there, until the returned function is called.
+  host: () => {
+    hosts++
+    return () => {
+      hosts--
+      if (hosts === 0) signOutAsk.gone()
+    }
+  },
+  // The person's answer; null: they do not sign out.
+  answer: (answer: Answer | null) => {
+    const to = reply
+    reply = null
+    to?.(answer)
+  },
+  // It has left the screen.
+  gone: () => {
+    signOutAsk.answer(null)
+    set(null)
+  },
+
+  // For useSignOut. Null as well when nobody can be asked.
+  ask: (asks: Asks): Promise<Answer | null> => {
+    signOutAsk.answer(null)
+    if (hosts === 0) return Promise.resolve(null)
+    set({ open: true, asks, phase: { is: 'asking' } })
+    return new Promise((done) => (reply = done))
+  },
+  phase: (phase: Phase) => shown && set({ ...shown, phase }),
+  close: () => {
+    signOutAsk.answer(null)
+    if (shown?.open) set({ ...shown, open: false })
+  },
+}

@@ -48,7 +48,7 @@ export function SignedInDevices() {
     mutationFn: async (what: AccountSession | 'others') => {
       if (what === 'others') return (await api.endOtherAccountSessions()).ended
       // This device leaves as it does by the menu's "Sign out".
-      if (what.current) await signOut((leaving.current = new AbortController()).signal)
+      if (what.current) await signOut({ signal: (leaving.current = new AbortController()).signal })
       else await api.endAccountSession(what.id)
       return what.current ? null : 1
     },

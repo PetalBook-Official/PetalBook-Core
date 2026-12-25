@@ -35,7 +35,7 @@ import {
   wait,
 } from '@/testing/appScene'
 import { click, installDomShims, settle, type } from '@/testing/harness'
-import { answer, question } from '@/testing/question'
+import { answer, answerSignOut, question, signOutQuestion } from '@/testing/question'
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -595,6 +595,7 @@ it('signing out sets aside unreadable source text that is only on screen', async
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   const ref = await breakSource(fx)
   await signOut()
+  await answerSignOut('keep')
   await settle(() => at() === '/login', 'the sign-in page')
   expect(localStorage.getItem(`pb.source.old.${ref}`)).toContain('only on screen')
 })
@@ -614,7 +615,7 @@ it('signing out asks when unreadable source text cannot be set aside', async () 
   expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
 })
 
-it('signing out does not ask about text that is on this device, which is kept there', async () => {
+it('signing out asks what is to become of text that is on this device alone, and keeps it there', async () => {
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   fx.fail('PUT', '/api/spaces/:space/pages/:id/draft', 500, { code: 'internal', message: 'it broke' })
@@ -627,7 +628,8 @@ it('signing out does not ask about text that is on this device, which is kept th
   await settle(() => fx.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/draft')), 'the save')
   await wait()
   await signOut()
-  expect(question()).toBeNull()
+  await settle(() => signOutQuestion() !== null, 'the question', 500)
+  await answerSignOut('keep')
   await settle(() => at() === '/login', 'the sign-in page', 15_000)
   expect(Object.values(localStorage).join('')).toContain('Typed here')
 }, 30_000)

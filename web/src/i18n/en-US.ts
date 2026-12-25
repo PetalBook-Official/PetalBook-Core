@@ -1292,6 +1292,49 @@ export const en: Messages = {
     waitingHelp: 'Not sent: the text is kept on this device and will be sent automatically',
     attention: 'Needs attention',
     attentionHelp: 'Needs attention: the text is kept on this device. Open the page to review it',
+    signOut: {
+      title: (n: number) => `Sign out with ${n} ${n === 1 ? 'text' : 'texts'} not sent?`,
+      help: (n: number) =>
+        n === 1
+          ? 'It is only on this device. Choose what happens to it.'
+          : 'They are only on this device. Choose what happens to them.',
+      note: (words: string) => `Quick note: ${words}`,
+      template: (name: string) => `Template: ${name}`,
+      more: (n: number) => `and ${n} more`,
+      send: 'Send first',
+      keep: 'Keep on this device',
+      delete: 'Delete',
+      about:
+        'Texts kept on this device are shown only to you, after you sign in here again. Deleted texts cannot be recovered.',
+      // Of an app that cannot keep them.
+      keepsNot: 'This version of the app removes texts when you sign out. Deleted texts cannot be recovered.',
+      someStay: (n: number) =>
+        n === 1
+          ? '1 of them cannot be sent from here. If you send first, it stays on this device.'
+          : `${n} of them cannot be sent from here. If you send first, they stay on this device.`,
+      someCannot: (n: number) => `${n} of them cannot be sent from here. Open each one to review it.`,
+      away: 'Not connected. Sending is possible when the connection is back.',
+      held: 'Sending is not possible in the current state of the account.',
+      allStay: (n: number) =>
+        n === 1
+          ? 'This text cannot be sent from here. Open it to review it.'
+          : 'These texts cannot be sent from here. Open each one to review it.',
+      sending: (i: number, n: number) => `Sending ${i} of ${n}…`,
+      stop: 'Cancel',
+      leaving: 'Signing out…',
+      leftTitle: (n: number) => `${n} ${n === 1 ? 'text' : 'texts'} could not be sent`,
+      leftHelp: 'You are still signed in, and nothing was lost.',
+      why: {
+        conflict: 'The page has changed. Open it to review the text.',
+        right: 'You can no longer edit this page.',
+        gone: 'The page or its space no longer exists.',
+        elsewhere: 'It is open in another window.',
+        answer: 'PetalBook did not answer.',
+        place: 'This space no longer accepts quick notes.',
+        now: 'It cannot be saved at the moment.',
+        stays: 'It cannot be sent from here.',
+      },
+    },
   },
   pins: {
     heading: 'Pinned',
