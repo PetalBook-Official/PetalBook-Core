@@ -129,7 +129,7 @@ describe('identifier-first sign-in', () => {
     await open('/login')
     m!.fx.fail('POST', '/api/auth/discover', 429, { code: 'rate_limited' }, { headers: { 'Retry-After': '30' } })
     await identify('tang@acme.example')
-    await settle(() => text().includes(t.auth.wait(30)) || /\d+ ?秒/.test(text()), 'the wait')
+    await settle(() => text().includes(ts.login.rateLimited), 'the wait')
     expect(passwordInput()).toBeNull()
   })
 })

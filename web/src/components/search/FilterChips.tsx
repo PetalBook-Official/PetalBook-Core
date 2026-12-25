@@ -197,13 +197,51 @@ export function dateFilterLabel(f: DateFilter | null): string | undefined {
   return t.search.presets.custom
 }
 
+// The name beside its field, and over it where the text is so large that both have no room. A phone draws nothing in a field
+// without a day, so what to do there is written over it.
+function DayField({
+  label,
+  value,
+  onChange,
+  ...limits
+}: {
+  label: string
+  value: string
+  onChange: (day: string) => void
+  min?: string
+  max?: string
+}) {
+  return (
+    <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      <span className="min-w-[2.25rem]">{label}</span>
+      <span className="relative min-w-[9rem] flex-1">
+        <Input
+          type="date"
+          value={value}
+          {...limits}
+          onChange={(e) => onChange(e.target.value)}
+          className={`rounded-md px-2 text-sm text-foreground ${value ? '' : 'pointer-coarse:text-transparent'}`}
+        />
+        {!value && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-2 hidden items-center pointer-coarse:flex"
+          >
+            {t.search.pickDay}
+          </span>
+        )}
+      </span>
+    </label>
+  )
+}
+
 function DatePicker({ value, onPick }: { value: DateFilter | null; onPick: (f: DateFilter) => void }) {
   const [from, setFrom] = useState(value?.kind === 'custom' ? (value.from ?? '') : '')
   const [to, setTo] = useState(value?.kind === 'custom' ? (value.to ?? '') : '')
   const valid = (from !== '' || to !== '') && (from === '' || to === '' || from <= to)
   return (
     <>
-      <div role="group" aria-label={t.search.presetsLabel} className="grid gap-0.5">
+      <div role="group" aria-label={t.search.presetsLabel} className="grid">
         {PRESETS.map((p) => {
           const on = value?.kind === 'preset' && value.preset === p
           return (
@@ -212,7 +250,7 @@ function DatePicker({ value, onPick }: { value: DateFilter | null; onPick: (f: D
               type="button"
               aria-pressed={on}
               onClick={() => onPick({ kind: 'preset', preset: p })}
-              className="flex items-center justify-between rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent"
+              className="flex items-center justify-between rounded-md px-2 py-1.5 pointer-coarse:min-h-10 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent"
             >
               {t.search.presets[p]}
               {on && <Check className="size-3.5" />}
@@ -221,35 +259,16 @@ function DatePicker({ value, onPick }: { value: DateFilter | null; onPick: (f: D
         })}
       </div>
       <div className="grid gap-2 border-t pt-2">
-        <div className="px-0.5 text-xs font-medium text-muted-foreground">{t.search.presets.custom}</div>
-        {/* A touch screen's larger text needs the whole width for a date. */}
-        <div className="grid grid-cols-2 gap-2 pointer-coarse:grid-cols-1">
-          <label className="grid gap-1 text-xs text-muted-foreground">
-            {t.search.from}
-            <Input
-              type="date"
-              value={from}
-              max={to || undefined}
-              onChange={(e) => setFrom(e.target.value)}
-              className="rounded-md px-1.5 text-sm text-foreground"
-            />
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">
-            {t.search.to}
-            <Input
-              type="date"
-              value={to}
-              min={from || undefined}
-              onChange={(e) => setTo(e.target.value)}
-              className="rounded-md px-1.5 text-sm text-foreground"
-            />
-          </label>
+        <div className="px-2 text-xs font-medium text-muted-foreground">{t.search.presets.custom}</div>
+        <div className="grid gap-2 px-2">
+          <DayField label={t.search.from} value={from} max={to || undefined} onChange={setFrom} />
+          <DayField label={t.search.to} value={to} min={from || undefined} onChange={setTo} />
         </div>
         <button
           type="button"
           disabled={!valid}
           onClick={() => onPick({ kind: 'custom', ...(from ? { from } : {}), ...(to ? { to } : {}) })}
-          className="h-8 rounded-md bg-primary text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+          className="mx-2 mb-1 h-8 rounded-md bg-primary text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
         >
           {t.search.apply}
         </button>

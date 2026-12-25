@@ -10,6 +10,7 @@ import { DialogTitle } from '@/components/ui/dialog'
 import { Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ROW, ROW_ICON, ROW_LIST, ROW_LIST_OUT, ROW_SECOND } from '@/lib/listRow'
+import type { Under } from '@/lib/scrolledUnder'
 import { lang, t } from '@/i18n'
 import { languageName } from '@/i18n/languages'
 import { ProblemDot } from './ProblemDot'
@@ -17,13 +18,19 @@ import { SectionIcon } from './SettingsParts'
 import { groupsOf, settingsPath, type SectionDef, type SectionId } from './sections'
 import type { SettingsState } from './useSettings'
 
+// What goes under the bar fades into its ground, as under the bar of a page.
+const underSettings: Under = (bar) => ({
+  box: bar.parentElement?.querySelector(':scope > [data-slot="settings-scroll"]'),
+  window: false,
+})
+
 const TITLE = 'truncate text-sm font-medium outline-none'
 
 // The bar of the list and of a page: the way back, which looks as it does everywhere, and the name, nothing else. `named`: it names the dialog (the list
 // under an open page does not).
 export function SettingsBar({ title, named = true, onBack }: { title: string; named?: boolean; onBack: () => void }) {
   return (
-    <TopBar variant="panel">
+    <TopBar variant="panel" under={underSettings}>
       <button
         type="button"
         data-slot="settings-back"
@@ -87,6 +94,7 @@ export function SettingsList({
       <div
         data-slot="settings-scroll"
         data-pane-scroll=""
+        data-under-bar=""
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         {ready ? (

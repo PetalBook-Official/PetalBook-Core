@@ -44,7 +44,7 @@ export const signinZhCN = {
     passkeyUnsupported: '这个浏览器或这个地址不能使用通行密钥。',
     passkeyUnsupportedInApp: 'App 中暂时无法使用通行密钥，请换一种方式登录。',
     localRefused: '这个服务器只允许通过单点登录进入，请使用上面的登录方式。',
-    rateLimited: (wait: string) => `尝试次数过多，请 ${wait}后再试。`,
+    rateLimited: '请稍后再试。',
     noProviders: '没有可用的登录方式。请联系管理员。',
     loadFailed: '无法读取登录方式',
     ssoRetry: '重新登录',

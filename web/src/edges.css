@@ -279,11 +279,48 @@ html:is([data-view-as], [data-scoped], [data-announcing], [data-offline]):not([d
     border-width: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
     background-origin: border-box;
 }
-/* The keyboard takes the room at the bottom with it, and what stands in the middle goes along instead of jumping. */
+/* The keyboard's room is the page's border: what stands in the middle stands in the middle of what is left, and goes there
+   with the keyboard instead of jumping. (One keyboard takes another's place in no time: the page takes a little.) */
 [data-slot="auth-shell"] {
-    transition: border-bottom-width var(--keyboard-ms, 250ms) var(--keyboard-ease, ease-out);
+    transition: border-bottom-width max(var(--keyboard-ms, 250ms), 250ms) var(--keyboard-ease, ease-out);
+}
+html[data-keyboard] [data-slot="auth-shell"] {
+    border-bottom-width: var(--window-under);
+}
+/* What is above the card: as high as lib/stillPage says while there is a keyboard. */
+[data-slot="auth-shell"] > :first-child {
+    transition: flex-basis max(var(--keyboard-ms, 250ms), 250ms) var(--keyboard-ease, ease-out);
+}
+/* In a phone app the page scrolls in itself (lib/stillPage). */
+[data-slot="auth-shell"][data-box] {
+    height: 100svh;
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+}
+/* Where the title, the field and the button have no room beside it (`data-low`, lib/stillPage), the mark makes room, and
+   comes back with the height. */
+[data-slot="auth-mark"] {
+    grid-template-rows: 1fr;
+    transition:
+        grid-template-rows max(var(--keyboard-ms, 250ms), 250ms) var(--keyboard-ease, ease-out),
+        opacity var(--transition-duration-base) ease-out;
+}
+[data-slot="auth-shell"][data-low] [data-slot="auth-mark"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    > * {
+        overflow: hidden;
+        padding-bottom: 0;
+    }
+}
+[data-slot="auth-mark"] > * {
+    transition: padding-bottom max(var(--keyboard-ms, 250ms), 250ms) var(--keyboard-ease, ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
+    [data-slot="auth-mark"],
+    [data-slot="auth-mark"] > *,
+    [data-slot="auth-shell"] > :first-child,
     [data-slot="auth-shell"] {
         transition: none;
     }
@@ -499,6 +536,10 @@ html[data-keyboard] [data-slot="popover-content"] {
     [data-layer="window"] {
         border: 0 solid transparent;
         border-width: calc(var(--view-top) + var(--layer-top)) var(--safe-right) 0 var(--safe-left);
+    }
+    /* (The bar at the bottom stays beside the search.) */
+    [data-layer="window"][data-slot="search-dialog"] {
+        --layer-under: var(--bottom-inset);
     }
     /* Its list runs to the foot of the screen, and its end comes to rest above what is there. */
     [data-layer="window"] [data-pane-scroll] {

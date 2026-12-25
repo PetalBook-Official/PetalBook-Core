@@ -64,6 +64,8 @@ export function installDomShims() {
     disconnect() {}
   }
   Element.prototype.scrollIntoView ??= () => {}
+  // Nothing is laid out, so nothing is at any point (lib/keepPlace asks a moment after a page was drawn).
+  document.elementFromPoint ??= () => null
 }
 
 // Shows where the router is, for assertions.

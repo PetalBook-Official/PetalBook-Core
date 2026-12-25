@@ -503,8 +503,11 @@ in the row or in one of the two sheets, and at the end are "…" and "Done", whi
 puts the keyboard away. Both rows are one Tab stop with arrows, Home and End. To
 a finger a button of the bar is a box of 44 px, here as at the top, and two
 buttons are 8 px apart as drawn (`bars.css`): at the top with 2 px between the
-boxes, above the keyboard with the boxes touching, so that a phone's row shows six
-at 375 px and four at 320. The fade says that the row goes on.
+boxes, above the keyboard with the boxes touching. There they stand in two capsules
+like those at the top, 44 px high, with no line: the tools, and beside them "…" and
+the button that puts the keyboard away. `+` stands at the start of the tools in a
+filled circle, and stays there while the rest is swiped: four more show at 375 px and
+three at 320. The fade says that the row goes on.
 
 A sheet comes up from the bottom over the row: `+` (or a typed `/`) lists what can
 be inserted, "…" has the actions of the block with the cursor, which is outlined
@@ -650,11 +653,13 @@ stylesheet, `web/src/bars.css`.
 - **Ground.** On a light page the page's own, with a hair line and two soft shadows.
   On a dark page a lighter one (oklch 0.26 with the plain theme; other themes mix it
   from their own colors), as a shadow alone lifts nothing there.
-- **The fade.** The ground behind the top bar is whole from the very top of the
-  screen, the strip of the system's status too, to the lower edge of the lowest bar.
-  From there it fades out over 18 px, so that nothing shows between or beside the
-  capsules and nothing is cut off at an edge. The fade is there only while something
-  has scrolled under the bar, and comes and goes in 200 ms.
+- **The fade.** The page goes on under the top bar, under its buttons and its title, and
+  fades on the way: hidden behind the system's status, nearly so behind the title, and
+  clear 18 px below the bar. So nothing is cut off at an edge. The settings do the same
+  with a scroller of their own (`data-under-bar`, `bars.css`), which keeps the bar's height
+  free above its contents. A row with nothing under it (another bar stands there) keeps
+  its ground and fades over 18 px below it. The fade is there only while something has
+  scrolled under the bar, and comes and goes in 200 ms.
 - **Folding** is the same as anywhere (`topBarFold`), by the room the bar has and not by
   the device. First the words of the buttons go. Then the buttons used least go into the
   "…" menu: a document's links, reminder and history. Then the reading and editing
@@ -712,3 +717,16 @@ every width and size of text.
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's
   color for it.
+
+### 8.9 What can be selected, and links in an app
+
+The interface's own words (titles of pages of the app, labels, hints, rows, empty states) cannot be selected, on any
+screen. What can: what somebody wrote (a page and its title, a version, a report, an
+announcement, the rules), every field, and a value that is there to be copied (code, a `dd`, an address,
+the number of an error); with a mouse also the cells of a table. The rule is in the
+base layer of `index.css`; a text it does not know says `select-text` itself.
+
+In an app a link to one of its own places shows neither the system's preview nor its
+address when it is held, and is not dragged out (`lib/ownLinks.ts`, `data-app` on
+`<html>`). A link that leaves the app, and every link in a browser, behaves as the
+system has it.

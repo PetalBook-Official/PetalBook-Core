@@ -37,7 +37,8 @@ export const connectionEn: ConnectionMessages = {
     kept: 'What you wrote is kept on this device and will be sent when the connection is back.',
     keptBrief: 'Your text is kept on this device and sent later.',
     keptShort: 'Your text is kept',
-    trying: 'Trying again…',
+    trying: 'Trying again',
+    still: 'Still not connected',
     back: 'Connected again',
   },
   under: {

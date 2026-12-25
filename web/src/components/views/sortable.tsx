@@ -43,7 +43,8 @@ export interface Sorting {
     onPointerUp: (e: PointerEvent<HTMLElement>) => void
     onPointerCancel: (e: PointerEvent<HTMLElement>) => void
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => void
-    onContextMenu: (e: { preventDefault: () => void }) => void
+    onContextMenu: (e: { preventDefault: () => void; stopPropagation: () => void }) => void
+    onTouchStart: (e: { stopPropagation: () => void }) => void
   }
   move: (id: string, by: -1 | 1) => void
   index: (id: string) => number
@@ -190,7 +191,13 @@ export function useSortable({ ids, enabled, nameOf, onChange, group = '' }: Opti
         move(id, e.key === 'ArrowUp' ? -1 : 1, 'handle')
       }
     },
-    onContextMenu: (e) => e.preventDefault(),
+    // A finger held here takes the item up. The menu of the list around it opens on a long press too, by a time of its
+    // own that begins with the touch, or, on Android, by the event the system sends.
+    onTouchStart: (e) => e.stopPropagation(),
+    onContextMenu: (e) => {
+      e.preventDefault()
+      if (gesture.current) e.stopPropagation()
+    },
   })
 
   // One place up or down. The button (or handle) that asked keeps the focus, though the item is moved in the page.

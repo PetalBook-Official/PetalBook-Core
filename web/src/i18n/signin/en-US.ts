@@ -42,7 +42,7 @@ export const signinEn: SigninMessages = {
     passkeyUnsupported: 'This browser or this address cannot use passkeys.',
     passkeyUnsupportedInApp: 'Passkeys cannot be used in the app yet. Sign in another way.',
     localRefused: 'This server only lets people in through single sign-on. Use one of the sign-in methods above.',
-    rateLimited: (wait: string) => `Too many attempts. Try again in ${wait}.`,
+    rateLimited: 'Try again later.',
     noProviders: 'There is no way to sign in. Ask an administrator.',
     loadFailed: 'Could not load the sign-in methods',
     ssoRetry: 'Try again',

@@ -15,18 +15,28 @@ export interface CaptchaState {
   required: boolean
   loading: boolean
   loadError: string
+  // The question itself has to wait. It is asked again by itself, and only said where the form cannot go on without it.
+  later: boolean
+  // The first question had its answer, whatever it was.
+  asked: boolean
   answer: string
   setAnswer: (v: string) => void
   setToken: (v: string) => void
   // Bumped when a widget has to start over.
   resets: number
   // Asks again (a new image, a widget reset). `account` is the username a login is for; without one, the last one given is kept.
-  refresh: (account?: string) => Promise<void>
+  // `needed`: the server has refused for want of one.
+  refresh: (account?: string, needed?: boolean) => Promise<void>
+  // As `refresh`, unless it is known from a moment ago that none is needed for this account.
+  askFor: (account: string) => void
   // What to send with the request, or undefined when none is needed or none is ready.
   value: () => CaptchaAnswer | undefined
   // True when a captcha is required and there is nothing to send yet.
   missing: boolean
 }
+
+// How long an answer that none is needed is taken as still good.
+const FREE_MS = 60_000
 
 // `tenant` is the slug of the organization the form is opened for: its captcha settings are the ones asked.
 export function useCaptcha(
@@ -36,21 +46,34 @@ export function useCaptcha(
   const [challenge, setChallenge] = useState<CaptchaChallenge | null>(null)
   const [loading, setLoading] = useState(auto)
   const [loadError, setLoadError] = useState('')
+  const [later, setLater] = useState(false)
+  const [asked, setAsked] = useState(false)
   const [answer, setAnswer] = useState('')
   const [token, setTokenState] = useState('')
   const [resets, setResets] = useState(0)
   const seq = useRef(0)
   // The username last asked about, so "another image" asks about the same one.
   const lastAccount = useRef<string | undefined>(undefined)
+  const retry = useRef(0)
+  // Until when none is needed for an account, and whether there is a challenge that is being answered.
+  const free = useRef(new Map<string, number>())
+  const open = useRef(false)
 
   // Asks the server; only the latest question's answer is kept.
   const run = useCallback(
-    (account?: string) => {
+    function run(account?: string, needed = false): Promise<void> {
       const mine = ++seq.current
+      clearTimeout(retry.current)
       return api.captcha(ctx, account, tenant).then(
         (c) => {
           if (mine !== seq.current) return
+          open.current = c.required
+          if (c.required) free.current.delete(account ?? '')
+          else free.current.set(account ?? '', Date.now() + FREE_MS)
           setChallenge(c)
+          setLater(false)
+          setLoadError('')
+          setAsked(true)
           setAnswer('')
           setTokenState('')
           setResets((n) => n + 1)
@@ -58,7 +81,13 @@ export function useCaptcha(
         },
         (e: unknown) => {
           if (mine !== seq.current) return
-          setLoadError(e instanceof ApiError && e.code === 'rate_limited' ? e.message : ts.captcha.loadFailed)
+          setAsked(true)
+          if (e instanceof ApiError && e.code === 'rate_limited') {
+            setLater(needed || open.current)
+            // Not while the image there is may still be typed in: a new one would take the answer away.
+            if (needed || !open.current)
+              retry.current = window.setTimeout(() => void run(account, needed), (e.retryAfter ?? 60) * 1000)
+          } else setLoadError(ts.captcha.loadFailed)
           setLoading(false)
         },
       )
@@ -66,18 +95,30 @@ export function useCaptcha(
     [ctx, tenant],
   )
   const refresh = useCallback(
-    (account?: string) => {
+    (account?: string, needed = false) => {
       if (account !== undefined) lastAccount.current = account
       setLoading(true)
       setLoadError('')
-      return run(lastAccount.current)
+      setLater(false)
+      return run(lastAccount.current, needed)
     },
     [run],
   )
+  const askFor = (account: string) => {
+    if ((free.current.get(account) ?? 0) < Date.now() || open.current) return void refresh(account)
+    // A question about another account that is still on its way says nothing of this one.
+    seq.current++
+    clearTimeout(retry.current)
+    lastAccount.current = account
+    setLater(false)
+    setLoadError('')
+    setLoading(false)
+  }
 
   useEffect(() => {
     if (auto) void run()
   }, [auto, run])
+  useEffect(() => () => clearTimeout(retry.current), [])
 
   const required = challenge?.required === true
   const value = (): CaptchaAnswer | undefined => {
@@ -91,11 +132,14 @@ export function useCaptcha(
     required,
     loading,
     loadError,
+    later,
+    asked,
     answer,
     setAnswer,
     setToken: setTokenState,
     resets,
     refresh,
+    askFor,
     value,
     missing: required && value() === undefined,
   }
@@ -103,16 +147,25 @@ export function useCaptcha(
 
 // The captcha of a form, which opens when the server asks for one and closes when it no longer does.
 export function CaptchaField(props: { captcha: CaptchaState; disabled?: boolean }) {
-  const { loadError, required } = props.captcha
+  const { loadError, later, required } = props.captcha
   return (
-    <Reveal open={required || loadError !== ''}>
+    <Reveal open={required || later || loadError !== ''}>
       <CaptchaBody {...props} />
     </Reveal>
   )
 }
 
+function Later() {
+  return (
+    <p role="status" className="text-xs text-muted-foreground">
+      {ts.login.rateLimited}
+    </p>
+  )
+}
+
 function CaptchaBody({ captcha, disabled }: { captcha: CaptchaState; disabled?: boolean }) {
   const c = captcha.challenge
+  if (captcha.later && !c?.required) return <Later />
   if (captcha.loadError && !c?.required) {
     return (
       <p role="status" className="text-xs text-muted-foreground">
@@ -122,7 +175,7 @@ function CaptchaBody({ captcha, disabled }: { captcha: CaptchaState; disabled?: 
           className="inline-flex min-h-10 items-center underline underline-offset-4 pb-press active:opacity-60"
           onClick={() => void captcha.refresh()}
         >
-          {ts.captcha.refresh}
+          {ts.finish.retry}
         </button>
       </p>
     )
@@ -147,6 +200,7 @@ function CaptchaBody({ captcha, disabled }: { captcha: CaptchaState; disabled?: 
             {captcha.loading ? ts.captcha.refreshing : ts.captcha.refresh}
           </Button>
         </div>
+        {captcha.later && <Later />}
         <Field
           label={ts.captcha.answer}
           value={captcha.answer}

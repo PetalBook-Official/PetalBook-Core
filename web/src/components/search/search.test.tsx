@@ -380,10 +380,9 @@ describe('the filters', () => {
     await click(chip(t.search.chips.updated))
     await settle(() => popover() !== null, 'popover')
     const [from, to] = [...popover()!.querySelectorAll<HTMLInputElement>('input[type="date"]')]
-    // One below the other on a touch screen: its larger text needs the width of the popover for a whole date.
-    const pair = from.closest('.grid-cols-2')
-    expect(pair?.contains(to)).toBe(true)
-    expect(pair?.className.split(' ')).toContain('pointer-coarse:grid-cols-1')
+    // Each on a line of its own, its name beside it; a phone draws nothing in an empty one, so it says what to do.
+    expect(from.closest('label')!.textContent).toBe(t.search.from + t.search.pickDay)
+    expect(to.closest('label')!.textContent).toBe(t.search.to + t.search.pickDay)
     const apply = [...popover()!.querySelectorAll('button')].find(
       (b) => b.textContent === t.search.apply,
     ) as HTMLButtonElement

@@ -23,7 +23,9 @@ import {
 } from '@/components/ui/arrive'
 import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
-import { sliding } from '@/components/ui/slide'
+import { PHONE, sliding } from '@/components/ui/slide'
+import { whenDrawn } from '@/lib/drawn'
+import { giveKeyboard, keepKeyboard } from '@/lib/keepKeyboard'
 import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
 
 // The shared pieces of the app's motion (docs/design/motion.md). In every one of them React puts the finished page in
@@ -287,11 +289,18 @@ function look(root: HTMLElement, depth: number): Shot {
 // that shrinks to nothing (or grows from less than nothing), so the surface always has the height of its content, and
 // a message or a captcha that opens meanwhile has its room.
 // `shift` is for one whose steps are pages of their own, all alike in shape: they travel that far instead of a little.
+// `pages`: on a phone each step is the page, and all of it but the mark goes the width of the screen, as one does
+// (ui/slide).
 export class Steps extends Component<
-  { step?: string; depth?: number; join?: string; shift?: number } & ComponentProps<'div'>
+  { step?: string; depth?: number; join?: string; shift?: number; pages?: boolean } & ComponentProps<'div'>
 > {
   private root = createRef<HTMLDivElement>()
   private running: Animation[] = []
+  private unwait: (() => void) | undefined
+  // What is to start once the step is drawn.
+  private held: ((start: boolean) => void)[] | null = null
+  // The keyboard is kept as it is for this slide (lib/keepKeyboard).
+  private keeps = false
   private ghosts: HTMLElement | null = null
   private room: HTMLElement | null = null
 
@@ -313,9 +322,17 @@ export class Steps extends Component<
         this.running.push(flow(p.node, { opacity: 0, transform: `translateY(${SHIFT}px)` }))
   }
 
+  // On a phone, with a way to go: the step is the page.
+  private isPage = (depth: number) => !!this.props.pages && depth !== this.depth && window.matchMedia(PHONE).matches
+
   getSnapshotBeforeUpdate(prev: { step?: string; depth?: number }): Shot | null {
     if (prev.step === this.props.step || !this.root.current || !motionOk()) return null
-    return look(this.root.current, prev.depth ?? 0)
+    const depth = prev.depth ?? 0
+    const shot = look(this.root.current, depth)
+    if (!this.isPage(depth)) return shot
+    this.keeps = keepKeyboard(this.root.current)
+    // All of it goes, also what the next step has: copies of it as it still is.
+    return { ...shot, parts: shot.parts.map((p) => ({ ...p, node: makeGhost(p.node) })) }
   }
 
   componentDidUpdate(_: unknown, __: unknown, before: Shot | null) {
@@ -323,6 +340,8 @@ export class Steps extends Component<
   }
 
   componentWillUnmount() {
+    this.unwait?.()
+    if (this.keeps) giveKeyboard()
     const root = this.root.current
     const { join } = this.props
     if (!root || !join || !motionOk()) return
@@ -333,7 +352,11 @@ export class Steps extends Component<
 
   private play(before: Shot, dir: number) {
     const root = this.root.current!
+    // (For this slide, and not for the one that is cut short.)
+    const { keeps } = this
+    this.keeps = false
     this.rest()
+    this.keeps = keeps
     // What is still opening or closing inside is done at once, so that the new step is measured as it will be.
     for (const a of root.getAnimations?.({ subtree: true }) ?? []) if (a.id === ROOM) a.finish()
     const after = look(root, this.depth)
@@ -347,7 +370,11 @@ export class Steps extends Component<
     layer.setAttribute('inert', '')
     layer.setAttribute('aria-hidden', 'true')
     layer.style.cssText = 'position:absolute;inset:0;margin:0;pointer-events:none'
-    const far = this.props.shift
+    const page = dir !== 0 && this.isPage(before.depth)
+    const far = page ? window.innerWidth : this.props.shift
+    const asPage = { ms: MS.page, ease: EASE.page }
+    // What was waited for is there: the mark goes to its place, and the rest comes in, as calmly.
+    const calm = page || (!!this.props.pages && dir === 0)
     const side = dir * (far ?? SHIFT)
 
     const leave = (p: Part, to: Keyframe, how: { ms: number; ease: string }) => {
@@ -366,31 +393,30 @@ export class Steps extends Component<
       })
       layer.append(ghost)
       return () =>
-        this.running.push(
-          flow(
-            ghost,
-            [
-              { opacity: p.opacity, transform: 'none' },
-              { opacity: 0, ...to },
-            ],
-            how,
-          ),
+        this.move(
+          ghost,
+          [
+            { opacity: p.opacity, transform: 'none' },
+            { opacity: page ? p.opacity : 0, ...to },
+          ],
+          how,
         )
     }
     const starts: (() => void)[] = []
+    if (calm) this.held = []
 
     for (const p of after.parts) {
       const same = before.parts.find((o) => o.node === p.node)
       const name = carryOf(p.node)
-      const from = same ?? (name === undefined ? undefined : before.parts.find((o) => carryOf(o.node) === name))
+      // (Of a page only the mark stands.)
+      const carried = page ? name === 'mark' : name !== undefined
+      const from = same ?? (carried ? before.parts.find((o) => carryOf(o.node) === name) : undefined)
       if (!from) {
         starts.push(() =>
-          this.running.push(
-            flow(
-              p.node,
-              { opacity: 0, transform: `translateX(${side}px)` },
-              far ? { ms: MS.slow, ease: EASE.move } : { ms: MS.fast, delay: 75 },
-            ),
+          this.move(
+            p.node,
+            { ...(page ? {} : { opacity: 0 }), transform: `translateX(${side}px)` },
+            page ? asPage : far ? { ms: MS.slow, ease: EASE.move } : { ms: calm ? MS.slow : MS.fast, delay: 75 },
           ),
         )
         continue
@@ -401,15 +427,13 @@ export class Steps extends Component<
       const faint = same !== undefined && from.opacity !== p.opacity
       if (moved || faint)
         starts.push(() =>
-          this.running.push(
-            flow(
-              p.node,
-              {
-                ...(moved ? { transform: `translate(${x}px, ${y}px)` } : {}),
-                ...(faint ? { opacity: from.opacity } : {}),
-              },
-              { ease: EASE.move },
-            ),
+          this.move(
+            p.node,
+            {
+              ...(moved ? { transform: `translate(${x}px, ${y}px)` } : {}),
+              ...(faint ? { opacity: from.opacity } : {}),
+            },
+            calm ? asPage : { ease: EASE.move },
           ),
         )
       // The one it was goes along and fades over it.
@@ -423,10 +447,12 @@ export class Steps extends Component<
           leave(
             p,
             { transform: `translateX(${-side}px)` },
-            { ms: far ? MS.base : MS.fast, ease: far ? EASE.move : 'ease-out' },
+            page ? asPage : { ms: far ? MS.base : calm ? MS.slow : MS.fast, ease: far ? EASE.move : 'ease-out' },
           ),
         )
 
+    // What is beside the screen does not make the page scroll sideways.
+    if (page) root.style.overflowX = 'clip'
     if (layer.childElementCount) {
       root.append(layer)
       this.ghosts = layer
@@ -435,7 +461,8 @@ export class Steps extends Component<
     const more = before.height - after.height
     if (Math.abs(more) > 0.5) {
       // Only what is below is cut off: at the sides a focus ring may reach over the edge.
-      root.style.overflowY = 'clip'
+      // (Nothing of a page: it is on the ground of the window.)
+      if (!page) root.style.overflowY = 'clip'
       const gap = parseFloat(getComputedStyle(root).rowGap) || 0
       const room = document.createElement('div')
       room.dataset.motionRoom = ''
@@ -443,8 +470,10 @@ export class Steps extends Component<
       room.style.cssText = `order:9999;pointer-events:none;margin-top:${-gap}px`
       root.append(room)
       this.room = room
-      this.running.push(
-        flow(room, [{ marginTop: `${more - gap}px` }, { marginTop: `${0 - gap}px` }], { ease: EASE.move }),
+      this.move(
+        room,
+        [{ marginTop: `${more - gap}px` }, { marginTop: `${0 - gap}px` }],
+        calm ? asPage : { ease: EASE.move },
       )
     }
     // At its old height again, the page is scrolled as it was, and the browser takes that back as the height goes.
@@ -452,13 +481,57 @@ export class Steps extends Component<
     // Scrolled for another reason (to the new field): the surface goes there from where it was.
     const jumped = before.root === root ? before.top - root.getBoundingClientRect().top : 0
     if (Math.abs(jumped) > 0.5)
-      this.running.push(flow(root, { transform: `translateY(${jumped}px)` }, { ease: EASE.move }))
+      this.move(root, { transform: `translateY(${jumped}px)` }, calm ? asPage : { ease: EASE.move })
+    if (this.held) this.whenDrawn()
+    else this.untilDone()
+  }
+
+  // Starts one motion of a step, or, while they are held, puts the element where the motion begins. By its own style: a
+  // motion that is started and stopped at its first frame was not drawn there by every phone.
+  private move(el: HTMLElement, frames: Keyframe | Keyframe[], how: Parameters<typeof flow>[2]) {
+    if (!this.held) return void this.running.push(flow(el, frames, how))
+    const first = Object.entries((Array.isArray(frames) ? frames[0] : frames)!) as [string, string | number][]
+    const kept = first.map(([name]) => [name, el.style[name as 'transform']] as const)
+    const transition = el.style.transition
+    // (A button would go there by a transition of its own.)
+    el.style.transition = 'none'
+    for (const [name, value] of first) el.style[name as 'transform'] = `${value}`
+    this.held.push((start) => {
+      for (const [name, value] of kept) el.style[name as 'transform'] = value
+      if (start) this.running.push(flow(el, frames, how))
+      // The style is worked out with none, so nothing is left for a transition to do.
+      void getComputedStyle(el).transform
+      el.style.transition = transition
+    })
+  }
+
+  private untilDone() {
     const mine = this.running
     void Promise.allSettled(mine.map((a) => a.finished)).then(() => this.running === mine && this.rest())
   }
 
+  // The new step is laid out and drawn for the first time in the frame its motion would begin in. That takes a phone so
+  // long that a good part of the way was over when the next frame came. So it begins once frames follow each other; until
+  // then the screen shows what it showed before.
+  private whenDrawn() {
+    this.unwait = whenDrawn(() => {
+      this.letGo(true)
+      this.untilDone()
+    })
+  }
+
+  private letGo(start: boolean) {
+    const held = this.held
+    this.held = null
+    held?.forEach((go) => go(start))
+  }
+
   // Everything in its final state, now.
   private rest() {
+    this.unwait?.()
+    this.letGo(false)
+    if (this.keeps) giveKeyboard()
+    this.keeps = false
     const was = this.running
     this.running = []
     for (const a of was) a.cancel()
@@ -466,12 +539,12 @@ export class Steps extends Component<
     this.ghosts = null
     this.room?.remove()
     this.room = null
-    if (this.root.current) this.root.current.style.overflowY = ''
+    if (this.root.current) this.root.current.style.overflowX = this.root.current.style.overflowY = ''
   }
 
   render() {
-    const { step: _step, depth: _depth, join: _join, shift: _shift, className, ...props } = this.props
-    void [_step, _depth, _join, _shift]
+    const { step: _step, depth: _depth, join: _join, shift: _shift, pages: _pages, className, ...props } = this.props
+    void [_step, _depth, _join, _shift, _pages]
     return <div ref={this.root} {...props} className={cn('relative *:shrink-0', className)} />
   }
 }

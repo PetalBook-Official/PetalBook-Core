@@ -414,9 +414,9 @@ describe('in a shell that draws the bar', () => {
     expect(told().at(-1)).toMatchObject({ active: 'me', visible: true })
     await act(async () => shell!.emit('nav.select', { id: 'search' }))
     await settle(() => document.querySelector('[data-search-dialog]') !== null, 'the search')
-    await settle(() => told().at(-1)?.visible === false, 'the bar under it')
-    // A dialog over a page that keeps the bar's room: a shell is to hold the page still.
-    expect(told().at(-1)?.room).toBe(true)
+    // The bar holds still beside it, also as the keyboard comes for its field.
+    await settle(() => told().at(-1)?.active === 'search', 'the entry that is on')
+    expect(told().at(-1)).toMatchObject({ visible: true, room: true })
     await act(async () => shell!.emit('nav.select', { id: 'nonsense' }))
     expect(where()).toBe('/me')
     await app.close()
@@ -519,17 +519,25 @@ describe('in a shell that draws the bar', () => {
     await settle(() => dialog()?.textContent?.includes(t.capture.title) ?? false, 'the quick note')
   })
 
-  it('draws New’s choices itself where the shell’s menu fails', async () => {
+  it('draws New’s choices itself where the shell’s menu fails, and asks the shell again the next time', async () => {
+    let fails = true
+    const asked = () => shell!.calls.filter((c) => c.name === 'menu.choose').length
     shell = installFakeShell({
       calls: ['nav.bar', 'menu.choose'],
       events: ['nav.select'],
       controls: 'none',
-      answers: { 'menu.choose': () => Promise.reject(new Error('no')) },
+      answers: { 'menu.choose': () => (fails ? Promise.reject(new Error('no')) : new Promise(() => {})) },
     })
     app = await openApp(home)
     await settle(() => told().at(-1)?.canCreate === true, 'the state')
     await act(async () => shell!.emit('nav.select', { id: 'new' }))
     await settle(() => choices().length === 2, 'what New offers')
+    fails = false
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => choices().length === 0, 'the choices closed')
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => asked() === 2, 'the shell asked again')
+    expect(choices()).toHaveLength(0)
   })
 
   describe('at the side', () => {
@@ -563,9 +571,9 @@ describe('in a shell that draws the bar', () => {
       await select('search')
       await settle(searching, 'the search')
       expect(told().at(-1)).toMatchObject({ active: 'search', visible: true })
-      // At the bottom it would lie on the search.
+      // At the bottom too.
       await insets({ bar: 'bottom' })
-      expect(told().at(-1)).toMatchObject({ active: 'me', visible: false })
+      expect(told().at(-1)).toMatchObject({ active: 'search', visible: true })
     })
 
     it('goes for a dialog over the settings, and is back after it', async () => {
@@ -621,6 +629,25 @@ describe('in a shell that draws the bar', () => {
       await select('me')
       await settle(() => !searching() && where() === '/me', 'Me')
       expect(told().at(-1)).toMatchObject({ active: 'me', visible: true })
+    })
+
+    it.each(['home', 'me'])('at the bottom it holds still while the search goes for %s', async (id) => {
+      await open(home)
+      await insets({ bar: 'bottom' })
+      await select('search')
+      await settle(searching, 'the search')
+      const sent = told().length
+      await select(id)
+      await settle(() => !searching(), 'the page')
+      // The ground of the search is a moment longer on the screen than the search.
+      const ground = document.createElement('div')
+      ground.dataset.slot = 'dialog-overlay'
+      ground.dataset.page = ''
+      await act(async () => void document.body.appendChild(ground))
+      await act(async () => ground.remove())
+      const since = told().slice(sent)
+      expect(since.at(-1)).toMatchObject({ active: id, visible: true })
+      expect(since.filter((b) => b.visible === false)).toEqual([])
     })
 
     it('New and Search leave the settings for the page under them first', async () => {
