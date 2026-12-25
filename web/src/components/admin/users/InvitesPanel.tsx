@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react'
-import { Ban, Copy, Plus, UserPlus } from 'lucide-react'
+import { CopyButton } from '@/components/ui/copy-button'
+import { Ban, Plus, UserPlus } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
@@ -308,10 +309,7 @@ function FreshInvite({
               aria-label={t.users.linkTitle}
               onFocus={(e) => e.currentTarget.select()}
             />
-            <Button type="button" disabled={link === ''} onClick={() => void copy()}>
-              <Copy aria-hidden="true" />
-              {copied ? t.users.copied : t.users.copy}
-            </Button>
+            <CopyButton disabled={link === ''} copied={copied} words={t.users} onClick={() => void copy()} />
           </>
         )}
         <Button type="button" variant="ghost" onClick={onDismiss}>

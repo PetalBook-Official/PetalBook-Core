@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Ban, Copy, Plus } from 'lucide-react'
+import { CopyButton } from '@/components/ui/copy-button'
+import { Ban, Plus } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/api/client'
@@ -97,14 +98,17 @@ function TokensBlock({ off = false }: { off?: boolean }) {
             />
           )}
         </Reveal>
-        {!off && !making && !fresh && (
-          <div className="pb-fade">
-            <Button type="button" variant="outline" onClick={() => setMaking(true)}>
-              <Plus aria-hidden="true" />
-              {tk.create}
-            </Button>
-          </div>
-        )}
+        {/* One closes as the other opens. */}
+        <Reveal open={!off && !making && !fresh}>
+          {!off && !making && !fresh && (
+            <div>
+              <Button type="button" variant="outline" onClick={() => setMaking(true)}>
+                <Plus aria-hidden="true" />
+                {tk.create}
+              </Button>
+            </div>
+          )}
+        </Reveal>
       </div>
       <SettingsSection title={tk.yours}>
         {list.isPending ? (
@@ -301,9 +305,9 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
         <FormMessage focusRef={messageRef}>{error}</FormMessage>
       </Reveal>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" busy={busy && tk.creating}>
           <Plus aria-hidden="true" />
-          {busy ? tk.creating : tk.submit}
+          {tk.submit}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
           {tk.cancel}
@@ -352,10 +356,7 @@ function FreshToken({ created, onDone }: { created: CreatedToken; onDone: () => 
           aria-label={created.token.name}
           onFocus={(e) => e.currentTarget.select()}
         />
-        <Button type="button" onClick={() => void copy()}>
-          <Copy aria-hidden="true" />
-          {copied ? tk.copied : tk.copy}
-        </Button>
+        <CopyButton copied={copied} words={tk} onClick={() => void copy()} />
         <Button type="button" variant="ghost" onClick={onDone}>
           {tk.done}
         </Button>

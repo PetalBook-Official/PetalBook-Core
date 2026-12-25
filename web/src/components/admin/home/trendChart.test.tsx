@@ -133,7 +133,12 @@ describe('the trend chart', () => {
     expect(svg().getAttribute('class')).toContain('block')
     // The title and the switch are one row; the value comes before the drawing.
     const kids = [...fig.children].map((c) => c.getAttribute('data-slot') ?? c.tagName)
-    expect(kids).toEqual(['DIV', 'chart-figures', 'DIV'])
+    // The two views share one element, which takes the tile's other two rows (ui/motion, Swap).
+    expect(kids).toEqual(['DIV', 'SPAN'])
+    expect([...fig.children[1].children].map((c) => c.getAttribute('data-slot') ?? c.tagName)).toEqual([
+      'chart-figures',
+      'DIV',
+    ])
     expect(fig.children[0].contains(host.querySelector('figcaption'))).toBe(true)
     expect(fig.children[0].contains(sw())).toBe(true)
   })

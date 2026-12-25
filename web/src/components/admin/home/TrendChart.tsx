@@ -1,4 +1,5 @@
 import { useId, useSyncExternalStore, type ReactNode } from 'react'
+import { Swap } from '@/components/ui/motion'
 import { absoluteDay } from './format'
 import { tc } from '@/i18n/console'
 
@@ -159,128 +160,134 @@ export function TrendChart({
           {asTable ? tch.showChart : tch.showTable}
         </button>
       </div>
-      {!asTable && (
-        <div
-          className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5"
-          data-slot="chart-figures"
-        >
-          <p className="m-0 flex min-w-0 items-baseline gap-2">
-            <span className="sr-only">{tch.last}</span>
-            <span className="text-xl leading-tight font-semibold break-words tabular-nums" data-slot="chart-latest">
-              {last ? format(last.v) : tch.noValue}
-            </span>
-            {change && (
-              <span className="text-xs text-muted-foreground tabular-nums" data-slot="chart-change">
-                {change}
+      {/* The two views change where they stand. (The span takes the tile's other two rows, as they did.) */}
+      <Swap
+        on={asTable ? 'table' : 'chart'}
+        className="row-span-2 row-start-2 grid min-w-0 grid-rows-subgrid gap-y-1.5"
+      >
+        {!asTable && (
+          <div
+            className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5"
+            data-slot="chart-figures"
+          >
+            <p className="m-0 flex min-w-0 items-baseline gap-2">
+              <span className="sr-only">{tch.last}</span>
+              <span className="text-xl leading-tight font-semibold break-words tabular-nums" data-slot="chart-latest">
+                {last ? format(last.v) : tch.noValue}
               </span>
+              {change && (
+                <span className="text-xs text-muted-foreground tabular-nums" data-slot="chart-change">
+                  {change}
+                </span>
+              )}
+            </p>
+            {enough && (
+              <dl className="m-0 flex flex-wrap gap-x-3 text-xs text-muted-foreground" data-slot="chart-range">
+                <div className="flex gap-1">
+                  <dt>{tch.min}</dt>
+                  <dd className="m-0 tabular-nums">{format(lo as number)}</dd>
+                </div>
+                <div className="flex gap-1">
+                  <dt>{tch.max}</dt>
+                  <dd className="m-0 tabular-nums">{format(hi as number)}</dd>
+                </div>
+              </dl>
             )}
-          </p>
-          {enough && (
-            <dl className="m-0 flex flex-wrap gap-x-3 text-xs text-muted-foreground" data-slot="chart-range">
-              <div className="flex gap-1">
-                <dt>{tch.min}</dt>
-                <dd className="m-0 tabular-nums">{format(lo as number)}</dd>
-              </div>
-              <div className="flex gap-1">
-                <dt>{tch.max}</dt>
-                <dd className="m-0 tabular-nums">{format(hi as number)}</dd>
-              </div>
-            </dl>
-          )}
-        </div>
-      )}
-      <div id={id} className="row-start-3 min-w-0 self-end">
-        {asTable ? (
-          <div className="max-h-64 min-w-0 overflow-auto rounded-md border" data-slot="chart-table">
-            <table className="w-full text-xs tabular-nums">
-              <caption className="sr-only">{title}</caption>
-              <thead className="sticky top-0 bg-card text-left text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-2 py-1 font-medium">
-                    {tch.day}
-                  </th>
-                  <th scope="col" className="px-2 py-1 text-right font-medium">
-                    {tch.value}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {days.map((d, i) => (
-                  <tr key={d} className="border-t">
-                    <th scope="row" className="px-2 py-1 text-left font-normal">
-                      {absoluteDay(d)}
-                    </th>
-                    <td className="px-2 py-1 text-right">
-                      {values[i] === null ? tch.noValue : format(values[i] as number)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
-        ) : enough ? (
-          <div className="text-info">
-            <svg
-              viewBox={`0 0 ${W} ${H}`}
-              preserveAspectRatio="none"
-              role="img"
-              aria-label={summary}
-              className="block h-16 w-full"
-              data-slot="chart-svg"
-            >
-              <line
-                x1="0"
-                x2={W}
-                y1={H - 0.5}
-                y2={H - 0.5}
-                className="stroke-border"
-                strokeWidth="1"
-                strokeDasharray="2 3"
-                vectorEffect="non-scaling-stroke"
-                data-slot="chart-baseline"
-              />
-              {segs.map((seg, i) =>
-                seg.length === 1 ? (
-                  // A lone day is a round dot: a zero-length line with a round cap keeps its shape when the drawing
-                  // is stretched.
-                  <path
-                    key={i}
-                    d={`M${num(seg[0].x)},${num(seg[0].y)} h0`}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    vectorEffect="non-scaling-stroke"
-                    data-slot="chart-dot"
-                  />
-                ) : (
-                  <g key={i}>
-                    {!flat && (
-                      <path
-                        d={`M${num(seg[0].x)},${H} ${seg.map((p) => `L${num(p.x)},${num(p.y)}`).join(' ')} L${num(seg.at(-1)!.x)},${H} Z`}
-                        fill="currentColor"
-                        opacity="0.12"
-                      />
-                    )}
+        )}
+        <div id={id} className="row-start-3 min-w-0 self-end">
+          {asTable ? (
+            <div className="max-h-64 min-w-0 overflow-auto rounded-md border" data-slot="chart-table">
+              <table className="w-full text-xs tabular-nums">
+                <caption className="sr-only">{title}</caption>
+                <thead className="sticky top-0 bg-card text-left text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-2 py-1 font-medium">
+                      {tch.day}
+                    </th>
+                    <th scope="col" className="px-2 py-1 text-right font-medium">
+                      {tch.value}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {days.map((d, i) => (
+                    <tr key={d} className="border-t">
+                      <th scope="row" className="px-2 py-1 text-left font-normal">
+                        {absoluteDay(d)}
+                      </th>
+                      <td className="px-2 py-1 text-right">
+                        {values[i] === null ? tch.noValue : format(values[i] as number)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : enough ? (
+            <div className="text-info">
+              <svg
+                viewBox={`0 0 ${W} ${H}`}
+                preserveAspectRatio="none"
+                role="img"
+                aria-label={summary}
+                className="block h-16 w-full"
+                data-slot="chart-svg"
+              >
+                <line
+                  x1="0"
+                  x2={W}
+                  y1={H - 0.5}
+                  y2={H - 0.5}
+                  className="stroke-border"
+                  strokeWidth="1"
+                  strokeDasharray="2 3"
+                  vectorEffect="non-scaling-stroke"
+                  data-slot="chart-baseline"
+                />
+                {segs.map((seg, i) =>
+                  seg.length === 1 ? (
+                    // A lone day is a round dot: a zero-length line with a round cap keeps its shape when the drawing
+                    // is stretched.
                     <path
-                      d={`M${seg.map((p) => `${num(p.x)},${num(p.y)}`).join(' L')}`}
+                      key={i}
+                      d={`M${num(seg[0].x)},${num(seg[0].y)} h0`}
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth={flat ? 1.5 : 2}
-                      strokeLinejoin="round"
+                      strokeWidth="5"
+                      strokeLinecap="round"
                       vectorEffect="non-scaling-stroke"
+                      data-slot="chart-dot"
                     />
-                  </g>
-                ),
-              )}
-            </svg>
-          </div>
-        ) : (
-          <p className="m-0 text-xs text-muted-foreground" data-slot="chart-note">
-            {tch.notEnough}
-          </p>
-        )}
-      </div>
+                  ) : (
+                    <g key={i}>
+                      {!flat && (
+                        <path
+                          d={`M${num(seg[0].x)},${H} ${seg.map((p) => `L${num(p.x)},${num(p.y)}`).join(' ')} L${num(seg.at(-1)!.x)},${H} Z`}
+                          fill="currentColor"
+                          opacity="0.12"
+                        />
+                      )}
+                      <path
+                        d={`M${seg.map((p) => `${num(p.x)},${num(p.y)}`).join(' L')}`}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={flat ? 1.5 : 2}
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </g>
+                  ),
+                )}
+              </svg>
+            </div>
+          ) : (
+            <p className="m-0 text-xs text-muted-foreground" data-slot="chart-note">
+              {tch.notEnough}
+            </p>
+          )}
+        </div>
+      </Swap>
     </figure>
   )
 }
