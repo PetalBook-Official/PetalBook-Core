@@ -256,10 +256,10 @@ function People({ group }: { group: MyGroup }) {
           <Button
             type="button"
             variant="outline"
-            disabled={people.isFetchingNextPage}
+            busy={people.isFetchingNextPage && ta.loadingMore}
             onClick={() => void people.fetchNextPage()}
           >
-            {people.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+            {ta.loadMore}
           </Button>
         </div>
       )}
@@ -311,10 +311,10 @@ function Spaces({ group }: { group: MyGroup }) {
           <Button
             type="button"
             variant="outline"
-            disabled={spaces.isFetchingNextPage}
+            busy={spaces.isFetchingNextPage && ta.loadingMore}
             onClick={() => void spaces.fetchNextPage()}
           >
-            {spaces.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+            {ta.loadMore}
           </Button>
         </div>
       )}

@@ -177,8 +177,8 @@ describe('the small motions', () => {
     ['components/ui/motion', "flow(el, { opacity: 0 }, { ms: MS.fast, ease: 'ease-out' })"],
   ])('%s: %s', (path, what) => expect(of(path)).toContain(what))
 
-  it('fades in the hint of a scope chosen in the search', () => {
-    expect(of('components/search/SearchDialog')).toMatch(/className="pb-fade [^"]*">\s*<AllSpacesEmpty/)
+  it('fades in what a scope chosen in the search shows', () => {
+    expect(of('components/search/SearchDialog')).toContain('<Swap on={scope}>')
   })
 })
 

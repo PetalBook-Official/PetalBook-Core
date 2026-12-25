@@ -236,75 +236,81 @@ export function ViewBar({
         </div>
       )}
 
-      {active && (
-        <StarButton
-          target={{ kind: 'view', target: viewTarget(scope, active.id) }}
-          labels={{ add: t.fav.addView, remove: t.fav.removeView }}
-        />
-      )}
-
-      {write && (
-        <div role="group" aria-label={t.views.actions} className="flex min-w-0 flex-wrap items-center gap-0.5">
+      {/* What there is to do with the view: another set for each, and what stands after it makes room. */}
+      <Rows
+        as="div"
+        role={write ? 'group' : undefined}
+        aria-label={write ? t.views.actions : undefined}
+        className="flex min-w-0 flex-wrap items-center gap-0.5 empty:hidden"
+      >
+        {active && (
+          <StarButton
+            key="star"
+            target={{ kind: 'view', target: viewTarget(scope, active.id) }}
+            labels={{ add: t.fav.addView, remove: t.fav.removeView }}
+          />
+        )}
+        {write && (
           <IconButton
+            key="add"
             label={full ? t.views.tooMany(MAX_VIEWS) : t.views.add}
             disabled={busy || full}
             onClick={() => setDialog({ kind: 'create' })}
           >
             <Plus />
           </IconButton>
-          {active && (
-            <>
-              <IconButton
-                label={t.views.rename}
-                disabled={busy}
-                onClick={() => setDialog({ kind: 'rename', view: active })}
-              >
-                <PenLine />
-              </IconButton>
-              <IconButton
-                label={full ? t.views.tooMany(MAX_VIEWS) : t.views.duplicate}
-                disabled={busy || full}
-                onClick={() => void duplicate(active)}
-              >
-                <Copy />
-              </IconButton>
-              <IconButton
-                label={t.views.moveLeft}
-                disabled={busy || index <= 0}
-                onClick={() => void reorder(active.id, index - 1)}
-              >
-                <ArrowLeft />
-              </IconButton>
-              <IconButton
-                label={t.views.moveRight}
-                disabled={busy || index < 0 || index >= views.length - 1}
-                onClick={() => void reorder(active.id, index + 1)}
-              >
-                <ArrowRight />
-              </IconButton>
-              <IconButton label={t.views.remove} disabled={busy} onClick={() => setRemoving(active)}>
-                <Trash2 />
-              </IconButton>
-            </>
-          )}
-        </div>
-      )}
-
-      {active && modified && (
-        <div className="flex items-center gap-1.5 pb-fade" data-slot="view-changes">
-          {write && (
-            <Button size="sm" onClick={() => void saveWorking()} disabled={busy}>
-              {busy ? <Spinner /> : <Save />}
-              {t.views.save}
+        )}
+        {write && active && (
+          <div key="actions" className="flex flex-wrap items-center gap-0.5">
+            <IconButton
+              label={t.views.rename}
+              disabled={busy}
+              onClick={() => setDialog({ kind: 'rename', view: active })}
+            >
+              <PenLine />
+            </IconButton>
+            <IconButton
+              label={full ? t.views.tooMany(MAX_VIEWS) : t.views.duplicate}
+              disabled={busy || full}
+              onClick={() => void duplicate(active)}
+            >
+              <Copy />
+            </IconButton>
+            <IconButton
+              label={t.views.moveLeft}
+              disabled={busy || index <= 0}
+              onClick={() => void reorder(active.id, index - 1)}
+            >
+              <ArrowLeft />
+            </IconButton>
+            <IconButton
+              label={t.views.moveRight}
+              disabled={busy || index < 0 || index >= views.length - 1}
+              onClick={() => void reorder(active.id, index + 1)}
+            >
+              <ArrowRight />
+            </IconButton>
+            <IconButton label={t.views.remove} disabled={busy} onClick={() => setRemoving(active)}>
+              <Trash2 />
+            </IconButton>
+          </div>
+        )}
+        {active && modified && (
+          <div key="changes" className="ml-2.5 phone:ml-0 flex items-center gap-1.5" data-slot="view-changes">
+            {write && (
+              <Button size="sm" onClick={() => void saveWorking()} disabled={busy}>
+                {busy ? <Spinner /> : <Save />}
+                {t.views.save}
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={onRevert} disabled={busy}>
+              <RotateCcw />
+              {t.views.revert}
             </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={onRevert} disabled={busy}>
-            <RotateCcw />
-            {t.views.revert}
-          </Button>
-          {!write && <span className="text-xs text-muted-foreground">{t.views.readOnly}</span>}
-        </div>
-      )}
+            {!write && <span className="text-xs text-muted-foreground">{t.views.readOnly}</span>}
+          </div>
+        )}
+      </Rows>
 
       {dialog && (
         <NameDialog

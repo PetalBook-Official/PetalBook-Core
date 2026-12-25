@@ -1,7 +1,8 @@
-import { createContext, useContext, useRef, type ReactNode } from 'react'
+import { Children, createContext, isValidElement, useContext, useRef, type ReactNode } from 'react'
 import { CircleHelp, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Rows } from '@/components/ui/motion'
 import { useScrollFade } from '@/components/ui/scroll-fade'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { tc } from '@/i18n/console'
@@ -31,6 +32,15 @@ export function HelpPopover({ children, label = tc.help.label }: { children: Rea
     </Popover>
   )
 }
+
+// What the chips say, whose widths go by it (filter-chip: `value`, or `on` of one that is only pressed).
+const valuesOf = (chips: ReactNode) =>
+  Children.toArray(chips)
+    .map((c) => {
+      const { value, on } = isValidElement<{ value?: unknown; on?: unknown }>(c) ? c.props : {}
+      return String(value ?? on ?? '')
+    })
+    .join('\n')
 
 // The bar above a list: a search field, then the filters as chips (children), and at the right what acts on the list
 // (export, the columns menu, a "?"). It wraps on a phone: the search takes a line, the chips the next, the tools sit right
@@ -79,19 +89,21 @@ export function ListToolbar({
       {/* A phone: one line that scrolls sideways, the tools at its end. (A scroller cuts the tap boxes: it keeps 4 px
           for them above and below. A single chip leaves the tools more of the line.) */}
       {children && (
-        <div
-          ref={chips}
+        <Rows
+          as="div"
+          box={chips}
+          on={valuesOf(children)}
           data-slot="filter-chips"
           className={`flex min-w-0 flex-wrap items-center gap-2 phone:-my-1 phone:min-w-[min(10rem,100%)] phone:has-[>:only-child]:min-w-24 phone:flex-1 phone:basis-0 phone:flex-nowrap phone:py-1 phone:*:shrink-0 ${PHONE_STRIP}`}
         >
           {children}
           {active && onClear && (
-            <Button type="button" variant="ghost" className="text-muted-foreground" onClick={onClear}>
+            <Button key="clear" type="button" variant="ghost" className="text-muted-foreground" onClick={onClear}>
               <X aria-hidden="true" />
               {tc.chips.clearAll}
             </Button>
           )}
-        </div>
+        </Rows>
       )}
       <div
         data-slot="list-tools"

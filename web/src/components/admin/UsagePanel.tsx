@@ -203,10 +203,10 @@ function PeopleUsage({
           variant="outline"
           size="sm"
           className="w-fit"
-          disabled={list.isFetchingNextPage}
+          busy={list.isFetchingNextPage && tu.admin.loading}
           onClick={() => void list.fetchNextPage()}
         >
-          {list.isFetchingNextPage ? tu.admin.loading : tu.admin.more}
+          {tu.admin.more}
         </Button>
       )}
       {editing && (

@@ -7,7 +7,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { filterableFields, filterCount, noFilters, type TableFilters } from '@/lib/folderTable'
 import { t } from '@/i18n'
-import { Rows } from '@/components/ui/motion'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 const sorts = [
   ['-updated', () => t.list.sorts['-updated']],
@@ -140,7 +140,12 @@ export function FilterBar({
       </div>,
     )
   return (
-    <Rows as="div" className="mb-2 flex flex-wrap items-center gap-2 pb-fade" data-slot="filter-bar">
+    <Rows
+      as="div"
+      on={[count, folders?.mixed, ...chips.map((c) => c.text)].join('\n')}
+      className="mb-2 flex flex-wrap items-center gap-2 pb-fade"
+      data-slot="filter-bar"
+    >
       <Popover>
         <PopoverTrigger
           data-slot="filter-button"
@@ -206,11 +211,11 @@ export function FilterBar({
           )}
           {dates('created', t.ftable.sections.created)}
           {dates('updated', t.ftable.sections.updated)}
-          {count > 0 && (
-            <Button type="button" variant="ghost" onClick={() => onChange(noFilters())}>
+          <Reveal open={count > 0} className="shrink-0">
+            <Button type="button" variant="ghost" className="w-full" onClick={() => onChange(noFilters())}>
               {t.ftable.clearAll}
             </Button>
-          )}
+          </Reveal>
         </PopoverContent>
       </Popover>
       {folders && (

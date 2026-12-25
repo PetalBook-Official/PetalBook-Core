@@ -15,7 +15,7 @@ import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useBoardColumn, useGroups, usePatchProps, useSpacePermissions, useUrls } from '@/api/hooks'
 import type { ListParams, PageSummary, PageType, PropFilter } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { TagChip } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -464,10 +464,9 @@ function Column({
             size="sm"
             className="w-full"
             onClick={() => void fetchNextPage()}
-            disabled={isFetchingNextPage}
+            busy={isFetchingNextPage && tb.board.loadingMore}
           >
-            {isFetchingNextPage ? <Spinner /> : null}
-            {isFetchingNextPage ? tb.board.loadingMore : tb.board.loadMore}
+            {tb.board.loadMore}
           </Button>
         )}
         {isFetchNextPageError && (
