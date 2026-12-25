@@ -618,8 +618,9 @@ apply (§1.3), which stores them where the space keeps attachments.
   person exports them or regains `write`.
 - **Sign-out on the device** removes every copy of that account on it. If any
   has unsent changes, the app asks first: Send and Sign Out, Save as Files…, Sign
-  Out and Discard, Cancel. It is one question for the copies and for text that
-  exists only in the window (native-sign-in.md §12.6). Signing the device out from
+  Out and Discard, Cancel. That is about the copies alone: about text that exists only
+  in the window the page has asked before (native-sign-in.md §12.6), and whoever builds
+  this joins the two, so that nobody is asked twice. Signing the device out from
   elsewhere is different: it keeps the copies, read-only (§3.6).
 - **A file in use delays a removal; it is never passed over.** Windows deletes no
   file that another program has open. A copy that cannot be deleted whole stays

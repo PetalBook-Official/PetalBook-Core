@@ -192,7 +192,7 @@ describe('what makes a session', () => {
 })
 
 it('signing out is the app’s to do', async () => {
-  expect(await accountApi.logout()).toBeNull()
+  expect(await accountApi.logout(false)).toBeNull()
   expect(named('account.signOut')).toHaveLength(1)
   expect(net.asked).toEqual([])
 })

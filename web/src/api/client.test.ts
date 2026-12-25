@@ -484,14 +484,14 @@ describe('being signed out', () => {
         headers: { 'Content-Type': 'application/json' },
       })
     globalThis.fetch = answer(200, { idpLogout: 'https://idp.example/slo?SAMLRequest=x' })
-    expect(await accountApi.logout()).toBe('https://idp.example/slo?SAMLRequest=x')
+    expect(await accountApi.logout(false)).toBe('https://idp.example/slo?SAMLRequest=x')
     globalThis.fetch = answer(204, undefined)
-    expect(await accountApi.logout()).toBeNull()
+    expect(await accountApi.logout(false)).toBeNull()
     // Only an https address is gone to.
     globalThis.fetch = answer(200, { idpLogout: 'javascript:alert(1)' })
-    expect(await accountApi.logout()).toBeNull()
+    expect(await accountApi.logout(false)).toBeNull()
     globalThis.fetch = answer(200, { idpLogout: 'http://idp.example/slo' })
-    expect(await accountApi.logout()).toBeNull()
+    expect(await accountApi.logout(false)).toBeNull()
   })
 
   it('signing in re-opens the door, and a session that shows a user does too', async () => {
@@ -503,7 +503,7 @@ describe('being signed out', () => {
     expect(isSignedOut()).toBe(false)
     const spaceId = (await accountApi.spaces()).spaces[0].id
     expect(await spaceApi(spaceId).tags()).toEqual({ tags: [] })
-    await accountApi.logout()
+    await accountApi.logout(false)
     unauthenticated(fx)
     await spaceApi(spaceId)
       .tags()

@@ -309,7 +309,9 @@ export function usePlaceholder(own = false): { ref?: (node: HTMLElement | null) 
         const now = performance.now()
         const goesOn = now - gap.at <= GAP_MS
         // A page on its way shows from its first frame what it waits for.
-        const shown = sliding() ? 2 * LATE_MS : uncovering() ? LATE_MS : 0
+        // One that is to show at once (skeletons, SOON) keeps to it, whatever wait it goes on with.
+        const soon = parseFloat(node.style.getPropertyValue('--pb-late')) === 0
+        const shown = sliding() ? 2 * LATE_MS : soon || uncovering() ? LATE_MS : 0
         const began = Math.min(goesOn ? gap.began : now, now - shown)
         since.set(node, began)
         if (began < now) node.style.setProperty('--pb-late', lateOf(began))

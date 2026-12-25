@@ -32,7 +32,7 @@ import { tcn } from '@/i18n/connection'
 
 import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, waitOf, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
-import { REQUEST_HEADER, writeIds } from './writeIds'
+import { REQUEST_HEADER, writeIds, type WriteId } from './writeIds'
 
 import { ENDED_REASONS } from './types'
 import type { AnnouncementBar } from './announcementTypes'
@@ -789,6 +789,8 @@ interface RequestOptions {
   // A look in the background at something that need not concern the screen: a refusal is the caller's alone, and tells
   // the app nothing (no sign-in, verification or terms page, no gate of a space).
   quiet?: boolean
+  // The id of the write, when the caller remembers it.
+  id?: WriteId
   // Made for no organization, whatever the one the tab is in.
   tenant?: null
 }
@@ -900,7 +902,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const write = method !== 'GET'
   const body = opts.blob ?? (opts.body === undefined ? (write ? '{}' : undefined) : JSON.stringify(opts.body))
   const place = [method, path, tenant ?? '', scope ?? ''].join('\n')
-  const id = write ? writeIds.take(place, body, connection.instance()) : null
+  const id = write ? (opts.id ?? writeIds.take(place, body, connection.instance())) : null
   const person = !byItself(method, barePath)
   let again = false
   let verified = false
@@ -1320,7 +1322,9 @@ export function spaceApi(space: string, tenant?: string) {
     putViews: (scope: ViewScope, input: PutViewsInput, signal?: AbortSignal) =>
       request<ViewList>(base('/views'), { method: 'PUT', body: { ...scope, ...input }, signal }),
     getPage: (id: string, signal?: AbortSignal, quiet?: boolean) => request<Page>(pageBase(id), { signal, quiet }),
-    createPage: (input: CreatePageInput = {}) => request<Page>(base('/pages'), { method: 'POST', body: input }),
+    // `id`: of the write, where it is remembered for longer than this window lives (lib/capture).
+    createPage: (input: CreatePageInput = {}, opts: { quiet?: boolean; id?: WriteId } = {}) =>
+      request<Page>(base('/pages'), { method: 'POST', body: input, ...opts }),
     savePage: (id: string, input: SavePageInput, opts: { keepalive?: boolean } = {}) =>
       request<Page>(pageBase(id), { method: 'PUT', body: input, keepalive: opts.keepalive }),
     // Changes properties of the header only; the body does not travel. 409 with the page on a stale rev.
@@ -1772,10 +1776,11 @@ export const api = {
     }),
   // Ends the session. A session made through a SAML provider that has a logout service of its own answers where to
   // go on to sign out there (a signed request): that address, else null.
-  // In an app it is the app's sign-in that ends, and this session with it.
-  logout: async (): Promise<string | null> => {
+  // In an app it is the app's sign-in that ends, and this session with it. `keep`: texts that are on no server stay on this
+  // device, whoever typed them (editor/unsentOf, `textsStay`).
+  logout: async (keep: boolean): Promise<string | null> => {
     if (signsOutByShell()) {
-      await signOutByShell().catch(() => {
+      await signOutByShell(keep).catch(() => {
         throw new ApiError(0, 'unknown', t.auth.failed)
       })
       forgetLastAccount()

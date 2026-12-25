@@ -8,13 +8,16 @@ import { connection } from '@/api/exchange'
 import type { Page, PageMeta, SavePageInput, SpaceInfo } from '@/api/types'
 import { currentPersonId, runAs } from '@/lib/currentPerson'
 import { currentTenantId, runInTenant } from '@/lib/currentTenant'
-import { permissionsOf } from '@/lib/permissions'
+import { loadCapture, makeNote, maybeMade, noteBody, noteLock, takeCapture, wouldRepeat } from '@/lib/capture'
+import { canWrite, permissionsOf } from '@/lib/permissions'
+import { tzOffset } from '@/lib/templates'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import { planRestore, takenOut, type RestorePlan } from './draftRestore'
 import { announce, clearDraftIf, draftTokenOf, loadDraft, rebaseDraft, type StoredDraft } from './draftStore'
 import { alone, pageOf } from './pageLock'
 import { oursOf } from './reconcile'
-import { buildSave, draftAsPage, othersOf, type Draft } from './saveController'
+import { buildSave, draftAsPage, openEditor, othersOf, type Draft } from './saveController'
+import type { UnsentText } from './unsentOf'
 import { judge, laterIn, onUnsent, unsentToSend } from './unsentTexts'
 
 // In milliseconds; each between two values at random, so that not every device and window comes at once.
@@ -37,9 +40,28 @@ const between = ([from, to]: number[]) => from + Math.random() * (to - from)
 // What the server has now: `stored`, null when it dropped the draft.
 export type OnSent = (space: string, page: string, stored: { meta: PageMeta; body: string } | null) => void
 
+// Why a text was not sent, as a person is told it.
+export type Why =
+  // The page, or the draft the server has, is not what the text was typed on.
+  | 'conflict'
+  // They may not write there.
+  | 'right'
+  | 'gone'
+  // The page is open in another window.
+  | 'elsewhere'
+  // The server did not answer, or failed.
+  | 'answer'
+  // Of a quick note: no answer came to an earlier sending, so its page may be there.
+  | 'maybe'
+  // The space takes no quick notes.
+  | 'place'
+  // Not possible at the moment, for a reason of the space or the account.
+  | 'now'
 type Outcome =
   // On the server, or no longer there to send.
-  'done' | 'attention' | 'later'
+  'done' | { kind: 'attention' | 'later'; why: Why }
+const attention = (why: Why): Outcome => ({ kind: 'attention', why })
+const later: Outcome = { kind: 'later', why: 'now' }
 
 // The sender has nothing more to do for this person.
 class Over extends Error {}
@@ -85,9 +107,8 @@ function toStore(page: Page, plan: RestorePlan & { kind: 'local' }) {
   return { input, asFile, base }
 }
 
-export function startSending(person: string, onSent: OnSent): () => void {
-  let stopped = false
-  const wanted = () => !stopped && !isSignedOut() && (person === 'local' || currentPersonId() === person)
+// Sends for one person, as long as they are `wanted`.
+function sending(person: string, wanted: () => boolean, onSent: OnSent) {
   // Every request is made for this person, which api/client checks again as it goes out, and asked for only while they
   // are the one signed in.
   const ask = <T>(make: () => Promise<T>, tenant?: string): Promise<T> => {
@@ -121,26 +142,26 @@ export function startSending(person: string, onSent: OnSent): () => void {
     const [, space, id] = draft.id.split('/').map(decodeURIComponent)
     const { info, tenant } = await place(space)
     // (An archived one is not woken for this.)
-    if (info.disabled || info.readOnly || info.storage?.cache === 'archived') return 'attention'
-    if (info.storage?.cache === 'restoring') return 'later'
+    if (info.disabled || info.readOnly || info.storage?.cache === 'archived') return attention('right')
+    if (info.storage?.cache === 'restoring') return later
     const client = await ask(async () => spaceApi(space, tenant))
     // Somebody may store or save something between the question and the answer: then it is asked anew, once.
     for (let again = false; ; again = true) {
       const page = await ask(() => client.getPage(id, undefined, true), tenant)
-      if (!permissionsOf(info).erase && page.pageAccess?.access !== 'edit') return 'attention'
+      if (!permissionsOf(info).erase && page.pageAccess?.access !== 'edit') return attention('right')
       const plan = planRestore(page, draft, docToMarkdown, normalize)
       // (Also when the server has this very text, but as a draft it cannot merge: it never writes that by itself, and the
       // mark is what says so.)
-      if (plan.kind === 'conflict') return 'attention'
+      if (plan.kind === 'conflict') return attention('conflict')
       if (plan.kind !== 'local') {
         // The server has it, or a text that comes after it.
-        if (plan.kind !== 'server' && !plan.dropLocal) return 'attention'
+        if (plan.kind !== 'server' && !plan.dropLocal) return attention('conflict')
         clearDraftIf(draft.id, draft.token)
         return 'done'
       }
-      if (takenOut(page, draft)) return 'attention'
+      if (takenOut(page, draft)) return attention('conflict')
       const { input, asFile, base } = toStore(page, plan)
-      if (!input && !asFile) return 'attention'
+      if (!input && !asFile) return attention('conflict')
       // Typed on meanwhile: that is another text, for the next round.
       if (draftTokenOf(draft.id) !== draft.token) return 'done'
       const prev = page.draft?.version ?? ''
@@ -167,16 +188,25 @@ export function startSending(person: string, onSent: OnSent): () => void {
         if (!receipt.stale) return 'done'
         // Kept beside a page that has moved on: the copy stays until a look says that the text is in the page after all.
         learn({ held: receipt.version })
-        if (again) return 'attention'
+        if (again) return attention('conflict')
       } catch (e) {
         if (!isConflict(e)) throw e
-        if (again) return 'attention'
+        if (again) return attention('conflict')
       }
       const now = loadDraft(draft.id)
       if (now?.token !== draft.token) return 'done'
       draft = now
     }
   }
+
+  return { ask, places, send }
+}
+const isPerson = (person: string) => !isSignedOut() && (person === 'local' || currentPersonId() === person)
+
+export function startSending(person: string, onSent: OnSent): () => void {
+  let stopped = false
+  const wanted = () => !stopped && isPerson(person)
+  const { places, send } = sending(person, wanted, onSent)
 
   // --- when ---
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -241,7 +271,7 @@ export function startSending(person: string, onSent: OnSent): () => void {
           if (!draft || draft.confirmed !== undefined) return
           token = draft.token
           const outcome = await send(draft, place)
-          if (outcome !== 'done') judge(ref, token, outcome)
+          if (outcome !== 'done') judge(ref, token, outcome.kind)
         }
         try {
           // Not beside an editor: that one saves.
@@ -296,4 +326,116 @@ export function startSending(person: string, onSent: OnSent): () => void {
     document.removeEventListener('visibilitychange', onVisible)
     off.forEach((fn) => fn())
   }
+}
+
+// --- at once, because the person says so ---------------------------------------------------
+
+// How long somebody else is waited for: another sender, who has the page open, an editor of this window.
+export const patience = { sender: 10_000, page: 5_000, editor: 5_000, step: 200 }
+
+async function patiently<T>(ms: number, signal: AbortSignal | undefined, name: string, fn: () => Promise<T>) {
+  for (const until = performance.now() + ms; ;) {
+    const got = await alone(name, fn)
+    if (got || signal?.aborted || performance.now() >= until) return got
+    await new Promise((r) => setTimeout(r, patience.step))
+  }
+}
+
+export interface SendNow {
+  onSent: OnSent
+  // A quick note became a page of this space.
+  onNote: (space: string) => void
+  // The text that is being sent, counted from 1.
+  onProgress?: (at: number, of: number) => void
+  // Ends the round after the text that is on its way.
+  signal?: AbortSignal
+}
+
+// Sends these texts of the person one after another, whatever was found out about them before (somebody pressed the
+// button), as the sending by itself does: nothing is decided here either. Resolves to those that were not sent, by their
+// `id`, and why; a round that was ended says nothing of the ones it did not come to. What is on this device afterwards is
+// for the caller to look at.
+export async function sendNow(person: string, texts: UnsentText[], o: SendNow): Promise<Map<string, Why>> {
+  const left = new Map<string, Why>()
+  const list = texts.filter((x) => x.goes === 'send')
+  const { ask, places, send } = sending(person, () => isPerson(person), o.onSent)
+  const place = places()
+
+  // An editor of this window saves its own text.
+  async function byEditor(ref: string, space: string): Promise<Why | null | undefined> {
+    const page = decodeURIComponent(ref.split('/')[2])
+    const editor = openEditor(space, page)
+    if (!editor) return undefined
+    await Promise.race([editor.flush(), new Promise((r) => setTimeout(r, patience.editor))]).catch(() => undefined)
+    const copy = loadDraft(ref)
+    if (!copy || copy.confirmed !== undefined) return null
+    const { state } = editor.getSnapshot()
+    return state === 'conflict' ? 'conflict' : editor.hasUnsaved() ? 'answer' : 'now'
+  }
+  async function page({ ref, space }: UnsentText): Promise<Why | null> {
+    const own = await byEditor(ref, space)
+    if (own !== undefined) return own
+    let token = ''
+    const got = await patiently(patience.page, o.signal, pageOf(ref), async (): Promise<Why | null> => {
+      const draft = loadDraft(ref)
+      if (!draft || draft.confirmed !== undefined) return null
+      token = draft.token
+      try {
+        const outcome = await send(draft, place)
+        if (outcome === 'done') return null
+        judge(ref, token, outcome.kind)
+        return outcome.why
+      } catch (e) {
+        const what = meaning(e)
+        if (what === 'attention' || what === 'later') judge(ref, token, what)
+        throw e
+      }
+    })
+    return got ? got.value : 'elsewhere'
+  }
+  async function note({ id: key, space }: UnsentText): Promise<Why | null> {
+    const got = await patiently(patience.page, o.signal, noteLock(key), async (): Promise<Why | null> => {
+      // Read once nobody else can be sending it.
+      const text = loadCapture(key)
+      const body = noteBody(text)
+      if (body === null) return null
+      const { info, tenant } = await place(space)
+      if (info.storage?.cache === 'restoring') return 'now'
+      if (info.disabled || info.storage?.cache === 'archived' || !info.inbox || !canWrite(info)) return 'place'
+      const client = await ask(async () => spaceApi(space, tenant))
+      const input = { folder: info.inbox, body, tz: tzOffset() }
+      if (wouldRepeat(key, input)) return 'maybe'
+      await makeNote(key, input, (id) => ask(() => client.createPage(input, { quiet: true, id }), tenant))
+      takeCapture(key, text)
+      o.onNote(space)
+      return null
+    })
+    return got ? got.value : 'elsewhere'
+  }
+
+  const round = async () => {
+    for (const [i, text] of list.entries()) {
+      if (o.signal?.aborted) return
+      o.onProgress?.(i + 1, list.length)
+      try {
+        const why = await (text.kind === 'note' ? note(text) : page(text))
+        if (why) left.set(text.id, why)
+      } catch (e) {
+        const what = meaning(e)
+        if (what === 'attention' || what === 'later') {
+          const { code, status } = e as Partial<ApiError>
+          left.set(text.id, code === 'not_found' ? 'gone' : what === 'attention' && status === 403 ? 'right' : 'now')
+          continue
+        }
+        // The server, or the session: it would be the same for the others.
+        for (const x of list.slice(i)) left.set(x.id, 'answer')
+        const body = text.kind === 'note' && noteBody(text.raw ?? '')
+        if (body && maybeMade(text.id, body)) left.set(text.id, 'maybe')
+        return
+      }
+    }
+  }
+  if (!(await patiently(patience.sender, o.signal, `send/${encodeURIComponent(person)}`, round)) && !o.signal?.aborted)
+    for (const x of list) left.set(x.id, 'now')
+  return left
 }

@@ -829,9 +829,7 @@ page.
 | Unsent page | Unsent text | 未发送的内容 |
 | | This text is only on this computer. | 这些内容仅保存在本机。 |
 | | Open / Save as Files… | 打开 / 保存为文件… |
-| Signing out | {n} pages have text that was not sent. | {n} 个页面有未发送的内容。 |
-| | If you sign out now, this text is deleted from this computer. | 如果现在退出登录，这些内容将从本机删除。 |
-| | Send and Sign Out / Save as Files… / Sign Out and Discard / Cancel | 发送并退出登录 / 保存为文件… / 放弃并退出登录 / 取消 |
+| Signing out | The question of the page (`t.unsent.signOut`, [storage-and-sync.md](storage-and-sync.md), "Signing out") | 同左 |
 | Another account | Data of {name} ({email}) is on this computer | 本机存有 {name}（{email}）的数据 |
 | | You signed in with a different account. | 你登录了另一个账号。 |
 | | {n} pages have text that was not sent. Removing the data deletes it. | {n} 个页面有未发送的内容，移除数据时将一并删除。 |
@@ -971,7 +969,7 @@ Calls (web to shell):
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
 | `account.reauthenticate` | `{provider, tenant?}`: slugs | As `signin.external` | The page goes to the provider, as today |
-| `account.signOut` | none | none, once this device holds nothing of the person any more, without a network too; rejects when that failed | `POST /api/logout` as today |
+| `account.signOut` | none; `{keep}` for a shell that lists `account.signOut.keep` as well | none, once this device holds nothing of the person any more (with `keep: true`: but the window's storage), without a network too; rejects when that failed | `POST /api/logout` as today |
 | `app.readyToQuit` | none | none | Not needed |
 | `app.facts` (not built; `app.state` is the event) | none | The facts for `firstView` (§6.8) | Not needed |
 | `app.ready` | none, after the first screen (§10) | none | Not needed |
@@ -1035,10 +1033,17 @@ an app". A shell that lists `signin.finish` does all of this:
 - `account.reauthenticate` with `tenant` proves the organization's single sign-on, without it
   the same person signs in again, up to and with `finish` and a new session. The page repeats what it was
   asked to verify for.
+- Before `account.signOut` the page has asked what is to become of texts that were not sent, so the
+  shell asks nothing itself. `keep: true` says that some stay on this device, of this person or of another who
+  signed in here before: the shell then leaves the storage of the window as it is, for their next sign-in
+  here. A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
+  gets no payload and takes everything away; the page then does not offer to keep
+  them, and calls only once nothing is left or the person chose to delete.
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
   it signs out all the same: the refresh token is kept, marked for revocation and used for nothing
   else, until the server has heard of it (`native-sign-in.md` §12.6). While the page is in
   a sign-in that is not finished it ends that alone, and a device that was signed in before stays so.
+  `keep` holds then too; a shell that does not list it is not called while texts are there.
 
 Mobile only (a desktop shell does not list them; the web does not depend on
 them on desktop):
@@ -1739,9 +1744,10 @@ See [native-sign-in.md §9](milestones/native-sign-in.md#9-endpoints).
   sign-in under way live in memory only.
 - **The window's cookie** for an app session lasts at most 24 hours; the shell
   asks for a new one at each launch and whenever it ends.
-- **Sign-out in the app.** The app first settles unsent text (§6.8). Then it
+- **Sign-out in the app.** The page first settles unsent text (§6.8). Then the app
   revokes the refresh token (`POST /oauth/revoke`), ends the session, deletes the
-  stored token, clears the account's cookies and storage (its partition) and
+  stored token, clears the account's cookies and storage (its partition; not the storage
+  when texts are to stay, `keep`) and
   removes the account's offline copies.
 - **Revocation elsewhere** (the person signs the device out on the web, an
   administrator ends their sessions, the account is disabled): the next refresh

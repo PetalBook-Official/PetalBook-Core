@@ -1,11 +1,9 @@
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { connection } from '@/api/exchange'
-import { invalidateDraftLabels, useSession } from '@/api/hooks'
+import { useSession } from '@/api/hooks'
+import { draftSent } from '@/editor/draftSent'
 import { onUnsent, unsentCount, unsentToSend, watchUnsent } from '@/editor/unsentTexts'
-import { clientOfTenant } from '@/lib/tenantClient'
-import { currentTenantId } from '@/lib/currentTenant'
-import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { saysUnsent, setUnsent } from '@/lib/shell'
 import { viewAsId } from '@/lib/viewAs'
 
@@ -30,12 +28,7 @@ export function UnsentTexts() {
       void import('@/editor/draftSender')
         .then(({ startSending }) => {
           if (over) return
-          stop = startSending(owner, (space, page) => {
-            noteWrote(wroteKey(user, space), page)
-            // The lists name a page by its draft.
-            const tenant = currentTenantId()
-            void invalidateDraftLabels((tenant && clientOfTenant(tenant)) || qc, space)
-          })
+          stop = startSending(owner, (space, page) => draftSent(qc, user, space, page))
         })
         // Not read now: at the next occasion.
         .catch(() => undefined)

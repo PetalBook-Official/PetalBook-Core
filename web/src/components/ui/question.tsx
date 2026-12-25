@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -52,8 +52,71 @@ function leaveLine(asked: Asked, yes: boolean) {
   if (at === 0) line[0]?.show()
 }
 
+/** For a question with a frame of its own: `show` is called when it is its turn. Returns how to leave the line. */
+export function takeTurn(show: () => void): () => void {
+  const asked = { show, reply: () => undefined }
+  line.push(asked)
+  if (line[0] === asked) show()
+  return () => leaveLine(asked, false)
+}
+
 // One back of a phone may close more than one layer (lib/layers): the one that closed a question does not ask it again.
 let declined = false
+function justDeclined() {
+  declined = true
+  setTimeout(() => (declined = false))
+}
+
+/** The dialog of a question: it is closed by `onDecline` alone (Escape, the back of a phone, a part that closes it). */
+export function QuestionFrame({
+  open,
+  onDecline,
+  onGone,
+  busy,
+  children,
+  ...props
+}: {
+  open: boolean
+  onDecline: () => void
+  // It has left the screen.
+  onGone: () => void
+  // It cannot be closed now.
+  busy?: boolean
+} & ComponentProps<typeof AlertDialogContent>) {
+  // Escape is the question's alone, whatever it lies over: a dialog that is not around it in the tree (the settings over
+  // a page that asks) would hear it too. The key that opened the question, still held down, does not answer it.
+  const decline = useRef(onDecline)
+  useLayoutEffect(() => {
+    decline.current = () => {
+      if (busy) return
+      justDeclined()
+      onDecline()
+    }
+  })
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (!e.repeat) decline.current()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open])
+  return (
+    <AlertDialog
+      open={open}
+      busy={busy}
+      onOpenChange={(o) => !o && decline.current()}
+      onOpenChangeComplete={(o) => !o && onGone()}
+    >
+      <AlertDialogContent data-question="" {...props}>
+        {children}
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
 
 export function useQuestion(stands = true): {
   ask: (q: Question) => Promise<boolean>
@@ -77,11 +140,6 @@ export function useQuestion(stands = true): {
   }, [])
   const withdraw = useCallback(() => end(false), [end])
   const asking = useCallback(() => mine.current !== null, [])
-  const decline = useCallback(() => {
-    declined = true
-    setTimeout(() => (declined = false))
-    end(false)
-  }, [end])
   const ask = useCallback(
     (q: Question) =>
       new Promise<boolean>((reply) => {
@@ -105,42 +163,26 @@ export function useQuestion(stands = true): {
     if (!stands) withdraw()
   }, [stands, withdraw])
 
-  // Escape is the question's alone, whatever it lies over: a dialog that is not around it in the tree (the settings over
-  // a page that asks) would hear it too. The key that opened the question, still held down, does not answer it.
-  const open = shown?.open ?? false
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      if (!e.repeat) decline()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [open, decline])
-
   const question = shown && (
-    <AlertDialog
+    <QuestionFrame
       open={shown.open}
-      onOpenChange={(o) => !o && decline()}
-      onOpenChangeComplete={(o) => !o && setShown((s) => (s?.open ? s : null))}
+      onDecline={withdraw}
+      onGone={() => setShown((s) => (s?.open ? s : null))}
+      initialFocus={keep}
     >
-      <AlertDialogContent data-question="" initialFocus={keep}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{shown.q.title}</AlertDialogTitle>
-          <AlertDialogDescription>{shown.q.text}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel ref={keep} data-answer="keep">
-            {shown.q.keep ?? t.question.keep}
-          </AlertDialogCancel>
-          <AlertDialogAction type="button" variant="destructive" data-answer="discard" onClick={() => end(true)}>
-            {shown.q.discard ?? t.question.discard}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{shown.q.title}</AlertDialogTitle>
+        <AlertDialogDescription>{shown.q.text}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel ref={keep} data-answer="keep">
+          {shown.q.keep ?? t.question.keep}
+        </AlertDialogCancel>
+        <AlertDialogAction type="button" variant="destructive" data-answer="discard" onClick={() => end(true)}>
+          {shown.q.discard ?? t.question.discard}
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </QuestionFrame>
   )
   return { ask, withdraw, asking, question }
 }

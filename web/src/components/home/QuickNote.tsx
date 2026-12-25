@@ -6,7 +6,7 @@ import { Spinner } from '@/components/common'
 import { FormMessage } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { captureKey, loadCapture, noteBody, saveCapture } from '@/lib/capture'
+import { captureKey, loadCapture, makeNote, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
 import { th } from '@/i18n/home'
 
 // A note written right on the home page: it goes to the space's inbox, as the quick note box does (and shares the
@@ -19,6 +19,7 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
   const create = useCreatePage()
   const body = noteBody(text)
 
+  useCaptureTaken(key, text, () => setText(''))
   const change = (value: string) => {
     setText(value)
     saveCapture(key, value)
@@ -27,8 +28,11 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
     if (body === null || create.isPending) return
     setError('')
     try {
-      await create.mutateAsync({ folder: inbox, body, tz: tzOffset() })
-      saveCapture(key, '')
+      await savingNote(key, async () => {
+        const input = { folder: inbox, body, tz: tzOffset() }
+        await makeNote(key, input, (write) => create.mutateAsync({ ...input, write }))
+        saveCapture(key, '')
+      })
       setText('')
       toast.success(th.quick.saved)
     } catch (e) {

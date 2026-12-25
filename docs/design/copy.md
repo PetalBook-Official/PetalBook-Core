@@ -47,6 +47,7 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | A decision that was withdrawn | overturned | 已撤销 |
 | Taking public pages offline | take down | 下线 |
 | What is kept of the reported content | copy | 副本 |
+| Typed text that is on this device and not on the server | not sent | 未发出 |
 
 ## Form
 

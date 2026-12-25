@@ -7,6 +7,7 @@ import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
+import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { useLayerEdges } from '@/lib/windowEdges'
 import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot, type Asks } from '@/lib/layers'
@@ -23,7 +24,8 @@ function AlertDialogPortal({ ...props }: AlertDialogPrimitive.Portal.Props) {
   return <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
 }
 
-function AlertDialogOverlay({ className, ...props }: AlertDialogPrimitive.Backdrop.Props) {
+// `sheet`: on a phone what lies on it is a sheet, and it fades along with that.
+function AlertDialogOverlay({ className, sheet, ...props }: AlertDialogPrimitive.Backdrop.Props & { sheet?: boolean }) {
   useLayerEdges()
   const scrim = useLayerPart('scrim', useExitGhost())
   return (
@@ -33,6 +35,7 @@ function AlertDialogOverlay({ className, ...props }: AlertDialogPrimitive.Backdr
       forceRender
       className={cn(
         'fixed inset-0 isolate z-50 bg-black/10 duration-base ease-out data-closed:duration-fast supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0',
+        sheet && 'max-sm:pb-rise-ground',
         className,
       )}
       {...props}
@@ -43,25 +46,31 @@ function AlertDialogOverlay({ className, ...props }: AlertDialogPrimitive.Backdr
 function AlertDialogContent({
   className,
   size = 'default',
+  sheet = false,
   onKeyDown,
   ref,
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
   size?: 'default' | 'sm'
+  // On a phone it rises from the bottom edge instead of standing in the middle (as DialogContent's).
+  sheet?: boolean
 }) {
   const ghost = useExitGhost()
-  const popup = useLayerPart('popup', ref ?? ghost)
+  const height = useSheetHeight(ref ?? ghost)
+  const popup = useLayerPart('popup', sheet ? height : (ref ?? ghost))
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay />
+      <AlertDialogOverlay sheet={sheet} />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         ref={popup}
         data-size={size}
         className={cn(
           'group/alert-dialog-content group/depth @container/dialog fixed z-50 grid grid-cols-[minmax(0,1fr)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-base ease-enter data-closed:duration-fast data-closed:ease-out outline-none data-nested-dialog-open:brightness-75 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-closed:zoom-out-95',
+          sheet && 'max-sm:pb-rise max-sm:data-[size=default]:max-w-none max-sm:rounded-b-none',
           className,
         )}
+        data-sheet={sheet ? '' : undefined}
         {...props}
         data-layer="dialog"
         onKeyDown={(e) => {
@@ -93,7 +102,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
       data-slot="alert-dialog-footer"
       className={cn(
         // A question has nothing but its answers to press: they are larger than elsewhere, and the foot is no higher for it.
-        'dialog-foot -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 px-(--foot-side) py-2.5 phone:py-2 [&_button[data-variant]]:min-h-9 [&_button[data-variant]]:min-w-22 [&_button[data-variant]]:px-3.5 phone:[&_button[data-variant]]:min-h-10 phone:[&_button[data-variant]]:min-w-24 phone:[&_button[data-variant]]:text-[0.9375rem]',
+        'dialog-foot -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 px-(--foot-side) py-2.5 phone:py-2 max-sm:group-data-[sheet]/alert-dialog-content:pt-3 max-sm:group-data-[sheet]/alert-dialog-content:pb-(--foot-under) [&_button[data-variant]]:min-h-9 [&_button[data-variant]]:min-w-22 [&_button[data-variant]]:px-3.5 phone:[&_button[data-variant]]:min-h-10 phone:[&_button[data-variant]]:min-w-24 phone:[&_button[data-variant]]:text-[0.9375rem]',
         className,
       )}
       {...props}

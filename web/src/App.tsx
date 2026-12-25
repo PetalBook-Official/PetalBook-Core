@@ -14,6 +14,7 @@ import { ThemeProvider } from '@/providers/theme'
 import { Toaster } from '@/components/ui/sonner'
 import { RescuedTexts } from '@/components/RescuedTexts'
 import { UnsentTexts } from '@/components/UnsentTexts'
+import { SignOutQuestion } from '@/components/layout/SignOutQuestion'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import {
@@ -586,6 +587,7 @@ export default function App() {
           <TitleStrip />
           <RescuedTexts />
           <UnsentTexts />
+          <SignOutQuestion />
           <OfflineBar />
           <ConnectionLabel />
           <Toaster />

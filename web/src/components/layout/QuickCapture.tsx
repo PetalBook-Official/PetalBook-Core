@@ -34,7 +34,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { captureKey, loadCapture, noteBody, saveCapture } from '@/lib/capture'
+import { captureKey, loadCapture, makeNote, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
 import { clipboardMeansFiles, imageMarkdown, isImageFile } from '@/lib/imageFiles'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { formatBytes } from '@/lib/bytes'
@@ -223,6 +223,8 @@ function CaptureForm({
     if (el) el.setSelectionRange(el.value.length, el.value.length)
   }, [])
 
+  // (Not while it is being saved here: that empties it itself.)
+  useCaptureTaken(key, pending ? '' : text, () => setText(''))
   const change = (value: string) => {
     setText(value)
     // Kept as it is typed: Escape, a click outside or a closed tab loses nothing.
@@ -261,7 +263,16 @@ function CaptureForm({
     sending.current.add(space)
     try {
       // An untitled page: the text is all there is (docs/design/data-model.md, 3.2).
-      page = await create.mutateAsync({ folder: inbox, body: body ?? '', tz: tzOffset() })
+      page = await savingNote(key, async () => {
+        const input = { folder: inbox, body: body ?? '', tz: tzOffset() }
+        // (Pictures alone are no text that is kept.)
+        const made = await (body === null
+          ? create.mutateAsync(input)
+          : makeNote(key, input, (write) => create.mutateAsync({ ...input, write })))
+        // The note exists from here on: the kept text is not offered again.
+        saveCapture(key, '')
+        return made
+      })
     } catch (e) {
       // The box stays open with the text and the pictures.
       if (!told(e, t.capture.failed)) setError(t.fmt.labeled(t.capture.failed, e instanceof Error ? e.message : ''))
@@ -269,8 +280,6 @@ function CaptureForm({
     } finally {
       sending.current.delete(space)
     }
-    // The note exists from here on: the kept text is not offered again.
-    saveCapture(key, '')
     const failed: Outcome['failed'] = []
     const lines: string[] = []
     if (images.length) {

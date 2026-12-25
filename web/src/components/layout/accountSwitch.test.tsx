@@ -14,7 +14,6 @@ import { tt } from '@/i18n/tenants'
 import { tfb } from '@/i18n/feedback'
 import { tp } from '@/i18n/people'
 import { tp as tpr } from '@/i18n/props'
-import { tr as trv } from '@/i18n/reverify'
 import { tr } from '@/i18n/roles'
 import { ts } from '@/i18n/signin'
 import { addPerson, addRole, tenancyOn } from '@/testing/adminScene'
@@ -35,7 +34,7 @@ import {
   wait,
 } from '@/testing/appScene'
 import { click, installDomShims, settle, type } from '@/testing/harness'
-import { answer, question } from '@/testing/question'
+import { answer, answerSignOut, question, signOutQuestion } from '@/testing/question'
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -595,6 +594,7 @@ it('signing out sets aside unreadable source text that is only on screen', async
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   const ref = await breakSource(fx)
   await signOut()
+  await answerSignOut('keep')
   await settle(() => at() === '/login', 'the sign-in page')
   expect(localStorage.getItem(`pb.source.old.${ref}`)).toContain('only on screen')
 })
@@ -614,7 +614,7 @@ it('signing out asks when unreadable source text cannot be set aside', async () 
   expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
 })
 
-it('signing out does not ask about text that is on this device, which is kept there', async () => {
+it('signing out asks what is to become of text that is on this device alone, and keeps it there', async () => {
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   fx.fail('PUT', '/api/spaces/:space/pages/:id/draft', 500, { code: 'internal', message: 'it broke' })
@@ -627,7 +627,8 @@ it('signing out does not ask about text that is on this device, which is kept th
   await settle(() => fx.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/draft')), 'the save')
   await wait()
   await signOut()
-  expect(question()).toBeNull()
+  await settle(() => signOutQuestion() !== null, 'the question', 500)
+  await answerSignOut('keep')
   await settle(() => at() === '/login', 'the sign-in page', 15_000)
   expect(Object.values(localStorage).join('')).toContain('Typed here')
 }, 30_000)
@@ -1144,22 +1145,11 @@ it('a profile saved by one person, answered after another signed in elsewhere, i
   })
 })
 
-// Signs out from the verification dialog's "sign in again", and stays on the page (as the browser's Back brings it
-// back, or a "stay" to its question about unsaved work).
-async function signInAgainAndStay(fx: FixtureServer) {
+// The session is ended on purpose while the page stays (as the browser's Back brings one back that was left for a
+// provider's own sign-out).
+async function endAndStay() {
   const { api } = await import('@/api/client')
-  const { reverifyLeave } = await import('@/components/auth/ReverifyDialog')
-  const { reverifyData } = await import('@/api/fixtures/routes/reverify')
-  const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
-  fx.data.auth.reverify = reverifyData({ stale: true, methods: ['signin'], signin: [] })
-  await act(async () => {
-    void api.makePrimaryEmail('a@example.test').catch(() => undefined)
-  })
-  const again = () => button(trv.signInAgain)
-  await settle(() => again() !== null, 'the dialog')
-  await click(again())
-  await settle(() => to.mock.calls.length === 1, 'the navigation')
-  await click(button(trv.cancel, pageIn('[data-testid="reverify-dialog"]')!))
+  await act(async () => void (await api.logout(false)))
 }
 async function refreshShown() {
   const { activeTenantClient } = await import('@/lib/tenantClient')
@@ -1171,7 +1161,7 @@ it('a page left to sign in again, and come back to, goes on for the person who d
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await wait(500)
   const me = fx.data.auth.signedIn!
-  await signInAgainAndStay(fx)
+  await endAndStay()
   await become(fx, me)
   const from = fx.requests.length
   await refreshShown()
@@ -1181,10 +1171,10 @@ it('a page left to sign in again, and come back to, goes on for the person who d
 })
 
 it('the same, with nobody signed in since, leads to the sign-in page', async () => {
-  const fx = await boot(twoOrgs)
+  await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await wait(500)
-  await signInAgainAndStay(fx)
+  await endAndStay()
   await refreshShown()
   await settle(() => at().startsWith('/login'), 'the sign-in page')
 })
@@ -1196,7 +1186,7 @@ it('the same, with another person signed in since, shows theirs', async () => {
   })
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await wait(500)
-  await signInAgainAndStay(fx)
+  await endAndStay()
   const emil = fx.data.auth.users.at(-1)!
   await become(fx, emil.id)
   await refreshShown()
@@ -1214,7 +1204,7 @@ it('what is sent from a page left so is not sent in the name of another who sign
   await click(edit())
   const name = () => document.querySelector<HTMLInputElement>('[role="dialog"] form input[value]:not([type="file"])')
   await settle(() => name() !== null, 'the form')
-  await signInAgainAndStay(fx)
+  await endAndStay()
   await type(name()!, 'New name')
   const emil = fx.data.auth.users.at(-1)!
   const before = emil.name
@@ -1315,7 +1305,7 @@ it('a passkey asked for on a page left so is not registered for another who sign
   await settle(() => add() !== null, 'the passkeys')
   await wait(500)
   const before = fx.data.auth.reverify
-  await signInAgainAndStay(fx)
+  await endAndStay()
   fx.data.auth.reverify = before
   const emil = fx.data.auth.users.at(-1)!
   await become(fx, emil.id)
@@ -1332,7 +1322,7 @@ it('the check before a high-risk action does not let it go on when another perso
   await settle(() => at().startsWith('/s/'), 'the app')
   await wait(500)
   const before = fx.data.auth.reverify
-  await signInAgainAndStay(fx)
+  await endAndStay()
   fx.data.auth.reverify = before
   await become(fx, fx.data.auth.users.at(-1)!.id)
   const { ensureFresh } = await import('@/api/client')
@@ -1362,7 +1352,7 @@ it('a write sent again for want of an answer is not sent in the name of the next
   await settle(() => at().startsWith('/s/'), 'the app')
   await wait(500)
   const me = fx.data.auth.signedIn!
-  await signInAgainAndStay(fx)
+  await endAndStay()
   await become(fx, me)
   const { api } = await import('@/api/client')
   const answer = loseAccountAnswer()
@@ -1391,7 +1381,7 @@ it.each([
   await settle(() => at().startsWith('/s/'), 'the app')
   await wait(500)
   const me = fx.data.auth.signedIn!
-  await signInAgainAndStay(fx)
+  await endAndStay()
   const next = other ? fx.data.auth.users.at(-1)!.id : me
   await become(fx, next)
   const n = fx.requests.length
@@ -1414,7 +1404,7 @@ it('a sign-out pressed on a page left so by the same person ends the session, wi
   await settle(() => at().startsWith('/s/'), 'the app')
   await wait(500)
   const me = fx.data.auth.signedIn!
-  await signInAgainAndStay(fx)
+  await endAndStay()
   await become(fx, me)
   const { prefsStore } = await import('@/lib/prefsStore')
   await act(async () => prefsStore().write('pb.table.x', { w: 1 }))
@@ -1427,7 +1417,7 @@ it('what was begun in a space on a page left so stays the shown person’s throu
   const fx = await boot(withOthers)
   await settle(() => at().startsWith('/s/'), 'the app')
   await wait(500)
-  await signInAgainAndStay(fx)
+  await endAndStay()
   const { spaceApi } = await import('@/api/client')
   const begun = spaceApi('default')
   await become(fx, fx.data.auth.users.at(-1)!.id)

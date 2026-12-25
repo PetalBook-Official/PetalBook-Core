@@ -3,6 +3,7 @@ import { KeyRound, Mail } from 'lucide-react'
 import { api, ApiError, onNextPerson, setReverifyHost } from '@/api/client'
 import type { ReverifyOffer } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
+import { useSignOutTo } from '@/components/layout/useSignOut'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -13,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Steps } from '@/components/ui/motion'
+import { loginUrl } from '@/lib/auth'
 import { useNotice } from '@/lib/useNotice'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { hereAddress } from '@/lib/orgAddress'
@@ -165,6 +167,9 @@ export function ReverifyDialog({
 
   // Signing in again: through a linked provider, or, with none, from the sign-in page.
   const [leaving, setLeaving] = useState('')
+  const signOut = useSignOutTo()
+  const signingOut = useRef<AbortController | null>(null)
+  useEffect(() => () => signingOut.current?.abort(), [])
   const signInAgain = async (start?: string, provider = '') => {
     if (busy) return
     setBusy('leave')
@@ -179,14 +184,13 @@ export function ReverifyDialog({
       setLeaving('')
       return setBusy(null)
     }
-    const back = encodeURIComponent(hereAddress())
-    if (start) return reverifyLeave.to(`/api${start.replace(/^\/api/, '')}?return=${back}`)
-    try {
-      await api.logout()
-    } catch {
-      // Whatever happens, the sign-in page is where this goes.
-    }
-    reverifyLeave.to(`/login?return=${back}`)
+    if (start) return reverifyLeave.to(`/api${start.replace(/^\/api/, '')}?return=${encodeURIComponent(hereAddress())}`)
+    // As every way to sign out: what was not sent is asked about, over this dialog.
+    hold()
+    const { signal } = (signingOut.current = new AbortController())
+    if (await signOut({ to: loginUrl(hereAddress()), signal, onError: setError })) return onCancel()
+    settle()
+    setBusy(null)
   }
 
   const wait = cooling ? t.auth.wait(Math.max(1, Math.ceil((coolUntil - now) / 1000))) : ''

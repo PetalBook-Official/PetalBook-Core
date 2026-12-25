@@ -73,14 +73,8 @@ import {
 import { showInPlace } from '@/editor/showInPlace'
 import { loadMode, saveMode, type EditMode } from '@/source/editMode'
 import type { SourceHandle } from '@/source/SourceEditor'
-import {
-  dropOldSource,
-  saveRawSource,
-  setAsideSource,
-  takeOldSource,
-  useSourceView,
-  type RawSource,
-} from '@/source/useSourceView'
+import { dropOldSource, saveRawSource, setAsideSource, takeOldSource, type RawSource } from '@/source/rawSources'
+import { useSourceView } from '@/source/useSourceView'
 import {
   AlertDialog,
   AlertDialogAction,

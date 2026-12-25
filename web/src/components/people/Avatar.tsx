@@ -7,6 +7,16 @@ import { cn } from 'cn'
 type InitialsAvatar = { initials: string; colour: number }
 export type AvatarSize = 20 | 24 | 32 | 40 | 64 | 96
 
+// The letters keep to their circle where the system makes all text larger, sizes in pixels too (Android): they are
+// drawn as much smaller as `1em` came out larger. Where lengths cannot be divided the rule is left out.
+function Letters({ size, children }: { size: number; children: string }) {
+  return (
+    <span className="whitespace-nowrap" style={{ transform: `scale(min(1, ${size}px / 1em))` }}>
+      {children}
+    </span>
+  )
+}
+
 // A person's picture, or the default: their initials on one of twelve colors (index.css, --avatar-N-bg/-fg; they
 // keep their contrast in both themes). `avatar` is what the server sent; a list that carries none gets the default
 // made here by the server's own rules (lib/avatar). With a name beside it the picture is decoration (`alt=""`), alone
@@ -64,7 +74,7 @@ export function Avatar({
         className,
       )}
     >
-      {initials}
+      <Letters size={fontSize}>{initials}</Letters>
     </span>
   )
 }
@@ -105,18 +115,23 @@ export function OrgLogo({
       />
     )
   const first = Array.from(name.trim())[0]?.toUpperCase() ?? '?'
+  const fontSize = Math.max(9, Math.round(size * 0.5))
   return (
     <span
       {...(beside ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
       data-slot="org-logo"
-      style={{ ...box, fontSize: Math.max(9, Math.round(size * 0.5)) }}
+      style={{ ...box, fontSize }}
       className={cn(
         'flex shrink-0 items-center justify-center bg-muted font-medium text-muted-foreground select-none',
         round,
         className,
       )}
     >
-      {letter ? first : <Building2 style={{ width: size * 0.6, height: size * 0.6 }} aria-hidden="true" />}
+      {letter ? (
+        <Letters size={fontSize}>{first}</Letters>
+      ) : (
+        <Building2 style={{ width: size * 0.6, height: size * 0.6 }} aria-hidden="true" />
+      )}
     </span>
   )
 }

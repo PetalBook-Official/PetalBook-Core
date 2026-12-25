@@ -27,6 +27,7 @@ import { pageOf, settled } from '@/editor/pageLock'
 import { waitForSaves } from '@/editor/saveController'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { spaceUrls } from '@/lib/urls'
+import type { WriteId } from './writeIds'
 import { api, ApiError, setTermsNeeded, spaceApi } from './client'
 import { clearPendingMethod } from '@/lib/lastAccount'
 import { signOutTo } from '@/lib/auth'
@@ -1156,7 +1157,8 @@ export function useCreatePage() {
   const user = useSession().data?.user?.id
   return useMutation({
     mutationKey: ['space', space],
-    mutationFn: (input: CreatePageInput) => spaceApi(space).createPage(input),
+    mutationFn: ({ write, ...input }: CreatePageInput & { write?: WriteId }) =>
+      spaceApi(space).createPage(input, { id: write }),
     onSuccess: (page) => {
       noteMade(space, page)
       // The greeting's "just wrote" goes by what this browser saved, not by the space's recent pages.

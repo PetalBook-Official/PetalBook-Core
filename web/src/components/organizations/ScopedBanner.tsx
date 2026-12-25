@@ -1,19 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { Building2, LogIn } from 'lucide-react'
-import { toast } from 'sonner'
-import { api } from '@/api/client'
-import { applySession } from '@/api/hooks'
 import { RowMenuButton, onBanner } from '@/components/layout/AppMenuButton'
+import { useSignOut } from '@/components/layout/useSignOut'
 import { Button } from '@/components/ui/button'
-import { flushAllSaves } from '@/editor/saveController'
-import { signOutTo } from '@/lib/auth'
-import { actingPersonId } from '@/lib/currentPerson'
-import { keepMadeFor } from '@/lib/currentTenant'
-import { didNotLeave, mayLeave } from '@/lib/leaving'
-import { syncedPrefs } from '@/lib/syncedPrefs'
 import { useTitleBanner } from '@/lib/titleBar'
-import { t } from '@/i18n'
 import { torg } from '@/i18n/orgs'
 
 // The bar of a session that is for one organization only (docs/api.md, "SSO onto an existing account"): its single
@@ -22,7 +12,7 @@ import { torg } from '@/i18n/orgs'
 // send them back through the organization (?local=1), where their own password or passkey opens the whole account.
 // It sits where the view-as bar does (--banner-h, index.css), above everything and in the safe area.
 export function ScopedBanner({ org }: { org: string }) {
-  const qc = useQueryClient()
+  const signOut = useSignOut()
   const [busy, setBusy] = useState(false)
   const titleRow = useTitleBanner()
   useEffect(() => {
@@ -31,32 +21,8 @@ export function ScopedBanner({ org }: { org: string }) {
   }, [])
 
   const signInFully = async () => {
-    // The session to end is this person's: the answer and the saving take a while, and another may sign in meanwhile.
-    const madeFor = keepMadeFor()
-    const who = actingPersonId()
-    if (!(await mayLeave())) return
-    if (actingPersonId() !== who) return didNotLeave()
     setBusy(true)
-    const stay = () => {
-      didNotLeave()
-      setBusy(false)
-    }
-    // What is typed goes to the server first, if it will take it within a few seconds.
-    await Promise.race([flushAllSaves(), new Promise((r) => setTimeout(r, 4000))]).catch(() => undefined)
-    await Promise.race([syncedPrefs()?.flush(), new Promise((r) => setTimeout(r, 2000))]).catch(() => undefined)
-    if (actingPersonId() !== who) return stay()
-    try {
-      await madeFor(() => api.logout())
-    } catch (e) {
-      stay()
-      if (actingPersonId() !== who) return
-      toast.error(e instanceof Error ? e.message : t.auth.failed)
-      return
-    }
-    syncedPrefs()?.reset()
-    // The app leaves for the sign-in page once the session is gone: this one.
-    signOutTo('/login?local=1')
-    applySession(qc, null)
+    if (!(await signOut({ to: '/login?local=1' }))) setBusy(false)
   }
 
   return (

@@ -7,6 +7,7 @@ import { reverifyData, type ReverifyRec } from '@/api/fixtures/routes/reverify'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/reverify'
 import { ts } from '@/i18n/signin'
+import { signedOutUrl, signOutTo } from '@/lib/auth'
 import { click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
 import { expectCompactHit } from '@/testing/touch'
 import { reverifyLeave } from './ReverifyDialog'
@@ -216,11 +217,13 @@ describe('verifying again before a high-risk action', () => {
   })
 
   it('with no provider to name, signing in again is from the sign-in page', async () => {
-    const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
+    window.history.pushState({}, '', '/s/x/p/y')
     await open({ methods: ['signin'], signin: [] })
     await click(button(tr.signInAgain))
-    await settle(() => to.mock.calls.length === 1, 'the navigation')
-    expect(String(to.mock.calls[0][0])).toMatch(/^\/login\?return=/)
+    await settle(() => dialog() === null, 'the dialog to go')
+    expect(signedOutUrl('/')).toBe(`/login?return=${encodeURIComponent('/s/x/p/y')}`)
+    signOutTo(null)
+    window.history.pushState({}, '', '/')
     expect(calls('POST', '/api/logout')).toHaveLength(1)
   })
 

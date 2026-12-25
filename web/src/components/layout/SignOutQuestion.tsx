@@ -1,0 +1,215 @@
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { X } from 'lucide-react'
+import { onNextPerson, onSignedOut } from '@/api/client'
+import { connection } from '@/api/exchange'
+import { Spinner } from '@/components/common'
+import {
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Reveal, Swap } from '@/components/ui/motion'
+import { QuestionFrame, takeTurn } from '@/components/ui/question'
+import type { UnsentText } from '@/editor/unsentOf'
+import { t } from '@/i18n'
+import { touchHit } from '@/lib/touch'
+import { signOutAsk, type Asks, type Shown } from './signOutAsk'
+
+// The question before somebody signs out with texts on this device that the server does not have: send them first, keep
+// them here, or delete them. Closing it means that they do not sign out. It names three at most, so with a hundred it is as
+// small as with four. What each answer does is decided in useSignOut.
+export function SignOutQuestion() {
+  const shown = useSyncExternalStore(signOutAsk.subscribe, signOutAsk.shown)
+  useEffect(() => signOutAsk.host(), [])
+  const wanted = shown?.open ?? false
+  // Another question may be on the screen.
+  const [turn, setTurn] = useState(false)
+  useEffect(() => {
+    if (!wanted) return
+    const leave = takeTurn(() => setTurn(true))
+    // The session has ended by itself, or is somebody else's: there is nothing left to ask, and nothing is deleted.
+    const off = [onSignedOut(signOutAsk.close), onNextPerson(signOutAsk.close)]
+    return () => {
+      setTurn(false)
+      leave()
+      off.forEach((fn) => fn())
+    }
+  }, [wanted])
+  if (!shown) return null
+  return <Asked shown={shown} open={wanted && turn} />
+}
+
+const NAMED = 3
+
+function nameOf(x: UnsentText): string {
+  const words = t.unsent.signOut
+  const name = x.name || t.editor.untitled
+  return x.kind === 'note' ? words.note(name) : x.kind === 'template' ? words.template(name) : name
+}
+
+// Why sending is not offered, if it is not.
+function noSending({ held, texts, keeps }: Asks, away: boolean): string {
+  const words = t.unsent.signOut
+  if (held) return words.held
+  if (texts.every((x) => x.goes === 'stays')) return words.allStay(texts.length)
+  if (away) return words.away
+  const stay = texts.filter((x) => x.goes === 'stays').length
+  return !keeps && stay > 0 ? words.someCannot(stay) : ''
+}
+
+function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }) {
+  const words = t.unsent.signOut
+  const away = useSyncExternalStore(connection.subscribe, () => connection.state() === 'away')
+  const { texts, left, keeps, held } = asks
+  const n = texts.length
+  const asking = phase.is === 'asking'
+  // The ones that failed are the news.
+  const named = (left ? [...texts].sort((a, b) => Number(b.goes === 'send') - Number(a.goes === 'send')) : texts).slice(
+    0,
+    NAMED,
+  )
+  const stay = texts.filter((x) => x.goes === 'stays').length
+  const why = noSending(asks, away)
+  const maySend = !held && !away && stay < n
+  const note = why || (stay > 0 ? words.someStay(stay, !!left) : '')
+
+  const send = useRef<HTMLButtonElement>(null)
+  const keep = useRef<HTMLButtonElement>(null)
+  const stop = useRef<HTMLButtonElement>(null)
+  const close = useRef<HTMLButtonElement>(null)
+  // Never the one that deletes.
+  const first = () => [send, keep, stop, close].map((r) => r.current).find((b) => b && !b.disabled) ?? null
+  // What had the focus went with what was there before, or cannot be pressed any more. Or nothing here had it yet: an
+  // answer within the first frame comes before the frame's own focus, which is then for a button that has gone.
+  const state = `${phase.is} ${maySend}`
+  const was = useRef(state)
+  useEffect(() => {
+    if (was.current === state) return
+    was.current = state
+    const at = document.activeElement
+    const here = at?.closest('[data-slot="sign-out-question"]')
+    if (open && (!here || (at as HTMLButtonElement).disabled)) first()?.focus()
+  }, [state, open])
+
+  const decline = () => (phase.is === 'sending' ? phase.stop() : signOutAsk.answer(null))
+  return (
+    <QuestionFrame
+      open={open}
+      onDecline={() => {
+        decline()
+        if (asking) signOutAsk.close()
+      }}
+      onGone={() => !signOutAsk.shown()?.open && signOutAsk.gone()}
+      busy={phase.is === 'leaving'}
+      sheet
+      data-slot="sign-out-question"
+      className="data-[size=default]:sm:max-w-md"
+      initialFocus={first}
+    >
+      <AlertDialogHeader className="pr-9">
+        <AlertDialogTitle className="[overflow-wrap:anywhere]">
+          <Swap on={`${!!left} ${n}`}>{left ? words.leftTitle(n) : words.title(n)}</Swap>
+        </AlertDialogTitle>
+        <AlertDialogDescription>
+          <Swap on={`${!!left}`}>{left ? words.leftHelp : words.help(n)}</Swap>
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <Swap on={`${!!left} ${named.map((x) => x.id).join('\n')}`}>
+        <ul className="grid gap-2 text-sm" data-slot="sign-out-texts">
+          {named.map((x) => (
+            <li key={x.id} className="min-w-0">
+              <p className="truncate font-medium">{nameOf(x)}</p>
+              {left && (
+                <p className="text-xs text-muted-foreground">
+                  {words.why[x.goes === 'stays' ? 'stays' : (left.get(x.id) ?? 'now')]}
+                </p>
+              )}
+            </li>
+          ))}
+          {n > named.length && <li className="text-muted-foreground">{words.more(n - named.length)}</li>}
+        </ul>
+      </Swap>
+      <div className="grid gap-1.5 text-xs text-pretty text-muted-foreground">
+        <Reveal open={note !== ''}>
+          <p id="sign-out-note" className="text-foreground">
+            {note}
+          </p>
+        </Reveal>
+        <p>{keeps ? words.about : words.keepsNot}</p>
+      </div>
+      <AlertDialogFooter>
+        <Swap on={phase.is} className="flex min-w-full flex-wrap items-center justify-end gap-(--press-gap)">
+          {asking ? (
+            <Fragment key="answers">
+              <AlertDialogAction
+                type="button"
+                variant="destructive"
+                className={touchHit}
+                data-answer="delete"
+                onClick={() => signOutAsk.answer('delete')}
+              >
+                {words.delete}
+              </AlertDialogAction>
+              <AlertDialogAction
+                ref={keep}
+                type="button"
+                variant="outline"
+                className={touchHit}
+                data-answer="keep"
+                disabled={!keeps}
+                onClick={() => signOutAsk.answer('keep')}
+              >
+                {words.keep}
+              </AlertDialogAction>
+              <AlertDialogAction
+                ref={send}
+                type="button"
+                className={touchHit}
+                data-answer="send"
+                disabled={!maySend}
+                aria-describedby={note ? 'sign-out-note' : undefined}
+                onClick={() => signOutAsk.answer('send')}
+              >
+                {left ? words.sendAgain : words.send}
+              </AlertDialogAction>
+            </Fragment>
+          ) : (
+            <Fragment key="working">
+              <span role="status" className="mr-auto flex items-center gap-2 text-sm text-muted-foreground">
+                <Spinner />
+                {phase.is === 'sending' ? words.sending(phase.at, phase.of) : words.leaving}
+              </span>
+              {/* (It stays while the session is being ended, so that the foot keeps its height.) */}
+              <AlertDialogAction
+                ref={stop}
+                type="button"
+                variant="outline"
+                className={touchHit}
+                data-answer="stop"
+                disabled={phase.is === 'leaving' || phase.stopping}
+                onClick={() => phase.is === 'sending' && phase.stop()}
+              >
+                {words.stop}
+              </AlertDialogAction>
+            </Fragment>
+          )}
+        </Swap>
+      </AlertDialogFooter>
+      {asking && (
+        <AlertDialogCancel
+          ref={close}
+          variant="ghost"
+          size="icon-sm"
+          className={`absolute top-2 right-(--press-side) ${touchHit}`}
+          data-answer="close"
+          aria-label={t.common.close}
+        >
+          <X />
+        </AlertDialogCancel>
+      )}
+    </QuestionFrame>
+  )
+}

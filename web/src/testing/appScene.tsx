@@ -54,8 +54,12 @@ export async function closeApp() {
 
 export const wait = (ms = 200) => act(async () => void (await new Promise((r) => setTimeout(r, ms))))
 
-// The app, signed in as the fixtures' administrator, at `path`.
-export async function boot(scene: (d: FixtureData) => void, path = '/'): Promise<FixtureServer> {
+// The app, signed in as the fixtures' administrator, at `path`. `signedIn`: changes the session that the sign-in made.
+export async function boot(
+  scene: (d: FixtureData) => void,
+  path = '/',
+  signedIn?: (d: FixtureData) => void,
+): Promise<FixtureServer> {
   held = late = null
   restoreXhr = installFakeXhr()
   const fx = createFixtureServer({ now: () => Date.now(), mode: 'accounts', data: scene })
@@ -81,6 +85,7 @@ export async function boot(scene: (d: FixtureData) => void, path = '/'): Promise
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password }),
   })
+  signedIn?.(fx.data)
   window.history.pushState({}, '', path)
   const { default: App } = await import('@/App')
   host = document.createElement('div')

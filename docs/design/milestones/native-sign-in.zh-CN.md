@@ -889,11 +889,11 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 
 ### 12.6 在应用中退出登录
 
-首先处理未发送的内容。应用最多等待 5 秒，让各页面完成保存。如果窗口的存储或副本中仍有未发送的内容（server-spaces-offline.zh-CN.md §3.4），则询问：“发送并退出登录”“保存为文件…”“放弃并退出登录”“取消”。之后才执行下列步骤。在这里退出登录会删除副本。这正是它与从别处退出登录的区别：后者把副本保留为只读。
+首先由页面处理未发出的文字：等待编辑器完成保存；如果窗口的存储中仍有未发出的文字，则询问先发送、留在此设备还是删除（storage-and-sync.md，“Signing out”）。随后页面调用 `account.signOut`；外壳列出 `account.signOut.keep` 时附带 `keep`（apps.md §7.2）。副本中未发送的内容（server-spaces-offline.zh-CN.md §3.4）页面并不知道，由应用询问。之后才执行下列步骤。在这里退出登录会删除副本。这正是它与从别处退出登录的区别：后者把副本保留为只读。
 
 1. 用刷新令牌调用 `POST /oauth/revoke`。如果没有网络，下次启动时重试；在此之前令牌继续加密保存并标记为待撤销，不作他用。
 2. 在该分区中调用 `POST /api/logout`，结束窗口的会话。
-3. 对该分区调用 `session.clearStorageData()`。
+3. 对该分区调用 `session.clearStorageData()`；`keep: true` 时只清除 Cookie 和缓存，存储中的文字保留给同一使用者下次登录。
 4. 通知引擎 `signed_out`，引擎删除该账户的副本。
 5. 删除 `account.json` 中该账户的条目，待撤销的（`revoking`）除外。
 
