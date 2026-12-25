@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -426,6 +427,9 @@ func TestAFileIsTooLargeToGoAhead(t *testing.T) {
 // Windows cannot store a folder of this name, and the server has it: what is written
 // in it goes, after a new name and as the page an edit becomes.
 func TestTextInAFolderOfAReservedName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no such folder can be made here, and phones are what this is about")
+	}
 	t.Parallel()
 	const in = "0A0A0A0A01"
 	for _, back := range []bool{false, true} {

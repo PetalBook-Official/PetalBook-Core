@@ -95,6 +95,7 @@ func openDevice(t *testing.T, dir string, more ...func(*device)) *device {
 
 func (d *device) open() {
 	d.t.Helper()
+	d.gone = false
 	ctx := context.Background()
 	if err := os.MkdirAll(d.dir, 0o700); err != nil {
 		d.t.Fatal(err)
@@ -182,7 +183,6 @@ func (d *device) close() {
 func (d *device) restart() {
 	d.t.Helper()
 	d.close()
-	d.gone = false
 	d.open()
 }
 
