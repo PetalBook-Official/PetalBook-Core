@@ -47,6 +47,10 @@ type Part struct {
 	Since string
 	// After is where the part before ended, "" for the first one.
 	After string
+	// Back: the server does not have any more what the copy was told of it before,
+	// so what the set replaces may be nowhere else. It is kept (Options.Kept). It is
+	// said with the first part.
+	Back bool
 	// More are further files of a set that is whole: texts it came without.
 	More bool
 	// Read gives the files to put, and returns where the next part begins, "" when
@@ -72,6 +76,9 @@ type Coming struct {
 	// without an id cannot be named, and a question has room for
 	// space.MaxChangesAsk: with more than that, the copy is Unsure.
 	Also []string
+	// Answers are the commits of the answers since Tip was reached, the newest last.
+	// A server that does not have one of them in its history went back.
+	Answers []string
 	// Commit is that of the set that is being received or placed, "" when there
 	// is none, and Since what it begins from.
 	Commit, Since string
@@ -119,6 +126,7 @@ type comingSet struct {
 	Files  int    `json:"files"` // of these parts
 	Whole  bool   `json:"whole,omitempty"`
 	Begun  bool   `json:"begun,omitempty"`
+	Back   bool   `json:"back,omitempty"`
 }
 
 const (
@@ -187,6 +195,14 @@ func (s *Store) Coming(ctx context.Context) (c Coming, err error) {
 		if c.Tip, err = getState(ctx, s.db, stateTip); err != nil {
 			return err
 		}
+		answers, err := getState(ctx, s.db, stateAnswers)
+		if err != nil {
+			return err
+		}
+		c.Answers = strings.Fields(answers)
+		if len(c.Answers) == 0 {
+			c.Answers = nil
+		}
 		v, err := getState(ctx, s.db, stateUnsure)
 		if c.Unsure = v != ""; c.Unsure || err != nil {
 			return err
@@ -242,7 +258,7 @@ func (s *Store) Receive(ctx context.Context, p Part) error {
 			} else if p.Since != "" && p.Since != tip {
 				return ErrPart
 			}
-			set = comingSet{Commit: p.Commit, Since: p.Since}
+			set = comingSet{Commit: p.Commit, Since: p.Since, Back: p.Back}
 			if err := setComing(ctx, tx, set); err != nil {
 				return err
 			}

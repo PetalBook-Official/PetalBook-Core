@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -544,4 +545,79 @@ func TestSettle(t *testing.T) {
 	if b := w.file(t, "One.md"); !strings.HasSuffix(b, "another\n") {
 		t.Errorf("the draft is not in the file: %q", b)
 	}
+}
+
+// The server was put back to an older state: the page is told once how many texts are
+// kept beside the space, and says when the person was.
+func TestWhatIsKeptBesideASpaceIsTold(t *testing.T) {
+	t.Parallel()
+	w := newWriter(t)
+	before := w.bo.Tip()
+	w.ok(t, "PUT", w.at+"/pages/"+w.page1(), w.with(t, w.page1(), "saved\n"))
+	w.sync(t)
+	w.bo.Rewind(before)
+	w.sync(t)
+	aside := func(n int) {
+		t.Helper()
+		if u := w.unsent(t); u.Aside != n {
+			t.Errorf("%d are told of, not %d", u.Aside, n)
+		}
+		for _, c := range w.e.State().view().Copies {
+			if c.Space == w.bo.ID && c.Aside != n {
+				t.Errorf("%+v", c)
+			}
+		}
+	}
+	aside(1)
+	route := "/api/copies/" + w.bo.ID + "/aside"
+	if got := w.ok(t, "POST", route, obj{"shown": 7}); got["aside"] != 1.0 { // of another time
+		t.Errorf("%v", got)
+	}
+	aside(1)
+	if got := w.ok(t, "POST", route, obj{"shown": 1}); got["aside"] != 0.0 {
+		t.Errorf("%v", got)
+	}
+	aside(0)
+	w.refused(t, "POST", route, obj{"shown": -1}, 400, "invalid")
+	w.refused(t, "POST", "/api/copies/"+w.kim.ID+"/aside", obj{"shown": 1}, 404, "not_found")
+}
+
+// The web app takes nothing for an answer that does not say whose it is: something
+// else in the app may answer where there is no engine (docs/api.md, "Answers that never
+// came").
+func TestEveryAnswerSaysThatItIsTheEngines(t *testing.T) {
+	t.Parallel()
+	w := newWriter(t)
+	says := func(method, path string, status int) {
+		t.Helper()
+		r, err := w.e.Handle(t.Context(), Request{Method: method, Path: path, Header: map[string]string{"Content-Type": "application/json"}, Body: []byte("{}")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		if r.Status != status || r.Header[http.CanonicalHeaderKey(localapi.APIHeader)] != "1" {
+			t.Errorf("%s %s: %d %v", method, path, r.Status, r.Header)
+		}
+	}
+	of := "/device/api/copies/" + w.bo.ID
+	says("GET", "/device"+w.at+"/pages", 200)
+	says("GET", "/device/api/copies", 200)
+	says("GET", of+"/unsent", 200)
+	says("GET", "/device/api/copies/ANOTHER/unsent", 404)
+	says("POST", of+"/aside", 200)
+	says("POST", of+"/settle", 200)
+	says("POST", "/device"+w.at+"/favorites", 409)
+	says("GET", "/elsewhere", 404)
+	w.srv.Grant("bo", w.bo.ID, copies.HeadReadOnly)
+	if err := w.e.SyncNow(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	says("DELETE", "/device"+w.at+"/pages/"+w.page1(), 403)
+	if err := w.e.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.writes = false
+	w.start(t)
+	says("PUT", "/device"+w.at+"/pages/"+w.page1(), 403)
+	says("GET", "/device/api/copies", 404)
 }
