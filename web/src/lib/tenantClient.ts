@@ -2,6 +2,7 @@ import { MutationCache, QueryCache, QueryClient, type QueryFunctionContext } fro
 import { bindPerson, runAs } from './currentPerson'
 import { bindTenant, runInTenant } from './currentTenant'
 import { watchQueries } from './connectionWatch'
+import { followAnswers } from './lastAnswers'
 import { refreshFeaturesOnRefusal } from './features'
 
 // One QueryClient for each organization the person acts in (docs/api.md, "The current organization"): what the app has
@@ -143,6 +144,7 @@ export function tenantClient(main: QueryClient, who: string | null, tenant: stri
     mutationCache: new MutationCache({ onError: (e) => refreshFeaturesOnRefusal(client, e) }),
   })
   watchQueries(client)
+  followAnswers(client, who, tenant)
   mainOf.set(client, main)
   madeFor.set(client, { tenant, who })
   forTenant(client)

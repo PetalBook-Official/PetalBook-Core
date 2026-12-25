@@ -1,13 +1,22 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { CloudUpload, TriangleAlert } from 'lucide-react'
+import { CloudUpload, FilePlus2, FolderInput, Trash2, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { onUnsent, unsentMark, type Unsent } from '@/editor/unsentTexts'
 import { motionOk, MS } from '@/lib/motion'
 import { t } from '@/i18n'
+import { tk } from '@/i18n/kept'
 
-const LOOKS = {
-  waiting: { icon: CloudUpload, tone: 'text-muted-foreground' },
-  attention: { icon: TriangleAlert, tone: 'text-warning-text' },
-} as const
+const QUIET = 'text-muted-foreground'
+const WARNING = 'text-warning-text'
+const { marks } = tk
+const LOOKS: Record<Unsent, { icon: LucideIcon; tone: string; words: string; help: string }> = {
+  waiting: { icon: CloudUpload, tone: QUIET, words: t.unsent.waiting, help: t.unsent.waitingHelp },
+  attention: { icon: TriangleAlert, tone: WARNING, words: t.unsent.attention, help: t.unsent.attentionHelp },
+  // Of a space an app keeps on the device.
+  new: { icon: FilePlus2, tone: QUIET, words: marks.new, help: marks.newHelp },
+  moved: { icon: FolderInput, tone: QUIET, words: marks.moved, help: marks.movedHelp },
+  deleted: { icon: Trash2, tone: QUIET, words: marks.deleted, help: marks.deletedHelp },
+  held: { icon: TriangleAlert, tone: WARNING, words: marks.held, help: marks.heldHelp },
+}
 
 // The mark of a page with text on this device that the server does not have (editor/unsentTexts): the state, not a
 // button. As high as the marks beside it. Its words stand beside the icon where the list is wide, and not at all with
@@ -35,9 +44,7 @@ function Mark({
     const timer = setTimeout(() => onGone(undefined), motionOk() ? MS.fast : 0)
     return () => clearTimeout(timer)
   }, [leaving, onGone])
-  const { icon: Icon, tone } = LOOKS[kind]
-  const words = t.unsent[kind]
-  const help = kind === 'waiting' ? t.unsent.waitingHelp : t.unsent.attentionHelp
+  const { icon: Icon, tone, words, help } = LOOKS[kind]
   return (
     <span
       data-slot="unsent-mark"

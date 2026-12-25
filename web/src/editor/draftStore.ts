@@ -65,6 +65,8 @@ export interface DraftContent {
   // Which edits this text contains (editMark.ts), its own editor first: what tells whether the server's text came
   // after it.
   mark?: string
+  // It was typed on the page as the device has it, in a space kept there (lib/deviceSides), and goes there.
+  device?: true
 }
 
 export interface StoredDraft extends DraftContent {
@@ -92,7 +94,7 @@ export { PREFIX as DRAFT_KEYS, SAVED_PREFIX as SAVED_KEYS }
 
 // Told of every draft this window stores (what it is now) or removes (null), and when the server took something of its
 // page ('reached'). The storage tells the other windows.
-type DraftListener = (ref: string, what: Pick<StoredDraft, 'token' | 'confirmed'> | null | 'reached') => void
+type DraftListener = (ref: string, what: Pick<StoredDraft, 'token' | 'confirmed' | 'device'> | null | 'reached') => void
 const draftListeners = new Set<DraftListener>()
 export function onDraftChange(fn: DraftListener): () => void {
   draftListeners.add(fn)
@@ -533,9 +535,11 @@ export interface DraftStore {
 }
 
 // `hold`: the stored draft with this token is not to be written over; a write puts it aside first, or is refused.
+// `onDevice`: whether what is written now is of the page as the device has it.
 export function draftStoreFor(
   id: string,
   storage: KeyValueStorage | null = browserStorage(),
+  onDevice: () => boolean = () => false,
 ): DraftStore & { hold(token: string): void } {
   pruneExpired(storage)
   let held: string | undefined
@@ -554,7 +558,7 @@ export function draftStoreFor(
       // The person deleted this very text as they signed out, in this window or another: there is nothing to keep.
       if (markLetGo(id, content.mark, storage)) return true
       if (!unchanged() && !putAside(id, content, was, held, storage)) return false
-      if (!saveDraft(id, content, storage)) return false
+      if (!saveDraft(id, onDevice() ? { ...content, device: true } : content, storage)) return false
       last = written.get(id)
       held = undefined
       // The text before this one, when another tab had put it aside.

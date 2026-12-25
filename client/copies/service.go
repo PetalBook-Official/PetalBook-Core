@@ -100,9 +100,17 @@ type Options struct {
 	// (filestore.Options.Look).
 	//
 	// Such a copy is filled from the answers of Upstream.Changes, not by a fetch
-	// (take.go), keeps no attachment but in the cache, and can only be read:
-	// sending from it is not built yet.
+	// (take.go), keeps no attachment but in the cache, and can only be read
+	// without Writes.
 	Stores func(id, root, state string, look bool) gitstore.Store
+	// Writes lets a person write in the copies that Stores keeps, and sends what
+	// they wrote. It is off until all of that is built. A copy with Git is
+	// written in whatever it says.
+	Writes bool
+	// SameIDs gives a copy the id that its space has on the server, where nothing
+	// but the copies of one account is kept. Without it a copy gets an id of its
+	// own, since two accounts may keep one space.
+	SameIDs bool
 	// Beside are the folders that such a store has elsewhere: they go with the
 	// copy.
 	Beside func(id string) []string
@@ -185,11 +193,12 @@ type copyState struct {
 	failed         string // what the last sync hit, "" when it did not
 	quotaAt        string // the commit at which the server had no room for more
 	conflicts      int
-	progress       Progress  // of what is being taken in, without Git
-	taken          int       // how often something was, without Git
-	kept           bool      // to be released, but for what is unsent in it
-	why            string    // one of the Reasons for failed, or ""
-	askedOthers    time.Time // when the other sign-ins were last asked about it
+	conflictPages  []Conflict // what these were, of a copy without Git
+	progress       Progress   // of what is being taken in, without Git
+	taken          int        // how often something was, without Git
+	kept           bool       // to be released, but for what is unsent in it
+	why            string     // one of the Reasons for failed, or ""
+	askedOthers    time.Time  // when the other sign-ins were last asked about it
 	// goneAt is how long the engine had been running at the last answer that
 	// was counted in Gone, nil before the first of this run.
 	goneAt *time.Duration
@@ -1101,7 +1110,7 @@ func (s *Service) MayWrite(id string) error {
 		return &ReadOnlyError{Reason: c.Reason}
 	case c.halfway:
 		return &ReadOnlyError{Reason: ReasonMoving} // a page may be half of one
-	case s.opt.Stores != nil:
+	case s.opt.Stores != nil && !s.opt.Writes:
 		return &ReadOnlyError{Reason: ReasonNotYet}
 	}
 	return nil
@@ -1979,8 +1988,12 @@ type Status struct {
 	// Reason says why, for a copy that is read-only, or that was not made.
 	Reason string
 	// Error is what the last sync hit, "" when it did not.
-	Error     string
-	Unsent    int
+	Error string
+	// Unsent is how many pages and files have something the server does not have.
+	// Without Git it is the number of Items of Unsent, with the drafts.
+	Unsent int
+	// Held are those of them that the server does not take, and Conflicts how many
+	// pages the last change with a conflict had one in, since the start.
 	Held      []Held
 	Conflicts int
 	Synced    time.Time

@@ -36,6 +36,9 @@ func (e *NamesError) Error() string {
 	return fmt.Sprintf("%d files have names that cannot be stored on every system; rename them on the web (%s)", len(e.Paths), strings.Join(e.Paths[:min(3, len(e.Paths))], ", "))
 }
 
+// errSpaceID: Options.SameIDs, and the server's id cannot be one here.
+var errSpaceID = errors.New("the server's id of the space cannot be used on this device")
+
 // Keep makes a copy of a space of the server and keeps it in step from then on.
 // It answers once the copy is noted; it is made in the background (List says
 // how far it is). A copy that is there already is answered as it is.
@@ -108,11 +111,17 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 	if err := gitstore.ValidBranch(branch); err != nil {
 		return "", err
 	}
+	id := in.Space
+	if !s.opt.SameIDs {
+		id = s.newID()
+	} else if !page.ValidID(id) {
+		return "", errSpaceID // it names folders here
+	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
 		name = in.Space
 	}
-	state := row{ID: s.newID(), Account: a.ID, Space: in.Space, Credential: cred.ID, Name: name, Personal: in.Personal, Role: in.Role, Branch: branch,
+	state := row{ID: id, Account: a.ID, Space: in.Space, Credential: cred.ID, Name: name, Personal: in.Personal, Role: in.Role, Branch: branch,
 		Assets: in.Assets, MaxFile: in.MaxFile, State: stateMaking, Created: s.now()}
 	if state.Assets == "" {
 		state.Assets = AssetsInSpace

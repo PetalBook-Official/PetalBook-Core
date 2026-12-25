@@ -2,13 +2,14 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './lib/viewAsBoot'
 import './index.css'
-import App from './App.tsx'
+import App, { queryClient } from './App.tsx'
 import { installAppReady } from './lib/appReady'
 import { installFocusRing } from './lib/focusRing'
 import { installKeyboardAway } from './lib/keyboardAway'
 import { installLastPointer } from './lib/lastPointer'
+import { startFromDevice } from './lib/lastAnswers'
 import { installOwnLinks } from './lib/ownLinks'
-import { setShellLanguage } from './lib/shell'
+import { inShell, setShellLanguage } from './lib/shell'
 import { installStaleChunkHandler } from './lib/staleChunk'
 import { installTitleBar } from './lib/titleBar'
 import { installWindowEdges } from './lib/windowEdges'
@@ -32,8 +33,12 @@ installFocusRing()
 
 const root = document.getElementById('root')!
 installAppReady(root)
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+const draw = () =>
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+// An app begins with what is on the device; reading that takes a moment, and never long.
+if (inShell()) void startFromDevice(queryClient).finally(draw)
+else draw()

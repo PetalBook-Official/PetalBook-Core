@@ -39,6 +39,7 @@ const (
 // receiver is what is needed of the store of a copy.
 type receiver interface {
 	gitstore.Taker
+	UnsentFiles(ctx context.Context) ([]filestore.UnsentFile, error)
 	Coming(ctx context.Context) (filestore.Coming, error)
 	Receive(ctx context.Context, p filestore.Part) error
 }
@@ -117,20 +118,16 @@ func (s *Service) takeInto(ctx context.Context, r row, up Upstream, sp *space.Sp
 			return err
 		}
 	}
-	unsent := r.Unsent
-	if own, ok := st.(gitstore.Unsent); ok {
-		left, err := own.Unsent(ctx)
-		if err != nil {
-			return err
-		}
-		unsent = len(left)
+	items, err := s.items(ctx, r, st)
+	if err != nil {
+		return err
 	}
 	s.mu.Lock()
 	if c := s.copies[r.ID]; c != nil {
 		c.dirty = false // nothing is sent from it
 	}
 	s.mu.Unlock()
-	return s.update(ctx, r.ID, func(r *row) { r.Shared, r.Looked, r.Unsent, r.Synced = tip, tip, unsent, s.now() }, nil)
+	return s.update(ctx, r.ID, func(r *row) { r.Shared, r.Looked, r.Unsent, r.Synced = tip, tip, len(items), s.now() }, nil)
 }
 
 // draftsOf are the pages of a copy that somebody has a draft of.

@@ -16,6 +16,10 @@ import (
 	"petalbook.app/core/engine/space"
 )
 
+// CodeOnlineOnly refuses, with 409, what an engine on a phone leaves to the
+// server (docs/api.md, "Kept spaces on a phone").
+const CodeOnlineOnly = "online_only"
+
 // BadQuery is a listing parameter that cannot be used: 400 invalid.
 type BadQuery string
 

@@ -14,8 +14,9 @@ import { letGo } from './letGo'
 
 // page: a page's own draft. aside: a second text of a page, from another window. shared: of a page that is shared on its
 // own. source: source text whose header does not read. note: a quick note. template: one that met a newer version.
-// unread: a draft in a format this version does not read.
-export type UnsentKind = 'page' | 'aside' | 'shared' | 'source' | 'note' | 'template' | 'unread'
+// unread: a draft in a format this version does not read. device: a change in a space an app keeps on the device, which
+// is no text of this window (lib/deviceCopies has them; components/layout/useSignOut adds them).
+export type UnsentKind = 'page' | 'aside' | 'shared' | 'source' | 'note' | 'template' | 'unread' | 'device'
 
 export interface UnsentText {
   kind: UnsentKind

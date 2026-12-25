@@ -1,0 +1,407 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import type { Editor } from '@tiptap/core'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Page, SpaceInfo } from '@/api/types'
+import { DEMO_MEMBER, MOCK_ADMIN } from '@/api/fixtures/data/people'
+import { fixtureFetch } from '@/api/fixtures/fetch'
+import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
+import { onboardingKey } from '@/lib/onboarding'
+import { badWire } from '@/testing/badWire'
+import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import { click, installDomShims, settle } from '@/testing/harness'
+import { memoryShelf } from '@/testing/memoryShelf'
+import { ours } from '@/testing/ours'
+import { t } from '@/i18n'
+import { tcn } from '@/i18n/connection'
+
+// An app opens with what is on the device, and never waits for the server (docs/design/apps.md §9.5).
+
+beforeAll(installDomShims)
+
+const real = globalThis.fetch
+let fx: FixtureServer
+let net: ReturnType<typeof badWire>
+let shelf: ReturnType<typeof memoryShelf>
+let shell: FakeShell | null
+let root: Root | undefined
+let host: HTMLElement
+
+const nap = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))))
+const text = () => document.body.textContent ?? ''
+const at = () => window.location.pathname
+const main = () => fx.data.spaces[0].info.id
+const me = () => fx.data.auth.users.find((u) => u.username === MOCK_ADMIN.username)!
+const calls = (path: RegExp) => net.asked.filter((a) => path.test(a.path)).length
+
+beforeEach(() => {
+  localStorage.clear()
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+  shelf = memoryShelf()
+  shell = installFakeShell({ platform: 'ios', calls: ['theme.set'] })
+  fx = createFixtureServer({ now: () => Date.now(), mode: 'accounts' })
+  const served = fixtureFetch(fx)
+  net = badWire(async (input, init) => {
+    const nobody = fx.data.auth.signedIn === null && !/\/api\/(session|login|logout|ping)/.test(String(input))
+    return nobody ? ours(JSON.stringify({ error: 'unauthenticated' }), { status: 401 }) : served(input, init)
+  })
+  globalThis.fetch = net.wire
+  for (const u of fx.data.auth.users) localStorage.setItem(onboardingKey(u.id), JSON.stringify({ state: 'done' }))
+})
+afterEach(async () => {
+  net.clear()
+  await stop()
+  shell?.remove()
+  globalThis.fetch = real
+  window.history.replaceState(null, '', '/')
+})
+
+const signIn = (who: { username: string; password: string } = MOCK_ADMIN) =>
+  globalThis.fetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: who.username, password: who.password }),
+  })
+
+async function start(path = '/') {
+  vi.resetModules()
+  window.history.pushState({}, '', path)
+  net.asked.length = 0
+  const { pace } = await import('@/lib/connection')
+  Object.assign(pace, { background: 0, between: 0 })
+  const answers = await import('@/lib/lastAnswers')
+  answers.useShelf(shelf)
+  answers.pacing.settle = 20
+  const { default: App, queryClient } = await import('@/App')
+  await answers.startFromDevice(queryClient)
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  await act(async () => root!.render(<App />))
+}
+async function stop() {
+  if (!root) return
+  await nap(60)
+  await act(async () => root!.unmount())
+  // An app that was ended writes nothing more.
+  ;(await import('@/lib/lastAnswers')).useShelf(null)
+  host.remove()
+  document.body.innerHTML = ''
+  root = undefined
+}
+
+const TITLE = '设备上的页面'
+const long = Array.from({ length: 200 }, (_, i) => `第 ${i} 段，说明一件事。`).join('\n\n')
+function addPage(body = `${long}\n\n最后一段\n`, title = TITLE): string {
+  return (fx.on(main())('POST', '/pages', { folder: '', meta: { title }, body }).body as Page).id
+}
+const pageAt = (id: string) => `/s/${main()}/p/${id}`
+const editor = () => document.querySelector('.tiptap.pb-prose')
+const keptPage = () => document.querySelector('[data-slot="kept-page"]')
+const home = () => settle(() => text().includes(TITLE), 'the home page', 750)
+
+// A first visit with a connection, that opens a page and is closed.
+async function visited(): Promise<string> {
+  await signIn()
+  const id = addPage()
+  await start(`/s/${main()}`)
+  await home()
+  await click(document.querySelector(`main a[href$="/p/${id}"]`))
+  await settle(() => editor() !== null, 'the page', 750)
+  await settle(() => [...shelf.rows.values()].some((r) => r.kind === 'page'), 'the page kept', 200)
+  await stop()
+  return id
+}
+const nothingWaits = () => {
+  expect(document.querySelector('[data-slot="error-state"]')).toBeNull()
+  expect(document.querySelector('[data-slot="page-fallback"]')).toBeNull()
+  expect(document.querySelector('[data-skeleton="home"]')).toBeNull()
+}
+
+describe('a start with something on the device', () => {
+  it('shows the space at once while the server says nothing', async () => {
+    await visited()
+    net.fault(/./, { kind: 'hang' })
+    await start('/')
+    expect(at()).toBe(`/s/${main()}`)
+    await nap(50)
+    expect(text()).toContain(TITLE)
+    expect(text()).toContain(fx.data.spaces[0].info.name)
+    nothingWaits()
+  }, 40_000)
+
+  it('without a connection nothing takes the place of what is there', async () => {
+    await visited()
+    net.fault(/./, { kind: 'reset' })
+    await start('/')
+    await settle(() => document.querySelector('[data-slot="offline-bar"]') !== null, 'the bar', 750)
+    await nap(300)
+    expect(text()).toContain(TITLE)
+    nothingWaits()
+  }, 40_000)
+
+  it('takes what the server says in its place, each asked for once', async () => {
+    const id = await visited()
+    const page = fx.on(main())('GET', `/pages/${id}`).body as Page
+    fx.on(main())('PUT', `/pages/${id}`, { baseRev: page.rev, meta: { ...page.meta, title: '新的名称' }, body: 'x\n' })
+    // The app was closed for an hour.
+    for (const row of shelf.rows.values()) row.at -= 3_600_000
+    await start('/')
+    await settle(() => text().includes('新的名称'), 'the new name', 750)
+    expect(text()).not.toContain(TITLE)
+    expect(calls(/^\/api\/session$/)).toBe(1)
+    expect(calls(/^\/api\/spaces$/)).toBe(1)
+  }, 40_000)
+
+  it('a browser keeps nothing', async () => {
+    shell!.remove()
+    shell = null
+    await signIn()
+    addPage()
+    await start(`/s/${main()}`)
+    await home()
+    await nap(100)
+    expect(shelf.rows.size).toBe(0)
+  }, 40_000)
+})
+
+describe('whose it is', () => {
+  it('a session that is refused after such a start leads to the sign-in page, and takes everything away', async () => {
+    await visited()
+    fx.data.auth.signedIn = null
+    await start('/')
+    await settle(() => at() === '/login', 'the sign-in page', 750)
+    expect(text()).not.toContain(TITLE)
+    await settle(() => shelf.rows.size === 0, 'nothing kept', 200)
+  }, 40_000)
+
+  it('another person who signed in sees nothing of the one before', async () => {
+    await visited()
+    fx.data.auth.users.push(structuredClone(DEMO_MEMBER))
+    expect((await signIn(DEMO_MEMBER)).status).toBe(200)
+    // Nothing but who it is gets an answer, so all that is on the page is the device's.
+    net.fault(/^\/api\/(?!session$)/, { kind: 'hang' })
+    await start('/')
+    await settle(() => calls(/^\/api\/session$/) > 0 && !text().includes(TITLE), 'the other person', 750)
+    await settle(() => [...shelf.rows.keys()].join() === `${DEMO_MEMBER.id}|session`, 'their session alone', 200)
+    expect(text()).not.toContain(TITLE)
+  }, 40_000)
+
+  it('nothing is shown where the device says that nobody, or somebody else, is signed in', async () => {
+    await visited()
+    for (const mark of ['', 'somebody']) {
+      localStorage.setItem('pb.signedIn', mark)
+      net.fault(/./, { kind: 'reset' })
+      await start('/')
+      await nap(100)
+      expect(text()).not.toContain(TITLE)
+      expect(shelf.rows.size).toBe(0)
+      await stop()
+      net.clear()
+    }
+  }, 40_000)
+
+  it('signing out takes it away', async () => {
+    await visited()
+    await start('/')
+    await home()
+    const { api } = await import('@/api/client')
+    const { applySession } = await import('@/api/hooks')
+    const { queryClient } = await import('@/App')
+    await act(async () => {
+      await api.logout(false)
+      applySession(queryClient, null)
+    })
+    await nap(100)
+    expect(shelf.rows.size).toBe(0)
+  }, 40_000)
+
+  it('texts that were not sent have no part in it', async () => {
+    await visited()
+    const draft = `pb.draft.${[me().id, 'elsewhere', '01FZ'].join('/')}`
+    localStorage.setItem(draft, '{"kept":true}')
+    await shelf.clear()
+    fx.data.auth.signedIn = null
+    await start('/')
+    await settle(() => at() === '/login', 'the sign-in page', 750)
+    expect(localStorage.getItem(draft)).toBe('{"kept":true}')
+  }, 40_000)
+})
+
+describe('a page opened before', () => {
+  it('is there to read, whole, and cannot be written on', async () => {
+    const id = await visited()
+    net.fault(/./, { kind: 'reset' })
+    await start(pageAt(id))
+    await settle(() => keptPage() !== null, 'the page', 750)
+    expect(keptPage()!.textContent).toContain(TITLE)
+    expect(keptPage()!.textContent).toContain('最后一段')
+    expect(document.querySelector('[contenteditable="true"]')).toBeNull()
+    // What is typed there would go nowhere.
+    const fields = [...keptPage()!.querySelectorAll('input, textarea, button')]
+    expect(fields.filter((el) => !el.closest('[inert]'))).toEqual([])
+    await settle(() => text().includes(tcn.kept.later), 'when it can be written on', 200)
+    await nap(300)
+    nothingWaits()
+  }, 40_000)
+
+  it('shows while the server says nothing, and becomes the page once it answers', async () => {
+    const id = await visited()
+    let answer = () => {}
+    const until = new Promise<void>((done) => (answer = done))
+    const wire = globalThis.fetch
+    globalThis.fetch = async (i, init) => {
+      if (String(i).endsWith(`/pages/${id}`)) await until
+      return wire(i, init)
+    }
+    await start(pageAt(id))
+    await settle(() => keptPage() !== null, 'the page', 750)
+    expect(text()).toContain(tcn.kept.asking)
+    await act(async () => answer())
+    await settle(() => editor() !== null, 'the editor', 750)
+    expect(keptPage()).toBeNull()
+    expect(text()).not.toContain(tcn.kept.asking)
+    globalThis.fetch = wire
+  }, 40_000)
+
+  it('one never opened says that it is not on this device', async () => {
+    await visited()
+    const id = addPage('nothing', '没有打开过')
+    net.fault(/./, { kind: 'reset' })
+    await start(pageAt(id))
+    await settle(() => text().includes(tcn.under.page.title), 'the notice', 750)
+    expect(keptPage()).toBeNull()
+  }, 40_000)
+
+  it('goes when the server says that it is gone', async () => {
+    const id = await visited()
+    fx.on(main())('DELETE', `/pages/${id}`)
+    await start(pageAt(id))
+    await settle(() => text().includes(t.editor.notFound), 'not found', 750)
+    await settle(() => ![...shelf.rows.values()].some((r) => r.kind === 'page'), 'the page gone', 200)
+  }, 40_000)
+})
+
+describe('what is not kept', () => {
+  it('a space whose access went, with all that was read in it', async () => {
+    await visited()
+    const space = main()
+    expect([...shelf.rows.keys()].some((k) => k.includes(`|${space}|`))).toBe(true)
+    const wire = globalThis.fetch
+    globalThis.fetch = async (i, init) => {
+      if (String(i).includes(`/api/spaces/${space}`))
+        return ours(JSON.stringify({ error: 'not_found' }), { status: 404 })
+      if (!/\/api\/spaces$/.test(String(i))) return wire(i, init)
+      const answer = (await (await wire(i, init)).json()) as { spaces: SpaceInfo[] }
+      return ours(JSON.stringify({ ...answer, spaces: answer.spaces.filter((s) => s.id !== space) }))
+    }
+    await start('/me')
+    await settle(() => ![...shelf.rows.keys()].some((k) => k.includes(`|${space}|`)), 'the space gone', 750)
+    globalThis.fetch = wire
+  }, 40_000)
+
+  it('anything of an organization that allows no offline copies', async () => {
+    const wire = globalThis.fetch
+    globalThis.fetch = async (i, init) => {
+      const res = await wire(i, init)
+      if (!/\/api\/settings/.test(String(i)) || !res.ok) return res
+      const said = (await res.json()) as { features: Record<string, boolean> }
+      return ours(JSON.stringify({ ...said, features: { ...said.features, 'features.offline': false } }))
+    }
+    await signIn()
+    addPage()
+    await start(`/s/${main()}`)
+    await home()
+    await nap(300)
+    // The session alone.
+    expect(shelf.rows.size).toBe(1)
+    globalThis.fetch = wire
+  }, 40_000)
+
+  // (On a phone nothing on the first screens needs to know the settings.)
+  it.each([
+    [false, 0],
+    [true, 2],
+  ])('asks by itself whether the organization allows copies, before any is made: %s', async (allowed, kept) => {
+    vi.resetModules()
+    const answers = await import('@/lib/lastAnswers')
+    const { QueryClient } = await import('@tanstack/react-query')
+    answers.useShelf(shelf)
+    answers.pacing.settle = 5
+    await signIn()
+    const session = await (await globalThis.fetch('/api/session')).json()
+    const spaces = await (await globalThis.fetch('/api/spaces')).json()
+    const wire = globalThis.fetch
+    let settings = 0
+    globalThis.fetch = async (i, init) => {
+      if (!String(i).endsWith('/api/settings')) return wire(i, init)
+      settings++
+      return ours(JSON.stringify({ features: { 'features.offline': allowed }, settings: [], contact: '' }))
+    }
+    const [mainClient, qc] = [new QueryClient(), new QueryClient()]
+    await answers.startFromDevice(mainClient)
+    answers.followAnswers(qc, me().id, 'org')
+    mainClient.setQueryData(['session'], session)
+    qc.setQueryData(['spaces'], spaces)
+    qc.setQueryData(['space', main(), 'tree'], { folders: [] })
+    await new Promise((r) => setTimeout(r, 150))
+    globalThis.fetch = wire
+    expect(settings).toBe(1)
+    const rows = [...shelf.rows.keys()].filter((k) => k.includes('|t|org|') && !k.includes('settings'))
+    expect(rows).toHaveLength(kept)
+    qc.clear()
+    mainClient.clear()
+    answers.useShelf(null)
+  })
+
+  it('the results of a search', async () => {
+    await visited()
+    await start(`/s/${main()}/search?q=${encodeURIComponent('设备')}`)
+    await nap(400)
+    for (const key of shelf.rows.keys()) expect(key).not.toContain('"q"')
+  }, 40_000)
+})
+
+describe('a space the app keeps on the device', () => {
+  let engine: FakeEngine | undefined
+  let online = true
+  afterEach(() => {
+    engine?.remove()
+    engine = undefined
+    online = true
+  })
+
+  it('opens a page that was never opened, takes what is written, and sends it at a later start', async () => {
+    await visited()
+    const id = addPage('第一段\n', '没有打开过')
+    engine = fakeEngine(fx, { online: () => online })
+    engine.keep(main())
+    globalThis.fetch = engine.wire(net.wire)
+    online = false
+    net.fault(/./, { kind: 'reset' })
+    await start(pageAt(id))
+    const prose = () => editor() as (HTMLElement & { editor?: Editor }) | null
+    await settle(
+      () => prose()?.textContent === '第一段' && prose()?.getAttribute('contenteditable') === 'true',
+      'the page',
+      1000,
+    )
+    await act(async () => void prose()!.editor!.commands.insertContentAt(4, '离线写的'))
+    await settle(() => !!engine!.device.data.spaces[0].drafts[id], 'the draft on the device', 750)
+    // The app is ended before the draft is a version.
+    await stop()
+    const stored = () => fx.data.spaces[0].pages.find((p) => p.id === id)!.body
+    expect(stored()).toBe('第一段\n')
+
+    online = true
+    net.clear()
+    await start(pageAt(id))
+    await settle(() => !!prose()?.textContent, 'the page', 1000)
+    expect(prose()!.textContent).toBe('第一段离线写的')
+    await settle(() => stored().includes('离线写的'), 'the text on the server', 1500)
+    expect(prose()!.textContent).toBe('第一段离线写的')
+    expect(fx.data.spaces[0].pages.filter((p) => p.meta.title === '没有打开过')).toHaveLength(1)
+  }, 90_000)
+})

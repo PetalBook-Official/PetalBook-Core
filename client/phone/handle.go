@@ -33,6 +33,10 @@ type Request struct {
 	// Path is the path with the query: /device/api/...
 	Path   string
 	Header map[string]string
+	// Body is the whole body, nil for none. It is bytes and no stream: what may
+	// be written here is text of a bounded size, and an app has it in one piece
+	// before it hands it over. It is only read, and only until Handle returns.
+	Body []byte
 }
 
 // Response is the answer. Body is a stream: the caller closes it, read to its

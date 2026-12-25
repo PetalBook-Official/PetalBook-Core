@@ -27,12 +27,15 @@ export function StillBar({
   known,
   up,
   onPress = () => {},
+  fixed = false,
 }: {
   space: string
   id: string
   known?: KnownDocument
   up?: Up
   onPress?: (button: string) => void
+  // The page is shown as it was kept, and has no editor for now: no button stands for one of the editor's.
+  fixed?: boolean
 }) {
   const phone = useIsMobile()
   const shared = useActiveSpace().spaces.some((s) => s.id === space)
@@ -41,6 +44,12 @@ export function StillBar({
   const { state } = useLocation()
   // (With its history open from the start the bar has other buttons.)
   if (!phone || !known || (state as { openHistory?: boolean } | null)?.openHistory) return <TopBar up={up} />
+  if (fixed)
+    return (
+      <TopBar up={up}>
+        <BarPageTitle of={NOWHERE} text={known.title.trim() || t.editor.untitled} />
+      </TopBar>
+    )
   const press = (label: string) => () => onPress(named(label))
   // Side by side is the text alone in a window this narrow.
   const mode = loadMode() === 'source' ? 'source' : 'rich'

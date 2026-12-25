@@ -253,6 +253,20 @@ html[data-corner]:not([data-status-row]) [data-slot="sidebar-container"] [data-s
     padding-left: var(--side-l);
 }
 
+/* What a space says above its pages begins under what the window keeps free at its top, and the top bar, which leaves the
+   same room above itself, follows without a gap: over that room of the bar's stands the end of the last line. (A page with
+   no top bar has that room already, below.) */
+[data-slot="sidebar-inset"]:has(.bar-line, [data-skeleton="topbar"]) .space-banners {
+    position: relative;
+    z-index: 31;
+    flex: none;
+    padding-top: var(--app-top);
+    margin-bottom: calc(-1 * var(--app-top));
+    pointer-events: none;
+}
+.space-banners > * {
+    pointer-events: auto;
+}
 /* A page with no top bar: the top stays free, on a ground that what scrolls goes under, and fades into. */
 html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
     content: "";

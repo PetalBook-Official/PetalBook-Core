@@ -18,6 +18,7 @@ package filestore
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -38,6 +39,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -606,6 +608,33 @@ func (s *Store) FlushFiles(_ context.Context, ps []string, _ bool) error {
 // Unsent are the paths of what the server does not have, with what cannot be
 // read.
 func (s *Store) Unsent(ctx context.Context) (out []string, err error) {
+	files, err := s.UnsentFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		out = append(out, cmp.Or(f.Record, f.Path, f.From))
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// UnsentFile is a page, or another file, of which the server does not have what
+// is here. It is one, whatever became of it.
+type UnsentFile struct {
+	Page string // the id, "" for what is no page
+	// Path is where it is, "" for one that is deleted, and From where the server
+	// has it, "" for one that is new. Both are "" for one that was made and
+	// deleted while a change on its way names it.
+	Path, From string
+	// Record is the name of a record that cannot be read, "" for every other. Of
+	// such a file nothing is known but, for most pages, the id.
+	Record string
+}
+
+// UnsentFiles are what Unsent names, with what became of each, in the order of
+// their paths. It reads no file and asks no database.
+func (s *Store) UnsentFiles(ctx context.Context) (out []UnsentFile, err error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -613,13 +642,19 @@ func (s *Store) Unsent(ctx context.Context) (out []string, err error) {
 	defer s.mu.RUnlock()
 	for k, r := range s.recs {
 		if !s.ended(k, r) {
-			out = append(out, r.at())
+			out = append(out, UnsentFile{Page: r.Page, Path: r.To.Path, From: r.From.Path})
 		}
 	}
 	for name := range s.held {
-		out = append(out, name)
+		f := UnsentFile{Record: name}
+		if id := strings.TrimSuffix(name, recordExt); page.ValidID(id) {
+			f.Page = id
+		}
+		out = append(out, f)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, func(a, b UnsentFile) int {
+		return cmp.Or(strings.Compare(cmp.Or(a.Path, a.From), cmp.Or(b.Path, b.From)), strings.Compare(a.Page, b.Page), strings.Compare(a.Record, b.Record))
+	})
 	return out, nil
 }
 

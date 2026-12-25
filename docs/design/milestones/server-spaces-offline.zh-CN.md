@@ -604,7 +604,7 @@ apply 同样拒绝这些路径（§1.3）。
   的每个副本重新登记一遍。
 - 副本有自己的本地 id。注册表把 `(account, 服务器空间)` 映射到它。引擎路由
   `GET /api/copies` 列出副本及两个 id。账户视图（§4.3）在两个 id 之间转换（页面 id
-  两边相同）。
+  两边相同）。手机上一个文件夹只有一个账户（§8），副本使用空间在服务器上的 id，无需转换。
 - 各系统的文件夹和各平台的要求见 §10。由此对 apps.md §6.3 有一处修改（已在那里改好）：
   Windows 上数据目录是 `%LOCALAPPDATA%\PetalBook`，而不是 `%APPDATA%`。
   漫游配置文件会在每次登录域时复制几个 GB 的仓库。
@@ -913,9 +913,20 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 | 名称 | 类型 | 参数 | 结果 | 没有时 |
 |---|---|---|---|---|
 | `copies.list` | 调用 | 无 | `[{space, state, unsent}]` | 隐藏 |
-| `copies.set` | 调用 | `{space, keep: bool}` | 无 | 隐藏 |
+| `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户 | 隐藏 |
 | `copies.changed` | 事件 | `{space, state}` | | |
+| `engine.request` | 调用 | `{method, path, headers, body}`：`/device/api` 下的一次写入 | `{status, headers, body}`，即引擎的回答 | 页面用 `fetch` 发送 |
+| `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件…" |
 | `net.changed` | 事件 | `{online}` | | `navigator.onLine` |
+
+- 外壳同时列出 `copies.set` 和 `copies.changed`，且引擎回答
+  `GET /device/api/copies`（docs/api.md，"Kept spaces on a phone"）时，手机上的页面才
+  使用引擎。列表向引擎询问，不用 `copies.list`。
+- `engine.request` 用于不把被拦截请求的正文交给 App 的网页视图，例如 Android。读取始终用
+  `fetch`。
+- 使用引擎的页面在 `account.signOut` 中带 `changes`。`send`：没有剩余的更改，如果有，外壳
+  以 `code: 'unsent'` 拒绝。`export`：外壳先把更改保存为文件，未完成时拒绝。`discard`：
+  用户选择删除它们。
 
 它们是新增的调用和事件，桥的主版本仍为 1。现在一个都不存在，随桌面端的账户窗口
 一起实现。窗口不切换位置，所以没有移交页面的调用。
@@ -952,8 +963,9 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
     阅读。
 - **在后台时**引擎暂停：正在进行的请求被中断，正在写入的一步写完，不再开始新的工作。这不算
   失败，也不会延长下次尝试前的等待。期间仍可阅读页面。
-- **界面通过 `/device/api` 读取。** App 把请求交给引擎，不监听任何网络端口。只回答 `GET` 和
-  `HEAD`，cookie 和凭据都不会传入。
+- **界面通过 `/device/api` 读取。** App 把请求交给引擎，不监听任何网络端口。写入的开关
+  （`Options.Writes`）打开之前只回答 `GET` 和 `HEAD`，cookie 和凭据都不会传入。路由、可以写入的
+  内容、副本的状态和 `settle` 见 docs/api.md 的 "Kept spaces on a phone"。
 - **读取使用 `GET …/changes`**，因为手机没有 Git（2026-12-23 决定）。桌面继续用
   `upload-pack` 抓取。
   - 设备说明自己有哪个提交，得到有差异的文件和页面的文本，每部分最多 32 MiB。由引擎计算

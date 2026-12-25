@@ -54,6 +54,12 @@ export const connectionZhCN = {
     page: { title: '暂时打不开这一页', body: '恢复连接后会自动打开。' },
     part: { title: '暂时无法加载', body: '应用会继续尝试连接。' },
   },
+  // App 在读取到最新内容之前，先显示此设备上保存的页面，只能阅读。
+  kept: {
+    at: (when: string) => `这是此设备上 ${when} 的版本。`,
+    asking: '正在更新…',
+    later: '恢复连接后可以编辑。',
+  },
   tryAgain: '重试',
   // 标题与其后的一句，连成一段。
   whole: (title: string, body: string) => `${title}。${body}`,
