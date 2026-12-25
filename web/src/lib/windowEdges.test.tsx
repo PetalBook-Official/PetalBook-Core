@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { installTitleBar, titleBarState } from './titleBar'
-import { edgePadding, installWindowEdges, useLayerEdges } from './windowEdges'
+import { edgePadding, installWindowEdges, keepBarRoom, useLayerEdges } from './windowEdges'
 
 // The insets a shell sends and the keyboard, as the variables of <html> the stylesheet lays the page out by (edges.css).
 
@@ -44,6 +44,60 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   Reflect.deleteProperty(window, 'visualViewport')
   Reflect.deleteProperty(root, 'clientHeight')
+})
+
+describe('the room for the bar of a shell', () => {
+  const BAR = { ...CLOSED, bottom: 83 }
+  const leave = () => {
+    start({ ...APP, insets: BAR })
+    keepBarRoom(true)
+    keepBarRoom(false)
+    shell!.emit('insets', CLOSED)
+    expect(v('--shell-bottom')).toBe('34px')
+  }
+  afterEach(() => void vi.useRealTimers())
+
+  it('is what it was, from the moment a page has it again, and then what the shell says', () => {
+    leave()
+    keepBarRoom(true)
+    expect(v('--shell-bottom')).toBe('83px')
+    shell!.emit('insets', { ...CLOSED, bottom: 76 })
+    expect(v('--shell-bottom')).toBe('76px')
+  })
+
+  it('is given up where the shell says nothing for a second, or the page goes again', () => {
+    vi.useFakeTimers()
+    leave()
+    keepBarRoom(true)
+    vi.advanceTimersByTime(999)
+    expect(v('--shell-bottom')).toBe('83px')
+    vi.advanceTimersByTime(1)
+    expect(v('--shell-bottom')).toBe('34px')
+    keepBarRoom(false)
+    keepBarRoom(true)
+    // (What it was then was no bar's.)
+    expect(v('--shell-bottom')).toBe('34px')
+  })
+
+  it('is not guessed in a window of another shape, for a bar at the side or under a keyboard', () => {
+    leave()
+    vi.stubGlobal('innerHeight', 402)
+    keepBarRoom(true)
+    expect(v('--shell-bottom')).toBe('34px')
+    vi.stubGlobal('innerHeight', 874)
+    stop!()
+    shell!.remove()
+    leave()
+    shell!.emit('insets', { ...CLOSED, bar: 'side' })
+    keepBarRoom(true)
+    expect(v('--shell-bottom')).toBe('34px')
+    stop!()
+    shell!.remove()
+    leave()
+    see({ height: 500 })
+    keepBarRoom(true)
+    expect(v('--shell-bottom')).toBe('34px')
+  })
 })
 
 describe('the insets', () => {

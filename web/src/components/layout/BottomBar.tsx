@@ -9,7 +9,7 @@ import { useSearchDialog } from '@/components/search/SearchDialog'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useKeyboardOpen } from '@/hooks/use-keyboard-open'
 import { useKeyboardOpen as useScreenKeyboard } from '@/hooks/use-visual-viewport'
-import { useShellBarPlace } from '@/lib/windowEdges'
+import { keepBarRoom, useShellBarPlace } from '@/lib/windowEdges'
 import {
   activeEntry,
   isDocumentPath,
@@ -131,8 +131,9 @@ function useBar(mobile: boolean) {
   // (Whether the first row begins after the system's window buttons.)
   const { start } = useTitleBar()
   const look = JSON.stringify([rights, viewAsId(), signedIn, dark, palette, document.documentElement.lang, start])
-  const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '', look })
-  const roots = { home: space ? urls.home() : '/', notifications: NOTIFICATIONS_PATH, me: ME_PATH }
+  const home = space ? urls.home() : '/'
+  const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '', home, look })
+  const roots = { home, notifications: NOTIFICATIONS_PATH, me: ME_PATH }
 
   // Search and New open over the page: from the settings the page under them comes back first, and then this is pressed.
   const later = useRef<{ id: NavId; at: number } | null>(null)
@@ -396,6 +397,9 @@ function ShellBar({
   const visible = mobile && !makesRoom && !under
   // Whether the page keeps the bar's height free. A bar at the side has no height to keep, and stays in a document.
   const room = mobile && (side || !doc)
+  // (Before the page is put back where it was, which useNavPlaces does in the component around this one.)
+  useLayoutEffect(() => keepBarRoom(room), [room])
+  useLayoutEffect(() => () => keepBarRoom(false), [])
   useEffect(() => setNavBar({ active, visible, unread, canCreate, room }), [active, visible, unread, canCreate, room])
   // The pages around signing in have no bar.
   useEffect(() => () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false, room: false }), [])
