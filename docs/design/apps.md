@@ -687,6 +687,10 @@ device.
   is left out.
 - The same switch is in Settings. Turning it off sends unsent changes first, then
   offers to remove the copy.
+- **On a phone it is one page of the introduction** that a new device shows after its
+  first sign-in, in the apps only, with one sentence on what it is good for (owner,
+  2026-12-24). Whoever turns it off there, or never came to that page, has only the pages
+  they opened, to read (§9.5). Every other space is chosen in its own menu.
 - Phones, once they have copies: the first copy and attachments wait for Wi-Fi
   unless mobile data is allowed.
 
