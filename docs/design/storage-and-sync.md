@@ -230,8 +230,8 @@ that cannot be set aside. The question is the app's own
 (`components/layout/LeaveQuestion.tsx`), says why, and goes by itself once the text is
 stored. One function decides it for buttons, the system's swipe, links, signing out
 and another organization (`editor/leaveRule.ts`, `losesText`), after writing the text
-once more. Signing out sends what it can first; the rest stays in this browser under
-the person's id. Closing the window still asks about everything the server does not
+once more. Signing out sends what it can first, and asks what is to become of the rest
+("Signing out", below). Closing the window still asks about everything the server does not
 have. A text that was left like this is sent by itself once the server can be reached,
 or when its page is opened again.
 
@@ -282,6 +282,32 @@ draft and no version.
   lets somebody edit, in a space they only read, is covered. In the apps that hold
   spaces on the device it is the same code: their engines send the files they hold, and
   not what a window keeps in its storage.
+
+**Signing out.** With texts on this device that the server does not have, signing out asks
+first (`components/layout/useSignOut.ts`, `SignOutQuestion.tsx`): send them first, keep
+them on this device, or delete them. Closing the question means that nobody signs out;
+with nothing unsent nothing is asked. Every button that signs out does this, also those of
+the pages a held session stops at, where nothing can be sent. A session that ended by
+itself, and signing out other devices, ask nothing.
+
+- **What counts** (`editor/unsentOf.ts`), whatever its age: a page's draft without
+  `confirmed`, one put aside, one of a page that is shared on its own, source text whose
+  header does not read, a quick note, a template that met a newer version. Of the person
+  who signs out alone. A draft in a format this version cannot read is neither counted nor
+  deleted, since nothing says whether it was sent. What is only half filled in (a report,
+  feedback) is not stored, and goes as it always has.
+- **Send first** (`sendNow` in `editor/draftSender.ts`) follows the rules of "Sent by
+  itself", for drafts and quick notes; a quick note becomes a page in the inbox by the
+  ordinary `POST /pages`, whose id makes one page of a request that is repeated. The other
+  kinds need the person: the question says that they stay. If something that can be sent
+  was not, nobody is signed out, and the question comes back with the reasons.
+- **Delete** removes exactly the texts that were counted, after the server ended the
+  session: when that fails nothing is gone. A text is known by its token or its mark, so
+  what was typed since stays. A window that still shows a deleted text would write it once
+  more as it goes; a note (`pb.letgo.<page>`, 30 days) keeps it from that, for that very
+  text only (`editor/letGo.ts`).
+- **Without a connection** sending is not offered. Signing out itself needs the server in a
+  browser, so there the person stays signed in, with every text.
 
 **The marks.** In the lists, on the home page and in the favorites a page whose text the
 server does not have says "Not sent", or "Needs attention" when it does not go by itself

@@ -213,7 +213,7 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 
 - **To another site.** The pressed button shows a spinner. The link goes at once; if the page is still there after 400 ms, the card says where it is going and offers to cancel. Coming back with the Back button shows the page as it was.
 - **Into the app.** A copy of the sign-in lies over the app, on a solid ground, while it is put in place, takes no tap, and fades in 200 ms when the app is there, or after 500 ms at the latest.
-- **Signing out** goes to the sign-in at once.
+- **Signing out** goes to the sign-in at once, unless it asks about texts that were not sent. What changes in that question (the progress, the reasons) fades in 150 ms and opens in 200 ms.
 
 ## Into the administration
 

@@ -1565,10 +1565,12 @@ below are part of the desktop step.
 
 ### 12.6 Sign-out in the app
 
-First the unsent text is settled. The app lets pages finish saving for up to 5 s. If
-anything is left, in the window's storage or in the copies
-(server-spaces-offline.md §3.4), it asks: Send and Sign Out, Save as Files…, Sign
-Out and Discard, Cancel. Only then are the steps below taken. Signing out here
+First the unsent text is settled, by the page: it lets the editors finish saving, and if
+anything is left in the window's storage it asks whether to send it first, keep it on
+this device or delete it (storage-and-sync.md, "Signing out"). Then it calls
+`account.signOut`, with `keep` for a shell that lists `account.signOut.keep` (apps.md
+§7.2). What is left in the copies (server-spaces-offline.md §3.4) the page does not know:
+the app asks about that. Only then are the steps below taken. Signing out here
 removes the copies. That is the difference from a sign-out made elsewhere, which
 keeps them, read-only.
 
@@ -1576,7 +1578,8 @@ keeps them, read-only.
    retried at the next start; the token is kept encrypted until then, marked
    for revocation, and not otherwise used.
 2. `POST /api/logout` in the partition, which ends the window's session.
-3. `session.clearStorageData()` on the partition.
+3. `session.clearStorageData()` on the partition; with `keep: true` its cookies and caches
+   only, and the texts in its storage stay for the same person's next sign-in.
 4. The engine gets `signed_out` and removes the account's copies.
 5. The account's entry in `account.json` is deleted, except for a pending
    revocation (`revoking`).
