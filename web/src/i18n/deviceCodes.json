@@ -1,0 +1,55 @@
+{
+  "held": [
+    "copy_setting",
+    "name",
+    "not_a_page",
+    "not_an_ordinary_file",
+    "not_on_this_device",
+    "refused",
+    "too_large",
+    "with_a_held_file"
+  ],
+  "kinds": [
+    "changed",
+    "deleted",
+    "draft",
+    "moved",
+    "new",
+    "unreadable"
+  ],
+  "reasons": [
+    "client_too_old",
+    "disk_full",
+    "failed",
+    "feature_off",
+    "gone",
+    "held",
+    "locked",
+    "moving",
+    "names",
+    "no_common_history",
+    "no_permission",
+    "not_yet",
+    "offline",
+    "other_person",
+    "paused",
+    "removed",
+    "restoring",
+    "server_full",
+    "signed_out",
+    "space_disabled",
+    "unsent",
+    "unshared",
+    "waiting"
+  ],
+  "states": [
+    "error",
+    "making",
+    "offline",
+    "ok",
+    "readonly",
+    "removing",
+    "syncing",
+    "unsent"
+  ]
+}

@@ -13532,7 +13532,9 @@ answers, and so do pages. An address or an id can be used on either side as it i
 off, every request but `GET` and `HEAD` is `403 no_permission`, an earlier version of a
 page is `503 not_cached`, and `/device/api/copies` with what is below it is not answered.
 What follows holds when it is on. A write needs `Content-Type: application/json`, and may
-have `PetalBook-Request` (see "Answers that never came").
+have `PetalBook-Request` (see "Answers that never came"). Every answer of the engine's
+has `PetalBook-API: 1`, refusals and those of `/device/api/copies` too: the page takes one
+without it for something else's.
 
 | Written on the device | Route below `/device/api/spaces/{space}` |
 |---|---|
@@ -13642,8 +13644,10 @@ have had the last copy of a newer text. That is not sent by itself. It is kept b
 space, and is in what `ExportUnsent` writes, in the folder for kept files. So is what
 was damaged, or had no place in the space.
 
-The page says once that there are `aside` such texts, and offers the export. Then it sends
-that number:
+The page says that there are `aside` such texts and how long they stay, and offers the
+export, where the app can export one space (`copies.export`, server-spaces-offline.md §7);
+elsewhere it says nothing, so that nothing is deleted that nobody could get at. An export
+counts as told. When the person puts the message away instead, the page sends that number:
 
 `{"shown": 3}` answers `{"aside": 0}`, what is still to be told. When there is another
 number by now nothing is noted, and the answer is that number. **A text is deleted 30

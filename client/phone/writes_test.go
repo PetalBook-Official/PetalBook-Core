@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -579,4 +580,44 @@ func TestWhatIsKeptBesideASpaceIsTold(t *testing.T) {
 	aside(0)
 	w.refused(t, "POST", route, obj{"shown": -1}, 400, "invalid")
 	w.refused(t, "POST", "/api/copies/"+w.kim.ID+"/aside", obj{"shown": 1}, 404, "not_found")
+}
+
+// The web app takes nothing for an answer that does not say whose it is: something
+// else in the app may answer where there is no engine (docs/api.md, "Answers that never
+// came").
+func TestEveryAnswerSaysThatItIsTheEngines(t *testing.T) {
+	t.Parallel()
+	w := newWriter(t)
+	says := func(method, path string, status int) {
+		t.Helper()
+		r, err := w.e.Handle(t.Context(), Request{Method: method, Path: path, Header: map[string]string{"Content-Type": "application/json"}, Body: []byte("{}")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		if r.Status != status || r.Header[http.CanonicalHeaderKey(localapi.APIHeader)] != "1" {
+			t.Errorf("%s %s: %d %v", method, path, r.Status, r.Header)
+		}
+	}
+	of := "/device/api/copies/" + w.bo.ID
+	says("GET", "/device"+w.at+"/pages", 200)
+	says("GET", "/device/api/copies", 200)
+	says("GET", of+"/unsent", 200)
+	says("GET", "/device/api/copies/ANOTHER/unsent", 404)
+	says("POST", of+"/aside", 200)
+	says("POST", of+"/settle", 200)
+	says("POST", "/device"+w.at+"/favorites", 409)
+	says("GET", "/elsewhere", 404)
+	w.srv.Grant("bo", w.bo.ID, copies.HeadReadOnly)
+	if err := w.e.SyncNow(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	says("DELETE", "/device"+w.at+"/pages/"+w.page1(), 403)
+	if err := w.e.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.writes = false
+	w.start(t)
+	says("PUT", "/device"+w.at+"/pages/"+w.page1(), 403)
+	says("GET", "/device/api/copies", 404)
 }
