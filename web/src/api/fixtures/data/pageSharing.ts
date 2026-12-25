@@ -7,6 +7,7 @@ import { HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
 import type { FixtureData, PageSharingRec, SpaceData, StoredPage } from './model.ts'
 import { blockedBy } from './blocks.ts'
 import { accessOf, generalOf, isMember, maxEditOf, maxOpenOf, numberOf } from './sharing.ts'
+import { pageTexts, refusedIn } from './words.ts'
 
 export const STEPS: GeneralWho[] = ['members', 'organization', 'signedIn', 'anyone']
 export const rankOf = (w: GeneralWho) => STEPS.indexOf(w)
@@ -137,7 +138,8 @@ export function pageSharingOf(
       ends: rec.link.ends === null ? null : rfc3339(rec.link.ends),
       opened: rec.openers.filter((o) => o.link === rec.link!.id && !o.blocked).length,
     },
-    site: { ...site, withheld: [] },
+    // The words that keep the public version from being served.
+    site: { ...site, withheld: site.on ? (refusedIn(d, tenantOfSpace(s), pageTexts(s, p))?.words ?? []) : [] },
     space: { members: Math.max(1, d.area.members[s.info.id]?.length ?? 1), general: generalOf(accessOf(d, s)) },
     can: { people: may('members'), link },
     narrowOnly: !isMember(s) && may('members'),

@@ -74,7 +74,7 @@ import type { FixtureData, SpaceData } from '../data/model.ts'
 import { openToOf } from '../data/sharing.ts'
 import type { UserRec } from '../data/people.ts'
 import { add, find, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
-import { actsAsSite, contactOf, refuseSites } from '../places.ts'
+import { actsAsSite, contactOf, HOME_ID, refuseSites } from '../places.ts'
 import { holdExport } from './safeguards.ts'
 import { serving } from './publish.ts'
 import {
@@ -90,6 +90,7 @@ import {
   isGitHubMore,
   repoItems,
 } from './connections.ts'
+import { refuseName } from '../data/words.ts'
 
 const now = (c: Ctx) => rfc3339(c.now())
 type ProviderInputLike = ProviderInput & { slug?: string }
@@ -1980,12 +1981,12 @@ export const adminRoutes: Route[] = [
   [
     'PATCH',
     '/api/admin/tenants/:id',
-    (c) =>
-      Object.assign(
-        find(A(c).tenants, (t) => t.id === c.params.id, 'the tenant'),
-        c.body,
-        { updated: now(c) },
-      ),
+    (c) => {
+      const t = find(A(c).tenants, (x) => x.id === c.params.id, 'the tenant')
+      // An organization's own administrator is held to the filter; the site's is not.
+      if (!actsAsSite(c) && c.body.name !== t.name) refuseName(c.data, HOME_ID, 'organizationName', c.body.name)
+      return Object.assign(t, c.body, { updated: now(c) })
+    },
   ],
   [
     'DELETE',

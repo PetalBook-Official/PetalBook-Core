@@ -35,6 +35,7 @@ import {
 } from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
 import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
+import { openWithSite } from '../src/api/fixtures/data/pageSharing.ts'
 import type { SharingAccess } from '../src/api/fixtures/data/sharing.ts'
 import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
 import { addFolders, addGroup, addPerson, addSpaces, blockPeople, inviteMe } from '../src/api/fixtures/data/scenes.ts'
@@ -327,6 +328,10 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //   MOCK_READ_ONLY=bytes|pages|tenant  the first space is read only over a quota (its owner's disk, its owner's pages, or the
 //                    organization's disk): the bar above its pages, pages that open read only, no new page, and a draft in the
 //                    page "Draft in progress" (seeded) that can still be typed in and is not saved as a version
+//   MOCK_FILTER=1|many  the word filter: words in every list (Administration, Reports, Word filter), a report by the
+//                    filter, and with MOCK_PUBLISH=1 two public pages that are not shown, a public title that is not and
+//                    the notice; `many`: a thousand refused words and sixty pages. Without it, too, text and names with
+//                    "zzrefuse" or "违禁示例" are refused
 //   MOCK_BLOCKING=1|many  blocked people, and invitations to spaces: three that wait for the administrator (with their
 //                    notices), two people invited to "团队" (which the administrator owns), and olive shares "团队" and
 //                    a page, so blocking her lists them; `many`: a hundred blocked people and twelve invitations
@@ -730,6 +735,72 @@ function seedAnnouncements(d: FixtureData, which: string) {
       )
 }
 
+// MOCK_FILTER (see above): the words are invented.
+function seedFilter(d: FixtureData, many: boolean) {
+  const long = (i: number) => `zz-long-invented-phrase-that-goes-on-and-on-and-on-to-the-end-${i}`.slice(0, 64)
+  const extra = Array.from({ length: many ? 997 : 0 }, (_, i) => (i % 25 === 0 ? long(i) : `zzword${i}`))
+  d.admin.filter.site = {
+    refuse: ['zzblocked', '示例禁词', '另一个示例禁词', ...extra],
+    flag: ['zzflag', '待查示例'],
+    allow: ['zzrefusal'],
+  }
+  d.admin.filter.tenants['01TNACMEXX'] = { refuse: ['zzacme'], flag: ['内部示例'], allow: [] }
+  // Two public pages whose latest version is refused (with MOCK_PUBLISH), and a public title that is.
+  const space = d.spaces[0]!
+  if (space.publishing.section.site) {
+    space.publishing.section.title = 'Team handbook 违禁示例'
+    const titles = ['春季活动安排', 'A very long title of a page about the plans for the spring gathering and more']
+    for (let i = 0; i < (many ? 60 : 2); i++) {
+      const id = `01FPWITHH${String(i).padStart(3, '0')}`
+      const title = titles[i] ?? `示例页面 ${i + 1}`
+      space.pages.push({
+        id,
+        folder: '',
+        file: `${title}.md`,
+        meta: { id, title, created: '2026-12-20', publish: true },
+        body: i % 2 ? 'It says zzrefuse in the second line.\n' : '报名说明里写着违禁示例，需要改掉。\n',
+        updated: Date.now() - (i + 1) * 3_600_000,
+      })
+      space.publishing.order.push(id)
+      openWithSite(d, space, id)
+    }
+    addNotification(d, 'publishing_withheld', space.info.id, {
+      space: space.info.name,
+      page: '01FPWITHH000',
+      title: titles[0],
+      words: ['违禁示例'],
+      count: many ? 60 : 2,
+    })
+  }
+  const at = Date.now() - 3_600_000
+  d.admin.reports.items.push({
+    id: '01RPFILTER',
+    kind: 'public_page',
+    category: 'other',
+    title: '春季招募',
+    to: 'site',
+    tenant: '0000000000',
+    state: 'open',
+    count: 1,
+    url: '/p/handbook/spring',
+    space: { id: space.info.id, name: space.info.name },
+    page: '01PGFILTER1',
+    person: null,
+    organization: null,
+    created: at,
+    last: at,
+    due: at + 72 * 3_600_000,
+    held: false,
+    outcome: null,
+    entries: [{ user: null, category: 'other', filter: true, text: '待查示例\nzzflag', at }],
+    copies: [
+      { n: 1, format: 'markdown', rev: 'r1', at, editor: '', body: '# 春季招募\n\n待查示例，zzflag。\n', files: [] },
+    ],
+    owners: [],
+    members: [],
+  })
+}
+
 // Accounts mode starts with something to look at in the settings: another person who shares a space with the
 // administrator (and the notification of it), a group, GitHub set up on the server, and a space with a problem.
 // MOCK_BLOCKING (see above).
@@ -852,6 +923,7 @@ function seedAccounts(d: FixtureData) {
       space.publishing.order.push(p.id)
     }
   }
+  if (process.env.MOCK_FILTER) seedFilter(d, process.env.MOCK_FILTER === 'many')
 
   const readOnly = process.env.MOCK_READ_ONLY
   if (readOnly) {
