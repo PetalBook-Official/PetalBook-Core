@@ -20,7 +20,7 @@ function Mark({ icon }: { icon: SpaceIcon | null | undefined }) {
   if (!icon) return logo
   if ('url' in icon) return <SpaceMark icon={icon} className={MARK} fallback={logo} />
   return (
-    <span className={`flex items-center justify-center bg-muted text-[18px] ${MARK}`}>
+    <span data-icon-box="" className={`flex items-center justify-center bg-muted text-[18px] ${MARK}`}>
       <SpaceMark icon={icon} className="size-[18px]" />
     </span>
   )
