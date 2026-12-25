@@ -344,11 +344,11 @@ function Count({ n }: { n: number }) {
   )
 }
 
-// A dialog, a sheet or the settings has the screen: the web's own bar is under it, and a shell's is to go. One at the
-// side is beside the settings and the search of a phone, which are pages there, and goes for what else lies over them.
+// A dialog or a sheet has the screen: the web's own bar is under it, and a shell's is to go. The settings and the search of
+// a phone are pages (`data-page`): whether the bar stays beside those is said below, by the page, and not by their ground,
+// which is on the screen a moment longer than they are.
 const OVERLAY = ':is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])'
-const overlaid = () => document.querySelector(OVERLAY) !== null
-const overlaidBeside = () => document.querySelector(`${OVERLAY}:not([data-page])`) !== null
+const overlaid = () => document.querySelector(`${OVERLAY}:not([data-page])`) !== null
 function subscribeOverlaid(changed: () => void) {
   // What lies over the page is put at the end of the body, and a dialog over the settings at the end of their box there.
   const seen = new MutationObserver(() => {
@@ -390,7 +390,7 @@ function ShellBar({
   const keyboard = useScreenKeyboard()
   // (Beside the search it holds still at the bottom: the keyboard lies over it.)
   const makesRoom = side ? keyboard : (editing && !searching) || doc || isSettingsPath(pathname)
-  const under = useSyncExternalStore(subscribeOverlaid, side || searching ? overlaidBeside : overlaid, () => false)
+  const under = useSyncExternalStore(subscribeOverlaid, overlaid, () => false)
   // Beside the search, that is the entry that is on.
   const active = searching ? 'search' : of
   const visible = mobile && !makesRoom && !under

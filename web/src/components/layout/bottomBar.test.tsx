@@ -623,6 +623,25 @@ describe('in a shell that draws the bar', () => {
       expect(told().at(-1)).toMatchObject({ active: 'me', visible: true })
     })
 
+    it.each(['home', 'me'])('at the bottom it holds still while the search goes for %s', async (id) => {
+      await open(home)
+      await insets({ bar: 'bottom' })
+      await select('search')
+      await settle(searching, 'the search')
+      const sent = told().length
+      await select(id)
+      await settle(() => !searching(), 'the page')
+      // The ground of the search is a moment longer on the screen than the search.
+      const ground = document.createElement('div')
+      ground.dataset.slot = 'dialog-overlay'
+      ground.dataset.page = ''
+      await act(async () => void document.body.appendChild(ground))
+      await act(async () => ground.remove())
+      const since = told().slice(sent)
+      expect(since.at(-1)).toMatchObject({ active: id, visible: true })
+      expect(since.filter((b) => b.visible === false)).toEqual([])
+    })
+
     it('New and Search leave the settings for the page under them first', async () => {
       await open('/me')
       await openSettings()

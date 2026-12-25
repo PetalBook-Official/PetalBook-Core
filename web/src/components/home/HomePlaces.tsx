@@ -65,10 +65,9 @@ function Places() {
   const tops = new Set(folders.filter((f) => f.path !== '' && f.path !== inbox).map((f) => f.path.split('/', 1)[0]))
   return (
     <nav aria-label={tnav.places} data-slot="home-places">
-      {/* One column where the text is so large that two would cut the names (the width counts in rem). */}
+      {/* What has a count comes first, side by side. One column where the text is so large that two would cut the names (the width counts in rem). */}
       <ul className="grid grid-cols-2 gap-2 @max-[18rem]:grid-cols-1">
         {inbox !== undefined && <Place to={urls.folder(inbox)} Icon={Inbox} label={t.nav.inbox} count={waiting} />}
-        <Place to={urls.folder('')} Icon={Folder} label={t.nav.folders} />
         {todos && (
           <Place
             to="/todos"
@@ -78,9 +77,10 @@ function Places() {
             name={due > 0 ? ttd.navDue(due) : undefined}
           />
         )}
+        <Place to={urls.folder('')} Icon={Folder} label={t.nav.folders} />
+        <Place to={urls.tags()} Icon={Tag} label={t.nav.tags} />
         {drop && <Place to="/drop" Icon={ArrowRightLeft} label={tdr.nav} />}
         {drop && <Place to="/shared" Icon={Share2} label={tps.shared.title} />}
-        <Place to={urls.tags()} Icon={Tag} label={t.nav.tags} />
       </ul>
       {tops.size > FOLDERS_SHOWN && (
         <Link
