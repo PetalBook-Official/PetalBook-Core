@@ -1404,6 +1404,7 @@
     "capacity": "null|string",
     "category": "string",
     "detail": {
+     "access?": "string",
      "action?": "string",
      "actions?": [
       "string"
@@ -1412,6 +1413,7 @@
      "audience?": "string",
      "before?": "string",
      "bulk?": "string",
+     "by?": "string",
      "bytes?": "number",
      "category?": "string",
      "change?": "string",
@@ -1449,11 +1451,13 @@
      },
      "count?": "number",
      "counts?": {
+      "already_invited?": "number",
       "already_member": "number",
       "duplicate": "number",
       "invalid": "number",
+      "invited?": "number",
       "not_found": "number",
-      "ok": "number"
+      "ok?": "number"
      },
      "created?": "boolean",
      "days?": "null|number",
@@ -1572,6 +1576,7 @@
      },
      "origin?": "string",
      "outcome?": "string",
+     "outside?": "boolean",
      "ownerGroups?": "null",
      "page?": "string",
      "password?": "string",
@@ -8585,6 +8590,16 @@
    }
   ]
  },
+ "POST /api/account/blocks 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
+ "POST /api/account/blocks 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
  "POST /api/account/deletion 400": {
   "error": "string",
   "message": "string",
@@ -8687,6 +8702,11 @@
    "string"
   ],
   "purpose": "string"
+ },
+ "POST /api/account/space-invites/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/tokens 201": {
   "secret": "string",
@@ -11194,11 +11214,13 @@
    }
   ],
   "summary": {
+   "already_invited?": "number",
    "already_member": "number",
    "duplicate": "number",
    "invalid": "number",
+   "invited?": "number",
    "not_found": "number",
-   "ok": "number"
+   "ok?": "number"
   }
  },
  "POST /api/spaces/{}/members/batch 400": {
@@ -11632,8 +11654,13 @@
   "link": "null",
   "narrowOnly": "boolean",
   "organization": {
-   "id": "string",
-   "name": "string"
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
   },
   "people": [
    {
@@ -11888,6 +11915,16 @@
     "name": "string"
    }
   ]
+ },
+ "PUT /api/account/blocks/{} 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
+ "PUT /api/account/blocks/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/announcements/{} 200": {
   "audience": "string",
