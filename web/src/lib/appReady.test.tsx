@@ -179,6 +179,23 @@ describe('app.shown', () => {
     expect(reports()).toEqual([])
   })
 
+  it.each([
+    ['', '/', '[data-slot="page-fallback"]'],
+    [' on the sign-in page', '/login', '[data-carry="waiting"]'],
+  ])('waits for words while there is nothing but pale bars%s', async (_where, path, wait) => {
+    inApp(['app.ready', 'app.shown'])
+    globalThis.fetch = () => new Promise<Response>(() => {})
+    await start(path)
+    await until(() => has(wait) && codeHere(), 'the wait')
+    await step(4_300)
+    expect(has(wait)).toBe(true)
+    expect(shown()).toBe(0)
+    // Before the app takes its launch screen away by itself.
+    await step(2_000)
+    expect(document.querySelector('[data-connection="loading"] button')).not.toBeNull()
+    expect(shown()).toBe(1)
+  })
+
   it('is said where the app is broken, for the words that say so', async () => {
     inApp(['app.ready', 'app.shown'])
     vi.spyOn(console, 'error').mockImplementation(() => {})

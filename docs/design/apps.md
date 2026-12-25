@@ -1732,7 +1732,9 @@ empty page.
   says it once for a page load, after it has painted the first screen with its content,
   the sign-in, a page that says the server cannot be reached, or what it shows when it
   breaks. Where the content takes more than four seconds, it says it with the shapes
-  that wait for the content. If nothing has been said ten seconds after the
+  that wait for the content. A few pale bars on an empty screen do not count: there the
+  mark stands on until the page says that it takes long, with a way to try again, which it
+  then does after five seconds. If nothing has been said ten seconds after the
   start, or the app shows an error page of its own, the app takes the mark away by itself.
   Where the page's process ends meanwhile and the app loads the page again, the mark stays
   for the `app.shown` of the new load, within the same ten seconds. (`app.ready` is another matter:

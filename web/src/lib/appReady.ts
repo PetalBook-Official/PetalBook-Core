@@ -6,6 +6,7 @@
 // said where an error took the page's place.
 //
 // What is on the screen is read from the document, as what shows one is in many places.
+import { isBare } from './bareWait'
 import { has, sayReady, sayShown } from './shell'
 
 // Never a screen: code that has not arrived (CodeWait), what ErrorBoundary shows, and the error of a gate that is a
@@ -27,6 +28,9 @@ const DATA_MS = 10_000
 // The app's launch screen stands over the page until the page has something to show (`app.shown`): a screen, or what
 // says that something is wrong. Where the answers take longer than this, the shapes that wait for them.
 const SHOWN_MS = 4_000
+// But not a few pale bars on an empty screen (lib/bareWait): they are as good as nothing. The launch screen stands on until
+// something can be read beside them, that it takes long (components/ConnectionLabel).
+const SAID = '[data-connection], [data-slot="offline-bar"]'
 
 const CRASH = '[data-slot="crash"], [data-slot="error-state"]'
 
@@ -47,7 +51,13 @@ export function installAppReady(root: Element) {
   }
   if (has('app.ready')) watch(usable, DATA_MS, sayReady)
   if (has('app.shown'))
-    watch((waited) => usable(waited) || document.body.querySelector(CRASH) !== null, SHOWN_MS, sayShown)
+    watch(
+      (waited) =>
+        document.body.querySelector(CRASH) !== null ||
+        (usable(waited) && (!isBare() || document.body.querySelector(SAID) !== null)),
+      SHOWN_MS,
+      sayShown,
+    )
 }
 
 // Says it once, when what is on the screen is so and has been painted. After `ms` it is asked of a screen that waits too.
