@@ -60,8 +60,8 @@ function Button({
   ...props
 }: ButtonPrimitive.Props &
   VariantProps<typeof buttonVariants> & {
-    // The request this button made is running: it takes no other press and keeps its full color, and after a moment a
-    // spinner shows beside its words (which the caller changes: "Signing in…"). That needs room: a button as wide as its
+    // The request this button made is running: it takes no other press and keeps its full color, and a spinner shows at
+    // once beside its words (which the caller changes: "Signing in…"). That needs room: a button as wide as its
     // words is given what the wait is called instead. It keeps its words and its width, the spinner takes their place,
     // and the name is said, not shown.
     busy?: boolean | string
