@@ -102,6 +102,9 @@ let covered = 0
 // How many dialogs, sheets and the like lie over the page.
 let layers = 0
 
+// Less than this in view under the status, and the pages around the app go without their mark (edges.css).
+const LOW_VIEW = 480
+
 // How the keyboard moves, for what goes with it by the stylesheet (bars.css): set before anything hears of it that would be
 // laid out anew, or the movement would begin with the times of the one before.
 function moves() {
@@ -128,6 +131,8 @@ function look() {
   root().toggleAttribute('data-keyboard', now > 0)
   set('--keyboard', now || null)
   set('--view-h', now ? Math.round(page - hidden) : null)
+  const status = parseFloat(getComputedStyle(root()).getPropertyValue('--shell-top')) || 0
+  root().toggleAttribute('data-low-view', page - now - status < LOW_VIEW)
   if (!zoomed) push()
   if (!changed) return
   clearTimeout(settling)
@@ -150,9 +155,9 @@ function push() {
 // The room between the field and the edge of what scrolls it.
 const FIELD_GAP = 12
 
-// Scrolls what is around the field inside its dialog, never the page.
+// Scrolls what is around the field inside its dialog, or on the pages around the app, never the document.
 function showField(field: Element) {
-  const layer = field.closest('[data-layer]')
+  const layer = field.closest('[data-layer], [data-slot="auth-shell"]')
   if (!layer) return
   for (let box = field.parentElement; box && layer.contains(box); box = box.parentElement) {
     if (box.scrollHeight <= box.clientHeight || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue

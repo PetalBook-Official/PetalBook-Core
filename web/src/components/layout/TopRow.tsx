@@ -69,7 +69,7 @@ export function TopRow({
       role="region"
       data-top-row={under ? 'under' : ''}
       inert={leaving}
-      className={`window-banner fixed inset-x-0 z-50 flex items-center gap-2 text-sm transition-colors duration-base motion-reduce:transition-none print:hidden ${look.bar}`}
+      className={`window-banner fixed inset-x-0 ${under ? 'z-[49]' : 'z-50'} flex items-center gap-2 text-sm transition-colors duration-base motion-reduce:transition-none print:hidden ${look.bar}`}
     >
       {titled && !under && <RowMenuButton className={`size-8 ${look.menu}`} />}
       <Swap on={on} className="min-w-0 flex-1">

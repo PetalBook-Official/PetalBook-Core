@@ -279,6 +279,10 @@ function look(root: HTMLElement, depth: number): Shot {
   }
 }
 
+// Longer than this between two frames is a stop; and a step waits no longer than this for its motion.
+const FRAME_MOST = 40
+const WAIT_MOST = 400
+
 // One surface with several stages. When `step` changes, what is on both steps moves to its new place, what is new comes
 // in and what is gone goes out, the way the depth says (deeper comes from the right), and the surface's height follows.
 // Two different elements with one `data-carry` name count as one that moved. Nothing is measured unless the step
@@ -294,6 +298,7 @@ export class Steps extends Component<
 > {
   private root = createRef<HTMLDivElement>()
   private running: Animation[] = []
+  private waiting = 0
   private ghosts: HTMLElement | null = null
   private room: HTMLElement | null = null
 
@@ -421,7 +426,7 @@ export class Steps extends Component<
                 ...(moved ? { transform: `translate(${x}px, ${y}px)` } : {}),
                 ...(faint ? { opacity: from.opacity } : {}),
               },
-              { ease: EASE.move },
+              page ? asPage : { ease: EASE.move },
             ),
           ),
         )
@@ -460,7 +465,11 @@ export class Steps extends Component<
       root.append(room)
       this.room = room
       this.running.push(
-        flow(room, [{ marginTop: `${more - gap}px` }, { marginTop: `${0 - gap}px` }], { ease: EASE.move }),
+        flow(
+          room,
+          [{ marginTop: `${more - gap}px` }, { marginTop: `${0 - gap}px` }],
+          page ? asPage : { ease: EASE.move },
+        ),
       )
     }
     // At its old height again, the page is scrolled as it was, and the browser takes that back as the height goes.
@@ -468,13 +477,33 @@ export class Steps extends Component<
     // Scrolled for another reason (to the new field): the surface goes there from where it was.
     const jumped = before.root === root ? before.top - root.getBoundingClientRect().top : 0
     if (Math.abs(jumped) > 0.5)
-      this.running.push(flow(root, { transform: `translateY(${jumped}px)` }, { ease: EASE.move }))
+      this.running.push(flow(root, { transform: `translateY(${jumped}px)` }, page ? asPage : { ease: EASE.move }))
     const mine = this.running
+    if (page && document.documentElement.hasAttribute('data-keyboard')) this.whenDrawn(mine)
     void Promise.allSettled(mine.map((a) => a.finished)).then(() => this.running === mine && this.rest())
+  }
+
+  // The new step's field takes the focus as it comes, and a phone changes its keyboard for it: for a moment nothing is
+  // drawn, and the motion would be over, or half over, when something is. It waits at its first frame until frames come
+  // one after the other again.
+  private whenDrawn(motions: Animation[]) {
+    for (const a of motions) a.pause()
+    const began = performance.now()
+    let last = began
+    let good = 0
+    const look = () => {
+      const now = performance.now()
+      good = now - last < FRAME_MOST ? good + 1 : 0
+      last = now
+      if (good < 3 && now - began < WAIT_MOST) this.waiting = requestAnimationFrame(look)
+      else for (const a of motions) a.play()
+    }
+    this.waiting = requestAnimationFrame(look)
   }
 
   // Everything in its final state, now.
   private rest() {
+    cancelAnimationFrame(this.waiting)
     const was = this.running
     this.running = []
     for (const a of was) a.cancel()

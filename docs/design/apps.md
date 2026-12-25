@@ -1660,9 +1660,10 @@ of this form 0 and `"system"` are taken.
 **When the shell may hold its native scroll view at 0.** The system pans the page to
 show what is written in, and on some pages nothing else does. So the shell may keep the
 native scroll view at 0 only while `<html>` has the attribute `data-page-still`, and
-must leave it alone at every other time, however short the document is: the sign-in, a
+must leave it alone at every other time, however short the document is: a
 list with a search field and a field in a popover are shown by the system's pan. The
-web sets the attribute while the page on the screen scrolls in its own box (below) and
+pages around the app (sign-in and its like) have it all along: they scroll in a box of
+their own and are laid out above the keyboard. Elsewhere the web sets the attribute while the page on the screen scrolls in its own box (below) and
 the focus is in that page, in a dialog or sheet over it, or nowhere. It then makes room
 for the keyboard and scrolls what is written in into view itself: the text, the title,
 the subtitle, the tags, the sources, the properties and the Markdown source. The

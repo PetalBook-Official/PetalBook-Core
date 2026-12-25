@@ -14,6 +14,7 @@ import { useKeyboardOpen } from '@/hooks/use-keyboard-open'
 import { useSystemOffline } from '@/hooks/use-system-offline'
 import { tcn } from '@/i18n/connection'
 import { typing } from '@/lib/motion'
+import { tryAgain, useTrying } from '@/lib/tryAgain'
 import { cn } from '@/lib/utils'
 import { useOfflineBar, type Told } from '@/lib/offlineBar'
 import { underPicture } from '@/lib/pageBack'
@@ -72,7 +73,7 @@ export function OfflineBar() {
   const cause = useSyncExternalStore(connection.subscribe, connection.cause)
   const noNetwork = useSystemOffline()
   const goes = useSyncExternalStore(onUnsent, isKept)
-  const [busy, setBusy] = useState(false)
+  const trying = useTrying()
 
   // What it said last holds while it goes; and until the label says otherwise nothing is back.
   const saying = {
@@ -86,7 +87,7 @@ export function OfflineBar() {
   if (next.back !== last.back || next.kept !== last.kept || next.reason !== last.reason) setLast(next)
   if (!drawn) return null
 
-  const { away } = tcn.label
+  const away = trying === null ? tcn.label.away : tcn.bar[trying]
   // Under another row there is one line: what is written comes before the reason, which a narrow window has no room for.
   // Alone, a narrow window has two.
   const { reason } = next
@@ -95,24 +96,25 @@ export function OfflineBar() {
   const wide = rest ? tcn.whole(away, rest) : away
   const more = next.kept ? (under ? tcn.bar.keptShort : tcn.bar.keptBrief) : under ? '' : reason
   const narrow = more ? tcn.whole(away, more) : away
-  const retry = async () => {
-    setBusy(true)
-    await connection.knock(true)
-    setBusy(false)
-  }
-  const Icon = next.back ? CircleCheck : CloudOff
+  const busy = trying === 'trying'
+  const Icon = next.back ? CircleCheck : busy ? RotateCw : CloudOff
   return (
     <TopRow
       elRef={el}
       look={LOOK}
       height="--offline-text"
-      on={next.back ? 'back' : 'away'}
+      on={next.back ? 'back' : (trying ?? 'away')}
       leaving={!want}
       under={under}
       aria-label={tcn.bar.region}
       data-slot="offline-bar"
       data-told={next.back ? 'back' : 'away'}
-      lead={<Icon className="size-4 shrink-0" aria-hidden="true" />}
+      lead={
+        <Icon
+          className={cn('size-4 shrink-0', busy && !next.back && 'animate-spin motion-reduce:animate-none')}
+          aria-hidden="true"
+        />
+      }
       text={
         next.back ? (
           tcn.bar.back
@@ -128,10 +130,11 @@ export function OfflineBar() {
           <RowButton
             icon={RotateCw}
             label={tcn.tryAgain}
-            busy={busy ? tcn.bar.trying : undefined}
+            // The icon before the words turns, and the words say it.
+            disabled={busy}
             focusableWhenDisabled
-            onClick={() => void retry()}
-            className={cn(LOOK.button, under ? LOW : LOW_WINDOW)}
+            onClick={() => void tryAgain()}
+            className={cn(LOOK.button, under ? LOW : LOW_WINDOW, busy && 'opacity-50')}
           />
         )
       }

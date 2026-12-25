@@ -200,6 +200,46 @@ describe('a step', () => {
     expect(card.style.overflowX).toBe('')
   })
 
+  it('waits at its first frame while a phone changes its keyboard and draws nothing', async () => {
+    const calls: string[] = []
+    const animate = Element.prototype.animate
+    Object.assign(Element.prototype, {
+      animate(this: HTMLElement, frames: Keyframe[]) {
+        const a = fakeAnimate.call(this, frames)
+        return Object.assign(a, { pause: () => calls.push('pause'), play: () => calls.push('play') })
+      },
+    })
+    let now = 0
+    let next: (() => void) | undefined
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => ((next = () => fn(now)), 1))
+    const frame = (ms: number) => ((now += ms), next!())
+    vi.mocked(window.matchMedia).mockImplementation(
+      (media: string) => ({ matches: media.includes('max-width'), media }) as MediaQueryList,
+    )
+    document.documentElement.toggleAttribute('data-keyboard', true)
+    const Page = ({ n }: { n: number }) => (
+      <Steps step={`${n}`} depth={n} pages>
+        <p key={n}>{n}</p>
+      </Steps>
+    )
+    try {
+      await show(<Page n={0} />)
+      await show(<Page n={1} />)
+      expect(calls).toContain('pause')
+      frame(16)
+      frame(170)
+      frame(16)
+      frame(16)
+      expect(calls).not.toContain('play')
+      frame(16)
+      expect(calls).toContain('play')
+    } finally {
+      document.documentElement.removeAttribute('data-keyboard')
+      Object.assign(Element.prototype, { animate })
+    }
+  })
+
   it('the address is one thing on both steps: it goes from the field to its row without fading', async () => {
     await show(<Card step="address" depth={0} />)
     await show(<Card step="password" depth={1} />)
