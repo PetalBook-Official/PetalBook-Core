@@ -23,6 +23,7 @@ type Copy struct {
 	Unsent    int    `json:"unsent"`
 	Held      int    `json:"held"`
 	Conflicts int    `json:"conflicts"`
+	Aside     int    `json:"aside,omitempty"`
 	Synced    int64  `json:"synced,omitempty"`
 	KeptUntil int64  `json:"keptUntil,omitempty"`
 	Next      int64  `json:"next,omitempty"`
@@ -55,7 +56,7 @@ func (s State) view() Copies {
 	out := Copies{Reason: s.Reason, Copies: make([]Copy, 0, len(s.Spaces))}
 	for _, c := range s.Spaces {
 		out.Copies = append(out.Copies, Copy{Space: c.Space, Name: c.Name, Personal: c.Personal, State: c.State, Reason: c.Reason, Files: c.Files, Of: c.Of,
-			Unsent: c.Unsent, Held: c.Held, Conflicts: c.Conflicts, Synced: c.Synced, KeptUntil: c.KeptUntil, Next: c.Next})
+			Unsent: c.Unsent, Held: c.Held, Conflicts: c.Conflicts, Aside: c.Aside, Synced: c.Synced, KeptUntil: c.KeptUntil, Next: c.Next})
 	}
 	return out
 }

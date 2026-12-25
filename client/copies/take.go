@@ -27,6 +27,8 @@ import (
 //	... which the server does not have now     from the start, of its commit now
 //	the server went back, or the store does    every file by its id, then the texts
 //	not know what it has                       that are not here
+//	the server lacks a commit it had named     the same, and what it replaces is
+//	before                                     kept beside the copy (Part.Back)
 //	nothing is coming                          what changed since the store's commit,
 //	                                           and the pages that an answer to a
 //	                                           change has brought further than that
@@ -46,6 +48,10 @@ type receiver interface {
 	Send(ctx context.Context, id string, paths []string) error
 	Sent(ctx context.Context) ([]filestore.Change, error)
 	Answered(ctx context.Context, id string, a filestore.Answer) error
+	Settled(ctx context.Context, id string) error
+	Rebase(ctx context.Context, files []filestore.Name, change string) error
+	Mark(ctx context.Context) (string, error)
+	ReadBlobsByID(ctx context.Context, ids []string) (map[string][]byte, error)
 }
 
 // errNoReceiver: the app has given a store that nothing can be put into.
@@ -272,6 +278,13 @@ func (t *taking) run(ctx context.Context, place func(context.Context) error) (st
 				q.Also = c.Also // in every part, those it was begun with
 			}
 		}
+		if q.At == "" {
+			// Only its own word on these tells whether it went back: a server that is
+			// at the copy's commit may have lost the answers since.
+			if q.Ask = c.Answers; q.Since == "" && c.Tip != "" {
+				q.Ask = append(slices.Clone(q.Ask), c.Tip)
+			}
+		}
 		switch err := t.set(ctx, q, c.Tip, had); {
 		case err == nil:
 			begun, anew, missing = true, false, -1
@@ -301,8 +314,9 @@ var (
 // set receives a set of files, or the rest of one, of which had are here. tip is
 // the commit the copy is at.
 func (t *taking) set(ctx context.Context, q space.ChangesRequest, tip string, had int) error {
+	back := false
 	step := t.step(func(files []filestore.File, after, next string) error {
-		return t.st.Receive(ctx, filestore.Part{Commit: q.At, Since: q.Since, After: after, Read: giving(files, next)})
+		return t.st.Receive(ctx, filestore.Part{Commit: q.At, Since: q.Since, After: after, Back: back, Read: giving(files, next)})
 	})
 	step.after = q.After
 	for {
@@ -310,9 +324,13 @@ func (t *taking) set(ctx context.Context, q space.ChangesRequest, tip string, ha
 			switch {
 			case q.Since != "" && !st.Follows:
 				return errWentBack
+			case slices.ContainsFunc(q.Ask, func(c string) bool { return !slices.Contains(st.Asked, c) }):
+				back = true
+				t.s.log.Warn("the server went back to an older state; what it replaces is kept beside the copy", "space", t.id)
 			case q.At == "" && q.Since != "" && st.Tip == tip:
 				return errNothingNew
 			}
+			q.Ask = nil
 			q.At = st.Tip // what follows is of this commit
 			step.had, step.of = had, had+st.Files
 			t.shown(step.had, step.of)

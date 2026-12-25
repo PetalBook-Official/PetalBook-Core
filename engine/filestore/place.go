@@ -795,6 +795,11 @@ func (s *Store) makeBatch(ctx context.Context, pl *placing, items []*item) (chan
 			return nil, err
 		}
 	}
+	if pl.set.Back {
+		if err := s.keepLast(ctx, items); err != nil {
+			return nil, err
+		}
+	}
 	var leaving []string
 	for p := range leaves {
 		if !comes[p] {
@@ -1002,6 +1007,30 @@ func (s *Store) writeTemp(ctx context.Context, sd side, top, flush bool) (string
 	return writeTempIn(dir, data, mode, flush)
 }
 
+// keepLast keeps the texts that a server which went back replaces or takes away:
+// this may be the last device that has them. Of a page that waits it is done now,
+// when that is known; one with an edit has the text in that.
+func (s *Store) keepLast(ctx context.Context, items []*item) error {
+	for _, i := range items {
+		if !i.has || !i.old.here || !isPage(i.old.side.Path) || !i.gone && i.old.side.Blob == i.next.Blob {
+			continue
+		}
+		if r := s.recs[i.key]; r != nil && r.ToText {
+			continue
+		}
+		data, ok, err := getText(ctx, s.db, i.old.side.Blob)
+		if err != nil {
+			return err
+		} else if !ok {
+			continue // damaged on the disk, and said so (PutRight)
+		}
+		if err := s.keepText(i.old.side.Path, data); err != nil {
+			return err
+		}
+	}
+	return s.step("last texts kept")
+}
+
 // putWas keeps the text of a page that another one takes the place of (keepReplaced).
 func putWas(ctx context.Context, q asker, r row, now time.Time) error {
 	_, err := q.ExecContext(ctx, `INSERT OR REPLACE INTO was (blob, key, at) VALUES (?, ?, ?)`, r.side.Blob, r.key, now.Unix())
@@ -1078,7 +1107,7 @@ func (s *Store) finishSet(ctx context.Context, pl *placing) error {
 			if err := setState(ctx, tx, stateTip, pl.set.Commit); err != nil {
 				return err
 			}
-			names := []string{stateComing, stateLoose}
+			names := []string{stateComing, stateLoose, stateAnswers}
 			if pl.set.Since == "" {
 				names = append(names, stateUnsure)
 			}

@@ -54,7 +54,7 @@ func TestKeptAgainWithSomethingUnsent(t *testing.T) {
 				if err := a.e.SyncNow(t.Context()); err == nil {
 					t.Fatal("the copy was made")
 				}
-				s := until(t, a.e, "not made", func(s State) bool { return len(s.Spaces) == 1 && !done(s) })
+				s := until(t, a.e, "not made", func(s State) bool { return len(s.Spaces) == 1 && !done(s) && s.Spaces[0].Reason != "" }) // (it is tried again meanwhile)
 				if want := map[string]string{"not now": ReasonWaiting, "refused": copies.ReasonNoPermission, "not known": copies.ReasonGone}[answer]; s.Spaces[0].Reason != want {
 					t.Errorf("%+v", s)
 				}
