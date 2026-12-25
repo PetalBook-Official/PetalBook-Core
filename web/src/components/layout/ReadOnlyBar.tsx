@@ -6,6 +6,7 @@ import type { SettingsState } from '@/components/settings/useSettings'
 import { settingsPreload } from '@/lib/preload'
 import { formatUsed } from '@/lib/usage'
 import { tu } from '@/i18n/usage'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Reveal } from '@/components/ui/motion'
 
 // A line above the pages of a space that is read only because a byte or page quota it counts toward is over (docs/api.md,
@@ -46,10 +47,12 @@ function Bar({
         <p className="font-medium break-words">{r.title(quota.quota, quota.scope)}</p>
         {/* On a phone the numbers go with the ways out, so the bar is a title and one line. */}
         <p className="break-words max-md:hidden">{r.body(used, limit)}</p>
-        <details className="group mt-1">
-          <summary className="inline-flex cursor-pointer items-center rounded-md py-1 font-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y">
-            {r.ways}
-          </summary>
+        <Disclosure
+          className="mt-1"
+          label={r.ways}
+          mark={false}
+          buttonClassName="rounded-md py-1 font-medium underline underline-offset-2"
+        >
           <p className="mt-1 break-words md:hidden">{r.body(used, limit)}</p>
           <ul className="mt-1 list-disc space-y-1 pl-5 break-words">
             <li>{r.free(quota.quota)}</li>
@@ -68,7 +71,7 @@ function Bar({
             )}
             <li>{r.ask}</li>
           </ul>
-        </details>
+        </Disclosure>
       </div>
     </div>
   )

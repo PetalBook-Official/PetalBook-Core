@@ -1,18 +1,16 @@
-import { ChevronRight } from 'lucide-react'
+import { Disclosure } from '@/components/ui/disclosure'
 import { tp } from '@/i18n/props'
 
 // The fields the system keeps (the page's id and the day it was made): shown, never edited. Collapsed, so they stay out
 // of the way.
 export function SystemFields({ id, created }: { id: string; created?: string }) {
   return (
-    <details className="group text-xs text-muted-foreground" data-slot="system-fields">
-      <summary className="flex min-h-8 cursor-pointer touch-hit-y list-none items-center gap-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-        <ChevronRight
-          className="size-3.5 transition-transform duration-base ease-move group-open:rotate-90"
-          aria-hidden
-        />
-        {tp.panel.system}
-      </summary>
+    <Disclosure
+      className="text-xs text-muted-foreground"
+      data-slot="system-fields"
+      label={tp.panel.system}
+      buttonClassName="min-h-8"
+    >
       <dl className="mt-1 grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-3 gap-y-1" title={tp.panel.systemHelp}>
         <dt>{tp.panel.systemId}</dt>
         <dd className="font-mono text-foreground/80 select-all" data-field="id">
@@ -27,6 +25,6 @@ export function SystemFields({ id, created }: { id: string; created?: string }) 
           </>
         )}
       </dl>
-    </details>
+    </Disclosure>
   )
 }

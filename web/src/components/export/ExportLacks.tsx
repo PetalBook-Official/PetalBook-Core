@@ -1,4 +1,5 @@
 import type { ExportLack } from '@/api/types'
+import { Disclosure } from '@/components/ui/disclosure'
 import { exportLackText, tmx } from '@/i18n/myExports'
 
 // What a finished export could not include: how many attachments, and which when it is opened. Nothing for one that has
@@ -9,8 +10,11 @@ export function ExportLacks(props: { missing: number; warnings: string[]; lacks?
   // Told line for line only when each line has its own.
   const lacks = props.lacks?.length === warnings.length ? props.lacks : []
   return (
-    <details className="pb-fade mt-1 max-w-full text-xs whitespace-normal text-warning-text" data-slot={slot}>
-      <summary className="cursor-pointer touch-hit-y">{missing > 0 ? tmx.missing(missing) : tmx.warnings}</summary>
+    <Disclosure
+      className="pb-fade mt-1 max-w-full text-xs whitespace-normal text-warning-text"
+      data-slot={slot}
+      label={missing > 0 ? tmx.missing(missing) : tmx.warnings}
+    >
       <ul className="mt-1 max-h-60 list-disc space-y-0.5 overflow-y-auto pl-5 text-muted-foreground">
         {warnings.map((w, i) => (
           <li key={i} className="[overflow-wrap:anywhere]">
@@ -19,6 +23,6 @@ export function ExportLacks(props: { missing: number; warnings: string[]; lacks?
         ))}
       </ul>
       {missing > 0 && <p className="mt-1 text-muted-foreground">{tmx.missingList}</p>}
-    </details>
+    </Disclosure>
   )
 }

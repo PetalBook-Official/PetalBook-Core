@@ -13,6 +13,7 @@ import type { EditorState } from '@tiptap/pm/state'
 import { Selection } from '@tiptap/pm/state'
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model'
 import { TableMap, cellAround } from '@tiptap/pm/tables'
+import { withBlockMotion } from '../block/blockMotion'
 import { closeGroup } from '../closeGroup'
 
 export type Align = 'left' | 'center' | 'right' | null
@@ -113,9 +114,11 @@ const hasCell = (state: EditorState, ref: CellRef): boolean => {
 }
 const act = (editor: Editor, ref: CellRef, then: (chain: Chain) => Chain): boolean =>
   hasCell(editor.state, ref) &&
-  then(editor.chain().command(selectCell(ref)))
-    .focus()
-    .run()
+  withBlockMotion(editor, ref.tablePos + 1, () =>
+    then(editor.chain().command(selectCell(ref)))
+      .focus()
+      .run(),
+  )
 
 // --- the actions of the controls ---
 

@@ -161,8 +161,7 @@ describe('the small motions', () => {
     ['components/ui/switch', 'transition-transform duration-base ease-move'],
     ['components/todos/TodosPage', 'transition-transform duration-base ease-move'],
     ['components/licenses/OpenSourceLicenses', 'transition-transform duration-base ease-move'],
-    ['components/editor/PropertyPanel', 'transition-transform duration-base ease-move group-open:rotate-90'],
-    ['components/editor/SystemFields', 'transition-transform duration-base ease-move group-open:rotate-90'],
+    ['components/ui/disclosure', 'transition-transform duration-base ease-move'],
     ['components/admin/StorageBudget', 'transition-transform duration-base ease-move'],
     ['components/admin/home/Attention', 'transition-transform duration-base ease-move'],
     ['components/sharing/GeneralSelect', 'transition-[grid-template-columns] duration-base ease-move'],
@@ -180,5 +179,12 @@ describe('the small motions', () => {
 
   it('fades in the hint of a scope chosen in the search', () => {
     expect(of('components/search/SearchDialog')).toMatch(/className="pb-fade [^"]*">\s*<AllSpacesEmpty/)
+  })
+})
+
+describe('what is folded away', () => {
+  it('opens and closes in its own time: no <details>, which does both in one frame (ui/disclosure)', () => {
+    const native = Object.entries(sources).filter(([, text]) => /<details[\s>]/.test(text))
+    expect(native.map(([path]) => path)).toEqual([])
   })
 })

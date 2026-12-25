@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
-import { BubbleMenu } from '@tiptap/react/menus'
+import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import { Bold, Code, ExternalLink, Italic, Link2, Link2Off, Strikethrough, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { touchDense } from '@/lib/touch'
@@ -12,11 +12,39 @@ import { tps } from '@/i18n/pageSharing'
 import { resolveAddressIn } from './pageFiles'
 import { linkOpening } from '@/lib/fileAddress'
 import { pageLinksOf } from './pageLinks'
-import { Reveal } from '@/components/ui/motion'
+import { Reveal, Swap } from '@/components/ui/motion'
+import { popIn, popOut } from './pop'
 import { removeLink } from '@/editor/removeLink'
 
 const panel =
   'flex items-center gap-0.5 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10'
+
+// A panel comes and goes as a popover does. What takes it off the page is the editor, not React, in the middle of a change:
+// a copy of it as it was goes out in its place.
+function usePop(options: BubbleMenuProps['options']) {
+  const menu = useRef<HTMLDivElement>(null)
+  // (The same object each time: another one is told to the editor.)
+  const [all] = useState<BubbleMenuProps['options']>(() => {
+    let around: HTMLElement | null = null
+    let clear = () => {}
+    return {
+      ...options,
+      onShow: () => {
+        clear()
+        const el = menu.current
+        around = el?.parentElement ?? null
+        // Placed by the width it will have: squeezed beside the text, it would reach over the edge of a phone's window.
+        if (el) el.style.width = 'max-content'
+        if (el?.firstElementChild instanceof HTMLElement) popIn(el.firstElementChild)
+      },
+      onHide: () => {
+        if (around?.isConnected && menu.current)
+          clear = popOut(menu.current, around, { box: { visibility: 'visible', opacity: '1' } })
+      },
+    }
+  })
+  return { ref: menu, options: all }
+}
 
 function Tool({
   label,
@@ -105,6 +133,7 @@ const SELECTION_BUBBLE = 'selectionBubble'
 // up (`bar`): the bar has all of them, and the system's own menu (cut, copy, paste) comes up in the same place.
 export function SelectionBubble({ editor, bar }: { editor: Editor; bar: boolean }) {
   const [linkMode, setLinkMode] = useState(false)
+  const pop = usePop({ placement: 'top', offset: 8, shift: { padding: 8 } })
   // The bar can come and go with the selection left as it is, which the menu does not look at by itself.
   const had = useRef(bar)
   useEffect(() => {
@@ -140,39 +169,41 @@ export function SelectionBubble({ editor, bar }: { editor: Editor; bar: boolean 
     <BubbleMenu
       editor={editor}
       pluginKey={SELECTION_BUBBLE}
-      options={{ placement: 'top', offset: 8, shift: { padding: 8 } }}
+      {...pop}
       shouldShow={({ editor: e }) => !bar && selectionShown(e)}
     >
-      <div className={panel}>
-        {linkMode ? (
-          <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkMode(false)} />
-        ) : (
-          <>
-            <Tool label={t.toolbar.bold} active={s.bold} onClick={() => editor.chain().focus().toggleBold().run()}>
-              <Bold />
-            </Tool>
-            <Tool
-              label={t.toolbar.italic}
-              active={s.italic}
-              onClick={() => editor.chain().focus().toggleItalic().run()}
-            >
-              <Italic />
-            </Tool>
-            <Tool
-              label={t.toolbar.strike}
-              active={s.strike}
-              onClick={() => editor.chain().focus().toggleStrike().run()}
-            >
-              <Strikethrough />
-            </Tool>
-            <Tool label={t.toolbar.code} active={s.code} onClick={() => editor.chain().focus().toggleCode().run()}>
-              <Code />
-            </Tool>
-            <Tool label={t.toolbar.link} active={s.link} onClick={() => setLinkMode(true)}>
-              <Link2 />
-            </Tool>
-          </>
-        )}
+      <div className={cn(panel, 'origin-bottom')}>
+        <Swap on={String(linkMode)} className="flex items-center gap-0.5">
+          {linkMode ? (
+            <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkMode(false)} />
+          ) : (
+            <>
+              <Tool label={t.toolbar.bold} active={s.bold} onClick={() => editor.chain().focus().toggleBold().run()}>
+                <Bold />
+              </Tool>
+              <Tool
+                label={t.toolbar.italic}
+                active={s.italic}
+                onClick={() => editor.chain().focus().toggleItalic().run()}
+              >
+                <Italic />
+              </Tool>
+              <Tool
+                label={t.toolbar.strike}
+                active={s.strike}
+                onClick={() => editor.chain().focus().toggleStrike().run()}
+              >
+                <Strikethrough />
+              </Tool>
+              <Tool label={t.toolbar.code} active={s.code} onClick={() => editor.chain().focus().toggleCode().run()}>
+                <Code />
+              </Tool>
+              <Tool label={t.toolbar.link} active={s.link} onClick={() => setLinkMode(true)}>
+                <Link2 />
+              </Tool>
+            </>
+          )}
+        </Swap>
       </div>
     </BubbleMenu>
   )
@@ -181,6 +212,8 @@ export function SelectionBubble({ editor, bar }: { editor: Editor; bar: boolean 
 // Appears when the cursor rests inside a link: change the address, open it,
 // or take the link off (the text stays).
 export function LinkPopover({ editor }: { editor: Editor }) {
+  // Kept off the window's edge on a phone, where the panel is nearly as wide as the screen.
+  const pop = usePop({ placement: 'bottom-start', offset: 6, shift: { padding: 8 } })
   const { href, title } = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -198,11 +231,10 @@ export function LinkPopover({ editor }: { editor: Editor }) {
     <BubbleMenu
       editor={editor}
       pluginKey="linkPopover"
-      // Kept off the window's edge on a phone, where the panel is nearly as wide as the screen.
-      options={{ placement: 'bottom-start', offset: 6, shift: { padding: 8 } }}
+      {...pop}
       shouldShow={({ editor: e, state }) => e.isEditable && state.selection.empty && e.isActive('link')}
     >
-      <div className={panel}>
+      <div className={cn(panel, 'origin-top-left')}>
         {hidden ? (
           <span className="px-2 text-sm text-muted-foreground">{tps.editing.hiddenLink}</span>
         ) : (
@@ -336,6 +368,8 @@ export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string;
 // screen readers read and which shows when the file cannot be loaded), its
 // address, or take the image out of the page.
 export function ImagePopover({ editor }: { editor: Editor }) {
+  // The panel is wider than most images; it starts at the image's left edge and is kept inside the window.
+  const pop = usePop({ placement: 'bottom-start', offset: 6, shift: { padding: 8 } })
   const { alt, src, from } = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -348,11 +382,10 @@ export function ImagePopover({ editor }: { editor: Editor }) {
     <BubbleMenu
       editor={editor}
       pluginKey="imagePopover"
-      // The panel is wider than most images; it starts at the image's left edge and is kept inside the window.
-      options={{ placement: 'bottom-start', offset: 6, shift: { padding: 8 } }}
+      {...pop}
       shouldShow={({ editor: e, state }) => e.isEditable && 'node' in state.selection && e.isActive('image')}
     >
-      <div className={`${panel} items-start`}>
+      <div className={cn(panel, 'origin-top-left items-start')}>
         {/* Another image starts from its own values. */}
         <ImageFields key={from} editor={editor} alt={alt} src={src} />
         <Tool label={t.files.removeImage} onClick={() => editor.chain().focus().deleteSelection().run()}>

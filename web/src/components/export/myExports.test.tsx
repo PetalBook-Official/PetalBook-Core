@@ -155,6 +155,7 @@ describe('what the page shows', () => {
     expect(row('E-running').textContent).not.toContain(formatBytes(2048))
     expect(row('E-running').querySelector('[role="progressbar"]')).toBeNull()
     expect(row('E-expired').textContent).toContain(tmx.state.expired)
+    await click(row('E-warn').querySelector('[data-slot="warnings"] button'))
     expect(row('E-warn').querySelector('[data-slot="warnings"]')!.textContent).toContain('assets/a.png')
   })
 
@@ -180,6 +181,7 @@ describe('what the page shows', () => {
     const items = (id: string) => [...row(id).querySelectorAll('[data-slot="warnings"] li')].map((l) => l.textContent)
     expect(reason('E-failed')).toBe(tmx.reason(tmx.errors.exports_full!))
     expect(reason('E-new')).toBe(tmx.reason('something new'))
+    for (const id of ['E-lacks', 'E-short']) await click(row(id).querySelector('[data-slot="warnings"] button'))
     expect(items('E-lacks')).toEqual([
       tmx.lackLine(['Notes', 'assets/a.png'], tmx.lacks.bucket!),
       'b: something new',

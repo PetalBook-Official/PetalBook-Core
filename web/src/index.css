@@ -1270,6 +1270,7 @@ html[data-pointed]
     font-size: 0.875em;
     line-height: 1.7;
     user-select: none;
+    animation: pb-fade var(--transition-duration-fast) ease-out;
 }
 .pb-upload-placeholder::before {
     content: "";
@@ -1303,8 +1304,13 @@ html[data-pointed]
 .pb-prose .pb-picture > img {
     display: block;
 }
-.pb-prose .pb-picture[data-returned] > img {
+.pb-prose .pb-picture[data-returned] > img,
+img[data-came] {
     animation: pb-fade var(--transition-duration-base) var(--ease-enter);
+}
+/* Not there yet (lib/brokenPicture, comesIn): drawn in parts it would go back to nothing for the fade. */
+img[data-coming] {
+    opacity: 0;
 }
 .pb-prose .pb-picture[data-broken] > img {
     display: none;
@@ -2380,6 +2386,10 @@ html[data-floating-bar] .pb-connection {
         --banner-h: 0px !important;
         --offline-h: 0px !important;
         --app-top: var(--safe-top) !important;
+    }
+    /* A picture on its way is printed with what there is of it. */
+    img[data-coming] {
+        opacity: 1;
     }
     /* Nothing is kept free for the bar of a phone. */
     :root {
