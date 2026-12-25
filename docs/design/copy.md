@@ -32,6 +32,8 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | What people beside the members may do in a space or a page | general access | 常规访问权限 |
 | Export file made in the background | export | 导出 |
 | Recycle bin | recycle bin | 回收站 |
+| Stopping a person from reaching oneself | block | 屏蔽 |
+| What waits for a person to accept before they are in a space or a page | invitation | 邀请 |
 | Site administrator | site administrator | 站点管理员 |
 | Organization administrator | organization administrator | 组织管理员 |
 | Passkey (sign-in by device) | passkey | 通行密钥 |
