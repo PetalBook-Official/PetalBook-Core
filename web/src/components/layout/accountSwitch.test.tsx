@@ -752,7 +752,8 @@ it('groups picked for a space are not added in the name of the next', async () =
   }, '/settings/members')
   const dialog = () => pageIn('[data-slot="settings-dialog"]')
   const add = () => [...(dialog()?.querySelectorAll('button') ?? [])].filter((b) => b.textContent?.trim() === tp.add)
-  await settle(() => add().length === 2, 'the groups of the members')
+  // The members' own button says Invite in the personal home.
+  await settle(() => add().length === 1, 'the groups of the members')
   await click(add().at(-1)!)
   const adder = () => pageIn('[data-slot="dialog-content"]')
   await settle(() => adder() !== null, 'the add dialog')
