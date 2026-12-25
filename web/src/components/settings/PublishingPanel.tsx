@@ -143,7 +143,7 @@ function Group({
 }
 
 // What the name typed says: free, the space's own, taken, or not a name; "" while nothing is to be said.
-type NameSay = '' | 'checking' | 'available' | 'current' | 'taken' | 'invalid' | 'failed'
+type NameSay = '' | 'checking' | 'available' | 'current' | 'taken' | 'invalid' | 'refused' | 'failed'
 
 // The check of the public name as it is typed: what can be told from the characters is told at once; the rest is asked
 // of the server once the typing has paused. The save checks again and has the last word.
@@ -225,6 +225,7 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
   const nameBad =
     say === 'taken' ||
     say === 'invalid' ||
+    say === 'refused' ||
     error === a.slugInvalid ||
     error === a.slugRequired ||
     error === a.errors.slug_taken
@@ -293,13 +294,14 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
                 <p
                   id="publishing-slug-say"
                   aria-live="polite"
-                  className={`min-h-4 text-xs ${say === 'taken' || say === 'invalid' ? 'text-destructive' : 'text-muted-foreground'}`}
+                  className={`min-h-4 text-xs ${say === 'taken' || say === 'invalid' || say === 'refused' ? 'text-destructive' : 'text-muted-foreground'}`}
                 >
                   {say === 'checking' && a.name.checking}
                   {say === 'available' && a.name.available(name)}
                   {say === 'current' && a.name.current}
                   {say === 'taken' && a.name.taken}
                   {say === 'invalid' && a.name.invalid}
+                  {say === 'refused' && a.name.refused}
                   {say === 'failed' && a.name.failed}
                 </p>
               </div>

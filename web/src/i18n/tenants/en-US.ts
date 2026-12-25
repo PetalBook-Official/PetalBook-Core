@@ -363,6 +363,11 @@ export const tenantsEn: TenantsMessages = {
         managers: 'Only those who manage the space',
         off: 'No one',
       },
+      'moderation.filter': {
+        off: 'Off',
+        flag: 'Publish and report',
+        refuse: 'Refuse',
+      },
       'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
         open: 'Open registration',
@@ -488,6 +493,8 @@ export const tenantsEn: TenantsMessages = {
       'legal.contact': 'Contact address',
       'moderation.respondHours': 'Hours in which reports are to be closed',
       'moderation.keepDays': 'Days a closed report is kept',
+      'moderation.filter': 'Word filter for public text and names',
+      'moderation.words': 'Words of the word filter',
       'admin.viewAs.notify': 'Tell people when an administrator views the app as them',
       'admin.viewAs.approval': 'A second administrator approves views of people and exports of their data',
       'daily.own': 'Spaces may use a daily text source of their own',
@@ -673,6 +680,9 @@ export const tenantsEn: TenantsMessages = {
         'Shown to everyone who sends a report. An open report older than this is marked overdue. Reports about the safety of minors are due at once.',
       'moderation.keepDays':
         'A closed report and the copy of what was reported are deleted after this many days, unless the report is held. Applies to reports closed after the change.',
+      'moderation.filter':
+        'Checks public pages, public titles and names against the word list. Refuse: text with a refused word cannot be made public. Publish and report: it is published and a report is opened. Private pages, drafts and shared spaces are never checked. An organization can only be stricter.',
+      'moderation.words': 'Words that are refused, reported or always allowed, in addition to the built-in list.',
       'legal.version':
         "Up to 40 characters, such as 2026-12. When it changes, everyone it applies to must agree again before going on: the site's to everyone, an organization's to its members. Empty asks nothing.",
       'admin.viewAs.notify':

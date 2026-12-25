@@ -29,6 +29,16 @@ export const apiErrorsEn: ApiErrorTexts = {
       : 'This space has too many open invitations. Withdraw some first.',
   too_many_new_people: (p) =>
     p.limit ? `At most ${p.limit} new people can be added at once.` : 'Too many new people at once. Add fewer.',
+  content_refused: (p) =>
+    ['name', 'username', 'organizationName', 'organizationSlug'].includes(p.field ?? '')
+      ? 'This name cannot be used. Choose another one.'
+      : p.words
+        ? `This text cannot be made public. It contains: ${p.words}. Change it and try again.`
+        : 'This text cannot be made public. Change it and try again.',
+  words_full: (p) =>
+    p.limit
+      ? `A list holds at most ${p.limit} words. Remove some first.`
+      : 'The list is full. Remove some words first.',
   answer_reveals_secret: 'The answer carried a secret, so it was refused.',
   not_cached: (p) =>
     p.wait

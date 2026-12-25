@@ -981,6 +981,11 @@
           "sensitive": false
         },
         {
+          "name": "moderation_words_changed",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "offline_copy_added",
           "site": false,
           "sensitive": false
@@ -1079,6 +1084,11 @@
           "name": "publishing_taken_down",
           "site": false,
           "sensitive": true
+        },
+        {
+          "name": "publishing_withheld",
+          "site": false,
+          "sensitive": false
         },
         {
           "name": "quota_exceeded",
@@ -1649,6 +1659,8 @@
     "feedback.publicUrl",
     "moderation.respondHours",
     "moderation.keepDays",
+    "moderation.filter",
+    "moderation.words",
     "welcome.space",
     "features.tenancy",
     "features.passkeys",
@@ -1756,6 +1768,7 @@
     "exports.members": "order",
     "files.maxBytes": "lower",
     "limits.credentialPerMinute": "lower",
+    "moderation.filter": "order",
     "people.homeSearch": "order",
     "people.showEmails": "lower",
     "registration.approval": "higher",

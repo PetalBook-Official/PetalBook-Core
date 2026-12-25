@@ -14,6 +14,8 @@ export interface ErrorParams {
   permission?: string
   header?: string
   field?: string
+  // The words a refusal is about (422 content_refused), joined for the language.
+  words?: string
   // The quota that ran out, and how many spaces or accounts a refusal counts.
   quota?: string
   // Whose it is (507 quota_exceeded of bytes or pages): `person` (the first owner's own limit) or `tenant`.

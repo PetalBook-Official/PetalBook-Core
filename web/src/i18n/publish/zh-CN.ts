@@ -165,6 +165,7 @@ export const publishZhCN = {
       current: '这就是空间现在的公开名称。',
       taken: '已有另一个空间使用了这个名称，请更换。',
       invalid: '名称由 1 到 63 个小写字母、数字或「-」组成。',
+      refused: '此名称无法使用，请更换。',
       failed: '暂时无法检查名称；保存时仍会再次检查。',
     },
     errors: {
@@ -304,6 +305,13 @@ export const publishZhCN = {
     failed: {
       title: (space: string) => `「${space}」无法发布到 GitHub Pages`,
       body: (target: string, error: string) => `${target}：${error}`,
+    },
+    // `more`: how many pages beside the one named stopped being shown; the Chinese count includes it.
+    withheld: {
+      title: (page: string, more: number) =>
+        more > 0 ? `「${page}」等 ${more + 1} 个页面当前未公开显示` : `「${page}」当前未公开显示`,
+      body: (words: string) => `最新版本包含：${words}。`,
+      join: '、',
     },
   },
 }

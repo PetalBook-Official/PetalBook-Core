@@ -111,6 +111,11 @@ const (
 	// failing for a day (payload {"space": its name, "target", "error"}; ref
 	// is the space). Sent to each owner of the space.
 	NotifyPublishingFailed = "publishing_failed"
+	// NotifyPublishingWithheld: a public page stopped being served because its
+	// latest version has a word the filter refuses (payload {"space": its name,
+	// "page", "title", "words", "count"}; ref is the space). Sent to each owner
+	// of the space, once for one rendering.
+	NotifyPublishingWithheld = "publishing_withheld"
 	// NotifyPagesLeftOnGitHub: the files a deleted space published to GitHub Pages
 	// could not be removed for a week (payload {"repository", "branch", "error"};
 	// ref is the space). Sent to the site's administrators, never to the person
@@ -174,7 +179,7 @@ var NotifyKindNames = []string{
 	NotifyProblems, NotifyInvite, NotifyMention, NotifySync, NotifyTodo, NotifySpaceTakenOver, NotifySpaceTransferred,
 	NotifySpaceRefetched, NotifyAccountChanged, NotifyPasswordSet, NotifyEmailReleased, NotifyViewedAs, NotifyLinkReauth,
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
-	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPagesLeftOnGitHub,
+	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPublishingWithheld, NotifyPagesLeftOnGitHub,
 	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply, NotifyExportReady, NotifyExportFailed,
 	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice, NotifyAnnouncement, NotifyPageShared, NotifyOfflineCopyRemoval,
 }

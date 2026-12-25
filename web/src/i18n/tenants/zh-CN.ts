@@ -344,6 +344,11 @@ export const tenantsZhCN = {
         members: '仅空间成员',
       },
       'exports.members': { readers: '能阅读空间的所有人', managers: '仅管理空间的人', off: '任何人都不可以' },
+      'moderation.filter': {
+        off: '关闭',
+        flag: '公开并举报',
+        refuse: '拒绝公开',
+      },
       'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
         open: '开放注册',
@@ -460,6 +465,8 @@ export const tenantsZhCN = {
       'legal.contact': '联系方式',
       'moderation.respondHours': '举报的处理时限（小时）',
       'moderation.keepDays': '已关闭举报的保留天数',
+      'moderation.filter': '公开文字与名称的词语过滤',
+      'moderation.words': '词语过滤的词语',
       'admin.viewAs.notify': '管理员以某人身份查看应用时通知本人',
       'admin.viewAs.approval': '以他人身份查看和导出个人数据需另一位管理员批准',
       'daily.own': '空间可使用自己的每日文案来源',
@@ -641,6 +648,9 @@ export const tenantsZhCN = {
         '向每位举报者显示。超过此时限仍未关闭的举报会标为已超时。涉及未成年人安全的举报需立即处理。',
       'moderation.keepDays':
         '举报关闭后，举报及其内容副本保留的天数，到期后删除；标为保留的举报除外。仅适用于更改后关闭的举报。',
+      'moderation.filter':
+        '按词表检查公开页面、公开标题和名称。拒绝公开：含有拒绝词的文字无法公开。公开并举报：照常公开，同时新开一条举报。从不检查私有页面、草稿和共享空间。组织只能设置得更严格。',
+      'moderation.words': '在内置词表之外，拒绝公开、公开并举报或始终允许的词语。',
       'legal.version':
         '最多 40 个字符，例如 2026-12。版本变更后，适用的用户需重新同意才能继续使用：全站的版本适用于所有人，组织的版本适用于其成员。留空表示不要求。',
       'admin.viewAs.notify':

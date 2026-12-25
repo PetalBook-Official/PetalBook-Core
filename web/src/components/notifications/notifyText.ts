@@ -206,6 +206,14 @@ export function describeNotification(n: NotificationItem): Described {
         body: tp.notify.failed.body(str(p.target), str(p.error)),
         to: n.ref ? settingsPath('publishing', n.ref) : '',
       }
+    case 'publishing_withheld': {
+      const words = Array.isArray(p.words) ? p.words.filter((w) => typeof w === 'string') : []
+      return {
+        title: tp.notify.withheld.title(str(p.title), Math.max(0, num(p.count) - 1)),
+        body: tp.notify.withheld.body(words.join(tp.notify.withheld.join)),
+        to: n.ref ? settingsPath('publishing', n.ref) : '',
+      }
+    }
     // The files of a deleted space could not be removed from GitHub: for the site's administrators.
     case 'pages_left_on_github':
       return {

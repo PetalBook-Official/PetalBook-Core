@@ -78,7 +78,7 @@ export function pageSharingOf(
   d: FixtureData,
   s: SpaceData,
   p: StoredPage,
-  site: { offered: boolean; on: boolean; url: string; slug: string },
+  site: Omit<PageSharing['site'], 'withheld'>,
   t: number,
 ): PageSharing {
   const rec = recOf(s, p.id)
@@ -137,7 +137,7 @@ export function pageSharingOf(
       ends: rec.link.ends === null ? null : rfc3339(rec.link.ends),
       opened: rec.openers.filter((o) => o.link === rec.link!.id && !o.blocked).length,
     },
-    site,
+    site: { ...site, withheld: [] },
     space: { members: Math.max(1, d.area.members[s.info.id]?.length ?? 1), general: generalOf(accessOf(d, s)) },
     can: { people: may('members'), link },
     narrowOnly: !isMember(s) && may('members'),
