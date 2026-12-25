@@ -16,7 +16,7 @@
   {
     "id": "new",
     "order": 3,
-    "action": "quickCapture",
+    "action": "new",
     "icon": { "web": "Plus", "ios": "plus", "android": "add" },
     "label": { "en-US": "New", "zh-CN": "新建" }
   },

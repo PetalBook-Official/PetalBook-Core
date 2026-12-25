@@ -6,6 +6,12 @@ export const navEn: NavMessages = {
   noSpace: 'Create a space first.',
   needAccount: 'Notifications need an account.',
   notInView: 'Notifications are not shown in this view.',
+  create: {
+    label: 'Create',
+    page: 'Page',
+    pageIn: (where: string) => `Created in “${where}”`,
+    noteIn: (inbox: string) => `Saved to “${inbox}”`,
+  },
   places: 'Places',
   appearance: 'Appearance',
 }

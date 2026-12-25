@@ -1207,7 +1207,7 @@ not list the call.
 ### 7.6 The bar at the bottom of a phone
 
 Under 768 px there is one bar at the bottom, in a phone's browser as in the apps:
-**Home, Search, New, Notifications, Me**, in this order. New opens the quick note.
+**Home, Search, New, Notifications, Me**, in this order. New offers a page or a quick note.
 In an app the shell draws it natively; in a browser the web draws it
 (`web/src/components/layout/BottomBar.tsx`). There is never more than one.
 
@@ -1224,7 +1224,7 @@ In an app the shell draws it natively; in a browser the web draws it
     The shell keeps its bar hidden until the first `nav.bar`.
   - `unread`: the count on Notifications; 0 shows none, and from 100 it reads
     "99+".
-  - `canCreate`: whether a quick note can be made here. The shell dims New
+  - `canCreate`: whether something can be made here. The shell dims New
     when it is false and still sends the press: the web then says why.
   - `room` (optional): whether the page keeps the bar's height free. It is false
     on a document page, also with a dialog or the settings over it, and from
@@ -1240,8 +1240,8 @@ In an app the shell draws it natively; in a browser the web draws it
   also over the settings. The rule is the web's alone:
   when `bar` changes, the web works out `visible` again and sends it. The shell
   tells nothing else apart.
-- **A document page**, reading or editing, has no bar at the bottom: Search and New
-  are in the page's "…" menu there, right after "Go to folder". New is dimmed, with
+- **A document page**, reading or editing, has no bar at the bottom: Search, New page and
+  Quick note are in the page's "…" menu there, right after "Go to folder". The last two are dimmed, with
   the reason, where nothing can be written. (With a bar at the side they are in that,
   and not in the menu.) The shell hides its own when `visible` is false there, and
   sends `insets` without its height when `room` is false. While only `visible` is
@@ -1272,6 +1272,11 @@ In an app the shell draws it natively; in a browser the web draws it
   settings, New and Search bring back the page under them first. Beside the search,
   Search does nothing, the entry of the page under it closes the search, and any
   other leaves both.
+- **What New offers** is drawn by the web, over a shell's own bar too (`NewMenu.tsx`), so that
+  one list says what can be made: a page, in the folder that is open or else at the top of the
+  space, and a quick note. It stands 10 px from the middle of the bar, where New is, and takes
+  the corners of the system. The bar stays (`visible` is true); New pressed again closes it, and
+  any other entry closes it and leads on. The shell only sends `nav.select`.
 - **Shell without `nav.bar`**: the web draws its own bar.
 - **Back with a layer open** (a dialog, a sheet, a menu, a popover, the search,
   the version history). In a browser, and in a shell that does not list both

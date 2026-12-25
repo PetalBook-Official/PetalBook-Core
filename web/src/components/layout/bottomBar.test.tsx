@@ -36,6 +36,11 @@ const labels = () => [...(bar()?.querySelectorAll('[data-nav]') ?? [])].map((e) 
 const on = () =>
   [...(bar()?.querySelectorAll('[aria-current="page"]') ?? [])].map((e) => e.getAttribute('data-nav')).join()
 const dialog = () => document.querySelector('[role="dialog"]')
+const choices = () => [...document.querySelectorAll<HTMLElement>('[data-new-menu] [role="menuitem"]')]
+const choose = async (at: 'page' | 'note') => {
+  await settle(() => choices().length === 2, 'what New offers')
+  await click(choices()[at === 'page' ? 0 : 1]!)
+}
 
 describe('where the bar is', () => {
   it('has the five entries in their order, with names for a screen reader', async () => {
@@ -45,7 +50,7 @@ describe('where the bar is', () => {
     expect(bar()!.tagName).toBe('NAV')
     expect(bar()!.getAttribute('aria-label')).toBe(tnav.label)
     expect(entry('search')!.getAttribute('aria-haspopup')).toBe('dialog')
-    expect(entry('new')!.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(entry('new')!.getAttribute('aria-haspopup')).toBe('menu')
     expect(document.documentElement.dataset.bottomBar).toBe('shown')
     // It is after the page, so the keyboard comes to it last; and the top bar has no bell beside it.
     const page = document.querySelector('[data-slot="sidebar-inset"]')!
@@ -156,7 +161,7 @@ describe('where the bar is', () => {
 })
 
 describe('what the entries do', () => {
-  it('Search opens the search, and New the quick note, over the page', async () => {
+  it('Search opens the search, and New the quick note among what it offers, over the page', async () => {
     app = await openApp(home)
     await barShown()
     const at = where()
@@ -169,6 +174,13 @@ describe('what the entries do', () => {
     await settle(() => dialog() === null, 'the search closed')
     entry('new')!.focus()
     await click(entry('new'))
+    await settle(() => choices().length === 2, 'what New offers')
+    expect(choices().map((c) => c.textContent)).toEqual([
+      `${tnav.create.page}${tnav.create.pageIn(app!.fx.data.spaces[0].info.name)}`,
+      `${t.nav.quickNote}${tnav.create.noteIn(t.nav.inbox)}`,
+    ])
+    expect(entry('new')!.getAttribute('aria-expanded')).toBe('true')
+    await choose('note')
     await settle(() => dialog()?.textContent?.includes(t.capture.title) ?? false, 'the quick note')
     expect(where()).toBe(at)
     expect(on()).toBe('home')
@@ -178,6 +190,26 @@ describe('what the entries do', () => {
     })
     await settle(() => dialog() === null, 'the quick note closed')
     await settle(() => document.activeElement === entry('new'), 'the focus on New')
+  })
+
+  it('New makes a page in the folder that is open, and opens it', async () => {
+    const folderOf = (fx: FixtureServer) =>
+      fx.data.spaces[0].pages.find((p) => p.folder && !/inbox/i.test(p.folder))!.folder
+    app = await openApp((fx) => `${home(fx)}f/${folderOf(fx).split('/').map(encodeURIComponent).join('/')}`, {
+      data: (d) => void (d.spaces[0].templates = []),
+    })
+    await barShown()
+    const folder = folderOf(app.fx)
+    await settle(() => document.querySelector('a[href*="/p/"]') !== null, 'the list')
+    const before = app.fx.data.spaces[0].pages.length
+    await click(entry('new'))
+    await choose('page')
+    await settle(() => where().includes('/p/'), 'the new page')
+    const pages = app.fx.data.spaces[0].pages
+    expect(pages).toHaveLength(before + 1)
+    expect(where().endsWith(pages.find((p) => where().endsWith(p.id))!.id)).toBe(true)
+    expect(pages.find((p) => where().endsWith(p.id))!.folder).toBe(folder)
+    await settle(() => choices().length === 0, 'the choices closed')
   })
 
   it('Notifications and Me lead to their pages', async () => {
@@ -434,6 +466,13 @@ describe('in a shell that draws the bar', () => {
     await go('/me')
     await settle(() => told().at(-1)?.canCreate === true, 'the space')
     await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => choices().length === 2, 'what New offers')
+    // The choices stand over the bar, which stays; pressed again it closes them.
+    expect(visible()).toBe(true)
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => choices().length === 0, 'the choices closed')
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await choose('note')
     await settle(() => visible() === false, 'the quick note over the page')
   })
 
@@ -537,7 +576,9 @@ describe('in a shell that draws the bar', () => {
       await settle(() => document.activeElement?.closest('[data-search-dialog]') != null, 'the field')
       expect(document.activeElement?.tagName).toBe('INPUT')
       await select('new')
-      await settle(() => !searching() && dialog() !== null, 'the quick note alone')
+      await settle(() => !searching(), 'the search gone')
+      await choose('note')
+      await settle(() => dialog() !== null, 'the quick note alone')
       expect(settings()).toBe(false)
       expect(visible()).toBe(false)
     })
