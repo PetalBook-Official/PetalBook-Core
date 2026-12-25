@@ -8,6 +8,7 @@ import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { to } from '@/i18n/onboard'
+import { onButton } from '@/i18n/menuWords'
 import { byLabel, click, installDomShims, settle } from '@/testing/harness'
 import { barShown, entry, openApp, setWidth, where, type PhoneApp } from '@/testing/phoneApp'
 
@@ -74,19 +75,19 @@ describe('on a phone', () => {
   it('has on "Me" the person, the spaces and the foot of the sidebar', async () => {
     app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/`, { data: scene })
     await openMe()
-    await settle(() => (me()!.textContent ?? '').includes(tfb.menu), 'the feedback')
+    await settle(() => (me()!.textContent ?? '').includes(onButton(tfb.menu)), 'the feedback')
     const words = me()!.textContent!
     for (const w of [
       'Research',
       t.spaces.allSpaces,
-      t.spaces.new,
+      onButton(t.spaces.new),
       t.userMenu.settings,
-      t.nav.import,
+      onButton(t.nav.import),
       t.userMenu.admin,
       to.help.tour,
       to.help.repo,
       to.help.admin,
-      tfb.menu,
+      onButton(tfb.menu),
       tmo.rules.title,
       t.theme.dark,
       t.userMenu.signOut,
@@ -122,7 +123,8 @@ describe('on a phone', () => {
     await openMe()
     const words = rowsOf(me()).join('\n')
     for (const w of [t.userMenu.signOut, t.userMenu.admin, t.spaces.allSpaces]) expect(words).not.toContain(w)
-    for (const w of [t.userMenu.settings, to.help.tour, t.theme.dark, t.spaces.new]) expect(words).toContain(w)
+    for (const w of [t.userMenu.settings, to.help.tour, t.theme.dark, onButton(t.spaces.new)])
+      expect(words).toContain(w)
     await click(document.querySelector(`[data-slot="me-page"] button[aria-label^="${t.spaces.current}"]`))
     await settle(() => items().length > 0, 'the menu of the space')
     expect(items()).toContain(t.spaces.removeFromApp)

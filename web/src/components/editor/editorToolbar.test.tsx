@@ -231,7 +231,7 @@ describe('the toolbar adapts to the width of its own row', () => {
     editor.commands.setTextSelection({ from: 1, to: 3 })
     await settle()
     await click(byLabel('更多'))
-    await click(item('链接'))
+    await click(item('链接…'))
     await settle()
     expect(q('input[type="url"], input[placeholder*="http"], [data-slot="popover-content"] input')).not.toBeNull()
   })

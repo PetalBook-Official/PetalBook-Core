@@ -272,7 +272,7 @@ export const manageEn = {
       cache: 'Copy on the server',
       exportTitle: 'Export a copy first?',
       exportHelp: 'An export is a zip file with the space’s current files, its drafts, and its remote addresses.',
-      exportNow: 'Export first…',
+      exportNow: 'Export first',
       notExportable:
         'Only the index of this space is on the server and its remote cannot be reached, so it cannot be exported now.',
       reason: 'Reason (optional, kept in the audit log)',

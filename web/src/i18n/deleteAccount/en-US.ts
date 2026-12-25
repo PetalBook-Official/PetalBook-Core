@@ -7,7 +7,7 @@ export const deleteAccountEn: DeleteAccountMessages = {
   grace: (days) => `You can have it deleted in ${days} days, and cancel by signing in before then, or delete it now.`,
   exportHelp: 'Before deleting, consider downloading your account data and exports of your spaces.',
   exportFirst: 'Export my data first',
-  open: 'Delete account…',
+  open: 'Delete account',
   loadFailed: 'The account deletion details could not be loaded',
   blockedTitle: 'The account cannot be deleted yet',
   blockers: {

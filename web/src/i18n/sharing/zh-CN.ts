@@ -2,7 +2,7 @@ import { withName } from '../spacing.ts'
 
 export const sharingZhCN = {
   // The button and the dialog of a page or a space.
-  share: '分享',
+  share: '分享…',
   shareTitle: (title: string) => `分享「${title}」`,
   copyLink: '复制链接',
   linkCopied: '已复制链接',
@@ -24,7 +24,7 @@ export const sharingZhCN = {
   byRole: '按各自的角色访问',
   countByRole: (n: number) => `${n} 人，按各自的角色访问`,
   roleOf: (name: string) => withName('', name, '的角色'),
-  removeRow: '移除',
+  removeRow: '移除…',
   removeStill: (name: string, org: string) =>
     withName('', name, '在空间中的角色将被移除。') + withName('', org, '的所有成员仍可以打开此空间。'),
   removeInGroup: (name: string) => withName('', name, '自己的角色将被移除，但仍可以通过所在的组打开此空间。'),

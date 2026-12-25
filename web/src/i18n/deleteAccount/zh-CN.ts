@@ -6,7 +6,7 @@ export const deleteAccountZhCN = {
   grace: (days: number) => `你可以选择 ${days} 天后删除，在此期间重新登录即可取消；也可以立即删除。`,
   exportHelp: '删除前，建议先下载你的账号数据和空间导出。',
   exportFirst: '先导出我的数据',
-  open: '删除账号…',
+  open: '删除账号',
   loadFailed: '无法加载删除账号的信息',
   blockedTitle: '账号暂时无法删除',
   blockers: {

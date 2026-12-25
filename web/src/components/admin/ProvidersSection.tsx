@@ -74,6 +74,7 @@ import { tsec } from '@/i18n/security'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { tg } from '@/i18n/groups'
+import { onButton } from '@/i18n/menuWords'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { RowActionsMenu } from './RowActionsMenu'
@@ -559,7 +560,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           onClick={onEdit}
         >
           <Pencil aria-hidden="true" />
-          {tp.edit}
+          {onButton(tp.edit)}
         </Button>
         <Button
           type="button"
@@ -592,7 +593,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           onClick={onDelete}
         >
           <Trash2 aria-hidden="true" />
-          {tp.delete}
+          {onButton(tp.delete)}
         </Button>
       </div>
       <FormNotice>{error}</FormNotice>

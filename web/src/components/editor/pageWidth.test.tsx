@@ -204,8 +204,8 @@ describe('the page’s menu', () => {
     expect(item).toBeDefined()
     expect(item.textContent).toContain(t.pageWidth.standard)
     // It is found by its label and its keywords, in either language.
-    expect(en.pageWidth.menu).toBe('Page width')
-    expect(zhCN.pageWidth.menu).toBe('页面宽度')
+    expect(en.pageWidth.menu).toBe('Page width…')
+    expect(zhCN.pageWidth.menu).toBe('页面宽度…')
     expect(zhCN.pageMenu.keywords.width).not.toBe('')
     expect(en.pageMenu.keywords.width).not.toBe('')
   })

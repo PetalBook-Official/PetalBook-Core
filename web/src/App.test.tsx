@@ -203,6 +203,14 @@ describe('the way into the administration', () => {
     expect(document.querySelector(`button[aria-label="${t.nav.settings}"]`)).toBeNull()
     expect(await openUserMenu()).toContain(t.userMenu.settings)
   })
+
+  it('Settings of the account menu has the "…" of a Mac there, and nowhere else', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10)')
+    onTestFinished(() => agent.mockRestore())
+    await boot('/s/x/recent', { mode: 'accounts', as: 'dora', scene: (d) => void addPerson(d, 'dora') })
+    expect((await openUserMenu())[0]).toBe('设置…')
+  })
+
   it('a single-user server has no user menu at all, and no link to the administration anywhere', async () => {
     await boot('/s/default/recent', { mode: 'single' })
     await settle(() => document.querySelector(`[aria-label="${t.nav.settings}"]`) !== null, 'the shell')

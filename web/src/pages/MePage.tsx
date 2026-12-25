@@ -54,6 +54,7 @@ import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { tnav } from '@/i18n/nav'
 import { to } from '@/i18n/onboard'
+import { onButton } from '@/i18n/menuWords'
 
 // Beside the space in use: the first of the switcher's, and the page of all of them has the rest.
 const OTHERS_SHOWN = 5
@@ -127,7 +128,7 @@ function Me() {
         <Spaces />
         <Group>
           <MeRow Icon={Settings} label={t.userMenu.settings} onClick={() => openSettings()} {...settingsPreload} />
-          {write && <MeRow Icon={Upload} label={t.nav.import} to={urls.import()} />}
+          {write && <MeRow Icon={Upload} label={onButton(t.nav.import)} to={urls.import()} />}
           {user && consolePath && (
             <MeRow Icon={ShieldCheck} label={t.userMenu.admin} to={consolePath} {...adminPreload} />
           )}
@@ -138,7 +139,9 @@ function Me() {
           ))}
           {user && <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />}
           {user && contact && <MeRow Icon={Mail} label={tmo.contact.label} href={contact} />}
-          {feedback && <MeRow Icon={MessageSquareText} label={tfb.menu} onClick={() => setFeedbackOpen(true)} />}
+          {feedback && (
+            <MeRow Icon={MessageSquareText} label={onButton(tfb.menu)} onClick={() => setFeedbackOpen(true)} />
+          )}
         </Group>
         <Group title={tnav.appearance}>
           <div className="px-2">
@@ -259,7 +262,7 @@ function Spaces() {
           />
         ))}
         {spaces.length > 1 && <MeRow Icon={Layers} label={t.spaces.allSpaces} to={ALL_SPACES_PATH} />}
-        {make && <MeRow Icon={Plus} label={make.label} onClick={make.run} />}
+        {make && <MeRow Icon={Plus} label={onButton(make.label)} onClick={make.run} />}
         {dialogs}
       </Group>
     </div>

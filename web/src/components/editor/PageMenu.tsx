@@ -56,7 +56,6 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { tnav } from '@/i18n/nav'
-import { navLabel } from '@/lib/navEntries'
 import { useShellBarPlace } from '@/lib/windowEdges'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
 import { en } from '@/i18n/en-US'
@@ -204,7 +203,7 @@ export function PageMenu({
     },
     search: barAway && {
       id: 'search',
-      label: navLabel('search'),
+      label: t.pageMenu.openSearch,
       keywords: `${bothLabels((m) => m.nav.search)} search find`,
       icon: <Search />,
       onSelect: search.open,

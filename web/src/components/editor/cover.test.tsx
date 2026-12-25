@@ -16,6 +16,7 @@ import { UPLOAD_ORIGINAL_KEY } from '@/lib/uploadPrefs'
 import { click as menuClick } from '@/components/editor/pageTestKit'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 import { expectCompactHit } from '@/testing/touch'
 
 // The page's cover: the banner over the page, its dialog, and the menu's items. Setting it is a save of the header
@@ -262,7 +263,7 @@ describe('changing and removing it', () => {
     expect(icon.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(icon.querySelector<HTMLElement>('[data-icon="🌸"]')!.style.fontSize).toBe('1.75rem')
     // The quiet "add an icon" button is not shown beside a page that has one.
-    expect(buttonNamed(document.body, t.icons.menu)?.dataset.slot ?? 'page-icon').toBe('page-icon')
+    expect(buttonNamed(document.body, onButton(t.icons.menu))?.dataset.slot ?? 'page-icon').toBe('page-icon')
   })
 
   it('the banner: decorative, full width, inside the keyboard scroller, Change and Remove 44 px to touch', async () => {
@@ -280,7 +281,7 @@ describe('changing and removing it', () => {
     expect(
       b.compareDocumentPosition(document.querySelector('textarea.pb-title')!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    const change = buttonNamed(b, t.cover.change)!
+    const change = buttonNamed(b, onButton(t.cover.change))!
     expectCompactHit(change)
     expect(change.parentElement!.className).toContain('pointer-coarse:opacity-100')
     // Shown on hover by the same rule as the header's quiet buttons, which a screen without hover media still follows.
@@ -303,7 +304,7 @@ describe('changing and removing it', () => {
 
   it('the dialog removes it too', async () => {
     await openPage({ meta: { cover: sea } })
-    await click(buttonNamed(banner()!, t.cover.change))
+    await click(buttonNamed(banner()!, onButton(t.cover.change)))
     await settle(() => dialog() !== null, 'the dialog')
     await click(buttonNamed(document, t.cover.removeCover))
     await settle(() => banner() === null, 'the banner gone')
@@ -317,7 +318,7 @@ describe('changing and removing it', () => {
     expect(bannerImg()).toBeNull()
     expect(banner()!.className).toBe(classes)
     expect(banner()!.textContent).toContain(t.cover.unavailable)
-    expect(buttonNamed(banner()!, t.cover.change)).not.toBeNull()
+    expect(buttonNamed(banner()!, onButton(t.cover.change))).not.toBeNull()
   })
 
   it('a cover from elsewhere, written by hand, shows on the banner as written', async () => {

@@ -95,6 +95,7 @@ import { exitViewAs } from '@/components/viewas/Banner'
 import { useDropAvailable } from '@/components/drop/DropShortcut'
 import { tdr } from '@/i18n/drop'
 import { tps } from '@/i18n/pageSharing'
+import { onButton } from '@/i18n/menuWords'
 import { PILL, PILL_GROUP } from '@/lib/density'
 
 // A folder that would accept what is being dragged.
@@ -970,8 +971,8 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
               </SidebarGroupAction>
               {/* Next to "new folder"; brings files into the folder being viewed. */}
               <SidebarGroupAction
-                title={t.nav.import}
-                aria-label={t.nav.import}
+                title={onButton(t.nav.import)}
+                aria-label={onButton(t.nav.import)}
                 className="right-9"
                 render={<NavLink to={urls.import(activeFolder ?? '')} />}
               >

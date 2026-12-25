@@ -214,7 +214,7 @@ export const githubEn = {
       provider_refused: 'GitHub refused.',
       app_missing_permission: 'The App or its installation lacks a permission. An administrator must fix it.',
     },
-    showPicker: 'Choose from a list…',
+    showPicker: 'Choose from a list',
     hidePicker: 'Hide the list',
     noOwners: 'There are no accounts to list sync locations of. You can type owner/name above.',
     pickOwner: 'Account',

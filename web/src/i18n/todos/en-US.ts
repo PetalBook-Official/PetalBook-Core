@@ -57,7 +57,7 @@ export const todosEn: TodosMessages = {
     tomorrow: 'Tomorrow, 09:00',
     monday: 'Next Monday, 09:00',
     field: (name: string) => `On ${name}, 09:00`,
-    custom: 'Custom…',
+    custom: 'Custom',
     date: 'Date',
     time: 'Time',
     email: 'Also send me an email',

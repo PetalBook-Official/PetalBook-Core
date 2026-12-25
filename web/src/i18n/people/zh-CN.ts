@@ -1,5 +1,5 @@
 export const peopleZhCN = {
-  add: '添加……',
+  add: '添加',
   addPeople: '添加成员',
   addGroups: '添加组',
   addHelp: '从你所在组织的成员中选择，或导入文件。',
@@ -218,7 +218,7 @@ export const peopleZhCN = {
     password: '密码',
     passwordHelp: '你无法查看对方的密码。可以发送重置链接，或设置临时密码。',
     sendReset: '发送重置链接',
-    setTemporary: '设置临时密码……',
+    setTemporary: '设置临时密码',
     temporaryTitle: '设置临时密码',
     temporaryHelp:
       '对方使用它登录后必须立即改为自己的密码；对方现有的所有登录会话将立即结束。密码设置完成后，你将无法再查看它。',

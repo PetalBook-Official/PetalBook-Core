@@ -107,7 +107,7 @@ export function PlansPanel() {
       label={tc.lists.plans.pickLabel(p.name)}
       actions={[
         {
-          label: tp.delete,
+          label: tp.deleteAsk,
           icon: <Trash2 />,
           danger: true,
           onSelect: () => setDeleting(p),
@@ -397,7 +397,7 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
       )}
       <RowActionsMenu
         label={tc.lists.plans.rulePick(r.key)}
-        actions={[{ label: tp.remove, icon: <Trash2 />, danger: true, onSelect: () => setRemoving(r.key) }]}
+        actions={[{ label: tp.removeAsk, icon: <Trash2 />, danger: true, onSelect: () => setRemoving(r.key) }]}
       />
     </>
   )

@@ -16,6 +16,7 @@ import { useConsolePath } from '@/components/admin/useConsolePath'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
+import { settingsItem } from '@/i18n/menuWords'
 import { useContact } from '@/lib/features'
 import { rulesHref } from '@/lib/rulesHref'
 import { contactHref } from '@/components/moderation/ContactLink'
@@ -52,7 +53,7 @@ export function UserMenu() {
         <DropdownMenuContent align="start" side="top" className="min-w-48">
           <DropdownMenuItem onClick={openSettings} {...settingsPreload}>
             <Settings />
-            {t.userMenu.settings}
+            {settingsItem()}
           </DropdownMenuItem>
           {consolePath && (
             <DropdownMenuItem onClick={() => navigate(consolePath)} {...adminPreload}>

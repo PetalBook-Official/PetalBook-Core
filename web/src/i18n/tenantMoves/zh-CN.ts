@@ -15,7 +15,7 @@ export const tenantMovesZhCN = {
     failed: '操作未成功。',
   },
   space: {
-    action: '迁移到其他组织',
+    action: '迁移到其他组织…',
     title: (name: string) => `迁移「${name}」`,
     help: '空间保留原来的 ID，链接和书签仍然有效。不在目标组织中的成员将失去访问权限，组的授权将被移除；此后适用目标组织的设置和配额。',
     target: '目标',
@@ -56,7 +56,7 @@ export const tenantMovesZhCN = {
     >,
   },
   merge: {
-    action: '合并到…',
+    action: '合并',
     title: (name: string) => `将「${name}」合并到另一个组织`,
     help: '成员、组和空间都将迁入目标组织。合并后，此组织将被停用并放入回收站，保留期满后清除。',
     target: '合并到',

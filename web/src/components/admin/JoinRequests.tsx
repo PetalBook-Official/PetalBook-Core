@@ -86,7 +86,7 @@ export function JoinRequests({
             disabled: decide.isPending,
             onSelect: () => go(r, true),
           },
-          { label: tr.deny, icon: <X />, danger: true, disabled: decide.isPending, onSelect: () => setDenying(r) },
+          { label: tr.denyAsk, icon: <X />, danger: true, disabled: decide.isPending, onSelect: () => setDenying(r) },
         ]}
       />
     ) : null

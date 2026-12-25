@@ -198,7 +198,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                       {canRemove && (
                         <DropdownMenuItem className="min-h-10 text-destructive" onClick={() => setRemoving(e)}>
                           <Trash2 />
-                          {tm.emails.remove}
+                          {tm.emails.removeAsk}
                         </DropdownMenuItem>
                       )}
                     </DropdownMenuContent>

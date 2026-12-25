@@ -4,6 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { FOLD, hideBefore, hideFrom, squareFrom } from '@/components/layout/topBarFold'
 import { useBarFold } from '@/components/layout/TopBar'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 
 // Shown while anything is selected: how many, and what can be done to all of
 // them. It takes the place of the listing's own controls in the top bar (as
@@ -46,11 +47,11 @@ export function SelectionBar({
           className={`${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
           onClick={onSetField}
           disabled={!pagesOnly}
-          title={pagesOnly ? t.manage.setField : t.manage.pagesOnly}
-          aria-label={t.manage.setField}
+          title={pagesOnly ? onButton(t.manage.setField) : t.manage.pagesOnly}
+          aria-label={onButton(t.manage.setField)}
         >
           <ListChecks />
-          <span className={hideFrom[FOLD.words]}>{t.manage.setField}</span>
+          <span className={hideFrom[FOLD.words]}>{onButton(t.manage.setField)}</span>
         </Button>
       )}
       {onTags && (
@@ -60,11 +61,11 @@ export function SelectionBar({
           className={`${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
           onClick={onTags}
           disabled={!pagesOnly}
-          title={pagesOnly ? t.manage.editTags : t.manage.pagesOnly}
-          aria-label={t.manage.editTags}
+          title={pagesOnly ? onButton(t.manage.editTags) : t.manage.pagesOnly}
+          aria-label={onButton(t.manage.editTags)}
         >
           <Tags />
-          <span className={hideFrom[FOLD.words]}>{t.manage.editTags}</span>
+          <span className={hideFrom[FOLD.words]}>{onButton(t.manage.editTags)}</span>
         </Button>
       )}
       <DropdownMenu>
@@ -114,22 +115,22 @@ export function SelectionBar({
           variant="ghost"
           size="sm"
           onClick={onMove}
-          aria-label={t.manage.move}
+          aria-label={onButton(t.manage.move)}
           className={`${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
         >
           <FolderInput />
-          <span className={hideFrom[FOLD.words]}>{t.manage.move}</span>
+          <span className={hideFrom[FOLD.words]}>{onButton(t.manage.move)}</span>
         </Button>
       )}
       <Button
         variant="ghost"
         size="sm"
         onClick={onDelete}
-        aria-label={t.manage.delete}
+        aria-label={onButton(t.manage.delete)}
         className={`text-destructive hover:bg-destructive/10 hover:text-destructive ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
       >
         <Trash2 />
-        <span className={hideFrom[FOLD.words]}>{t.manage.delete}</span>
+        <span className={hideFrom[FOLD.words]}>{onButton(t.manage.delete)}</span>
       </Button>
       <Button
         variant="ghost"

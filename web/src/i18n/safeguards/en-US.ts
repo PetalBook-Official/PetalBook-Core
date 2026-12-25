@@ -20,6 +20,7 @@ export const safeguardsEn: SafeguardsMessages = {
     expires: (when) => `lapses ${when} if nobody decides`,
     approve: 'Approve',
     deny: 'Deny',
+    denyAsk: 'Deny…',
     approveLabel: (who) => `Approve the request of ${who}`,
     denyLabel: (who) => `Deny the request of ${who}`,
     approved: (who) => `Approved. ${who} can continue.`,

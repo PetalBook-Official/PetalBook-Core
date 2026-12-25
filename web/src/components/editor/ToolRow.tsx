@@ -17,6 +17,7 @@ import { LEAVES, WORDS, type ToolId, type ToolItem } from './editTools'
 import { keepFocus } from './keepFocus'
 import { withShortcut } from './shortcuts'
 import { fitTools } from './toolbarFit'
+import { onButton } from '@/i18n/menuWords'
 
 // A button of the bar above a phone's keyboard, or of one of its sheets.
 export function BarButton({
@@ -91,7 +92,8 @@ export function ToolButton({
   // What it says beside its icon.
   word?: string
 }) {
-  const { id, label, hint, shortcut, active, disabled, icon, run, opened } = item
+  const { id, hint, shortcut, active, disabled, icon, run, opened } = item
+  const label = onButton(item.label)
   const opens = opened === undefined ? {} : ({ 'aria-haspopup': 'dialog', 'aria-expanded': opened } as const)
   if (keyboard)
     return (

@@ -3,6 +3,7 @@ import { ImageOff } from 'lucide-react'
 import { cn } from 'cn'
 import { touchHeight } from '@/lib/touch'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 import { comesIn } from '@/lib/brokenPicture'
 
 // The page's cover across the top of its column, under the toolbar and above the title: as wide as the column (not the
@@ -65,7 +66,7 @@ export function CoverBanner({
           )}
         >
           <button type="button" data-slot="cover-change" onClick={onChange} className={coverButton}>
-            {t.cover.change}
+            {onButton(t.cover.change)}
           </button>
           <button type="button" data-slot="cover-remove" onClick={onRemove} className={coverButton}>
             {t.cover.remove}

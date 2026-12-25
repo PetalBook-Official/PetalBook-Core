@@ -41,6 +41,7 @@ import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { useNotSaved, useRefusal } from '@/components/layout/useSpaceState'
 import { tmo } from '@/i18n/moderation'
+import { onButton } from '@/i18n/menuWords'
 import { MembersAccess } from '@/components/sharing/MembersAccess'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { memberError } from './memberErrors'
@@ -118,7 +119,7 @@ function DisabledSpace({ space }: { space: SpaceInfo }) {
           <div>
             <Button type="button" variant="outline" size="sm" onClick={() => setAsking(true)}>
               <LogOut aria-hidden="true" />
-              {t.members.leave}
+              {onButton(t.members.leave)}
             </Button>
           </div>
           <AlertDialog open={asking} onOpenChange={setAsking}>

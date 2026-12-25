@@ -84,14 +84,14 @@ function viewport(height: number, window_ = 590) {
 // The names of the tools' tiles, in the shared order.
 const ORDER = [
   '行内代码',
-  '链接',
+  '链接…',
   '减少缩进',
   '增加缩进',
   '插入表格',
-  '图片',
+  '图片…',
   '分割线',
-  '链接到页面',
-  '附件',
+  '链接到页面…',
+  '附件…',
   '行内公式',
   '公式块',
   '脚注',
@@ -1247,7 +1247,7 @@ describe('on a phone', () => {
     await click(byLabel('插入'))
     await settle(() => list()!.querySelector('[role="option"]') !== null, 'the list')
     const inserts = [...list()!.querySelectorAll('[role="option"]')].map((b) => b.textContent)
-    for (const name of ['表格', '分割线', '图片', '附件', '链接到页面', '脚注', '行内公式', '公式块'])
+    for (const name of ['表格', '分割线', '图片…', '附件…', '链接到页面…', '脚注', '行内公式', '公式块'])
       expect(
         inserts.some((i) => i!.includes(name)),
         `${name} in ${inserts.join()}`,

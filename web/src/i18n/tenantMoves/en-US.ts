@@ -12,7 +12,7 @@ export const tenantMovesEn: TenantMovesMessages = {
     failed: 'The action did not succeed.',
   },
   space: {
-    action: 'Move to another organization',
+    action: 'Move to another organization…',
     title: (name) => `Move “${name}”`,
     help: "The space keeps its ID, so links and bookmarks keep working. Members who are not in the target organization lose their access, group grants are dropped, and the target's settings and quotas apply from then on.",
     target: 'Target',
@@ -55,7 +55,7 @@ export const tenantMovesEn: TenantMovesMessages = {
     },
   },
   merge: {
-    action: 'Merge into…',
+    action: 'Merge',
     title: (name) => `Merge “${name}” into another organization`,
     help: 'Its people, groups and spaces move into the target. Afterward, this organization is disabled and moved to the recycle bin until its retention period ends.',
     target: 'Merge into',

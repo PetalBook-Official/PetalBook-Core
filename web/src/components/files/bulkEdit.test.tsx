@@ -5,6 +5,7 @@ import { listShell, peek, putViews, seedWork, sender } from '@/testing/listKit'
 import { t } from '@/i18n'
 import { tbk } from '@/i18n/bulk'
 import { tc } from '@/i18n/console'
+import { onButton } from '@/i18n/menuWords'
 import { expectCompactHit } from '@/testing/touch'
 
 // Changing a field, or the tags, of several selected pages: from the table and the board (and the list), through
@@ -78,7 +79,7 @@ describe('the table', () => {
   it('sets a field of the selected pages in one request, and says how many changed', async () => {
     const ids = await open('table')
     await selectIn('A', 'B', 'C')
-    await click(barButton(t.manage.setField))
+    await click(barButton(onButton(t.manage.setField)))
     await chooseField('status')
     const value = document.getElementById('bulk-value') as HTMLSelectElement
     await type(value, 'doing')
@@ -97,7 +98,7 @@ describe('the table', () => {
   it('names the refused pages, changes nothing, and keeps the dialog open', async () => {
     const ids = await open('table')
     await selectIn('A', 'B')
-    await click(barButton(t.manage.setField))
+    await click(barButton(onButton(t.manage.setField)))
     await chooseField('\u0000other')
     await type(document.getElementById('bulk-key') as HTMLInputElement, 'status')
     await type(document.getElementById('bulk-value') as HTMLInputElement, 'nonsense')
@@ -115,7 +116,7 @@ describe('the table', () => {
   it('removes a field with the check box (null)', async () => {
     const ids = await open('table')
     await selectIn('A')
-    await click(barButton(t.manage.setField))
+    await click(barButton(onButton(t.manage.setField)))
     await chooseField('note')
     await click(document.querySelector<HTMLElement>('form input[type="checkbox"]'))
     await click([...document.querySelectorAll('button')].find((b) => b.textContent === tbk.apply))
@@ -136,7 +137,7 @@ describe('tags', () => {
   it('adds and removes tags of the selected pages in one request', async () => {
     const ids = await open('table')
     await selectIn('A', 'B')
-    await click(barButton(t.manage.editTags))
+    await click(barButton(onButton(t.manage.editTags)))
     await settle(() => dialog() !== null, 'the dialog')
     const apply = () => [...document.querySelectorAll('button')].find((b) => b.textContent === tbk.apply)!
     // Nothing to do yet: the button waits.
@@ -155,7 +156,7 @@ describe('tags', () => {
   it('does not send a tag that is both added and removed', async () => {
     await open('table')
     await selectIn('A')
-    await click(barButton(t.manage.editTags))
+    await click(barButton(onButton(t.manage.editTags)))
     await settle(() => dialog() !== null, 'the dialog')
     await type(document.getElementById('bulk-add') as HTMLInputElement, 'x')
     await type(document.getElementById('bulk-remove') as HTMLInputElement, 'x')
@@ -170,7 +171,7 @@ describe('the board', () => {
     const ids = await open('board')
     await selectIn('A', 'D')
     expect(bar()!.textContent).toContain(t.manage.selected(2))
-    await click(barButton(t.manage.setField))
+    await click(barButton(onButton(t.manage.setField)))
     await chooseField('points')
     await type(document.getElementById('bulk-value') as HTMLInputElement, '9')
     await click([...document.querySelectorAll('button')].find((b) => b.textContent === tbk.apply))
@@ -186,8 +187,8 @@ describe('the list', () => {
     const row = () => document.querySelector<HTMLElement>(`[aria-label="${tc.table.selectRow('A')}"]`)
     await settle(() => row() !== null, 'the check box')
     await click(row())
-    expect(bar()!.textContent).toContain(t.manage.setField)
-    expect(bar()!.textContent).toContain(t.manage.editTags)
-    expect(barButton(t.manage.setField).hasAttribute('disabled')).toBe(false)
+    expect(bar()!.textContent).toContain(onButton(t.manage.setField))
+    expect(bar()!.textContent).toContain(onButton(t.manage.editTags))
+    expect(barButton(onButton(t.manage.setField)).hasAttribute('disabled')).toBe(false)
   })
 })

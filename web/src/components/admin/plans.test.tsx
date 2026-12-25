@@ -113,7 +113,7 @@ describe('the plans page', () => {
     })
     await settle(() => document.querySelector('[data-key="registration.perHour"]') !== null, 'the rule in the list')
     // Taking it out sends null for the key.
-    await pickFromMenu(document.querySelector('[data-key="registration.perHour"]'), tp.remove)
+    await pickFromMenu(document.querySelector('[data-key="registration.perHour"]'), tp.removeAsk)
     // It leaves every tenant on the plan, so it asks first, naming the setting and the tenants.
     await settle(() => document.querySelector('[data-slot="rule-remove"]') !== null, 'the confirmation')
     expect(dlg().textContent).toContain(tp.removeTitle(tt.settings.names['registration.perHour']))
@@ -123,7 +123,7 @@ describe('the plans page', () => {
     await click(button(tp.cancel, dlg()))
     await settle(() => document.querySelector('[data-slot="rule-remove"]') === null, 'canceled')
     expect(writes('PATCH', '/api/admin/plans/team')).toHaveLength(1)
-    await pickFromMenu(document.querySelector('[data-key="registration.perHour"]'), tp.remove)
+    await pickFromMenu(document.querySelector('[data-key="registration.perHour"]'), tp.removeAsk)
     await settle(() => document.querySelector('[data-slot="rule-remove"]') !== null, 'asked again')
     await click(button(tp.remove, dlg()))
     await settle(() => document.querySelector('[data-key="registration.perHour"]') === null, 'removed')
@@ -138,9 +138,9 @@ describe('the plans page', () => {
       tp.manageFor('Team'),
       tc.lists.plans.pickLabel('Team'),
     ])
-    expect(await menuOf(row)).toEqual([tp.delete])
+    expect(await menuOf(row)).toEqual([tp.deleteAsk])
     expect(writes('DELETE', '/api/admin/plans/team')).toHaveLength(0)
-    await pickFromMenu(row, tp.delete)
+    await pickFromMenu(row, tp.deleteAsk)
     await settle(() => dlg() !== null, 'the question')
     expect(writes('DELETE', '/api/admin/plans/team')).toHaveLength(0)
   })
@@ -201,7 +201,7 @@ describe('the plans page', () => {
     // The server refuses to delete a plan a tenant has, and counts them.
     m!.fx.fail('DELETE', '/api/admin/plans/team', 409, { code: 'plan_in_use', tenants: 1 })
     await settle(() => document.querySelector('[data-plan="team"]') !== null, 'the list')
-    await pickFromMenu(document.querySelector('[data-plan="team"]'), tp.delete)
+    await pickFromMenu(document.querySelector('[data-plan="team"]'), tp.deleteAsk)
     await settle(() => dlg() !== null, 'the dialog')
     await click(button(tp.delete, dlg()))
     await settle(() => dlg().textContent!.includes(tp.inUse(1)), 'the refusal')

@@ -53,6 +53,7 @@ import { EmergencyDialog } from './EmergencyDialog'
 import { PersonRolesDialog } from '../roles/SubjectRoles'
 import { useRolesAccess } from '../roles/useRolesAccess'
 import { tr } from '@/i18n/roles'
+import { onButton } from '@/i18n/menuWords'
 import { CARD_EDGE } from '@/lib/density'
 
 // An organization's members (3.7). An organization manages memberships only: the role, the suspension and the removal
@@ -468,8 +469,8 @@ export function MembersList({ tenant }: { tenant: string }) {
               <RowAction
                 iconOnly
                 icon={<BadgeCheck aria-hidden="true" />}
-                label={tr.subject.manage}
-                ariaLabel={t.fmt.labeled(tr.subject.manage, m.name)}
+                label={onButton(tr.subject.manage)}
+                ariaLabel={t.fmt.labeled(onButton(tr.subject.manage), m.name)}
                 onClick={() => setRolesOf(m)}
               />
             )}

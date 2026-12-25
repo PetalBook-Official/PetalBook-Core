@@ -203,7 +203,7 @@ describe('filtering and choosing', () => {
   it('hands over to the page picker with "Link to a page"', async () => {
     await openPage('')
     await typeAtEnd('/ljym')
-    expect(labels()).toEqual(['链接到页面'])
+    expect(labels()).toEqual(['链接到页面…'])
     await key('Enter')
     expect(menu()).toBeNull()
     expect(text()).toBe('[[')
