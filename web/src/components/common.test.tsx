@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
+import { tryPace } from '@/lib/tryAgain'
 import { connection } from '@/api/exchange'
 import { tcn } from '@/i18n/connection'
 import { ErrorState } from './common'
@@ -147,7 +148,11 @@ describe('a notice that PetalBook cannot be reached', () => {
     const pressed = button()
     pressed.focus()
     await act(async () => pressed.click())
+    // The answer is there at once, and is not said before the press was seen to do something.
     await pass(100)
+    expect(pressed.getAttribute('aria-busy')).toBe('true')
+    await pass(tryPace.least)
+    expect(pressed.hasAttribute('aria-busy')).toBe(false)
     expect(retry).not.toHaveBeenCalled()
     expect(button()).toBe(pressed)
     expect(document.activeElement).toBe(pressed)

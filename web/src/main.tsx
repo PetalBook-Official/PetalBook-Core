@@ -8,19 +8,26 @@ import { installFocusRing } from './lib/focusRing'
 import { installIconSize } from './lib/iconSize'
 import { installKeyboardAway } from './lib/keyboardAway'
 import { installLastPointer } from './lib/lastPointer'
+import { installOwnLinks } from './lib/ownLinks'
+import { setShellLanguage } from './lib/shell'
 import { installStaleChunkHandler } from './lib/staleChunk'
 import { installTitleBar } from './lib/titleBar'
 import { installWindowEdges } from './lib/windowEdges'
+import { lang } from './i18n/current'
 
 installStaleChunkHandler()
 // Before the first render: the rows at the window's top ask as they mount whether the window has a title bar.
 installTitleBar()
+// Another language is another load of the page (i18n/current.ts), so once is enough.
+setShellLanguage(lang)
 // So that the first page drawn already reaches the window's edges.
 installWindowEdges()
 // Icons as large as the text, where the system makes that larger.
 installIconSize()
 // A tap beside a field, or a drag of the page, puts a touch screen's keyboard away.
 installKeyboardAway()
+// A link held in an app does not show its address.
+installOwnLinks()
 // What shows on hover, for a mouse attached to a touch screen.
 installLastPointer()
 // The focus ring is drawn for the keyboard alone.

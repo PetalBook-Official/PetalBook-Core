@@ -1,5 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { arrive } from '@/components/ui/arrive'
+import { drawnPage } from '@/lib/pageMotion'
 import { ADMIN_READABLE } from '@/components/layout/frames'
 import { AdminPageHeader } from './AdminPageHeader'
 import { AdminTabs } from './AdminTabs'
@@ -50,7 +51,7 @@ export function AdminPage({
     shown.current = { contentKey, title }
     const el = content.current
     if (!el || was.contentKey === contentKey) return
-    arrive([...(was.title === title ? el : el.parentElement!).children])
+    arrive([...(was.title === title ? el : el.parentElement!).children], undefined, !drawnPage())
   }, [contentKey, title])
   return (
     <AdminPageHeader

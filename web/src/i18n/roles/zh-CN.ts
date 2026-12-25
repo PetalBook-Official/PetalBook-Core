@@ -36,8 +36,8 @@ export const rolesZhCN = {
   },
   create: '新建角色',
   open: '查看',
-  edit: '编辑',
-  delete: '删除',
+  edit: '编辑…',
+  delete: '删除…',
   more: '更多操作',
   keysCount: (n: number) => `${n} 项权限`,
   heldBy: (people: number, groups: number) => `${people} 位成员 · ${groups} 个组`,
@@ -111,6 +111,7 @@ export const rolesZhCN = {
 
   holders: {
     title: '持有者',
+    menu: '持有者…',
     help: '被直接授予此角色的成员和组。组内的所有成员也拥有此角色。',
     people: '成员',
     groups: '组',
@@ -168,7 +169,7 @@ export const rolesZhCN = {
     loadFailed: '无法加载角色',
     limit: (n: number) => `每位成员最多可被直接授予 ${n} 个角色。`,
     openFor: (name: string) => `${name}的角色`,
-    manage: '角色',
+    manage: '角色…',
     close: '关闭',
     cancel: '取消',
     confirm: '添加',

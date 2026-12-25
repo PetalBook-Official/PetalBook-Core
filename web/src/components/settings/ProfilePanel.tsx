@@ -255,7 +255,7 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
           code === 'mail_not_configured'
             ? tm.account.notConfigured
             : code === 'rate_limited' && err instanceof ApiError
-              ? tm.account.rateLimited(t.auth.wait(err.retryAfter ?? 60))
+              ? tm.account.rateLimited
               : tm.account.failed,
       })
     }
@@ -265,7 +265,7 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
     <div className="flex flex-col gap-2 text-sm" data-slot="email-verification">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{tm.account.title}</span>
-        <span className="break-all text-muted-foreground">{user.email}</span>
+        <span className="break-all text-muted-foreground select-text">{user.email}</span>
         <Badge variant={user.emailVerified ? 'secondary' : 'outline'}>
           {user.emailVerified ? tm.account.verified : tm.account.unverified}
         </Badge>

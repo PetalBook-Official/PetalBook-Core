@@ -111,7 +111,7 @@ export const storageEn = {
       'A kept space is never archived by the storage pressure controller; its index counts toward the organization’s storage allocation.',
     keepDone: 'Kept from archiving.',
     unkeepDone: 'Archiving is allowed.',
-    archive: 'Archive now',
+    archive: 'Archive now…',
     archiveTitle: (name: string) => `Archive “${name}”?`,
     archiveHelp:
       'Its files and index are removed from the server after checking that its remote has everything; only its record stays. Members, permissions, favorites and drafts are untouched, and nothing is changed on the remote. The next time someone opens it, or when you choose Restore now, it is fetched again; until then it cannot be searched and opening it takes a while.',
@@ -122,7 +122,7 @@ export const storageEn = {
     restoreDone: 'Restore started.',
     restoreFailed: 'Could not start the restore.',
     restoreEta: (eta: number) => `about ${eta} s`,
-    evict: 'Evict now',
+    evict: 'Evict now…',
     evictTitle: (name: string) => `Evict “${name}”?`,
     evictHelp:
       'Its files are removed from the server after checking that its remote has everything. Its index and records stay, and the next use fetches the clone again. Nothing is changed on the remote.',

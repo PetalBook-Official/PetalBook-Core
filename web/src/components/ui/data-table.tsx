@@ -137,6 +137,8 @@ export interface DataTableProps<T> {
   footer?: ReactNode
   // The columns shown when the person has set none themselves (a saved view's choice, say): ids to hide.
   defaultHidden?: string[]
+  // What the height of the rows goes by, where a choice changes it: the rows go to their new places when it does.
+  rowsOn?: string
   // The bar above the table (a `ListToolbar`): the table draws its columns menu at the toolbar's right end, not in
   // the last cell of its header.
   toolbar?: ReactNode
@@ -276,7 +278,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     onSort,
     descendingOnly,
   } = props
-  const { selection, bulk, actions, rowAttrs, rowClass, footer, defaultHidden, toolbar, card } = props
+  const { selection, bulk, actions, rowAttrs, rowClass, footer, defaultHidden, toolbar, card, rowsOn } = props
   const phone = usePhone()
   const cards = Boolean(card) && phone
   const { id: prefsId, prefs, update, reset } = prefsApi
@@ -861,7 +863,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 )}
               </tr>
             </thead>
-            <Rows as="tbody" className="divide-y divide-border/60">
+            <Rows as="tbody" on={rowsOn} className="divide-y divide-border/60">
               {busy &&
                 Array.from({ length: 5 }, (_, i) => (
                   <tr key={i} className={ROW_HEIGHT[prefs.density]} aria-hidden="true">

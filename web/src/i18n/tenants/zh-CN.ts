@@ -86,6 +86,7 @@ export const tenantsZhCN = {
     manage: '编辑',
     manageFor: (name: string) => `编辑套餐：${name}`,
     delete: '删除',
+    deleteAsk: '删除…',
     deleteFor: (name: string) => `删除套餐：${name}`,
     deleteTitle: (name: string) => `删除套餐「${name}」？`,
     deleteHelp: '套餐及其规则将被删除。仍有组织在使用的套餐不能删除。',
@@ -121,6 +122,7 @@ export const tenantsZhCN = {
     edit: '编辑',
     editFor: (key: string) => `编辑规则：${key}`,
     remove: '删除',
+    removeAsk: '删除…',
     removeFor: (key: string) => `删除规则：${key}`,
     removeTitle: (name: string) => `删除「${name}」的规则？`,
     removeHelp: (n: number) =>

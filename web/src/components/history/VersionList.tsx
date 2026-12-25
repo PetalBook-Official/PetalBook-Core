@@ -164,8 +164,8 @@ export function VersionList({
       </Rows>
       <div ref={end} className="px-3 pb-6 text-center text-xs text-muted-foreground">
         {hasMore ? (
-          <Button variant="outline" size="sm" onClick={onLoadMore} disabled={loadingMore}>
-            {loadingMore ? t.history.loadingMore : t.history.loadMore}
+          <Button variant="outline" size="sm" onClick={onLoadMore} busy={loadingMore && t.history.loadingMore}>
+            {t.history.loadMore}
           </Button>
         ) : (
           items.length > 0 && t.history.allLoaded

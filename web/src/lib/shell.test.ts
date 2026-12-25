@@ -6,6 +6,7 @@ import {
   hasEvent,
   inShell,
   onAppFocus,
+  onMenuCommand,
   onInsets,
   onNavBack,
   onNavSelect,
@@ -14,6 +15,7 @@ import {
   printsHere,
   setNavBar,
   setNavLayers,
+  setShellLanguage,
   setShellTheme,
   shellGoesBack,
   setTitleBar,
@@ -49,11 +51,15 @@ describe('in a browser', () => {
 
 describe('in a shell', () => {
   it('makes only the calls the shell lists', async () => {
-    fake = installFakeShell({ calls: ['theme.set'] })
+    fake = installFakeShell({ calls: ['theme.set', 'language.set'] })
     expect(inShell()).toBe(true)
     await setTitleBar(bar)
     setShellTheme('dark')
-    expect(fake.calls).toEqual([{ name: 'theme.set', payload: { mode: 'dark' } }])
+    setShellLanguage('zh-CN')
+    expect(fake.calls).toEqual([
+      { name: 'theme.set', payload: { mode: 'dark' } },
+      { name: 'language.set', payload: { tag: 'zh-CN' } },
+    ])
   })
 
   it('swallows a call that fails', async () => {
@@ -73,6 +79,19 @@ describe('in a shell', () => {
     off()
     fake.emit('app.focus', { focused: true })
     expect(seen.mock.calls).toEqual([[false]])
+  })
+
+  it('hands on a command of the menu bar by its id', () => {
+    fake = installFakeShell()
+    expect(onMenuCommand(() => {})).toBeNull()
+    fake.remove()
+    fake = installFakeShell({ events: ['menu.command'] })
+    const seen = vi.fn()
+    onMenuCommand(seen)
+    fake.emit('menu.command', { id: 'preferences' })
+    fake.emit('menu.command', { nonsense: 1 })
+    fake.emit('menu.command')
+    expect(seen.mock.calls).toEqual([['preferences']])
   })
 })
 

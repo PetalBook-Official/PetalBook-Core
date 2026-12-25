@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { usePatchProps, useSpacePermissions, useTablePages, useUrls } from '@/api/hooks'
 import type { ListParams, PageSummary, PageType, PropFilter, TypeField } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { RowCheck, usePublishRows, type BulkSelect } from '@/components/files/BulkSelection'
 import { CheckboxControl, DateControl, isWrong, NumberControl, SelectControl } from '@/components/props/PropControls'
 import { columnsOf, hiddenKeyOf, type Column } from './columns'
@@ -302,10 +302,9 @@ export default function TableView({
                   variant="outline"
                   size="sm"
                   onClick={() => void query.fetchNextPage()}
-                  disabled={query.isFetchingNextPage}
+                  busy={query.isFetchingNextPage && t.list.loadingMore}
                 >
-                  {query.isFetchingNextPage ? <Spinner /> : null}
-                  {query.isFetchingNextPage ? t.list.loadingMore : t.list.loadMore}
+                  {t.list.loadMore}
                 </Button>
                 <span>{t.list.loaded(rows.length)}</span>
               </>

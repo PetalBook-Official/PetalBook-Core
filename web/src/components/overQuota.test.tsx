@@ -13,6 +13,7 @@ import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
 import { tu } from '@/i18n/usage'
 import { tmo } from '@/i18n/moderation'
+import { onButton } from '@/i18n/menuWords'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { sharedSpace, type SpaceData } from '@/api/fixtures/data/model'
 import type { SpaceReadOnly } from '@/api/types'
@@ -88,12 +89,14 @@ describe('the bar and the file list of a space that is read only', () => {
     expect(bar.textContent).toContain('1.5 KB')
     // The ways out are one fold away (a phone shows one line), each in words; the person manages the space, so the
     // move to their own storage has its link.
-    const ways = [...bar.querySelectorAll('details li')].map((li) => li.textContent)
+    expect(bar.querySelector('li')).toBeNull()
+    await click(bar.querySelector('button[aria-expanded="false"]'))
+    const ways = [...bar.querySelectorAll('li')].map((li) => li.textContent)
     expect(ways).toHaveLength(3)
     expect(ways[0]).toContain(tu.readOnly.free('bytes'))
-    expect(bar.querySelector('details a')?.getAttribute('href')).toBe('/settings/sync?space=01FSHARE1')
+    expect(bar.querySelector('li a')?.getAttribute('href')).toBe('/settings/sync?space=01FSHARE1')
     // Every target is a finger's size on a touch screen.
-    for (const el of bar.querySelectorAll('summary, details a')) expectCompactHit(el)
+    for (const el of bar.querySelectorAll('button[aria-expanded], li a')) expectCompactHit(el)
   })
 
   it('names the organization when its total is over, and shows nothing when no quota is', async () => {
@@ -110,9 +113,9 @@ describe('the bar and the file list of a space that is read only', () => {
   it('offers nothing that would be refused, and still lets the pages be selected to delete', async () => {
     await openList()
     expect(byLabel(t.list.newPage)).toBeNull()
-    expect(byLabel(t.manage.newFolder)).toBeNull()
+    expect(byLabel(onButton(t.manage.newFolder))).toBeNull()
     expect(byLabel(t.nav.newFolder)).toBeNull()
-    expect(document.querySelector(`a[aria-label="${t.nav.import}"]`)).toBeNull()
+    expect(document.querySelector(`a[aria-label="${onButton(t.nav.import)}"]`)).toBeNull()
     expect(document.querySelector('[draggable="true"]')).toBeNull()
     // Deleting is the way out: selecting is there.
     expect(document.querySelector('input[type="checkbox"]')).not.toBeNull()

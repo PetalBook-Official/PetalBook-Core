@@ -14,6 +14,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { mount, settle, type FxMounted } from '@/testing/harness'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 import { installPageShims } from './editorPageKit'
 import { firstBlocks } from './stillPage'
 
@@ -352,8 +353,8 @@ describe('a page that slides in', () => {
     await open('Text', {}, { role: 'viewer', until: new Promise(() => {}) })
     expect(document.querySelector('[data-slot="bar-status"]')!.textContent).toBe(t.permissions.readOnly)
     expect(document.querySelector('[data-slot="save-state"]')).toBeNull()
-    expect(button(t.icons.menu)).toEqual([])
-    expect(button(t.cover.add)).toEqual([])
+    expect(button(onButton(t.icons.menu))).toEqual([])
+    expect(button(onButton(t.cover.add))).toEqual([])
   })
 
   it('has the save state, and above the text nothing to change, for a page that lets a reader of the space edit it', async () => {
@@ -369,7 +370,7 @@ describe('a page that slides in', () => {
     )
     await settle(() => document.querySelector('[data-slot="save-state"]') !== null, 'that it may be edited')
     expect(document.querySelector('[data-slot="bar-status"]')).toBeNull()
-    expect(button(t.cover.add)).toEqual([])
+    expect(button(onButton(t.cover.add))).toEqual([])
     const first = drawn()
     await move(false)
     await settle(() => editor() !== null, 'the editor')
@@ -409,7 +410,7 @@ describe('a page that slides in', () => {
     await settle(() => document.querySelector('.pb-title')?.textContent === '草稿的标题', 'the title of the draft')
     expect(part('text')).toBeNull()
     const first = drawn()
-    expect(button(t.cover.add)).toHaveLength(1)
+    expect(button(onButton(t.cover.add))).toHaveLength(1)
     expect(document.querySelector('[data-slot="save-state"]')!.getAttribute('data-icon')).toBe(icon)
     await move(false)
     await settle(() => editor() !== null, 'the editor')
@@ -440,7 +441,7 @@ describe('a page that slides in', () => {
     phone()
     await open('Text')
     await settle(() => part('text') !== null, 'the still page')
-    await act(async () => button(t.cover.add)[0]!.click())
+    await act(async () => button(onButton(t.cover.add))[0]!.click())
     await act(async () => button(t.editor.more)[0]!.click())
     await act(async () => button(t.editor.more)[0]!.click())
     expect(document.querySelector('[role="dialog"]')).toBeNull()

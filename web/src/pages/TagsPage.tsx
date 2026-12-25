@@ -24,6 +24,7 @@ import { touchField } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { lang, t } from '@/i18n'
 import { Rows } from '@/components/ui/motion'
+import { Segmented } from '@/components/ui/segmented'
 
 const SORTS = ['count', 'name', 'recent'] as const
 type Sort = (typeof SORTS)[number]
@@ -86,24 +87,13 @@ export default function TagsPage() {
             aria-label={t.tags.search}
             className={`w-full shrink-0 rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-search-cancel-button]:hidden @md:w-auto @md:min-w-0 @md:flex-1 ${touchField}`}
           />
-          <div
-            role="radiogroup"
-            aria-label={t.tags.sortLabel}
-            className="flex min-w-0 gap-1 rounded-lg bg-muted p-0.5 @md:shrink-0"
-          >
-            {SORTS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                role="radio"
-                aria-checked={s === sort}
-                onClick={() => setParams(s === 'count' ? {} : { sort: s }, { replace: true })}
-                className={`h-8 min-w-0 flex-1 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none @md:flex-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${s === sort ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-              >
-                {t.tags.sort[s]}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={t.tags.sortLabel}
+            value={sort}
+            options={SORTS.map((s) => ({ value: s, label: t.tags.sort[s] }))}
+            onChange={(s) => setParams(s === 'count' ? {} : { sort: s }, { replace: true })}
+            className="@md:w-80 @md:shrink-0"
+          />
         </div>
         <TagColorMenu colorOf={(tag) => all.find((x) => x.tag === tag)?.color}>
           <Rows aria-label={t.tags.title} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>

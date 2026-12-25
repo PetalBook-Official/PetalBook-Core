@@ -545,7 +545,7 @@ describe('changing the password', () => {
   const bodies = (path: string) => calls('POST', path).map((r) => JSON.parse(r.body!))
 
   async function fill(password: string) {
-    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePassword)
+    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePasswordMenu)
     await settle(() => form() !== null, 'the form')
     for (const f of form()!.querySelectorAll<HTMLInputElement>('input[type="password"]')) await type(f, password)
     await click(document.querySelector('button[form="password-form"]')!)

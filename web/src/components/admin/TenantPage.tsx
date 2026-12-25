@@ -14,6 +14,7 @@ import { tt } from '@/i18n/tenants'
 import { adminKindOf } from '@/lib/access'
 import { formatBytes } from '@/lib/bytes'
 import { relativeTime } from '@/lib/time'
+import { goUp } from '@/lib/pageMotion'
 import { adminPath, adminTenantPath } from '@/lib/urls'
 import { formatUsed, share } from '@/lib/usage'
 import { AdminPage } from './AdminPage'
@@ -61,6 +62,10 @@ const SCOPED: readonly TenantTab[] = ['members', 'spaces', 'audit']
 export function TenantPage({ id, tab }: { id: string; tab?: string }) {
   const overview = useTenantOverview(id)
   const navigate = useNavigate()
+  const gone = () => {
+    goUp()
+    void navigate(adminPath('tenants', 'tenants'))
+  }
   const inBar = useBackInBar()
   const active = TENANT_TABS.find((x) => x === tab)
   if (tab !== undefined && !active) return <Navigate to={adminTenantPath(id)} replace />
@@ -101,13 +106,14 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
     captcha: () => <TenantCaptcha tenant={tenant.id} />,
     // Its own daily text interfaces (3.6) and the switch that lends it the site's.
     daily: () => <TenantDaily tenant={tenant.id} />,
-    danger: () => <TenantEditor tenant={tenant} onGone={() => navigate(adminPath('tenants', 'tenants'))} />,
+    danger: () => <TenantEditor tenant={tenant} onGone={gone} />,
   }
   return (
     <div className="grid min-w-0 gap-3">
       {!inBar && (
         <Link
           to={adminPath('tenants', 'tenants')}
+          onClick={goUp}
           className="inline-flex h-10 w-fit items-center gap-1.5 rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 lg:h-8"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />

@@ -146,6 +146,36 @@ describe('a sheet whose height changes', () => {
     expect(on(foot)).toBeUndefined()
   })
 
+  describe('while somebody types', () => {
+    const type = () => {
+      const field = sheet.appendChild(document.createElement('input'))
+      field.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    }
+    // (A press ends it.)
+    const press = () => window.dispatchEvent(new Event('pointerdown'))
+    afterEach(press)
+
+    it('is at its new height at once', () => {
+      type()
+      becomes({ height: 200, inner: 166 })
+      expect(live()).toEqual([])
+      expect(sheet.style.boxShadow).toBe('')
+    })
+
+    it('goes there after a press', () => {
+      type()
+      press()
+      becomes({ height: 200, inner: 166 })
+      expect(on(sheet)!.from).toBe(-100)
+    })
+
+    it('goes along with the keyboard', () => {
+      type()
+      becomes({ height: 602 })
+      expect(on(sheet)!.from).toBe(302)
+    })
+  })
+
   it('goes on from where it is when it changes again', () => {
     becomes({ height: 400, inner: 366 })
     sheet.style.transform = 'translateY(40px)'
@@ -172,6 +202,13 @@ describe('a sheet whose height changes', () => {
     becomes({ height: 400, inner: 366 })
     vi.restoreAllMocks()
     expect(on(sheet)!.from).toBe(50)
+  })
+
+  it('plays nothing of its own while it closes: it has one motion, its way down', () => {
+    sheet.setAttribute('data-ending-style', '')
+    becomes({ height: 100, inner: 66 })
+    expect(live()).toEqual([])
+    expect(sheet.style.boxShadow + sheet.style.overflow).toBe('')
   })
 
   it.each([

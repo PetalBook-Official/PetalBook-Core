@@ -2,6 +2,7 @@ import { useSpacePermissions } from '@/api/hooks'
 import { useFileOps } from '@/components/files/FileOps'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 import { PageIcon } from './PageIcon'
 
 // The icon at the head of a page: the page's own, else its type's. It stands on the title's line, before the title;
@@ -36,8 +37,8 @@ export function HeadIcon({ icon, color, onClick }: { icon: string; color?: strin
     <button
       type="button"
       onClick={onClick}
-      aria-label={t.icons.menu}
-      title={t.icons.menu}
+      aria-label={onButton(t.icons.menu)}
+      title={onButton(t.icons.menu)}
       data-slot="page-icon"
       className="flex size-11 shrink-0 items-center justify-center rounded-lg outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
     >

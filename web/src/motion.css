@@ -11,12 +11,14 @@
     /* Drawers and large surfaces only. */
     --transition-duration-slow: 250ms;
     /* A sheet comes up from the bottom of the window, and goes back down (sheets.css); a whole page on a phone goes the
-       width of the screen in the first of the two, both ways (ui/slide). With --ease-move, and for nothing else. */
+       width of the screen in the first of the two, both ways (ui/slide). With --ease-move. A menu on a phone takes the first as well. */
     --transition-duration-rise: 320ms;
     --transition-duration-sink: 250ms;
+    --transition-duration-page: 400ms;
     --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-leave: cubic-bezier(0.4, 0, 1, 1);
     --ease-move: cubic-bezier(0.32, 0.72, 0, 1);
+    --ease-page: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* A control that answers a touch in the same frame and lets go softly. The pressed look is the control's own:
@@ -28,6 +30,30 @@
     transition-timing-function: ease-out;
     &:active {
         transition-duration: 0ms;
+    }
+}
+
+/* A menu or a popover on a phone fills a good part of the window: from 95 % in 150 ms it was simply there. It grows out of
+   its button, as the system's own do. (Not one that is a sheet for want of room.) */
+@media (width < 48rem) {
+    :is(
+            [data-slot="dropdown-menu-content"],
+            [data-slot="popover-content"],
+            [data-slot="context-menu-content"]
+        )[data-open]:not([data-bar-sheet] *) {
+        --tw-enter-scale: 0.6;
+        --tw-animation-duration: var(--transition-duration-rise);
+        --tw-duration: var(--transition-duration-rise);
+        animation-timing-function: var(--ease-move);
+    }
+    :is(
+            [data-slot="dropdown-menu-content"],
+            [data-slot="popover-content"],
+            [data-slot="context-menu-content"]
+        )[data-closed]:not([data-bar-sheet] *) {
+        --tw-exit-scale: 0.85;
+        --tw-animation-duration: var(--transition-duration-base);
+        --tw-duration: var(--transition-duration-base);
     }
 }
 
@@ -143,6 +169,10 @@
 /* Nothing fades in on a page that slides (ui/slide): what is there, or comes meanwhile, stands at once. */
 [data-sliding] :is(.pb-fade, .pb-late, [data-placeholder]):not(.animate-pulse) {
     animation-duration: 0s;
+}
+/* Nor does what a bar has under it, where the page begins at another place than the one before (ui/PageWithin). */
+[data-sliding] .bar-strip::after {
+    transition: none;
 }
 
 /* A copy of a page that is on its way (ui/slide) is as it was seen: nothing in it starts over. */

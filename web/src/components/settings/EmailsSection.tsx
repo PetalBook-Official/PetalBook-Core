@@ -61,7 +61,7 @@ export function EmailList({ emails }: { emails: AccountEmail[] }) {
     <Rows className={`${ROW_LIST} empty:hidden`} aria-label={tm.emails.title} data-slot="email-list">
       {emails.map((e) => (
         <li key={e.email} className="flex min-h-9 min-w-0 flex-wrap items-center gap-2 py-1" data-email={e.email}>
-          <span className="min-w-0 text-sm break-all">{e.email}</span>
+          <span className="min-w-0 text-sm break-all select-text">{e.email}</span>
           <EmailBadges e={e} />
         </li>
       ))}
@@ -75,7 +75,7 @@ const isAppleRelay = (email: string) => email.toLowerCase().endsWith('@privatere
 const errorText = (err: unknown) => {
   if (!(err instanceof ApiError)) return tm.account.failed
   if (err.code === 'mail_not_configured') return tm.account.notConfigured
-  if (err.code === 'rate_limited') return tm.account.rateLimited(t.auth.wait(err.retryAfter ?? 60))
+  if (err.code === 'rate_limited') return tm.account.rateLimited
   return err.message
 }
 
@@ -170,7 +170,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                 data-email={e.email}
               >
                 <div className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-2">
-                  <span className="min-w-0 text-sm font-medium break-all">{e.email}</span>
+                  <span className="min-w-0 text-sm font-medium break-all select-text">{e.email}</span>
                   <EmailBadges e={e} />
                 </div>
                 {any && mobile && (
@@ -198,7 +198,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                       {canRemove && (
                         <DropdownMenuItem className="min-h-10 text-destructive" onClick={() => setRemoving(e)}>
                           <Trash2 />
-                          {tm.emails.remove}
+                          {tm.emails.removeAsk}
                         </DropdownMenuItem>
                       )}
                     </DropdownMenuContent>

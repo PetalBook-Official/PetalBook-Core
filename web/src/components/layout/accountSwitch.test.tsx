@@ -16,6 +16,7 @@ import { tp } from '@/i18n/people'
 import { tp as tpr } from '@/i18n/props'
 import { tr } from '@/i18n/roles'
 import { ts } from '@/i18n/signin'
+import { onButton } from '@/i18n/menuWords'
 import { addPerson, addRole, tenancyOn } from '@/testing/adminScene'
 import { addGroup, addPerson as addAccount } from '@/api/fixtures/data/scenes'
 import { sharedSpace } from '@/api/fixtures/data/model'
@@ -716,7 +717,7 @@ it('roles picked for several people are not given in the name of the next', asyn
     addRole(d, org.id, { name: 'Auditors', keys: ['tenant.audit.read'] })
     addPerson(d, 'dora', { password })
   }, `/admin/t/${acme}/roles`)
-  const edit = () => button(t.fmt.labeled(tr.edit, 'Auditors'))
+  const edit = () => button(t.fmt.labeled(onButton(tr.edit), 'Auditors'))
   await settle(() => edit() !== null, 'the role')
   await click(edit())
   const top = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!

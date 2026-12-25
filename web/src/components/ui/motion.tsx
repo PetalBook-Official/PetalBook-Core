@@ -23,7 +23,9 @@ import {
 } from '@/components/ui/arrive'
 import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
-import { sliding } from '@/components/ui/slide'
+import { PHONE, sliding } from '@/components/ui/slide'
+import { whenDrawn } from '@/lib/drawn'
+import { giveKeyboard, keepKeyboard } from '@/lib/keepKeyboard'
 import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
 
 // The shared pieces of the app's motion (docs/design/motion.md). In every one of them React puts the finished page in
@@ -287,12 +289,21 @@ function look(root: HTMLElement, depth: number): Shot {
 // that shrinks to nothing (or grows from less than nothing), so the surface always has the height of its content, and
 // a message or a captcha that opens meanwhile has its room.
 // `shift` is for one whose steps are pages of their own, all alike in shape: they travel that far instead of a little.
+// `pages`: on a phone each step is the page, and all of it but the mark goes the width of the screen, as one does
+// (ui/slide).
 export class Steps extends Component<
-  { step?: string; depth?: number; join?: string; shift?: number } & ComponentProps<'div'>
+  { step?: string; depth?: number; join?: string; shift?: number; pages?: boolean } & ComponentProps<'div'>
 > {
   private root = createRef<HTMLDivElement>()
   private running: Animation[] = []
+  private unwait: (() => void) | undefined
+  // What is to start once the step is drawn.
+  private held: ((start: boolean) => void)[] | null = null
+  // The keyboard is kept as it is for this slide (lib/keepKeyboard).
+  private keeps = false
   private ghosts: HTMLElement | null = null
+  // The slide of a whole page that runs: where its page came from, a motion of it, and those of the page that leaves.
+  private slide: { from: number; motion?: Animation; leaving: Animation[] } | null = null
   private room: HTMLElement | null = null
 
   private get depth() {
@@ -303,7 +314,9 @@ export class Steps extends Component<
     const root = this.root.current
     const before = handover?.join === this.props.join ? handover : null
     if (before) handover = null
-    // The same surface, taken out and put back (strict mode): it goes on with what it was doing.
+    // The same surface, taken out and put back (strict mode): it goes on with what it was doing, and what was still to
+    // begin is waited for again.
+    if (this.held) return this.whenDrawn()
     if (!root || before?.root === root || !motionOk()) return
     if (before && performance.now() - before.at < HANDOVER_MS) return this.play(before, 0)
     if (!this.props.join) return
@@ -313,9 +326,17 @@ export class Steps extends Component<
         this.running.push(flow(p.node, { opacity: 0, transform: `translateY(${SHIFT}px)` }))
   }
 
+  // On a phone, with a way to go: the step is the page.
+  private isPage = (depth: number) => !!this.props.pages && depth !== this.depth && window.matchMedia(PHONE).matches
+
   getSnapshotBeforeUpdate(prev: { step?: string; depth?: number }): Shot | null {
     if (prev.step === this.props.step || !this.root.current || !motionOk()) return null
-    return look(this.root.current, prev.depth ?? 0)
+    const depth = prev.depth ?? 0
+    const shot = look(this.root.current, depth)
+    if (!this.isPage(depth)) return shot
+    this.keeps = keepKeyboard(this.root.current)
+    // All of it goes, also what the next step has: copies of it as it still is.
+    return { ...shot, parts: shot.parts.map((p) => ({ ...p, node: makeGhost(p.node) })) }
   }
 
   componentDidUpdate(_: unknown, __: unknown, before: Shot | null) {
@@ -323,6 +344,8 @@ export class Steps extends Component<
   }
 
   componentWillUnmount() {
+    this.unwait?.()
+    if (this.keeps) giveKeyboard()
     const root = this.root.current
     const { join } = this.props
     if (!root || !join || !motionOk()) return
@@ -333,7 +356,13 @@ export class Steps extends Component<
 
   private play(before: Shot, dir: number) {
     const root = this.root.current!
-    this.rest()
+    // (For this slide, and not for the one that is cut short.)
+    const { keeps } = this
+    this.keeps = false
+    // An answer that comes while the page is still on its way: what it brings joins the page, and the page before goes on.
+    const going = dir === 0 ? this.onItsWay() : null
+    this.rest(going?.leaving)
+    this.keeps = keeps
     // What is still opening or closing inside is done at once, so that the new step is measured as it will be.
     for (const a of root.getAnimations?.({ subtree: true }) ?? []) if (a.id === ROOM) a.finish()
     const after = look(root, this.depth)
@@ -342,13 +371,26 @@ export class Steps extends Component<
       ([el, top]) => el.scrollTop < top && el.scrollTop >= el.scrollHeight - el.clientHeight - 1,
     )
     const old = new Set(before.parts)
-    const layer = document.createElement('div')
+    const layer = this.ghosts ?? document.createElement('div')
     layer.dataset.motionGhost = ''
     layer.setAttribute('inert', '')
     layer.setAttribute('aria-hidden', 'true')
     layer.style.cssText = 'position:absolute;inset:0;margin:0;pointer-events:none'
-    const far = this.props.shift
+    const page = dir !== 0 && this.isPage(before.depth)
+    const far = page ? window.innerWidth : this.props.shift
+    const asPage = going ? { ms: going.left, ease: EASE.move } : { ms: MS.page, ease: EASE.page }
+    // What was waited for is there: the mark goes to its place, and the rest comes in, as calmly.
+    const calm = page || (!!this.props.pages && dir === 0)
     const side = dir * (far ?? SHIFT)
+    const slide: NonNullable<typeof this.slide> | null = page ? { from: side, leaving: [] } : null
+    if (slide) this.slide = slide
+    // As far on the way as the page is, in the same motion.
+    const join = (el: HTMLElement) => {
+      const m = flow(el, { transform: `translateX(${going!.from}px)` }, { ms: MS.page, ease: EASE.page })
+      m.currentTime = going!.at
+      this.running.push(m)
+      this.slide!.motion = m
+    }
 
     const leave = (p: Part, to: Keyframe, how: { ms: number; ease: string }) => {
       const ghost = makeGhost(p.node)
@@ -358,58 +400,60 @@ export class Steps extends Component<
         boxSizing: 'border-box',
         margin: '0',
         inset: 'auto',
-        left: `${p.box.x - root.clientLeft}px`,
+        left: `${p.box.x - root.clientLeft - (going && carryOf(p.node) !== 'mark' ? going.x : 0)}px`,
         top: `${p.box.y - root.clientTop}px`,
         width: `${p.box.w}px`,
         height: `${p.box.h}px`,
         opacity: '0',
       })
       layer.append(ghost)
-      return () =>
-        this.running.push(
-          flow(
-            ghost,
-            [
-              { opacity: p.opacity, transform: 'none' },
-              { opacity: 0, ...to },
-            ],
-            how,
-          ),
+      return () => {
+        const from = { opacity: p.opacity, ...(going ? {} : { transform: 'none' }) }
+        if (going && carryOf(p.node) !== 'mark') join(ghost)
+        this.move(ghost, [from, { opacity: page ? p.opacity : 0, ...(going ? {} : to) }], how, (m) =>
+          slide?.leaving.push(m),
         )
+      }
     }
     const starts: (() => void)[] = []
+    if (calm && !going) this.held = []
 
     for (const p of after.parts) {
       const same = before.parts.find((o) => o.node === p.node)
       const name = carryOf(p.node)
-      const from = same ?? (name === undefined ? undefined : before.parts.find((o) => carryOf(o.node) === name))
+      // (Of a page only the mark stands.)
+      const carried = page ? name === 'mark' : name !== undefined
+      const from = same ?? (carried ? before.parts.find((o) => carryOf(o.node) === name) : undefined)
       if (!from) {
-        starts.push(() =>
-          this.running.push(
-            flow(
-              p.node,
-              { opacity: 0, transform: `translateX(${side}px)` },
-              far ? { ms: MS.slow, ease: EASE.move } : { ms: MS.fast, delay: 75 },
-            ),
-          ),
-        )
+        starts.push(() => {
+          if (going) return join(p.node)
+          this.move(
+            p.node,
+            { ...(page ? {} : { opacity: 0 }), transform: `translateX(${side}px)` },
+            page ? asPage : far ? { ms: MS.slow, ease: EASE.move } : { ms: calm ? MS.slow : MS.fast, delay: 75 },
+            (m) => slide && (slide.motion ??= m),
+          )
+        })
         continue
       }
       old.delete(from)
-      const [x, y] = [from.box.x - p.box.x, from.box.y - p.box.y]
+      const joins = going !== null && name !== 'mark'
+      // Words in the middle of their box stay there, however wide the box is on each step.
+      const mid = p.ink.textAlign === 'center' ? (from.box.w - p.box.w) / 2 : 0
+      const [x, y] = [from.box.x - p.box.x + mid - (joins ? going.x : 0), from.box.y - p.box.y]
       const moved = Math.abs(x) > 0.5 || Math.abs(y) > 0.5
       const faint = same !== undefined && from.opacity !== p.opacity
+      if (joins) starts.push(() => join(p.node))
       if (moved || faint)
         starts.push(() =>
-          this.running.push(
-            flow(
-              p.node,
-              {
-                ...(moved ? { transform: `translate(${x}px, ${y}px)` } : {}),
-                ...(faint ? { opacity: from.opacity } : {}),
-              },
-              { ease: EASE.move },
-            ),
+          this.move(
+            p.node,
+            {
+              // (Its own way, beside the one it has with the page.)
+              ...(moved ? (joins ? { translate: `${x}px ${y}px` } : { transform: `translate(${x}px, ${y}px)` }) : {}),
+              ...(faint ? { opacity: from.opacity } : {}),
+            },
+            calm ? asPage : { ease: EASE.move },
           ),
         )
       // The one it was goes along and fades over it.
@@ -423,19 +467,22 @@ export class Steps extends Component<
           leave(
             p,
             { transform: `translateX(${-side}px)` },
-            { ms: far ? MS.base : MS.fast, ease: far ? EASE.move : 'ease-out' },
+            page ? asPage : { ms: far ? MS.base : calm ? MS.slow : MS.fast, ease: far ? EASE.move : 'ease-out' },
           ),
         )
 
+    // What is beside the screen does not make the page scroll sideways.
+    if (page || going) root.style.overflowX = 'clip'
     if (layer.childElementCount) {
-      root.append(layer)
+      if (!layer.isConnected) root.append(layer)
       this.ghosts = layer
     }
     for (const start of starts) start()
     const more = before.height - after.height
     if (Math.abs(more) > 0.5) {
       // Only what is below is cut off: at the sides a focus ring may reach over the edge.
-      root.style.overflowY = 'clip'
+      // (Nothing of a page: it is on the ground of the window.)
+      if (!page && !going) root.style.overflowY = 'clip'
       const gap = parseFloat(getComputedStyle(root).rowGap) || 0
       const room = document.createElement('div')
       room.dataset.motionRoom = ''
@@ -443,8 +490,12 @@ export class Steps extends Component<
       room.style.cssText = `order:9999;pointer-events:none;margin-top:${-gap}px`
       root.append(room)
       this.room = room
-      this.running.push(
-        flow(room, [{ marginTop: `${more - gap}px` }, { marginTop: `${0 - gap}px` }], { ease: EASE.move }),
+      this.move(
+        room,
+        [{ marginTop: `${more - gap}px` }, { marginTop: `${0 - gap}px` }],
+        calm ? asPage : { ease: EASE.move },
+        // (A sheet goes with this height, and does not move for it by itself: ui/sheetHeight.)
+        (m) => (m.id = ROOM),
       )
     }
     // At its old height again, the page is scrolled as it was, and the browser takes that back as the height goes.
@@ -452,26 +503,97 @@ export class Steps extends Component<
     // Scrolled for another reason (to the new field): the surface goes there from where it was.
     const jumped = before.root === root ? before.top - root.getBoundingClientRect().top : 0
     if (Math.abs(jumped) > 0.5)
-      this.running.push(flow(root, { transform: `translateY(${jumped}px)` }, { ease: EASE.move }))
+      this.move(root, { transform: `translateY(${jumped}px)` }, calm ? asPage : { ease: EASE.move })
+    if (this.held) this.whenDrawn()
+    else this.untilDone()
+  }
+
+  // Starts one motion of a step, or, while they are held, puts the element where the motion begins. By its own style: a
+  // motion that is started and stopped at its first frame was not drawn there by every phone.
+  // `began` is told the motion.
+  private move(
+    el: HTMLElement,
+    frames: Keyframe | Keyframe[],
+    how: Parameters<typeof flow>[2],
+    began?: (m: Animation) => void,
+  ) {
+    const start = () => {
+      const m = flow(el, frames, how)
+      this.running.push(m)
+      began?.(m)
+    }
+    if (!this.held) return start()
+    const first = Object.entries((Array.isArray(frames) ? frames[0] : frames)!) as [string, string | number][]
+    const kept = first.map(([name]) => [name, el.style[name as 'transform']] as const)
+    const transition = el.style.transition
+    // (A button would go there by a transition of its own.)
+    el.style.transition = 'none'
+    for (const [name, value] of first) el.style[name as 'transform'] = `${value}`
+    this.held.push((starts) => {
+      for (const [name, value] of kept) el.style[name as 'transform'] = value
+      if (starts) start()
+      // The style is worked out with none, so nothing is left for a transition to do.
+      void getComputedStyle(el).transform
+      el.style.transition = transition
+    })
+  }
+
+  private untilDone() {
     const mine = this.running
     void Promise.allSettled(mine.map((a) => a.finished)).then(() => this.running === mine && this.rest())
   }
 
-  // Everything in its final state, now.
-  private rest() {
+  // The new step is laid out and drawn for the first time in the frame its motion would begin in. That takes a phone so
+  // long that a good part of the way was over when the next frame came. So it begins once frames follow each other; until
+  // then the screen shows what it showed before.
+  private whenDrawn() {
+    this.unwait = whenDrawn(() => {
+      this.letGo(true)
+      this.untilDone()
+    })
+  }
+
+  private letGo(start: boolean) {
+    const held = this.held
+    this.held = null
+    held?.forEach((go) => go(start))
+  }
+
+  // How far a page is that slides, if one does. One that waits to be drawn begins now.
+  private onItsWay() {
+    const { slide } = this
+    if (!slide) return null
+    if (this.held) {
+      this.unwait?.()
+      this.letGo(true)
+    }
+    const at = Number(slide.motion?.currentTime ?? 0)
+    const x = slide.from * (1 - (slide.motion?.effect?.getComputedTiming().progress ?? 0))
+    return { from: slide.from, leaving: slide.leaving, at, x, left: Math.max(MS.page - at, 0) }
+  }
+
+  // Everything in its final state, now. `leaving`: but for the page that leaves, which goes on.
+  private rest(leaving?: Animation[]) {
+    this.unwait?.()
+    this.letGo(false)
+    if (this.keeps) giveKeyboard()
+    this.keeps = false
     const was = this.running
-    this.running = []
-    for (const a of was) a.cancel()
-    this.ghosts?.remove()
-    this.ghosts = null
+    this.running = [...(leaving ?? [])]
+    for (const a of was) if (!leaving?.includes(a)) a.cancel()
+    if (!leaving) {
+      this.slide = null
+      this.ghosts?.remove()
+      this.ghosts = null
+    }
     this.room?.remove()
     this.room = null
-    if (this.root.current) this.root.current.style.overflowY = ''
+    if (this.root.current) this.root.current.style.overflowX = this.root.current.style.overflowY = ''
   }
 
   render() {
-    const { step: _step, depth: _depth, join: _join, shift: _shift, className, ...props } = this.props
-    void [_step, _depth, _join, _shift]
+    const { step: _step, depth: _depth, join: _join, shift: _shift, pages: _pages, className, ...props } = this.props
+    void [_step, _depth, _join, _shift, _pages]
     return <div ref={this.root} {...props} className={cn('relative *:shrink-0', className)} />
   }
 }
@@ -497,13 +619,23 @@ interface Before {
 
 // A list whose rows come, go and change places while it is looked at: a new row fades in, one that is gone fades out
 // where it was, and the others move to their new places. Each child is a row, with a key. Nothing is measured unless the
-// keys change. A list that became another one (nothing in common, or sorted anew) fades in as a whole.
+// keys (or `on`) change. A list that became another one (nothing in common, or sorted anew) fades in as a whole.
+// `on` is for rows that are the same and change their size (the value of a chip, a line of details): when it changes, the
+// others move as well. `box`: the ref of the list itself, for one that is scrolled.
 // Rows that follow the words of a search as they are typed stay still by themselves (lib/motion, `typing`); `still` is
 // for another reason to, such as a hand that drags them.
 export class Rows extends Component<
-  { as?: 'ul' | 'ol' | 'div' | 'tbody'; still?: boolean } & Omit<ComponentProps<'div'>, 'ref'>
+  {
+    as?: 'ul' | 'ol' | 'div' | 'tbody'
+    on?: string
+    box?: RefObject<HTMLDivElement | null>
+    still?: boolean
+  } & Omit<ComponentProps<'div'>, 'ref'>
 > {
-  private root = createRef<HTMLElement>()
+  private own = createRef<HTMLDivElement>()
+  private get root(): RefObject<HTMLElement | null> {
+    return this.props.box ?? this.own
+  }
   private running: Animation[] = []
   private layer: HTMLElement | null = null
 
@@ -513,10 +645,13 @@ export class Rows extends Component<
     return keys.join('\n')
   }
 
-  getSnapshotBeforeUpdate(prev: { children?: ReactNode }): Before | null {
+  getSnapshotBeforeUpdate(prev: { children?: ReactNode; on?: string }): Before | null {
     const root = this.root.current
-    if (!root || this.props.still || prev.children === this.props.children) return null
-    if (Rows.keys(prev.children) === Rows.keys(this.props.children)) return null
+    if (!root || this.props.still) return null
+    if (prev.on === this.props.on) {
+      if (prev.children === this.props.children) return null
+      if (Rows.keys(prev.children) === Rows.keys(this.props.children)) return null
+    }
     if (typing() || !motionOk() || sliding()) return null
     // Where they are now, halfway to a place if need be; the box as it will be left.
     const at = new Map(this.rows().map((el) => [el, el.getBoundingClientRect()]))
@@ -530,14 +665,16 @@ export class Rows extends Component<
     if (!root || !was) return
     const { at: before, box } = was
     const now = this.rows()
-    const box2 = root.getBoundingClientRect()
     // What is below the list goes along with its end, also where words ("none yet") or a placeholder had the room.
     const end = was.spot && follow(was.spot)
     if (end) this.running.push(end)
+    // (After that: the room that is handed over may move the list itself, in the middle of a line.)
+    const box2 = root.getBoundingClientRect()
     const kept = now.filter((el) => before.has(el))
     const old = [...before.keys()].filter((el) => el.isConnected)
     // With nothing left, what was there fades out; with other rows in its place, they fade in.
-    const another = kept.length === 0 && before.size > 0 && now.length > 0
+    // (One thing for one other is no list: the one fades out as the other fades in.)
+    const another = kept.length === 0 && before.size > 0 && now.length > 0 && before.size + now.length > 2
     if (another || !oneMoved(old, kept)) {
       arrive(now)
       return this.settle()
@@ -607,12 +744,12 @@ export class Rows extends Component<
   }
 
   render() {
-    const { as: As = 'ul', still: _still, className, ...props } = this.props
-    void _still
+    const { as: As = 'ul', still: _still, on: _on, box: _box, className, ...props } = this.props
+    void [_still, _on, _box]
     const Tag = As as 'div'
     return (
       <Tag
-        ref={this.root as React.RefObject<HTMLDivElement>}
+        ref={this.root as RefObject<HTMLDivElement>}
         {...props}
         className={cn(As === 'tbody' ? '' : 'relative', className)}
       />
@@ -635,7 +772,7 @@ export class Swap extends Component<{ on: string; children: ReactNode; className
   componentDidUpdate(prev: { on: string }, _: unknown, was: Spot | null) {
     const el = this.root.current
     if (prev.on === this.props.on || !el || !motionOk() || sliding()) return
-    flow(el, { opacity: 0 }, { ms: MS.fast })
+    flow(el, { opacity: 0 }, { ms: MS.fast, ease: 'ease-out' })
     if (was) follow(was)
   }
 
@@ -645,6 +782,32 @@ export class Swap extends Component<{ on: string; children: ReactNode; className
         {this.props.children}
       </span>
     )
+  }
+}
+
+// What stands while the view under it becomes one of another width (the name and the tools of a listing): when `on`
+// changes, it goes from its old place at the side to its new one.
+export class Sideways extends Component<{ on: string } & Omit<ComponentProps<'div'>, 'ref'>> {
+  private root = createRef<HTMLDivElement>()
+  private motion: Animation | null = null
+
+  getSnapshotBeforeUpdate(prev: { on: string }): number | null {
+    const el = this.root.current
+    return prev.on !== this.props.on && el && motionOk() && !sliding() ? el.getBoundingClientRect().left : null
+  }
+
+  componentDidUpdate(_: unknown, __: unknown, was: number | null) {
+    const el = this.root.current
+    if (was === null || !el) return
+    this.motion?.cancel()
+    const more = was - el.getBoundingClientRect().left
+    this.motion = Math.abs(more) > 0.5 ? flow(el, { transform: `translateX(${more}px)` }, { ease: EASE.move }) : null
+  }
+
+  render() {
+    const { on: _on, ...props } = this.props
+    void _on
+    return <div ref={this.root} data-slot="sideways" {...props} />
   }
 }
 
@@ -663,16 +826,18 @@ function keepsFocus(root: HTMLElement): boolean {
 // The one frame of the app and the administration (layout/AppShell). When `realm` changes (the app, the administration,
 // an organization's console), a copy of the page that was left fades off the finished new one. Into the administration
 // its page comes from the right and out of it goes back there; between two scopes, which are as deep, nothing travels.
-// The app's page is never moved: it stands where it was left.
+// The app's page is never moved: it stands where it was left. On a phone it has no motion: the whole page slides, as every
+// page does (layout/AppPages), and only the focus is looked after here.
 export class Crossover extends Component<{
   realm: string
   root: HTMLElement | null
   main: HTMLElement | null
   children: ReactNode
 }> {
-  getSnapshotBeforeUpdate(prev: { realm: string }): { into: boolean; big: boolean } | null {
+  getSnapshotBeforeUpdate(prev: { realm: string }): { into: boolean; big: boolean; page?: boolean } | null {
     const { realm, root, main } = this.props
     if (prev.realm === realm || !root) return null
+    if (window.matchMedia(PHONE).matches) return { into: false, big: false, page: true }
     // The sidebar's width is not animated through a crossing (motion.css).
     root.dataset.crossing = ''
     const out = realm === 'app'
@@ -686,11 +851,12 @@ export class Crossover extends Component<{
     return { into: prev.realm === 'app', big: !copied }
   }
 
-  componentDidUpdate(_: unknown, __: unknown, crossed: { into: boolean; big: boolean } | null) {
+  componentDidUpdate(_: unknown, __: unknown, crossed: { into: boolean; big: boolean; page?: boolean } | null) {
     const { root, main } = this.props
     if (!crossed || !root) return
     // In the first frame, so that the page's name is read and Tab goes on into it.
     if (!keepsFocus(root)) main?.focus({ preventScroll: true })
+    if (crossed.page) return dropCover()
     if (crossed.big && main) {
       main.classList.add('pb-fade')
       main.addEventListener('animationend', () => main.classList.remove('pb-fade'), { once: true })

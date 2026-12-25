@@ -48,7 +48,7 @@ export const domainsEn: DomainsMessages = {
     empty: 'No organization has claimed a domain yet.',
     more: 'Load more',
     tenant: (name: string) => `Organization: ${name}`,
-    transfer: 'Transfer',
+    transfer: 'Transfer…',
     transferLabel: (domain: string) => `Transfer ${domain}`,
     transferTitle: (domain: string) => `Transfer ${domain}`,
     transferHelp:
@@ -167,6 +167,7 @@ export const domainsEn: DomainsMessages = {
     },
     approve: 'Approve',
     deny: 'Deny',
+    denyAsk: 'Deny…',
     approveLabel: (username: string) => `Approve ${username}`,
     denyLabel: (username: string) => `Deny ${username}`,
     approved: (name: string) => `Approved ${name}: the account was created`,

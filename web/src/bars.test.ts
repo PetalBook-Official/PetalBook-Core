@@ -151,6 +151,22 @@ describe('the floating bars', () => {
     )
   })
 
+  it('let the page go on under them and fade over their whole height, not at their edge', () => {
+    const touch = by['@media (pointer: coarse)']!
+    const under = '.bar-strip:is(.sticky, :has(+ [data-under-bar]))'
+    expect(touch).toMatch(/\.bar-strip\.sticky\.bar-line \{\s*--fade-from: var\(--app-top\);/)
+    expect(touch.slice(touch.indexOf(`${under}[data-scrolled] {`))).toMatch(/^[^{]*\{\s*background-color: transparent;/)
+    expect(touch.slice(touch.indexOf(`${under}::after {`))).toMatch(/^[^{]*\{[^}]*inset: 0 0 -1\.125rem;/)
+    // A scroller of its own begins at the top of the head, and keeps its height free.
+    expect(touch).toMatch(
+      /\[data-under-bar\] \{[^}]*margin-top: calc\(-1 \* var\(--under-bar\)\);\s*padding-top: var\(--under-bar\);/,
+    )
+    for (const file of ['SettingsList', 'SettingsRoute'])
+      expect(readFileSync(`src/components/settings/${file}.tsx`, 'utf8')).toMatch(
+        /settings-scroll"[^>]*data-under-bar=""/,
+      )
+  })
+
   it('have lines, not shadows and fades, with the system’s colors', () => {
     const forced = by['@media (pointer: coarse) and (forced-colors: active)']!
     expect(forced).toMatch(/\.bar-strip::after\s*\{\s*content: none/)

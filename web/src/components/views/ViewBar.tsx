@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/common'
+import { LIST_TOOL_ICON, listTool } from '@/components/files/listTool'
 import { StarButton } from '@/components/favorites/StarButton'
 import { viewTarget } from '@/lib/favorites'
 import {
@@ -40,6 +41,7 @@ import {
 } from '@/lib/savedViews'
 import type { ViewOp, Written } from '@/lib/workingCopy'
 import { t } from '@/i18n'
+import {} from '@/i18n/menuWords'
 import { inPlace } from '@/lib/place'
 import { Reveal, Rows } from '@/components/ui/motion'
 
@@ -89,6 +91,7 @@ export function ViewBar({
   const [removing, setRemoving] = useState<SavedView | null>(null)
   const drag = useRef<string | null>(null)
   const full = views.length >= MAX_VIEWS
+  const addLabel = full ? t.views.tooMany(MAX_VIEWS) : t.views.add
 
   // Writes the whole list. Nothing is thrown: the person is told what happened. Whatever the answer, the views are read
   // again before the write settles, so after a 409 the tabs show what the other person made. A write that ran out of
@@ -236,75 +239,86 @@ export function ViewBar({
         </div>
       )}
 
-      {active && (
-        <StarButton
-          target={{ kind: 'view', target: viewTarget(scope, active.id) }}
-          labels={{ add: t.fav.addView, remove: t.fav.removeView }}
-        />
-      )}
-
-      {write && (
-        <div role="group" aria-label={t.views.actions} className="flex min-w-0 flex-wrap items-center gap-0.5">
-          <IconButton
-            label={full ? t.views.tooMany(MAX_VIEWS) : t.views.add}
+      {/* What there is to do with the view: another set for each, and what stands after it makes room. */}
+      <Rows
+        as="div"
+        role={write ? 'group' : undefined}
+        aria-label={write ? t.views.actions : undefined}
+        className="flex min-w-0 flex-wrap items-center gap-0.5 empty:hidden"
+      >
+        {active && (
+          <StarButton
+            key="star"
+            target={{ kind: 'view', target: viewTarget(scope, active.id) }}
+            labels={{ add: t.fav.addView, remove: t.fav.removeView }}
+          />
+        )}
+        {write && (
+          <button
+            key="add"
+            type="button"
+            aria-label={addLabel}
+            title={addLabel}
+            aria-haspopup="dialog"
+            aria-expanded={dialog?.kind === 'create'}
             disabled={busy || full}
             onClick={() => setDialog({ kind: 'create' })}
+            className={listTool('touch-hit w-8 pointer-coarse:w-9')}
           >
-            <Plus />
-          </IconButton>
-          {active && (
-            <>
-              <IconButton
-                label={t.views.rename}
-                disabled={busy}
-                onClick={() => setDialog({ kind: 'rename', view: active })}
-              >
-                <PenLine />
-              </IconButton>
-              <IconButton
-                label={full ? t.views.tooMany(MAX_VIEWS) : t.views.duplicate}
-                disabled={busy || full}
-                onClick={() => void duplicate(active)}
-              >
-                <Copy />
-              </IconButton>
-              <IconButton
-                label={t.views.moveLeft}
-                disabled={busy || index <= 0}
-                onClick={() => void reorder(active.id, index - 1)}
-              >
-                <ArrowLeft />
-              </IconButton>
-              <IconButton
-                label={t.views.moveRight}
-                disabled={busy || index < 0 || index >= views.length - 1}
-                onClick={() => void reorder(active.id, index + 1)}
-              >
-                <ArrowRight />
-              </IconButton>
-              <IconButton label={t.views.remove} disabled={busy} onClick={() => setRemoving(active)}>
-                <Trash2 />
-              </IconButton>
-            </>
-          )}
-        </div>
-      )}
-
-      {active && modified && (
-        <div className="flex items-center gap-1.5 pb-fade" data-slot="view-changes">
-          {write && (
-            <Button size="sm" onClick={() => void saveWorking()} disabled={busy}>
-              {busy ? <Spinner /> : <Save />}
-              {t.views.save}
+            <Plus {...LIST_TOOL_ICON} />
+          </button>
+        )}
+        {write && active && (
+          <div key="actions" className="flex flex-wrap items-center gap-0.5">
+            <IconButton
+              label={t.views.rename}
+              disabled={busy}
+              onClick={() => setDialog({ kind: 'rename', view: active })}
+            >
+              <PenLine />
+            </IconButton>
+            <IconButton
+              label={full ? t.views.tooMany(MAX_VIEWS) : t.views.duplicate}
+              disabled={busy || full}
+              onClick={() => void duplicate(active)}
+            >
+              <Copy />
+            </IconButton>
+            <IconButton
+              label={t.views.moveLeft}
+              disabled={busy || index <= 0}
+              onClick={() => void reorder(active.id, index - 1)}
+            >
+              <ArrowLeft />
+            </IconButton>
+            <IconButton
+              label={t.views.moveRight}
+              disabled={busy || index < 0 || index >= views.length - 1}
+              onClick={() => void reorder(active.id, index + 1)}
+            >
+              <ArrowRight />
+            </IconButton>
+            <IconButton label={t.views.remove} disabled={busy} onClick={() => setRemoving(active)}>
+              <Trash2 />
+            </IconButton>
+          </div>
+        )}
+        {active && modified && (
+          <div key="changes" className="ml-2.5 phone:ml-0 flex items-center gap-1.5" data-slot="view-changes">
+            {write && (
+              <Button size="sm" onClick={() => void saveWorking()} disabled={busy}>
+                {busy ? <Spinner /> : <Save />}
+                {t.views.save}
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={onRevert} disabled={busy}>
+              <RotateCcw />
+              {t.views.revert}
             </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={onRevert} disabled={busy}>
-            <RotateCcw />
-            {t.views.revert}
-          </Button>
-          {!write && <span className="text-xs text-muted-foreground">{t.views.readOnly}</span>}
-        </div>
-      )}
+            {!write && <span className="text-xs text-muted-foreground">{t.views.readOnly}</span>}
+          </div>
+        )}
+      </Rows>
 
       {dialog && (
         <NameDialog
@@ -402,7 +416,7 @@ function NameDialog({
   }
   return (
     <Dialog open busy={busy} onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <form className="grid gap-4" onSubmit={(e) => void send(e)} noValidate>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>

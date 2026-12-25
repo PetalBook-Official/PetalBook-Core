@@ -22,6 +22,8 @@ import { useOpening } from '@/components/ui/motion'
 import { PeekControls } from './PeekControls'
 import { lazyEditorHost, retryEditorChunk } from './editorChunk'
 import { isChunkLoadError, recoverFromStaleChunk, reloadKeepingWork } from '@/lib/staleChunk'
+import { useExitGhost } from '@/components/ui/exitGhost'
+import { give } from '@/lib/backing'
 import { usePeekContext } from './PeekProvider'
 import {
   clampPeekWidth,
@@ -87,6 +89,23 @@ function PeekPanel({ id, stand }: { id: string; stand: Stand }) {
   // Another page in the panel fades in, also one that is there at once.
   const frameRef = useOpening<HTMLDivElement>(id)
   const backdropRef = useRef<HTMLDivElement>(null)
+  // Closed over the listing, it goes on its way out as a copy, which waits for nothing (docs/design/motion.md).
+  const leaveFrame = useExitGhost(undefined, false, true)
+  const leaveGround = useExitGhost(undefined, false, true)
+  const frameNode = useCallback(
+    (el: HTMLDivElement | null) => {
+      give(frameRef, el)
+      leaveFrame(el)
+    },
+    [frameRef, leaveFrame],
+  )
+  const groundNode = useCallback(
+    (el: HTMLDivElement | null) => {
+      backdropRef.current = el
+      leaveGround(el)
+    },
+    [leaveGround],
+  )
   // Over the listing it is a modal dialog: nothing else on the page can be reached until it closes.
   // (Asked for each way on its own: the bars around the page are others in a narrow window.)
   useModalScope(frameRef, [backdropRef], stand === 'overlay')
@@ -195,15 +214,18 @@ function PeekPanel({ id, stand }: { id: string; stand: Stand }) {
     <>
       {stand === 'overlay' && (
         <div
-          ref={backdropRef}
+          ref={groundNode}
           data-slot="peek-backdrop"
+          data-open=""
           aria-hidden="true"
           onClick={ctx.close}
-          className="fixed inset-0 z-40 bg-black/30 duration-fast animate-in fade-in-0"
+          className="fixed inset-0 z-40 bg-black/10 duration-slow ease-move animate-in fade-in-0 data-closed:duration-base data-closed:ease-leave data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0"
         />
       )}
       <div
-        ref={frameRef}
+        ref={frameNode}
+        // (What leaves a copy says that it is open; beside the listing it goes with its room, at once.)
+        data-open={docked ? undefined : ''}
         role={docked ? 'complementary' : 'dialog'}
         aria-modal={docked ? undefined : true}
         aria-label={label}
@@ -215,10 +237,11 @@ function PeekPanel({ id, stand }: { id: string; stand: Stand }) {
         style={cover ? { paddingLeft: 'var(--safe-left)' } : { width: docked ? width : overlayWidth(room) }}
         className={`flex flex-col bg-background outline-none ${cover ? '' : 'border-l'} ${
           cover
-            ? 'fixed inset-0 z-40'
+            ? // The whole window of a phone: its whole width, in one piece and never see-through.
+              `fixed inset-0 z-40 ${turned ? '' : 'duration-slow ease-move animate-in slide-in-from-right fade-in-100'} data-closed:duration-base data-closed:ease-leave data-closed:animate-out data-closed:fill-mode-forwards data-closed:slide-out-to-right data-closed:fade-out-100`
             : docked
               ? `sticky top-(--topbar-h) pointer-coarse:z-31 h-[calc(100dvh-var(--topbar-h))] shrink-0 self-start ${turned ? '' : 'pb-fade'}`
-              : `fixed inset-y-0 right-0 z-40 shadow-lg ${turned ? '' : 'duration-fast animate-in slide-in-from-right-8 fade-in-0'}`
+              : `fixed inset-y-0 right-0 z-40 shadow-lg ${turned ? '' : 'duration-slow ease-move animate-in slide-in-from-right-8 fade-in-0'} data-closed:duration-base data-closed:ease-leave data-closed:animate-out data-closed:fill-mode-forwards data-closed:slide-out-to-right-8 data-closed:fade-out-0`
         }`}
       >
         {docked && (

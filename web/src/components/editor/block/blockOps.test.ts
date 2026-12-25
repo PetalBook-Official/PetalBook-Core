@@ -360,11 +360,12 @@ describe('copying and removing', () => {
 
   it('adds an empty paragraph after a block, or an empty item after an item', () => {
     const editor = pageEditor('甲\n\n- a\n  - a1\n- b\n')
-    run(editor, (tr) => addBlockAfter(tr, at(editor, '甲'), '/'))
-    expect(markdownOf(editor)).toBe('甲\n\n/\n\n- a\n  - a1\n- b\n')
-    expect(editor.state.selection.$from.parent.textContent).toBe('/')
-    expect(editor.state.selection.$from.parentOffset).toBe(1)
-    run(editor, (tr) => addBlockAfter(tr, at(editor, 'a'), '/'))
-    expect(markdownOf(editor)).toBe('甲\n\n/\n\n- a\n  - a1\n- /\n- b\n')
+    run(editor, (tr) => addBlockAfter(tr, at(editor, '甲')))
+    expect(editor.state.selection.$from.parent.childCount).toBe(0)
+    editor.commands.insertContent('一')
+    expect(markdownOf(editor)).toBe('甲\n\n一\n\n- a\n  - a1\n- b\n')
+    run(editor, (tr) => addBlockAfter(tr, at(editor, 'a')))
+    editor.commands.insertContent('二')
+    expect(markdownOf(editor)).toBe('甲\n\n一\n\n- a\n  - a1\n- 二\n- b\n')
   })
 })

@@ -100,6 +100,8 @@ export async function chooseInShell(entry: string, choices: MenuChoice[]): Promi
 }
 
 export const setShellTheme = (mode: 'light' | 'dark' | 'system') => void call('theme.set', { mode })
+// The language of the page's own words, a full tag: the shell's words are in it too.
+export const setShellLanguage = (tag: string) => void call('language.set', { tag })
 
 // Printing. A phone app's web view has `print` as well, but there it does nothing: a phone's shell prints, or nobody.
 // A desktop's window prints as a browser does.
@@ -258,6 +260,15 @@ export function onAppFocus(handler: (focused: boolean) => void): (() => void) | 
   return current()!.on('app.focus', (payload) => {
     const focused = (payload as { focused?: unknown } | null)?.focused
     if (typeof focused === 'boolean') handler(focused)
+  })
+}
+
+// A command chosen in the app's menu bar, or by its shortcut; null where the shell sends none.
+export function onMenuCommand(handler: (id: string) => void): (() => void) | null {
+  if (!hasEvent('menu.command')) return null
+  return current()!.on('menu.command', (payload) => {
+    const id = (payload as { id?: unknown } | null)?.id
+    if (typeof id === 'string') handler(id)
   })
 }
 
@@ -451,6 +462,9 @@ export interface NavPage {
   // started (`Date.now()`).
   how?: 'open' | 'back' | 'none'
   began?: number
+  // How long it takes, and the four numbers of its cubic Bézier.
+  ms?: number
+  curve?: number[]
 }
 export const setNavPage = (page: NavPage) => void call('nav.page', page)
 // Its picture, or the plain ground in place of one, is taken away. A shell that does not say so is given 4 s.

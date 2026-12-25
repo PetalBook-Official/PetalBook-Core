@@ -86,6 +86,14 @@ describe('the tour on a first sign-in', () => {
     expect(to.tour.steps.admin.body).toContain('默认')
     expect(buttonNamed(to.tour.next)).toBeUndefined()
     expect(readOnboarding(userId())).toBeNull()
+    // Skip fades out and cannot be reached; the button of the way on is as wide as at every step.
+    const skip = buttonNamed(to.tour.skip)!
+    expect(skip.hasAttribute('inert')).toBe(true)
+    expect(skip.className).toMatch(/opacity-0/)
+    const widths = [...buttonNamed(to.tour.finish)!.querySelectorAll('[data-words]')].map((w) =>
+      w.getAttribute('data-words'),
+    )
+    expect(widths).toEqual([to.tour.finish, to.tour.next])
     await click(buttonNamed(to.tour.finish))
     await settle(() => tour() === null, 'closed')
     expect(readOnboarding(userId())?.state).toBe('done')

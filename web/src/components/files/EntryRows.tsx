@@ -386,7 +386,7 @@ export function EntryRows({
   )
   return (
     <SharedCtx.Provider value={shared}>
-      <Rows className={`${ROW_LIST} ${className}`} data-slot="entry-rows">
+      <Rows on={two ? [...details].join() : ''} className={`${ROW_LIST} ${className}`} data-slot="entry-rows">
         {rows.map((r) => {
           const state = stateOf(r)
           const style = r.kind === 'page' ? pageStyle(r.page) : folderStyle(r.folder.path)

@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
-import { Copy } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { CopyButton } from '@/components/ui/copy-button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -20,7 +19,7 @@ export const mcpConfig = (address: string) =>
   )
 
 // A button that puts `text` on the clipboard and says so. Its target is 44px on a phone.
-function CopyButton({ text, label, onFailed }: { text: string; label: string; onFailed: () => void }) {
+function CopyText({ text, label, onFailed }: { text: string; label: string; onFailed: () => void }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -32,16 +31,14 @@ function CopyButton({ text, label, onFailed }: { text: string; label: string; on
     }
   }
   return (
-    <>
-      <Button type="button" variant="outline" className="shrink-0" aria-label={label} onClick={() => void copy()}>
-        <Copy aria-hidden="true" />
-        {copied ? tk.copied : tk.copy}
-      </Button>
-      {/* The button's name is fixed, so the result is said here. */}
-      <span role="status" className="sr-only">
-        {copied ? tk.copied : ''}
-      </span>
-    </>
+    <CopyButton
+      variant="outline"
+      className="shrink-0"
+      aria-label={label}
+      copied={copied}
+      words={tk}
+      onClick={() => void copy()}
+    />
   )
 }
 
@@ -112,7 +109,7 @@ function Guide({
               aria-describedby="mcp-address-help"
               onFocus={(e) => e.currentTarget.select()}
             />
-            <CopyButton text={address} label={g.copyAddress} onFailed={failure} />
+            <CopyText text={address} label={g.copyAddress} onFailed={failure} />
           </div>
           <p id="mcp-address-help" className="text-xs break-words text-muted-foreground">
             {configured ? g.addressHelp : `${g.addressHelp} ${g.addressGuessed}`}
@@ -135,7 +132,7 @@ function Guide({
             </div>
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <h5 className="text-xs font-medium">{g.snippetTitle}</h5>
-              <CopyButton text={config} label={g.copySnippet} onFailed={() => setFailed(true)} />
+              <CopyText text={config} label={g.copySnippet} onFailed={() => setFailed(true)} />
             </div>
             <pre
               data-slot="mcp-snippet"

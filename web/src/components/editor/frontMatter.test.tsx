@@ -6,6 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/props'
+import { onButton } from '@/i18n/menuWords'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 
@@ -102,6 +103,12 @@ describe('the properties of a page', () => {
     const [a] = await open()
     await settle(() => document.querySelector('[data-slot="property-panel"] select') !== null, 'the panel')
     const sys = document.querySelector('[data-slot="system-fields"]')!
+    // Folded away until it is asked for.
+    const line = sys.querySelector('button')!
+    expect(line.getAttribute('aria-expanded')).toBe('false')
+    expect(sys.querySelector('[data-field="id"]')).toBeNull()
+    await click(line)
+    expect(line.getAttribute('aria-expanded')).toBe('true')
     expect(sys.querySelector('[data-field="id"]')!.textContent).toBe(a)
     expect(sys.querySelector('input, textarea, select')).toBeNull()
     // Only values change: there is no way to name a key of one's own in the panel.
@@ -157,7 +164,7 @@ describe('the icon of the open page', () => {
     const [a] = await open()
     await settle(() => document.querySelector('[data-field="points"] input') !== null, 'the panel')
     await type(document.querySelector<HTMLInputElement>('[data-field="points"] input')!, '3')
-    const button = () => [...document.querySelectorAll('button')].find((b) => b.textContent === t.icons.menu)
+    const button = () => [...document.querySelectorAll('button')].find((b) => b.textContent === onButton(t.icons.menu))
     await settle(() => button() !== undefined, 'the icon button')
     await click(button())
     await settle(() => document.querySelector('[data-slot="icon-picker"]') !== null, 'the picker')

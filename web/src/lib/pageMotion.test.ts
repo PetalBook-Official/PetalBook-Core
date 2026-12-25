@@ -43,6 +43,26 @@ describe('the way of a page', () => {
     expect(pop(1)).toBe('level')
   })
 
+  it('is back for a new entry that leads out, and deeper where that is taken back', () => {
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 1))
+    expect(m.stepTo('PUSH', false, 1)).toBe('deeper')
+    m.goUp()
+    expect(m.stepTo('PUSH', false, 2)).toBe('back')
+    expect(pop(1)).toBe('deeper')
+    expect(pop(2)).toBe('back')
+    expect(pop(1)).toBe('deeper')
+    expect(pop(0)).toBe('back')
+  })
+
+  it('is back past the tabs of a page', () => {
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 1))
+    m.stepTo('PUSH', false, 1)
+    m.goLevel()
+    expect(m.stepTo('PUSH', false, 2)).toBe('level')
+    expect(pop(0)).toBe('back')
+    expect(pop(2)).toBe('deeper')
+  })
+
   it('is deeper for what is pressed after a press in the sidebar that led nowhere', () => {
     vi.spyOn(performance, 'now').mockImplementation(() => (now += 1))
     m.goLevel()

@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ImageOff } from 'lucide-react'
 import { cn } from 'cn'
 import { touchHeight } from '@/lib/touch'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
+import { comesIn } from '@/lib/brokenPicture'
 
 // The page's cover across the top of its column, under the toolbar and above the title: as wide as the column (not the
 // text), and scrolled away with the page. Its height is fixed for the width it has, so nothing moves when the picture
@@ -25,6 +27,9 @@ export function CoverBanner({
 }) {
   const [failed, setFailed] = useState<string | null>(null)
   const broken = failed === src
+  const picture = useRef<HTMLImageElement>(null)
+  // (Not again where the editor takes over from its placeholder: the picture is there by then.)
+  useLayoutEffect(() => (picture.current ? comesIn(picture.current) : undefined), [src, broken])
   return (
     <div
       data-slot="cover-banner"
@@ -44,6 +49,7 @@ export function CoverBanner({
       ) : (
         <img
           key={src}
+          ref={picture}
           src={src}
           alt=""
           decoding="async"
@@ -60,7 +66,7 @@ export function CoverBanner({
           )}
         >
           <button type="button" data-slot="cover-change" onClick={onChange} className={coverButton}>
-            {t.cover.change}
+            {onButton(t.cover.change)}
           </button>
           <button type="button" data-slot="cover-remove" onClick={onRemove} className={coverButton}>
             {t.cover.remove}

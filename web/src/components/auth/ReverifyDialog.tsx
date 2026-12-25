@@ -218,9 +218,8 @@ export function ReverifyDialog({
     setBusy(null)
   }
 
-  const wait = cooling ? t.auth.wait(Math.max(1, Math.ceil((coolUntil - now) / 1000))) : ''
   const resendIn = resendAt > now ? t.auth.wait(Math.max(1, Math.ceil((resendAt - now) / 1000))) : ''
-  const message = cooling ? tr.wait(wait) : error
+  const message = cooling ? tr.wait : error
   const providers = has('signin') ? offer.signin : []
   const signInOnly = has('signin') && methods.length === 1
 

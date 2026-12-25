@@ -31,7 +31,7 @@ export const reverifyEn: ReverifyMessages = {
   signInHelp: 'This leaves the page and brings you back here after you sign in. Anything not saved on it is lost.',
   signInHelpInApp: 'You come back here after you sign in. Nothing on this page is lost.',
   signInOnly: 'Your account has no way to verify here. Sign in again to continue.',
-  wait: (wait) => `Too many tries. Wait ${wait} and try again.`,
+  wait: 'Try again later.',
   failed: 'Could not verify. Try again.',
   providerFailed: 'The verification was not completed',
   cancel: 'Cancel',

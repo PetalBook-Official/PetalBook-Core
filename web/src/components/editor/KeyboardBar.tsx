@@ -2,7 +2,7 @@ import { Component, useCallback, useEffect, useLayoutEffect, useRef, useSyncExte
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import { useEditorState } from '@tiptap/react'
-import { Copy, MoreHorizontal, Trash2, X } from 'lucide-react'
+import { Copy, MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { keyboardSeen, useKeyboardOpen } from '@/hooks/use-visual-viewport'
@@ -124,9 +124,9 @@ function useSheetTouch(root: React.RefObject<HTMLElement | null>, open: boolean)
 const sideInsets =
   'pl-[max(0px,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0px,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
-// The bar's own first and last buttons keep out of the round corners too (4 px of it are the row's).
+// The capsules stand as far from the sides as those at the top, and out of the round corners.
 const barInsets =
-  'pl-[max(0.5rem,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0.5rem,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
+  'pl-[max(var(--bar-side),calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(var(--bar-side),calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
 // A keyboard with an arrow down: a bare arrow is what the system's keyboards have for "more", right below.
 function KeyboardDown() {
@@ -219,7 +219,8 @@ export function KeyboardBar({
   // The row's own width says whether it is swiped or holds what fits (a panel may be narrower than the window).
   const [row, measure, fit] = useToolFit('pageLinkPicker' in editor.storage ? GROUPS : GROUPS_WITHOUT_PAGES, {
     from: SWIPE_MAX,
-    pad: 4,
+    // (Between the two capsules.)
+    pad: 8,
   })
   useBarMotion(row, up)
   const gone = fit.roomy ? fit.groups.flat().filter((id) => !fit.shown(id)) : []
@@ -340,7 +341,7 @@ export function KeyboardBar({
         aria-label={t.keyboardBar.label}
         onKeyDown={onToolbarKeyDown}
         className={cn(
-          'flex h-[calc(3rem+var(--view-under))] touch-pan-x items-center border-t bg-background/95 pb-(--view-under) backdrop-blur',
+          'bar-foot relative flex h-[calc(3.5rem+var(--view-under))] touch-pan-x items-center gap-2 bg-background pb-(--view-under)',
           barInsets,
         )}
       >
@@ -366,6 +367,9 @@ export function KeyboardBar({
     </div>
   )
 }
+
+// The capsule of the tools, beside that of what is always in reach (bars.css).
+const TOOLS = 'bar-group min-w-0 flex-1 gap-0 overflow-hidden px-0'
 
 type Fit = ReturnType<typeof useToolFit>
 
@@ -395,14 +399,20 @@ function MainRow({
   useRovingToolbar(row)
   const tools = useEditTools(editor, { seen: (id) => fit.roomy && fit.shown(id), pickers })
   const s = tools.state
-  const items = { ...tools.items, plus: { ...tools.items.plus, run: onInsert } }
+  // The one that leads to everything else: it stands out from the tools beside it.
+  const plus = (
+    <span data-plus className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
+      <Plus />
+    </span>
+  )
+  const items = { ...tools.items, plus: { ...tools.items.plus, icon: plus, run: onInsert } }
   // In a table the table tool is the sheet, which has the table's tiles.
   if (s.table)
     items.table = { ...items.table, label: t.toolbar.table, active: true, disabled: s.codeBlock, run: onBlock }
   const hasTiles = sheetTools(gone, s.table).length > 0
   // Always in reach, at the end: more for this block, and the keyboard away.
   const end = (narrow: boolean) => (
-    <div className="flex shrink-0 items-center gap-0 border-l px-0">
+    <div className="bar-group shrink-0 gap-0 px-0">
       <BarButton
         editor={editor}
         label={t.keyboardBar.block}
@@ -427,11 +437,15 @@ function MainRow({
   if (!fit.roomy)
     return (
       <>
-        <SwipedRow up={up}>
-          {SWIPED.map((id) => (
-            <ToolButton key={id} editor={editor} item={items[id]} keyboard="swiped" />
-          ))}
-        </SwipedRow>
+        <div className={TOOLS}>
+          {/* It stays where it is as the row is swiped. */}
+          <ToolButton editor={editor} item={items.plus} keyboard="swiped" />
+          <SwipedRow up={up}>
+            {SWIPED.filter((id) => id !== 'plus').map((id) => (
+              <ToolButton key={id} editor={editor} item={items[id]} keyboard="swiped" />
+            ))}
+          </SwipedRow>
+        </div>
         {end(false)}
       </>
     )
@@ -452,7 +466,9 @@ function MainRow({
   }
   return (
     <>
-      <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="gap-0 pl-1" />
+      <div className={TOOLS}>
+        <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="gap-0" />
+      </div>
       {end(true)}
     </>
   )
@@ -466,7 +482,7 @@ function SwipedRow({ up, children }: { up: boolean; children: ReactNode }) {
   // That the row goes on past the edge has to show (swipeHint.ts).
   useSwipeHint(fade, up)
   return (
-    <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0 px-1`}>
+    <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0 pr-1`}>
       {children}
     </div>
   )

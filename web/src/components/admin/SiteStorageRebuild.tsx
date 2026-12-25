@@ -129,7 +129,7 @@ function Ask({
   const lines = plan ? planLines(plan) : []
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="rebuild-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-lg`} data-slot="rebuild-dialog">
         <DialogHeader>
           <DialogTitle>{tss.rebuild.dialogTitle}</DialogTitle>
           <DialogDescription>{tss.rebuild.dialogBody}</DialogDescription>
@@ -216,7 +216,7 @@ function RebuildJob({ job }: { job: Job }) {
         aria-valuenow={job.done}
       >
         <div
-          className={`h-full transition-all ${bad ? 'bg-destructive' : 'bg-primary'}`}
+          className={`h-full transition-[width] duration-base ease-move ${bad ? 'bg-destructive' : 'bg-primary'}`}
           style={{ width: `${pct}%` }}
         />
       </div>

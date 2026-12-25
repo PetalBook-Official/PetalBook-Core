@@ -11,6 +11,7 @@ import { useStays } from '@/components/ui/motion'
 import { draftRefFor, loadDraft } from '@/editor/draftStore'
 import { fieldsOf } from '@/editor/saveController'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 import { addressToUrl } from '@/lib/fileAddress'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import { coverOf } from './coverOf'
@@ -216,13 +217,13 @@ export function TitleRow({
       {onIcon && (
         <button type="button" data-slot="add-icon" onClick={onIcon} className={QUIET}>
           <SmilePlus className="size-4" aria-hidden />
-          {t.icons.menu}
+          {onButton(t.icons.menu)}
         </button>
       )}
       {onCover && (
         <button type="button" data-slot="add-cover" onClick={onCover} className={QUIET}>
           <ImagePlus className="size-4" aria-hidden />
-          {t.cover.add}
+          {onButton(t.cover.add)}
         </button>
       )}
     </div>

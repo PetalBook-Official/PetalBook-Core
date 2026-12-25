@@ -5,7 +5,7 @@ const lowerFirst = (s: string) => s.replace(/^(Everyone|Members)/, (w) => w.toLo
 
 export const sharingEn: SharingMessages = {
   // The button and the dialog of a page or a space.
-  share: 'Share',
+  share: 'Share…',
   shareTitle: (title) => `Share “${title}”`,
   copyLink: 'Copy link',
   linkCopied: 'Link copied',
@@ -27,7 +27,7 @@ export const sharingEn: SharingMessages = {
   byRole: 'By their role',
   countByRole: (n) => (n === 1 ? '1 person, by their role' : `${n} people, by their role`),
   roleOf: (name) => `Role of ${name}`,
-  removeRow: 'Remove',
+  removeRow: 'Remove…',
   removeStill: (name, org) => `The role of ${name} in the space will be removed. Everyone in ${org} can still open it.`,
   removeInGroup: (name) => `The role of ${name} will be removed, but they can still open the space through a group.`,
   // In place of the name of the organization, where it is not known.

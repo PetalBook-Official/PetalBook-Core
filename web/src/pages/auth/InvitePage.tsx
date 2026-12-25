@@ -84,7 +84,7 @@ function InviteForm() {
 
   // One check per token, as soon as there is one and the captcha is known: when the server wants a captcha for it,
   // the person solves it first (`captcha` state).
-  const ready = captcha.challenge !== null || captcha.loadError !== ''
+  const ready = captcha.asked
   const runCheck = (signal?: AbortSignal) => {
     const sent = captcha.value()
     return api.checkInvite(token, sent, signal).then(
@@ -100,9 +100,9 @@ function InviteForm() {
         if (e instanceof ApiError && e.code === 'captcha_failed') {
           setCheck({ state: 'captcha' })
           setError(sent ? ts.captcha.failed : ts.captcha.required)
-          void captcha.refresh()
+          void captcha.refresh(undefined, true)
         } else if (e instanceof ApiError && e.code === 'rate_limited')
-          setCheck({ state: 'error', message: ts.login.rateLimited(t.auth.wait(e.retryAfter ?? 60)) })
+          setCheck({ state: 'error', message: ts.login.rateLimited })
         else
           setCheck(
             e instanceof ApiError && e.code === 'not_found'
@@ -155,8 +155,7 @@ function InviteForm() {
         void captcha.refresh()
       } else if (err instanceof ApiError && err.code === 'local_login_refused') setSsoOnly(true)
       else if (err instanceof ApiError && err.code === 'sign_in_required') setSignInFirst(true)
-      else if (err instanceof ApiError && err.code === 'rate_limited')
-        setError(ts.login.rateLimited(t.auth.wait(err.retryAfter ?? 60)))
+      else if (err instanceof ApiError && err.code === 'rate_limited') setError(ts.login.rateLimited)
       else if (err instanceof ApiError && err.code === 'not_found') setCheck({ state: 'invalid' })
       else if (err instanceof ApiError && err.code === 'invalid') setFieldError({ name: err.message })
       else setError(err instanceof ApiError ? err.message : t.auth.failed)

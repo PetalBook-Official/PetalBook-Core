@@ -112,8 +112,8 @@ export function ImagePicker({
             <div className="grid min-w-0 flex-1 gap-2">
               <p className="text-xs text-muted-foreground">{words.previewTitle}</p>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" disabled={busy} onClick={() => void submit()}>
-                  {busy ? words.saving : words.useThis}
+                <Button type="button" busy={busy && words.saving} onClick={() => void submit()}>
+                  {words.useThis}
                 </Button>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => setPicked(null)}>
                   {words.cancel}

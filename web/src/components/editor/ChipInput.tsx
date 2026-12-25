@@ -1,8 +1,10 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
+import type { ComponentProps, KeyboardEvent, ReactNode, RefObject } from 'react'
 import { X } from 'lucide-react'
 import { ListRoom } from '@/components/ui/list-room'
 import { Rows } from '@/components/ui/motion'
 import { LIST_GAP, listPlace, useListRoom } from '@/lib/listRoom'
+import { usePops } from './pop'
 
 // One suggestion: a value, how many pages use it (when it is a used one), and whether it is a preset.
 export interface Suggestion {
@@ -15,6 +17,11 @@ export interface Suggestion {
 const MOST = 240
 const ROW = 44
 const AROUND = 8
+
+function List({ ref, ...props }: ComponentProps<'ul'> & { ref: RefObject<HTMLUListElement | null> }) {
+  usePops(ref)
+  return <ul ref={ref} {...props} />
+}
 
 // Chips plus an input with a list of suggestions below it: the one control for tags and for sources.
 //
@@ -181,12 +188,12 @@ export function ChipInput({
         />
       </Rows>
       {showList && (
-        <ul
+        <List
           ref={list}
           id={listId}
           role="listbox"
           onBlur={(e) => e.relatedTarget !== field.current && leave()}
-          className={`${listPlace} max-h-60 w-full overflow-auto rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10 sm:left-5 sm:w-64`}
+          className={`${listPlace} origin-top max-h-60 w-full overflow-auto rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10 sm:left-5 sm:w-64`}
         >
           {matches.map((m, i) => (
             <li
@@ -207,7 +214,7 @@ export function ChipInput({
               {m.pages !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{m.pages}</span>}
             </li>
           ))}
-        </ul>
+        </List>
       )}
       {showList && <ListRoom px={listRoom} />}
     </div>

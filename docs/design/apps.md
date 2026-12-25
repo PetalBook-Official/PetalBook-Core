@@ -688,6 +688,10 @@ device.
   is left out.
 - The same switch is in Settings. Turning it off sends unsent changes first, then
   offers to remove the copy.
+- **On a phone it is one page of the introduction** that a new device shows after its
+  first sign-in, in the apps only, with one sentence on what it is good for (owner,
+  2026-12-24). Whoever turns it off there, or never came to that page, has only the pages
+  they opened, to read (§9.5). Every other space is chosen in its own menu.
 - Phones, once they have copies: the first copy and attachments wait for Wi-Fi
   unless mobile data is allowed.
 
@@ -959,6 +963,7 @@ Calls (web to shell):
 | `notify.show` | `{id, title, body, path}` | none | The browser's `Notification`, as `BrowserNotifier` does |
 | `badge.set` | `{count}` (0 clears) | none | Nothing |
 | `theme.set` | `{mode: 'light' \| 'dark' \| 'system'}` | none | Nothing (the page's own theme still applies) |
+| `language.set` | `{tag}`: a full tag such as `en-US` or `zh-CN`, sent once at every load | none | Nothing |
 | `titlebar.set` | `{height, color, symbolColor}`: CSS px, an integer from 24 to 120; `#rrggbb`, what is behind the controls; `#rrggbb` | none | Nothing: the window keeps a title bar of its own (§7.5) |
 | `menu.popup` | `{x, y}`: CSS px in the page | none, when the menu closes | No menu button is shown (§7.5) |
 | `downloads.state` | none | `{state, progress}`, as `downloads.changed` sends it (§7.7) | No icon until the first event |
@@ -988,7 +993,7 @@ Events (shell to web):
 | Name | Payload | When |
 |---|---|---|
 | `nav.open` | `{path}` | A deep link, a notice clicked, a menu item that opens a page |
-| `menu.command` | `{id}`: `newPage`, `search`, `quickCapture`, `preferences` | A menu item or its shortcut |
+| `menu.command` | `{id}`: `preferences`; later `newPage`, `search`, `quickCapture` | A menu item or its shortcut. `preferences` opens the settings, as the item "Settings" ("Settings…" on a Mac) with Command or Ctrl and the comma; nothing happens while they are open, nor before the sign-in |
 | `app.quitting` | none | Before quit or update; the web saves what is pending, then calls `app.readyToQuit` |
 | `downloads.changed` | `{state: 'none' \| 'idle' \| 'active' \| 'paused' \| 'attention' \| 'done', progress: 0..1 or null}` | What the download icon shows changed (§7.7) |
 | `update.changed` | The state of the app's updates (§7.9) | It changed; sent to every window |
@@ -1219,11 +1224,13 @@ In an app the shell draws it natively; in a browser the web draws it
   file; none of them keeps a list of its own.
 - **What the web tells the shell**, with `nav.bar`, at the start and on every
   change:
-  - `active`: the id of the entry that the page belongs to.
+  - `active`: the id of the entry that the page belongs to; `search` while the search is open.
   - `visible`: whether the bar is on the screen. False on the pages around the app
     (sign-in, consent, print), under a dialog or a sheet, while the keyboard is
     up, and from 768 px. With the bar at the bottom it is false on a document page,
     reading or editing, and in the settings too; at the side it stays true there.
+    The search does not change it, nor does the keyboard while the search is open
+    over a bar at the bottom: the bar holds still, and the keyboard lies over it.
     The shell keeps its bar hidden until the first `nav.bar`.
   - `unread`: the count on Notifications; 0 shows none, and from 100 it reads
     "99+".
@@ -1234,12 +1241,14 @@ In an app the shell draws it natively; in a browser the web draws it
     768 px; it stays true on another page while a dialog only hides the bar.
 - **What the shell tells the web**: `nav.select` for every press, and `insets` with
   the height of its bar in `bottom`. Pages, notices and floating bars end above it.
+  A bar that floats counts from the window's edge to 8 px above it. What scrolls
+  behind it fades into the ground there; the shell draws that with its bar, and
+  only the bar itself takes a press.
 - **Where the bar is** is the shell's: `bar` in `insets` is `side` where the
   entries stand in a strip beside the page (a folded phone whose clock and camera
   take that strip anyway), else `bottom`, which is also what a shell that does not
   send it has. Hiding a bar at the side would give the page no room, so it stays
-  in a document, in the settings, however deep, and beside the search, which is
-  then `active`. A dialog, a sheet or a menu that covers the page still hides it,
+  in a document and in the settings, however deep. A dialog, a sheet or a menu that covers the page still hides it,
   also over the settings. The rule is the web's alone:
   when `bar` changes, the web works out `visible` again and sends it. The shell
   tells nothing else apart.
@@ -1284,7 +1293,10 @@ In an app the shell draws it natively; in a browser the web draws it
   Android do: beside a real bar an imitation looks foreign, and a page cannot draw iOS's glass. The
   web still says what is in it, after the same `nav.select`: an option that is added later needs no
   new app. The menu stands at the entry, and is closed as the system closes its menus. Where the
-  call fails, the web draws its own.
+  call fails, the web draws its own, that time only: the next press asks the shell again.
+- **The words of the shell** (the bar's, its menus' and its own pages') are in the language of
+  `language.set`, which can differ from the system's. It is kept for the next start; before the
+  first one, or for a language the shell has no words in, the system's order of languages decides.
 - **Shell without `nav.bar`**: the web draws its own bar.
 - **Back with a layer open** (a dialog, a sheet, a menu, a popover, the search,
   the version history). In a browser, and in a shell that does not list both
@@ -1374,7 +1386,7 @@ In an app the shell draws it natively; in a browser the web draws it
   - **A `nav.back` is not lost because the one before is still on its way.** It is kept, and taken
     when that one is done. It then closes the layer that is open by then, or goes back one more
     page, or finds that there is none before.
-  - **`nav.page {key, index, scroll, scope, private?, how?, began?}`** is sent when another entry of the history is on
+  - **`nav.page {key, index, scroll, scope, private?, how?, began?, ms?, curve?}`** is sent when another entry of the history is on
     the screen, the settings' too, and 150 ms after its scroll has come to rest.
     - `key` names the entry. The same page opened twice has two, and so has a page that was
       gone on in by the address of a heading. Back from there is a step like any other:
@@ -1405,9 +1417,12 @@ In an app the shell draws it natively; in a browser the web draws it
     - `how` is there only where another entry has come on the screen, so that what the shell draws
       itself (its bar at the bottom) can move in step with the page: `'open'`, the page comes in from
       the right; `'back'`, the page goes out to the right; `'none'`, no motion of a page (the page is
-      simply there or fades in: less motion, a wide window, the settings, between the places of the
-      bar). `began` comes with `open` and `back`: when the motion started, in milliseconds since 1970,
-      as in `nav.back` and `keyboard`. The motion takes 320 ms with `cubic-bezier(.32, .72, 0, 1)`.
+      simply there or fades in: less motion, a wide window, between the places of the bar, the settings
+      where their code is still being read). On a phone the settings and their pages, and the
+      administration, come and go as pages do. `began` comes with `open` and `back`: when the motion
+      started, in milliseconds since 1970, as in `nav.back` and `keyboard`. `ms` and `curve` come with
+      it: how long the motion takes, and its cubic Bézier as in `keyboard` (§7.8). A web that does not say them has
+      320 ms and `[.32, .72, 0, 1]`.
       The message is sent as the motion starts, and `nav.bar` follows right after it where the bar
       changes. A message without `how` moves nothing.
     - Without a first `nav.page` no picture is kept. None is sent while the phone's
@@ -1660,9 +1675,10 @@ of this form 0 and `"system"` are taken.
 **When the shell may hold its native scroll view at 0.** The system pans the page to
 show what is written in, and on some pages nothing else does. So the shell may keep the
 native scroll view at 0 only while `<html>` has the attribute `data-page-still`, and
-must leave it alone at every other time, however short the document is: the sign-in, a
+must leave it alone at every other time, however short the document is: a
 list with a search field and a field in a popover are shown by the system's pan. The
-web sets the attribute while the page on the screen scrolls in its own box (below) and
+pages around the app (sign-in and its like) have it all along: they scroll in a box of
+their own and are laid out above the keyboard. Elsewhere the web sets the attribute while the page on the screen scrolls in its own box (below) and
 the focus is in that page, in a dialog or sheet over it, or nowhere. It then makes room
 for the keyboard and scrolls what is written in into view itself: the text, the title,
 the subtitle, the tags, the sources, the properties and the Markdown source. The
@@ -1683,6 +1699,23 @@ the moment it is opened ([editor-and-frontend.md §8.6](editor-and-frontend.md#8
 the document is as tall as the web view and never scrolls, with the keyboard or
 without. So the native scroll view stays at 0 there, and a tap on the system's status
 finds nothing to scroll. Every other page scrolls with the document.
+
+#### No device is written into the layout
+
+A phone that comes next year has another cut-out, other corners and another shape. So neither the web nor a shell knows
+devices:
+
+- **Ask the system** for whatever covers or cuts the window: safe areas, corners, the regions it keeps for itself, the
+  buttons of the window, the keyboard with its height, time and curve. A shell hands on what it was told, and the web lays
+  itself out by that. No model name, no list of screens, no height of a status bar or a camera.
+- **Measure whether something fits**, with the text as large as it is, rather than guess it from the height of a screen
+  (the mark of the sign-in: `useMarkRoom`).
+- **Limits that belong to the design** are allowed, as they say nothing of a device: from 768 px the wide layout, 44 px for
+  a finger, 16 px at the sides.
+- Where a system does not say something, the number that stands in for it has its reason beside it, and goes once the system
+  says it.
+- **Tests use made-up windows** besides the real ones: no status area and a very tall one, a camera at a side, low and
+  narrow windows, large text.
 
 ### 7.9 The app's own updates
 

@@ -13,6 +13,7 @@ import PageEditor from '@/pages/PageEditor'
 import { FolderList } from '@/pages/Lists'
 import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
+import { onButton } from '@/i18n/menuWords'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { addPage } from '@/testing/adminScene'
@@ -93,10 +94,11 @@ describe('the file list and the sidebar', () => {
       expect(byLabel(t.list.newPage), role).not.toBeNull()
       // The new-folder button of the top bar, and the one over the folder tree.
       expect(
-        document.querySelectorAll(`[aria-label="${t.manage.newFolder}"], [aria-label="${t.nav.newFolder}"]`).length,
+        document.querySelectorAll(`[aria-label="${onButton(t.manage.newFolder)}"], [aria-label="${t.nav.newFolder}"]`)
+          .length,
         role,
       ).toBeGreaterThanOrEqual(2)
-      expect(hasLink(t.nav.import), role).toBe(true)
+      expect(hasLink(onButton(t.nav.import)), role).toBe(true)
       expect(hasButtonText(t.nav.quickNote), role).toBe(true)
       expect(byLabel(t.tagColor.more('蓝')), role).not.toBeNull()
       expect(document.querySelector('a[draggable="true"]'), role).not.toBeNull()
@@ -109,9 +111,9 @@ describe('the file list and the sidebar', () => {
   it('a viewer has no new page, new folder, import, quick note, tag color, dragging or selecting; the page is still there to open', async () => {
     await openList('viewer')
     expect(byLabel(t.list.newPage)).toBeNull()
-    expect(byLabel(t.manage.newFolder)).toBeNull()
+    expect(byLabel(onButton(t.manage.newFolder))).toBeNull()
     expect(byLabel(t.nav.newFolder)).toBeNull()
-    expect(hasLink(t.nav.import)).toBe(false)
+    expect(hasLink(onButton(t.nav.import))).toBe(false)
     expect(hasButtonText(t.nav.quickNote)).toBe(false)
     expect(byLabel(t.tagColor.more('蓝'))).toBeNull()
     expect(document.querySelector('[draggable="true"]')).toBeNull()

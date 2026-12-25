@@ -51,7 +51,10 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 
 ## Form
 
-- Buttons and menu items: a verb phrase, sentence case ("Export this space…"). An ellipsis marks an action that opens a dialog before anything happens.
+- Buttons and menu items: a verb phrase, sentence case ("Add member").
+- Menu items: "…" ends an item that needs more input or a choice before it is done: it opens a dialog, sheet, panel or file picker, or asks first ("Delete…", "Rename…"). None for an item that acts at once, only shows information (version history, help), goes to a page or a folder, or opens a sub-menu. One character "…", never three dots, no space before it; a dialog's title never has it.
+- Settings opens a page, so its item has none ("Settings", "Space settings"). Only on a Mac, whose own rules ask for them there, it is "Settings…"; never on Windows, Linux, a phone or a tablet, nor in a browser on one of them (`settingsItem` in `web/src/i18n/menuWords.ts`).
+- Buttons: only the items of a menu have "…". A button that is not one has none, whether it stands in a bar or on a page, also where a menu has the same words: the top bar's button is "Share", the item of the page's menu is "Share…" (`onButton` in `menuWords.ts`). `web/src/i18n/menuEllipsis.test.ts` lists the menu items, where a new one is added, and checks every button. What is under way ("Saving…") keeps it.
 - States: a short adjective or participle ("Queued", "Being made", "Ready", "Failed"); zh: 排队中, 生成中, 已就绪, 失败.
 - Errors: what went wrong, then what to do. No blame, no "oops".
 - Confirmations: the question names the object ("Delete this export?"); the body says what cannot be undone.

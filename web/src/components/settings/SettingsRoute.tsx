@@ -15,8 +15,8 @@ import { makeGhost, useExitGhost } from '@/components/ui/exitGhost'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { PageGate } from '@/components/ui/page-gate'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { EASE, flow, motionOk, MS } from '@/lib/motion'
-import { swiped } from '@/lib/swiped'
+import { motionOk } from '@/lib/motion'
+import { ownStep, swiped } from '@/lib/swiped'
 import { useOverlayDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { GeneralPanel } from './GeneralPanel'
@@ -41,6 +41,7 @@ import {
   type SectionId,
   type Visibility,
 } from './sections'
+import { goesOver, shades, useSettingsWay } from './pageWay'
 import { useSettingsLink, type SettingsState } from './useSettings'
 import { SyncPanel } from './SyncPanel'
 import { useUnavailable } from './useAvailability'
@@ -103,10 +104,10 @@ const SETTLE_MS = 10_000
 // history: back closes the page, then the list.
 export default function SettingsRoute() {
   const navRef = useRef<HTMLElement>(null)
-  const ghost = useExitGhost()
   useScrollCurrentIntoView(navRef)
   // Narrower than 768 px the settings are a list, and a page of its own over it for each section.
   const narrow = useIsMobile()
+  const popup = useSettingsWay(narrow, useNavigationType() === 'POP', useExitGhost())
   const requested = useMatch('/settings/:section')?.params.section
   const location = useLocation()
   const navigate = useNavigate()
@@ -206,8 +207,10 @@ export default function SettingsRoute() {
   const { from, list: overList } = (location.state as SettingsState | null) ?? {}
   const close = useCallback(() => {
     // Opened from inside the app: the entry before this one is where the person was, or the one before the list's.
-    if (from) navigate(overList ? -2 : -1)
-    else navigate('/', { replace: true })
+    if (from) {
+      ownStep()
+      navigate(overList ? -2 : -1)
+    } else navigate('/', { replace: true })
   }, [from, overList, navigate])
 
   // An address that names no section, or one this person does not have, goes
@@ -241,8 +244,10 @@ export default function SettingsRoute() {
   const back = () => {
     ownRef.current = true
     // Opened from the list: that is the entry before this one. Opened by a link, the list takes the page's place.
-    if (overList) navigate(-1)
-    else navigate('/settings', { replace: true, state: inside.state })
+    if (overList) {
+      ownStep()
+      navigate(-1)
+    } else navigate('/settings', { replace: true, state: inside.state })
   }
 
   if (session && spacesReady && toList && requested !== undefined)
@@ -338,11 +343,12 @@ export default function SettingsRoute() {
       }}
     >
       <DialogPortal>
-        <DialogOverlay page />
+        {/* On a phone they are a page: what is dark under them is the slide's (pageWay). */}
+        <DialogOverlay page className="max-md:hidden" />
         <DialogPrimitive.Popup
           data-slot="settings-dialog"
           data-layer="window"
-          ref={ghost}
+          ref={popup}
           onKeyDown={trapTab}
           onKeyDownCapture={() => (acted.current = true)}
           onPointerDownCapture={() => (acted.current = true)}
@@ -353,7 +359,8 @@ export default function SettingsRoute() {
               key="list"
               ref={list}
               under={!listShown}
-              ready={drawn}
+              // (Not for the account, which only says whether there is one row more: the list is there as the slide begins.)
+              ready={!!session && !resolving}
               listed={listed}
               pending={pending}
               user={session?.user}
@@ -494,6 +501,7 @@ function Pane({
       <div
         data-slot="settings-scroll"
         data-pane-scroll=""
+        data-under-bar=""
         className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         {/* The forms of one space are not another's: a jump in the history may change the space of the open settings. */}
@@ -530,7 +538,10 @@ function usePageOverList(narrow: boolean, listShown: boolean, section: SectionId
     const moves = motionOk() && !drawn
     if (!listShown) {
       pane.current?.querySelector<HTMLElement>('[data-slot="settings-name"]')?.focus({ preventScroll: true })
-      if (moves && pane.current) flow(pane.current, { transform: 'translateX(100%)' }, { ms: MS.slow, ease: EASE.move })
+      if (moves && pane.current) {
+        goesOver(pane.current, [list.current], false)
+        if (list.current) shades(false, { over: list.current })
+      }
       return
     }
     const row =
@@ -545,15 +556,8 @@ function usePageOverList(narrow: boolean, listShown: boolean, section: SectionId
       list.current.after(copy)
       const { top } = copy.dataset
       if (top) copy.querySelector(SCROLLER)!.scrollTop = Number(top)
-      const going = flow(copy, [{ transform: 'none' }, { transform: 'translateX(100%)' }], {
-        ms: MS.base,
-        ease: EASE.leave,
-        keep: true,
-      })
-      void going.finished.then(
-        () => copy.remove(),
-        () => {},
-      )
+      goesOver(copy, [list.current], true)
+      shades(true, { over: list.current })
     }
     return () => {
       window.clearTimeout(timer)

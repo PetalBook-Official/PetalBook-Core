@@ -138,7 +138,7 @@ export function PagePeople({
             fixed={!may}
             why={refused(x.outside)}
             onChange={(set) => void run({ kind: 'person', id: x.id, set }, words.changed)}
-            removal={words.remove}
+            removal={words.removeAsk}
             removalIcon={UserMinus}
             onRemove={() => onRemove({ kind: 'person', id: x.id, name: x.name })}
           />

@@ -74,7 +74,7 @@ export function UpdateAbout() {
           className="h-1.5 w-full max-w-64 overflow-hidden rounded-full bg-muted"
         >
           <div
-            className="h-full rounded-full bg-primary transition-[width] duration-base ease-out motion-reduce:transition-none"
+            className="h-full rounded-full bg-primary transition-[width] duration-base ease-move motion-reduce:transition-none"
             style={{ width: `${Math.round((state.progress ?? 0) * 100)}%` }}
           />
         </div>

@@ -137,9 +137,11 @@ describe('the home page, single-user mode', () => {
     await settle(() => section(th.cont.title)?.querySelector('li a') != null, 'the list')
     expect(section(th.cont.title)!.querySelector('a[href="/s/default/recent"]')).not.toBeNull()
     expect(section(th.inbox.title)!.querySelector('a[href="/s/default/f/Inbox"]')).not.toBeNull()
-    // The links beside the headings are drawn as their text and tapped 44 px high.
-    expect(section(th.cont.title)!.querySelector('a[href="/s/default/recent"]')!.className).toContain('touch-hit-y')
-    expect(section(th.inbox.title)!.querySelector('a[href="/s/default/f/Inbox"]')!.className).toContain('touch-hit-y')
+    // The ways to the whole lists look like what can be pressed.
+    for (const href of ['/s/default/recent', '/s/default/f/Inbox'])
+      expect(document.querySelector(`[data-slot="home"] section a[href="${href}"]`)!.className).toContain(
+        'bg-secondary',
+      )
     await click(section(th.cont.title)!.querySelector('li a'))
     expect(locationText()).toMatch(/^\/s\/default\/p\//)
   })

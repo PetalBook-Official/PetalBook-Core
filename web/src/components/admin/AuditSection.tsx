@@ -390,10 +390,10 @@ export function AuditSection() {
           <Button
             type="button"
             variant="outline"
-            disabled={log.isFetchingNextPage}
+            busy={log.isFetchingNextPage && ta.loading}
             onClick={() => void log.fetchNextPage()}
           >
-            {log.isFetchingNextPage ? ta.loading : ta.loadMore}
+            {ta.loadMore}
           </Button>
         </div>
       )}

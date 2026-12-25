@@ -35,6 +35,7 @@ import { createCredential, passkeyFailure } from '@/lib/webauthn'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
+import { onButton } from '@/i18n/menuWords'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
@@ -77,21 +78,21 @@ export function PasskeysSection({ account, onAdded }: { account: AccountInfo; on
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={t.fmt.labeled(ts.passkeys.rename, p.name)}
+                aria-label={t.fmt.labeled(onButton(ts.passkeys.rename), p.name)}
                 onClick={() => actions.rename(p)}
               >
                 <Pencil aria-hidden="true" />
-                {ts.passkeys.rename}
+                {onButton(ts.passkeys.rename)}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={t.fmt.labeled(ts.passkeys.remove, p.name)}
+                aria-label={t.fmt.labeled(onButton(ts.passkeys.remove), p.name)}
                 onClick={() => actions.remove(p)}
               >
                 <Trash2 aria-hidden="true" />
-                {ts.passkeys.remove}
+                {onButton(ts.passkeys.remove)}
               </Button>
             </div>
           </li>
@@ -332,8 +333,8 @@ function AddPasskeyDialog({
           <Button type="button" variant="outline" onClick={() => change(false)}>
             {ts.passkeys.cancel}
           </Button>
-          <Button type="submit" form="add-passkey-form" disabled={busy}>
-            {busy ? ts.passkeys.adding : ts.passkeys.proceed}
+          <Button type="submit" form="add-passkey-form" busy={busy && ts.passkeys.adding}>
+            {ts.passkeys.proceed}
           </Button>
         </>
       }
@@ -387,7 +388,7 @@ function RenameDialog({
 }) {
   return (
     <Dialog open={passkey !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent finalFocus={() => finalFocus.current ?? true}>
+      <DialogContent sheet finalFocus={() => finalFocus.current ?? true}>
         <DialogHeader>
           <DialogTitle>{ts.passkeys.renameTitle}</DialogTitle>
           <DialogDescription className="sr-only">{passkey?.name}</DialogDescription>

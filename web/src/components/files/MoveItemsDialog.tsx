@@ -85,7 +85,7 @@ export function MoveItemsDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <form
           className="grid min-w-0 gap-3"
           onSubmit={(e) => {

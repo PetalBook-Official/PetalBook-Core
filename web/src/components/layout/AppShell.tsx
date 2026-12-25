@@ -4,6 +4,7 @@ import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sideb
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { SearchDialogProvider } from '@/components/search/SearchDialog'
+import { isSettingsPath, useOpenSettingsFront } from '@/components/settings/useSettings'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 import { BrowserNotifier } from '@/components/notifications/BrowserNotifier'
 import { AppSidebar } from './AppSidebar'
@@ -24,6 +25,7 @@ import { SideHost } from './sideHost'
 import { AdminAbsent } from './adminAbsent'
 import { usePagePath } from './usePagePath'
 import { useOfflineBarPlace } from '@/lib/offlineBar'
+import { onMenuCommand } from '@/lib/shell'
 import { rememberSidebar, sidebarOpenAt } from '@/lib/sidebarMemory'
 
 // On a phone the sidebar is a drawer; it should close once a destination is picked.
@@ -31,6 +33,15 @@ function CloseMobileOnNavigate() {
   const { setOpenMobile } = useSidebar()
   const { pathname, search } = useLocation()
   useEffect(() => setOpenMobile(false), [pathname, search, setOpenMobile])
+  return null
+}
+
+// "Settings" of a desktop app's menu bar. Settings that are open already stay on their page.
+function MenuCommands() {
+  const open = useOpenSettingsFront()
+  const { pathname } = useLocation()
+  const shown = isSettingsPath(pathname)
+  useEffect(() => onMenuCommand((id) => id === 'preferences' && !shown && open()) ?? undefined, [open, shown])
   return null
 }
 
@@ -79,6 +90,7 @@ export function AppShell() {
             {/* Between the app and the administration a copy of the page left fades off the new one. */}
             <Crossover realm={realmOf(page)} root={wrapper} main={main}>
               <CloseMobileOnNavigate />
+              <MenuCommands />
               <DropShortcut />
               {/* None of these in a view as a person: the notices and the tour are the
                 administrator's own, or the person's (lib/viewAs). */}

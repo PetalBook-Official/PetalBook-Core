@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { CloudOff, Copy, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { tryAgain } from '@/lib/tryAgain'
 import { cn } from 'cn'
 import { ApiError } from '@/api/client'
 import { connection } from '@/api/exchange'
@@ -129,7 +130,7 @@ export function ErrorState({
     }
     // What is asked while nothing answers only fails again, and takes the notice away meanwhile.
     setBusy(true)
-    const reached = await connection.knock(true)
+    const reached = await tryAgain()
     setBusy(false)
     if (reached) onRetry?.()
     else setTries((n) => n + 1)

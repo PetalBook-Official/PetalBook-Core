@@ -6,7 +6,6 @@ import { click, installDomShims, settle } from '@/testing/harness'
 import { openApp, where, type PhoneApp } from '@/testing/phoneApp'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { tnav } from '@/i18n/nav'
-import { navLabel } from '@/lib/navEntries'
 import type { FixtureServer } from '@/api/fixtures/server'
 
 // What a phone's document has in its bar and in its "…" menu: no path anywhere, the folder as one item, Search and New,
@@ -84,7 +83,7 @@ describe('Search and New in the page’s menu', () => {
       rows()
         .slice(1, 4)
         .map((r) => r.textContent),
-    ).toEqual([navLabel('search'), t.manage.newPage, t.nav.quickNote])
+    ).toEqual([t.pageMenu.openSearch, t.manage.newPage, t.nav.quickNote])
     await click(rows()[1]!)
     await settle(
       () => document.querySelector('[data-slot="search-dialog"], input[type="search"], [role="combobox"]') !== null,

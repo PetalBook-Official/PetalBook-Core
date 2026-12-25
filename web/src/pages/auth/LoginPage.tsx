@@ -8,6 +8,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
+import { ForgotPage, RegisterPage } from './mailChunks'
 import { Mail, RectangleEllipsis } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -53,7 +54,6 @@ import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { safeReturn } from '@/lib/auth'
-import { readAhead } from '@/lib/staleChunk'
 import { hostReturn, useTenantHost } from '@/lib/orgHost'
 import { HostReturn } from './hostReturn'
 import {
@@ -114,7 +114,8 @@ const DEPTH = { identify: 0, password: 1, code: 1, sso: 1, signup: 2, requested:
 // The pages a person goes on to from here are read ahead once this one is at rest, so going there shows no wait.
 function useReadAhead() {
   useEffect(() => {
-    const read = () => void readAhead(() => import('./MailPages'))
+    // Each page on its own: that the file has arrived does not make a page ready to draw.
+    const read = () => [RegisterPage, ForgotPage].forEach((page) => page.ahead())
     const timer = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(read) : read()), 1500)
     return () => clearTimeout(timer)
   }, [])
@@ -394,7 +395,7 @@ function LoginForm({
     const name = username.trim().toLowerCase()
     if (!name || name === askedFor.current) return
     askedFor.current = name
-    void captcha.refresh(name)
+    captcha.askFor(name)
   }
 
   // A refusal to wait: the countdown and the message.
@@ -403,7 +404,7 @@ function LoginForm({
     const at = Date.now()
     setNow(at)
     setUntil(at + wait * 1000)
-    setError(ts.login.rateLimited(t.auth.wait(wait)))
+    setError(ts.login.rateLimited)
   }
 
   const toPassword = () => {
@@ -469,7 +470,7 @@ function LoginForm({
     }
     if (err.code === 'captcha_failed') {
       say(captcha.value() ? ts.captcha.failed : ts.captcha.required)
-      void captcha.refresh(address.toLowerCase())
+      void captcha.refresh(address.toLowerCase(), true)
       return true
     }
     return false
@@ -574,8 +575,7 @@ function LoginForm({
         setPasskeyOnly(true)
         setStep('password')
       } else if (err instanceof ApiError && err.code === 'local_login_refused') setCodeError(ts.login.localRefused)
-      else if (err instanceof ApiError && err.code === 'rate_limited')
-        setCodeError(ts.login.rateLimited(t.auth.wait(err.retryAfter ?? 60)))
+      else if (err instanceof ApiError && err.code === 'rate_limited') setCodeError(ts.login.rateLimited)
       else if (!refusedAddress(err, username.trim(), setCodeError))
         setCodeError(err instanceof ApiError ? err.message : t.login.failed)
     }
@@ -603,7 +603,7 @@ function LoginForm({
     setPasskeyOnly(false)
     // The captcha was the old address's (its failures): asked again for no address.
     askedFor.current = ''
-    void captcha.refresh('')
+    captcha.askFor('')
   }
 
   const submit = async (e: FormEvent) => {
@@ -631,7 +631,7 @@ function LoginForm({
       else if (err instanceof ApiError && err.code === 'captcha_failed') {
         // A new challenge, and say whether the old one was missing or wrong.
         setError(sent ? ts.captcha.failed : ts.captcha.required)
-        void captcha.refresh(username.trim().toLowerCase())
+        void captcha.refresh(username.trim().toLowerCase(), true)
       } else if (err instanceof ApiError && err.code === 'local_login_refused') {
         // Said only now that the password was right; and back to the organization's own button.
         setError(found ? ts.login.passwordRefused : ts.login.localRefused)
@@ -812,7 +812,7 @@ function LoginForm({
       >
         {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
         <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
-          {waiting ? ts.login.rateLimited(t.auth.wait(remaining)) : error}
+          {waiting ? ts.login.rateLimited : error}
         </FormNotice>
         <AccountCard account={returning} />
         {m.type === 'password' && (
@@ -903,7 +903,7 @@ function LoginForm({
     >
       {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
       <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
-        {waiting ? ts.login.rateLimited(t.auth.wait(remaining)) : error}
+        {waiting ? ts.login.rateLimited : error}
       </FormNotice>
       {/* For the site's own providers: an organization's single sign-on has its button on its step. */}
       <Reveal open={!!(ssoError && error && showButtons && !back && !found)} className="self-start">

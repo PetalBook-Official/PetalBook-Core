@@ -20,7 +20,7 @@ function Dot({ count }: { count: number }) {
     <span
       aria-hidden="true"
       data-slot="bell-dot"
-      className={`absolute top-1.5 right-1.5 size-2.5 rounded-full border-2 border-background bg-destructive transition-all duration-base ${count > 0 ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
+      className={`absolute top-1.5 right-1.5 size-2.5 rounded-full border-2 border-background bg-destructive transition-[scale,opacity] duration-base ease-move ${count > 0 ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
     />
   )
 }

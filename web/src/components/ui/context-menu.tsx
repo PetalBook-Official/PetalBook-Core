@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { useEdgeRoom } from './floatingGap'
 import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot } from '@/lib/layers'
+import { useSheetHeight } from '@/components/ui/sheetHeight'
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...useLayerRoot(props)} />
@@ -13,7 +14,8 @@ function ContextMenuTrigger({ ...props }: ContextMenuPrimitive.Trigger.Props) {
 }
 
 function ContextMenuContent({ className, ref, ...props }: ContextMenuPrimitive.Popup.Props) {
-  const popup = useLayerPart('popup', ref)
+  // (On a phone it begins to move once it is drawn, as the other menus do.)
+  const popup = useLayerPart('popup', useSheetHeight(ref))
   const edges = useEdgeRoom()
   return (
     <ContextMenuPrimitive.Portal>

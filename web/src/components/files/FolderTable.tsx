@@ -192,6 +192,7 @@ export interface FolderTableProps {
 // order and how wide is the person's own, kept in this browser (see prefsStore); a click on a header sorts.
 export function FolderTable(props: FolderTableProps) {
   const prefs = useTablePrefs(`files:${props.folderPath}`)
+  const [details] = useListDetails()
   // Selecting is for moving and deleting: `erase` (the write permission, also while the space is read only over a quota).
   const { erase } = useSpacePermissions()
   const c = t.ftable.columns
@@ -280,6 +281,7 @@ export function FolderTable(props: FolderTableProps) {
         </>
       )}
       defaultHidden={props.defaultHidden}
+      rowsOn={String(details.has('text'))}
       footer={
         <div className="flex flex-col items-center gap-2 py-3">
           {props.hasNext && (

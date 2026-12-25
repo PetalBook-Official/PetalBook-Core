@@ -1,9 +1,11 @@
 // How a row above the app (components/layout/TopRow) takes its room and gives it back: an announcement, and that there is
 // no connection. The room is the stylesheet's, by an attribute of <html> (edges.css). What is read, and the line being
 // written, stay where they are on the screen wherever the page can be scrolled along; else everything goes down with it.
+// The row comes from over the window's edge (or from under the row above it) and goes back there, in one motion with what
+// it moves: the whole page, or its bars where what is read stays.
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { scrollerOf, viewOf } from '@/lib/keepPlace'
-import { EASE, MS, motionOk } from '@/lib/motion'
+import { EASE, flow, MS, motionOk } from '@/lib/motion'
 import { addTitleBanner } from '@/lib/titleBar'
 import { typedIn } from '@/lib/typedIn'
 
@@ -16,16 +18,21 @@ const LINE_ROOM = 8
 const root = () => document.documentElement
 
 // What stands in the flow under the row, and so moves when the row comes or goes. What is fixed to the bottom does not.
-const BELOW = '[data-slot="sidebar-inset"] > *, [data-slot="sidebar-container"] > *, [data-slot="reader"] > *'
+const BELOW =
+  '[data-slot="sidebar-inset"] > *, [data-slot="sidebar-container"] > *, [data-slot="reader"] > *, ' +
+  '[data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]'
 
 // A wrapper that draws no box of its own cannot be moved: what is in it is. What is fixed to the window stays.
-function below(from: Iterable<Element> = document.querySelectorAll(BELOW)): Element[] {
+export function below(from: Iterable<Element> = document.querySelectorAll(BELOW)): Element[] {
   return [...from].flatMap((el) => {
     const { display, position } = getComputedStyle(el)
     if (display === 'contents') return below(el.children)
     return position === 'fixed' ? [] : [el]
   })
 }
+// The bars that stand still as the page scrolls: they move also where what is read does not.
+const BARS = '.bar-strip, [data-slot="reader"] > header, [data-slot="sidebar-container"] > *'
+const moved = (held: boolean) => below(held ? document.querySelectorAll(BARS) : undefined)
 // A row that stands under this one, or takes its place: it moves too, by a way of its own.
 const otherRow = (bar: HTMLElement | null) =>
   [...document.querySelectorAll<HTMLElement>('[data-top-row]')].find((el) => el !== bar)
@@ -106,29 +113,47 @@ function change(attr: RowAttr, take: boolean, held: Held | null, toggle: () => v
   toggle()
   if (held) {
     const { el, box } = held
-    const moved = el.getBoundingClientRect().top - before
-    if (moved && box) box.scrollTop += moved
-    else if (moved) {
+    const by = el.getBoundingClientRect().top - before
+    if (by && box) box.scrollTop += by
+    else if (by) {
       // A short page has nowhere to be scrolled to: it is given the room, until the row goes.
-      const to = window.scrollY + moved
+      const to = window.scrollY + by
       const { clientHeight, scrollHeight } = root()
       if (take && to > scrollHeight - clientHeight) {
         document.body.style.minHeight = `${Math.ceil(clientHeight + to)}px`
         longerFor = attr
       }
-      window.scrollBy(0, moved)
+      window.scrollBy(0, by)
     }
   }
   if (!take) shorten(attr)
 }
 
-function shift(el: Element, by: number, ms: number, entering: boolean): Animation {
+function shift(el: Element, by: number, entering: boolean): Animation {
   const away = `translateY(${-by}px)`
   return el.animate([{ transform: entering ? away : 'none' }, { transform: entering ? 'none' : away }], {
-    duration: ms,
-    easing: EASE.move,
+    duration: MS.page,
+    easing: EASE.page,
     fill: entering ? 'none' : 'forwards',
   })
+}
+
+// The row that stands gets another height (`change`: a longer announcement takes the place of a short one): its lower edge
+// and what is under it go there together.
+export function reheight(bar: HTMLElement, change: () => void) {
+  const still = !motionOk() || (bar.getAnimations?.() ?? []).some((a) => a.playState === 'running')
+  if (still) return change()
+  const other = otherRow(bar)
+  const look = () => ({ height: bar.offsetHeight, top: pageTop(), at: other ? middleOf(other) : 0 })
+  const was = look()
+  change()
+  const now = look()
+  const by = now.top - was.top
+  if (Math.abs(by) < 0.5) return
+  const how = { ms: MS.base, ease: EASE.move }
+  flow(bar, [{ height: `${was.height}px` }, { height: `${now.height}px` }], how)
+  for (const el of moved(false)) flow(el, { transform: `translateY(${-by}px)` }, how)
+  if (other && now.at !== was.at) flow(other, { transform: `translateY(${was.at - now.at}px)` }, how)
 }
 
 // Draws a row while it is wanted and while it leaves. `atOnce`: with no motion (a keyboard that comes up moves
@@ -154,7 +179,7 @@ export function useTopRow(attr: RowAttr, el: RefObject<HTMLElement | null>, want
       moving.current.forEach((a) => a.cancel())
       moving.current = []
     }
-    const move = (x: Element, by: number, ms: number) => void moving.current.push(shift(x, by, ms, want))
+    const move = (x: Element, by: number) => void moving.current.push(shift(x, by, want))
     if (want) {
       stop()
       const other = otherRow(bar)
@@ -164,11 +189,11 @@ export function useTopRow(attr: RowAttr, el: RefObject<HTMLElement | null>, want
       change(attr, true, held, () => toggle(true))
       if (!bar || !motionOk()) return
       bar.getAnimations().forEach((a) => a.cancel())
-      bar.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MS.base, easing: 'ease-out' })
+      move(bar, bar.offsetHeight)
       const by = pageTop() - top || bar.offsetHeight || 48
-      if (!held) below().forEach((x) => move(x, by, MS.base))
+      moved(held !== null).forEach((x) => move(x, by))
       const lower = other ? middleOf(other) - stood : 0
-      if (other && lower) move(other, lower, MS.base)
+      if (other && lower) move(other, lower)
       return
     }
     const gone = () => {
@@ -179,7 +204,7 @@ export function useTopRow(attr: RowAttr, el: RefObject<HTMLElement | null>, want
       setDrawn(false)
     }
     if (!bar || !motionOk() || atOnce) return gone()
-    bar.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MS.fast, easing: 'ease-out', fill: 'forwards' })
+    move(bar, bar.offsetHeight)
     // How far everything will go: the room is given back for the moment of a look.
     const other = otherRow(bar)
     const look = () => ({ top: pageTop(), at: other ? middleOf(other) : 0 })
@@ -187,9 +212,9 @@ export function useTopRow(attr: RowAttr, el: RefObject<HTMLElement | null>, want
     root().removeAttribute(attr)
     const then = look()
     root().setAttribute(attr, '')
-    if (!toHold(false, bar)) below().forEach((x) => move(x, now.top - then.top || bar.offsetHeight, MS.fast))
-    if (other && now.at !== then.at) move(other, now.at - then.at, MS.fast)
-    const id = window.setTimeout(gone, MS.fast)
+    moved(toHold(false, bar) !== null).forEach((x) => move(x, now.top - then.top || bar.offsetHeight))
+    if (other && now.at !== then.at) move(other, now.at - then.at)
+    const id = window.setTimeout(gone, MS.page)
     return () => window.clearTimeout(id)
   }, [attr, el, want, drawn, atOnce])
   useLayoutEffect(

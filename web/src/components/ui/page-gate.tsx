@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { QueryClientContext, useQueryClient } from '@tanstack/react-query'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { Waiting } from '@/components/ui/arrive'
-import { EASE, flow, motionOk, MS } from '@/lib/motion'
+import { flow, motionOk, MS } from '@/lib/motion'
 import { PageShown } from '@/components/ui/page-shown'
 import { readingClient } from '@/lib/readingClient'
 
@@ -77,7 +77,7 @@ export function PageGate({ children, waiting }: { children: ReactNode; waiting: 
     for (const a of el.getAnimations?.({ subtree: true }) ?? []) {
       if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish()
     }
-    if (motionOk()) flow(el, { opacity: 0 }, { ms: MS.base, ease: EASE.enter })
+    if (motionOk()) flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' })
   }, [open])
 
   return (

@@ -1,4 +1,5 @@
 import { CardRowsSkeleton, PanelSkeleton } from '@/components/skeletons'
+import { CopyButton } from '@/components/ui/copy-button'
 import {
   createContext,
   useContext,
@@ -13,7 +14,6 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
-  Copy,
   Eraser,
   FileKey,
   FlaskConical,
@@ -74,6 +74,7 @@ import { tsec } from '@/i18n/security'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { tg } from '@/i18n/groups'
+import { onButton } from '@/i18n/menuWords'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { RowActionsMenu } from './RowActionsMenu'
@@ -271,7 +272,7 @@ function ProvidersBody({
         )}
         <Dialog open={editing !== null} asks onOpenChange={(open) => !open && void close()}>
           {question}
-          <DialogContent className="max-w-2xl gap-4 sm:max-w-2xl">
+          <DialogContent sheet className="max-w-2xl gap-4 sm:max-w-2xl">
             {editing === 'new' ? (
               <NewProvider
                 onDone={() => setEditing(null)}
@@ -559,7 +560,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           onClick={onEdit}
         >
           <Pencil aria-hidden="true" />
-          {tp.edit}
+          {onButton(tp.edit)}
         </Button>
         <Button
           type="button"
@@ -592,7 +593,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           onClick={onDelete}
         >
           <Trash2 aria-hidden="true" />
-          {tp.delete}
+          {onButton(tp.delete)}
         </Button>
       </div>
       <FormNotice>{error}</FormNotice>
@@ -1484,10 +1485,7 @@ function ReadOnly({
             onFocus={(e) => e.currentTarget.select()}
           />
         )}
-        <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
-          <Copy aria-hidden="true" />
-          {copied ? tp.copied : tp.copy}
-        </Button>
+        <CopyButton variant="outline" size="sm" copied={copied} words={tp} onClick={() => void copy()} />
       </div>
       {help && <p className="text-xs text-muted-foreground">{help}</p>}
     </div>

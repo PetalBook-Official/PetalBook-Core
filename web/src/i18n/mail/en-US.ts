@@ -36,7 +36,7 @@ export const mailEn: MailMessages = {
     termsRequired: 'Select the checkbox to register',
     domainNotAllowed: 'That email domain is not accepted here',
     closedNow: 'Registration has just been closed.',
-    rateLimited: (wait: string) => `Too many requests. Try again in ${wait}.`,
+    rateLimited: 'Try again later.',
     sentTitle: 'Check your email',
     sentBody: (email: string) =>
       `If no error occurred, a confirmation message is on its way to ${email}. Follow the link in it to create the account; it works for 24 hours. If nothing arrives, check your spam folder or try again later.`,
@@ -128,7 +128,7 @@ export const mailEn: MailMessages = {
     sent: (email: string) =>
       `A verification message is on its way to ${email}. Follow the link in it (it works for 24 hours).`,
     notConfigured: 'This server cannot send mail yet, so the address cannot be verified.',
-    rateLimited: (wait: string) => `Too many messages. Try again in ${wait}.`,
+    rateLimited: 'Try again later.',
     failed: 'Could not send the message',
     help: 'A verified address can be used to reset your password, and lets single sign-on recognize your account.',
   },
@@ -154,6 +154,7 @@ export const mailEn: MailMessages = {
     verify: 'Verify',
     makePrimary: 'Make primary',
     remove: 'Remove',
+    removeAsk: 'Remove…',
     add: 'Add an address',
     addTitle: 'Add an email address',
     addHelp:
@@ -184,7 +185,7 @@ export const mailEn: MailMessages = {
     sentBody:
       'If there is such an account, a message is on its way; its link works for one hour. This response is the same whether or not such an account exists.',
     off: 'This server has no password reset. Ask an administrator.',
-    rateLimited: (wait: string) => `Too many requests. Try again in ${wait}.`,
+    rateLimited: 'Try again later.',
     failed: 'Could not send the request',
   },
   reset: {
@@ -281,7 +282,7 @@ export const mailEn: MailMessages = {
     replyTo: 'Reply-to address',
     save: 'Save',
     menu: 'More actions for the mail server',
-    remove: 'Remove this mail server',
+    remove: 'Remove this mail server…',
     removeTitle: "Remove the organization's own mail server?",
     removeBody:
       "Its settings and password are deleted. The organization's messages then follow the setting for borrowing the site's mail.",
@@ -370,7 +371,7 @@ export const mailEn: MailMessages = {
     secretClear: 'Clear the secret',
     save: 'Save',
     menu: 'More actions for the captcha provider',
-    remove: 'Remove this provider',
+    remove: 'Remove this provider…',
     removeTitle: "Remove the organization's own captcha?",
     removeBody: "Its keys are deleted. The organization's forms then use the site's captcha.",
     removeConfirm: 'Remove',

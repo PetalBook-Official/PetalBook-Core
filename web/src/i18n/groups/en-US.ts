@@ -83,7 +83,7 @@ export const groupsEn: GroupsMessages = {
       already > 0 ? `Added ${added}; ${already} were in the group already` : `Added ${added}`,
     tooMany: 'At most 500 people at a time.',
     rename: 'Rename',
-    delete: 'Delete…',
+    delete: 'Delete',
     deleteTitle: (name: string) => `Delete "${name}"?`,
     deleteHelp: 'People, spaces and drafts are not deleted; what people reach through this group is gone at once.',
     deleteConfirm: 'Delete',
@@ -113,7 +113,7 @@ export const groupsEn: GroupsMessages = {
     people: (n: number) => (n === 1 ? '1 person' : `${n} people`),
     yours: '(you are in it)',
     role: 'Role',
-    remove: 'Remove',
+    remove: 'Remove…',
     removeTitle: 'Remove this group from the space?',
     removeHelp: (name: string) =>
       `People of "${name}" who are not direct members can no longer open this space; their drafts are kept.`,

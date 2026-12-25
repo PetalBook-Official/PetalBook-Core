@@ -11,9 +11,10 @@ import {
 import { HeldSpace, useActiveSpace } from '@/api/hooks'
 import { useOpening } from '@/components/ui/motion'
 import { prepareSlide, readySlide, sliding, startSlide, stopSlide } from '@/components/ui/slide'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { useStepInPage } from '@/lib/layers'
 import { stepTo } from '@/lib/pageMotion'
-import { isAdminPath } from '@/lib/realm'
+import { isAdminPath, realmOf } from '@/lib/realm'
 import { isSettingsPath, useHeldSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
 
 type Held = React.ContextType<typeof LocationContext>
@@ -33,8 +34,8 @@ const Page = memo(Routed)
 // Whether the last step was drawn by the browser: then the page is simply there.
 let drawn = false
 
-// Each step of the router's is told once, while the page that is left still stands: on a phone it slides (ui/slide). The
-// settings are no step of the page under them, and the administration has a motion of its own.
+// Each step of the router's is told once, while the page that is left still stands: on a phone it slides (ui/slide), in the
+// administration, into it and out of it as well. The settings are no step of the page under them.
 class PageStep extends Component<{ real: Location; type: Held['navigationType']; page: string; children: ReactNode }> {
   private at = createRef<HTMLSpanElement>()
   private main = () => this.at.current?.closest('main') ?? null
@@ -55,10 +56,9 @@ class PageStep extends Component<{ real: Location; type: Held['navigationType'];
     const step = prev.real === real ? null : this.step()
     if (prev.page === page || !step) return null
     const { way, redirect } = step
-    const admin = page === ADMIN || prev.page === ADMIN
-    if ((way === 'deeper' || way === 'back') && !admin) prepareSlide(this.main(), way === 'back')
+    if (way === 'deeper' || way === 'back') prepareSlide(this.main(), way === 'back')
     // (A redirect goes on with the move that led to it.)
-    else if (!redirect || admin) stopSlide()
+    else if (!redirect) stopSlide()
     return null
   }
   componentDidUpdate() {
@@ -119,10 +119,14 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
 
   // A page that is opened comes in, also one that is there at once; a change of what is asked of it (a sort, a filter,
   // the words of a search) is the same page. Inside the administration the frame stands, and its page does this
-  // (admin/AdminPage).
+  // (admin/AdminPage); between two of its scopes a phone has no crossing, and this does.
   const path = behind?.location.pathname ?? ''
-  const page = isAdminPath(path) ? ADMIN : path
-  const opening = useOpening<HTMLDivElement>(page, undefined, () => drawn || sliding())
+  // (A page that is peeked at covers its list on a phone, and is one too.)
+  const peek = new URLSearchParams(behind?.location.search).get('peek')
+  const page = peek === null ? path : `${path}?peek`
+  const phone = useIsMobile()
+  const frame = !isAdminPath(path) ? path : phone ? realmOf(path) : ADMIN
+  const opening = useOpening<HTMLDivElement>(frame, undefined, () => drawn || sliding())
 
   return (
     <PageStep real={real} type={navigationType} page={page}>

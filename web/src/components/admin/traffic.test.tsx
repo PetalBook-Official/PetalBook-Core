@@ -9,6 +9,7 @@ import type { PublishSiteTraffic, PublishTraffic } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { tp } from '@/i18n/publish'
+import { onButton } from '@/i18n/menuWords'
 import { formatBytes } from '@/lib/bytes'
 import {
   asPhone,
@@ -754,7 +755,7 @@ describe('one site', () => {
     }
     expect(d.querySelectorAll('[data-slot="chart-day"]')).toHaveLength(30)
     expect(d.querySelector('a[href="/admin/spaces/all?q=Alpha"]')!.textContent).toContain(words.drawer.allSpaces)
-    await click(byText('[data-slot="traffic-drawer"] button', tp.admin.action))
+    await click(byText('[data-slot="traffic-drawer"] button', onButton(tp.admin.action)))
     await settle(() => $$('[role="dialog"] input').length > 0, 'the dialog')
     await type($<HTMLInputElement>('[role="dialog"] input'), 'spam')
     await click(byText('[role="dialog"] button', tp.admin.confirm))

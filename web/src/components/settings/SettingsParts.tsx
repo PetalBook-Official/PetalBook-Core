@@ -134,23 +134,26 @@ export function SettingsRow({
       data-changed={changed ? '' : undefined}
     >
       <div className="min-w-0 flex-1">
-        {controlId ? (
-          <label htmlFor={controlId} className="block text-sm font-medium">
-            {title}
-            {required && <RequiredMark />}
-          </label>
-        ) : (
-          <div className="text-sm font-medium">
-            {title}
-            {required && <RequiredMark />}
-          </div>
-        )}
+        {/* The mark shares the title's line: under it, the row grew and moved the switch just pressed. */}
+        <div className="flex flex-wrap items-center gap-x-2" data-slot="settings-title">
+          {controlId ? (
+            <label htmlFor={controlId} className="block min-w-0 text-sm font-medium">
+              {title}
+              {required && <RequiredMark />}
+            </label>
+          ) : (
+            <div className="min-w-0 text-sm font-medium">
+              {title}
+              {required && <RequiredMark />}
+            </div>
+          )}
+          {changed && <ChangedMark className="pb-fade" />}
+        </div>
         {help && (
           <p id={helpId} className="mt-0.5 text-xs break-words text-muted-foreground">
             {help}
           </p>
         )}
-        {changed && <ChangedMark />}
       </div>
       <div
         className={`max-w-full shrink-0 has-[>[data-slot=switch]]:flex ${inline ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}

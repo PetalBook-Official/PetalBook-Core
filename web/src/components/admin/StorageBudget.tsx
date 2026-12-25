@@ -352,12 +352,24 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
           <span>{a.title}</span>
           <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
             {open ? a.hide : a.show}
-            <ChevronDown aria-hidden="true" className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-4 transition-transform duration-base ease-move ${open ? 'rotate-180' : ''}`}
+            />
           </span>
         </button>
       </h3>
-      <div id={panel} hidden={!open} className="pb-fade">
-        {drawn && <AdvancedForm key={JSON.stringify(withoutCache(doc))} doc={doc} />}
+      {/* Not a Reveal: that takes its content off the page, and what was typed with it. Shut, the row is nothing
+          high and out of reach, and gives back the section's gap. */}
+      <div
+        id={panel}
+        inert={!open}
+        className={`grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,margin-top,opacity] duration-base ease-move motion-reduce:transition-none ${open ? 'grid-rows-[1fr]' : '-mt-3 grid-rows-[0fr] opacity-0'}`}
+      >
+        {/* Four pixels of room, given back by the margin: a focus ring is not cut off. */}
+        <div className="-m-1 min-h-0 overflow-clip p-1">
+          {drawn && <AdvancedForm key={JSON.stringify(withoutCache(doc))} doc={doc} />}
+        </div>
       </div>
     </section>
   )

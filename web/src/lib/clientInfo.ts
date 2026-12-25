@@ -23,6 +23,9 @@ export function browserOs(ua = navigator.userAgent, touchPoints = navigator.maxT
   return /Linux|X11/.test(ua) ? 'linux' : 'other'
 }
 
+// The system this client runs on: what the app says, else what the browser says.
+export const clientOs = (): string => shellIdentity()?.os ?? browserOs()
+
 // The app's version is the shell's to tell, and it answers after the first requests are out.
 let asked: object | null = null
 let appVersion = ''

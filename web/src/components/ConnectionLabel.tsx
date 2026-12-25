@@ -6,6 +6,7 @@ import { tcn } from '@/i18n/connection'
 import { awayNotice } from '@/lib/awayNotice'
 import { connectionLabel, longLoading } from '@/lib/connectionWatch'
 import { useOfflineBar } from '@/lib/offlineBar'
+import { useTrying } from '@/lib/tryAgain'
 
 // What is said about the connection (lib/connectionLabel), at the bottom of the window over whatever page is open: it
 // takes no room from the page, and nothing moves when it comes and goes. On a phone it stands at the left, beside the
@@ -21,6 +22,7 @@ export function ConnectionLabel() {
   const said = useSyncExternalStore(awayNotice.subscribe, awayNotice.said)
   const [hidden, setHidden] = useState(said)
   const { told, here } = useOfflineBar()
+  const trying = useTrying()
   const atTop = here && label === 'away'
   // (What it was at last holds while the bar goes.)
   if (label === 'away' && hidden !== said) setHidden(said)
@@ -48,7 +50,9 @@ export function ConnectionLabel() {
       )}
     >
       {here && (told === 'away' || told === 'back') && (
-        <span className="sr-only">{told === 'away' ? tcn.label.away : tcn.bar.back}</span>
+        <span className="sr-only">
+          {told === 'back' ? tcn.bar.back : trying === null ? tcn.label.away : tcn.bar[trying]}
+        </span>
       )}
       {bar.render && bar.last && (
         <div

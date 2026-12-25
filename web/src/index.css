@@ -277,6 +277,40 @@ html[data-pointed]
     html {
         @apply font-sans;
     }
+    /* The interface's own words are not text to select: only what somebody wrote, what one types into, and a value that is
+       there to be copied (an address, a number, a key). An element that holds such a text and is none of these says so
+       with `select-text`. */
+    body {
+        -webkit-user-select: none;
+        user-select: none;
+    }
+    :is(
+        input,
+        textarea,
+        [contenteditable]:not([contenteditable="false"]),
+        .pb-prose,
+        .pb-title,
+        .pb-rawdiff,
+        pre,
+        code,
+        samp,
+        dd
+    ) {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+    /* A table is read with a mouse, and copied from; a finger on it opens or scrolls. */
+    @media (pointer: fine) {
+        td {
+            -webkit-user-select: text;
+            user-select: text;
+        }
+    }
+    /* In an app a link to a place in it shows neither the system's preview nor its address (lib/ownLinks). */
+    html[data-app] a:not([draggable="true"], [data-away]) {
+        -webkit-touch-callout: none;
+        -webkit-user-drag: none;
+    }
 }
 /* A row that is 44 px tall to the finger and 36 to the eye: 4 px of the box, above and below, are not painted. For a
    row that cuts its overflow, where the box of touch-hit would be cut. */
@@ -1271,6 +1305,7 @@ html[data-pointed]
     font-size: 0.875em;
     line-height: 1.7;
     user-select: none;
+    animation: pb-fade var(--transition-duration-fast) ease-out;
 }
 .pb-upload-placeholder::before {
     content: "";
@@ -1304,8 +1339,13 @@ html[data-pointed]
 .pb-prose .pb-picture > img {
     display: block;
 }
-.pb-prose .pb-picture[data-returned] > img {
+.pb-prose .pb-picture[data-returned] > img,
+img[data-came] {
     animation: pb-fade var(--transition-duration-base) var(--ease-enter);
+}
+/* Not there yet (lib/brokenPicture, comesIn): drawn in parts it would go back to nothing for the fade. */
+img[data-coming] {
+    opacity: 0;
 }
 .pb-prose .pb-picture[data-broken] > img {
     display: none;
@@ -2381,6 +2421,10 @@ html[data-floating-bar] .pb-connection {
         --banner-h: 0px !important;
         --offline-h: 0px !important;
         --app-top: var(--safe-top) !important;
+    }
+    /* A picture on its way is printed with what there is of it. */
+    img[data-coming] {
+        opacity: 1;
     }
     /* Nothing is kept free for the bar of a phone. */
     :root {
