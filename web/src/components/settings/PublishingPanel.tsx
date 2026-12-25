@@ -813,8 +813,11 @@ function WithheldPages({ v, manage }: { v: Publishing; manage: boolean }) {
   const publish = usePublishPage()
   const view = useListView()
   const [refused, setRefused] = useState<ContentRefused | null>(null)
+  // The page it is about: its text is changed there.
+  const [asked, setAsked] = useState('')
   const words = tfl.withheld
-  const run = (id: string, on: boolean) =>
+  const run = (id: string, on: boolean) => {
+    setAsked(id)
     void publish.mutateAsync({ id, publish: on }).then(
       () => toast.success(on ? words.shown : a.unpublished),
       (e) => {
@@ -823,6 +826,7 @@ function WithheldPages({ v, manage }: { v: Publishing; manage: boolean }) {
         else toast.error(why(e, on ? words.checkFailed : tp.menu.unpublishFailed))
       },
     )
+  }
   const rows = v.withheld.map((p) => {
     const found = words.contains(p.words.join(tfl.refused.join))
     return {
@@ -873,7 +877,7 @@ function WithheldPages({ v, manage }: { v: Publishing; manage: boolean }) {
       {v.withheldCount > v.withheld.length && (
         <p className="text-xs text-muted-foreground">{words.more(v.withheldCount - v.withheld.length)}</p>
       )}
-      <RefusedDialog refused={refused} onClose={() => setRefused(null)} />
+      <RefusedDialog refused={refused} to={spaceUrls(space).page(asked)} onClose={() => setRefused(null)} />
     </section>
   )
 }
@@ -891,7 +895,9 @@ function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; ma
       <div className="min-w-[min(5rem,100%)] flex-1">
         <Link
           to={spaceUrls(space).page(p.id)}
-          className="flex min-w-0 items-center text-sm font-medium underline-offset-4 hover:underline"
+          // The two links stand close, each as high as its own line: a larger area would cover the other.
+          data-touch-free
+          className="flex min-w-0 items-center py-1 text-sm font-medium underline-offset-4 hover:underline"
         >
           <span className="truncate">{p.title}</span>
         </Link>
@@ -899,7 +905,8 @@ function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; ma
           href={p.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex min-w-0 items-center text-xs text-muted-foreground underline-offset-4 hover:underline"
+          data-touch-free
+          className="flex min-w-0 items-center py-1 text-xs text-muted-foreground underline-offset-4 hover:underline"
         >
           <span className="truncate">{p.url}</span>
         </a>

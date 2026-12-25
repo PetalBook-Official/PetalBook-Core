@@ -544,7 +544,9 @@ describe('the word filter and public pages', () => {
     await pickFromMenu(rowOf('Spring'), tfl.withheld.checkAgain)
     await settle(() => document.querySelector('[data-slot="refused-notice"] mark') !== null, 'the refusal')
     expect(document.querySelector('[data-slot="refused-notice"] mark')!.textContent).toContain('zzrefuse')
-    await click([...document.querySelectorAll('button')].findLast((b) => b.textContent?.trim() === tfl.refused.close))
+    const toPage = [...document.querySelectorAll('a')].find((l) => l.textContent?.trim() === tfl.refused.open)
+    expect(toPage?.getAttribute('href')).toContain('01FPHELD01')
+    await click([...document.querySelectorAll('button')].findLast((b) => b.textContent?.trim() === t.common.close))
     m!.fx.data.spaces[0].pages.find((p) => p.id === '01FPHELD01')!.body = 'Mended.'
     await pickFromMenu(rowOf('Spring'), tfl.withheld.checkAgain)
     await settle(() => !dialog().textContent!.includes(tfl.withheld.title), 'shown again')

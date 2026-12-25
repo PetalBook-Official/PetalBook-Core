@@ -3,7 +3,7 @@ import type { FilterMessages } from '../filterTypes.ts'
 export const filterZhCN: FilterMessages = {
   refused: {
     title: '无法公开此页面',
-    close: '关闭',
+    open: '打开页面',
     sentence: (words) =>
       words ? `此内容无法公开，其中包含：${words}。请修改后重试。` : '此内容无法公开，请修改后重试。',
     contactLead: (words) =>

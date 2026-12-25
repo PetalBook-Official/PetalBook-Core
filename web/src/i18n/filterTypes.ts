@@ -4,7 +4,8 @@ export interface FilterMessages {
   refused: {
     // The title of the dialog that says why a page was not made public.
     title: string
-    close: string
+    // Leads to the page, to change the text.
+    open: string
     // `words`: what was refused, joined; '' when the answer named none.
     sentence: (words: string) => string
     // Around the contact address, where there is one.

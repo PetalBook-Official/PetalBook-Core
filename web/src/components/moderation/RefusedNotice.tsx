@@ -2,10 +2,11 @@
 // filter is wrong. Everything shown is plain text.
 
 import { useState } from 'react'
+import { Link } from 'react-router'
 import type { ContentRefused, RefusedPlace } from '@/api/types'
 import { ContactLink } from '@/components/moderation/ContactLink'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { useContact } from '@/lib/features'
 import { tfl } from '@/i18n/filter'
 
@@ -63,8 +64,16 @@ function Place({ place: p }: { place: RefusedPlace }) {
 }
 
 // The same where there is no room for it: a menu item was refused. It stands until it is closed; `refused` stays while
-// it leaves.
-export function RefusedDialog({ refused, onClose }: { refused: ContentRefused | null; onClose: () => void }) {
+// it leaves. `to`: the page, where the text is changed.
+export function RefusedDialog({
+  refused,
+  to,
+  onClose,
+}: {
+  refused: ContentRefused | null
+  to: string
+  onClose: () => void
+}) {
   const [last, setLast] = useState(refused)
   if (refused && refused !== last) setLast(refused)
   return (
@@ -73,9 +82,9 @@ export function RefusedDialog({ refused, onClose }: { refused: ContentRefused | 
       onOpenChange={(open) => !open && onClose()}
       title={words.title}
       footer={
-        <Button type="button" onClick={onClose}>
-          {words.close}
-        </Button>
+        <Link to={to} className={buttonVariants()}>
+          {words.open}
+        </Link>
       }
     >
       <div className="py-1">{last && <RefusedNotice refused={last} />}</div>

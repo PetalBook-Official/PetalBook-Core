@@ -5,7 +5,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export const filterEn: FilterMessages = {
   refused: {
     title: 'This page cannot be made public',
-    close: 'Close',
+    open: 'Open page',
     sentence: (words) =>
       words
         ? `This text cannot be made public. It contains: ${words}. Change it and try again.`
