@@ -1,6 +1,7 @@
 package filestore
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -423,7 +424,7 @@ func TestAnEditWhileTheAnswerWaits(t *testing.T) {
 			}
 			d.open()
 			sent := []byte(pageText(idA, "Alder", "mine\n"))
-			want := OnItsWay{Page: idA, From: "Alder.md", Base: gitstore.BlobID(sent), Commit: commit(2), BaseChange: "change-1", BaseText: sent, Path: path, Text: text, Version: 1}
+			want := OnItsWay{Page: idA, From: "Alder.md", Base: gitstore.BlobID(sent), Commit: commit(2), BaseChange: "change-1", BaseText: sent, Path: path, Blob: gitstore.BlobID([]byte(cmp.Or(string(text), string(sent)))), Text: text, Version: 1}
 			got := d.sends("change-2", path)
 			if len(got.Pages) != 1 || !reflect.DeepEqual(got.Pages[0], want) {
 				t.Fatalf("moves=%v lose=%v:\n%+v, not\n%+v", moves, lose, got.Pages, want)
@@ -641,7 +642,7 @@ func TestAnAnswerWhileASetComes(t *testing.T) {
 	a := answers(d.sends("change-1", "Alder.md"), mine)
 	d.receive(commit(9), commit(1), old...)
 	d.answered("change-1", a)
-	if c := d.coming(); !reflect.DeepEqual(c, Coming{Tip: commit(1), Also: []string{idA}}) {
+	if c := d.coming(); !reflect.DeepEqual(c, Coming{Tip: commit(1), Also: []string{idA}, Answers: []string{commit(2)}}) {
 		t.Fatalf("%+v", c)
 	}
 	d.takeIn()
@@ -663,7 +664,7 @@ func TestAnAnswerWhileASetComes(t *testing.T) {
 	}
 	d.takeIn()
 	d.answered("change-1", a)
-	if c := d.coming(); !reflect.DeepEqual(c, Coming{Tip: commit(9), Also: []string{idA}}) {
+	if c := d.coming(); !reflect.DeepEqual(c, Coming{Tip: commit(9), Also: []string{idA}, Answers: []string{commit(2)}}) {
 		t.Fatalf("%+v", c)
 	}
 	d.takeIn()
