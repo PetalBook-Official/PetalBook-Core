@@ -124,3 +124,14 @@ describe('where it stands beside a keyboard', () => {
     expect(above()).toBe('87px')
   })
 })
+
+it('keeps the mark without a keyboard, however long the form is, and brings it back as the keyboard goes', async () => {
+  vi.stubGlobal('innerHeight', 500)
+  button = 900
+  await act(async () => root.render(<Page />))
+  expect(low()).toBe(false)
+  await keyboard(200)
+  expect(low()).toBe(true)
+  await keyboard(0)
+  expect(low()).toBe(false)
+})

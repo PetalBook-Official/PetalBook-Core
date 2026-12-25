@@ -224,7 +224,8 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
   }
   return (
     <AuthLayout
-      step={mode}
+      // One step for both choices: the two fields open and close (below), and nothing else moves.
+      step="form"
       title={org ? tm.register.orgDialogTitle : tm.register.title}
       intro={
         org ? tm.register.orgIntro : byDomainOnly ? tm.register.domainOnly : tm.register.intro(info.tenant?.name ?? '')
@@ -276,37 +277,39 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
             ))}
           </div>
         )}
-        {org && (
-          <>
-            <Field
-              label={tm.register.orgName}
-              error={fields.orgName}
-              value={orgName}
-              maxLength={80}
-              onChange={(e) => {
-                setOrgName(e.target.value)
-                if (!slugEdited) setOrgSlug(slugFromName(e.target.value))
-              }}
-              autoComplete="organization"
-              required
-            />
-            <Field
-              label={tm.register.orgSlug}
-              help={tm.register.orgSlugHelp}
-              error={fields.orgSlug}
-              value={orgSlug}
-              maxLength={32}
-              onChange={(e) => {
-                setSlugEdited(true)
-                setOrgSlug(e.target.value.toLowerCase())
-              }}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              required
-            />
-          </>
-        )}
+        <Reveal open={org}>
+          {org && (
+            <div className="flex flex-col gap-4">
+              <Field
+                label={tm.register.orgName}
+                error={fields.orgName}
+                value={orgName}
+                maxLength={80}
+                onChange={(e) => {
+                  setOrgName(e.target.value)
+                  if (!slugEdited) setOrgSlug(slugFromName(e.target.value))
+                }}
+                autoComplete="organization"
+                required
+              />
+              <Field
+                label={tm.register.orgSlug}
+                help={tm.register.orgSlugHelp}
+                error={fields.orgSlug}
+                value={orgSlug}
+                maxLength={32}
+                onChange={(e) => {
+                  setSlugEdited(true)
+                  setOrgSlug(e.target.value.toLowerCase())
+                }}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+              />
+            </div>
+          )}
+        </Reveal>
         <Field
           label={tm.register.name}
           error={fields.name}
