@@ -1,11 +1,16 @@
 package copies
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
+	"unicode/utf8"
 
 	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/space"
@@ -25,14 +30,14 @@ import (
 //
 // The store has all there is to remember. A stop before the answer is taken in
 // leaves the change on its way: the server knows it by its id, makes it once, and
-// answers as the first time. A refusal leaves it too, and what the server has is
-// taken in all the same.
+// answers as the first time. What is refused is dealt with in refused_files.go, and
+// what the server has is taken in all the same.
 
 // errLostChange: what a change that was on its way held cannot be read back.
 var errLostChange = errors.New("a change that was being sent cannot be read; what was written stays here")
 
 // syncFiles is sync for an open copy that Options.Stores keeps.
-func (s *Service) syncFiles(ctx context.Context, r row, up Upstream, sp *space.Space, v verdict) error {
+func (s *Service) syncFiles(ctx context.Context, r row, up Upstream, sp *space.Space, v verdict, byHand bool) error {
 	st, ok := sp.Taker().(receiver)
 	if !ok {
 		return errNoReceiver
@@ -42,9 +47,16 @@ func (s *Service) syncFiles(ctx context.Context, r row, up Upstream, sp *space.S
 		c.dirty = false // a change from here on sets it again
 	}
 	s.mu.Unlock()
+	defer func() {
+		if err := s.lookAside(context.WithoutCancel(ctx), r.ID, nil, v.Fetch); err != nil {
+			s.log.Warn("what is kept beside a copy could not be looked through", "space", r.ID, "error", err)
+		}
+	}()
 	var refused error
 	if v.Send && s.opt.Writes {
-		refused = s.orFull(ctx, s.sendFiles(ctx, r, up, sp, st))
+		p := &sending{s: s, r: r, up: up, sp: sp, st: st, byHand: byHand, fetch: v.Fetch, files: s.partFiles, text: maxPartText}
+		refused = s.orFull(ctx, p.run(ctx))
+		r, _ = s.row(r.ID)
 	}
 	err := refused
 	if !endsSync(ctx, refused) {
@@ -71,116 +83,114 @@ func endsSync(ctx context.Context, err error) bool {
 	return ctx.Err() != nil || errors.As(err, new(*Unavailable)) || errors.As(err, new(*Ended)) || errors.As(err, &re) && (re.Status == 404 || re.Status == 426)
 }
 
-// sendFiles settles the change that is on its way, and sends what is not sent.
-func (s *Service) sendFiles(ctx context.Context, r row, up Upstream, sp *space.Space, st receiver) error {
-	var on []filestore.Change
-	if err := sp.WhileStill(ctx, func() (err error) {
-		on, err = st.Sent(ctx)
-		return err
-	}); err != nil {
-		return err
-	}
-	s.setSending(r.ID, len(on) > 0)
-	for _, c := range on {
-		if err := s.deliverFiles(ctx, r, up, sp, st, c); err != nil {
-			return err
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	id := randomID()
-	// Under the space's lock: no change is half made then, which may be taken back.
-	if err := sp.WhileStill(ctx, func() error {
-		files, err := st.UnsentFiles(ctx)
-		if err != nil {
-			return err
-		}
-		var paths []string
-		for _, f := range files {
-			// One that cannot be read stays, and one that no server takes. The others do
-			// not wait for them.
-			if p := cmp.Or(f.Path, f.From); p != "" && f.Record == "" && neverSent(p) == "" {
-				paths = append(paths, p)
-			}
-		}
-		on = nil
-		if len(paths) == 0 {
-			return nil
-		}
-		if err := st.Send(context.WithoutCancel(ctx), id, slices.Compact(paths)); err != nil {
-			return err
-		}
-		on, err = st.Sent(ctx)
-		return err
-	}); err != nil {
-		return err
-	}
-	for _, c := range on {
-		s.setSending(r.ID, true)
-		s.at("send:noted")
-		if err := s.deliverFiles(ctx, r, up, sp, st, c); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// deliverFiles sends a change that is written down, and takes the answer in.
-func (s *Service) deliverFiles(ctx context.Context, r row, up Upstream, sp *space.Space, st receiver, c filestore.Change) error {
+// deliver sends a change that is written down, and takes the answer in.
+func (p *sending) deliver(ctx context.Context, c filestore.Change) error {
 	if c.Damaged {
-		return errLostChange
+		return p.damaged(ctx, c)
 	}
-	got, err := up.Apply(ctx, r.Space, changeOf(c))
+	what, sent := changeOf(c)
+	if err := p.stage(ctx, what); err != nil {
+		return err
+	}
+	got, err := p.up.Apply(ctx, p.r.Space, what)
 	if err != nil {
-		return err
-	}
-	s.at("send:answered")
-	a := filestore.Answer{Commit: got.Commit, Files: got.Files}
-	at, err := st.Coming(ctx)
-	if err != nil {
-		return err
-	}
-	if at.Begun {
-		// What an earlier run was placing goes first. It is on the disk already.
-		if err := s.place(ctx, r, sp); err != nil {
-			return err
+		var re *Refusal
+		if errors.As(err, &re) {
+			return p.refusedWith(ctx, c, re)
 		}
-		if at, err = st.Coming(ctx); err != nil {
-			return err
-		}
-	}
-	if at.Tip != c.Tip && at.Tip != got.Commit {
-		if a.Old, err = holds(ctx, up, r.Space, at.Tip, got.Commit); err != nil {
-			return err
-		}
-	}
-	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := sp.WhileStill(ctx, func() error { return st.Answered(context.WithoutCancel(ctx), c.ID, a) }); err != nil {
+	p.s.at("send:answered")
+	a := filestore.Answer{Commit: got.Commit, Files: answerTo(c, sent, got.Files)}
+	if err := p.answered(ctx, c, a); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	if c := s.copies[r.ID]; c != nil {
+	p.done(c)
+	p.s.mu.Lock()
+	if c := p.s.copies[p.r.ID]; c != nil {
 		c.sending = false
 		if len(got.Conflicts) > 0 {
 			c.conflicts, c.conflictPages = len(got.Conflicts), got.Conflicts
 		}
 	}
-	s.mu.Unlock()
-	s.at("send:settled")
+	p.s.mu.Unlock()
+	p.s.at("send:settled")
 	return nil
 }
 
+// stage sends ahead what is no text, as a change can only have its sum.
+func (p *sending) stage(ctx context.Context, c Change) error {
+	for i := range c.Files {
+		f := &c.Files[i]
+		if f.Page != "" || f.Data == nil || utf8.Valid(f.Data) {
+			continue
+		}
+		sum, data := sha256.Sum256(f.Data), f.Data
+		f.SHA256, f.Data = hex.EncodeToString(sum[:]), nil
+		if err := p.up.Stage(ctx, f.SHA256, int64(len(data)), func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// answered has the store take an answer in.
+func (p *sending) answered(ctx context.Context, c filestore.Change, a filestore.Answer) error {
+	at, err := p.st.Coming(ctx)
+	if err != nil {
+		return err
+	}
+	if at.Begun {
+		// What an earlier run was placing goes first. It is on the disk already.
+		if err := p.s.place(ctx, p.r, p.sp); err != nil {
+			return err
+		}
+		if at, err = p.st.Coming(ctx); err != nil {
+			return err
+		}
+	}
+	if at.Tip != c.Tip && at.Tip != a.Commit {
+		if a.Old, err = holds(ctx, p.up, p.r.Space, at.Tip, a.Commit); err != nil {
+			return err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return p.sp.WhileStill(ctx, func() error { return p.st.Answered(context.WithoutCancel(ctx), c.ID, a) })
+}
+
 // changeOf is what goes to the server of a change that is on its way: the same
-// each time.
-func changeOf(c filestore.Change) Change {
-	out := Change{ID: c.ID, Files: make([]ChangeFile, 0, len(c.Pages))}
-	for _, p := range c.Pages {
+// each time. A file that is only listed here has no content to send: where it was
+// moved, the deletion of the one and the other that is new go as one file, which
+// was moved. sent says which file of the change each page went with.
+func changeOf(c filestore.Change) (out Change, sent []int) {
+	out = Change{ID: c.ID, Files: make([]ChangeFile, 0, len(c.Pages))}
+	sent = make([]int, len(c.Pages))
+	from := map[string][]int{} // deletions of what is no page, by content
+	for i, p := range c.Pages {
+		if p.Page == "" && p.Path == "" && p.Base != "" {
+			from[p.Base] = append(from[p.Base], i)
+		}
+	}
+	source, moved := map[int]int{}, map[int]bool{}
+	for i, p := range c.Pages {
+		if left := from[p.Blob]; p.Page == "" && p.Path != "" && p.From == "" && p.Text == nil && len(left) > 0 {
+			source[i], moved[left[0]], from[p.Blob] = left[0], true, left[1:]
+		}
+	}
+	for i, p := range c.Pages {
+		if moved[i] {
+			continue
+		}
+		sent[i] = len(out.Files)
 		f := ChangeFile{Page: p.Page, Path: p.Path, Data: p.Text}
 		if p.Path == "" {
 			f.Path, f.Delete = p.From, true
+		}
+		if j, ok := source[i]; ok {
+			sent[j] = sent[i]
+			p = c.Pages[j]
 		}
 		switch {
 		case p.BaseChange != "":
@@ -189,6 +199,24 @@ func changeOf(c filestore.Change) Change {
 			f.Base = &space.ApplyBase{Commit: p.Commit, Path: p.From, Blob: p.Base}
 		}
 		out.Files = append(out.Files, f)
+	}
+	return out, sent
+}
+
+// answerTo is the answer with a file for each page of the change.
+func answerTo(c filestore.Change, sent []int, files []filestore.AnsweredFile) []filestore.AnsweredFile {
+	n := 0
+	for _, i := range sent {
+		n = max(n, i+1)
+	}
+	if n == len(c.Pages) || n != len(files) {
+		return files // the store says what is wrong with it
+	}
+	out := make([]filestore.AnsweredFile, len(c.Pages))
+	for i, p := range c.Pages {
+		if out[i] = files[sent[i]]; p.Path == "" && !out[i].Deleted && out[i].Path != p.From {
+			out[i] = filestore.AnsweredFile{Deleted: true} // it is elsewhere now
+		}
 	}
 	return out
 }

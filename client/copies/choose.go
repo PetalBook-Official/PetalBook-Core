@@ -36,6 +36,8 @@ const (
 	HeldPage = "not_a_page"
 	// HeldRefused: the server does not take it.
 	HeldRefused = "refused"
+	// HeldMissing: it was moved here, and its content is not on this device.
+	HeldMissing = "not_on_this_device"
 	// HeldWith: it belongs with, or links to, something that is held.
 	HeldWith = "with_a_held_file"
 )

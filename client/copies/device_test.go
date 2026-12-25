@@ -140,7 +140,7 @@ func (d *device) open() {
 		}
 		opt.Beside, opt.Writes, opt.SameIDs = beside, d.writes, true
 		opt.Stores = func(id, root, state string, look bool) gitstore.Store {
-			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Look: look})
+			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Look: look, Now: opt.Now})
 		}
 	}
 	if d.app != nil {

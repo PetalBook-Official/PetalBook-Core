@@ -13569,11 +13569,12 @@ and asks no server. The app says when to ask again, with the event `copies.chang
 | `reason` (beside `copies`) | Why nothing is asked of the server for any of them: `other_person`, `locked` (before the first unlock after a start) or `paused`. Left out when it is asked |
 | `space`, `name`, `personal` | The space, and whether it is the person's own |
 | `state` | `making` (the first copy; it cannot be opened yet), `syncing`, `ok`, `unsent`, `offline`, `readonly`, `removing` or `error` |
-| `reason` | Why, or what it waits for: a word such as `unshared`, `gone`, `client_too_old`, `disk_full` or `waiting`. One that is not known is passed over. Left out when there is none |
+| `reason` | Why, or what it waits for: a word such as `unshared`, `gone`, `client_too_old`, `disk_full` (no room on the device), `server_full` (the server has no room for what is to be sent) or `waiting`. One that is not known is passed over. Left out when there is none |
 | `files`, `of` | How far the first copy is; `of` is 0 when that is not known |
 | `unsent` | How many pages and files have something the server does not have. **Each counts once**, whatever was done to it: a page with a draft, one that was moved and changed, and a deleted one are 1 each. Those in `held` are among them |
 | `held` | How many of them the server does not take. They stay on the device, and the others are sent |
 | `conflicts` | Of how many pages both versions were kept, in the last change that had such a page, since the app started |
+| `aside` | How many texts are kept beside the space that the person was not told of yet, see `POST …/aside` below. Left out when it is 0 |
 | `synced`, `keptUntil`, `next` | Milliseconds since 1970: the last sync; until when a copy is held that the server does not give any more; the next try. Left out when there is none |
 
 ### `GET /device/api/copies/{space}/unsent`
@@ -13609,13 +13610,44 @@ first copy is not whole.
 - `held` is there when the server does not take it: `too_large` (`limit` is the largest
   size in bytes), `refused`, `name` (some systems cannot store the name), `not_a_page` (a
   page without a usable id, or not text), `not_an_ordinary_file` or `with_a_held_file` (it
-  belongs with one that is held). It is tried again when it is another text.
+  belongs with one that is held: it takes its place, or shows it), `copy_setting` (a
+  setting of the space, which only the server changes) or `not_on_this_device` (a file
+  that was moved here, of which the device never had the content, and which the server
+  does not have any more where it was). It is tried again when it is another text, when
+  the server's limit is another one, and with a sync that the person asks for. One that
+  is held keeps nothing else from going.
+- `aside` is as in `copies`, and left out when it is 0.
 - `conflicts` are as in the answer of `apply` (see "Offline copies: the routes of a
   device"), and a kind that is not known is passed over.
 
 The list has no parts. It is short but for a folder with thousands of pages that was
 moved, so it is asked for when it is shown or when `unsent` is another number, and not
 with every change.
+
+**How it is sent.** What is not sent goes in parts of at most 10,000 files and 64 MiB.
+Files that take each other's places, and a page with an attachment it shows, are in one
+part; so is a moved folder that fits. When the server does not take a file, that is held
+and the rest goes. When it has no room (`507`), the space has the reason `server_full`,
+everything stays, and only deletions go until something is changed here or the person asks
+for a sync. When the server was put back to an older state and does not have what an edit
+began from (`409 base_unknown`), the edit goes as it is if the page is the same there, as
+a new page that names the first one in `conflict_of` if it is another, and as the page
+itself if there is none.
+
+### `POST /device/api/copies/{space}/aside`
+
+When a server was put back to an older state, the device takes over what it has, and may
+have had the last copy of a newer text. That is not sent by itself. It is kept beside the
+space, and is in what `ExportUnsent` writes, in the folder for kept files. So is what
+was damaged, or had no place in the space.
+
+The page says once that there are `aside` such texts, and offers the export. Then it sends
+that number:
+
+`{"shown": 3}` answers `{"aside": 0}`, what is still to be told. When there is another
+number by now nothing is noted, and the answer is that number. **A text is deleted 30
+days after the person was told of it or exported it, never before that**, and a wrong date
+does not shorten the time. `400 invalid` for a number below 0, `404 not_found` as above.
 
 ### `POST /device/api/copies/{space}/settle`
 

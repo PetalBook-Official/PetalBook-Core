@@ -129,6 +129,8 @@ type Server struct {
 	headless string               // RefuseHeadsOf
 	deleted  map[string]bool      // space
 	applies  map[string]answered
+	refuse   func([]Sent) *Fault
+	sent     [][]Sent // Applied
 	staged   map[string][]byte
 	faults   map[string][]Fault
 	always   map[string]Fault
@@ -303,6 +305,27 @@ func (s *Server) Always(route string, f Fault) {
 	s.always[route] = f
 }
 
+// Sent is a file of a change that a device sent.
+type Sent struct {
+	Path    string
+	Deleted bool
+}
+
+// RefuseApply has f look at each change that was not made yet: nil takes it, and a
+// Fault is the refusal, of which Status, Code and Path are used. nil for f ends it.
+func (s *Server) RefuseApply(f func(files []Sent) *Fault) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refuse = f
+}
+
+// Applied are the changes that were made since Reset, by their files.
+func (s *Server) Applied() [][]Sent {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.sent)
+}
+
 // ForgetApplies drops the record of the applies, as the server does after a
 // week; the commits stay.
 func (s *Server) ForgetApplies() {
@@ -345,6 +368,7 @@ func (s *Server) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.count, s.in, s.out = map[string]int{}, 0, 0
+	s.sent = nil
 }
 
 // Unsent is the count last reported for a space, -1 before the first.
@@ -1036,6 +1060,19 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 		w.Write(was.body)
 		return
 	}
+	var sent []Sent
+	for _, f := range in.Files {
+		sent = append(sent, Sent{Path: f.at(), Deleted: f.Deleted})
+	}
+	s.mu.Lock()
+	refuse := s.refuse
+	s.mu.Unlock()
+	if refuse != nil {
+		if no := refuse(sent); no != nil {
+			deny(w, no.Status, no.Code, no.Path)
+			return
+		}
+	}
 	var files []space.ApplyFile
 	var assets []space.AssetFile
 	var noBase []any
@@ -1170,6 +1207,7 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 		b, _ := json.Marshal(map[string]any{"commit": res.Commit, "files": out, "conflicts": conflicts, "written": res.Written})
 		s.mu.Lock()
 		s.applies[key] = answered{of, b}
+		s.sent = append(s.sent, sent)
 		s.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(b)

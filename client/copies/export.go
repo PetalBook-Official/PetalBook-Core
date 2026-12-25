@@ -95,7 +95,15 @@ func (s *Service) exportUnsent(ctx context.Context, r row, dir string) (err erro
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, out.end(err == nil)) }()
+	var kept []keptFile
+	defer func() {
+		if err = errors.Join(err, out.end(err == nil)); err != nil || len(kept) == 0 {
+			return
+		}
+		if err := s.lookAside(ctx, id, kept, false); err != nil && !errors.Is(err, ErrNoCopy) {
+			s.log.Warn("it could not be noted that what is kept beside a copy was exported", "space", id, "error", err)
+		}
+	}()
 	write := func(rel string, fill func(w io.Writer) error) error {
 		s.at("export file")
 		return out.write(rel, fill)
@@ -113,7 +121,7 @@ func (s *Service) exportUnsent(ctx context.Context, r row, dir string) (err erro
 		s.log.Warn("a copy is exported without its space being opened", "space", id, "error", err)
 	}
 	if s.opt.Stores != nil {
-		err = s.exportRecords(ctx, r, sp, write)
+		kept, err = s.exportRecords(ctx, r, sp, write)
 	} else {
 		err = s.exportChanges(ctx, r, sp, write)
 	}
@@ -299,17 +307,18 @@ const (
 )
 
 // exportRecords writes what of a copy without Git the server does not have. It
-// only looks at the copy, and does without the open space (sp may be nil).
-func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, write writeFunc) error {
+// only looks at the copy, and does without the open space (sp may be nil). It gives
+// the files among it that were kept beside the copy.
+func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, write writeFunc) ([]keptFile, error) {
 	st, done := s.store(r.ID)
 	defer done()
 	own, ok := st.(records)
 	if !ok {
-		return errNoReceiver
+		return nil, errNoReceiver
 	}
 	files, err := own.UnsentFiles(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	pageOf := map[string]string{} // by path
 	asFound := map[string]bool{}  // paths of pages whose record cannot be read
@@ -330,7 +339,7 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 	}
 	if r.Gone.last() {
 		if paths, err = own.TrackedFiles(ctx, "HEAD"); err != nil { // with those above
-			return err
+			return nil, err
 		}
 	}
 	for p := range asFound {
@@ -355,16 +364,16 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 			}
 			continue
 		} else if err != nil {
-			return err
+			return nil, err
 		}
 		here[cmp.Or(pageOf[p], p)] = blob
 		if err := write.bytes(p, data); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	changes, err := own.Sent(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, c := range changes {
 		if c.Damaged {
@@ -377,7 +386,7 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 			}
 			ext := path.Ext(p.Path)
 			if err := write.bytes(strings.TrimSuffix(p.Path, ext)+" (sent)"+ext, s.another(p.Path, p.Text)); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
@@ -385,7 +394,7 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 		dir := s.opt.Beside(r.ID)[besideUnsent]
 		list, err := os.ReadDir(dir)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, e := range list {
 			// The files of a record or a change have its name, and more after it.
@@ -394,27 +403,27 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 			}
 			data, err := osfile.ReadFile(filepath.Join(dir, e.Name()))
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if err := write.bytes(exportUnreadable+"/"+e.Name(), data); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
 	kept, err := s.keptFiles(r.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, f := range kept {
 		data, err := osfile.ReadFile(f.file)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := write.bytes(exportKept+"/"+f.path, s.another(f.path, data)); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return kept, nil
 }
 
 // What the folders of Options.Beside are, in their order: the Unsent and the Kept
@@ -440,8 +449,13 @@ func (s *Service) keptFiles(id string) (out []keptFile, err error) {
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && p == dir {
 			return nil // nothing was ever kept
-		} else if err != nil || d.IsDir() {
+		} else if err != nil {
 			return err
+		} else if d.IsDir() {
+			if strings.HasPrefix(d.Name(), goingDay) && filepath.Dir(p) == dir {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		fi, err := d.Info()
 		if err != nil || !fi.Mode().IsRegular() {

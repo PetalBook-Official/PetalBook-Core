@@ -467,8 +467,8 @@ func TestAViewerSendsNothing(t *testing.T) {
 	}
 }
 
-// A change that the server refuses keeps nothing of others from coming, stays as
-// it is, and is tried again.
+// A change that the server refuses keeps nothing of others from coming, and what is
+// in it stays and is tried again.
 func TestTakingInGoesOnWhenSendingIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, f := range []copiestest.Fault{{Status: 409, Code: "base_unknown"}, {Status: 507, Code: "quota"}, {Status: 413, Code: "change_too_large"}, {Status: 400, Code: "invalid"}} {
@@ -480,13 +480,25 @@ func TestTakingInGoesOnWhenSendingIsRefused(t *testing.T) {
 			w.d.edit(w.id, w.page, add("typed here\n"))
 			w.srv.Always(copiestest.Apply, f)
 			var re *copies.Refusal
-			if err := w.d.svc.SyncNow(t.Context(), w.id); !errors.As(err, &re) || re.Code != f.Code {
-				t.Errorf("%v", err)
+			err := w.d.svc.SyncNow(t.Context(), w.id)
+			switch f.Status {
+			case 409:
+				if !errors.As(err, &re) || re.Code != f.Code {
+					t.Errorf("%v", err)
+				}
+			case 507:
+				if err == nil {
+					t.Error("no error")
+				}
+			default: // the page is held, and nothing is wrong with the rest
+				if err != nil {
+					t.Error(err)
+				}
 			}
 			if got := w.d.body(w.id, other); got != "other\n" {
 				t.Errorf("%q", got)
 			}
-			if s := w.d.status(w.id); s.State != copies.StateError || s.Unsent != 1 {
+			if s := w.d.status(w.id); s.State != copies.StateError && len(s.Held) != 1 || s.Unsent != 1 {
 				t.Errorf("%+v", s)
 			}
 			if got := w.d.body(w.id, w.page); got != text+"typed here\n" {

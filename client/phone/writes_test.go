@@ -545,3 +545,38 @@ func TestSettle(t *testing.T) {
 		t.Errorf("the draft is not in the file: %q", b)
 	}
 }
+
+// The server was put back to an older state: the page is told once how many texts are
+// kept beside the space, and says when the person was.
+func TestWhatIsKeptBesideASpaceIsTold(t *testing.T) {
+	t.Parallel()
+	w := newWriter(t)
+	before := w.bo.Tip()
+	w.ok(t, "PUT", w.at+"/pages/"+w.page1(), w.with(t, w.page1(), "saved\n"))
+	w.sync(t)
+	w.bo.Rewind(before)
+	w.sync(t)
+	aside := func(n int) {
+		t.Helper()
+		if u := w.unsent(t); u.Aside != n {
+			t.Errorf("%d are told of, not %d", u.Aside, n)
+		}
+		for _, c := range w.e.State().view().Copies {
+			if c.Space == w.bo.ID && c.Aside != n {
+				t.Errorf("%+v", c)
+			}
+		}
+	}
+	aside(1)
+	route := "/api/copies/" + w.bo.ID + "/aside"
+	if got := w.ok(t, "POST", route, obj{"shown": 7}); got["aside"] != 1.0 { // of another time
+		t.Errorf("%v", got)
+	}
+	aside(1)
+	if got := w.ok(t, "POST", route, obj{"shown": 1}); got["aside"] != 0.0 {
+		t.Errorf("%v", got)
+	}
+	aside(0)
+	w.refused(t, "POST", route, obj{"shown": -1}, 400, "invalid")
+	w.refused(t, "POST", "/api/copies/"+w.kim.ID+"/aside", obj{"shown": 1}, 404, "not_found")
+}

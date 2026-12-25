@@ -13,6 +13,10 @@ type Unsent struct {
 	Items []Item `json:"items"`
 	// Conflicts are those of the last sent change that had any, since the start.
 	Conflicts []Conflict `json:"conflicts"`
+	// Aside is how many texts are kept beside the copy, and in the export, that the
+	// person was not told of yet: the server was put back to an older state, and
+	// does not have them, or the space had no place for them (ShowedAside).
+	Aside int `json:"aside,omitempty"`
 }
 
 // Item is one page, or another file, that has something here the server does not
@@ -29,6 +33,7 @@ type Item struct {
 	// the size it is over for HeldTooLarge. "" when it goes with the next change.
 	Held  string `json:"held,omitempty"`
 	Limit int64  `json:"limit,omitempty"`
+	blob  string // the content here
 }
 
 // The kinds of an Item.
@@ -77,8 +82,15 @@ func (s *Service) Unsent(ctx context.Context, id string) (Unsent, error) {
 	if out.Items, err = s.items(ctx, r, st); err != nil {
 		return Unsent{}, err
 	}
+	for i := range out.Items {
+		out.Items[i].blob = ""
+	}
+	if err := s.lookAside(ctx, id, nil, false); err != nil {
+		return Unsent{}, err
+	}
 	s.mu.Lock()
 	if c := s.copies[id]; c != nil {
+		out.Aside = c.Aside.New
 		out.Conflicts = append(out.Conflicts, c.conflictPages...)
 		r = c.row
 	}
@@ -164,7 +176,7 @@ func (s *Service) count(ctx context.Context, id string, st receiver, f func(*row
 	var held []Held
 	for _, it := range items {
 		if it.Held != "" {
-			held = append(held, Held{Path: it.Path, Reason: it.Held, Limit: it.Limit})
+			held = append(held, Held{Path: it.Path, Reason: it.Held, Blob: it.blob, Limit: it.Limit})
 		}
 	}
 	return s.update(ctx, id, func(r *row) {
@@ -184,13 +196,13 @@ func (s *Service) items(ctx context.Context, r row, st receiver) ([]Item, error)
 	if err != nil {
 		return nil, err
 	}
-	held := map[string]Held{}
+	held := map[heldKey]Held{} // what was written since goes again
 	for _, h := range r.Held {
-		held[h.Path] = h
+		held[heldKey{h.Path, h.Blob}] = h
 	}
 	out := make([]Item, 0, len(files)+len(drafts))
 	for _, f := range files {
-		it := Item{Page: f.Page, Path: cmp.Or(f.Path, f.From), Kind: ItemChanged}
+		it := Item{Page: f.Page, Path: cmp.Or(f.Path, f.From), Kind: ItemChanged, blob: f.Blob}
 		switch {
 		case f.Record != "":
 			it.Kind = ItemUnreadable
@@ -201,7 +213,7 @@ func (s *Service) items(ctx context.Context, r row, st receiver) ([]Item, error)
 		case f.From != f.Path:
 			it.Kind, it.From = ItemMoved, f.From
 		}
-		if h, ok := held[it.Path]; ok && it.Path != "" {
+		if h, ok := held[heldKey{it.Path, it.blob}]; ok && it.Path != "" {
 			it.Held, it.Limit = h.Reason, h.Limit
 		} else {
 			it.Held = neverSent(it.Path)
@@ -215,6 +227,9 @@ func (s *Service) items(ctx context.Context, r row, st receiver) ([]Item, error)
 	slices.SortStableFunc(out[len(files):], func(a, b Item) int { return strings.Compare(a.Page, b.Page) })
 	return out, nil
 }
+
+// heldKey is what of a file is held: this content at this path.
+type heldKey struct{ path, blob string }
 
 // WouldLose says, for a log, what would be lost if the copy went now, and "" for
 // nothing: a draft, a change without an answer, anything unsent. It looks at the
