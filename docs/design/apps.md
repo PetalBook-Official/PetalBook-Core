@@ -1257,6 +1257,9 @@ In an app the shell draws it natively; in a browser the web draws it
   and not in the menu.) The shell hides its own when `visible` is false there, and
   sends `insets` without its height when `room` is false. While only `visible` is
   false it keeps the height, so that the page behind a dialog holds still.
+  When `room` is true again the web takes the height the bar had at once, so that a page
+  left at its end stands there from its first frame; the next `insets` counts, and
+  without one within a second the last ones do.
 - **The top left of a document** is one Back, in a browser as in the apps: to the
   page before in the app, else to the page's folder, at the top level to the
   space's home; an open dialog, search or history view closes first. There is no

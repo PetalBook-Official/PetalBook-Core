@@ -23,6 +23,7 @@ import type { NavBackResult, NavPage } from './shell'
 import { throughLayers } from './layers'
 import { createOrgRouter } from './orgAddress'
 import { LEFT_MS, usePrivate } from './privateEntry'
+import { installWindowEdges, keepBarRoom } from './windowEdges'
 
 // Where a press on the phone's bar goes, and what is on the screen then. The window's scroll is made up: jsdom has none.
 
@@ -506,6 +507,71 @@ describe('putting a scroll back', () => {
     resized()
     expect(y).toBe(10)
     field.remove()
+  })
+})
+
+// The page is 1000 px and the room its shell asks for at the bottom, which is the bar's again once the shell has heard.
+describe('coming back to the end of a page from one without the bar of a shell', () => {
+  const BAR = { top: 0, right: 0, bottom: 83, left: 0 }
+  const NONE = { ...BAR, bottom: 34 }
+  const most = () =>
+    1000 + (parseFloat(document.documentElement.style.getPropertyValue('--shell-bottom')) || 0) - window.innerHeight
+  let shell: FakeShell
+  let stop: () => void
+  let end = () => {}
+  beforeEach(() => {
+    vi.useFakeTimers()
+    shell = installFakeShell({ platform: 'ios', calls: ['nav.bar'], events: ['insets'], insets: BAR })
+    stop = installWindowEdges()
+    keepBarRoom(true)
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockImplementation(() => most() + window.innerHeight)
+    window.scrollTo = ((o: { top: number }) => void (y = Math.min(o.top, most()))) as typeof scrollTo
+    y = most()
+    end = () => {}
+  })
+  afterEach(() => {
+    end()
+    stop()
+    shell.remove()
+  })
+  // The document is opened, and left again.
+  const comeBack = (from: number) => {
+    keepBarRoom(false)
+    shell.emit('insets', NONE)
+    y = 0
+    keepBarRoom(true)
+    end = restoreScroll(from)
+  }
+
+  it('is there at once, and does not move as the shell says its bar is back', () => {
+    const left = y
+    comeBack(left)
+    expect(y).toBe(left)
+    shell.emit('insets', BAR)
+    resized()
+    vi.advanceTimersByTime(1000)
+    resized()
+    expect(y).toBe(left)
+  })
+
+  it('is there also where the page reports a scroll of before, which ends the putting back', () => {
+    const left = y
+    comeBack(left)
+    const put = y
+    scrollBy(0)
+    // What was asked for comes after all.
+    scrollBy(put)
+    shell.emit('insets', BAR)
+    resized()
+    expect(y).toBe(left)
+  })
+
+  it('leaves the page to a person who scrolls', () => {
+    comeBack(y)
+    scrollBy(120)
+    shell.emit('insets', BAR)
+    resized()
+    expect(y).toBe(120)
   })
 })
 

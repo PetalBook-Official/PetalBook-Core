@@ -85,6 +85,46 @@ function take(insets: Insets | null, whole: boolean) {
   moved?.()
 }
 
+// ---- the room for a shell's bar ----
+
+// The shell draws the bar, and says how much of the page it covers only once it was told of a page that has one again. Till
+// then that page was shorter than the one that was left: put back at its end (lib/navPlaces) it stood too high, and moved
+// in sight as the insets came. So the page has at once the room it had when the bar went, and what the shell says next
+// counts. One that says nothing within this time leaves what it said last.
+const ROOM_MS = 1000
+let shares = false
+// What the shell said last.
+let word: Insets | null = null
+let roomy = false
+let had: { width: number; height: number; bottom: number } | null = null
+let assumed: ReturnType<typeof setTimeout> | undefined
+
+function hear(insets: Insets) {
+  clearTimeout(assumed)
+  assumed = undefined
+  word = insets
+  take(insets, shares)
+}
+const sayAgain = () => word && hear(word)
+
+/** Whether the page on the screen keeps the height of a shell's bar free. Said before it is put where it was. */
+export function keepBarRoom(on: boolean) {
+  if (on === roomy) return
+  roomy = on
+  const { innerWidth, innerHeight } = window
+  if (!on) {
+    if (assumed !== undefined) sayAgain()
+    else if (word && word.bar !== 'side' && word.bottom > 0)
+      had = { width: innerWidth, height: innerHeight, bottom: word.bottom }
+    return
+  }
+  if (!word || word.bar === 'side' || !had || had.bottom <= word.bottom) return
+  // In a window of another shape the bar may be another one, and under a keyboard there is none.
+  if (had.width !== innerWidth || had.height !== innerHeight || (keyboardTold() ?? covered) > 0) return
+  take({ ...word, bottom: had.bottom }, shares)
+  assumed = setTimeout(sayAgain, ROOM_MS)
+}
+
 // The top bar has its line only over a page that is scrolled, where it shares its row with the status.
 // (A page that scrolls in a box of its own, editor/ownScroll, says so by a scroll of the window's.)
 function scrolled() {
@@ -258,9 +298,9 @@ export function useLayerEdges() {
 // Before the first render. Returns how to take it down again.
 export function installWindowEdges(): () => void {
   const vv = window.visualViewport
-  const whole = sharesStatusBar()
+  const whole = (shares = sharesStatusBar())
   const undo = [
-    onInsets((insets) => take(insets, whole)),
+    onInsets(hear),
     onKeyboardFrame((bottom) => {
       told = bottom
       look()
@@ -288,6 +328,10 @@ export function installWindowEdges(): () => void {
     window.removeEventListener('touchmove', letGo)
     window.removeEventListener('wheel', letGo)
     letGo()
+    clearTimeout(assumed)
+    assumed = undefined
+    word = had = null
+    roomy = false
     take(null, false)
     told = null
     covered = 0
