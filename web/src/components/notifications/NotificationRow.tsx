@@ -141,7 +141,7 @@ export function NotificationRow({
       >
         <div className="flex min-w-0 items-start gap-2.5">
           {inner}
-          {menu}
+          {menu && <span className="-my-1.5 shrink-0">{menu}</span>}
         </div>
         <NoticeAnswers
           accept={tbl.invites.accept}
@@ -178,7 +178,7 @@ export function NotificationRow({
   return withDialogs(
     <div className="flex min-w-0 items-start gap-1">
       <div className="min-w-0 flex-1">{row}</div>
-      {menu && <span className="shrink-0 py-2">{menu}</span>}
+      {menu && <span className="shrink-0 py-1 pr-2">{menu}</span>}
     </div>,
   )
 }

@@ -64,7 +64,7 @@ export function SettingsSection({
       className={`grid grid-cols-1 gap-3 ${SECTION_BODY}`}
     >
       {(line || description) && (
-        <div className={`grid grid-cols-1 gap-0.5 ${said ? '' : 'border-b pb-2'}`}>
+        <div className={`grid grid-cols-1 ${said && actions ? 'gap-2' : 'gap-0.5'} ${said ? '' : 'border-b pb-2'}`}>
           {line && (
             <div className="flex items-center justify-between gap-2">
               {!said && (

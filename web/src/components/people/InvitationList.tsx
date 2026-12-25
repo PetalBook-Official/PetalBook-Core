@@ -50,36 +50,39 @@ export function InvitationList({
         {(all ? rows : rows.slice(0, FEW)).map((x) => {
           const actions = person.actions(x.by)
           return (
-            <li key={x.key} className={`${ROW} ${ROW_TWO} flex-wrap`}>
-              <span className={ROW_ICON}>
+            <li key={x.key} className={`${ROW} ${ROW_TWO} max-md:items-start`}>
+              <span className={`${ROW_ICON} max-md:mt-1`}>
                 <MailOpen aria-hidden="true" />
               </span>
-              <span className="grid min-w-0 flex-1 basis-40 py-1.5">
-                <span className="text-sm [overflow-wrap:anywhere]">{x.title}</span>
-                <span className="text-xs [overflow-wrap:anywhere] text-muted-foreground">{x.under}</span>
-              </span>
-              <span className="ml-auto flex shrink-0 items-center gap-2 py-1.5 pr-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="touch-hit-y"
-                  disabled={x.busy}
-                  onClick={() => x.onAnswer(false)}
-                >
-                  {decline}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="touch-hit-y"
-                  disabled={x.busy}
-                  onClick={() => x.onAnswer(true)}
-                >
-                  {accept}
-                </Button>
-                {actions.length > 0 && <RowMenu label={tbl.invites.more(x.by.name)} actions={actions} />}
-              </span>
+              {/* In a narrow window the answers stand under the words, as they do on a notice. */}
+              <div className="flex min-w-0 flex-1 flex-col gap-2 py-1.5 md:flex-row md:items-center md:gap-2.5">
+                <span className="grid min-w-0 flex-1">
+                  <span className="text-sm [overflow-wrap:anywhere]">{x.title}</span>
+                  <span className="text-xs [overflow-wrap:anywhere] text-muted-foreground">{x.under}</span>
+                </span>
+                <span className="flex shrink-0 flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="touch-hit-y"
+                    disabled={x.busy}
+                    onClick={() => x.onAnswer(true)}
+                  >
+                    {accept}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="touch-hit-y"
+                    disabled={x.busy}
+                    onClick={() => x.onAnswer(false)}
+                  >
+                    {decline}
+                  </Button>
+                </span>
+              </div>
+              {actions.length > 0 && <RowMenu label={tbl.invites.more(x.by.name)} actions={actions} />}
             </li>
           )
         })}
