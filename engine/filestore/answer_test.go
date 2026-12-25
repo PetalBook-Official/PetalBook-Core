@@ -536,7 +536,7 @@ func TestWhatIsAheadOfTheCopy(t *testing.T) {
 	d.is(here)
 	d.close()
 	d.open()
-	if c := d.coming(); !reflect.DeepEqual(c, Coming{Tip: commit(1), Also: []string{idA, idB, idD}}) {
+	if c := d.coming(); !reflect.DeepEqual(c, Coming{Tip: commit(1), Also: []string{idA, idB, idD}, Answers: []string{commit(2)}}) {
 		t.Fatalf("%+v", c)
 	}
 	// All of it was taken back: the set has only what was asked for by id.
@@ -568,8 +568,8 @@ func TestWhatIsAheadOfTheCopy(t *testing.T) {
 	d.is(with(seeds, "Alder.md", ""))
 }
 
-// What has no id cannot be asked for, and a question has room for so many: then
-// every file is compared.
+// A file without an id, of which the answer says too little, cannot be asked for,
+// and a question has room for so many: then every file is compared.
 func TestWhatIsAheadAndCannotBeAskedFor(t *testing.T) {
 	t.Parallel()
 	if maxAlso != space.MaxChangesAsk {
@@ -585,11 +585,11 @@ func TestWhatIsAheadAndCannotBeAskedFor(t *testing.T) {
 	a := answers(way, server)
 	for i, o := range way.Pages {
 		if o.Page == "" {
-			a.Files[i] = AnsweredFile{Path: o.Path, Blob: emptyBlob}
+			a.Files[i] = AnsweredFile{Path: o.Path, Deleted: true}
 		}
 	}
 	d.answered("change-1", a)
-	if c := d.coming(); !reflect.DeepEqual(c, Coming{Tip: commit(1), Unsure: true}) {
+	if c := d.coming(); !reflect.DeepEqual(c, Coming{Tip: commit(1), Unsure: true, Answers: []string{commit(2)}}) {
 		t.Fatalf("%+v", c)
 	}
 	if err := d.st.Receive(context.Background(), Part{Commit: commit(3), Since: commit(1), Read: reading(nil, "")}); !errors.Is(err, ErrUnsure) {

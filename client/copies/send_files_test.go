@@ -561,7 +561,11 @@ func TestAPhoneSendsWithASetHalfPlaced(t *testing.T) {
 			return
 		}
 		go func() {
-			for !strings.Contains(files(t, w.d.svc.Root(w.id))["Many 0000.md"], "another") {
+			// (Windows refuses to read a file that is just taking its name.)
+			for t.Context().Err() == nil {
+				if b, _ := os.ReadFile(filepath.Join(w.d.svc.Root(w.id), "Many 0000.md")); strings.Contains(string(b), "another") {
+					break
+				}
 				time.Sleep(time.Millisecond)
 			}
 			paused <- w.d.svc.Pause(context.Background())
