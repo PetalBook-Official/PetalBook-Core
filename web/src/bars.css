@@ -89,6 +89,37 @@ html[data-palette="gruvbox"].dark {
     .bar-strip[data-scrolled]::after {
         opacity: 1;
     }
+    /* Where the page itself goes on under the bar, under its buttons and its title, it fades on the way: hidden at the
+       system's status, nearly so behind the title, and clear a little below the bar. */
+    .bar-strip:is(.sticky, :has(+ [data-under-bar])) {
+        --fade-from: 0px;
+        transition: background-color var(--transition-duration-base) ease-out;
+    }
+    .bar-strip.sticky.bar-line {
+        --fade-from: var(--app-top);
+    }
+    .bar-strip:is(.sticky, :has(+ [data-under-bar]))[data-scrolled] {
+        background-color: transparent;
+    }
+    .bar-strip:is(.sticky, :has(+ [data-under-bar]))::after {
+        --fade: calc(100% - var(--fade-from));
+        inset: 0 0 -1.125rem;
+        height: auto;
+        background: linear-gradient(
+            var(--background) var(--fade-from),
+            color-mix(in oklab, var(--background) 92%, transparent) calc(var(--fade-from) + var(--fade) * 0.4),
+            color-mix(in oklab, var(--background) 60%, transparent) calc(var(--fade-from) + var(--fade) * 0.7),
+            transparent
+        );
+    }
+    /* A scroller of its own beside the head of a panel (topBarPanelFrame) begins at the head's top, and keeps its height free
+       above what it holds. */
+    .bar-strip + [data-under-bar] {
+        --under-bar: calc(3.5rem + var(--bar-raise));
+        margin-top: calc(-1 * var(--under-bar));
+        padding-top: var(--under-bar);
+        scroll-padding-top: var(--under-bar);
+    }
     /* A page with no top bar: what scrolls under the strip of the system's status goes in the same way, not at an edge. */
     html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
         --fade: min(1.125rem, var(--safe-top));

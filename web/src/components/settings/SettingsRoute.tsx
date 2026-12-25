@@ -499,6 +499,7 @@ function Pane({
       <div
         data-slot="settings-scroll"
         data-pane-scroll=""
+        data-under-bar=""
         className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         {/* The forms of one space are not another's: a jump in the history may change the space of the open settings. */}

@@ -653,11 +653,13 @@ stylesheet, `web/src/bars.css`.
 - **Ground.** On a light page the page's own, with a hair line and two soft shadows.
   On a dark page a lighter one (oklch 0.26 with the plain theme; other themes mix it
   from their own colors), as a shadow alone lifts nothing there.
-- **The fade.** The ground behind the top bar is whole from the very top of the
-  screen, the strip of the system's status too, to the lower edge of the lowest bar.
-  From there it fades out over 18 px, so that nothing shows between or beside the
-  capsules and nothing is cut off at an edge. The fade is there only while something
-  has scrolled under the bar, and comes and goes in 200 ms.
+- **The fade.** The page goes on under the top bar, under its buttons and its title, and
+  fades on the way: hidden behind the system's status, nearly so behind the title, and
+  clear 18 px below the bar. So nothing is cut off at an edge. The settings do the same
+  with a scroller of their own (`data-under-bar`, `bars.css`), which keeps the bar's height
+  free above its contents. A row with nothing under it (another bar stands there) keeps
+  its ground and fades over 18 px below it. The fade is there only while something has
+  scrolled under the bar, and comes and goes in 200 ms.
 - **Folding** is the same as anywhere (`topBarFold`), by the room the bar has and not by
   the device. First the words of the buttons go. Then the buttons used least go into the
   "…" menu: a document's links, reminder and history. Then the reading and editing

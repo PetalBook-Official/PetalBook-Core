@@ -28,7 +28,8 @@ function Place({
   name?: string
 }) {
   return (
-    <li className="min-w-0">
+    // Alone in the last row it takes the whole of it: no gap beside it.
+    <li className="min-w-0 @min-[18rem]:last:odd:col-span-2">
       <Link
         to={to}
         aria-label={name}

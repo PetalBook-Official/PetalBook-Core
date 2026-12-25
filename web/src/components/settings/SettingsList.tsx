@@ -94,6 +94,7 @@ export function SettingsList({
       <div
         data-slot="settings-scroll"
         data-pane-scroll=""
+        data-under-bar=""
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         {ready ? (
