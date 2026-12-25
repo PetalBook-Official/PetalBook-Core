@@ -363,13 +363,17 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 		c := newCopy(r)
 		if r.State != stateMaking {
 			// What the last run left is told by files alone: no Git, nothing
-			// opened. From a store without Git nothing is sent.
-			c.dirty = opt.Stores == nil && (r.Looked == "" || headFile(s.root(r.ID)) != r.Looked || space.StateClean(opt.Layout.StateDir(r.ID)) != "")
-			snd, err := getSend(ctx, opt.DB.Q(), r.ID)
-			if err != nil {
-				return nil, err
+			// opened.
+			if opt.Stores != nil {
+				c.dirty, c.sending = s.unsentAtStart(r.ID)
+			} else {
+				c.dirty = r.Looked == "" || headFile(s.root(r.ID)) != r.Looked || space.StateClean(opt.Layout.StateDir(r.ID)) != ""
+				snd, err := getSend(ctx, opt.DB.Q(), r.ID)
+				if err != nil {
+					return nil, err
+				}
+				c.sending = snd != nil
 			}
-			c.sending = snd != nil
 		}
 		s.copies[r.ID] = c
 		if r.Removing != "" {
@@ -1127,11 +1131,14 @@ func (s *Service) Attach(ctx context.Context, e spaces.Entry, sp *space.Space) {
 		s.log.Warn("a copy of a server's space is not known any more; it does not sync", "space", e.ID)
 		return
 	}
-	if s.opt.Stores != nil {
-		return // it is written from here, by TakeIn
-	}
-	r, _ := s.row(e.ID)
 	id := e.ID
+	if s.opt.Stores != nil {
+		if s.opt.Writes {
+			sp.OnKept(func() { s.committed(id) })
+		}
+		return // what the server has comes by TakeIn
+	}
+	r, _ := s.row(id)
 	sp.OnCommitted(func([]string) { s.committed(id) })
 	u := s.dial(a.Origin, nil, a.install).Fetch(r.Space)
 	if err := sp.EnableSync(ctx, space.SyncOptions{URL: u, Branch: r.Branch, Partial: true, NetTimeout: s.opt.NetTimeout, StallTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Cred: s.gitToken(id, u)}); err != nil {
@@ -1166,7 +1173,8 @@ func (s *Service) gitToken(id, url string) gitstore.Credential {
 	}}
 }
 
-// committed is told that a copy has a new commit of what was written here.
+// committed is told that a copy has a new commit of what was written here, or,
+// without Git, a change that is in its place.
 func (s *Service) committed(id string) {
 	s.mu.Lock()
 	c := s.copies[id]

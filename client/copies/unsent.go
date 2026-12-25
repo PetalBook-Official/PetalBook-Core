@@ -114,6 +114,8 @@ func (s *Service) items(ctx context.Context, r row, st receiver) ([]Item, error)
 		}
 		if h, ok := held[it.Path]; ok && it.Path != "" {
 			it.Held, it.Limit = h.Reason, h.Limit
+		} else {
+			it.Held = neverSent(it.Path)
 		}
 		delete(drafts, f.Page)
 		out = append(out, it)

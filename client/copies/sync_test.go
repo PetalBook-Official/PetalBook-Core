@@ -24,12 +24,17 @@ type pair struct {
 
 func newPair(t *testing.T, fill func(sp *space.Space)) *pair {
 	t.Helper()
+	return pairOf(t, newDevice, fill)
+}
+
+func pairOf(t *testing.T, device func(*testing.T) *device, fill func(sp *space.Space)) *pair {
+	t.Helper()
 	p := &pair{srv: copiestest.New(t)}
 	p.sp = p.srv.AddSpace("SPACE00001", "Work", "bo", false)
 	if fill != nil {
 		fill(p.sp.Sp())
 	}
-	p.a, p.b = newDevice(t), newDevice(t)
+	p.a, p.b = device(t), device(t)
 	p.ia = p.a.keep(p.srv, p.srv.Token("bo"), p.sp.ID)
 	p.ib = p.b.keep(p.srv, p.srv.Token("bo"), p.sp.ID)
 	return p
@@ -167,19 +172,21 @@ func TestCrossedChanges(t *testing.T) {
 			p.b.edit(p.ib, other, add("typed by b\n"))
 		}, []string{"typed by b", "first line"}},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			var page, other string
-			p := newPair(t, func(sp *space.Space) {
-				page = create(t, sp, "Page", text)
-				other = create(t, sp, "Other", "other text\n")
+		for kind, device := range map[string]func(*testing.T) *device{"": newDevice, " without Git": newWriting} {
+			t.Run(name+kind, func(t *testing.T) {
+				t.Parallel()
+				var page, other string
+				p := pairOf(t, device, func(sp *space.Space) {
+					page = create(t, sp, "Page", text)
+					other = create(t, sp, "Other", "other text\n")
+				})
+				c.do(t, p, page, other)
+				p.settle(t)
+				for _, l := range c.lines {
+					has(t, p.sp.Root, l)
+				}
 			})
-			c.do(t, p, page, other)
-			p.settle(t)
-			for _, l := range c.lines {
-				has(t, p.sp.Root, l)
-			}
-		})
+		}
 	}
 }
 

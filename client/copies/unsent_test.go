@@ -3,6 +3,8 @@ package copies_test
 import (
 	"errors"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 // With the switch on a phone's copy can be written in, and what is not sent is
 // told page by page. The number that is shown is the number of these, each page
 // once, with drafts and deletions; a taking in changes none of it, nor a start.
+// Once it may be sent, only the drafts are left.
 func TestWhatAPhoneHasNotSent(t *testing.T) {
 	t.Parallel()
 	k := newKept(t, 5, 100)
@@ -64,7 +67,8 @@ func TestWhatAPhoneHasNotSent(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	draft(k.pages[0]) // which is unsent already
+	draft(k.pages[0])                      // which is unsent already
+	k.srv.Grant("bo", k.sp.ID, "readonly") // so that nothing goes
 	want := []copies.Item{
 		{Page: k.pages[1], Path: "Else/Page 0001.md", From: "Page 0001.md", Kind: copies.ItemMoved},
 		{Page: made, Path: "Made here.md", Kind: copies.ItemNew},
@@ -75,6 +79,11 @@ func TestWhatAPhoneHasNotSent(t *testing.T) {
 	is(want...)
 	k.d.restart()
 	is(want...)
+	k.srv.Grant("bo", k.sp.ID, "ok")
+	k.d.sync(k.id)
+	left := []copies.Item{{Page: k.pages[0], Kind: copies.ItemDraft}, {Page: k.pages[4], Kind: copies.ItemDraft}}
+	slices.SortFunc(left, func(a, b copies.Item) int { return strings.Compare(a.Page, b.Page) })
+	is(left...)
 	if _, err := k.d.svc.Unsent(t.Context(), "0000000000"); !errors.Is(err, copies.ErrNoCopy) {
 		t.Fatal(err)
 	}
