@@ -88,12 +88,14 @@ describe('the bar and the file list of a space that is read only', () => {
     expect(bar.textContent).toContain('1.5 KB')
     // The ways out are one fold away (a phone shows one line), each in words; the person manages the space, so the
     // move to their own storage has its link.
-    const ways = [...bar.querySelectorAll('details li')].map((li) => li.textContent)
+    expect(bar.querySelector('li')).toBeNull()
+    await click(bar.querySelector('button[aria-expanded="false"]'))
+    const ways = [...bar.querySelectorAll('li')].map((li) => li.textContent)
     expect(ways).toHaveLength(3)
     expect(ways[0]).toContain(tu.readOnly.free('bytes'))
-    expect(bar.querySelector('details a')?.getAttribute('href')).toBe('/settings/sync?space=01FSHARE1')
+    expect(bar.querySelector('li a')?.getAttribute('href')).toBe('/settings/sync?space=01FSHARE1')
     // Every target is a finger's size on a touch screen.
-    for (const el of bar.querySelectorAll('summary, details a')) expectCompactHit(el)
+    for (const el of bar.querySelectorAll('button[aria-expanded], li a')) expectCompactHit(el)
   })
 
   it('names the organization when its total is over, and shows nothing when no quota is', async () => {

@@ -102,6 +102,12 @@ describe('the properties of a page', () => {
     const [a] = await open()
     await settle(() => document.querySelector('[data-slot="property-panel"] select') !== null, 'the panel')
     const sys = document.querySelector('[data-slot="system-fields"]')!
+    // Folded away until it is asked for.
+    const line = sys.querySelector('button')!
+    expect(line.getAttribute('aria-expanded')).toBe('false')
+    expect(sys.querySelector('[data-field="id"]')).toBeNull()
+    await click(line)
+    expect(line.getAttribute('aria-expanded')).toBe('true')
     expect(sys.querySelector('[data-field="id"]')!.textContent).toBe(a)
     expect(sys.querySelector('input, textarea, select')).toBeNull()
     // Only values change: there is no way to name a key of one's own in the panel.
