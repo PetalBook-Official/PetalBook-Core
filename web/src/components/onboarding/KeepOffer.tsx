@@ -12,16 +12,17 @@ import { tk } from '@/i18n/kept'
 import { answerKeep } from '@/lib/keepAsked'
 import { KeepSwitch } from './KeepSwitch'
 
-// The step of the tour about this device, for who has done the tour elsewhere. However it is closed, what the switch
-// says is done, and it is not asked again.
+// The step of the tour about this device, for who has done the tour elsewhere. Its button does what the switch says;
+// closed in another way nothing is kept but the pages one opens. It is not asked again.
 export function KeepOffer({ space }: { space: string | null }) {
   const [keep, setKeep] = useState(true)
   const go = useRef<HTMLButtonElement>(null)
-  const leave = () => space !== null && answerKeep(space, keep)
+  const leave = (chosen: boolean) => space !== null && answerKeep(space, chosen)
   return (
-    <Dialog open={space !== null} onOpenChange={(o) => !o && leave()}>
+    <Dialog open={space !== null} onOpenChange={(o) => !o && leave(false)}>
       <DialogContent
-        sheet // Under a finger no button is marked before it is touched.
+        sheet
+        // Under a finger no button is marked before it is touched.
         initialFocus={() =>
           window.matchMedia('(pointer: coarse)').matches
             ? (go.current?.closest<HTMLElement>('[role="dialog"]') ?? true)
@@ -37,7 +38,7 @@ export function KeepOffer({ space }: { space: string | null }) {
         </DialogHeader>
         <KeepSwitch on={keep} onChange={setKeep} />
         <DialogFooter>
-          <Button ref={go} onClick={leave}>
+          <Button ref={go} onClick={() => leave(keep)}>
             {tk.offer.done}
           </Button>
         </DialogFooter>

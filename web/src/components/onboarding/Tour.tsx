@@ -22,7 +22,7 @@ import { tourSteps, type TourStep } from '@/lib/onboarding'
 import { adminPath } from '@/lib/urls'
 import { to } from '@/i18n/onboard'
 import { tk } from '@/i18n/kept'
-import { answerKeep } from '@/lib/keepAsked'
+import { answerKeep, letCopy } from '@/lib/keepAsked'
 import { KeepSwitch } from './KeepSwitch'
 import { RepoSteps } from './RepoSteps'
 
@@ -45,7 +45,7 @@ export function Tour({
   admin,
   repo,
   personal = null,
-  onClose: closed,
+  onClose,
 }: {
   admin: boolean
   repo: boolean
@@ -53,23 +53,21 @@ export function Tour({
   personal?: string | null
   onClose: (finished: boolean) => void
 }) {
-  const [i, setStep] = useState(0)
+  const [i, setI] = useState(0)
   // (Known a moment after the start; the steps do not change once somebody has gone on.)
   const [offered, setOffered] = useState(personal)
   if (i === 0 && offered !== personal) setOffered(personal)
   const [keep, setKeep] = useState(true)
   const steps = tourSteps({ admin, repo, device: offered !== null })
-  // Nothing is copied before the step is left, whichever way.
-  const settle = () => {
-    if (offered !== null && id === 'device') answerKeep(offered, keep)
-  }
-  const setI = (to: number) => {
-    settle()
-    setStep(to)
-  }
-  const onClose = (finished: boolean) => {
-    settle()
-    closed(finished)
+  // Going on from that step is the answer; the way back, and leaving the tour, are none (OnboardingHost).
+  const [kept, setKept] = useState<boolean | null>(null)
+  const goOn = () => {
+    if (offered !== null && id === 'device' && keep !== kept) {
+      if (kept === null) answerKeep(offered, keep)
+      else letCopy(offered, keep)
+      setKept(keep)
+    }
+    setI(i + 1)
   }
   const next = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
@@ -188,7 +186,7 @@ export function Tour({
               ref={next}
               data-carry="next"
               className="max-sm:min-h-12! max-sm:w-full max-sm:text-base!"
-              onClick={() => (last ? onClose(true) : setI(i + 1))}
+              onClick={() => (last ? onClose(true) : goOn())}
             >
               <SteadyLabel label={last ? to.tour.finish : to.tour.next} also={[to.tour.finish, to.tour.next]} />
             </Button>

@@ -27,12 +27,12 @@ export const keptZhCN = {
     heldHelp: '未被接受：更改保留在此设备上，目前无法发送',
   },
   notice: {
-    notSent: (space: string, reason: string) => `「${space}」的更改未发送：${reason}`,
+    notSent: (space: string, reason: string) => `「${space}」的更改未发出：${reason}`,
     conflicts: (n: number) =>
       n === 1
         ? '有一个页面在此处和别处都有更改，两个版本均已保留。'
         : `有 ${n} 个页面在此处和别处都有更改，两个版本均已保留。`,
-    view: '查看更改…',
+    view: '查看更改',
     dismiss: '关闭',
   },
   why: {
@@ -56,8 +56,9 @@ export const keptZhCN = {
     kinds: {
       new: '新建',
       changed: '已更改',
-      moved: (from: string) => `从 ${from} 移动`,
+      moved: (from: string) => `从「${from}」移动`,
       movedOnly: '已移动',
+      renamed: (from: string) => `已重命名，原名「${from}」`,
       deleted: '已删除',
       draft: '草稿',
       unreadable: '无法读取',
@@ -66,7 +67,6 @@ export const keptZhCN = {
     conflictsHelp: '请比较两个页面，然后删除不需要的一个。',
     original: '服务器上的版本',
     copy: '此设备的版本',
-    unnamed: '未命名的页面',
     more: (n: number) => `另有 ${n} 项`,
   },
   save: {
@@ -74,7 +74,7 @@ export const keptZhCN = {
     savedName: '已保存在此设备上',
   },
   signOut: {
-    title: (n: number) => `有 ${n} 项更改未发送，是否退出登录？`,
+    title: (n: number) => `有 ${n} 项更改未发出，是否退出登录？`,
     help: '这些更改仅保存在此设备上，请选择处理方式。',
     more: (n: number) => `另有 ${n} 项`,
     change: {
@@ -83,8 +83,8 @@ export const keptZhCN = {
       moved: (name: string) => `已移动：${name}`,
       deleted: (name: string) => `已删除：${name}`,
     },
-    removes: '退出登录会移除保存在此设备上的空间，未发送的更改无法恢复。',
-    export: '保存为文件…',
-    unsent: '有更改尚未发送，未能清除此设备上的内容，请重试。',
+    removes: '退出登录会移除保存在此设备上的空间，未发出的更改无法恢复。',
+    export: '保存为文件',
+    unsent: '有更改未发出，未能清除此设备上的内容，请重试。',
   },
 }

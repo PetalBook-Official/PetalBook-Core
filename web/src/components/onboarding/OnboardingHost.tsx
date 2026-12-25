@@ -10,7 +10,7 @@ import {
   usePrefsSettled,
   writeOnboarding,
 } from '@/lib/onboarding'
-import { useKeepOffer } from '@/lib/keepAsked'
+import { answerKeep, useKeepOffer } from '@/lib/keepAsked'
 import { KeepOffer } from './KeepOffer'
 import { useRepoGuide } from './useRepoGuide'
 
@@ -49,6 +49,8 @@ export function OnboardingHost() {
   if (!user) return null
   if (!request) return <KeepOffer space={alone ? personal : null} />
   const close = (finished: boolean) => {
+    // Who leaves the tour before the page about this device has said that they want no more questions.
+    if (request.kind === 'tour' && !finished && personal !== null) answerKeep(personal, false)
     // However it ended, the person has seen it: done if they went to the end, skipped otherwise.
     if (request.kind === 'tour' && (request.auto || readOnboarding(user.id) === null))
       writeOnboarding(user.id, finished ? 'done' : 'skipped')

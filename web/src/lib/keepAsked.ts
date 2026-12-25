@@ -39,6 +39,7 @@ export function useKeepOffer(): string | null {
   return copies.some((c) => c.space === own) ? null : own
 }
 
+/** What was chosen, on the page about it. Who leaves it without choosing keeps what everybody has: the pages they opened. */
 export function answerKeep(space: string, keep: boolean): void {
   const who = currentPersonId()
   if (who === null) return
@@ -48,5 +49,8 @@ export function answerKeep(space: string, keep: boolean): void {
     // Asked again another time.
   }
   listeners.forEach((fn) => fn())
-  if (keep) void setCopy(space, true).then((done) => done !== 'done' && toast.error(tk.keepFailed))
+  if (keep) letCopy(space, true)
 }
+/** Who comes back to that page may choose again. */
+export const letCopy = (space: string, keep: boolean): void =>
+  void setCopy(space, keep).then((done) => done !== 'done' && toast.error(tk.keepFailed))

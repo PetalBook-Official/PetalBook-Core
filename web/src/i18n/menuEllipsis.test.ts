@@ -158,6 +158,7 @@ const ACTS = [
   'console:users.copyUsername',
   'pageSharing:people.withdraw',
   'pageSharing:people.resend',
+  'kept:keep',
 ]
 
 const strings = (value: unknown, path: string, out: [string, string][] = []) => {

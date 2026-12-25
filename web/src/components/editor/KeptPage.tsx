@@ -5,7 +5,7 @@ import { fieldsOf } from '@/editor/saveController'
 import { StaticBody } from '@/components/reading/StaticBody'
 import { editorColumn } from '@/components/layout/frames'
 import { ToolbarRoom, type KnownHead } from '@/components/skeletons'
-import { useStays } from '@/components/ui/motion'
+import { Swap, useStays } from '@/components/ui/motion'
 import { momentText } from '@/lib/time'
 import type { PageWidth } from '@/lib/pageWidth'
 import { tcn } from '@/i18n/connection'
@@ -90,12 +90,14 @@ export function KeptBar({ note }: { note: KeptNote }) {
     <div
       role="status"
       data-slot="kept-bar"
-      className="flex min-w-0 items-start gap-2 border-b bg-muted px-4 py-2 text-sm text-muted-foreground"
+      className="flex min-w-0 items-start gap-2 border-b bg-muted px-4 py-2 max-[359px]:px-3 text-sm text-muted-foreground"
     >
       <History className="mt-0.5 size-4 shrink-0" aria-hidden />
       <p className="min-w-0 flex-1 break-words">
-        {kept.at(momentText(new Date(note.at).toISOString()))}
-        {next && <> {next}</>}
+        <Swap on={next}>
+          {kept.at(momentText(new Date(note.at).toISOString()))}
+          {next && <> {next}</>}
+        </Swap>
       </p>
     </div>
   )

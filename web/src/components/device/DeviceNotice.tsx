@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { CopyCheck, TriangleAlert, X } from 'lucide-react'
 import type { SpaceInfo } from '@/api/types'
-import { Reveal } from '@/components/ui/motion'
+import { Reveal, Swap } from '@/components/ui/motion'
 import { useCopies } from '@/hooks/use-copies'
 import { tk } from '@/i18n/kept'
 import { currentPersonId } from '@/lib/currentPerson'
 import { DeviceChanges } from './DeviceChanges'
-import { reasonOf } from './reasons'
+import { keptTwice, reasonOf } from './reasons'
 
 // A line above the pages of a space an app keeps on this device: something in it was not sent and will not go by itself,
 // and why; or both versions of a page were kept. The second can be put away, until there is another.
@@ -26,7 +26,7 @@ export function DeviceNotice({ space }: { space: SpaceInfo }) {
   const copy = copies.find((c) => c.space === space.id)
   const list = changes.get(space.id)
   const reason = copy ? reasonOf(copy, list?.items ?? [], stays.get(space.id)) : ''
-  const conflicts = list?.conflicts ?? []
+  const conflicts = keptTwice(list?.conflicts)
   const these = conflicts.map((c) => c.copyPage ?? c.copyPath ?? '').join(' ')
   const text = reason
     ? tk.notice.notSent(space.name, reason)
@@ -48,24 +48,26 @@ export function DeviceNotice({ space }: { space: SpaceInfo }) {
   return (
     <>
       <Reveal edge open={text !== ''}>
-        {(text || last.text) && (
+        {last.text && (
           <div
             role="status"
             data-slot="device-notice"
             data-kind={last.reason ? 'held' : 'conflicts'}
-            className="flex items-start gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200"
+            className="flex items-start gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 max-[359px]:px-3 text-sm text-amber-900 dark:text-amber-200"
           >
             <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
             <p className="min-w-0 flex-1 break-words">
-              {text || last.text}{' '}
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => setOpen(true)}
-                className="relative rounded-sm font-medium underline underline-offset-2 outline-none touch-hit focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                {tk.notice.view}
-              </button>
+              <Swap on={last.text}>
+                {last.text}{' '}
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setOpen(true)}
+                  className="relative rounded-sm font-medium underline underline-offset-2 outline-none touch-hit focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  {tk.notice.view}
+                </button>
+              </Swap>
             </p>
             {!last.reason && (
               <button
@@ -73,7 +75,7 @@ export function DeviceNotice({ space }: { space: SpaceInfo }) {
                 onClick={dismiss}
                 aria-label={tk.notice.dismiss}
                 title={tk.notice.dismiss}
-                className="relative -m-1 rounded p-1 outline-none touch-hit hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="relative -m-1 rounded p-1 outline-none pb-fade touch-hit hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 <X className="size-4" />
               </button>

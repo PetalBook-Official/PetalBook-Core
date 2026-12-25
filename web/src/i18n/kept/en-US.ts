@@ -35,7 +35,7 @@ export const keptEn = {
       n === 1
         ? 'A page was changed here and elsewhere. Both versions were kept.'
         : `${n} pages were changed here and elsewhere. Both versions of each were kept.`,
-    view: 'View changes…',
+    view: 'View changes',
     dismiss: 'Dismiss',
   },
   // Why something was not sent; it follows a colon, or stands alone under the name of a page.
@@ -62,6 +62,7 @@ export const keptEn = {
       changed: 'Changed',
       moved: (from: string) => `Moved from ${from}`,
       movedOnly: 'Moved',
+      renamed: (from: string) => `Renamed from ${from}`,
       deleted: 'Deleted',
       draft: 'Draft',
       unreadable: 'Cannot be read',
@@ -70,7 +71,6 @@ export const keptEn = {
     conflictsHelp: 'Compare the two pages, then delete the one you do not need.',
     original: 'Version on the server',
     copy: 'Version from this device',
-    unnamed: 'Unnamed page',
     more: (n: number) => `and ${n} more`,
   },
   save: {
@@ -90,7 +90,7 @@ export const keptEn = {
     // A space kept here goes with the sign-out, so its changes cannot stay.
     removes:
       'Spaces kept on this device are removed when you sign out. Changes that were not sent cannot be recovered.',
-    export: 'Save as files…',
+    export: 'Save as files',
     unsent: 'This device could not be cleared, because changes were not sent. Try again.',
   },
 }

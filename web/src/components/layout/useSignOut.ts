@@ -20,7 +20,9 @@ import { syncedPrefs } from '@/lib/syncedPrefs'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
-import { nameAt, whyHeld } from '@/components/device/reasons'
+import { shownName, whyHeld } from '@/components/device/reasons'
+import { knownPages } from '@/components/editor/PageHead'
+import { appClients } from '@/lib/tenantClient'
 import { signOutAsk } from './signOutAsk'
 
 export interface SignOutOptions {
@@ -141,15 +143,21 @@ async function allNow(who: string): Promise<UnsentText[]> {
   const { change } = tk.signOut
   for (const c of copies) {
     const items = changes.get(c.space)?.items ?? []
-    const more = (id: string, name: string, goes: UnsentText['goes']) =>
-      texts.push({ kind: 'device', id: `device:${c.space}/${id}`, ref: '', space: c.space, raw: name, name, goes })
+    // (`raw` is what was done, by which it is told from another change; the name is only shown.)
+    const more = (id: string, raw: string, name: string, goes: UnsentText['goes']) =>
+      texts.push({ kind: 'device', id: `device:${c.space}/${id}`, ref: '', space: c.space, raw, name, goes })
+    // As the lists have them, in whichever organization the space was opened.
+    const ids = items.flatMap((x) => (x.page ? [x.page] : []))
+    const known = appClients().map((qc) => (ids.length ? knownPages(qc, c.space, ids) : new Map<string, never>()))
     for (const x of items) {
       if (x.page && texts.some((y) => y.kind === 'page' && y.ref === draftRef(who, c.space, x.page!))) continue
       const say = x.kind === 'new' || x.kind === 'moved' || x.kind === 'deleted' ? change[x.kind] : change.changed
-      more(x.page ?? `/${x.path ?? ''}`, say(nameAt(x.path)), whyHeld(x) ? 'stays' : 'send')
+      const page = x.page ? known.map((k) => k.get(x.page!)).find((k) => k?.title !== undefined) : undefined
+      const name = say(shownName(x.page, x.path, page).text)
+      more(x.page ?? `/${x.path ?? ''}`, `${x.kind} ${x.path ?? ''}`, name, whyHeld(x) ? 'stays' : 'send')
     }
     // What it did not name.
-    if (c.unsent > items.length) more('', c.name, 'send')
+    if (c.unsent > items.length) more('', '', c.name, 'send')
   }
   return texts
 }

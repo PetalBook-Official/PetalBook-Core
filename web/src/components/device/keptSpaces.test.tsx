@@ -73,6 +73,67 @@ describe('the personal space in the introduction', () => {
     expect(asked()).toBe('1')
   })
 
+  const toSwitch = async () => {
+    await start({ tour: true })
+    await settle(() => $('[data-slot="tour"]') !== null, 'the tour')
+    await settle(() => $('[data-slot="tour-progress"]')!.textContent!.includes('8'), 'the step more', 750)
+    await click(button(to.tour.next)!)
+    await settle(() => $('[data-slot="keep-switch"]') !== null, 'the switch')
+  }
+
+  it('is not kept by who skips the tour on that page, and is not asked again', async () => {
+    await toSwitch()
+    await click(button(to.tour.skip)!)
+    await settle(() => $('[data-slot="tour"]') === null, 'closed', 750)
+    expect(asked()).toBe('1')
+    expect(sets()).toEqual([])
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    expect($('[data-slot="keep-offer"]')).toBeNull()
+  })
+
+  it('is not asked alone of who skipped the tour before that page', async () => {
+    await start({ tour: true })
+    await settle(() => $('[data-slot="tour"]') !== null, 'the tour')
+    await settle(() => $('[data-slot="tour-progress"]')!.textContent!.includes('8'), 'the step more', 750)
+    await click(button(to.tour.skip)!)
+    await settle(() => $('[data-slot="tour"]') === null, 'closed', 750)
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    expect($('[data-slot="keep-offer"]')).toBeNull()
+    expect(asked()).toBe('1')
+    expect(sets()).toEqual([])
+  })
+
+  it('follows the switch when somebody goes back to that page', async () => {
+    await toSwitch()
+    // Back says nothing yet, and the page is still there afterwards.
+    await click(button(to.tour.back)!)
+    expect(asked()).toBeNull()
+    await click(button(to.tour.next)!)
+    await settle(() => $('[data-slot="keep-switch"]') !== null, 'the switch again')
+    await click(button(to.tour.next)!)
+    await settle(() => sets().length === 1, 'kept')
+    await click(button(to.tour.back)!)
+    await settle(() => $('[data-slot="keep-switch"]') !== null, 'the switch a third time')
+    await click($('[data-slot="keep-switch"] [role="switch"]')!)
+    await click(button(to.tour.next)!)
+    await settle(() => sets().length === 2, 'let go')
+    expect(sets()).toEqual([
+      { space, keep: true },
+      { space, keep: false },
+    ])
+  })
+
+  it('is kept by the button of the question alone, not by closing it', async () => {
+    await start()
+    await settle(() => $('[data-slot="keep-offer"]') !== null, 'the question', 750)
+    await act(async () => {
+      $('[data-slot="keep-offer"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    await settle(() => $('[data-slot="keep-offer"]') === null, 'closed', 750)
+    expect(sets()).toEqual([])
+    expect(asked()).toBe('1')
+  })
+
   it('is asked alone where the tour was done elsewhere, and switched off it is never asked again', async () => {
     await start()
     await settle(() => $('[data-slot="keep-offer"]') !== null, 'the question', 750)
@@ -170,6 +231,66 @@ describe('what was not sent, and pages kept twice', () => {
     expect(rows[2].querySelector('a')).toBeNull()
   })
 
+  it('says nothing of two places or names, of which no second page was kept', async () => {
+    await start({ kept: true })
+    await act(async () =>
+      engine!.says(space, {
+        conflicts: [
+          { kind: 'path', page: id, path: '一页.md' },
+          { kind: 'body', page: id, path: '一页.md', copyPage: 'COPY', copyPath: '一页 (conflict copy).md' },
+        ],
+      }),
+    )
+    await settle(() => $('[data-slot="device-notice"]') !== null, 'the notice', 750)
+    expect($('[data-slot="device-notice"]')!.textContent).toContain(tk.notice.conflicts(1))
+    await click(button(tk.notice.view)!)
+    await settle(() => $('[data-slot="device-changes"]') !== null, 'the list')
+    expect(document.querySelectorAll('[data-slot="device-changes"] section li')).toHaveLength(2)
+  })
+
+  it('names a page without a title as the lists do, and never by its file', async () => {
+    let bare = ''
+    await start({
+      kept: true,
+      // (Else it sends them at once.)
+      online: () => false,
+      before: (fx) => {
+        const made = fx.on(space)('POST', '/pages', { folder: '', meta: {}, body: '买一把剪刀\n' }).body as Page
+        bare = made.id
+        engine!.keep(space)
+      },
+    })
+    const file = (page: string) => `2026-11-21-${page.slice(-4).toLowerCase()}.md`
+    await act(async () =>
+      engine!.says(space, {
+        items: [
+          { page: bare, path: `文/${file(bare)}`, from: file(bare), kind: 'moved' },
+          { page: 'UNKNOWN9X4K', path: file('UNKNOWN9X4K'), kind: 'new' },
+          { page: 'GONE7Q2M', path: '2026-11-21-2q4k.md', kind: 'changed' },
+          { page: id, path: '一页.md', from: '旧名.md', kind: 'moved' },
+          { page: 'AWAY', path: '新/书.md', from: '旧/书.md', kind: 'moved' },
+        ],
+      }),
+    )
+    await act(async () =>
+      engine!.says(space, { conflicts: [{ kind: 'body', page: id, path: '一页.md', copyPage: 'C' }] }),
+    )
+    await settle(() => button(tk.notice.view) !== undefined, 'the notice', 750)
+    await click(button(tk.notice.view)!)
+    await settle(() => document.querySelectorAll('[data-slot="device-changes"] ul')[0]?.children.length === 5, 'rows')
+    const rows = [...document.querySelectorAll('[data-slot="device-changes"] ul')[0].children].map((r) =>
+      [...r.querySelectorAll('p')].map((p) => p.textContent),
+    )
+    expect(rows).toEqual([
+      ['买一把剪刀', tk.list.kinds.movedOnly],
+      [t.editor.untitled, tk.list.kinds.new],
+      // (Somebody's own title: its end is not the page's.)
+      ['2026-11-21-2q4k', tk.list.kinds.changed],
+      ['一页', tk.list.kinds.renamed('旧名')],
+      ['书', tk.list.kinds.moved('旧')],
+    ])
+  })
+
   it('tells of a page kept twice until that is put away', async () => {
     await start({ kept: true })
     const twice = { kind: 'body', page: id, path: '一页.md', copyPage: 'COPY', copyPath: '一页 (conflict copy).md' }
@@ -237,6 +358,11 @@ describe('signing out with changes in a kept space', () => {
     await click(answer('delete'))
     await settle(() => leaves().length === 1, 'signed out', 750)
     expect(leaves()).toEqual([{ keep: false, changes: 'discard' }])
+  })
+
+  it('names a page without a title as the lists do', async () => {
+    await signOut({}, [{ page: 'UNKNOWN9X4K', path: '2026-11-21-9x4k.md', kind: 'new' }])
+    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.change.new(t.editor.untitled))
   })
 
   it('has them saved as files by an app that can', async () => {
