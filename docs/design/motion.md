@@ -51,6 +51,8 @@ Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a 
 | Open | `useOpening(on)` | a tab or a view that takes the place of another fades in, also when it is there at once; a page does too, except on a phone, where it slides (below) |
 | Rows | `<Rows>` | a list whose rows come, go and change places (below) |
 | Reveal | `<Reveal open>` | something that needs room of its own (a message, a section, a banner with `edge`): the room opens and closes, and the gap of a flex column, or of a grid of one column, with it. Never directly in `space-y-*`, whose margins it does not know |
+| Pill | `Segmented`, `SegmentedIndicator` | the ground under the chosen one of a few choices or tabs slides to the next in 200 ms |
+| Sideways | `<Sideways on>` | what stands over a view goes along to its place at the side when another view makes the column wider or narrower |
 | Steps | `<Steps step depth>` | one surface with several stages (below) |
 | Theme | `providers/theme.tsx` | the browser fades a picture of the page in its old colors out over the page in the new ones |
 | Placeholder | `[data-placeholder]`, `pb-late` | shows only after 150 ms, so a quick answer never shows it; one wait counts once, however many placeholders it goes through |
@@ -87,7 +89,9 @@ A change of theme or palette touches every element. A transition on each of them
 
 - `<Rows>` is the list itself (`as` is `ul`, `ol`, `div` or `tbody`), and each child a row with a key. A new row fades in, one that is gone leaves a copy that fades out in its place, the others move there in 200 ms, and what is below follows the end of the list.
 - A list that became another one, or was sorted anew, fades in as a whole. One row that was moved goes to its place, and the others make room.
-- Nothing is measured unless the keys change. Rows that follow typing stay still by themselves; `still` is for a list under a hand that drags.
+- **The same rows in another size** (a chip that gets or loses its value, a line of details in every row) are told by `on`: when it changes, the others move to their new places as well, once. Everything in one line that makes room for each other is one `Rows`: buttons that come with a choice, a button that becomes a question.
+- One thing that takes the place of one other (a button that becomes a form) fades in as the other fades out.
+- Nothing is measured unless the keys or `on` change. Rows that follow typing stay still by themselves; `still` is for a list under a hand that drags.
 - In a table the rows move, and what is gone goes at once: a table has no place for a copy.
 
 ### What is laid over the page
@@ -99,6 +103,7 @@ A change of theme or palette touches every element. A transition on each of them
 | Menu and popover, and the menu of a folder or tag row, narrower than 768 px | 320 ms, `ease-move`, out of its button, from 60 % | 200 ms |
 | [Sheet](#sheets): whatever comes from the bottom of the window, its ground | 320 ms, `ease-move` | 250 ms, `ease-move` |
 | Drawer, panel at a side | 250 ms, `ease-move` | 200 ms, `ease-leave` |
+| What says where a dragged file can be dropped | 150 ms, a fade | 150 ms |
 | Floating bar | 200 ms, `ease-enter`; narrower than 768 px as a sheet | 150 ms; as a sheet |
 | A phone's editing bar with no keyboard on the screen | as a sheet | as a sheet |
 | Tools of the editing bar, as it widens or narrows (`Rows`) | 200 ms | 150 ms |
@@ -219,6 +224,8 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 - `depth` gives the way: deeper comes from the right, back comes from the left, the same depth only fades.
 - Steps that are pages of their own, alike in shape (the tour), say how far they travel (`shift`): 64 px in 250 ms, the one before out in 200 ms.
 - On a phone the card of the pages without a session is the page (`pages`): the mark stands, and all the rest of the step goes the whole width of the screen, what both steps have as well, in the time and curve of [a page](#from-page-to-page) and without a fade.
+- **An answer that comes while a page is still on its way** joins it: what it brings is as far as the rest of the page, in the same motion, and the page before goes on.
+- Words in the middle of their box stay in the middle, however wide the box is on each step.
 - **A step's clock starts once it was drawn** (`Steps`, `whenDrawn` in `lib/drawn`): a new step costs a phone a long first frame, and by the next one a good part of the way was gone. Until two frames follow each other, 200 ms at most, everything stands where the motion begins, which looks as it did before the press.
 - **With a keyboard on the screen** a step slides first, and the keyboard changes afterwards (`lib/keepKeyboard`): a phone that changes its keyboard draws nothing for a moment, and the slide was seen to stick. Until the slide is over a copy of the old field, which nobody sees, keeps the focus; then the new field gets it. What is typed meanwhile goes into the new field, which gets the focus at once.
 - **The page stands above the keyboard** (`useAuthPlace` in `lib/stillPage`, edges.css). As the keyboard comes, the mark, the title and the card go to the middle of what it leaves, in its own time and curve, so the system has no need to move the page. **Then they stand.** Another step, another kind of keyboard, one with or without its row of suggestions, a message: what is longer grows downwards, and nothing goes up or down for it. The room is that of the tallest the keyboard has been; a lower one gives nothing back. Only where the first button would be hidden does the page go up, by as much as that takes, and where that is not enough the mark and the line under it fade and close. All of it moves again when the keyboard goes, or the window gets another width. That is measured, with the text as large as it is and whatever covers the window's edges: no size of a device is written anywhere.

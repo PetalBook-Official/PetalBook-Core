@@ -298,7 +298,7 @@ export function FilterChips({
       on={JSON.stringify(filters)}
       role="group"
       aria-label={t.search.filters}
-      className={`flex items-center gap-1.5 ${phone ? 'shrink-0' : 'flex-wrap'}`}
+      className={`flex items-center gap-1.5 ${phone ? 'shrink-0' : 'min-w-0 flex-1 flex-wrap'}`}
     >
       <button
         type="button"

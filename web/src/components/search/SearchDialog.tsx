@@ -305,7 +305,9 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                 ) : (
                   // Its room is kept while there are no words to sort by, so nothing below moves when they are typed. A
                   // phone needs none: the sort joins the end of the chips' line.
-                  !phone && <div data-slot="sort-room" aria-hidden="true" className="h-7 w-36 pointer-coarse:h-9" />
+                  !phone && (
+                    <div data-slot="sort-room" aria-hidden="true" className="h-7 w-30 shrink-0 pointer-coarse:h-9" />
+                  )
                 )}
               </ChipRow>
             )}
@@ -465,8 +467,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 }
 
 // The line of the chips and the sort. On a phone it is one row from edge to edge that scrolls sideways, fading where
-// there is more (the room above and below is the chips' tap area, which a scroller would cut); wider, it is no box of
-// its own, and the two lie in the row around them.
+// there is more (the room above and below is the chips' tap area, which a scroller would cut); wider, the
+// chips go onto more lines and the sort stays at their right.
 function ChipRow({ phone, on, children }: { phone: boolean; on: string; children: ReactNode }) {
   const strip = useRef<HTMLDivElement>(null)
   useScrollFade(strip)
@@ -479,7 +481,7 @@ function ChipRow({ phone, on, children }: { phone: boolean; on: string; children
       className={
         phone
           ? `${scrollFadeClass} -mx-3 -my-1.5 flex w-[calc(100%+1.5rem)] items-center gap-1.5 px-3 py-1.5`
-          : 'contents'
+          : 'flex min-w-0 flex-1 basis-[32rem] items-center gap-2'
       }
     >
       {children}
@@ -503,7 +505,7 @@ function SortChoice({
       className={
         phone
           ? 'relative h-8 shrink-0 rounded-full border border-transparent bg-(--dialog-capsule) pb-fade keys:has-[select:focus-visible]:ring-2 keys:has-[select:focus-visible]:ring-ring/50 keys:forced-colors:has-[select:focus-visible]:outline-2 keys:forced-colors:has-[select:focus-visible]:outline-solid'
-          : 'w-36 pb-fade'
+          : 'w-30 shrink-0 pb-fade'
       }
     >
       {phone && (

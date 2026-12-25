@@ -85,7 +85,8 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       data-drop-item={item.id}
       data-kind={item.kind}
       data-pinned={item.pinned ? 'true' : 'false'}
-      className={`rounded-xl border bg-card p-3 text-card-foreground ${CARD_EDGE}`}
+      // (On a phone it always has the room of a card with a button of a ground in it: Delete becomes one when it asks.)
+      className={`rounded-xl border bg-card p-3 text-card-foreground ${CARD_EDGE} max-md:py-(--press-under)`}
     >
       <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <KindIcon kind={item.kind} picture={item.kind === 'file' && isShown(item.type)} />

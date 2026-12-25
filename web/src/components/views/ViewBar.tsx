@@ -239,8 +239,8 @@ export function ViewBar({
       {/* What there is to do with the view: another set for each, and what stands after it makes room. */}
       <Rows
         as="div"
-        role="group"
-        aria-label={t.views.actions}
+        role={write ? 'group' : undefined}
+        aria-label={write ? t.views.actions : undefined}
         className="flex min-w-0 flex-wrap items-center gap-0.5 empty:hidden"
       >
         {active && (

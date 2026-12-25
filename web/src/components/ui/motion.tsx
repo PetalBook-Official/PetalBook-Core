@@ -436,7 +436,9 @@ export class Steps extends Component<
       }
       old.delete(from)
       const joins = going !== null && name !== 'mark'
-      const [x, y] = [from.box.x - p.box.x - (joins ? going.x : 0), from.box.y - p.box.y]
+      // Words in the middle of their box stay there, however wide the box is on each step.
+      const mid = p.ink.textAlign === 'center' ? (from.box.w - p.box.w) / 2 : 0
+      const [x, y] = [from.box.x - p.box.x + mid - (joins ? going.x : 0), from.box.y - p.box.y]
       const moved = Math.abs(x) > 0.5 || Math.abs(y) > 0.5
       const faint = same !== undefined && from.opacity !== p.opacity
       if (joins) starts.push(() => join(p.node))
@@ -659,10 +661,11 @@ export class Rows extends Component<
     if (!root || !was) return
     const { at: before, box } = was
     const now = this.rows()
-    const box2 = root.getBoundingClientRect()
     // What is below the list goes along with its end, also where words ("none yet") or a placeholder had the room.
     const end = was.spot && follow(was.spot)
     if (end) this.running.push(end)
+    // (After that: the room that is handed over may move the list itself, in the middle of a line.)
+    const box2 = root.getBoundingClientRect()
     const kept = now.filter((el) => before.has(el))
     const old = [...before.keys()].filter((el) => el.isConnected)
     // With nothing left, what was there fades out; with other rows in its place, they fade in.

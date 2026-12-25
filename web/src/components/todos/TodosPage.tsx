@@ -280,7 +280,8 @@ export default function TodosPage() {
                 </button>
               </h2>
               <Reveal open={doneOpen}>
-                <div className="mt-1">
+                {/* (Its own flow: a margin at its end counts in its height, so the placeholder can hand its room over.) */}
+                <div className="mt-1 flow-root">
                   {done.isPending && <ListSkeleton toolbar={false} rows={2} />}
                   {done.isError && !done.data && (
                     <ErrorState error={done.error} message={ttd.list.failed} onRetry={() => void done.refetch()} />

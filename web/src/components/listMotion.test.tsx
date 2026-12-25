@@ -14,6 +14,7 @@ import { emptyFilters, type SearchFilters } from '@/components/search/searchMode
 import { SearchDialogProvider } from '@/components/search/SearchDialog'
 import { TableFilters } from '@/components/table/TableFilters'
 import { FilterChip } from '@/components/ui/filter-chip'
+import { spotOf } from '@/components/ui/arrive'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Rows } from '@/components/ui/motion'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -24,6 +25,7 @@ import { tp } from '@/i18n/props'
 import { setListDetail } from '@/lib/listDetails'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { listShell, putViews, seedWork, sender } from '@/testing/listKit'
+import TagsPage from '@/pages/TagsPage'
 import { recordMotion } from '@/testing/motion'
 
 // The motion of the lists and of what stands over them (docs/design/motion.md), with a recorded `animate`.
@@ -32,6 +34,8 @@ import { recordMotion } from '@/testing/motion'
 const motion = recordMotion((el) => {
   const column = el.closest('.mx-auto')
   if (el.getAttribute('data-slot') === 'sideways' && column) return { left: column.matches('.max-w-7xl') ? 200 : 0 }
+  const top = el.getAttribute('data-top')
+  if (top) return { top: Number(top), bottom: Number(top) + 20 }
   // Rows of a table are under each other, higher with a second line.
   if (el.tagName === 'TR')
     return {
@@ -84,6 +88,16 @@ describe('rows that are the same and change their size', () => {
     expect(movedWords()).toEqual(['second', 'third'])
     expect(motion.moved()[0].frames[0].transform).toBe('translate(72px, 0px)')
   })
+})
+
+it('what stands beside a list in one line is not taken for what is below it', () => {
+  const line = document.createElement('div')
+  line.innerHTML = '<div><b data-top="0"></b><i data-top="4">beside</i></div><p data-top="40">below</p>'
+  document.body.append(line)
+  expect(spotOf(line.querySelector('b')!)?.next?.el.tagName).toBe('P')
+  line.querySelector('i')!.setAttribute('data-top', '20')
+  expect(spotOf(line.querySelector('b')!)?.next?.el.tagName).toBe('I')
+  line.remove()
 })
 
 describe('a chip that gets or loses its value', () => {
@@ -301,4 +315,32 @@ it('the search over all spaces and back fades once each way, and typing does not
   motion.clear()
   await type(document.querySelector<HTMLInputElement>('input[role="combobox"]')!, 'a')
   expect(pane()).toBe(0)
+})
+
+it('the choices of the tags page have the pill, which goes to the one chosen', async () => {
+  m = await mount(
+    <SidebarProvider>
+      <Routes>
+        <Route path="/s/:space/tags" element={<TagsPage />} />
+      </Routes>
+    </SidebarProvider>,
+    { fixtures: true, entries: ['/s/default/tags'] },
+  )
+  const pill = () => document.querySelector<HTMLElement>('[data-slot="segmented-indicator"]')
+  await settle(() => pill() !== null, 'the choices')
+  expect(pill()!.dataset.index).toBe('0')
+  await click(named(t.tags.sort.name))
+  expect(pill()!.dataset.index).toBe('1')
+})
+
+it('a button that loads more keeps its words and its width while it does', async () => {
+  const sources = import.meta.glob<string>('/src/components/**/*.tsx', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  })
+  const swaps = Object.entries(sources)
+    .filter(([path, text]) => !path.includes('.test.') && /\{[\w.]*isFetchingNextPage \? [\w.]+ : [\w.]+\}/.test(text))
+    .map(([path]) => path)
+  expect(swaps).toEqual([])
 })
