@@ -110,6 +110,8 @@ let offBacking: (() => void) | null = null
 // page that ask before it is left (`useAsksToLeave`).
 const inPage = new Set<{ keeps: boolean }>()
 const askers = new Set<object>()
+// Where the system's back leads from the pages that places begin at (`backFromRoots`), whatever the history has before them.
+let fromRoot: ((pathname: string) => (() => void) | null | undefined) | null = null
 let waiting: (() => void)[] = []
 // A page was just come to, in a shell that goes back from page to page: how far the router goes, at once, where it does
 // not take that (a page that asks before it is left). And how often it did.
@@ -359,11 +361,19 @@ const closedByTouch = () => (touched || held !== undefined) && wentAt >= touched
 function backState(some: boolean): NavBackState {
   if (some) return { does: 'web', asks: topmost()?.stays() ?? false }
   if (closedByTouch()) return { does: 'web', asks: false }
+  const root = rootNow()
+  if (root !== undefined) return { does: root ? 'web' : 'none', asks: false }
   if (!((stateNow().idx ?? 0) > 0)) return { does: 'none', asks: false }
   // The settings by their address too: it is there before they are drawn, and they are a step in the page all the same.
   if (SETTINGS.test(win?.location.pathname ?? '')) return { does: 'web', asks: false }
   const steps = [...inPage]
   return { does: steps.length > 0 ? 'web' : 'shell', asks: askers.size > 0 && !steps.some((s) => s.keeps) }
+}
+// By the address, which is there before its page is drawn. (The settings over a page are a step in it.)
+function rootNow() {
+  const path = win?.location.pathname ?? ''
+  if (SETTINGS.test(path) && (stateNow().idx ?? 0) > 0) return undefined
+  return fromRoot?.(path.replace(/^\/o\/[^/]+(?=\/|$)/, '') || '/')
 }
 const SETTINGS = /^(?:\/o\/[^/]+)?\/settings(?:\/[^/]+)?\/?$/
 
@@ -469,8 +479,12 @@ function shellBack(began?: number, n?: number) {
   whenStill(() => {
     if (undone !== before) return
     const over = topmost()
+    const root = over ? undefined : rootNow()
     if (over) close(over)
-    else if ((stateNow().idx ?? 0) > 0) {
+    else if (root !== undefined) {
+      root?.()
+      backDone(back, 'stayed')
+    } else if ((stateNow().idx ?? 0) > 0) {
       backLeft(back)
       goBy(-1)
     } else backDone(back, 'stayed')
@@ -757,6 +771,19 @@ export function useLayer(on: boolean, close: () => void, asks: Asks['asks'] = fa
  */
 export function useStepInPage(on: boolean, keeps: boolean) {
   useLayoutEffect(() => (on ? noted(inPage, { keeps }) : undefined), [on, keeps])
+}
+
+/**
+ * In an app that leaves every back to the page: where back leads from the pages that places begin at. A function goes there,
+ * null leaves the app, and undefined is any other page.
+ */
+export function backFromRoots(from: (pathname: string) => (() => void) | null | undefined): () => void {
+  fromRoot = from
+  changed()
+  return () => {
+    if (fromRoot === from) fromRoot = null
+    changed()
+  }
 }
 
 /** Says that the page would ask before it is left, as things are now. */

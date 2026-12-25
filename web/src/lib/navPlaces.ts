@@ -17,12 +17,12 @@ import { SHELL_ATTR } from '@/components/editor/keyboardShell'
 import { ownPlace, pageScroll } from '@/components/editor/ownScroll'
 import { onLanded } from '@/components/ui/arrive'
 import { slideNow } from '@/components/ui/slide'
-import { onItsWay, placeOf } from './layers'
+import { backFromRoots, onItsWay, placeOf } from './layers'
 import { backArrived, backAwaited, onBackLost, underPicture } from './pageBack'
 import { goLevel } from './pageMotion'
 import { isPrivate, onPrivate } from './privateEntry'
-import { setNavPage, type NavPage } from './shell'
-import { activeEntry, isDocumentPath, isRootPath, type NavPlace } from './navEntries'
+import { setNavPage, shellIdentity, type NavPage } from './shell'
+import { activeEntry, isDocumentPath, isHomePath, isRootPath, ME_PATH, type NavPlace } from './navEntries'
 import { isAdminPath } from './realm'
 
 interface Kept {
@@ -294,6 +294,7 @@ export function useNavPlaces({
   person,
   tenant,
   space,
+  home = '/',
   look = '',
 }: {
   // Only where there is a bar: elsewhere no place is kept.
@@ -301,6 +302,8 @@ export function useNavPlaces({
   person: string
   tenant: string
   space: string
+  // Home's root.
+  home?: string
   // What else a picture of a page would be wrong without: the rights, the colors, the language.
   look?: string
 }) {
@@ -330,8 +333,14 @@ export function useNavPlaces({
   // (`visit`: come to again it is another visit of the same entry.)
   const shown = useRef({ key, whose, first: false, index: 0, visit: 0 })
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // Something of the page on the screen was not told, because the history had left it.
+  const owing = useRef(false)
   const tell = useCallback((y = pageScroll(), coming?: Pick<NavPage, 'how' | 'began' | 'ms' | 'curve'>) => {
     clearTimeout(rest.current)
+    // The history is at another entry already, whose page is not drawn yet: the app would take this for that one's.
+    const entry = keyNow()
+    owing.current = entry !== undefined && entry !== shown.current.key
+    if (owing.current) return
     tellPage(shown.current.key, shown.current.index, y, shown.current.whose, shown.current.first, coming)
   }, [])
   // Two frames: the page has been painted where it stands. (Where nothing is painted, a moment.)
@@ -473,6 +482,21 @@ export function useNavPlaces({
   // Once the commit that drew the secret is done (it may have changed the page too), and before it is painted.
   useLayoutEffect(() => onPrivate(() => queueMicrotask(() => tell())), [tell])
 
+  // Android's back is for every page. Where a place begins it leads to Home, and from there out of the app, and not through
+  // the places that were pressed before.
+  useLayoutEffect(() => {
+    if (!places || shellIdentity()?.platform !== 'android') return
+    const to = (path: string) => () => {
+      goLevel()
+      navigate(path, { replace: true, state: { top: true } })
+    }
+    return backFromRoots((path) => {
+      if (!isRootPath(path)) return undefined
+      if (isHomePath(path)) return null
+      return to(isSettingsPath(path) ? ME_PATH : home)
+    })
+  }, [places, home, navigate])
+
   // The app goes from the page: what was a page of it is no longer the person's to be seen.
   useEffect(() => {
     drawn++
@@ -501,7 +525,10 @@ export function useNavPlaces({
     }
     // Back from a page that was never drawn: the one before did not go, and nothing else says that it is there.
     const onPop = () => {
+      // The entry may say otherwise (lib/orgAddress, withPicture).
+      window.history.scrollRestoration = 'manual'
       const { key } = shown.current
+      if (owing.current) tell()
       if (!backAwaited() || (keyNow() ?? 'default') !== key) return
       if (here.current === null) {
         stopSettings.current?.()
