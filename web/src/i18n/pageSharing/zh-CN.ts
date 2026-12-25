@@ -178,6 +178,8 @@ export const pageSharingZhCN = {
   reader: {
     signIn: '登录',
     openApp: '打开 PetalBook',
+    open: '打开',
+    viewOnly: '只读',
     untitled: '未命名页面',
     updated: (date: string) => `更新于 ${date}`,
     noted: '管理此页面分享设置的人可以看到你打开过它。',

@@ -190,6 +190,8 @@ export const pageSharingEn: PageSharingMessages = {
   reader: {
     signIn: 'Sign in',
     openApp: 'Open PetalBook',
+    open: 'Open',
+    viewOnly: 'View only',
     untitled: 'Untitled page',
     updated: (date) => `Updated ${date}`,
     noted: 'People who manage the sharing of this page can see that you opened it.',
