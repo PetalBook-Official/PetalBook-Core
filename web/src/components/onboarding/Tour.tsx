@@ -5,6 +5,7 @@ import { RepositoryIcon } from '@/lib/placeIcons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Steps } from '@/components/ui/motion'
+import { SteadyLabel } from '@/components/ui/steady-label'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { tourSteps, type TourStep } from '@/lib/onboarding'
@@ -130,7 +131,7 @@ export function Tour({
               />
             ))}
           </div>
-          <p className={`text-xs text-muted-foreground max-sm:text-center ${last ? 'invisible' : ''}`}>
+          <p inert={last} className={`text-xs text-muted-foreground max-sm:text-center ${last ? 'opacity-0' : ''}`}>
             {to.tour.skipHelp}
           </p>
           {/* On a phone the way on has the whole width, within reach of the thumb, and Skip is quiet under it. Wider, they
@@ -138,7 +139,8 @@ export function Tour({
           <div className="flex items-center gap-2 max-sm:flex-col max-sm:gap-1" data-slot="tour-buttons">
             <Button
               variant="ghost"
-              className={`sm:mr-auto max-sm:order-last max-sm:min-h-12! max-sm:px-6 max-sm:text-base! max-sm:text-muted-foreground ${last ? 'invisible' : ''}`}
+              inert={last}
+              className={`sm:mr-auto max-sm:order-last max-sm:min-h-12! max-sm:px-6 max-sm:text-base! max-sm:text-muted-foreground ${last ? 'opacity-0' : ''}`}
               onClick={() => onClose(false)}
             >
               {to.tour.skip}
@@ -154,7 +156,7 @@ export function Tour({
               className="max-sm:min-h-12! max-sm:w-full max-sm:text-base!"
               onClick={() => (last ? onClose(true) : setI(i + 1))}
             >
-              {last ? to.tour.finish : to.tour.next}
+              <SteadyLabel label={last ? to.tour.finish : to.tour.next} also={[to.tour.finish, to.tour.next]} />
             </Button>
           </div>
         </Steps>
