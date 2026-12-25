@@ -3,7 +3,7 @@
 
 import { MAX_BLOCKS, type BlockAnswer, type BlockList } from '../../blocksTypes.ts'
 import type { SpaceInviteList } from '../../spaceInvitesTypes.ts'
-import { blockedBy, directSpaces } from '../data/blocks.ts'
+import { blockedBy, directSpaces, stillOwns } from '../data/blocks.ts'
 import { sharedSpace, type SpaceData } from '../data/model.ts'
 import type { UserRec } from '../data/people.ts'
 import { Refusal, reply, type Ctx, type Route } from '../kit.ts'
@@ -70,7 +70,13 @@ function block(c: Ctx, me: string, other: string): BlockAnswer {
 // The invitations that can be accepted now.
 function open(c: Ctx, me: string) {
   return c.data.area.spaceInvites
-    .filter((i) => i.userId === me && !blockedBy(c.data, me, i.by) && userOf(c, i.by)?.disabled === false)
+    .filter(
+      (i) =>
+        i.userId === me &&
+        !blockedBy(c.data, me, i.by) &&
+        userOf(c, i.by)?.disabled === false &&
+        stillOwns(c.data, i.space, i.by),
+    )
     .sort((a, b) => (a.at < b.at ? 1 : -1))
     .slice(0, 200)
 }
@@ -104,10 +110,13 @@ export const blockRoutes: Route[] = [
       if (!text.includes('@')) throw new Refusal(400, 'invalid', 'A whole username or address is needed.')
       const u = c.data.auth.users.find((x) =>
         text.startsWith('@')
-          ? x.username === text.slice(1) && !x.disabled
+          ? x.username === text.slice(1) && (!x.disabled || blockedBy(c.data, me, x.id))
           : x.emailVerified && x.email.toLowerCase() === text,
       )
-      if (!u || blockedBy(c.data, u.id, me)) throw new Refusal(404, 'user_not_found', 'There is no such person.')
+      // By username whoever is on the caller's own list is answered as that, whatever became of the account.
+      const own = !!u && text.startsWith('@') && blockedBy(c.data, me, u.id)
+      if (!u || (!own && blockedBy(c.data, u.id, me)))
+        throw new Refusal(404, 'user_not_found', 'There is no such person.')
       return block(c, me, u.id)
     },
   ],

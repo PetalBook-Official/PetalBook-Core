@@ -1106,3 +1106,11 @@ What the design left open or had otherwise:
 - **Added:** `already_invited`, at most 1,000 open invitations of a space, and
   invitations hidden while the inviter's account is disabled or deleted. They do
   not expire, and no mail is sent for them.
+- **An invitation lasts as long as its sender's right to send it.** Otherwise an
+  owner who was removed could come back as an owner through a second account that
+  they had invited before.
+- **Blocking back tells nothing.** `blocked_person` is answered from the caller's
+  own list whatever became of the account. If it were given only for accounts that
+  can be found, it would separate "blocked me" from "disabled".
+- **Declining is not told and does not forbid another invitation**, so the notices
+  are what is limited: one for a space, and twenty from one person.

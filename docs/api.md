@@ -3377,9 +3377,10 @@ All need `members` and a session; an administrator who is not a member can only 
   three, an access that is no `read` or `edit`, an address that is none); `403 takeover_required`; `409
   setting_restricted` when `adding` does not have the access for one of them, or nobody outside may be added; `404
   user_not_found`, with `index`, for an account that is not there, is disabled, is suspended in the organization, or is
-  outside it, not on the page and has blocked the caller (asked **before** the `409 setting_restricted` of an outsider,
+  outside it, not on the page and has blocked the caller (unless the caller blocked them: below; asked **before** the `409 setting_restricted` of an outsider,
   which would separate these from nobody; nothing of the request is written); `409 blocked_person`, with `index`, for
-  someone outside the organization whom the caller blocked and who is not on the page; `409
+  someone the caller blocked who is not on the page and is outside the organization, or whose account is disabled or
+  suspended there; `409
   page_people_limit` with `current: {"max"}` when people and invitations would be more than `sharing.peoplePerPage`; `429
   rate_limited` past `sharing.newPeoplePerHour` new people and invitations by the caller in an hour.
 - An address is a person's only when it is the one **shown** for an active member of the organization; every other one is
@@ -3728,11 +3729,12 @@ answer says nothing of that.
 **A space of the personal home** invites instead, when a member adds someone else (not through the
 administration): `202 {"invited": true}`, and the person is a member only once they accept (see "Blocking,
 and invitations to a space"). Oneself, and an administrator acting through the administration, are `201` as
-above. The refusals of an invitation come in this order: `409 personal_space` and the role as above; `409
-already_member` (in place of `exists`); `409 already_invited`; `409 blocked_person` (the caller blocked
-them); `404 user_not_found` (nobody, and a person who blocked the caller: byte for byte the same);
-`429 rate_limited` ("The lookup budget"); `409 invites_full` with `limit` (a space has at most 1,000 open
-invitations). Another role for an invited person: withdraw and invite again. No mail is sent.
+above. The refusals of an invitation come in this order: `409 personal_space` and the role as above;
+`429 rate_limited` ("The lookup budget"), before anything is said of the person: once the budget is spent,
+every name the caller does not know is answered alike; `409 already_member` (in place of `exists`); `409
+already_invited`; `409 blocked_person` (the caller blocked them, whatever became of the account); `404
+user_not_found` (nobody, and a person who blocked the caller: byte for byte the same); `409 invites_full`
+with `limit` (a space has at most 1,000 open invitations). Another role for an invited person: withdraw and invite again. No mail is sent.
 
 ### `PATCH /api/spaces/{space}/members/{user}`
 
@@ -3859,7 +3861,7 @@ result per row, in order: `{"row" (from 1), "user" (as sent), "role", "status",
 | `status` | Meaning |
 |---|---|
 | `ok` | space or group batch: the person is (would be) added |
-| `blocked_person` | space batch of the personal home: the caller blocked this person |
+| `blocked_person` | space batch of the personal home: the caller blocked this person, whatever became of the account. By an address only while it finds them |
 | `already_member` | already in the space or group (tenant batch: an account that exists, with no group to add) |
 | `not_found` | nobody has this username or address; in a space or group batch also an account of another tenant or a disabled one (as the single add tells them, so that a batch cannot ask the site which accounts exist) |
 | `other_tenant` | no longer answered (3.7): a person who is not in the organization is told no differently from nobody, so an address is invited and a username is `invalid` |
@@ -3877,7 +3879,7 @@ result per row, in order: `{"row" (from 1), "user" (as sent), "role", "status",
 add does, by the same rule for each row: `already_member`, `already_invited`, `blocked_person`,
 `not_found`, else `invited`; the caller's own row is as before. A `not_found` row has only `row`, `user`,
 `role` and `status`: a person who blocked the caller is answered as a name nobody has, also when named by
-address, and a second row for them is `not_found`, not `duplicate`. This is settled before duplicates are
+address (there also when the caller blocked them too), and a second row for them is `not_found`, not `duplicate`. This is settled before duplicates are
 looked for and before any `userId`, `username` or `name` is filled in. In an organization's space a person
 who blocked the caller is added as anyone, without a notice. Rows naming people the caller does not know
 count against "The lookup budget": over it the whole request is `429 rate_limited`, and a request with more
@@ -11142,9 +11144,10 @@ invitations of A to spaces.
 #### `POST /api/account/blocks`
 
 `{"user": "@bob"}` or `{"user": "bob@example.org"}`: blocks by the whole username or address, and answers
-as `PUT`. A username finds any account that is not disabled or deleted; an address only a person of the
-personal home, as their search does. `404 user_not_found` for nobody and for a person who blocked the
-caller; `400 invalid` for anything without `@`, and for oneself; `429 rate_limited` ("The lookup budget",
+as `PUT`. A username finds any account that is not disabled or deleted, and whom the caller has blocked
+already whatever became of the account; an address only a person of the personal home, as their search does.
+`404 user_not_found` for nobody and for a person who blocked the caller (by username not when the caller
+blocked them already); `400 invalid` for anything without `@`, and for oneself; `429 rate_limited` ("The lookup budget",
 also under `people.homeSearch` `all`); `409 blocks_full`.
 
 #### `DELETE /api/account/blocks/{user}`
@@ -11161,9 +11164,11 @@ also under `people.homeSearch` `all`); `409 blocks_full`.
 ```
 
 Newest first, at most 200. Only those that can be accepted now: the space is there and not disabled, the
-caller is a person the space may take, the inviter's account is neither disabled nor deleted, and the
-caller has not blocked them. An inviter who has left the space does not end the invitation: it was the
-space's. Invitations do not expire.
+caller is a person the space may take, the inviter's account is neither disabled nor deleted, the inviter
+could still send it, and the caller has not blocked them. An inviter who left the space, was removed or no
+longer manages its members takes their open invitations with them, whatever the role: the invitation has
+lapsed, is not among the `invited` of the space, and the person can be invited again. It does not come back
+with the role. Invitations do not expire by themselves.
 
 #### `POST /api/account/space-invites/{space}`
 
@@ -11176,9 +11181,12 @@ member has them.
 Declines: `204`, also when there is none. Nobody is told.
 
 - Nobody is in a space before accepting: every route of the space answers the invited person as a stranger.
+- Inviting again after an invitation was declined or withdrawn is allowed, and the notice it writes replaces
+  the earlier notices `invite` of the same space. Of one inviter a person keeps the last 20 of them, so that
+  other notices are not pushed out.
 - An invitation goes when the space is deleted, put in the recycle bin (a restored space invites again) or
   moved to another organization, when the person is added or given the space another way, and when the
-  person blocks the inviter. A person of the home who joins an organization keeps the row, but it is not
+  person blocks the inviter. It also goes with the inviter's role (above). A person of the home who joins an organization keeps the row, but it is not
   listed and cannot be accepted while they are not one the space may take.
 
 ### What a block does
@@ -11195,8 +11203,13 @@ what is left of the lookup budget.
 | shares a page with an address of A's | the answer, the waiting row and the counts are those of any address. Outside: no mail, no notice, and A cannot see or accept it. Inside: no mail and no notice, the invitation is listed |
 
 The other direction, A adding B: a space of the home (single and batch) and a page shared by id or username
-with a B outside answer `blocked_person`; by address the page is shared and nothing is said. Where each
-blocked the other, each is told of their own block first.
+with a B outside answer `blocked_person`; by address the page is shared and nothing is said.
+
+`blocked_person` says what the caller's own list says and nothing more. It is the answer for whoever is on
+that list, also when they blocked the caller, when their account is disabled and when it is not of the
+personal home any more: otherwise blocking back would tell the blocked person which of these it was. The
+search and an address say nothing of a person who blocked the caller, whomever the caller blocked. The budget
+counts all of them alike.
 
 A block changes nothing else by itself. Spaces both are in stay, and so do pages, public pages and a page
 B was given by A (A ends that at the page). Groups are not concerned: a group that has A, put into a space,
@@ -11223,7 +11236,7 @@ caller is a direct member of) costs nothing; one who blocked the caller counts a
 
 | Code | Status | When |
 |---|---|---|
-| `blocked_person` | 409 | adding or inviting someone the caller has blocked; `index` on a page, the entry concerned |
+| `blocked_person` | 409 | adding or inviting someone the caller has blocked, whatever became of the account; `index` on a page, the entry concerned |
 | `already_invited` | 409 | the person has an open invitation to the space |
 | `already_member` | 409 | inviting a member |
 | `blocks_full` | 409 | `limit` (1000) people are blocked |

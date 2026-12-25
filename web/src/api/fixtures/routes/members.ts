@@ -16,7 +16,7 @@ import { current } from './auth.ts'
 import type { AreaData } from '../data/area.ts'
 import type { FixtureData, SpaceData } from '../data/model.ts'
 import type { UserRec } from '../data/people.ts'
-import { blockedBy, homeSearch, invitesTo } from '../data/blocks.ts'
+import { blockedBy, homeSearch, invitesTo, stillOwns } from '../data/blocks.ts'
 import { openToOf } from '../data/sharing.ts'
 import { Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { actingTenant, HOME_ID } from '../places.ts'
@@ -135,9 +135,10 @@ function groupMember(d: FixtureData, g: { groupId: string; role: RoleRef }): Gro
 const personRef = ({ id, username, name }: UserRec) => ({ id, username, name })
 
 const invitedTo = (d: FixtureData, s: SpaceData, userId: string) =>
-  d.area.spaceInvites.find((i) => i.space === s.info.id && i.userId === userId)
+  d.area.spaceInvites.find((i) => i.space === s.info.id && i.userId === userId && stillOwns(d, i.space, i.by))
 
 function invite(c: Ctx, s: SpaceData, userId: string, role: RoleRef) {
+  c.data.area.spaceInvites = c.data.area.spaceInvites.filter((i) => i.space !== s.info.id || i.userId !== userId)
   c.data.area.spaceInvites.unshift({
     space: s.info.id,
     name: s.info.name,
@@ -152,7 +153,7 @@ function invite(c: Ctx, s: SpaceData, userId: string, role: RoleRef) {
 function invitedList(d: FixtureData, s: SpaceData): MemberInvite[] {
   if (!invitesTo(d, s) || !s.info.permissions.includes('members')) return []
   return d.area.spaceInvites
-    .filter((i) => i.space === s.info.id)
+    .filter((i) => i.space === s.info.id && stillOwns(d, i.space, i.by))
     .flatMap((i) => {
       const u = userOf(d, i.userId)
       const by = userOf(d, i.by)
@@ -184,9 +185,12 @@ function batchRow(
   )
   const me = meOf(c.data)?.id ?? ''
   const home = invitesTo(c.data, s)
-  // Someone who blocked the caller is as nobody, unless they are in or invited already.
+  // Someone who blocked the caller is as nobody, unless they are in or invited already, or, by username, on the
+  // caller's own list.
   const there = !!u && direct(c.data, s).some((m) => m.userId === u.id)
-  if (!u || (home && !there && !invitedTo(c.data, s, u.id) && blockedBy(c.data, u.id, me))) return out('not_found')
+  const own = !!u && !name.includes('@') && blockedBy(c.data, me, u.id)
+  const hidden = !!u && home && !there && !own && !invitedTo(c.data, s, u.id) && blockedBy(c.data, u.id, me)
+  if (!u || hidden) return out('not_found')
   if (seen.has(u.id)) return out('duplicate', u)
   seen.add(u.id)
   if (there) return out('already_member', u)

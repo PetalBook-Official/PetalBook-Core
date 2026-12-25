@@ -197,14 +197,14 @@ function addPeople(c: Ctx): PageSharing {
     const u = d.auth.users.find((y) => ('id' in x ? y.id === x.id : y.username === x.username.toLowerCase()))
     return { user: u?.id ?? '' }
   })
-  // Someone outside who blocked the caller is as nobody, one the caller blocked is said so; both before what the
-  // settings allow, which would tell the two from nobody.
+  // Someone outside whom the caller blocked is said so, and one who blocked the caller is as nobody; both before what
+  // the settings allow, which would tell the two from nobody.
   const me = d.auth.signedIn ?? ''
   wanted.forEach((w, index) => {
     if (!('user' in w) || !w.user || isInsider(d, s, w.user) || people.some((x) => x.user === w.user)) return
-    if (blockedBy(d, w.user, me)) throw new Refusal(404, 'user_not_found', 'There is no such person.', { index })
     if (blockedBy(d, me, w.user) && !('email' in (list[index] as object)))
       throw new Refusal(409, 'blocked_person', 'You blocked this person.', { index })
+    if (blockedBy(d, w.user, me)) throw new Refusal(404, 'user_not_found', 'There is no such person.', { index })
   })
   for (const w of wanted) mayGive(c, s, 'user' in w && (w.user === '' || isInsider(d, s, w.user!)), access)
   wanted.forEach((w, index) => {

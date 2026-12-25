@@ -24,6 +24,10 @@ export function directSpaces(d: FixtureData, userId: string): SpaceData[] {
 export const knows = (d: FixtureData, me: string, other: string) =>
   directSpaces(d, me).some((s) => d.area.members[s.info.id]?.some((m) => m.userId === other))
 
+// An invitation lasts while who sent it owns the space. A space the fixture keeps no members of is taken as theirs.
+export const stillOwns = (d: FixtureData, space: string, by: string) =>
+  d.area.members[space]?.some((m) => m.userId === by && m.role === 'owner') ?? true
+
 const WHOLE = /^@([^@\s]{2,32})$/
 
 // The people search of the personal home: A who blocked the caller is left out; "@name" and a whole address find one
