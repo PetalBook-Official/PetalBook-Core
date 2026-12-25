@@ -13,7 +13,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   unauthenticated: '用户名或密码不正确，或登录已失效。',
   unavailable: (p) =>
     p.wait ? `暂时无法连接，请 ${p.wait}后重试。你的内容不会丢失。` : '暂时无法连接，你的内容不会丢失，请稍后再试。',
-  rate_limited: (p) => (p.wait ? `尝试次数太多，请 ${p.wait}后再试。` : '尝试次数太多，请稍后再试。'),
+  rate_limited: () => '请稍后再试。',
   busy: '正在处理中，请稍后再试。',
   request_failed: '请求失败。',
   status: '对方返回了无法使用的状态。',

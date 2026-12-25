@@ -255,7 +255,7 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
           code === 'mail_not_configured'
             ? tm.account.notConfigured
             : code === 'rate_limited' && err instanceof ApiError
-              ? tm.account.rateLimited(t.auth.wait(err.retryAfter ?? 60))
+              ? tm.account.rateLimited
               : tm.account.failed,
       })
     }

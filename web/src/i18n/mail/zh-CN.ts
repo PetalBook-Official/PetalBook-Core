@@ -32,7 +32,7 @@ export const mailZhCN = {
     termsRequired: '须勾选同意后才能注册',
     domainNotAllowed: '该邮箱域名不在允许的范围内',
     closedNow: '注册刚刚被关闭。',
-    rateLimited: (wait: string) => `请求过多，请 ${wait} 后重试。`,
+    rateLimited: '请稍后再试。',
     sentTitle: '请查收邮件',
     sentBody: (email: string) =>
       `如无异常，确认邮件已发送到 ${email}。点击邮件中的链接即可创建账号，链接 24 小时内有效。如果没有收到，请检查垃圾邮件，或稍后重试。`,
@@ -113,7 +113,7 @@ export const mailZhCN = {
     sending: '正在发送…',
     sent: (email: string) => `验证邮件已发送到 ${email}，打开邮件中的链接即可（24 小时内有效）。`,
     notConfigured: '服务器尚未开通发信，因此当前无法验证邮箱。',
-    rateLimited: (wait: string) => `发送过于频繁，请 ${wait} 后重试。`,
+    rateLimited: '请稍后再试。',
     failed: '无法发送验证邮件',
     help: '已验证的邮箱可用于找回密码，也能让单点登录识别你的账号。',
   },
@@ -163,7 +163,7 @@ export const mailZhCN = {
     sentTitle: '请查收邮件',
     sentBody: '如果存在这样的账号，邮件已发出，其中的链接 1 小时内有效。无论是否存在该账号，此处的回复都相同。',
     off: '本服务器没有开通找回密码。请联系管理员。',
-    rateLimited: (wait: string) => `请求过多，请 ${wait} 后重试。`,
+    rateLimited: '请稍后再试。',
     failed: '无法提交',
   },
   reset: {

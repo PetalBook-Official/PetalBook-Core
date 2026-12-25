@@ -75,7 +75,7 @@ const isAppleRelay = (email: string) => email.toLowerCase().endsWith('@privatere
 const errorText = (err: unknown) => {
   if (!(err instanceof ApiError)) return tm.account.failed
   if (err.code === 'mail_not_configured') return tm.account.notConfigured
-  if (err.code === 'rate_limited') return tm.account.rateLimited(t.auth.wait(err.retryAfter ?? 60))
+  if (err.code === 'rate_limited') return tm.account.rateLimited
   return err.message
 }
 

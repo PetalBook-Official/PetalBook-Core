@@ -309,7 +309,7 @@ describe('signing in with a password', () => {
     await settle(() => passwordForm() !== null, 'the form')
     m!.fx.fail('POST', '/api/login', 429, { code: 'rate_limited' }, { headers: { 'Retry-After': '60' } })
     await submit(MOCK_ADMIN.username, 'wrong-password')
-    await settle(() => text().includes(t.auth.wait(60)) || /\d+ ?秒/.test(text()), 'the wait')
+    await settle(() => text().includes(ts.login.rateLimited), 'the wait')
   })
 
   it('a person who must use a passkey is told so after the right password, with the passkey button', async () => {
@@ -367,6 +367,23 @@ describe('the captcha on the sign-in form', () => {
     await click(buttonWith(ts.captcha.refresh))
     await settle(() => asked() > before, 'asked again with the name')
     expect(m!.requests.filter((r) => r.url === '/api/captcha?ctx=login').length).toBe(1)
+  })
+
+  it('says nothing of a question that has to wait, and asks it again by itself', async () => {
+    const limit = (after: string) =>
+      m!.fx.fail('GET', '/api/captcha', 429, { code: 'rate_limited' }, { headers: { 'Retry-After': after } })
+    const asked = () => m!.requests.filter((r) => r.url.startsWith('/api/captcha')).length
+    await open('/login')
+    await settle(() => asked() > 0, 'the first question')
+    limit('1')
+    await type(usernameInput(), 'someone')
+    const before = asked()
+    await act(async () => usernameInput().dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+    await settle(() => asked() === before + 1, 'the question that has to wait')
+    expect(text()).not.toContain(ts.login.rateLimited)
+    expect(buttonWith(ts.captcha.refresh)).toBeUndefined()
+    await act(async () => new Promise((r) => setTimeout(r, 1100)))
+    await settle(() => asked() === before + 2, 'asked again')
   })
 
   it('a wrong answer says so and shows a new challenge', async () => {

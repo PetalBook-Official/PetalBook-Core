@@ -122,14 +122,14 @@ describe('the two pages', () => {
     expect(slideNow()).toBeNull()
     vi.setSystemTime(5040)
     startSlide(main)
-    expect(slideNow()).toEqual({ how: 'open', began: 5040, ms: MS.page, curve: [0.3, 0.35, 0.1, 1] })
+    expect(slideNow()).toEqual({ how: 'open', began: 5040, ms: MS.page, curve: [0.4, 0, 0.2, 1] })
     vi.setSystemTime(5100)
-    expect(slideNow()).toEqual({ how: 'open', began: 5040, ms: MS.page, curve: [0.3, 0.35, 0.1, 1] })
+    expect(slideNow()).toEqual({ how: 'open', began: 5040, ms: MS.page, curve: [0.4, 0, 0.2, 1] })
     finish()
     expect(slideNow()).toBeNull()
     prepareSlide(main, true)
     startSlide(main)
-    expect(slideNow()).toEqual({ how: 'back', began: 5100, ms: MS.page, curve: [0.3, 0.35, 0.1, 1] })
+    expect(slideNow()).toEqual({ how: 'back', began: 5100, ms: MS.page, curve: [0.4, 0, 0.2, 1] })
   })
 
   it('stand at once: nothing fades in on the one that comes until it stands', () => {

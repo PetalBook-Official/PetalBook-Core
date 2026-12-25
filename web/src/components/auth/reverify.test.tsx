@@ -119,7 +119,7 @@ describe('verifying again before a high-risk action', () => {
     await open()
     await type(input('input[type="password"]'), 'slow')
     await click(button(tr.passwordSubmit))
-    await settle(() => dialog()!.textContent!.includes(tr.wait(t.auth.wait(20))), 'the cool-down')
+    await settle(() => dialog()!.textContent!.includes(tr.wait), 'the cool-down')
     await type(input('input[type="password"]'), 'again')
     expect(button(tr.passwordSubmit)!.disabled).toBe(true)
     expect(button(tr.emailMe)!.disabled).toBe(true)

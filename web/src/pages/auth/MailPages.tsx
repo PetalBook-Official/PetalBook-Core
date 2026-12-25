@@ -45,8 +45,6 @@ function useAccountsOnly() {
   return null
 }
 
-const rateText = (err: ApiError) => ts.login.rateLimited(t.auth.wait(err.retryAfter ?? 60))
-
 // --- registration ---------------------------------------------------------------
 
 export function RegisterPage() {
@@ -176,11 +174,11 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
       setAgain('')
       if (err instanceof ApiError && err.code === 'captcha_failed') {
         setError(answer ? ts.captcha.failed : ts.captcha.required)
-        void captcha.refresh()
+        void captcha.refresh(undefined, true)
         return
       }
       void captcha.refresh()
-      if (err instanceof ApiError && err.code === 'rate_limited') setError(rateText(err))
+      if (err instanceof ApiError && err.code === 'rate_limited') setError(ts.login.rateLimited)
       else if (err instanceof ApiError && err.code === 'registration_closed') setError(tm.register.closedNow)
       else if (err instanceof ApiError && err.code === 'slug_taken') setFields({ orgSlug: tm.register.orgSlugTaken })
       else if (err instanceof ApiError && err.code === 'slug_reserved')
@@ -433,7 +431,7 @@ export function RegisterConfirmPage() {
                       : code === 'sso_required' && err instanceof ApiError
                         ? err.message
                         : code === 'rate_limited' && err instanceof ApiError
-                          ? rateText(err)
+                          ? ts.login.rateLimited
                           : tm.confirm.failed,
         })
       },
@@ -670,11 +668,11 @@ export function ForgotPage() {
       setSent(true)
     } catch (err) {
       setBusy(false)
-      void captcha.refresh()
+      void captcha.refresh(undefined, err instanceof ApiError && err.code === 'captcha_failed')
       if (err instanceof ApiError && err.code === 'captcha_failed')
         setError(answer ? ts.captcha.failed : ts.captcha.required)
       else if (err instanceof ApiError && err.code === 'password_reset_off') setError(tm.forgot.off)
-      else if (err instanceof ApiError && err.code === 'rate_limited') setError(rateText(err))
+      else if (err instanceof ApiError && err.code === 'rate_limited') setError(ts.login.rateLimited)
       else setError(err instanceof ApiError ? err.message : tm.forgot.failed)
     }
   }
@@ -743,7 +741,7 @@ export function ResetPasswordPage() {
                 message:
                   err instanceof ApiError
                     ? err.code === 'rate_limited'
-                      ? rateText(err)
+                      ? ts.login.rateLimited
                       : err.message
                     : tm.reset.failed,
               },
@@ -800,7 +798,11 @@ export function ResetPasswordPage() {
       if (err instanceof ApiError && err.code === 'not_found') setCheck({ kind: 'invalid' })
       else
         setError(
-          err instanceof ApiError ? (err.code === 'rate_limited' ? rateText(err) : err.message) : tm.reset.failed,
+          err instanceof ApiError
+            ? err.code === 'rate_limited'
+              ? ts.login.rateLimited
+              : err.message
+            : tm.reset.failed,
         )
     }
   }

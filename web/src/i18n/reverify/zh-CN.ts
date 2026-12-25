@@ -31,7 +31,7 @@ export const reverifyZhCN = {
   signInHelp: '此操作会离开当前页面，登录后返回此处；页面上未保存的内容将丢失。',
   signInHelpInApp: '登录后会回到此处，页面上的内容不会丢失。',
   signInOnly: '你的账号没有可直接用于验证的方式。重新登录后即可继续。',
-  wait: (wait: string) => `尝试次数过多，请 ${wait}后再试。`,
+  wait: '请稍后再试。',
   failed: '验证失败，请重试。',
   cancel: '取消',
   canceled: '未验证身份，操作未执行。',

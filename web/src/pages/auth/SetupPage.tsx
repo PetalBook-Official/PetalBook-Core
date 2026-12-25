@@ -86,9 +86,8 @@ function SetupForm({ onMade }: { onMade: (answer: SignInAnswer) => void }) {
       setBusy(false)
       if (err instanceof ApiError && err.code === 'captcha_failed') {
         setError(sent ? ts.captcha.failed : ts.captcha.required)
-        void captcha.refresh()
-      } else if (err instanceof ApiError && err.code === 'rate_limited')
-        setError(ts.login.rateLimited(t.auth.wait(err.retryAfter ?? 60)))
+        void captcha.refresh(undefined, true)
+      } else if (err instanceof ApiError && err.code === 'rate_limited') setError(ts.login.rateLimited)
       else if (err instanceof ApiError && err.status === 403) setFieldError({ token: t.setup.badToken })
       else if (err instanceof ApiError && err.code === 'exists') setError(t.setup.exists)
       else if (err instanceof ApiError && err.code === 'invalid') setFieldError({ name: err.message })

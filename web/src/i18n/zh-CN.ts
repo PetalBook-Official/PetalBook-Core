@@ -1458,7 +1458,7 @@ export const zhCN = {
     title: '登录',
     submit: '登录',
     submitting: '正在登录…',
-    rateLimited: (wait: string) => `尝试次数太多，请 ${wait}后再试。`,
+    rateLimited: '请稍后再试。',
     failed: '登录失败',
   },
   setup: {

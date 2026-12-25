@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
 import { EASE, MS } from '@/lib/motion'
 import { installDomShims } from '@/testing/harness'
+import { Field } from '@/components/auth/Field'
 import { Button } from './button'
 import { exitGhostSwitch } from './exitGhost'
 import { Reveal, Steps, Swap } from './motion'
@@ -200,43 +201,45 @@ describe('a step', () => {
     expect(card.style.overflowX).toBe('')
   })
 
-  it('waits at its first frame while a phone changes its keyboard and draws nothing', async () => {
-    const calls: string[] = []
-    const animate = Element.prototype.animate
-    Object.assign(Element.prototype, {
-      animate(this: HTMLElement, frames: Keyframe[]) {
-        const a = fakeAnimate.call(this, frames)
-        return Object.assign(a, { pause: () => calls.push('pause'), play: () => calls.push('play') })
-      },
-    })
-    let now = 0
-    let next: (() => void) | undefined
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => ((next = () => fn(now)), 1))
-    const frame = (ms: number) => ((now += ms), next!())
+  it('keeps the keyboard of a phone as it is until the slide is over, and gives the new field the focus then', async () => {
     vi.mocked(window.matchMedia).mockImplementation(
       (media: string) => ({ matches: media.includes('max-width'), media }) as MediaQueryList,
     )
     document.documentElement.toggleAttribute('data-keyboard', true)
+    let said = ''
     const Page = ({ n }: { n: number }) => (
       <Steps step={`${n}`} depth={n} pages>
-        <p key={n}>{n}</p>
+        <div key={n}>
+          <Field
+            label={`${n}`}
+            type={n ? 'password' : 'text'}
+            onInput={(e) => (said = e.currentTarget.value)}
+            autoFocus
+          />
+        </div>
       </Steps>
     )
+    const at = () => document.activeElement as HTMLInputElement
+    const over = () => act(async () => played.forEach((p) => p.end()))
     try {
       await show(<Page n={0} />)
+      expect(host.contains(at())).toBe(true)
       await show(<Page n={1} />)
-      expect(calls).toContain('pause')
-      frame(16)
-      frame(170)
-      frame(16)
-      frame(16)
-      expect(calls).not.toContain('play')
-      frame(16)
-      expect(calls).toContain('play')
+      expect(at().dataset.keyboardKeeper).toBe('')
+      expect(at().type).toBe('text')
+      expect(played.length).toBeGreaterThan(0)
+      await over()
+      expect(host.contains(at())).toBe(true)
+      expect(at().type).toBe('password')
+      expect(document.querySelector('[data-keyboard-keeper]')).toBeNull()
+      // What is typed during the slide is not lost.
+      await show(<Page n={0} />)
+      at().value = 'a'
+      await act(async () => void at().dispatchEvent(new InputEvent('input', { bubbles: true })))
+      expect(host.contains(at())).toBe(true)
+      expect(said).toBe('a')
     } finally {
       document.documentElement.removeAttribute('data-keyboard')
-      Object.assign(Element.prototype, { animate })
     }
   })
 

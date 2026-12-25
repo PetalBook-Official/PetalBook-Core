@@ -534,7 +534,7 @@ describe('429 and 403 that are not about the origin', () => {
       status: 429,
       code: 'rate_limited',
       retryAfter: 42,
-      message: '尝试次数太多，请 42 秒后再试。',
+      message: '请稍后再试。',
       serverMessage: '慢一点',
     })
   })

@@ -7,7 +7,8 @@ import { Reveal, Steps, Swap } from '@/components/ui/motion'
 import { dropCover, raiseCover } from '@/components/ui/cover'
 import { ContactLink } from '@/components/moderation/ContactLink'
 import { useAuthTenant } from '@/pages/auth/authTenant'
-import { useStillPage } from '@/lib/stillPage'
+import { keyboardUp } from '@/hooks/use-keyboard-open'
+import { useMarkRoom, useStillPage } from '@/lib/stillPage'
 import { cn } from '@/lib/utils'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
@@ -52,6 +53,7 @@ export function AuthLayout({
   // Leaving for the app, a copy of the page stays over it until it is there; the next page of this kind has no need of it.
   const shell = useRef<HTMLDivElement>(null)
   const box = useStillPage()
+  useMarkRoom(shell)
   useLayoutEffect(() => {
     const el = shell.current
     dropCover()
@@ -62,6 +64,10 @@ export function AuthLayout({
       ref={shell}
       data-slot="auth-shell"
       data-box={box || undefined}
+      // A press on a button leaves the keyboard where it is: the next step has a field too.
+      onMouseDown={(e) => {
+        if (keyboardUp() && (e.target as Element).closest('button')) e.preventDefault()
+      }}
       className="flex min-h-svh flex-col bg-card sm:bg-[radial-gradient(60rem_28rem_at_50%_-8rem,color-mix(in_oklch,var(--brand)_9%,transparent),transparent)] sm:bg-muted/50 dark:sm:bg-background"
     >
       <div className="min-h-6 grow basis-0" aria-hidden="true" />

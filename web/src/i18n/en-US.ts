@@ -1488,7 +1488,7 @@ export const en: Messages = {
     title: 'Sign in',
     submit: 'Sign in',
     submitting: 'Signing in…',
-    rateLimited: (wait) => `Too many attempts. Try again in ${wait}.`,
+    rateLimited: 'Try again later.',
     failed: 'Could not sign in',
   },
   setup: {

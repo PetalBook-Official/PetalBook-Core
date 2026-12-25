@@ -280,9 +280,9 @@ html:is([data-view-as], [data-scoped], [data-announcing], [data-offline]):not([d
     background-origin: border-box;
 }
 /* The keyboard's room is the page's border: what stands in the middle stands in the middle of what is left, and goes there
-   with the keyboard instead of jumping. */
+   with the keyboard instead of jumping. (One keyboard takes another's place in no time: the page takes a little.) */
 [data-slot="auth-shell"] {
-    transition: border-bottom-width var(--keyboard-ms, 250ms) var(--keyboard-ease, ease-out);
+    transition: border-bottom-width max(var(--keyboard-ms, 250ms), 250ms) var(--keyboard-ease, ease-out);
 }
 html[data-keyboard] [data-slot="auth-shell"] {
     border-bottom-width: var(--window-under);
@@ -294,14 +294,15 @@ html[data-keyboard] [data-slot="auth-shell"] {
     overflow: hidden auto;
     overscroll-behavior: contain;
 }
-/* In a low view (`data-low-view`, lib/windowEdges) the mark makes room, and comes back with the height. */
+/* Where the title, the field and the button have no room beside it (`data-low`, lib/stillPage), the mark makes room, and
+   comes back with the height. */
 [data-slot="auth-mark"] {
     grid-template-rows: 1fr;
     transition:
-        grid-template-rows var(--keyboard-ms, 250ms) var(--keyboard-ease, ease-out),
+        grid-template-rows max(var(--keyboard-ms, 250ms), 250ms) var(--keyboard-ease, ease-out),
         opacity var(--transition-duration-base) ease-out;
 }
-html[data-low-view] [data-slot="auth-mark"] {
+[data-slot="auth-shell"][data-low] [data-slot="auth-mark"] {
     grid-template-rows: 0fr;
     opacity: 0;
     > * {
@@ -310,7 +311,7 @@ html[data-low-view] [data-slot="auth-mark"] {
     }
 }
 [data-slot="auth-mark"] > * {
-    transition: padding-bottom var(--keyboard-ms, 250ms) var(--keyboard-ease, ease-out);
+    transition: padding-bottom max(var(--keyboard-ms, 250ms), 250ms) var(--keyboard-ease, ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
     [data-slot="auth-mark"],

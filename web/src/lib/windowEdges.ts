@@ -4,6 +4,7 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
 import { listRoomOf } from './listRoom'
+import { motionOk } from './motion'
 import { moveRows } from './rowMove'
 import { onInsets, onKeyboardFrame, shareStatusBar, sharesStatusBar, type Insets } from './shell'
 import { setShellControls, titleBarState } from './titleBar'
@@ -102,9 +103,6 @@ let covered = 0
 // How many dialogs, sheets and the like lie over the page.
 let layers = 0
 
-// Less than this in view under the status, and the pages around the app go without their mark (edges.css).
-const LOW_VIEW = 480
-
 // How the keyboard moves, for what goes with it by the stylesheet (bars.css): set before anything hears of it that would be
 // laid out anew, or the movement would begin with the times of the one before.
 function moves() {
@@ -131,10 +129,9 @@ function look() {
   root().toggleAttribute('data-keyboard', now > 0)
   set('--keyboard', now || null)
   set('--view-h', now ? Math.round(page - hidden) : null)
-  const status = parseFloat(getComputedStyle(root()).getPropertyValue('--shell-top')) || 0
-  root().toggleAttribute('data-low-view', page - now - status < LOW_VIEW)
   if (!zoomed) push()
   if (!changed) return
+  if (!now) settle()
   clearTimeout(settling)
   if (owed && !now) settling = setTimeout(hold, BAR_BACK_MS)
   keepFieldInView()
@@ -155,6 +152,13 @@ function push() {
 // The room between the field and the edge of what scrolls it.
 const FIELD_GAP = 12
 
+// A page around the app that was scrolled for its field goes back to its top with the keyboard, or it would be left cut off.
+let lifted: Element | null = null
+function settle() {
+  lifted?.scrollTo?.({ top: 0, behavior: motionOk() ? 'smooth' : 'auto' })
+  lifted = null
+}
+
 // Scrolls what is around the field inside its dialog, or on the pages around the app, never the document.
 function showField(field: Element) {
   const layer = field.closest('[data-layer], [data-slot="auth-shell"]')
@@ -163,7 +167,12 @@ function showField(field: Element) {
     if (box.scrollHeight <= box.clientHeight || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue
     const r = field.getBoundingClientRect()
     // With the list it opens (lib/listRoom).
-    const at = { top: r.top, bottom: r.bottom + listRoomOf(field), height: r.height + listRoomOf(field) }
+    // Around the app with the button it is for, where there is room for both.
+    const button = layer.matches('[data-slot="auth-shell"]') && field.closest('form')?.querySelector('[type="submit"]')
+    const more = button ? button.getBoundingClientRect().bottom - r.bottom : 0
+    const under = r.height + more + 2 * FIELD_GAP <= box.clientHeight ? Math.max(0, more) : 0
+    const below = Math.max(under, listRoomOf(field))
+    const at = { top: r.top, bottom: r.bottom + below, height: r.height + below }
     const top = box.getBoundingClientRect().top + box.clientTop
     const bottom = top + box.clientHeight
     const tall = at.height + 2 * FIELD_GAP > box.clientHeight
@@ -171,6 +180,7 @@ function showField(field: Element) {
     if (tall && at.top <= top && at.bottom >= bottom) continue
     if (tall || at.top < top + FIELD_GAP) box.scrollTop += at.top - top - FIELD_GAP
     else if (at.bottom > bottom - FIELD_GAP) box.scrollTop += at.bottom - bottom + FIELD_GAP
+    if (box === layer && layer.matches('[data-slot="auth-shell"]') && box.scrollTop > 0) lifted = box
   }
 }
 
@@ -189,7 +199,10 @@ function keepFieldInView() {
   step()
 }
 // A finger that scrolls is not pulled back.
-const letGo = () => cancelAnimationFrame(following)
+const letGo = () => {
+  cancelAnimationFrame(following)
+  lifted = null
+}
 
 const focused = (e: FocusEvent) => {
   if (covered && e.target instanceof Element) showField(e.target)

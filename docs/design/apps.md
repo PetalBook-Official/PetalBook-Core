@@ -1685,6 +1685,23 @@ the document is as tall as the web view and never scrolls, with the keyboard or
 without. So the native scroll view stays at 0 there, and a tap on the system's status
 finds nothing to scroll. Every other page scrolls with the document.
 
+#### No device is written into the layout
+
+A phone that comes next year has another cut-out, other corners and another shape. So neither the web nor a shell knows
+devices:
+
+- **Ask the system** for whatever covers or cuts the window: safe areas, corners, the regions it keeps for itself, the
+  buttons of the window, the keyboard with its height, time and curve. A shell hands on what it was told, and the web lays
+  itself out by that. No model name, no list of screens, no height of a status bar or a camera.
+- **Measure whether something fits**, with the text as large as it is, rather than guess it from the height of a screen
+  (the mark of the sign-in: `useMarkRoom`).
+- **Limits that belong to the design** are allowed, as they say nothing of a device: from 768 px the wide layout, 44 px for
+  a finger, 16 px at the sides.
+- Where a system does not say something, the number that stands in for it has its reason beside it, and goes once the system
+  says it.
+- **Tests use made-up windows** besides the real ones: no status area and a very tall one, a camera at a side, low and
+  narrow windows, large text.
+
 ### 7.9 The app's own updates
 
 A desktop app that updates itself (PetalBook-Desktop, `docs/updates.md`, which

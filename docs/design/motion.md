@@ -34,7 +34,7 @@ How the web app moves: which changes have a transition, how long it takes, and w
 | `ease-enter` | `cubic-bezier(.22, 1, .36, 1)` | what arrives |
 | `ease-leave` | `cubic-bezier(.4, 0, 1, 1)` | what leaves the screen for good (a drawer) |
 | `ease-move` | `cubic-bezier(.32, .72, 0, 1)` | what goes from one place to another, height |
-| `ease-page` | `cubic-bezier(.3, .35, .1, 1)` | with `duration-page`: a whole screen in motion begins more gently, or half of the way is gone before the eye follows |
+| `ease-page` | `cubic-bezier(.4, 0, .2, 1)` | with `duration-page`: a whole screen in motion begins more gently, or half of the way is gone before the eye follows |
 
 Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone goes the width of the screen. Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range (320 for a sheet, 400 for a page) together.
 
@@ -203,8 +203,8 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 - `depth` gives the way: deeper comes from the right, back comes from the left, the same depth only fades.
 - Steps that are pages of their own, alike in shape (the tour), say how far they travel (`shift`): 64 px in 250 ms, the one before out in 200 ms.
 - On a phone the card of the pages without a session is the page (`pages`): the mark stands, and all the rest of the step goes the whole width of the screen, what both steps have as well, in the time and curve of [a page](#from-page-to-page) and without a fade.
-- **With a keyboard on the screen** a step's motion waits at its first frame until three frames came in a row, 400 ms at most: the new field takes the focus as it comes, the phone changes its keyboard, and draws nothing meanwhile (`Steps`, `whenDrawn`).
-- **The page stands above the keyboard** (`lib/stillPage`, edges.css): the keyboard's room is its border, so its middle is that of what is left, it goes there with the keyboard's own time and curve, and the system has no need to move it. With less than 480 px in view under the status (`data-low-view`) the mark and the line under it fade and close, and come back with the height. This goes by the height alone, on every device.
+- **With a keyboard on the screen** a step slides first, and the keyboard changes afterwards (`lib/keepKeyboard`): a phone that changes its keyboard draws nothing for a moment, and the slide was seen to stick. Until the slide is over a copy of the old field, which nobody sees, keeps the focus; then the new field gets it. What is typed meanwhile goes into the new field, which gets the focus at once.
+- **The page stands above the keyboard** (`lib/stillPage`, edges.css): the keyboard's room is its border, so its middle is that of what is left, it goes there with the keyboard's own time and curve, and the system has no need to move it. Where the mark, the title, the fields and the first button have no room together in what is in view, the mark and the line under it fade and close, and come back with the height. That is measured, with the text as large as it is and whatever covers the window's edges (`useMarkRoom`): no size of a device is written anywhere. A step that needs more room can take the mark away; it does not come back before the height changes.
 - Between two addresses (sign-in and sign-up) there is no way: a fade, and the card goes on from the height of the one before (`join`).
 
 ## The pages without a session
