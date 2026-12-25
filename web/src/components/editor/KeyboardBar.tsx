@@ -339,7 +339,7 @@ export function KeyboardBar({
         aria-label={t.keyboardBar.label}
         onKeyDown={onToolbarKeyDown}
         className={cn(
-          'bar-foot relative flex h-[calc(3.5rem+var(--view-under))] touch-pan-x items-center bg-background pb-(--view-under)',
+          'bar-foot relative flex h-[calc(3.5rem+var(--view-under))] touch-pan-x pointer-coarse:h-[calc(3.75rem+var(--view-under))] items-center bg-background pb-(--view-under)',
           barInsets,
         )}
       >
@@ -366,8 +366,10 @@ export function KeyboardBar({
   )
 }
 
-// One capsule (bars.css): the tools, and at its end what is always in reach.
-const CAPSULE = 'bar-group flex min-w-0 flex-1 items-center gap-0 overflow-hidden px-0 [--sep:transparent]'
+// One capsule (bars.css): the tools, and at its end what is always in reach. It is 48 px high, a little more than those
+// at the top: it lies right over the keys of the keyboard, and has their weight.
+const CAPSULE =
+  'bar-group flex min-w-0 flex-1 items-center gap-0 overflow-hidden px-0 [--bar-button:3rem] [--sep:transparent]'
 
 type Fit = ReturnType<typeof useToolFit>
 
@@ -398,11 +400,11 @@ function MainRow({
   const tools = useEditTools(editor, { seen: (id) => fit.roomy && fit.shown(id), pickers })
   const s = tools.state
   // The one that leads to everything else: it stands out from the tools beside it, with clear room around it in the
-  // capsule (7 px above and below, 9 at the round end).
+  // capsule (7 px on every side).
   const plus = (
     <span
       data-plus
-      className="relative -left-0.5 flex size-7.5 items-center justify-center rounded-full bg-primary text-primary-foreground"
+      className="relative -left-0.5 flex size-8.5 items-center justify-center rounded-full bg-primary text-primary-foreground"
     >
       <Plus />
     </span>
