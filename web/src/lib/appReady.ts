@@ -6,7 +6,7 @@
 // said where an error took the page's place.
 //
 // What is on the screen is read from the document, as what shows one is in many places.
-import { has, sayReady } from './shell'
+import { has, sayReady, sayShown } from './shell'
 
 // Never a screen: code that has not arrived (CodeWait), what ErrorBoundary shows, and the error of a gate that is a
 // fault of the interface (ErrorState).
@@ -24,14 +24,18 @@ const SECTION = '[data-skeleton="section"]'
 // How long the answers are waited for: what shows the wait then counts as a screen, as the interface is there.
 const DATA_MS = 10_000
 
+// The app's launch screen stands over the page until the page has something to show (`app.shown`): a screen, or what
+// says that something is wrong. Where the answers take longer than this, the shapes that wait for them.
+const SHOWN_MS = 4_000
+
+const CRASH = '[data-slot="crash"], [data-slot="error-state"]'
+
 export function installAppReady(root: Element) {
-  if (!has('app.ready')) return
-  let waited = false
   // Text or something to act on: an empty box is not a screen.
   const filled = (el: Element) => el.textContent!.trim() !== '' || el.querySelector(CONTROL) !== null
   // A page's own `main`, or what stands in place of it (ErrorState).
   const drawn = () => [...root.querySelectorAll('main, [data-slot="error-state"]')].some(filled)
-  const usable = () => {
+  const usable = (waited: boolean) => {
     // Anywhere in the document: a part of a dialog may be what is missing.
     if (document.body.querySelector(NEVER) !== null) return false
     // The settings are over the page and can be used, whatever the page behind them still reads or does not draw. Their
@@ -41,6 +45,14 @@ export function installAppReady(root: Element) {
     if (root.querySelector(WAITING) !== null) return waited
     return drawn()
   }
+  if (has('app.ready')) watch(usable, DATA_MS, sayReady)
+  if (has('app.shown'))
+    watch((waited) => usable(waited) || document.body.querySelector(CRASH) !== null, SHOWN_MS, sayShown)
+}
+
+// Says it once, when what is on the screen is so and has been painted. After `ms` it is asked of a screen that waits too.
+function watch(is: (waited: boolean) => boolean, ms: number, say: () => void) {
+  let waited = false
   let asked = false
   let done = false
   // After the screen has been painted: the second frame comes after the first one was. A hidden document has no frames.
@@ -49,14 +61,14 @@ export function installAppReady(root: Element) {
     else requestAnimationFrame(() => requestAnimationFrame(then))
   }
   const look = () => {
-    if (done || asked || !usable()) return
+    if (done || asked || !is(waited)) return
     asked = true
     afterPaint(() => {
       asked = false
       // The screen may have moved on by then.
-      if (done || !usable()) return
+      if (done || !is(waited)) return
       stop()
-      sayReady()
+      say()
     })
   }
   // Frames asked for before the document was hidden do not come: ask again.
@@ -64,21 +76,21 @@ export function installAppReady(root: Element) {
     asked = false
     look()
   }
-  const watch = new MutationObserver(look)
+  const changes = new MutationObserver(look)
   const data = setTimeout(() => {
     waited = true
     look()
-  }, DATA_MS)
+  }, ms)
   // There is no time after which the screen is no longer looked at: the app's 20 seconds stop while it is in the
   // background, and the clock here does not.
   function stop() {
     done = true
-    watch.disconnect()
+    changes.disconnect()
     document.removeEventListener('visibilitychange', again)
     clearTimeout(data)
   }
   // The body, which holds the dialogs too.
-  watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+  changes.observe(document.body, { childList: true, subtree: true, characterData: true })
   document.addEventListener('visibilitychange', again)
   look()
 }

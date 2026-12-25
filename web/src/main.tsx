@@ -5,6 +5,7 @@ import './index.css'
 import App from './App.tsx'
 import { installAppReady } from './lib/appReady'
 import { installFocusRing } from './lib/focusRing'
+import { installIconSize } from './lib/iconSize'
 import { installKeyboardAway } from './lib/keyboardAway'
 import { installLastPointer } from './lib/lastPointer'
 import { installStaleChunkHandler } from './lib/staleChunk'
@@ -16,6 +17,8 @@ installStaleChunkHandler()
 installTitleBar()
 // So that the first page drawn already reaches the window's edges.
 installWindowEdges()
+// Icons as large as the text, where the system makes that larger.
+installIconSize()
 // A tap beside a field, or a drag of the page, puts a touch screen's keyboard away.
 installKeyboardAway()
 // What shows on hover, for a mouse attached to a touch screen.
