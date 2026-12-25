@@ -139,8 +139,10 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 	if err := putCopy(context.WithoutCancel(ctx), q, state); err != nil {
 		return "", err
 	}
+	c := newCopy(state)
+	c.own = s.ownIn(id)
 	s.mu.Lock()
-	s.copies[state.ID] = newCopy(state)
+	s.copies[state.ID] = c
 	s.mu.Unlock()
 	s.changed()
 	s.poke()
@@ -264,12 +266,17 @@ func (s *Service) makeLocked(ctx context.Context, id string, c *copyState, a *ac
 	if cred == nil || cred.Ended {
 		return noSignIn()
 	}
+	net, over := s.unmetered(ctx, c)
+	defer over()
+	if metered(net) && !s.allHere(ctx, id) {
+		return errMetered
+	}
 	s.at("make:row")
 	if err := cred.up.Register(ctx, r.Space, a.install, s.opt.Device); err != nil {
 		return err
 	}
 	s.at("make:registered")
-	tip, err := s.fill(ctx, r, a)
+	tip, err := s.fill(ctx, net, r, a)
 	if err != nil {
 		return err
 	}
@@ -349,10 +356,11 @@ func (s *Service) accountOf(r row) *account {
 }
 
 // fill makes the folder of a copy: every commit and folder of the space, and
-// the contents of its files as they are now. It returns the commit.
-func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
+// the contents of its files as they are now. It returns the commit. net is ctx for
+// what is asked of the server (unmetered); with Git nothing is cut off.
+func (s *Service) fill(ctx, net context.Context, r row, a *account) (string, error) {
 	if s.opt.Stores != nil {
-		return s.fillStore(ctx, r)
+		return s.fillStore(ctx, net, r)
 	}
 	if free, err := s.opt.FreeDisk(s.opt.Layout.Dir); err == nil && free < lowDisk {
 		return "", ErrDiskFull

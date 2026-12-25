@@ -77,6 +77,8 @@ async function call(name: string, payload?: object): Promise<void> {
 
 // The interface works: it can be used (lib/appReady says when).
 export const sayReady = () => void call('app.ready')
+// The app may take its launch screen away.
+export const sayShown = () => void call('app.shown')
 export const setTitleBar = (bar: TitleBar) => call('titlebar.set', bar)
 // Resolves when the menu closes.
 export const popupMenu = (at: { x: number; y: number }) => call('menu.popup', at)

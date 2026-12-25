@@ -138,10 +138,13 @@ export function ErrorState({
 
   const Title = place === 'screen' ? 'h1' : place === 'part' ? 'p' : 'h2'
   const large = place !== 'part'
+  // The whole window is never blank, not even for the first frames of a fade: this stands at once in the place of the wait.
+  const whole = place === 'screen'
   return (
     <div
       ref={box}
       data-slot="error-state"
+      data-stands={whole ? 'all' : undefined}
       data-fault={(error !== undefined && error !== null && !(error instanceof ApiError)) || undefined}
       className={cn(
         'box-border flex flex-col items-center justify-center px-4 text-center',
@@ -149,7 +152,10 @@ export function ErrorState({
         away && place === 'part' && 'py-8',
       )}
     >
-      <div key={`${away !== null} ${tries}`} className="pb-fade flex flex-col items-center">
+      <div
+        key={`${away !== null} ${tries}`}
+        className={cn('flex flex-col items-center', (!whole || tries > 0) && 'pb-fade')}
+      >
         {place === 'screen' ? (
           <LargeLogo className="mb-6 size-19" />
         ) : (
@@ -179,7 +185,7 @@ export function ErrorState({
       {error instanceof ApiError && error.request && <RequestDetails error={error} number={error.request} />}
       {(onRetry || (more && !away)) && (
         // Outside what is keyed above: the button that was pressed stays, with the focus.
-        <div className="pb-fade flex flex-col items-center gap-3">
+        <div className={cn('flex flex-col items-center gap-3', !whole && 'pb-fade')}>
           {onRetry && (
             <Button
               ref={button}

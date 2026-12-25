@@ -45,6 +45,8 @@ type device struct {
 	phone bool
 	// writes: it may be written in all the same (Options.Writes).
 	writes bool
+	// metered is Options.Metered.
+	metered bool
 	// app, when set, is the app's sign-in: a token is in no file.
 	app copies.Credential
 	// final, when set, bounds the last sending of a close.
@@ -132,6 +134,7 @@ func (d *device) open() {
 			return d.clock
 		},
 		Running: func() time.Duration { d.mu.Lock(); defer d.mu.Unlock(); return d.ran }}
+	opt.Metered = d.metered
 	if runtime.GOOS != "windows" {
 		opt.SetInUse(func() []string { d.mu.Lock(); defer d.mu.Unlock(); return slices.Collect(maps.Keys(d.inUse)) })
 	}
@@ -238,7 +241,7 @@ func (d *device) killAt(step string, nth int, f func()) (next *device) {
 	case <-dead:
 	}
 	d.gone = true
-	next = openDevice(d.t, to, func(n *device) { n.phone, n.writes = d.phone, d.writes })
+	next = openDevice(d.t, to, func(n *device) { n.phone, n.writes, n.metered = d.phone, d.writes, d.metered })
 	// When all is over it goes on after all, on a disk nobody looks at any more,
 	// so that it can be closed: the test's folder is deleted next, and Windows
 	// deletes no open file.

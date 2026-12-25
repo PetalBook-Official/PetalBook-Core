@@ -66,6 +66,7 @@ A message about a failed try stays while the next try runs, at 60%, and fades in
 
 - **By itself.** A component that starts with `if (query.isPending) return <SectionSkeleton />` needs nothing more. A placeholder says that it is one (`usePlaceholder`), and when it leaves the page, what stands in its place fades in over 200 ms, without travel. The content is not wrapped and not made anew: focus, values and scrolling are its own.
 - **Words, a spinner.** `<Arrive waiting={query.isPending && <p>{t.loading}</p>}>…</Arrive>`. Never bare.
+- **The whole window** is never blank: an error that takes the place of the wait for the app itself stands at once (`ErrorState`, `place="screen"`).
 - **Nothing at all.** A part that shows nothing while it waits is given `pb-fade` where it moves nothing, `<Reveal>` where it needs room.
 - **Late, once.** A placeholder shows after 150 ms. One that follows another (the code of a page, then its data) goes on with the same wait: it neither waits again nor fades in again. The same holds when nothing stands between the two for a moment (a redirect), and when one is drawn anew.
 - **The same room.** The placeholder has the size of what comes. Where the number of rows is known, it has that many. Words that are known before the answer stand in it unseen, so they break where the real ones do.
