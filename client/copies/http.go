@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"petalbook.app/core/client/localapi"
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/space"
 )
 
 const (
@@ -34,6 +36,9 @@ const (
 	filesIdle = 2 * time.Minute
 	// maxAnswer bounds a JSON answer.
 	maxAnswer = 32 << 20
+	// maxApplied bounds that to an apply, which may have every text that was sent,
+	// merged, and written as JSON.
+	maxApplied = 2 * space.MaxApplyText
 )
 
 type httpUpstream struct {
@@ -78,6 +83,10 @@ type wireError struct {
 	Path    string   `json:"path"`
 	Copies  *string  `json:"copies"`
 	Remove  []string `json:"remove"`
+	Files   []struct {
+		Page string `json:"page"`
+		Path string `json:"path"`
+	} `json:"files"`
 }
 
 // send makes one request with a token. body is asked for again when the token
@@ -166,12 +175,16 @@ func scrubbed(err error, tok string) error {
 	return errors.New(strings.ReplaceAll(gitstore.Scrub(err.Error()), tok, "***"))
 }
 
+// maxRefused is how much is read of a refusal: one that names every file of the
+// largest change is a few megabytes.
+const maxRefused = 16 << 20
+
 // refused reads an answer that is not a success.
 func (h *httpUpstream) refused(resp *http.Response) error {
 	after := retryAfter(resp.Header.Get("Retry-After"), h.now())
 	var e wireError
 	ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	data, rerr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	data, rerr := io.ReadAll(io.LimitReader(resp.Body, maxRefused))
 	well := rerr == nil && ct == "application/json" && json.Unmarshal(data, &e) == nil && e.Error != ""
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode/100 == 5 && resp.StatusCode != http.StatusInsufficientStorage:
@@ -180,7 +193,7 @@ func (h *httpUpstream) refused(resp *http.Response) error {
 		}
 		return &Unavailable{RetryAfter: after, Err: fmt.Errorf("%d %s", resp.StatusCode, e.Error)}
 	case !well || !ours(resp) || resp.StatusCode/100 == 3:
-		return &Unavailable{Offline: true, RetryAfter: after, Err: fmt.Errorf("what answered (%d) is not the server", resp.StatusCode)}
+		return &Unavailable{Offline: true, TooLarge: resp.StatusCode == http.StatusRequestEntityTooLarge, RetryAfter: after, Err: fmt.Errorf("what answered (%d) is not the server", resp.StatusCode)}
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden && (e.Copies != nil || len(e.Remove) > 0) {
 		ended := &Ended{Remove: e.Remove, Code: e.Error, Msg: e.Message}
@@ -189,7 +202,11 @@ func (h *httpUpstream) refused(resp *http.Response) error {
 		}
 		return ended
 	}
-	return &Refusal{Status: resp.StatusCode, Code: e.Error, Msg: e.Message, Path: e.Path, RetryAfter: after}
+	re := &Refusal{Status: resp.StatusCode, Code: e.Error, Msg: e.Message, Path: e.Path, RetryAfter: after}
+	for _, f := range e.Files {
+		re.Files = append(re.Files, RefusedFile{Page: f.Page, Path: f.Path})
+	}
+	return re
 }
 
 // retryAfter reads the header, in seconds or as a date; 0 for none. A day is
@@ -210,10 +227,10 @@ func retryAfter(v string, now time.Time) time.Duration {
 func (h *httpUpstream) call(ctx context.Context, timeout time.Duration, method, path string, in, out any) error {
 	ctx, cancel := h.within(ctx, timeout)
 	defer cancel()
-	return h.exchange(ctx, nil, method, path, in, out)
+	return h.exchange(ctx, nil, method, path, in, out, maxAnswer)
 }
 
-func (h *httpUpstream) exchange(ctx context.Context, moved func(), method, path string, in, out any) error {
+func (h *httpUpstream) exchange(ctx context.Context, moved func(), method, path string, in, out any, most int64) error {
 	var body func() (io.ReadCloser, int64, error)
 	if in != nil {
 		data, err := json.Marshal(in)
@@ -236,7 +253,7 @@ func (h *httpUpstream) exchange(ctx context.Context, moved func(), method, path 
 	if ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); ct != "application/json" {
 		return offline(fmt.Errorf("the answer is %q, not JSON", ct))
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, most))
 	if err != nil {
 		return offline(err)
 	}
@@ -448,19 +465,38 @@ func (h *httpUpstream) Apply(ctx context.Context, space string, c Change) (Appli
 		in.Files = append(in.Files, w)
 	}
 	var a struct {
-		Commit    string            `json:"commit"`
+		Commit string `json:"commit"`
+		Files  []struct {
+			Page    string  `json:"page"`
+			Path    string  `json:"path"`
+			Blob    string  `json:"blob"`
+			Deleted bool    `json:"deleted"`
+			Content *string `json:"content"`
+		} `json:"files"`
 		Conflicts []json.RawMessage `json:"conflicts"`
 		Written   int               `json:"written"`
 	}
 	ctx, moved, done := h.moving(ctx, h.sendIdle)
 	defer done()
-	if err := h.exchange(ctx, moved, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/apply", in, &a); err != nil {
+	if err := h.exchange(ctx, moved, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/apply", in, &a, maxApplied); err != nil {
 		return Applied{}, err
 	}
 	if !isCommit(a.Commit) {
 		return Applied{}, offline(errors.New("the answer names no commit"))
 	}
-	return Applied{Commit: a.Commit, Conflicts: len(a.Conflicts), Written: a.Written}, nil
+	out := Applied{Commit: a.Commit, Files: make([]filestore.AnsweredFile, len(a.Files)), Conflicts: make([]Conflict, len(a.Conflicts)), Written: a.Written}
+	for i, f := range a.Files {
+		out.Files[i] = filestore.AnsweredFile{Page: f.Page, Path: f.Path, Blob: f.Blob, Deleted: f.Deleted}
+		if f.Content != nil {
+			out.Files[i].Text = []byte(*f.Content)
+		}
+	}
+	for i, c := range a.Conflicts {
+		if json.Unmarshal(c, &out.Conflicts[i]) != nil {
+			out.Conflicts[i] = Conflict{} // of a later server: it counts as one, and no more is known
+		}
+	}
+	return out, nil
 }
 
 func (h *httpUpstream) Files(ctx context.Context, space string, paths []string, each func(string, int64, io.Reader) error) error {

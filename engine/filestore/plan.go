@@ -47,7 +47,7 @@ type unsent struct {
 	recs   map[key]*record
 	at     map[string]key
 	held   map[string]error
-	sent   map[string][]key
+	sent   map[string]map[key]bool
 	wayBad bool
 }
 
@@ -194,9 +194,24 @@ func (s *Store) inParts(look looker, read func(most int) (n int, err error)) err
 // and of the database only what says the same as before.
 func (s *Store) planSet(ctx context.Context, pl *placing, is unsent, look looker) error {
 	var set comingSet
+	asked := map[string]bool{} // pages the set was asked for with
 	if err := look(func() (err error) {
 		if set, err = getComing(ctx, s.db); err != nil {
 			return err
+		}
+		if set.Whole && set.Since != "" {
+			ids, err := aheadOf(ctx, s.db)
+			if err != nil {
+				return err
+			}
+			for _, id := range ids {
+				asked[id] = true
+			}
+			if !set.Begun {
+				if err := backAtTip(ctx, s.db, set); err != nil {
+					return err
+				}
+			}
 		}
 		loose, err := getState(ctx, s.db, stateLoose)
 		pl.loose = loose != ""
@@ -266,7 +281,7 @@ func (s *Store) planSet(ctx context.Context, pl *placing, is unsent, look looker
 		}
 	}
 	every := set.Whole && set.Since == "" && !set.Begun
-	items, undo := s.items(is, files, had, waiting, seconds, every)
+	items, undo := s.items(is, files, had, waiting, seconds, every, asked)
 	for _, i := range items {
 		if i.here && !i.gone && i.has && i.old.side.Blob == i.next.Blob && i.old.side.Size >= 0 {
 			i.next.Size = i.old.side.Size // also of one whose text only the folder has

@@ -7076,7 +7076,8 @@ however long the header is (up to 256 KB).
 file in that version. `change` is `add`, `edit` (content changed), `move`
 (only the path changed) or `delete`. A version in which the page was deleted
 has no `rev`. `via` is `mcp` or `token` for a commit made through MCP or with an API
-token (its `Changed-via` trailer, see "MCP"), and absent otherwise.
+token (its `Changed-via` trailer, see "MCP"), `offline` for a change that a device made
+in its copy of the space ("Offline copies: the routes of a device"), and absent otherwise.
 
 #### `GET /api/spaces/{space}/pages/{id}/versions/{commit}`
 
@@ -13144,7 +13145,8 @@ line feed, with the bytes of a text right after the line that announces it.
   page that is gone has the id it had. A move is two lines, a page gone from one
   path and there at another. `mode` and `blob` are missing where `deleted`.
 - **`text: true`**: `size` bytes follow, and then the next line. It is said for
-  pages and for the settings under `.petalbook/`. Attachments, other files,
+  pages, for the settings under `.petalbook/`, and for the files `.gitkeep`, which keep
+  folders without a page. Attachments, other files,
   symbolic links (`120000`) and other repositories (`160000`) are only listed.
 - **`also` lists every file with such an id**, when more than one has it.
 - **A page of `also` that the space does not have** is
@@ -13243,6 +13245,11 @@ What a device wrote, as one change: one commit, or nothing.
   many commits the files come has no limit of its own and hardly costs time. The
   change is made whole, and other saves in the space wait while its files are
   written, about a second for each 1,000 pages.
+- **A folder without a page** is kept by the file `<folder>/.gitkeep`, the only hidden
+  file that is taken; at the top of the space it is `400 invalid`. It is empty, but for
+  one that somebody has written a text into: that moves and is deleted with its folder.
+  An empty one for a folder that has one already changes nothing, and is answered with
+  the `blob` that is there.
 - **An attachment**, under `assets/`, is never put over another: other bytes at a path
   that is taken are `409 conflict` with `path`. Some spaces keep their attachments
   outside the repository. For the device the difference is this: `changes` does not
@@ -13308,7 +13315,7 @@ Refusals, all with nothing written:
 | | |
 |---|---|
 | `409 base_unknown` | `files` names every file, as `{"page", "path"}`, whose base the server cannot use: the commit is not in the history any more, or did not have that blob at that path; the change is not there. The device compares ids and says what these come from now. The other files are not judged |
-| `400 invalid` | `path` says which file: a name no system can store, a path under `.petalbook/`, a page whose text has another id, two files that are one or that come from one, a base that is not said in full, a folder where a file is |
+| `400 invalid` | `path` says which file: a name no system can store, a hidden file, a path under `.petalbook/`, a page whose text has another id, two files that are one or that come from one, a base that is not said in full, a folder where a file is |
 | `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
 | `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
 | `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |
@@ -13525,7 +13532,9 @@ answers, and so do pages. An address or an id can be used on either side as it i
 off, every request but `GET` and `HEAD` is `403 no_permission`, an earlier version of a
 page is `503 not_cached`, and `/device/api/copies` with what is below it is not answered.
 What follows holds when it is on. A write needs `Content-Type: application/json`, and may
-have `PetalBook-Request` (see "Answers that never came").
+have `PetalBook-Request` (see "Answers that never came"). Every answer of the engine's
+has `PetalBook-API: 1`, refusals and those of `/device/api/copies` too: the page takes one
+without it for something else's.
 
 | Written on the device | Route below `/device/api/spaces/{space}` |
 |---|---|
@@ -13542,8 +13551,9 @@ have `PetalBook-Request` (see "Answers that never came").
   types, templates, preferences and all that is kept under `.petalbook/`), and the
   history of a page with its earlier versions. Nothing was changed.
 - **A move or deletion of a folder that would change the settings of the space too**, as
-  that of a folder with a type of its own does, is `409 online_only` as a whole: a device
-  cannot send settings.
+  that of a folder with a type, a look or pinned pages of its own does, is `409 online_only` as a whole: a device
+  cannot send settings. So is the move of a folder with a file in it that is not on the
+  device, which holds pages and lists the rest.
 - `403 no_permission` is a space that this person may only read, or may not write in now.
   A text that is refused stays in the page, and a draft stays where it is.
 
@@ -13562,11 +13572,12 @@ and asks no server. The app says when to ask again, with the event `copies.chang
 | `reason` (beside `copies`) | Why nothing is asked of the server for any of them: `other_person`, `locked` (before the first unlock after a start) or `paused`. Left out when it is asked |
 | `space`, `name`, `personal` | The space, and whether it is the person's own |
 | `state` | `making` (the first copy; it cannot be opened yet), `syncing`, `ok`, `unsent`, `offline`, `readonly`, `removing` or `error` |
-| `reason` | Why, or what it waits for: a word such as `unshared`, `gone`, `client_too_old`, `disk_full` or `waiting`. One that is not known is passed over. Left out when there is none |
+| `reason` | Why, or what it waits for: a word such as `unshared`, `gone`, `client_too_old`, `disk_full` (no room on the device), `server_full` (the server has no room for what is to be sent) or `waiting`. One that is not known is passed over. Left out when there is none |
 | `files`, `of` | How far the first copy is; `of` is 0 when that is not known |
 | `unsent` | How many pages and files have something the server does not have. **Each counts once**, whatever was done to it: a page with a draft, one that was moved and changed, and a deleted one are 1 each. Those in `held` are among them |
 | `held` | How many of them the server does not take. They stay on the device, and the others are sent |
 | `conflicts` | Of how many pages both versions were kept, in the last change that had such a page, since the app started |
+| `aside` | How many texts are kept beside the space that the person was not told of yet, see `POST …/aside` below. Left out when it is 0 |
 | `synced`, `keptUntil`, `next` | Milliseconds since 1970: the last sync; until when a copy is held that the server does not give any more; the next try. Left out when there is none |
 
 ### `GET /device/api/copies/{space}/unsent`
@@ -13600,15 +13611,57 @@ first copy is not whole.
 | `unreadable` | What was written cannot be read from the disk any more. It is not deleted, and nothing is sent of it |
 
 - `held` is there when the server does not take it: `too_large` (`limit` is the largest
-  size in bytes), `refused`, `name` (some systems cannot store the name), `not_a_page` (a
-  page without a usable id, or not text), `not_an_ordinary_file` or `with_a_held_file` (it
-  belongs with one that is held). It is tried again when it is another text.
+  size in bytes, left out when nobody said it), `refused`, `name` (a hidden file, which no
+  space takes), `not_a_page` (a page without a usable id, or not text),
+  `not_an_ordinary_file` or `with_a_held_file` (it
+  belongs with one that is held: it takes its place, or shows it), `copy_setting` (a
+  setting of the space, which only the server changes) or `not_on_this_device` (a file
+  that was moved here, of which the device never had the content, and which the server
+  does not have any more where it was). It is tried again when it is another text, when
+  the server's limit is another one, and with a sync that the person asks for. One that
+  is held keeps nothing else from going.
+- `aside` is as in `copies`, and left out when it is 0.
 - `conflicts` are as in the answer of `apply` (see "Offline copies: the routes of a
   device"), and a kind that is not known is passed over.
 
 The list has no parts. It is short but for a folder with thousands of pages that was
 moved, so it is asked for when it is shown or when `unsent` is another number, and not
 with every change.
+
+**How it is sent.** What is not sent goes in parts of at most 10,000 files and 64 MiB.
+Files that take each other's places, and a page with an attachment it shows, are in one
+part; so is a moved folder that fits. When the server does not take a file, that is held
+and the rest goes. When it has no room (`507`), the space has the reason `server_full`,
+everything stays, and only deletions go until something is changed here, the person asks
+for a sync or a day has passed: room is made elsewhere too, so once a day the smallest
+part is tried, and the rest follows when that is taken. A `413` that a proxy before the
+server gives is dealt with like the server's own, after the server was asked whether it
+has the change: it goes in smaller parts, and a single file that is still too large is
+held as `too_large` without a `limit`.
+
+When the server was put back to an older state and does not have what an edit began from
+(`409 base_unknown`), the edit goes as it is if the page is the same there, as a new page
+that names the first one in `conflict_of` if it is another, and as the page itself if
+there is none.
+
+### `POST /device/api/copies/{space}/aside`
+
+When a server was put back to an older state, the device takes over what it has, and may
+have had the last copy of a newer text. That is not sent by itself. It is kept beside the
+space, and is in what `ExportUnsent` writes, in the folder for kept files. So is what
+was damaged, or had no place in the space.
+
+The page says that there are `aside` such texts and how long they stay, and offers the
+export, where the app can export one space (`copies.export`, server-spaces-offline.md §7);
+elsewhere it says nothing, so that nothing is deleted that nobody could get at. **An export
+does not count as told by itself**: the person may give up when they are asked where the
+files are to go. The page sends that number once `copies.export` has succeeded, which it
+does only when the files are saved, or when the person puts the message away:
+
+`{"shown": 3}` answers `{"aside": 0}`, what is still to be told. When there is another
+number by now nothing is noted, and the answer is that number. **A text is deleted 30
+days after the page has said so, never before that**, and a wrong date does not shorten
+the time. `400 invalid` for a number below 0, `404 not_found` as above.
 
 ### `POST /device/api/copies/{space}/settle`
 
@@ -13626,7 +13679,7 @@ is given up ends it, and nothing is lost by that.
   anything else it stays with the device, and says why.
 - `reason` is there when `settled` is false: `offline` (the server was not reached),
   `held` (the server does not take something), `unsent` (something is left all the same,
-  written meanwhile for example), or a `reason` of the copy.
+  written meanwhile for example), or a `reason` of the copy or of all of them.
 - `unsent` is what is left, counted as above.
 - `404 not_found` as for `unsent`. Asked again it does the same again.
 

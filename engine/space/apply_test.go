@@ -398,7 +398,7 @@ func TestApplyRefusesAndChangesNothing(t *testing.T) {
 			t.Fatalf("%s: journal left: %v", name, ops)
 		}
 	}
-	for _, p := range []string{"", ".petalbook/space.yml", ".petalbook/types/x.md", ".git/config", ".gitignore", "Sub/.gitattributes", "Sub/.gitkeep",
+	for _, p := range []string{"", ".petalbook/space.yml", ".petalbook/types/x.md", ".git/config", ".gitignore", "Sub/.gitattributes", ".gitkeep",
 		"../out.md", "a/../b.md", "/abs.md", "a//b.md", "Assets/x.png", "assets/.x", "assets/../x", "x\x00.md", "a\nb.md", "CON:.md", "End ", "New.md/x.csv", "\xff.md"} {
 		try(fmt.Sprintf("path %q", p), deviceBo, "c", ErrApplyPath, raw(p))
 	}

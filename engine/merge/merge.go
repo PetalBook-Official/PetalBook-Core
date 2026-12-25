@@ -446,6 +446,14 @@ func conflictCopy(t *entry, merged Page, used func(id string) bool) Page {
 	return Page{ID: id, Path: path.Join(path.Dir(merged.Path), stem+ext), Data: data}
 }
 
+// ConflictCopy is the text of p as a page of its own beside it, as a merge keeps
+// what it cannot combine: with the id CopyID, and in the header the page it is of.
+// The path may be taken.
+func ConflictCopy(p Page) Page {
+	t := &entry{id: page.Parse(p.Data).Meta().ID(), data: p.Data}
+	return conflictCopy(t, p, func(string) bool { return false })
+}
+
 const idAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 // CopyID is the id the conflict copy of this version of a page gets when

@@ -1197,7 +1197,16 @@ so no call hands a page over.
   (`local.db`), the spaces, what is not sent, the attachments. Two accounts share no
   file and no search. The desktop keeps one state for all of them, since its window
   shows them together.
-  - **Signing out deletes the folder.** A mark is written in it first, then it gets
+  - **Signing out asks about what is not sent.** The app says what the person chose:
+    send first, export, or discard. Without a choice, or when something is left that
+    the choice does not cover, nothing is deleted and the engine goes on. Pages,
+    deletions, drafts, a change without an answer, and files that were taken out of
+    the space and kept all count, and what cannot be read counts too. The same holds
+    for an account that is not open (`Forget`), but nothing can be sent from it. An
+    export needs no network and no access to the space, and goes to a folder outside
+    of the accounts. A space whose access was taken away is exported in the same way
+    (`Export`) before it is removed.
+  - **Then it deletes the folder.** A mark is written in it first, then it gets
     another name, then it goes. A sign-out that is cut off is finished by the next
     start, or by `Forget`. It works without a network; the server is told if it
     answers within three seconds. Until the folder is gone the account cannot be
@@ -1244,12 +1253,23 @@ so no call hands a page over.
   - Every part ends with a line that says so. Without it nothing is taken for
     complete.
   - After the server went back to an older state, `follows` is false, and the device
-    compares ids (`contents=none`).
+    compares ids (`contents=none`). The device also asks for the commits of the
+    answers to its own changes: a server that lacks one of them went back too, even if
+    it still has the commit of the copy. What is replaced then is kept beside the
+    copy, since this may be the last device that has it. It is told of once, is in the
+    export, and goes 30 days after that, never before it was shown.
   - The phone keeps for each page the commit, path and blob the server had it at, and
     computes blob ids itself (`sha1("blob <n>\0" + bytes)`). That is the `base` of
     each file in `apply` (§1.3), so writing works without Git, and without having all
     of the space from one commit.
   - A phone has no local history; online it shows the server's.
+- **Nothing the server refuses holds back the rest of a space.** A phone sends in
+  parts, each a change of its own, and what belongs together stays in one part. After a
+  refusal it first asks by the change's id whether the change was made. If not, the
+  named file is held with its reason and the rest goes; when no file is named, the part
+  is halved until the file is found. Without room at the server everything stays and
+  only deletions go. An edit whose base the server does not have begins again from what
+  the server has (`filestore.Rebase`). docs/api.md has what the page is told.
 - So the desktop paints phones into no corner. The protocol never asks a
   device for a Git object, and the merge lives in `engine/merge`, which knows
   no Git.

@@ -102,15 +102,18 @@ type Engine struct {
 	mgr     *spaces.Manager
 	copies  *copies.Service
 	api     *localapi.Local
+	web     http.Handler // what Handle asks: api behind routes
 	sign    *signIn
 
 	stop context.Context // ends the requests of Handle
 	end  context.CancelFunc
 	news chan struct{} // something changed
 
-	mu         sync.Mutex
-	closed     bool
-	signingOut bool
+	mu     sync.Mutex
+	closed bool
+	// leaving: a sign-out was asked for, and may still be refused. signingOut:
+	// the folder is only to be deleted.
+	leaving, signingOut bool
 	// claims are those who need that nobody else opens the folder: the open
 	// engine, and a sign-out until all is deleted.
 	claims int
@@ -122,7 +125,7 @@ type Engine struct {
 // Open opens the folder of an account, or makes it. It asks no server, and goes
 // on with what the last run left. Accounts whose sign-out was cut short are
 // deleted first.
-func Open(ctx context.Context, o Options) (_ *Engine, err error) {
+func Open(ctx context.Context, o Options) (*Engine, error) {
 	origin, err := copies.ParseOrigin(o.Origin, false)
 	if err != nil {
 		return nil, err
@@ -146,21 +149,28 @@ func Open(ctx context.Context, o Options) (_ *Engine, err error) {
 		return nil, err
 	}
 	o.Dir = dir
-	e := &Engine{opt: o, account: id, root: filepath.Join(dir, id), news: make(chan struct{}, 1), claims: 1, over: make(chan struct{})}
-	if !claim(e.root) {
+	root := filepath.Join(dir, id)
+	if !claim(root) {
 		return nil, ErrOpen
 	}
-	defer func() {
-		if err != nil {
-			release(e.root)
+	var e *Engine
+	if err = finishRemovals(dir, root); err == nil {
+		if err = os.MkdirAll(root, 0o700); err == nil {
+			e, err = open(ctx, o, root, true)
 		}
-	}()
-	if err := finishRemovals(dir, e.root); err != nil {
+	}
+	if err != nil {
+		release(root)
 		return nil, err
 	}
-	if err := os.MkdirAll(e.root, 0o700); err != nil {
-		return nil, err
-	}
+	return e, nil
+}
+
+// open opens the folder root, which the caller has claimed and the engine gives
+// up when it is closed. Without start it is for a look at what there is: nothing
+// is noted of a sign-in, and nothing begins.
+func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, err error) {
+	e := &Engine{opt: o, account: filepath.Base(root), root: root, news: make(chan struct{}, 1), claims: 1, over: make(chan struct{})}
 	if e.state, err = localstate.Open(ctx, filepath.Join(e.root, "local.db")); err != nil {
 		return nil, err
 	}
@@ -184,7 +194,7 @@ func Open(ctx context.Context, o Options) (_ *Engine, err error) {
 	e.mgr = spaces.New(spaces.Options{Registry: reg, MaxOpen: 4, Logger: o.Logger, Open: func(ctx context.Context, s spaces.Entry) (*space.Space, error) {
 		// Nobody else writes in these folders, so none is looked through again for
 		// a page that is not in the lists.
-		so := space.Options{Root: lay.Root(s), Identity: &space.Identity{SpaceID: s.ID}, StateDir: lay.StateDir(s.ID), ResyncInterval: time.Hour, Logger: o.Logger}
+		so := space.Options{Root: lay.Root(s), Identity: &space.Identity{SpaceID: s.ID}, StateDir: lay.StateDir(s.ID), ResyncInterval: time.Hour, ServerKeeps: true, Logger: o.Logger}
 		e.copies.OpenOptions(s, &so)
 		sp, err := space.Open(so)
 		if err == nil {
@@ -209,15 +219,20 @@ func Open(ctx context.Context, o Options) (_ *Engine, err error) {
 	if e.copies, err = copies.New(ctx, co); err != nil {
 		return nil, err
 	}
-	if _, err := e.copies.ConnectWith(ctx, origin, o.Person, o.Name); err != nil {
-		return nil, err
+	if start {
+		if _, err := e.copies.ConnectWith(ctx, o.Origin, o.Person, o.Name); err != nil {
+			return nil, err
+		}
 	}
 	if e.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: e.mgr, State: e.state, MayWrite: func(id string) bool { return e.copies.MayWrite(id) == nil }, AutoCleanupTick: -1, Logger: o.Logger}); err != nil {
 		return nil, err
 	}
+	e.web = e.routes()
 	e.stop, e.end = context.WithCancel(context.Background())
 	go e.tell()
-	e.copies.Start()
+	if start {
+		e.copies.Start()
+	}
 	return e, nil
 }
 
@@ -347,6 +362,25 @@ func (e *Engine) Drop(ctx context.Context, id string, sure bool) error {
 	return e.copies.Unkeep(ctx, id, sure)
 }
 
+// Export writes what of a copy is only on this device to dir, a new folder
+// outside of Options.Dir (copies.Service.ExportUnsent). It needs neither a
+// network nor access to the space, so it is what to offer before Drop for a copy
+// that has something unsent and can send no more. Nothing is deleted by it, and texts
+// kept beside the copy count as told of only once the page says so, after the person
+// has saved the files (POST /device/api/copies/{space}/aside).
+func (e *Engine) Export(ctx context.Context, id, dir string) error {
+	e.mu.Lock()
+	closed := e.closed
+	e.mu.Unlock()
+	if closed {
+		return ErrClosed
+	}
+	if err := e.outside(dir); err != nil {
+		return err
+	}
+	return e.copies.ExportUnsent(ctx, id, dir)
+}
+
 // SyncNow brings all copies in step now, and returns when that is done. What a
 // server asked to wait for is still waited for.
 func (e *Engine) SyncNow(ctx context.Context) error {
@@ -397,6 +431,8 @@ type SpaceState struct {
 	// since the State is asked for often: which ones they are is in
 	// copies.Service.Unsent, and for the web app in /device/api/copies/{space}/unsent.
 	Unsent, Held, Conflicts int
+	// Aside is copies.Unsent.Aside.
+	Aside int
 	// Times in milliseconds since 1970, 0 for none: the last sync, until when a
 	// copy is held that the server does not give any more, and the next try.
 	Synced, KeptUntil, Next int64
@@ -424,14 +460,14 @@ func (e *Engine) State() State {
 	}
 	for _, s := range e.copies.List() {
 		st := SpaceState{ID: s.ID, Space: s.Space, Name: s.Name, Personal: s.Personal, State: s.State, Reason: s.Reason, Error: s.Error,
-			Files: s.Progress.Files, Of: s.Progress.Of, Unsent: s.Unsent, Held: len(s.Held), Conflicts: s.Conflicts, Synced: ms(s.Synced), KeptUntil: ms(s.KeptUntil), Next: ms(s.Next)}
+			Files: s.Progress.Files, Of: s.Progress.Of, Unsent: s.Unsent, Held: len(s.Held), Conflicts: s.Conflicts, Aside: s.Aside, Synced: ms(s.Synced), KeptUntil: ms(s.KeptUntil), Next: ms(s.Next)}
 		if st.Reason == "" {
 			switch {
 			case out.Reason != "":
 				st.Reason = out.Reason
 			case st.Next > 0:
 				st.Reason = ReasonWaiting
-			case st.State == copies.StateOK:
+			case st.State == copies.StateOK && !e.opt.Writes:
 				st.Reason = ReasonNotYet
 			}
 		}

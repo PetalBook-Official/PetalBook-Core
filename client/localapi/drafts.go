@@ -1,10 +1,8 @@
 package localapi
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"time"
 
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/engine/index"
@@ -265,23 +263,15 @@ func (h *Handlers) answerBulk(c *Call, res space.BulkResult, err error) {
 }
 
 // dropDrafts notes the pages that were just deleted for the host and removes
-// every user's drafts of them. The
+// every user's drafts of them, also when the client has gone. The
 // pages are gone: a failure here is logged, not reported as theirs.
 func (h *Handlers) dropDrafts(c *Call, ids []string) {
 	c.Deleted = ids
 	if len(ids) == 0 {
 		return
 	}
-	// Not the request's own context: the pages are deleted whether or not the
-	// client is still there, and their drafts must not be left behind. Each
-	// page has its own time, so one slow answer does not cost the rest theirs.
-	for _, id := range ids {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(c.R.Context()), 5*time.Second)
-		err := h.drafts.DeletePage(ctx, c.Space.ID, id)
-		cancel()
-		if err != nil {
-			h.log.Warn("could not discard the drafts of a deleted page", "space", c.Space.ID, "page", id, "error", err)
-		}
+	if err := h.drafts.DeletePages(c.R.Context(), c.Space.ID, ids); err != nil {
+		h.log.Warn("could not discard the drafts of deleted pages", "space", c.Space.ID, "pages", len(ids), "error", err)
 	}
 }
 
