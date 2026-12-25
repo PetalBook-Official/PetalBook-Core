@@ -338,6 +338,10 @@ export const tenantsEn: TenantsMessages = {
         after: 'Tell them once it starts',
         before: 'Ask them first',
       },
+      'people.homeSearch': {
+        all: 'Everyone',
+        known: 'Only people one shares a space with, or by whole username or email address',
+      },
       'sharing.maxOpen': {
         anyone: 'Anyone with the link',
         signedIn: 'Anyone signed in, with the link',
@@ -605,6 +609,7 @@ export const tenantsEn: TenantsMessages = {
       'sharing.newPeoplePerHour': 'New people one person may share pages with in an hour',
       'sharing.peoplePerPage': 'People one page may be shared with by name',
       'people.showEmails': 'People of an organization see each other’s email address',
+      'people.homeSearch': 'Finding people outside organizations',
       'exports.members': 'Who may download pages, folders and spaces as files',
       'exports.days': 'Days an export is kept before it is removed',
       'exports.maxBytes': 'Total room all stored exports may take on the server',
@@ -684,6 +689,8 @@ export const tenantsEn: TenantsMessages = {
         'Counts the people added by name and the invitations that wait. People who are over a lowered number stay. An organization can only set a lower number.',
       'people.showEmails':
         'On: where people are chosen or listed, the people of an organization are shown with their email address. Off: with their username. People outside the organization never see an address. An organization can only turn it off.',
+      'people.homeSearch':
+        'Who the people search lists in the personal home. A whole username, starting with @, or a whole verified email address finds its account under either choice.',
       'sharing.spaceDefault':
         'The general access that a new space starts with. Changing it does not open or close existing spaces. When it is locked, every space of the organization has this access, including existing ones. Personal spaces are not affected.',
       'exports.members':

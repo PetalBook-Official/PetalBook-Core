@@ -3370,16 +3370,21 @@ All need `members` and a session; an administrator who is not a member can only 
   - anything else, in the names, the shown addresses and the usernames of the organization's active members; in a space
     without an organization nobody is found this way. `q` has from 1 to 100 characters.
 
-  An exact username counts against `sharing.newPeoplePerHour`, found or not (`429 rate_limited`, `Retry-After`).
+  An exact username of a person the caller does not know counts against `sharing.newPeoplePerHour`, found or not
+  (`429 rate_limited`, `Retry-After`; see "The lookup budget"). Someone outside the space's organization who blocked
+  the caller is not found (see "Blocking, and invitations to a space").
 - **The checks of `POST`**, in this order: `400 invalid` (an empty or too long list, an entry with other than one of the
   three, an access that is no `read` or `edit`, an address that is none); `403 takeover_required`; `409
   setting_restricted` when `adding` does not have the access for one of them, or nobody outside may be added; `404
-  user_not_found`, with `index`, for an account that is not there, is disabled, or is suspended in the organization; `409
+  user_not_found`, with `index`, for an account that is not there, is disabled, is suspended in the organization, or is
+  outside it, not on the page and has blocked the caller (asked **before** the `409 setting_restricted` of an outsider,
+  which would separate these from nobody; nothing of the request is written); `409 blocked_person`, with `index`, for
+  someone outside the organization whom the caller blocked and who is not on the page; `409
   page_people_limit` with `current: {"max"}` when people and invitations would be more than `sharing.peoplePerPage`; `429
   rate_limited` past `sharing.newPeoplePerHour` new people and invitations by the caller in an hour.
 - An address is a person's only when it is the one **shown** for an active member of the organization; every other one is
   invited, and the answer never says whether it has an account.
-- Whoever is added gets the notification `page_shared`, and no mail.
+- Whoever is added gets the notification `page_shared`, and no mail; none when they blocked the caller.
 - What a person added by name has does not depend on the link, the general access or a takedown. It stays when the one who
   added them leaves.
 
@@ -3401,9 +3406,15 @@ whether the address has an account or not. The mail says who shares what and has
 has no secret. If an account holds the address verified, its person also gets the notification `page_shared`, with
 `invited: true`.
 
+- **A holder who blocked the inviter.** The inviter gets the same answer, the same waiting row and the same counts. A
+  holder outside the organization gets no mail and no notice, the row is not in their `invited`, and
+  `GET /api/shared/{space}/{id}` and accepting answer `404 not_found`; after unblocking a row that still waits is shown.
+  An active member of the space's organization gets no mail and no notice, but sees the invitation and can accept it.
+  Where the address is one the caller blocked, nothing is said and the page is shared.
 - **The right is made when the invitation is accepted**, by an account that holds the address verified, as it holds then.
   `GET /api/shared/{space}/{id}` answers such a person, when nothing else opens the page for them, with the invitation
-  only: `{"invited": {"by": "Li Wen", "email": "sam@example.com", "access": "read"}}`; no title and no text.
+  only: `{"invited": {"by": "Li Wen", "byId": "01JC8N4X2M", "email": "sam@example.com", "access": "read"}}`; no title
+  and no text. `byId` is the inviter's account, `""` when it is gone: a block can start from it.
 - `POST /api/shared/{space}/{id}/accept`: they are on the page by name, `204`. The one who shares now sees their name and
   username and not the address any more. The settings, the page and the number of people are asked again: `404
   not_found` when it would not open. A person who is on the page already gets the access of the invitation.
@@ -3415,7 +3426,7 @@ has no secret. If an account holds the address verified, its person also gets th
 |---|---|
 | `PATCH …/pages/{id}/sharing/invited/{invitation}` `{"access"}` | changes what it will give |
 | `DELETE …/pages/{id}/sharing/invited/{invitation}` | takes it back; also when it is gone |
-| `POST …/pages/{id}/sharing/invited/{invitation}/resend` | the mail again: at most once in 10 minutes and five times in all, `429 rate_limited`; `409 mail_not_configured` on a server without mail |
+| `POST …/pages/{id}/sharing/invited/{invitation}/resend` | the mail again: at most once in 10 minutes and five times in all, `429 rate_limited`; `409 mail_not_configured` on a server without mail. The mail is queued after the answer, which does not depend on it |
 
 All answer as `GET …/sharing`; `404 not_found` for an invitation that is not of the page. An invitation gives no account:
 on a server that takes no registrations only people with an account can accept.
@@ -3509,7 +3520,7 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 | `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter"}`: whether the page changed, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
 | `GET /api/shared/{space}/{id}/files/{path}` | a file that the text or the cover of the last commit uses, with the headers of "Files". Every other path is `404`, also that of a file that exists |
 | `DELETE /api/shared/{space}/{id}/me` | takes the page out of the caller's "Shared with me": their name comes off the page, and what the link gave them ends; the link opens it again. Needs a session. `204`; `404` when there was nothing, and for a blocked person |
-| `GET /api/shared?cursor=` | needs a session: the pages the caller was added to by name or opened by a link and has now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access", "by"}], "next": "", "invited": [{"space", "page", "by", "email", "access", "at"}]}`. `at` is when they were added or opened it, `title` the last known one, `by` the name of who added them, `""` for a link. `invited`, on the first page only: the invitations that wait for an address the caller holds verified, without a title. A page of the list can have fewer than 50 items, or none, and still have a `next` |
+| `GET /api/shared?cursor=` | needs a session: the pages the caller was added to by name or opened by a link and has now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access", "by"}], "next": "", "invited": [{"space", "page", "by", "byId", "email", "access", "at"}]}`. `at` is when they were added or opened it, `title` the last known one, `by` the name of who added them, `""` for a link, and `byId` of an invitation the inviter's account, `""` when it is gone. `invited`, on the first page only: the invitations that wait for an address the caller holds verified, without a title. A page of the list can have fewer than 50 items, or none, and still have a `next` |
 
 ### Editing a page that is shared
 
@@ -3696,7 +3707,11 @@ caller holds every permission of it (an administrator who is not a member is nev
 
 ### `GET /api/spaces/{space}/members`
 
-Needs `read`. `{"members": [{…}]}`: owners first, then by name. `general` beside it is
+Needs `read`. `{"members": [{…}], "invited": [{…}]}`: the members, owners first, then by name. `invited`,
+always there, is the open invitations of a space of the personal home, newest first:
+`{"user": {"id", "username", "name"}, "role", "by": {"id", "username", "name"} | null, "created"}` (`by` is null
+when that account is gone). It is `[]` for a caller without `members`, and in an organization's or a
+personal space. `general` beside them is
 the general access in effect, `{"who": "organization", "access": "read"}`, or `null` while only members have the space (see "Sharing: a
 space open to its organization").
 
@@ -3707,7 +3722,17 @@ Needs `members`. `{"username": "tang", "role": "editor"}`. `201` with the member
 they are a member already; `409 personal_space` for a personal space;
 `400 invalid` for a role that is neither one of the three nor a space role of the space's
 organization; `403 forbidden` (`outranked`) for a role holding permissions the caller lacks in the
-space.
+space. In an organization the person is added though they blocked the caller, and gets no notice; the
+answer says nothing of that.
+
+**A space of the personal home** invites instead, when a member adds someone else (not through the
+administration): `202 {"invited": true}`, and the person is a member only once they accept (see "Blocking,
+and invitations to a space"). Oneself, and an administrator acting through the administration, are `201` as
+above. The refusals of an invitation come in this order: `409 personal_space` and the role as above; `409
+already_member` (in place of `exists`); `409 already_invited`; `409 blocked_person` (the caller blocked
+them); `404 user_not_found` (nobody, and a person who blocked the caller: byte for byte the same);
+`429 rate_limited` ("The lookup budget"); `409 invites_full` with `limit` (a space has at most 1,000 open
+invitations). Another role for an invited person: withdraw and invite again. No mail is sent.
 
 ### `PATCH /api/spaces/{space}/members/{user}`
 
@@ -3728,14 +3753,21 @@ remaining owner; the same goes for `PATCH`): make someone else an owner first.
 Removing someone else whose role holds permissions the caller lacks is `403 forbidden`
 (`outranked`). The removed member's very next request to the space answers `404 not_found`.
 
+For a person who is invited and not a member, it withdraws the invitation: `204`, needs `members`, and
+`outranked` as for a member with that role. Their own way is declining it. Nobody is told; the notice
+they got stays, without its buttons.
+
 ### Direct members of a space: audit
 
+Inviting a person to a space of the personal home and withdrawing the invitation are audited as
+`space_member_invited` and `space_invite_withdrawn` (`space`, `role`); accepting it is
+`space_member_added` with `via` `invite` and the inviter. Declining is not.
 Adding a person to a space, changing their role and removing them (or their
 leaving) are audited, in the organization the space belongs to, as
 `space_member_added`, `space_member_role_changed` and `space_member_removed`
 (the audit table of "Groups"). `via` says how: `member` (a member with `members`
 in the space), `admin` (an administrator of the organization who is not a member of
-it, `tenant.spaces.manage`), `self` (the person leaving) and `move` (a space
+it, `tenant.spaces.manage`), `self` (the person leaving), `invite` (the person accepting an invitation) and `move` (a space
 moved to another organization: the people who are not people of the target lose
 their place; one row for the space, written in the organization the space left,
 as `space_moved_tenant`, and for a merge `merge`). A person added by file
@@ -3768,6 +3800,29 @@ found by them this way, administrators included, as the people they could
 share a space with (the same as the members lists of the spaces they are in
 already show). Disabled and deleted people are not listed; nothing but the id,
 username and name is.
+
+**In the personal home**, searching as a person (both routes; not with `group`, and not through the
+administration, which list as above), `q` is read like this, under the setting `people.homeSearch`:
+
+| `q` | `all` | `known` |
+|---|---|---|
+| `@name` | the person of the personal home with exactly this username | the same |
+| has `@` inside and is a valid address | the person who holds that address verified | the same |
+| anything else, 2 to 80 characters | the match above, over all people | the same match, over the direct members of the spaces the caller is a direct member of |
+
+The answer keeps its shape. `@` followed by something no username can be (they have 2 to 32 characters)
+answers an empty list and costs nothing. An address finds nobody when it is unverified or was confirmed
+only by an organization's administrator, when its account is disabled, or when its person is in an
+organization. "Direct" means not through a group, and only spaces of the personal home count. A person
+who blocked the caller is never listed, by any of the three; the caller's own blocks do not hide anyone
+here (adding then says `blocked_person`). `@name` and an address count against "The lookup budget".
+
+| Setting | Values | Layers | Default |
+|---|---|---|---|
+| `people.homeSearch` | `all` < `known` (the later the stricter) | site | `known` |
+
+`GET /api/settings` has `{"key": "people.homeSearch", "effective": "known"}` in `settings`, only while the
+organization the request acts in is the personal home; the web words the help of its field with it.
 
 `GET /api/people?q=&group={id}` searches the people of that group's tenant,
 for who holds `tenant.groups.manage` there or administers the group ("Group
@@ -3804,18 +3859,30 @@ result per row, in order: `{"row" (from 1), "user" (as sent), "role", "status",
 | `status` | Meaning |
 |---|---|
 | `ok` | space or group batch: the person is (would be) added |
+| `blocked_person` | space batch of the personal home: the caller blocked this person |
 | `already_member` | already in the space or group (tenant batch: an account that exists, with no group to add) |
 | `not_found` | nobody has this username or address; in a space or group batch also an account of another tenant or a disabled one (as the single add tells them, so that a batch cannot ask the site which accounts exist) |
 | `other_tenant` | no longer answered (3.7): a person who is not in the organization is told no differently from nobody, so an address is invited and a username is `invalid` |
 | `disabled` | tenant batch: a disabled account of the tenant; it is not invited (it still holds its address) |
 | `email_taken` | tenant batch: a deleted account not yet purged holds the address; it is not invited (an address a live account holds is invited like any other: 3.7) |
-| `already_invited` | tenant batch: the address has an open, unexpired invite of the tenant; no new one is made or mailed |
+| `already_invited` | tenant batch: the address has an open, unexpired invite of the tenant; no new one is made or mailed. Space batch of the personal home: the person has an open invitation to the space |
 | `invalid` | an empty or malformed `user`, an unknown `role`, an unknown group name, a username in a tenant batch for someone with no account |
 | `duplicate` | the same person (or address) as an earlier row |
 | `forbidden` | the caller's own row in a group batch (use the single add, which asks a reason); an owner added by an administrator who is not a member of the space (a takeover); a tenant batch row that names groups, for a caller without `tenant.groups.manage` in the tenant |
 | `added` | tenant batch: an existing person put into the groups of the row |
-| `invited` | tenant batch: a new address; an invite is (would be) made |
-| `failed` | tenant batch: the group could not take the person (`detail` says why) |
+| `invited` | tenant batch: a new address; an invite is (would be) made. Space batch of the personal home, in place of `ok`: the person is (would be) invited |
+| `failed` | tenant batch: the group could not take the person. Space batch of the personal home: the space has 1,000 open invitations (`detail` says why) |
+
+**A space batch of the personal home** (by a member, not through the administration) invites as the single
+add does, by the same rule for each row: `already_member`, `already_invited`, `blocked_person`,
+`not_found`, else `invited`; the caller's own row is as before. A `not_found` row has only `row`, `user`,
+`role` and `status`: a person who blocked the caller is answered as a name nobody has, also when named by
+address, and a second row for them is `not_found`, not `duplicate`. This is settled before duplicates are
+looked for and before any `userId`, `username` or `name` is filled in. In an organization's space a person
+who blocked the caller is added as anyone, without a notice. Rows naming people the caller does not know
+count against "The lookup budget": over it the whole request is `429 rate_limited`, and a request with more
+new ones than the whole limit could never pass, so it is `400 too_many_new_people` with `limit`; either way
+nothing is written and no row is answered, in a dry run too.
 
 Tenant batch rows. `role` is `member` (default), `viewer` or `admin`; `name` is the name
 the invite starts with; `groups` are names of local groups of the tenant (an
@@ -7534,14 +7601,16 @@ the file is named `petalbook-account-data.zip`.
   "sign_in_required" | "disabled"}` for it, and nothing of it is anywhere else (no name, groups, spaces, notifications, audit
   rows or the spaces of the tokens bound to it). The README says so: sign in to that organization and ask again to include it.
   An organization that was entered has `included: true`.
-- **The zip.** Every file is made from the rows of this one person, read by their id; nothing of another person is in it.
+- **The zip.** Every file is made from the rows of this one person, read by their id; nothing of another person is in it
+  beyond the names of the people they blocked and of who invited them.
   No password hash, token value (a token's name, access, spaces and dates only), passkey key or credential, sealed token of
   a linked account, or session id is ever written. Times are RFC 3339 in UTC.
 
 | File | Holds |
 |---|---|
 | `account.json` | `profile` (id, username, name, primary email and whether it is verified, language, whether there is a picture, passkey required, site administrator, disabled), `emails` (address, primary, verified, added), `preferences` (language), `linkedAccounts` (provider name and kind, the subject id (how the provider names the person) and login there, whether it is used to sign in, dates), `passkeys` (name, synced, created, last used), `apiTokens` (name, access, organization slug, spaces, created, expires, last used, revoked), and `created` |
-| `memberships.json` | `personalHome` (the role and the groups there), `organizations` (slug, `included`, name, role, state, how they joined, when, and the groups of the person in each; only slug, `included: false` and `reason` for one that was not entered), and `spaces` (id, name, organization slug, personal, the role, whether it comes through a group, `owner`, and for the spaces the person owns `exportLink`: the app address of the space's export section, `/settings/general?space={id}#space-export-title`, to put after the address the person uses for PetalBook; the app opens the settings of that space on its export section) |
+| `memberships.json` | `personalHome` (the role and the groups there), `organizations` (slug, `included`, name, role, state, how they joined, when, and the groups of the person in each; only slug, `included: false` and `reason` for one that was not entered), and `spaces` (id, name, organization slug, personal, the role, whether it comes through a group, `owner`, and for the spaces the person owns `exportLink`: the app address of the space's export section, `/settings/general?space={id}#space-export-title`, to put after the address the person uses for PetalBook; the app opens the settings of that space on its export section), and `invitations` (the open invitations to spaces the person has: `[{"space", "name", "role", "by", "created"}]`) |
+| `blocks.json` | `{"blocks": [{"username", "name", "created"}]}`: the people the person blocked, without ids. Nothing says who blocked the person |
 | `notifications.json` | `notifications`: id, time, kind, `ref`, `payload`, read and when, newest first (at most 5,000; `truncated` says more were left) |
 | `sign-ins.json` | `events`: the person's own rows of the audit log of the last 90 days in the `security` and `signins` categories, those they made and those about their account: time, `event` (the audit kind), category, `method`, `outcome` (`ok`, `failed` or `blocked`), `by` (`you`; `no one signed in` for a row with no actor, such as a request about the account made by whoever typed its name; `someone else (an administrator)`; or `another account`), `ip` and `userAgent` only on the rows the person made themself (never for the others, so a stranger's address is not given), and the few fields of the row's detail that say how and why; at most 20,000 (`truncated`). The rows of an organization that was not entered are left out. `openSessions`: the sessions open now (started, last used, method, client, user agent; no id; not the held ones nor those past their lifetimes that the sweep has not deleted yet). The server stores no approximate location, so none is given |
 | `todos.json` | `todos`: the person's own to-dos in the To-do shape (see "To-dos"), newest first, done ones included; one whose page was lost lacks `space`, `page` and `pageTitle` |
@@ -9733,7 +9802,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | kind | made by | payload |
 |---|---|---|
 | `problems` | derived: the problems in the index of each space the person can write in; no row | `{"space": name, "total": n, "counts": {"no_id": 1, …}, "sig": "…"}` |
-| `invite` | adding the person to a space (`POST …/members`), unless they added themselves; a change of role is not one | `{"space", "role", "by"}` |
+| `invite` | adding the person to a space (single or batch), unless they added themselves or they blocked who added them; in a space of the personal home, inviting them; a change of role is not one; `ref` is the space | `{"space", "role", "by", "byId", "invited"?: true}` (`byId` is who did it; `invited` in the personal home: the notice asks, and offers "Accept" and "Decline" while the invitation is in `GET /api/account/space-invites`) |
 | `sync` | the remote of a space the person owns needs attention (`error`, `rewritten`), and works again after it did; "offline" comes back by itself and is not told, and a state is compared with the last one that was not "offline" (error, offline, error is told once; error, offline, ok is told "ok") | `{"space", "event": "failed" \| "ok", "state", "kind"}` (`kind` is the error's kind: `auth`, `hostkey`, `clone`, a connection code) |
 | `mention` | reserved: there are no mentions yet | |
 | `todo` | the to-do scheduler (see "To-dos"): a to-do's reminder fired; `ref` is the space (`""` for a to-do with no page); written in the firing's transaction, for a person who could read the space then, and for none whose account is disabled | `{"todo": id, "title", "space": name \| "", "page": id \| "", "at": remindAt, "late"?: true, "pageGone"?: true}` (`title` is the to-do's own or the page's title) |
@@ -9765,7 +9834,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `report_closed` | a report the person sent was closed; `ref` is their entry | `{"kind", "title", "action": bool}` (whether anything was done, never what) |
 | `moderation_notice` | an administrator took action on something of the person's by closing a report, or withdrew the decision (`overturned: true`); to the owners of the space (`ref` the space), or to the person an action is about (`ref` the person) | `{"actions", "kind", "title", "category", "note", "contact", "overturned": bool, "username"?}` (`contact` is `legal.contact` of who handled it, `""` for none; `username` the new one after `clear_profile`) |
 | `announcement` | derived: an announcement of the site's administrators (see "Announcements"); no row | `{"level", "color", "title", "lang", "test"?: true}` |
-| `page_shared` | a page was shared with the person by name, or with an address they hold verified (see "Sharing one page, and links"); `ref` is `{space}/{page}` | `{"space", "page", "title", "access", "by", "byUsername", "invited": bool}` (`title` is `""` for an invitation) |
+| `page_shared` | a page was shared with the person by name, or with an address they hold verified (see "Sharing one page, and links"), unless they blocked who did it; `ref` is `{space}/{page}` | `{"space", "page", "title", "access", "by", "byId", "byUsername", "invited": bool}` (`title` is `""` for an invitation) |
 | `offline_copy_removal` | an administrator of the organization asked for the removal of an offline copy on one of the person's devices (see "The sign-in of an app, and the copies an organization sees"); `ref` is the space | `{"space", "name", "device", "unsent"}` (`space` the id, `name` as it is called, `device` the device's name, `unsent` how many changes it last said were not sent) |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
@@ -10744,8 +10813,7 @@ and tested:
 
 ## Reports and content rules
 
-Decided by the owner on 2026-12-21; the reasons and the parts to come (blocking,
-the filter, reports by signed-out visitors, taking one page down) are in
+Decided by the owner on 2026-12-21; the reasons and the parts to come (the filter, reports by signed-out visitors, taking one page down) are in
 [the design](design/moderation.md). People report what others made, an
 organization's administrators or the site's handle it, and a copy of what was
 reported is kept. Accounts mode only: in single-user mode every route here is
@@ -11027,6 +11095,144 @@ changes nothing. The site can take over what an organization did.
   without action writes `report_closed` with its id, handlers, kind and category
   only: no person, space or note, since the log is read by those who may be the
   person concerned.
+
+## Blocking, and invitations to a space
+
+The reasons are in [the design](design/moderation.md), section 6. A person blocks another, and being added
+to a space of the personal home is an invitation. **A** blocks, **B** is blocked. B is **outside** an
+organization's space when they are not an active member of the organization; for a space of the personal
+home and for a personal space everyone is outside. All of it concerns what a person does as a person: an
+administrator acting through the administration is not stopped.
+
+The routes under `/api/account` here need a signed-in person in accounts mode: single-user mode is
+`404 not_found`, a token `403 token_scope`, a view as a person `403 view_as_read_only`. They act on the
+person, whatever organization is current. A body has no field other than those named.
+
+### Blocks
+
+#### `GET /api/account/blocks`
+
+```json
+{"blocks": [{"user": {"id": "01JC8N4X2M", "username": "bob", "name": "Bob"}, "created": "2026-12-25T08:00:00Z"}]}
+```
+
+All of them (at most 1,000), newest first, with the names as they are now. A deleted account is not in it.
+
+#### `PUT /api/account/blocks/{user}`
+
+Body `{}`. `200`, also when the person was blocked before (`created` stays). It removes B's open
+invitations of A to spaces.
+
+```json
+{"block": {"user": {"id": "01JC8N4X2M", "username": "bob", "name": "Bob"}, "created": "2026-12-25T08:00:00Z"},
+ "shared": [{"id": "6FAVM4ZE32", "name": "Trip", "canLeave": true, "canRemove": false}],
+ "pages": [{"space": "7QK2M4ZE32", "page": "01JE5N7P3W", "title": "Plan"}]}
+```
+
+- `shared`: the spaces of the personal home both are direct members of, by name, at most 200. `canLeave`:
+  A is a direct member and not the only owner. `canRemove`: A holds `members` there and B is not the only
+  owner. Leaving and removing are `DELETE /api/spaces/{space}/members/{user}`. An organization's spaces are
+  not listed.
+- `pages`: pages that B shared, on which A is by name and which A still reads that way, newest first, at
+  most 200. Removing one is `DELETE /api/shared/{space}/{id}/me`.
+- `400 invalid` for oneself; `404 user_not_found` for no account or a deleted one (a disabled one can be
+  blocked); `409 blocks_full` with `limit` (1000). That the person blocked the caller changes nothing in
+  the answer.
+
+#### `POST /api/account/blocks`
+
+`{"user": "@bob"}` or `{"user": "bob@example.org"}`: blocks by the whole username or address, and answers
+as `PUT`. A username finds any account that is not disabled or deleted; an address only a person of the
+personal home, as their search does. `404 user_not_found` for nobody and for a person who blocked the
+caller; `400 invalid` for anything without `@`, and for oneself; `429 rate_limited` ("The lookup budget",
+also under `people.homeSearch` `all`); `409 blocks_full`.
+
+#### `DELETE /api/account/blocks/{user}`
+
+`204`, also when there is none. Nothing that the block removed comes back.
+
+### Invitations of the caller
+
+#### `GET /api/account/space-invites`
+
+```json
+{"invites": [{"space": {"id": "6FAVM4ZE32", "name": "Trip"}, "role": "editor",
+  "by": {"id": "01JC8N4X2M", "username": "olive", "name": "Olive"}, "created": "2026-12-25T08:00:00Z"}]}
+```
+
+Newest first, at most 200. Only those that can be accepted now: the space is there and not disabled, the
+caller is a person the space may take, the inviter's account is neither disabled nor deleted, and the
+caller has not blocked them. An inviter who has left the space does not end the invitation: it was the
+space's. Invitations do not expire.
+
+#### `POST /api/account/space-invites/{space}`
+
+Body `{}`. Accepts: `204`, also when the caller is a member already. `404 not_found` for no invitation, or
+one the list would not show. `403 session_scoped`, and the refusals of a quota or of the space, as adding a
+member has them.
+
+#### `DELETE /api/account/space-invites/{space}`
+
+Declines: `204`, also when there is none. Nobody is told.
+
+- Nobody is in a space before accepting: every route of the space answers the invited person as a stranger.
+- An invitation goes when the space is deleted, put in the recycle bin (a restored space invites again) or
+  moved to another organization, when the person is added or given the space another way, and when the
+  person blocks the inviter. A person of the home who joins an organization keeps the row, but it is not
+  listed and cannot be accepted while they are not one the space may take.
+
+### What a block does
+
+"As nobody" is the byte-identical answer of a name or id that no account has: status, body, headers and
+what is left of the lookup budget.
+
+| B, after A blocked B | Answer |
+|---|---|
+| searches the people of the personal home (`GET /api/people`, `GET /api/spaces/{space}/people`) | A is not listed |
+| adds A to a space of the home, singly or in a batch | as nobody (`404 user_not_found`; a row `not_found`). If A is a member already, or has another owner's open invitation, the answer says that, as for anyone |
+| adds A to an organization's space | A is added; no `invite` notice; B's answer is unchanged |
+| looks up `@name`, or adds A by id or username, on a page | outside: as nobody, unless A is on the page already. Inside: as anyone, without the `page_shared` notice |
+| shares a page with an address of A's | the answer, the waiting row and the counts are those of any address. Outside: no mail, no notice, and A cannot see or accept it. Inside: no mail and no notice, the invitation is listed |
+
+The other direction, A adding B: a space of the home (single and batch) and a page shared by id or username
+with a B outside answer `blocked_person`; by address the page is shared and nothing is said. Where each
+blocked the other, each is told of their own block first.
+
+A block changes nothing else by itself. Spaces both are in stay, and so do pages, public pages and a page
+B was given by A (A ends that at the page). Groups are not concerned: a group that has A, put into a space,
+gives A the space. B is not told. Unblocking restores nothing that was removed.
+
+### The lookup budget
+
+One key (`@name`, an address, or a username in a row) that names a person the caller does **not** know,
+found or not, costs one of `sharing.newPeoplePerHour` in an hour: the budget a page's people are counted in.
+In the personal home the site's value holds. A person the caller knows (a direct member of a space the
+caller is a direct member of) costs nothing; one who blocked the caller counts as unknown, like nobody.
+
+- The same key again within an hour is free, whatever the first answer was. A search and then adding cost
+  one. The memory of it is lost at a restart.
+- Under `people.homeSearch` `all` a username of a person of the home costs nothing in the search, the single
+  add and the batch, and an unknown username neither; an address always costs, and so does
+  `POST /api/account/blocks`.
+- Counted: `@name` and an address in both people searches, adding one member, the rows of a batch of a space
+  of the home, and `POST /api/account/blocks`; and what "People added by name" counts.
+- Over it: `429 rate_limited` with `Retry-After`, nothing written and no row answered.
+
+### Errors, privacy and audit
+
+| Code | Status | When |
+|---|---|---|
+| `blocked_person` | 409 | adding or inviting someone the caller has blocked; `index` on a page, the entry concerned |
+| `already_invited` | 409 | the person has an open invitation to the space |
+| `already_member` | 409 | inviting a member |
+| `blocks_full` | 409 | `limit` (1000) people are blocked |
+| `invites_full` | 409 | `limit` (1000) invitations of the space are open |
+| `too_many_new_people` | 400 | a batch with more unknown people than the whole budget of an hour; `limit` |
+
+Blocks are private: they are not audited, no key of an administrator reads them, no log line names who
+blocked whom, and only the person's own account data has them (`blocks.json`, see "Download my account
+data"). A refused add names nobody in the audit log beyond what the request typed: a `members_batch` row
+says `not_found`. Inviting, withdrawing and seeing `invited` need `members` in the space.
 
 ## Welcome pages
 
@@ -18460,6 +18666,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `sharing.maxEdit` | choice `signedIn` < `organization` < `members`, default `signedIn`; `tighten` | S, T (as above) |
 | `sharing.newPeoplePerHour`, `sharing.peoplePerPage` | limit 1 to 1,000, default 50 and 100; `tighten` | S, T (see "Sharing one page, and links") |
 | `people.showEmails` | boolean, default on; `tighten` | S, T (see "People added by name") |
+| `people.homeSearch` | choice `all` < `known`, default `known` | S! (the personal home is the site's own; see "Adding people in batches") |
 | `sharing.spaceDefault` | choice `organizationEdit` < `organizationRead` < `members`, default `members`; `allow` | S, T, Sp (the space's own choice; see "Sharing: a space open to its organization") |
 | `exports.members` | choice `readers` < `managers` < `off`, default `readers`; `tighten` | S, T (see "Exports and downloads") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |

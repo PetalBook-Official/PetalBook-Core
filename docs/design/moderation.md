@@ -6,8 +6,9 @@ Decided by the owner on 2026-12-21: people can report content, block a person,
 and content is checked before it is made public. Both app stores ask for these.
 They are built after to-dos (Core #205, Server #330). This is the design. When a
 slice is built, its contract moves into `docs/api.md` and that file is then the
-authority. The contract of slices 1 and 2 is there ("Reports and content rules");
-section 16 lists what changed on the way.
+authority. The contract of slices 1 and 2 is there ("Reports and content rules"),
+and that of slice 3 ("Blocking, and invitations to a space"); sections 16 and 17
+list what changed on the way.
 
 Paths under `internal/` and `cmd/` are the server's repository; `web/`,
 `engine/`, `client/` and `docs/` are this one.
@@ -342,11 +343,12 @@ When A has blocked B:
 
 | | |
 |---|---|
-| B searches for people, in either search | A is not found |
+| B searches for people, in either search | A is not found, also by `@name` or address |
 | B invites A to a space, singly or by batch | `404 user_not_found` / `not_found`: the same answer as for a name nobody has. If A is a member already, the answer is that, as for anyone |
 | B's open invitations to A | Removed |
-| A invites B | `409 blocked_person`: "Unblock this person first." |
-| Spaces they already share | Nothing changes by itself. After blocking, A is shown these spaces, with "Leave", or "Remove from space" where A may do that |
+| B shares a page with A, from a space where A is not an active member of the organization | By id or username the same answer as for nobody; by address the same answer and waiting row, with no mail and no notice, and A cannot see or accept it |
+| A invites B | `409 blocked_person`: "You blocked this person. Unblock them first." |
+| Spaces they already share | Nothing changes by itself. After blocking, A is shown those of the personal home, with "Leave", or "Remove from space" where A may do that, and the pages B shared with A by name, with "Remove" |
 | B's pages in a shared space | Stay visible: a shared space is one document set, and hiding parts would mislead |
 | B's public pages | Stay visible: anyone can read them signed out (section 2) |
 | B is told | No. B can guess it from the answers above; no product avoids that |
@@ -362,16 +364,21 @@ It covers only what B does as a person: a site administrator acting through the
 administration is not stopped by it.
 
 **Where a block starts:** a member's row menu, for every member whatever one's
-own role; the notification `invite`; the confirmation after reporting a person;
-and "Block someone" in Settings, by whole username. As for a report, having the
-person's id is enough, so someone who has left the space can still be blocked.
+own role; the notification `invite`; an invitation to a page and the notification
+`page_shared`; the confirmation after reporting a person; and "Block someone" in
+Settings, by whole username (`@name`) or whole e-mail address. As for a report,
+having the person's id is enough, so someone who has left the space can still be
+blocked.
 
 ### 6.2 Inside an organization
 
 The organization decides who works in its spaces, and a block must not let one
 member lock out another. So in an organization B can still find A, add A to a
-space and edit the same pages. What the block does there is silence: A gets no
-notification caused by B. The space still appears in A's list. The dialog says
+space and edit the same pages. This holds where A is an active member of the
+space's organization; where B reaches A as an outsider, as with a page shared
+from an organization A is not in, the block works in full (6.1). Inside, what the
+block does is silence: A gets no notification caused by B (`invite` and
+`page_shared`, the two kinds a person causes). The space still appears in A's list. The dialog says
 so and offers "Report" as well. A block belongs to the account, so the rest of
 it takes effect if both are later people of the personal home.
 
@@ -412,14 +419,21 @@ person writes an invitation; they become a member when they accept. Until then
 they see the space's name, the role and who invites them, and nothing of its
 pages. The notification offers "Accept", "Decline", "Block" and "Report". The
 inviter sees "Invited" in the member list and can withdraw it. Accepting uses
-today's `AddMember` with its checks. An administrator acting through the
+today's `AddMember` with its checks. There is one open invitation for a person and
+space, at most 1,000 open ones for a space, and no mail. An administrator acting through the
 administration still adds at once.
 
 **The people search shows less.** The setting `people.homeSearch`:
 
 - `all`: everyone, as today.
-- `known`: people one already shares a space with, and anyone whose **whole**
-  username or verified address is typed. Proposed as the default.
+- `known`: the direct members of the spaces one is a direct member of (not those
+  reached through a group, which would list the server again), and anyone whose
+  **whole** username, typed as `@name`, or whole verified address is typed. The
+  default.
+
+Looking up or adding a person one does not know counts against a budget for each
+person and hour, the one of page sharing (`sharing.newPeoplePerHour`): without it
+`known` could be walked through with a dictionary.
 
 This and the block sit in the one function both searches use (`searchPeople`),
 when its scope is the personal home. A search made to manage a group, or a space
@@ -558,9 +572,10 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
 | `POST /api/reports` | signed in | `{"to"?, "target": {"kind", "space"?, "page"?, "user"?, "url"?}, "category", "text"?}` → `201 {"to", "respondHours"}`; `200` with `"reviewed": true` as well when it was counted on a closed report. `url` is the public address, for `public_page` and `publisher` |
 | `POST /api/public/reports` | public, captcha `report` | `{"url": "/p/handbook/intro", "category", "text"?, "captcha"}` → `202 {"received": true, "respondHours"}` |
 | `GET /api/account/blocks` | signed in | `{"blocks": [{"user": {"id", "username", "name"}, "created"}]}` |
-| `PUT /api/account/blocks/{user}` | signed in | `200 {"block", "shared": [{"id", "name", "canLeave", "canRemove"}]}`; again is `200` |
+| `POST /api/account/blocks` | signed in | `{"user": "@name" or an address}`; answers as `PUT` |
+| `PUT /api/account/blocks/{user}` | signed in | `200 {"block", "shared": [{"id", "name", "canLeave", "canRemove"}], "pages": [{"space", "page", "title"}]}`; again is `200` |
 | `DELETE /api/account/blocks/{user}` | signed in | `204` |
-| `GET /api/account/space-invites` | signed in | `{"invites": [{"space": {"id", "name"}, "role", "by": {"id", "name"}, "created"}]}` |
+| `GET /api/account/space-invites` | signed in | `{"invites": [{"space": {"id", "name"}, "role", "by": {"id", "username", "name"}, "created"}]}` |
 | `POST`, `DELETE /api/account/space-invites/{space}` | signed in | Accept; decline. `204` |
 | `GET /api/admin/reports?state=&space=&person=&cursor=` | either reports key | `{"items": [Report], "next", "overdue": n}`, 50 a page, by `due`: open ones the earliest first, closed ones the latest first |
 | `GET /api/admin/reports/{id}` | the same | The report with `entries`, `copies`, `owners`, `members`, `earlier`, `actions` |
@@ -592,6 +607,7 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
 - In a space of the personal home, `POST …/members` answers
   `202 {"invited": true}`, a batch row `invited` instead of `ok`, also in a dry
   run; `GET …/members` gains `invited`, and `DELETE …/members/{user}` withdraws.
+- An invitation to a page and the notification `page_shared` gain `byId`.
 
 ### 9.2 Errors
 
@@ -603,7 +619,10 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
 | `rate_limited` | 429 | Section 5.4, with `Retry-After` |
 | `content_refused` | 422 | `{"field", "words"}`, at most 5 words |
 | `page_taken_down` | 409 | Publishing a page that was taken down; `{"reason"}` |
-| `blocked_person` | 409 | Adding someone the caller has blocked |
+| `blocked_person` | 409 | Adding or sharing with someone the caller has blocked; `index` on a page |
+| `already_invited` | 409 | An open invitation is there already |
+| `invites_full` | 409 | `{"limit": 1000}` open invitations of a space |
+| `too_many_new_people` | 400 | A batch with more unknown people than an hour allows; `{"limit"}` |
 | `blocks_full` | 409 | `{"limit": 1000}` |
 | `site_decision` | 409 | An organization lifting a takedown, or enabling a space, when the site did it |
 | `conflict` | 409 | The report is closed already |
@@ -754,8 +773,8 @@ CREATE TABLE space_invites (
   created    BIGINT NOT NULL,
   PRIMARY KEY (space_id, user_id)
 );
-CREATE INDEX space_invites_user ON space_invites(user_id);
-CREATE INDEX space_invites_by ON space_invites(invited_by);
+CREATE INDEX space_invites_user ON space_invites(user_id, created);
+CREATE INDEX space_invites_by ON space_invites(invited_by, user_id);
 ```
 
 - `publish_takedowns` gains `layer` (`organisation` or `site`) and `page_id`
@@ -777,7 +796,8 @@ CREATE INDEX space_invites_by ON space_invites(invited_by);
 file read for the copy. The list is one range of one index. A block is one
 primary-key lookup when a member is added or invited, one for each row a people
 search returns, and one query for 200 rows of a batch. No other request does
-anything new. The daily cleanup reads `reports_expires` and the open reports of
+anything new (slice 3 adds two statements for each 200 rows of a batch, and `known`
+reads the members of the caller's own spaces). The daily cleanup reads `reports_expires` and the open reports of
 organizations. Files are written before the row, and files no row names are
 swept, as feedback does.
 
@@ -1065,3 +1085,24 @@ What the design left open or had otherwise:
 - **On any other report the handler can name any account by its username**, not only
   the owners and members listed: a writer may be neither, and the space may be gone.
 - Reports a person sent are not in their account data export, as feedback is not.
+
+## 17. Changed when the contract of slice 3 was written
+
+2026-12-25, against the code with page sharing. The contract is in `docs/api.md`,
+"Blocking, and invitations to a space", which is now the authority.
+
+- **A block works in full wherever the blocked person is an outsider** (6.2): page
+  sharing came after this design, and reaches people outside an organization.
+- **`page_shared` is silenced like `invite`.** By address nothing is said to either
+  side, since page sharing never tells who holds an address.
+- **A whole username is typed as `@name`**, as page sharing has it: otherwise every
+  pause in typing would look up a stranger.
+- **"Already shares a space" means direct members only.**
+- **Unknown people count against a budget**, the existing setting of page sharing.
+- **A whole e-mail address blocks too** (`POST /api/account/blocks`), and `by`
+  carries the username. `page_shared` and a page's invitation carry `byId`.
+- **The list after a block** also has the pages shared by name, and only spaces of
+  the personal home: an organization's cannot be left because of a person.
+- **Added:** `already_invited`, at most 1,000 open invitations of a space, and
+  invitations hidden while the inviter's account is disabled or deleted. They do
+  not expire, and no mail is sent for them.

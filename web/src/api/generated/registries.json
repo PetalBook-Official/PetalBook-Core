@@ -1216,7 +1216,17 @@
           "sensitive": false
         },
         {
+          "name": "space_invite_withdrawn",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "space_member_added",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "space_member_invited",
           "site": false,
           "sensitive": false
         },
@@ -1603,6 +1613,7 @@
     "sharing.newPeoplePerHour",
     "sharing.peoplePerPage",
     "people.showEmails",
+    "people.homeSearch",
     "attachments.autoCleanup",
     "attachments.autoCleanupDays",
     "daily.default",
@@ -1745,6 +1756,7 @@
     "exports.members": "order",
     "files.maxBytes": "lower",
     "limits.credentialPerMinute": "lower",
+    "people.homeSearch": "order",
     "people.showEmails": "lower",
     "registration.approval": "higher",
     "registration.mode": "order",

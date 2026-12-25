@@ -245,6 +245,8 @@ export type SharedDraftInput = Omit<DraftInput, 'meta'> & { title?: string }
 // All that a person is told of a page an address of theirs was invited to.
 export interface PageInvitation {
   by: string
+  // The inviter's account, '' when it is gone; absent from a server that does not say.
+  byId?: string
   email: string
   access: PageLevel
 }
@@ -2743,11 +2745,21 @@ export interface GroupMember {
   // The caller is in the group.
   yours: boolean
 }
+// One who is invited to a space of the personal home and has not answered; `by` is null when that account is gone.
+export interface MemberInvite {
+  user: { id: string; username: string; name: string }
+  role: SpaceRole
+  by: { id: string; username: string; name: string } | null
+  created: string
+}
 export interface MembersResponse {
   members: Member[]
   groups: GroupMember[]
   // Absent from a server that does not say.
   general?: OpenTo
+  // The open invitations of a space of the personal home; [] for whoever may not manage members, and elsewhere.
+  // Absent from a server that does not say.
+  invited?: MemberInvite[]
 }
 
 // --- custom roles (docs/api.md, "Custom roles of an organization" and "Space roles") ----------------------------------

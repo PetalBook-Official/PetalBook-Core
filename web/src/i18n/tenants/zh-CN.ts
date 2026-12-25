@@ -323,6 +323,10 @@ export const tenantsZhCN = {
         after: '开始查看后通知本人',
         before: '先征求本人同意',
       },
+      'people.homeSearch': {
+        all: '所有用户',
+        known: '仅限共用空间的用户，或通过完整用户名或邮箱地址查找',
+      },
       'sharing.maxOpen': {
         anyone: '知道链接的任何人',
         signedIn: '知道链接且已登录的任何人',
@@ -577,6 +581,7 @@ export const tenantsZhCN = {
       'sharing.newPeoplePerHour': '每人每小时最多可新分享的人数',
       'sharing.peoplePerPage': '每个页面最多可按姓名分享的人数',
       'people.showEmails': '组织成员可以看到彼此的邮箱地址',
+      'people.homeSearch': '查找组织之外的用户',
       'exports.members': '可将页面、文件夹和空间下载为文件的对象',
       'exports.days': '导出文件保留的天数',
       'exports.maxBytes': '服务器上所有已存导出合计可占用的空间',
@@ -651,6 +656,8 @@ export const tenantsZhCN = {
         '按姓名添加的用户和等待中的邀请均计入此数量。降低后，已超出的用户会保留。组织只能设置得更低。',
       'people.showEmails':
         '开启：在选择或列出用户的位置，组织成员显示邮箱地址。关闭：显示用户名。组织以外的用户始终看不到邮箱地址。组织只能关闭此选项。',
+      'people.homeSearch':
+        '个人主场中的用户搜索会列出哪些人。无论选择哪一项，以 @ 开头的完整用户名或完整的已验证邮箱地址都能找到对应账号。',
       'sharing.spaceDefault':
         '新建空间时的常规访问权限。更改后不会开放或关闭现有空间。锁定后，组织的所有空间（包括现有空间）都使用此权限。个人空间不受影响。',
       'exports.members':

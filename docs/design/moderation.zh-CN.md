@@ -2,7 +2,7 @@
 
 [English](moderation.md) | 简体中文
 
-所有者于 2026-12-21 决定：用户可以举报内容、屏蔽他人，内容公开之前要经过检查。两家应用商店都要求这些功能。它们在待办功能（Core #205、Server #330）之后开发。本文是设计。每个切片开发时，其契约写入 `docs/api.md`，此后以该文件为准。切片 1 和 2 的契约已在其中（「Reports and content rules」一节），第 16 节列出过程中的改动。
+所有者于 2026-12-21 决定：用户可以举报内容、屏蔽他人，内容公开之前要经过检查。两家应用商店都要求这些功能。它们在待办功能（Core #205、Server #330）之后开发。本文是设计。每个切片开发时，其契约写入 `docs/api.md`，此后以该文件为准。切片 1 和 2 的契约（「Reports and content rules」一节）与切片 3 的契约（「Blocking, and invitations to a space」一节）已在其中，第 16、17 节列出过程中的改动。
 
 `internal/` 和 `cmd/` 下的路径属于服务端仓库；`web/`、`engine/`、`client/` 和 `docs/` 属于本仓库。
 
@@ -191,11 +191,12 @@ A 屏蔽 B 之后：
 
 | | |
 |---|---|
-| B 搜索用户，两种搜索均包括 | 找不到 A |
+| B 搜索用户，两种搜索均包括 | 找不到 A，按 `@用户名` 或邮箱地址查找也一样 |
 | B 邀请 A 加入空间，单个或批量 | `404 user_not_found` / `not_found`：与名称不存在时的答复相同。如果 A 已是成员，则与其他人一样答复已是成员 |
 | B 向 A 发出的未答复邀请 | 移除 |
-| A 邀请 B | `409 blocked_person`：「请先取消屏蔽此用户。」 |
-| 双方已共同使用的空间 | 不会自动改变。屏蔽后向 A 列出这些空间，并提供「退出」，在 A 有权限时提供「移出空间」 |
+| B 从某个空间向 A 分享页面，而 A 不是该组织的有效成员 | 按 ID 或用户名时与名称不存在的答复相同；按邮箱地址时答复和待接受记录照常，但不发邮件和通知，A 看不到也无法接受 |
+| A 邀请 B | `409 blocked_person`：「你已屏蔽此用户，请先取消屏蔽。」 |
+| 双方已共同使用的空间 | 不会自动改变。屏蔽后向 A 列出其中属于个人主场的空间，并提供「退出」，在 A 有权限时提供「移出空间」；同时列出 B 按姓名分享给 A 的页面，并提供「移除」 |
 | B 在共享空间中的页面 | 仍然可见：共享空间是一个整体，隐藏部分内容会造成误解 |
 | B 的公开页面 | 仍然可见：未登录也能阅读（第 2 节） |
 | 是否告知 B | 否。B 可以从上述答复中推测，没有产品能避免这一点 |
@@ -204,11 +205,11 @@ A 屏蔽 B 之后：
 
 它只约束 B 以个人身份进行的操作：站点管理员通过管理后台进行的操作不受其阻止。
 
-**屏蔽的入口**：成员行菜单（对每名成员都有，与自己的角色无关）；`invite` 通知；举报用户之后的确认界面；设置中的「屏蔽用户」，输入完整用户名。与举报相同，持有对方的 ID 即可，因此已经离开空间的人仍然可以屏蔽。
+**屏蔽的入口**：成员行菜单（对每名成员都有，与自己的角色无关）；`invite` 通知；举报用户之后的确认界面；页面邀请和 `page_shared` 通知；设置中的「屏蔽用户」，输入完整用户名（`@用户名`）或完整邮箱地址。与举报相同，持有对方的 ID 即可，因此已经离开空间的人仍然可以屏蔽。
 
 ### 6.2 在组织内
 
-谁在组织的空间中工作由组织决定，屏蔽不能让一名成员把另一名成员排除在外。因此在组织内，B 仍然可以找到 A、将 A 加入空间、编辑相同的页面。屏蔽在组织内的作用是免打扰：A 不会收到由 B 引起的通知，但空间仍会出现在 A 的列表中。对话框会说明这一点，并同时提供「举报」。屏蔽属于账号，因此如果双方日后都在个人主场，其余作用随之生效。
+谁在组织的空间中工作由组织决定，屏蔽不能让一名成员把另一名成员排除在外。因此在组织内，B 仍然可以找到 A、将 A 加入空间、编辑相同的页面。以上适用于 A 是该空间所属组织的有效成员时；如果 B 是把 A 当作组织外部人员接触，例如从 A 不在其中的组织分享页面，屏蔽按 6.1 完全生效。组织内屏蔽的作用是免打扰：A 不会收到由 B 引起的通知（`invite` 和 `page_shared`，即由个人操作引起的两种），但空间仍会出现在 A 的列表中。对话框会说明这一点，并同时提供「举报」。屏蔽属于账号，因此如果双方日后都在个人主场，其余作用随之生效。
 
 ### 6.3 限制
 
@@ -233,12 +234,14 @@ Google 要求在可以标记或提及他人的地方提供屏蔽，因此这两�
 
 目前，在开放注册的服务器上，任何人注册后输入两个字母就能列出其中的账号，并把任何人加入空间。屏蔽只能在第一次骚扰之后起作用。以下两项改动已由所有者于 2026-12-21 决定，组织保持现状。
 
-**加入改为邀请**。在个人主场的空间中，添加一个人会写入一条邀请，对方接受之后才成为成员。在此之前，对方只能看到空间名称、角色和邀请者，看不到任何页面。通知提供「接受」「拒绝」「屏蔽」和「举报」。邀请者在成员列表中看到「已邀请」，并可以撤回。接受时使用现有的 `AddMember` 及其检查。管理员通过管理后台添加仍然立即生效。
+**加入改为邀请**。在个人主场的空间中，添加一个人会写入一条邀请，对方接受之后才成为成员。在此之前，对方只能看到空间名称、角色和邀请者，看不到任何页面。通知提供「接受」「拒绝」「屏蔽」和「举报」。邀请者在成员列表中看到「已邀请」，并可以撤回。接受时使用现有的 `AddMember` 及其检查。同一个人在同一空间只有一条待接受的邀请，一个空间最多 1,000 条，不发送邮件。管理员通过管理后台添加仍然立即生效。
 
 **搜索用户显示更少的人**。设置 `people.homeSearch`：
 
 - `all`：所有人，与现在相同。
-- `known`：已经共同使用某个空间的人，以及输入**完整**用户名或已验证邮箱时的对应用户。建议作为默认值。
+- `known`：自己是直接成员的空间中的直接成员（不包括通过群组进入的人，否则又能列出整个服务器），以及输入**完整**用户名（写作 `@用户名`）或完整的已验证邮箱时的对应用户。默认值。
+
+查找或添加不认识的人会计入每人每小时的额度，即页面分享的额度（`sharing.newPeoplePerHour`）：否则可以用词典逐一试出 `known` 下的账号。
 
 这项设置和屏蔽都放在两种搜索共用的函数（`searchPeople`）中，在范围为个人主场时生效。为管理群组或通过管理后台管理空间而进行的搜索不受限制；站点管理员在自己的空间中与其他人相同。
 
@@ -318,9 +321,10 @@ Google 要求在可以标记或提及他人的地方提供屏蔽，因此这两�
 | `POST /api/reports` | 已登录 | `{"to"?, "target": {"kind", "space"?, "page"?, "user"?, "url"?}, "category", "text"?}` → `201 {"to", "respondHours"}`；计入已关闭的举报时为 `200 {"to", "respondHours", "reviewed": true}`。`url` 为公开地址，用于 `public_page` 和 `publisher` |
 | `POST /api/public/reports` | 公开，验证码 `report` | `{"url": "/p/handbook/intro", "category", "text"?, "captcha"}` → `202 {"received": true, "respondHours"}` |
 | `GET /api/account/blocks` | 已登录 | `{"blocks": [{"user": {"id", "username", "name"}, "created"}]}` |
-| `PUT /api/account/blocks/{user}` | 已登录 | `200 {"block", "shared": [{"id", "name", "canLeave", "canRemove"}]}`；重复调用仍为 `200` |
+| `POST /api/account/blocks` | 已登录 | `{"user": "@用户名" 或邮箱地址}`；答复同 `PUT` |
+| `PUT /api/account/blocks/{user}` | 已登录 | `200 {"block", "shared": [{"id", "name", "canLeave", "canRemove"}], "pages": [{"space", "page", "title"}]}`；重复调用仍为 `200` |
 | `DELETE /api/account/blocks/{user}` | 已登录 | `204` |
-| `GET /api/account/space-invites` | 已登录 | `{"invites": [{"space": {"id", "name"}, "role", "by": {"id", "name"}, "created"}]}` |
+| `GET /api/account/space-invites` | 已登录 | `{"invites": [{"space": {"id", "name"}, "role", "by": {"id", "username", "name"}, "created"}]}` |
 | `POST`、`DELETE /api/account/space-invites/{space}` | 已登录 | 接受；拒绝。`204` |
 | `GET /api/admin/reports?state=&space=&person=&cursor=` | 任一举报权限 | `{"items": [Report], "next", "overdue": n}`，每页 50 条，按 `due` 排序：待处理的最早在前，已关闭的最晚在前 |
 | `GET /api/admin/reports/{id}` | 同上 | 举报，含 `entries`、`copies`、`owners`、`members`、`earlier`、`actions` |
@@ -342,6 +346,7 @@ Google 要求在可以标记或提及他人的地方提供屏蔽，因此这两�
 - `earlier` 按结果统计此前关于同一人的举报数量；没有指明用户时，统计同一空间的。已撤销的不计入。
 - 变更的答复：`GET /api/auth/providers` 和 `GET /api/settings` 增加 `contact`；`GET …/publishing` 增加 `withheld: [{"id", "title", "words"}]`，其页面增加 `takenDown: {"at", "reason", "by": "organisation" | "site"} | null`，空间的下线信息也增加 `by`。通知 `invite` 增加 `byId`，单个和批量添加均包括。
 - 在个人主场的空间中，`POST …/members` 答复 `202 {"invited": true}`，批量添加的行以 `invited` 代替 `ok`，试运行也是如此；`GET …/members` 增加 `invited`，`DELETE …/members/{user}` 可撤回邀请。
+- 页面邀请和 `page_shared` 通知增加 `byId`。
 
 ### 9.2 错误
 
@@ -353,7 +358,10 @@ Google 要求在可以标记或提及他人的地方提供屏蔽，因此这两�
 | `rate_limited` | 429 | 第 5.4 节，附 `Retry-After` |
 | `content_refused` | 422 | `{"field", "words"}`，最多 5 个词 |
 | `page_taken_down` | 409 | 公开一个已被下线的页面；`{"reason"}` |
-| `blocked_person` | 409 | 添加调用者已屏蔽的人 |
+| `blocked_person` | 409 | 添加或分享给自己已屏蔽的人；页面分享时带 `index` |
+| `already_invited` | 409 | 已有一个待接受的邀请 |
+| `invites_full` | 409 | 空间待接受的邀请达到 `{"limit": 1000}` |
+| `too_many_new_people` | 400 | 一批中不认识的人超过每小时额度；`{"limit"}` |
 | `blocks_full` | 409 | `{"limit": 1000}` |
 | `site_decision` | 409 | 组织解除由站点执行的下线，或启用由站点停用的空间 |
 | `conflict` | 409 | 举报已经关闭 |
@@ -490,8 +498,8 @@ CREATE TABLE space_invites (
   created    BIGINT NOT NULL,
   PRIMARY KEY (space_id, user_id)
 );
-CREATE INDEX space_invites_user ON space_invites(user_id);
-CREATE INDEX space_invites_by ON space_invites(invited_by);
+CREATE INDEX space_invites_user ON space_invites(user_id, created);
+CREATE INDEX space_invites_by ON space_invites(invited_by, user_id);
 ```
 
 - `publish_takedowns` 增加 `layer`（`organisation` 或 `site`）和 `page_id`（`''` 表示整个空间）；主键改为 `(space_id, page_id)`，现有的读取处增加 `page_id = ''`。
@@ -658,3 +666,16 @@ CREATE INDEX space_invites_by ON space_invites(invited_by);
 - **对用户的举报始终针对该用户**。关闭时指定其他 `person` 会被拒绝。
 - **对于其他举报，处理者可以通过用户名指定任何账号**，不限于列出的所有者和成员：作者可能两者都不是，空间也可能已不存在。
 - 本人提交的举报不包含在其账号数据导出中，与反馈相同。
+
+## 17. 编写切片 3 的契约时的改动
+
+2026-12-25，对照已包含页面分享的代码。契约见 `docs/api.md` 的「Blocking, and invitations to a space」一节，此后以它为准。
+
+- **只要被屏蔽者是外部人员，屏蔽就完全生效**（6.2）：页面分享晚于本设计，可以接触组织以外的人。
+- **`page_shared` 与 `invite` 一样被静默**。按邮箱地址分享时不向任何一方说明，因为页面分享从不透露地址属于谁。
+- **完整用户名写作 `@用户名`**，与页面分享一致：否则输入时的每次停顿都会查找一次陌生人。
+- **「已经共同使用某个空间」仅指直接成员**。
+- **不认识的人计入额度**，使用页面分享现有的设置项。
+- **也可以用完整邮箱地址屏蔽**（`POST /api/account/blocks`），`by` 带用户名。`page_shared` 和页面邀请带 `byId`。
+- **屏蔽后的清单**还包括按姓名分享的页面，空间只列个人主场的：组织的空间不能因为某个人而退出。
+- **新增**：`already_invited`、每个空间最多 1,000 条待接受邀请；邀请者账号停用或删除期间邀请不显示。邀请不会过期，也不发送邮件。

@@ -1055,6 +1055,18 @@
   "message": "string",
   "request?": "string"
  },
+ "GET /api/account/blocks 200": {
+  "blocks": [
+   {
+    "created": "string",
+    "user": {
+     "id": "string",
+     "name": "string",
+     "username": "string"
+    }
+   }
+  ]
+ },
  "GET /api/account/deletion 200": {
   "blockers": [
    {
@@ -1158,6 +1170,23 @@
     "lastUsed": "string",
     "method": "string",
     "userAgent": "string"
+   }
+  ]
+ },
+ "GET /api/account/space-invites 200": {
+  "invites": [
+   {
+    "by": {
+     "id": "string",
+     "name": "string",
+     "username": "string"
+    },
+    "created": "string",
+    "role": "string",
+    "space": {
+     "id": "string",
+     "name": "string"
+    }
    }
   ]
  },
@@ -4624,6 +4653,7 @@
      ],
      "admin?": "boolean",
      "by?": "string",
+     "byId?": "string",
      "byUsername?": "string",
      "bytes?": "number",
      "category?": "string",
@@ -5014,6 +5044,12 @@
   "editTitle?": "boolean",
   "guest?": "boolean",
   "id?": "string",
+  "invited?": {
+   "access": "string",
+   "by": "string",
+   "byId?": "string",
+   "email": "string"
+  },
   "maxUpload?": "number",
   "openLinks?": [],
   "redirect?": "string",
@@ -6225,6 +6261,27 @@
     "roleName?": "string",
     "source": "string",
     "yours": "boolean"
+   }
+  ],
+  "invited?": [
+   {
+    "by": {
+     "$or": [
+      "null",
+      {
+       "id": "string",
+       "name": "string",
+       "username": "string"
+      }
+     ]
+    },
+    "created": "string",
+    "role": "string",
+    "user": {
+     "id": "string",
+     "name": "string",
+     "username": "string"
+    }
    }
   ],
   "members": [
@@ -8502,6 +8559,31 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "POST /api/account/blocks 200": {
+  "block": {
+   "created": "string",
+   "user": {
+    "id": "string",
+    "name": "string",
+    "username": "string"
+   }
+  },
+  "pages": [
+   {
+    "page": "string",
+    "space": "string",
+    "title": "string"
+   }
+  ],
+  "shared": [
+   {
+    "canLeave": "boolean",
+    "canRemove": "boolean",
+    "id": "string",
+    "name": "string"
+   }
+  ]
  },
  "POST /api/account/deletion 400": {
   "error": "string",
@@ -11075,6 +11157,9 @@
   "username": "string",
   "you": "boolean"
  },
+ "POST /api/spaces/{}/members 202": {
+  "invited": "boolean"
+ },
  "POST /api/spaces/{}/members 400": {
   "error": "string",
   "message": "string",
@@ -11778,6 +11863,31 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "PUT /api/account/blocks/{} 200": {
+  "block": {
+   "created": "string",
+   "user": {
+    "id": "string",
+    "name": "string",
+    "username": "string"
+   }
+  },
+  "pages": [
+   {
+    "page": "string",
+    "space": "string",
+    "title": "string"
+   }
+  ],
+  "shared": [
+   {
+    "canLeave": "boolean",
+    "canRemove": "boolean",
+    "id": "string",
+    "name": "string"
+   }
+  ]
  },
  "PUT /api/admin/announcements/{} 200": {
   "audience": "string",

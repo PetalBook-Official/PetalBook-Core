@@ -11,6 +11,7 @@ export interface PersonRef {
 export type BatchStatus =
   | 'ok'
   | 'already_member'
+  | 'blocked_person'
   | 'not_found'
   | 'other_tenant'
   | 'disabled'
@@ -52,3 +53,8 @@ export interface BatchAnswer {
 }
 
 export const MAX_BATCH_ROWS = 1000
+
+// A single add to a space of the personal home answers this in place of the member (202).
+export interface InvitedAnswer {
+  invited: true
+}
