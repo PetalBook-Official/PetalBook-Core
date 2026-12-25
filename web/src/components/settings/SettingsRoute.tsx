@@ -343,7 +343,8 @@ export default function SettingsRoute() {
       }}
     >
       <DialogPortal>
-        <DialogOverlay page className="max-md:backdrop-blur-none" />
+        {/* On a phone they are a page: what is dark under them is the slide's (pageWay). */}
+        <DialogOverlay page className="max-md:hidden" />
         <DialogPrimitive.Popup
           data-slot="settings-dialog"
           data-layer="window"
@@ -537,7 +538,7 @@ function usePageOverList(narrow: boolean, listShown: boolean, section: SectionId
       pane.current?.querySelector<HTMLElement>('[data-slot="settings-name"]')?.focus({ preventScroll: true })
       if (moves && pane.current) {
         goesOver(pane.current, [list.current], false)
-        if (list.current) shades(list.current, false)
+        if (list.current) shades(false, { over: list.current })
       }
       return
     }
@@ -554,7 +555,7 @@ function usePageOverList(narrow: boolean, listShown: boolean, section: SectionId
       const { top } = copy.dataset
       if (top) copy.querySelector(SCROLLER)!.scrollTop = Number(top)
       goesOver(copy, [list.current], true)
-      shades(list.current, true)
+      shades(true, { over: list.current })
     }
     return () => {
       window.clearTimeout(timer)

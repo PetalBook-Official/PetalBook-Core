@@ -3,9 +3,10 @@ import { MS } from '@/lib/motion'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, StrictMode, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { AppPages } from '@/components/layout/AppPages'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { goLevel, goUp } from '@/lib/pageMotion'
 import { ownStep } from '@/lib/swiped'
 import { backAsked, forgetBack } from '@/lib/pageBack'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -70,7 +71,12 @@ beforeEach(() => {
   window.dispatchEvent(new Event('pointerdown'))
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (media: string) =>
-      ({ matches: media.includes('reduced-motion') ? less : phone && media.includes('767'), media }) as MediaQueryList,
+      ({
+        matches: media.includes('reduced-motion') ? less : phone && media.includes('767'),
+        media,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList,
   )
 })
 afterEach(() => {
@@ -340,13 +346,15 @@ describe('the pages of the app', () => {
   const Throws = (): ReactNode => {
     throw new Error('no page')
   }
-  const start = async () => {
+  const Console = () => <p>{useLocation().pathname}</p>
+  const start = async (first = '/one') => {
     vi.useRealTimers()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const routes = [
       { path: '/one', element: <p>one</p> },
       { path: '/two', element: <p>two</p> },
       { path: '/throws', element: <Throws /> },
+      { path: '/admin/*', element: <Console /> },
     ]
     const router = createMemoryRouter(
       [
@@ -363,7 +371,7 @@ describe('the pages of the app', () => {
           ),
         },
       ],
-      { initialEntries: ['/one'] },
+      { initialEntries: [first] },
     )
     const host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
@@ -418,6 +426,76 @@ describe('the pages of the app', () => {
     expect(slideNow()).toEqual(began)
     expect(played).toHaveLength(moves)
     expect(copies()).toHaveLength(1)
+  })
+
+  it.each([
+    ['into the administration', '/one', '/admin'],
+    ['to a section from its list', '/admin', '/admin/users/all'],
+    ['to a person', '/admin/users/all', '/admin/user/u1'],
+    ['to an organization', '/admin/tenants/tenants', '/admin/tenants/acme'],
+    ['into the console of an organization', '/admin/tenants/acme', '/admin/t/acme/users/all'],
+  ])('slide %s, and back from there', async (_what, from, to) => {
+    const go = await start(from)
+    await go(to)
+    expect(wayOf(main())).toEqual([x(W), x(0)])
+    expect(slideNow()).toMatchObject({ how: 'open' })
+    expect(copies()).toHaveLength(1)
+    finish()
+    clean()
+    ownStep()
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    await go(-1)
+    expect(wayOf(main())).toEqual([x(-W / 3), x(0)])
+    expect(slideNow()).toMatchObject({ how: 'back' })
+    finish()
+    clean()
+  })
+
+  it('slide where one is peeked at, which covers its list, and not for another in its place', async () => {
+    const go = await start()
+    await go('/one?peek=a')
+    expect(wayOf(main())).toEqual([x(W), x(0)])
+    finish()
+    played = []
+    await go('/one?peek=b', { replace: true })
+    await go('/one?peek=b&sort=name')
+    expect(played).toEqual([])
+    ownStep()
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    await go(-2)
+    expect(wayOf(main())).toEqual([x(-W / 3), x(0)])
+  })
+
+  it('go on through a redirect of the administration, once', async () => {
+    const go = await start()
+    await go('/admin/users')
+    const began = slideNow()
+    await go('/admin/users/all', { replace: true })
+    expect(slideNow()).toEqual(began)
+    expect(copies()).toHaveLength(1)
+  })
+
+  it('slide out of the administration where its own way out makes a new entry', async () => {
+    const go = await start('/admin')
+    goUp()
+    await go('/one')
+    expect(wayOf(main())).toEqual([x(-W / 3), x(0)])
+  })
+
+  it('do not slide between tabs and sections, in a wide window, or after a step the browser has drawn', async () => {
+    const go = await start('/admin/users/all')
+    goLevel()
+    await go('/admin/users/requests')
+    expect(sliding()).toBe(false)
+    phone = false
+    await go('/admin/user/u1')
+    expect(sliding()).toBe(false)
+    phone = true
+    window.dispatchEvent(Object.assign(new PopStateEvent('popstate'), { hasUAVisualTransition: true }))
+    played = []
+    await go(-1)
+    expect(played).toEqual([])
+    expect(copies()).toEqual([])
   })
 
   it('leave no copy behind where the one that comes throws', async () => {

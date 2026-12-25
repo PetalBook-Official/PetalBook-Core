@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { ArrowLeft, Ban, CircleCheck, Copy, Download, Ellipsis, Eye, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { goUp } from '@/lib/pageMotion'
 import { useUserRow } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
@@ -72,6 +73,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   const back = !inBar && (
     <Link
       to={adminPath('users', 'all')}
+      onClick={goUp}
       className="inline-flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:underline"
     >
       <ArrowLeft className="size-4" aria-hidden="true" />

@@ -568,6 +568,26 @@ describe('in a shell that draws the bar', () => {
       expect(told().at(-1)).toMatchObject({ active: 'search', visible: true })
     })
 
+    it('comes back at the bottom with the page, not after the ground of settings that are gone', async () => {
+      await open('/me')
+      await insets({ bar: 'bottom' })
+      expect(visible()).toBe(true)
+      const ground = document.createElement('div')
+      ground.dataset.slot = 'dialog-overlay'
+      ground.dataset.page = ''
+      await act(async () => void document.body.appendChild(ground))
+      await settle(() => visible() === false, 'the ground')
+      // What is left of it, for the eye alone, on its way out.
+      const copy = ground.cloneNode() as HTMLElement
+      copy.dataset.exitGhost = ''
+      const sent = told().length
+      await act(async () => ground.replaceWith(copy))
+      await settle(() => visible() === true, 'the bar')
+      expect(told()).toHaveLength(sent + 1)
+      await act(async () => copy.remove())
+      expect(told()).toHaveLength(sent + 1)
+    })
+
     it('goes for a dialog over the settings, and is back after it', async () => {
       await open('/me')
       await openSettings()

@@ -162,6 +162,10 @@
 [data-sliding] :is(.pb-fade, .pb-late, [data-placeholder]):not(.animate-pulse) {
     animation-duration: 0s;
 }
+/* Nor does what a bar has under it, where the page begins at another place than the one before (ui/PageWithin). */
+[data-sliding] .bar-strip::after {
+    transition: none;
+}
 
 /* A copy of a page that is on its way (ui/slide) is as it was seen: nothing in it starts over. */
 [data-page-copy] * {

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, useEffect } from 'react'
-import { useNavigate, type NavigateFunction } from 'react-router'
+import { act, useEffect, useLayoutEffect } from 'react'
+import { useLocation, useNavigate, type NavigateFunction } from 'react-router'
 import { lang, t } from '@/i18n'
 import { languageName } from '@/i18n/languages'
 import { DEMO_ADMIN } from '@/api/fixtures/data/people'
 import { addSpaces } from '@/api/fixtures/data/scenes'
 import { AppPages } from '@/components/layout/AppPages'
+import { slideNow } from '@/components/ui/slide'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
@@ -23,6 +24,13 @@ const setWidth = (px: number) =>
 const realMedia = window.matchMedia
 
 let navigate: NavigateFunction
+// How each step comes, as what tells an app of it finds it (lib/navPlaces, which is after the pages too).
+let told: (string | undefined)[] = []
+function After() {
+  const { key } = useLocation()
+  useLayoutEffect(() => void told.push(slideNow()?.how), [key])
+  return null
+}
 function Hand() {
   const go = useNavigate()
   useEffect(() => void (navigate = go), [go])
@@ -32,6 +40,7 @@ const routes = (
   <>
     <Hand />
     <AppPages routes={[{ path: '*', element: <div>elsewhere</div> }]} dialog={<SettingsRoute />} />
+    <After />
   </>
 )
 
@@ -71,9 +80,13 @@ const named = () => {
 }
 const from = (to = '/me') => ({ from: to })
 
+// Where it opens.
+const locationTo = (entries: Parameters<typeof mount>[1]['entries']) =>
+  Array.isArray(entries) ? entries.at(-1) : undefined
+
 async function open(entries: Parameters<typeof mount>[1]['entries'] = ['/settings'], more: object = {}) {
   m = await mount(routes, { entries, signIn: true, fixtures: { mode: 'accounts', ...more } })
-  await settle(() => row('general') !== null || width >= 768, 'the settings')
+  if (locationTo(entries) !== '/me') await settle(() => row('general') !== null || width >= 768, 'the settings')
 }
 
 describe('the list of the settings', () => {
@@ -247,6 +260,35 @@ describe('the way a page comes and goes', () => {
     if (drawn !== undefined) Object.defineProperty(e, 'hasUAVisualTransition', { value: drawn })
     window.dispatchEvent(e)
   }
+
+  it('has one shade over the page it leaves, in the time of the slide, and no dimming of a dialog besides', async () => {
+    // (The browser's entries, which this router does not write.)
+    const at = (idx: number) => window.history.replaceState({ idx }, '')
+    at(0)
+    await open(['/me'])
+    at(1)
+    told = []
+    await act(async () => void navigate('/settings', { state: from() }))
+    await settle(() => dialog() !== null, 'the settings')
+    // An app is told of a page that slides, in the same commit.
+    expect(told).toEqual(['open'])
+    const ground = document.querySelector('[data-slot="dialog-overlay"]')!
+    expect(ground.classList).toContain('max-md:hidden')
+    const shades = () => played.filter((p) => p.frames.some((f) => f.opacity !== undefined))
+    expect(shades()).toHaveLength(1)
+    expect(shades()[0]!.frames).toEqual([{ opacity: 0 }, { opacity: 0.1 }])
+    // Under the settings, over the page.
+    expect(shades()[0]!.el.nextElementSibling).toBe(dialog())
+    expect(slides().map((s) => s.el)).toEqual([dialog()])
+    at(0)
+    await click(back(dialog()))
+    await settle(() => locationText() === '/me', 'closed')
+    expect(told).toEqual(['open', 'back'])
+    window.history.replaceState(null, '')
+    expect(shades()).toHaveLength(2)
+    expect(shades()[1]!.frames).toEqual([{ opacity: 0.1 }, { opacity: 0 }])
+    expect(shades()[1]!.el.nextElementSibling).toBe(slides()[1]!.el)
+  })
 
   it('from the right over the list, usable at once, and back the other way as a copy', async () => {
     await open()

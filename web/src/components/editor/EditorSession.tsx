@@ -19,6 +19,7 @@ import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
 import { isRestoring } from '@/lib/navPlaces'
 import { MS } from '@/lib/motion'
+import { drawnNow } from '@/lib/swiped'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
 import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
@@ -88,6 +89,7 @@ import {
 import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { arrive } from '@/components/ui/arrive'
 import { Reveal } from '@/components/ui/motion'
+import { PageWithin } from '@/components/ui/PageWithin'
 import { chunk } from '@/lib/chunk'
 import { ErrorState } from '@/components/common'
 import { setEditableQuietly } from '@/components/editor/editable'
@@ -1241,11 +1243,12 @@ export function EditorSession({
     view.current = { mode, historyOpen }
     let shown: Element | null | undefined
     if (was.historyOpen !== historyOpen)
-      shown = historyOpen ? pageScroller.current?.firstElementChild : editorPane.current
+      // (On a phone it is a page: it slides, or is simply there after a swipe that the browser has drawn.)
+      shown = phone && drawnNow() ? null : historyOpen ? editorPane.current?.previousElementSibling : editorPane.current
     else if (was.mode !== mode)
       shown = was.mode === 'rich' ? sourcePane.current : was.mode === 'source' ? richScroller.current : null
     if (shown) arrive([shown])
-  }, [mode, historyOpen, pageScroller, richScroller])
+  }, [mode, historyOpen, phone, richScroller])
   // Where the text is, as the page shows it: calmer than what it is.
   const {
     shown: shownSave,
@@ -1433,6 +1436,7 @@ export function EditorSession({
           aria-label={peek ? t.peek.page : undefined}
           className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} ${ownScroll ? ownScroller(mode === 'rich') : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
         >
+          <PageWithin open={historyOpen} />
           {historyOpen && (
             <HistoryMode
               waiting={<HistorySkeleton />}

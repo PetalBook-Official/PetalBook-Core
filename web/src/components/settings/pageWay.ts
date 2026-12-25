@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import { slidesAlike } from '@/components/ui/slide'
 import { exits, makeGhost, scrolls, scrollTo } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { underPicture } from '@/lib/pageBack'
@@ -9,10 +10,13 @@ import { swiped } from '@/lib/swiped'
 const ASIDE = 'translateX(-33.333%)'
 const OUT = 'translateX(100%)'
 const DARK = 0.1
+// That of the settings.
+const LAYER = '50'
 const WAY = { ms: MS.page, ease: EASE.page }
 
 /** `page` comes over what is `under` it, or, as a copy, goes and leaves that. */
 export function goesOver(page: HTMLElement, under: (HTMLElement | null)[], back: boolean) {
+  slidesAlike(back)
   if (back) {
     const going = flow(page, [{ transform: 'none' }, { transform: OUT }], { ...WAY, keep: true })
     const gone = () => page.remove()
@@ -24,19 +28,21 @@ export function goesOver(page: HTMLElement, under: (HTMLElement | null)[], back:
     if (el) flow(el, back ? { transform: ASIDE } : [{ transform: 'none' }, { transform: ASIDE }], WAY)
 }
 
-/** The dark over a page of the settings' own that is `under` another. */
-export function shades(under: HTMLElement, back: boolean) {
+/** The dark over what is under a page that comes or goes: laid `before` that page, or right over one of the settings' own. */
+export function shades(back: boolean, at: { over: HTMLElement } | { before: HTMLElement }) {
   const shade = document.createElement('div')
   shade.dataset.motionGhost = ''
   shade.setAttribute('aria-hidden', 'true')
   Object.assign(shade.style, {
-    position: 'absolute',
+    position: 'over' in at ? 'absolute' : 'fixed',
+    zIndex: 'over' in at ? '' : LAYER,
     inset: '0',
     background: '#000',
     opacity: '0',
     pointerEvents: 'none',
   })
-  under.after(shade)
+  if ('over' in at) at.over.after(shade)
+  else at.before.before(shade)
   flow(shade, [{ opacity: back ? DARK : 0 }, { opacity: back ? 0 : DARK }], WAY)
   setTimeout(() => shade.remove(), MS.page)
 }
@@ -54,9 +60,16 @@ export function useSettingsWay(narrow: boolean, pop: boolean, leave: (node: HTML
   const phone = useRef(narrow)
   const come = useRef(pop)
   const slid = useRef(false)
+  // Opened by an address, or by a swipe forward, it is there.
+  const slides = useCallback(
+    () => phone.current && motionOk() && place() !== undefined && !underPicture() && !(come.current && swiped()),
+    [],
+  )
   useLayoutEffect(() => {
     phone.current = narrow
   }, [narrow])
+  // (Its popup is drawn a moment after it, when an app has been told of the step.)
+  useLayoutEffect(() => void (slides() && slidesAlike(false)), [slides])
   useLayoutEffect(
     () => () => {
       const el = popup.current
@@ -75,6 +88,7 @@ export function useSettingsWay(narrow: boolean, pop: boolean, leave: (node: HTML
       copy.style.animation = 'none'
       document.body.appendChild(copy)
       scrollTo(copy, at)
+      shades(true, { before: copy })
       goesOver(copy, underneath(), true)
     },
     [],
@@ -91,10 +105,11 @@ export function useSettingsWay(narrow: boolean, pop: boolean, leave: (node: HTML
       opened.current = place()
       if (!phone.current) return
       node.style.animation = 'none'
-      // Opened by an address, or by a swipe forward, it is there.
-      if (motionOk() && opened.current !== undefined && !underPicture() && !(come.current && swiped()))
+      if (slides()) {
+        shades(false, { before: node })
         goesOver(node, underneath(), false)
+      }
     },
-    [leave],
+    [leave, slides],
   )
 }
