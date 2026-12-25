@@ -154,6 +154,7 @@ export const mailEn: MailMessages = {
     verify: 'Verify',
     makePrimary: 'Make primary',
     remove: 'Remove',
+    removeAsk: 'Remove…',
     add: 'Add an address',
     addTitle: 'Add an email address',
     addHelp:
@@ -281,7 +282,7 @@ export const mailEn: MailMessages = {
     replyTo: 'Reply-to address',
     save: 'Save',
     menu: 'More actions for the mail server',
-    remove: 'Remove this mail server',
+    remove: 'Remove this mail server…',
     removeTitle: "Remove the organization's own mail server?",
     removeBody:
       "Its settings and password are deleted. The organization's messages then follow the setting for borrowing the site's mail.",
@@ -370,7 +371,7 @@ export const mailEn: MailMessages = {
     secretClear: 'Clear the secret',
     save: 'Save',
     menu: 'More actions for the captcha provider',
-    remove: 'Remove this provider',
+    remove: 'Remove this provider…',
     removeTitle: "Remove the organization's own captcha?",
     removeBody: "Its keys are deleted. The organization's forms then use the site's captcha.",
     removeConfirm: 'Remove',

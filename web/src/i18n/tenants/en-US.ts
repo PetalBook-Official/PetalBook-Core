@@ -83,6 +83,7 @@ export const tenantsEn: TenantsMessages = {
     manage: 'Edit',
     manageFor: (name: string) => `Edit plan: ${name}`,
     delete: 'Delete',
+    deleteAsk: 'Delete…',
     deleteFor: (name: string) => `Delete plan: ${name}`,
     deleteTitle: (name: string) => `Delete the plan "${name}"?`,
     deleteHelp: 'The plan and its rules will be deleted. A plan that organizations still use cannot be deleted.',
@@ -122,6 +123,7 @@ export const tenantsEn: TenantsMessages = {
     edit: 'Edit',
     editFor: (key: string) => `Edit rule: ${key}`,
     remove: 'Remove',
+    removeAsk: 'Remove…',
     removeFor: (key: string) => `Remove rule: ${key}`,
     removeTitle: (name: string) => `Remove the rule for "${name}"?`,
     removeHelp: (n: number) =>

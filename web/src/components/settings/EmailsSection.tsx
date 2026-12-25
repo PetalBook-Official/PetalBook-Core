@@ -198,7 +198,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                       {canRemove && (
                         <DropdownMenuItem className="min-h-10 text-destructive" onClick={() => setRemoving(e)}>
                           <Trash2 />
-                          {tm.emails.remove}
+                          {tm.emails.removeAsk}
                         </DropdownMenuItem>
                       )}
                     </DropdownMenuContent>
@@ -238,11 +238,11 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                         variant="outline"
                         size="sm"
                         disabled={busy !== ''}
-                        aria-label={t.fmt.labeled(tm.emails.remove, e.email)}
+                        aria-label={t.fmt.labeled(tm.emails.removeAsk, e.email)}
                         onClick={() => setRemoving(e)}
                       >
                         <Trash2 aria-hidden="true" />
-                        {tm.emails.remove}
+                        {tm.emails.removeAsk}
                       </Button>
                     )}
                   </div>

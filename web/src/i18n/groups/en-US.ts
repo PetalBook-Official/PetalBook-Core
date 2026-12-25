@@ -113,7 +113,7 @@ export const groupsEn: GroupsMessages = {
     people: (n: number) => (n === 1 ? '1 person' : `${n} people`),
     yours: '(you are in it)',
     role: 'Role',
-    remove: 'Remove',
+    remove: 'Remove…',
     removeTitle: 'Remove this group from the space?',
     removeHelp: (name: string) =>
       `People of "${name}" who are not direct members can no longer open this space; their drafts are kept.`,

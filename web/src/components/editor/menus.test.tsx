@@ -116,10 +116,10 @@ describe('the formatting buttons', () => {
 describe('the link button', () => {
   it('is off without a selection, opens a box for the address on a selection, and links the text', async () => {
     const { editor, view } = await toolbar('一二三\n')
-    expect((byLabel('链接') as HTMLButtonElement).disabled).toBe(true)
+    expect((byLabel('链接…') as HTMLButtonElement).disabled).toBe(true)
     editor.commands.setTextSelection({ from: 1, to: 3 })
     await settle()
-    const button = byLabel('链接') as HTMLButtonElement
+    const button = byLabel('链接…') as HTMLButtonElement
     expect(button.disabled).toBe(false)
     expect(button.title).toMatch(/(Ctrl\+K|⌘K)/)
     await click(button)
@@ -187,18 +187,18 @@ describe('the toolbar', () => {
       '斜体',
       '删除线',
       '行内代码',
-      '链接',
+      '链接…',
       '无序列表',
       '有序列表',
       '待办列表',
       '减少缩进',
       '增加缩进',
       '插入表格',
-      '图片',
+      '图片…',
       '代码块',
       '引用',
       '分割线',
-      '附件',
+      '附件…',
       '行内公式',
       '公式块',
       '脚注',

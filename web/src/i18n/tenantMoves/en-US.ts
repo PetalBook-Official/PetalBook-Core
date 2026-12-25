@@ -12,7 +12,7 @@ export const tenantMovesEn: TenantMovesMessages = {
     failed: 'The action did not succeed.',
   },
   space: {
-    action: 'Move to another organization',
+    action: 'Move to another organization…',
     title: (name) => `Move “${name}”`,
     help: "The space keeps its ID, so links and bookmarks keep working. Members who are not in the target organization lose their access, group grants are dropped, and the target's settings and quotas apply from then on.",
     target: 'Target',

@@ -21,6 +21,7 @@ export const safeguardsZhCN = {
     expires: (when: string) => `${when}前未处理则失效`,
     approve: '批准',
     deny: '拒绝',
+    denyAsk: '拒绝…',
     approveLabel: (who: string) => `批准 ${who} 的请求`,
     denyLabel: (who: string) => `拒绝 ${who} 的请求`,
     approved: (who: string) => `已批准，${who} 可以继续。`,

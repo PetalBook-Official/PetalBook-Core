@@ -95,6 +95,7 @@ export const adminEn: AdminMessages = {
     cancel: 'Cancel',
     save: 'Save',
     delete: 'Delete',
+    deleteAsk: 'Delete…',
     deleteConfirm: 'Confirm delete',
     allLanguages: 'All languages',
     allowTitle: 'What spaces may do',
@@ -291,8 +292,8 @@ export const adminEn: AdminMessages = {
       linesName: (lang: string) => (lang === '' ? 'Lines for all languages' : `Lines for ${lang}`),
       linesCount: (n: number) => (n === 1 ? '1 line' : `${n} lines`),
       add: 'Add source',
-      addApi: 'New interface',
-      addLines: 'Add lines',
+      addApi: 'New interface…',
+      addLines: 'Add lines…',
       menuFor: (name: string) => `Actions for ${name}`,
       edit: 'Edit',
       editFor: (name: string) => `Edit ${name}`,
@@ -304,7 +305,7 @@ export const adminEn: AdminMessages = {
       deleteApiTitle: (name: string) => `Delete ${name}?`,
       deleteApiHelp:
         'The interface is removed, with the header values stored for it. Where it is part of the default, choose again.',
-      deleteLines: 'Delete lines',
+      deleteLines: 'Delete lines…',
       deleteLinesTitle: (label: string) => `Delete ${label}?`,
       deleteLinesHelp: (n: number) => `The ${n} lines kept for this language are removed. This cannot be undone.`,
       apiLocked:

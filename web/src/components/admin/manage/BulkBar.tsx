@@ -75,7 +75,7 @@ export function BulkBar({
             onClick={() => onAction(a)}
           >
             <Icon aria-hidden="true" />
-            {tg.bulk.actions[a]}
+            {tg.bulk.buttons[a]}
           </Button>
         )
       })}

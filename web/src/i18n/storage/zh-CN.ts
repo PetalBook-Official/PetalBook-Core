@@ -100,7 +100,7 @@ export const storageZhCN: StorageMessages = {
     keepHelp: '不归档的空间不会被存储压力控制器归档；它的索引计入所属组织的存储配额。',
     keepDone: '已设为不归档。',
     unkeepDone: '已允许归档。',
-    archive: '现在归档',
+    archive: '现在归档…',
     archiveTitle: (name) => `归档「${name}」？`,
     archiveHelp:
       '将先确认其远端包含全部内容，再从服务器上删除其文件和索引，只保留其记录。成员、权限、收藏和草稿均不变，远端也不会有任何改动。下次有人打开该空间，或你点击「现在恢复」时，将重新取回；取回前无法搜索该空间，打开时需要等待。',
@@ -111,7 +111,7 @@ export const storageZhCN: StorageMessages = {
     restoreDone: '已开始恢复。',
     restoreFailed: '无法开始恢复。',
     restoreEta: (eta) => `约 ${eta} 秒`,
-    evict: '现在清除',
+    evict: '现在清除…',
     evictTitle: (name) => `清除「${name}」？`,
     evictHelp:
       '将先确认其远端包含全部内容，再从服务器上删除其文件。索引和记录保留，下次使用时再取回克隆。远端不会有任何改动。',

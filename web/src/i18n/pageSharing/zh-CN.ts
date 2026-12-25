@@ -66,6 +66,7 @@ export const pageSharingZhCN = {
     onlyRead: '当前仅可阅读',
     noAccess: '当前无法访问',
     remove: '移除访问权限',
+    removeAsk: '移除访问权限…',
     removeTitle: (name: string) => `移除 ${name} 的访问权限？`,
     removeText: '对方将立即失去通过姓名获得的访问权限。通过空间、组织或链接获得的访问权限不受影响。',
     removed: (name: string) => `已移除 ${name}`,
