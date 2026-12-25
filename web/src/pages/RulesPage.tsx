@@ -17,7 +17,7 @@ export default function RulesPage() {
   const signedIn = !!session.data?.user
   return (
     <AuthLayout title={r.title}>
-      <div className="grid gap-2 text-sm" data-slot="content-rules">
+      <div className="grid gap-2 text-sm select-text" data-slot="content-rules">
         <p>{r.intro}</p>
         <ul className="list-disc space-y-1 pl-5">
           {r.items.map((item) => (

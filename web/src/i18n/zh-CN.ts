@@ -166,7 +166,7 @@ export const zhCN = {
     title: '收藏',
     section: '收藏的页面、文件夹和视图',
     empty: '还没有收藏。',
-    emptyHint: '点击页面右上角的星标，或在文件夹上点击右键，即可收藏。',
+    emptyHint: '点击页面右上角的星标，或在文件夹的「更多操作」菜单中选择「收藏」。',
     add: '收藏',
     remove: '取消收藏',
     addPage: '收藏这个页面',

@@ -276,6 +276,40 @@ html[data-pointed]
     html {
         @apply font-sans;
     }
+    /* The interface's own words are not text to select: only what somebody wrote, what one types into, and a value that is
+       there to be copied (an address, a number, a key). An element that holds such a text and is none of these says so
+       with `select-text`. */
+    body {
+        -webkit-user-select: none;
+        user-select: none;
+    }
+    :is(
+        input,
+        textarea,
+        [contenteditable]:not([contenteditable="false"]),
+        .pb-prose,
+        .pb-title,
+        .pb-rawdiff,
+        pre,
+        code,
+        samp,
+        dd
+    ) {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+    /* A table is read with a mouse, and copied from; a finger on it opens or scrolls. */
+    @media (pointer: fine) {
+        td {
+            -webkit-user-select: text;
+            user-select: text;
+        }
+    }
+    /* In an app a link to a place in it shows neither the system's preview nor its address (lib/ownLinks). */
+    html[data-app] a:not([draggable="true"], [data-away]) {
+        -webkit-touch-callout: none;
+        -webkit-user-drag: none;
+    }
 }
 /* A row that is 44 px tall to the finger and 36 to the eye: 4 px of the box, above and below, are not painted. For a
    row that cuts its overflow, where the box of touch-hit would be cut. */

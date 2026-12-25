@@ -722,3 +722,16 @@ every width and size of text.
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's
   color for it.
+
+### 8.9 What can be selected, and links in an app
+
+The interface's own words (titles of pages of the app, labels, hints, rows, empty states) cannot be selected, on any
+screen. What can: what somebody wrote (a page and its title, a version, a report, an
+announcement, the rules), every field, and a value that is there to be copied (code, a `dd`, an address,
+the number of an error); with a mouse also the cells of a table. The rule is in the
+base layer of `index.css`; a text it does not know says `select-text` itself.
+
+In an app a link to one of its own places shows neither the system's preview nor its
+address when it is held, and is not dragged out (`lib/ownLinks.ts`, `data-app` on
+`<html>`). A link that leaves the app, and every link in a browser, behaves as the
+system has it.

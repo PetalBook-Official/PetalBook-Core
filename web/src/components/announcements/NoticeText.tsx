@@ -53,7 +53,7 @@ function build(node: Node, key: number, onNavigate?: () => void): ReactNode {
 export function NoticeText({ html, lang, onNavigate }: { html: string; lang?: string; onNavigate?: () => void }) {
   const nodes = useMemo(() => [...new DOMParser().parseFromString(html, 'text/html').body.childNodes], [html])
   return (
-    <div lang={lang} className="min-w-0 space-y-3 text-sm break-words">
+    <div lang={lang} className="min-w-0 space-y-3 text-sm break-words select-text">
       {nodes.map((n, i) => build(n, i, onNavigate))}
     </div>
   )

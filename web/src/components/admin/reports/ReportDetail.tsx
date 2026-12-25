@@ -160,7 +160,9 @@ function Body({ r, onOnly }: { r: ReportDetail; onOnly: (only: ReportsOnly) => v
                   </span>
                   {time(e.created)}
                 </div>
-                <p className={`text-sm break-words whitespace-pre-wrap ${e.text ? '' : 'text-muted-foreground'}`}>
+                <p
+                  className={`text-sm break-words whitespace-pre-wrap select-text ${e.text ? '' : 'text-muted-foreground'}`}
+                >
                   {e.text || d.noText}
                 </p>
               </li>
@@ -204,7 +206,7 @@ function Outcome({ r }: { r: ReportDetail }) {
         {o.actions.length ? o.actions.map((a) => tra.actions[a]).join(tmo.notice.acted.join) : tra.badge.noAction}
       </p>
       {o.note && (
-        <p className="text-sm break-words whitespace-pre-wrap" data-slot="report-note">
+        <p className="text-sm break-words whitespace-pre-wrap select-text" data-slot="report-note">
           {o.note}
         </p>
       )}
@@ -214,7 +216,9 @@ function Outcome({ r }: { r: ReportDetail }) {
       {o.overturned && (
         <div className="grid gap-1 border-t pt-2">
           <p className="text-sm">{d.overturnedAt(absoluteTime(o.overturned.at))}</p>
-          {o.overturned.note && <p className="text-sm break-words whitespace-pre-wrap">{o.overturned.note}</p>}
+          {o.overturned.note && (
+            <p className="text-sm break-words whitespace-pre-wrap select-text">{o.overturned.note}</p>
+          )}
         </div>
       )}
     </section>
