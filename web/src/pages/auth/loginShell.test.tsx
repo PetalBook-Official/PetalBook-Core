@@ -231,6 +231,16 @@ describe('the tiles and the lines around them', () => {
     expect(frame).toContain('sm:border')
   })
 
+  it('stands in the middle on every window: the room above it grows as the room below it', async () => {
+    await open('/login')
+    await settle(() => document.querySelector('[data-slot="auth-card"]') !== null, 'the card')
+    const [above, main, below] = [...document.querySelector('[data-slot="auth-shell"]')!.children]
+    expect(main.tagName).toBe('MAIN')
+    for (const room of [above, below])
+      expect(room.className.split(/\s+/)).toEqual(expect.arrayContaining(['grow', 'basis-0']))
+    expect(main.className).not.toMatch(/(^|\s)(grow|flex-1)(\s|$)/)
+  })
+
   it('has the heading of the account and the product line above it', async () => {
     await open('/login')
     await settle(() => document.querySelector('h1') !== null, 'the heading')
