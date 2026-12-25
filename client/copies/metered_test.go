@@ -44,10 +44,11 @@ func TestAFirstCopyWaitsForWifi(t *testing.T) {
 }
 
 // A first copy that runs stops when the network becomes metered, and later goes
-// on from what it has.
+// on from what it has. One with every file received needs no network, and is
+// finished.
 func TestAFirstCopyStopsForWifi(t *testing.T) {
 	t.Parallel()
-	for _, step := range []string{"make:registered", "take:received", "take:batch"} {
+	for _, step := range []string{"make:registered", "take:received"} {
 		t.Run(step, func(t *testing.T) {
 			t.Parallel()
 			k := newKept(t, 120, 30_000).noted(t)
@@ -70,10 +71,90 @@ func TestAFirstCopyStopsForWifi(t *testing.T) {
 			k.d.svc.Metered(false)
 			k.d.svc.Poll()
 			k.whole(t, k.d)
-			if _, out := k.srv.Bytes(); step == "take:batch" && out > 100_000 {
-				t.Errorf("%d bytes came again, after %d", out, first)
-			} else if step == "take:received" && out > 3_000_000 {
-				t.Errorf("%d bytes after the first step", out)
+			if _, out := k.srv.Bytes(); step == "take:received" && out > 3_000_000 {
+				t.Errorf("%d bytes after the first step, which had %d", out, first)
+			}
+		})
+	}
+	t.Run("take:batch", func(t *testing.T) {
+		t.Parallel()
+		k := newKept(t, 120, 30_000).noted(t)
+		var during copies.Status
+		k.d.onStep(func(name string) {
+			if name == "take:batch" {
+				k.d.onStep(nil)
+				k.d.svc.Metered(true)
+				during = k.d.status(k.id)
+			}
+		})
+		k.d.svc.Poll()
+		if during.State != copies.StateMaking || during.Reason != "" {
+			t.Errorf("while its files are placed: %+v", during)
+		}
+		k.whole(t, k.d)
+	})
+}
+
+// The same after a start on a metered network: a copy with every file here is
+// finished, one with a part of them waits and asks for nothing.
+func TestAFirstCopyAfterAStartOnAMeteredNetwork(t *testing.T) {
+	t.Parallel()
+	for step, finished := range map[string]bool{"take:received": false, "take:batch": true, "take:placed": true, "make:filled": true} {
+		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+			k := newKept(t, 120, 30_000).noted(t)
+			k.d.metered = true
+			d := k.d.killAt(step, 1, func() { k.d.svc.Poll() })
+			k.srv.Reset()
+			d.svc.Poll()
+			if n := k.srv.Count(copiestest.Changes); n != 0 {
+				t.Errorf("%d requests for files", n)
+			}
+			if finished {
+				k.whole(t, d)
+				return
+			}
+			k.d = d
+			k.waits(t)
+			if n := k.srv.Count(""); n != 0 {
+				t.Errorf("%d requests while it waits", n)
+			}
+			d.svc.Metered(false)
+			d.svc.Poll()
+			k.whole(t, d)
+		})
+	}
+}
+
+// What another network does not mend is shown as it is while the network is
+// metered: the person is not told to wait for Wi-Fi.
+func TestWhatWifiDoesNotMendIsShown(t *testing.T) {
+	t.Parallel()
+	for name, f := range map[string]func(k *kept){
+		"the sign-in ended": func(k *kept) {
+			k.srv.Credential(k.tok, func(c *copiestest.Credential) { c.Ended = true })
+		},
+		"too old": func(k *kept) {
+			k.srv.Always(copiestest.Register, copiestest.Fault{Status: 426, Code: copies.SaysTooOld})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			k := newKept(t, 2, 100).noted(t)
+			f(k)
+			k.d.svc.Poll()
+			was := k.d.status(k.id)
+			if was.State != copies.StateMaking || was.Error == "" {
+				t.Fatalf("%+v", was)
+			}
+			k.d.svc.Metered(true)
+			if s := k.d.status(k.id); s.State != was.State || s.Reason != was.Reason || s.Error != was.Error {
+				t.Errorf("%+v, not %+v", s, was)
+			}
+			k.d.pass(time.Hour)
+			k.d.svc.Poll()
+			if s := k.d.status(k.id); s.State != was.State || s.Reason != was.Reason || s.Error == "" {
+				t.Errorf("an hour later: %+v, not %+v", s, was)
 			}
 		})
 	}
@@ -161,6 +242,37 @@ func TestAFirstCopyWhenTheNetworkIsBack(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The network is back while a first copy is asking, and that gets a 503: it is
+// asked again at once, and only once.
+func TestAFirstCopyThatAsksWhenTheNetworkIsBack(t *testing.T) {
+	t.Parallel()
+	k := newKept(t, 2, 100).noted(t)
+	hint := func() {
+		k.d.onStep(func(name string) {
+			if name == "make:row" {
+				k.d.onStep(nil)
+				k.d.svc.Hint(copies.NetworkBack)
+			}
+		})
+	}
+	hint()
+	k.srv.Always(copiestest.Register, copiestest.Fault{Status: 503, Code: "unavailable"})
+	k.srv.Reset()
+	for range 4 {
+		k.d.svc.Poll()
+	}
+	if n := k.srv.Count(copiestest.Register); n != 2 {
+		t.Errorf("asked %d times", n)
+	}
+	k.srv.Always(copiestest.Register, copiestest.Fault{})
+	k.srv.Next(copiestest.Register, copiestest.Fault{Status: 503, Code: "unavailable"})
+	k.d.pass(time.Hour)
+	hint()
+	k.d.svc.Poll()
+	k.d.svc.Poll()
+	k.whole(t, k.d)
 }
 
 // A copy with Git has nothing to go on from: one whose fetch has begun is let

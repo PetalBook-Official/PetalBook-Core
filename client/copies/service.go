@@ -196,6 +196,11 @@ type copyState struct {
 	// unanswered: it did not for want of a connection, or the server was not
 	// to be had (503). A network that is back may mend that.
 	unanswered bool
+	// Of a first copy, for a metered network (metered.go). own: there is something
+	// of the person's in it that is not sent (unsentAtStart). whole: every file is
+	// here, and what is left is to place them. waits: a try found that it needs the
+	// network for more.
+	own, whole, waits bool
 	// quotaAt is the commit at which the server had no room for more; without Git
 	// it is the store's Mark then, and quotaDate and quotaRan say when that was.
 	quotaAt       string
@@ -356,7 +361,9 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 	s.stop, s.end = context.WithCancel(context.Background())
 	s.run, s.halt = context.WithCancelCause(s.stop)
 	s.cheap, s.cut = context.WithCancelCause(s.stop)
-	s.metered = opt.Metered
+	if s.metered = opt.Metered; s.metered {
+		s.cut(errMetered)
+	}
 	accounts, creds, err := loadAccounts(ctx, opt.DB.Q())
 	if err != nil {
 		return nil, err
@@ -397,6 +404,8 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 				}
 				c.sending = snd != nil
 			}
+		} else {
+			c.own = s.ownIn(r.ID)
 		}
 		s.copies[r.ID] = c
 		if r.Removing != "" {
@@ -1290,8 +1299,9 @@ func (c *credential) askNow(now time.Time) {
 
 // Hint makes the accounts that wait ask now. With NetworkBack a first copy that
 // got no answer is also tried now when its account is not taken to be offline.
-// What a server asked to wait for is still waited for. What is being asked at this moment may have begun without the
-// network that is back now: when it fails, it is asked again at once.
+// What a server asked to wait for is still waited for. What is being asked at this
+// moment may have begun without the network that is back now: when it fails, it is
+// asked again at once, and so is a first copy that gets a 503.
 func (s *Service) Hint(h Hint) {
 	s.mu.Lock()
 	now := s.now()
@@ -1360,7 +1370,7 @@ func (s *Service) poll() time.Time {
 		case c.Removing != "":
 			c.syncing = true
 			removing = append(removing, id)
-		case c.State == stateMaking && c.Reason != ReasonNames && !s.metered:
+		case c.State == stateMaking && c.Reason != ReasonNames && !(s.metered && c.waits):
 			c.syncing = true
 			making = append(making, id)
 		case c.halfway:
@@ -1507,7 +1517,11 @@ func (s *Service) finish(id string, err error) {
 		}
 		return
 	}
-	if s.stop.Err() != nil || errors.Is(err, errStopped) || errors.Is(err, ErrPaused) || errors.Is(err, errMetered) {
+	if s.stop.Err() != nil || errors.Is(err, errStopped) || errors.Is(err, ErrPaused) {
+		return
+	}
+	if errors.Is(err, errMetered) {
+		c.waits, c.whole = true, false
 		return
 	}
 	c.unanswered = unanswered(err)
@@ -1555,6 +1569,9 @@ func (s *Service) finish(id string, err error) {
 		next = s.opt.Interval // nobody can write until it is put right, which needs no server
 	}
 	c.due = now.Add(max(wait, next))
+	if again && c.State == stateMaking && c.unanswered {
+		c.due = c.notBefore // the network came back while it was asked
+	}
 	c.fails++
 	s.log.Warn("a copy did not sync", "space", id, "error", c.failed)
 }
@@ -2126,7 +2143,7 @@ func (s *Service) statusLocked(c *copyState) Status {
 	if c.unknown && c.Removing == "" {
 		st.Error = errNotUnderstood.Error()
 	}
-	if s.metered && c.State == stateMaking && c.Removing == "" && c.Reason == "" {
+	if s.waitsForWifi(c) {
 		st.Reason, st.Error, st.Next = ReasonWaitsForWifi, "", time.Time{}
 	}
 	switch {

@@ -13532,6 +13532,9 @@ answers, and so do pages. An address or an id can be used on either side as it i
 (`Engine.Metered`, `Options.Metered`) and hands over every request all the same. While it
 is, only the first copy of a space waits: it does not begin, one that runs stops and later
 goes on from what it has, and the space stays `making` with the reason `waits_for_wifi`.
+One with every file here is finished all the same, and one with something written that is
+not sent does not wait. A failure that another network does not mend, such as a sign-in
+that ended, is shown as it is.
 Changes come and go, and an attachment is fetched when a person opens it; none is fetched
 otherwise.
 

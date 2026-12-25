@@ -1174,7 +1174,8 @@ so no call hands a page over.
   (`Engine.Metered`), and the engine decides what waits; the app sends every
   request all the same. While it is, the first copy of a space does not begin, one
   that runs stops and later goes on from what it has, and the space says
-  `waits_for_wifi`, which is no failure. Later syncs send only what changed and go
+  `waits_for_wifi`, which is no failure. One with every file here is finished all the
+  same, and one with something written that is not sent does not wait. Later syncs send only what changed and go
   on, as does sending what was written. An attachment is fetched only when a
   person opens it, so none has to wait. A person allows mobile data by the app not
   calling the network metered.

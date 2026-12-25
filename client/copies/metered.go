@@ -11,9 +11,14 @@ import (
 // All else goes on: changes come and go as they are made, and an attachment is
 // fetched only when a person opens it.
 //
-// A first copy that runs stops as it does for a pause, and goes on from what
-// its store has. A copy with Git has nothing to go on from, so one whose fetch
-// has begun is let end.
+// A first copy that runs asks for no more, and later goes on from what its store
+// has. With every file here it is finished: placing them needs no network, and it
+// can be opened then. What came after them comes as a change. A copy with Git has
+// nothing to go on from, so one whose fetch has begun is let end.
+//
+// A first copy does not wait when there is something of the person's in it, of one
+// before it whose row was lost (nothingYet): that is sent when the copy is made, and
+// sending what was written never waits.
 
 // errMetered: the first copy waits while the network is metered.
 var errMetered = errors.New("the first copy waits for a network that is not metered")
@@ -27,6 +32,9 @@ func (s *Service) Metered(on bool) {
 		return
 	}
 	s.metered = on
+	for _, c := range s.copies {
+		c.waits = false // it is found out anew
+	}
 	if on {
 		s.cut(errMetered)
 	} else {
@@ -42,22 +50,64 @@ func (s *Service) Metered(on bool) {
 	s.poke()
 }
 
-// unmetered is the context of a first copy: errMetered while the network is
-// metered, and one that ends when it becomes so.
-func (s *Service) unmetered(ctx context.Context) (context.Context, func(), error) {
+// metered says that a context of unmetered has ended for that reason.
+func metered(net context.Context) bool { return context.Cause(net) == errMetered }
+
+// unmetered is ctx for what a first copy asks of the server: it ends when the
+// network becomes metered, and has ended while it is.
+func (s *Service) unmetered(ctx context.Context, c *copyState) (net context.Context, done func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.metered {
-		return ctx, nil, errMetered
-	}
-	if s.opt.Stores == nil {
-		return ctx, func() {}, nil
+	if c.own || s.opt.Stores == nil && !s.metered {
+		return ctx, func() {}
 	}
 	cheap := s.cheap
-	work, cancel := context.WithCancelCause(ctx)
+	net, cancel := context.WithCancelCause(ctx)
+	if cheap.Err() != nil {
+		cancel(context.Cause(cheap)) // now, not in a while
+	}
 	un := context.AfterFunc(cheap, func() { cancel(context.Cause(cheap)) })
-	return work, func() {
+	return net, func() {
 		un()
 		cancel(nil)
-	}, nil
+	}
+}
+
+// allHere says whether a first copy can be finished with what its store has. It
+// only looks; the caller has the copy.
+func (s *Service) allHere(ctx context.Context, id string) bool {
+	if s.opt.Stores == nil {
+		return false
+	}
+	st, done := s.store(id)
+	defer done()
+	own, ok := st.(receiver)
+	if !ok {
+		return false
+	}
+	c, err := own.Coming(ctx)
+	return err == nil && (c.Begun || c.Whole || reached(c))
+}
+
+// ownIn says whether a first copy has something of the person's to send.
+func (s *Service) ownIn(id string) bool {
+	if s.opt.Stores == nil {
+		return false
+	}
+	unsent, onItsWay := s.unsentAtStart(id)
+	return unsent || onItsWay
+}
+
+// waitsForWifi says whether the network being metered is what a copy waits for,
+// and not a sign-in or a newer version of the app. Hold mu.
+func (s *Service) waitsForWifi(c *copyState) bool {
+	if !s.metered || c.State != stateMaking || c.Removing != "" || c.Reason != "" || c.own || c.whole || c.unknown || c.why != "" {
+		return false
+	}
+	a := s.accounts[c.Account]
+	if a == nil {
+		return false
+	}
+	cred := s.credLocked(a, c.Credential)
+	return cred != nil && !cred.Ended
 }

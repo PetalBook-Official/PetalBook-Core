@@ -139,33 +139,67 @@ func TestKeptAgainWithSomethingUnsent(t *testing.T) {
 			t.Errorf("%+v, and the text in %q", s, holding(t, a.dir, mine))
 		}
 	})
-	t.Run("made", func(t *testing.T) {
-		t.Parallel()
-		a := newWriter(t)
-		a.sent.off.Store(true)
-		a.replace(t, a.page1(), "grows", mine)
-		a.loseFiles(t, list...)
-		a.sent.off.Store(false)
-		if _, err := a.e.Keep(t.Context(), a.bo.ID); err != nil {
-			t.Fatal(err)
+	// What was written goes out on a metered network too, and the copy is made for it.
+	for _, metered := range []bool{false, true} {
+		name := ""
+		if metered {
+			name = ", metered"
 		}
-		until(t, a.e, "whole and sent", func(s State) bool { // nobody asks for it
-			a.bo.Tip()
-			return done(s) && len(holding(t, a.bo.Root, mine)) > 0
+		t.Run("made"+name, func(t *testing.T) {
+			t.Parallel()
+			a := newWriter(t)
+			a.sent.off.Store(true)
+			a.replace(t, a.page1(), "grows", mine)
+			a.loseFiles(t, list...)
+			a.sent.off.Store(false)
+			a.e.Metered(metered)
+			if _, err := a.e.Keep(t.Context(), a.bo.ID); err != nil {
+				t.Fatal(err)
+			}
+			until(t, a.e, "whole and sent", func(s State) bool { // nobody asks for it
+				a.bo.Tip()
+				return done(s) && len(holding(t, a.bo.Root, mine)) > 0
+			})
+			a.inStep(t)
 		})
-		a.inStep(t)
-	})
-	t.Run("sent at the sign-out", func(t *testing.T) {
+		t.Run("sent at the sign-out"+name, func(t *testing.T) {
+			t.Parallel()
+			a := newWriter(t)
+			a.sent.off.Store(true)
+			a.replace(t, a.page1(), "grows", mine)
+			a.loseFiles(t, list...)
+			a.sent.off.Store(false)
+			a.e.Metered(metered)
+			if _, err := a.e.Keep(t.Context(), a.bo.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.e.SignOut(t.Context(), copies.SendFirst, ""); err != nil {
+				t.Fatal(err)
+			}
+			a.bo.Tip()
+			if len(holding(t, a.bo.Root, mine)) == 0 {
+				t.Error("the text is not at the server")
+			}
+		})
+	}
+	t.Run("made after a start, metered", func(t *testing.T) {
 		t.Parallel()
 		a := newWriter(t)
 		a.sent.off.Store(true)
 		a.replace(t, a.page1(), "grows", mine)
 		a.loseFiles(t, list...)
 		a.sent.off.Store(false)
+		a.srv.Always(copiestest.Changes, refusal["not now"])
 		if _, err := a.e.Keep(t.Context(), a.bo.ID); err != nil {
 			t.Fatal(err)
 		}
-		if err := a.e.SignOut(t.Context(), copies.SendFirst, ""); err != nil {
+		if err := a.e.SyncNow(t.Context()); err == nil {
+			t.Fatal("the copy was made")
+		}
+		a.restart(t)
+		a.e.Metered(true)
+		a.srv.Always(copiestest.Changes, copiestest.Fault{})
+		if err := a.e.SyncNow(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		a.bo.Tip()
