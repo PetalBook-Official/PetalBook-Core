@@ -606,9 +606,11 @@ func (c *committer) covers(p, rev string) bool {
 
 // pendingRev is the blob id a pending path is to be committed with; known is
 // false when it has none (it is staged from the work tree). A known "" is a
-// path to be committed as gone.
+// path to be committed as gone. In a space without a repository nothing is
+// pending: its store has every change as it is made, and what the server made of
+// the file since.
 func (c *committer) pendingRev(p string) (id string, known bool) {
-	if c == nil {
+	if c == nil || c.kept.keep != nil {
 		return "", false
 	}
 	c.mu.Lock()

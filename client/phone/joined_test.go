@@ -340,3 +340,69 @@ func TestAFolderWithoutAPage(t *testing.T) {
 		}
 	}
 }
+
+// A page that comes back to where it was moved away from, or deleted, goes with
+// its folder from then on, and is known by its id.
+func TestAPageThatCameBackGoesWithItsFolder(t *testing.T) {
+	t.Parallel()
+	for name, back := range map[string]func(t *testing.T, a, b *writer, id string){
+		"deleted here and edited there": func(t *testing.T, a, b *writer, id string) {
+			b.replace(t, id, "first", "first\nby b")
+			b.sync(t)
+			a.ok(t, "DELETE", a.at+"/pages/"+id, nil)
+			a.sync(t)
+		},
+		"moved here and moved back there": func(t *testing.T, a, b *writer, id string) {
+			a.ok(t, "POST", a.at+"/pages/"+id+"/move", obj{"folder": "K"})
+			a.sync(t)
+			b.sync(t)
+			b.ok(t, "POST", b.at+"/pages/"+id+"/move", obj{"folder": "G/H"})
+			b.sync(t)
+			a.sync(t)
+		},
+		"edited here and there": func(t *testing.T, a, b *writer, id string) {
+			a.replace(t, id, "first", "first\nby a")
+			a.sync(t)
+			b.sync(t)
+			b.replace(t, id, "first", "zero\nfirst")
+			b.sync(t)
+			a.sync(t)
+		},
+	} {
+		for then, do := range map[string]func(t *testing.T, a *writer, id string){
+			"moved":             func(*testing.T, *writer, string) {},
+			"moved and edited":  func(t *testing.T, a *writer, id string) { a.replace(t, id, "first", "first\n"+mine) },
+			"moved and deleted": func(t *testing.T, a *writer, id string) { a.ok(t, "DELETE", a.at+"/pages/"+id, nil) },
+		} {
+			t.Run(name+", "+then, func(t *testing.T) {
+				t.Parallel()
+				a := newWriter(t)
+				id := a.ok(t, "POST", a.at+"/pages", obj{"meta": obj{"title": "P"}, "folder": "G/H", "body": "first\n"})["id"].(string)
+				a.sync(t)
+				b := a.second(t)
+				back(t, a, b, id)
+				if got := a.page(t, id)["path"]; got != "G/H/P.md" {
+					t.Fatalf("it is at %q", got)
+				}
+				a.ok(t, "POST", a.at+"/folders/move", obj{"from": "G", "to": "L"})
+				if got := a.items(t)["L/H/P.md"]; got != copies.ItemMoved {
+					t.Errorf("not sent: %q", a.items(t))
+				}
+				do(t, a, id)
+				a.sync(t)
+				a.inStep(t)
+				at := ""
+				for p, text := range pages(t, a.bo.Root) {
+					if strings.Contains(text, "id: "+id) {
+						at += p
+					}
+				}
+				if want := map[bool]string{true: "", false: "L/H/P.md"}[then == "moved and deleted"]; at != want {
+					t.Errorf("at the server in %q, not %q", at, want)
+				}
+				b.sync(t)
+				b.inStep(t)
+			})
+		}
+	}
+}
