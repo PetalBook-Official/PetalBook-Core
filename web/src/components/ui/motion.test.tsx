@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 // Node's own module: the web app has no Node typings, and the test runs in Node.
 // @ts-expect-error TS2591
 import { readFileSync } from 'node:fs'
-import { EASE, MS } from '@/lib/motion'
+import { EASE, MS, ROOM } from '@/lib/motion'
 import { installDomShims } from '@/testing/harness'
 import { Field } from '@/components/auth/Field'
 import { Button } from './button'
@@ -379,6 +379,8 @@ describe('a step', () => {
     // The card itself keeps its own height. What moves is the room after its content, from the difference to nothing.
     expect(of('card')).toHaveLength(0)
     const room = document.querySelector<HTMLElement>('[data-motion-room]')!
+    // By this name a sheet knows that its height is on its way already (ui/sheetHeight).
+    expect(played.find((p) => p.el === room)!.id).toBe(ROOM)
     expect(played.find((p) => p.el === room)!.frames).toEqual([{ marginTop: '100px' }, { marginTop: '0px' }])
     await show(<At step="b" open />)
     expect(played.find((p) => p.el.dataset.slot === 'reveal')!.cut).toBe(false)

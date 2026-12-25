@@ -454,8 +454,17 @@ describe('bulk actions', () => {
       { job: { id: 'j1', action: 'delete_spaces', total: 2, done: 1, failed: [], state: 'running' } },
       { times: 1 },
     )
+    // The answer that starts it has the job: the dialog goes from the plan to it, with no wait between them.
+    let bare = false
+    const seen = new MutationObserver(() => {
+      const step = document.querySelector('[data-step="job"]')
+      bare ||= step !== null && step.querySelector('[data-slot="job"]') === null
+    })
+    seen.observe(document.body, { childList: true, subtree: true })
     await click(confirmButton())
     await settle(() => document.querySelector('[data-slot="job"]') !== null, 'the job')
+    seen.disconnect()
+    expect(bare).toBe(false)
     await settle(
       () => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done',
       'the job is done',

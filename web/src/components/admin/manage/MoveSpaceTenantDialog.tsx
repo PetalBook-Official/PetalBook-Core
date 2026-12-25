@@ -46,7 +46,7 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
   const [error, setError] = useState('')
   const [jobId, setJobId] = useState<string | null>(null)
   const start = useStartSpaceMove(space.id)
-  const job = useJob(jobId)
+  const job = useJob(jobId, start.data?.job)
   const qc = useQueryClient()
 
   // The organizations that can be chosen: every one for a site administrator, those the person administers otherwise;

@@ -38,7 +38,7 @@ export function MergeTenantDialog({ tenant, onClose }: { tenant: Tenant; onClose
   const [jobId, setJobId] = useState<string | null>(null)
   const plan = useTenantMergePlan(tenant.id, target || null)
   const start = useStartTenantMerge(tenant.id)
-  const job = useJob(jobId)
+  const job = useJob(jobId, start.data?.job)
   const qc = useQueryClient()
 
   // Not itself, and not the personal home.

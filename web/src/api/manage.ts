@@ -259,12 +259,14 @@ const refused = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.st
 
 // A job is asked about while it is queued or running, and once more when it ends (so what it did shows: the lists it
 // changed, the recycle bin and the exports, are read again then). It is the one poller of every kind of job.
-export function useJob(id: string | null) {
+// `first` is the job as the answer that started it had it: it is shown at once, while it is asked about.
+export function useJob(id: string | null, first?: Job) {
   const changed = useStorageChanged()
   const qc = useQueryClient()
   return useQuery({
     queryKey: [...JOB_KEY, id ?? ''],
     enabled: !!id,
+    placeholderData: first,
     queryFn: async ({ signal }) => {
       const { job } = await manageApi.job(id!, signal)
       if (!jobActive(job)) {

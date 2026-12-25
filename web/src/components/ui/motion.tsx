@@ -494,6 +494,8 @@ export class Steps extends Component<
         room,
         [{ marginTop: `${more - gap}px` }, { marginTop: `${0 - gap}px` }],
         calm ? asPage : { ease: EASE.move },
+        // (A sheet goes with this height, and does not move for it by itself: ui/sheetHeight.)
+        (m) => (m.id = ROOM),
       )
     }
     // At its old height again, the page is scrolled as it was, and the browser takes that back as the height goes.

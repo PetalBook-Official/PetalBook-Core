@@ -172,7 +172,7 @@ export function BulkDialog({
   const [typed, setTyped] = useState('')
   const [heir, setHeir] = useState<User | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
-  const job = useJob(jobId)
+  const job = useJob(jobId, start.data?.job)
   const { mutate: ask } = confirm
   // Which plan was asked for last: an answer to an earlier question is not shown.
   const asked = useRef(0)
