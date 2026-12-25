@@ -1732,10 +1732,14 @@ empty page.
   says it once for a page load, after it has painted the first screen with its content,
   the sign-in, a page that says the server cannot be reached, or what it shows when it
   breaks. Where the content takes more than four seconds, it says it with the shapes
-  that wait for the content. If nothing has been said after ten seconds, or the page's
-  process ends, the app takes the mark away by itself. (`app.ready` is another matter:
+  that wait for the content. If nothing has been said ten seconds after the
+  start, or the app shows an error page of its own, the app takes the mark away by itself.
+  Where the page's process ends meanwhile and the app loads the page again, the mark stays
+  for the `app.shown` of the new load, within the same ten seconds. (`app.ready` is another matter:
   whether a new interface is good.)
-- **Only at a cold start**: not when the app comes back from the background, nor when the
+- **Only at a cold start**, also after the system ended the app in the background. A window
+  made anew during the motion (a phone that is folded) shows the finished mark and does not
+  play it again. Not when the app comes back from the background, nor when the
   page is loaded again. It lies over the page and the bar, takes no press, and is hidden
   from a screen reader. A question of the system or the page is above it. The page loads
   meanwhile: the motion never delays it.
