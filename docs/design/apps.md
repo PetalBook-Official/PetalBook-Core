@@ -188,7 +188,8 @@ What the server has for clients that are not a browser:
   full-page navigation from the web (`LoginPage.tsx`).
 - **Step-up** (the server's docs/design/step-up.md): a session is fresh for ten minutes after
   sign-in or re-verification; an organization's own sensitive acts also count
-  its single sign-on within ten minutes.
+  its single sign-on within ten minutes. Changing the password asks every time, for a
+  verification made for it.
 
 The web's seams a shell meets:
 

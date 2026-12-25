@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { KeyRound, Mail } from 'lucide-react'
 import { api, ApiError, onNextPerson, setReverifyHost } from '@/api/client'
 import type { ReverifyOffer } from '@/api/types'
@@ -24,7 +24,15 @@ import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/reverify'
-import { canUsePasskeys, inShell, reauthenticate, reauthenticates } from '@/lib/shell'
+import {
+  canUsePasskeys,
+  externalSignIn,
+  inShell,
+  reauthenticate,
+  reauthenticates,
+  signsInByShell,
+  type SheetAnswer,
+} from '@/lib/shell'
 import { signInFailure } from '@/components/auth/signInFailure'
 
 // The step that asks a signed-in person to verify themselves again before a high-risk action (docs/api.md,
@@ -32,7 +40,11 @@ import { signInFailure } from '@/components/auth/signInFailure'
 // API client (ReverifyHost), so a request the server answers `reverify_required` waits here, and is made again by
 // itself once the person verified, with no reload and what they typed kept. It offers the ways the person has:
 // a passkey first, then the password, then a code mailed to a verified address, and, for someone whose way in is a
-// provider, signing in again.
+// provider, signing in again. The one button that goes on is at the foot, right of Cancel: that of the field shown, or
+// of the first way there is where none has a field; the other ways are choices above it.
+//
+// An action with a purpose (changing the password) takes a verification made for it alone, so every way says the
+// purpose, and a provider is asked for this session instead of for a new one.
 
 // Leaving the app to sign in again: a navigation, which a test replaces.
 export const reverifyLeave = { to: (url: string) => leaveBy(() => window.location.assign(url)) }
@@ -71,6 +83,8 @@ export function ReverifyDialog({
   onVerified: () => void
   onCancel: () => void
 }) {
+  const { purpose } = offer
+  const formId = useId()
   // A passkey that cannot be used here is not offered.
   const methods = offer.methods.filter((m) => m !== 'passkey' || canUsePasskeys())
   const has = (m: ReverifyOffer['methods'][number]) => methods.includes(m)
@@ -104,7 +118,7 @@ export function ReverifyDialog({
     hold()
     const madeFor = keepMadeFor()
     try {
-      const { ceremony, options } = await api.reverifyPasskeyBegin()
+      const { ceremony, options } = await api.reverifyPasskeyBegin(purpose)
       const credential = await getCredential(options)
       await madeFor(() => api.reverifyPasskeyFinish(ceremony, credential))
       return onVerified()
@@ -122,7 +136,7 @@ export function ReverifyDialog({
     setBusy('password')
     hold()
     try {
-      await api.reverifyPassword(password)
+      await api.reverifyPassword(password, purpose)
       return onVerified()
     } catch (err) {
       setError(failed(err, tr.wrongPassword))
@@ -137,7 +151,7 @@ export function ReverifyDialog({
     setBusy('send')
     hold()
     try {
-      const r = await api.reverifyEmailBegin()
+      const r = await api.reverifyEmailBegin(purpose)
       setSentTo(r.address)
       setCode('')
       setResendAt(Date.now() + RESEND_AFTER_MS)
@@ -165,7 +179,9 @@ export function ReverifyDialog({
     setBusy(null)
   }
 
-  // Signing in again: through a linked provider, or, with none, from the sign-in page.
+  // Signing in again: through a linked provider, or, with none, from the sign-in page. In an app that opens the
+  // system's sheet the page stays.
+  const inSheet = purpose ? signsInByShell() : reauthenticates()
   const [leaving, setLeaving] = useState('')
   const signOut = useSignOutTo()
   const signingOut = useRef<AbortController | null>(null)
@@ -173,13 +189,22 @@ export function ReverifyDialog({
   const signInAgain = async (start?: string, provider = '') => {
     if (busy) return
     setBusy('leave')
-    if (start && reauthenticates()) {
+    if (start && (purpose || inSheet)) {
       setLeaving(provider)
       hold()
       const madeFor = keepMadeFor()
-      const answer = await reauthenticate({ provider })
-      if (answer.result === 'signedIn') return madeFor(async () => onVerified())
-      if (answer.result === 'failed') setError(signInFailure(answer.code))
+      try {
+        let answer: SheetAnswer
+        if (purpose) {
+          const begun = await api.startReverifySignIn(provider, purpose, hereAddress())
+          if (!('link' in begun)) return reverifyLeave.to(begun.url)
+          answer = await externalSignIn({ provider: begun.provider, link: begun.link })
+        } else answer = await reauthenticate({ provider })
+        if (answer.result === 'signedIn') return await madeFor(async () => onVerified())
+        if (answer.result === 'failed') setError(signInFailure(answer.code))
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : tr.failed)
+      }
       settle()
       setLeaving('')
       return setBusy(null)
@@ -199,6 +224,95 @@ export function ReverifyDialog({
   const providers = has('signin') ? offer.signin : []
   const signInOnly = has('signin') && methods.length === 1
 
+  // The way whose button is at the foot: that of the field shown or, where no way has one, the first there is. One among
+  // several providers is nobody's first.
+  const atFoot = has('password')
+    ? 'password'
+    : has('passkey')
+      ? 'passkey'
+      : has('email')
+        ? 'email'
+        : has('signin') && providers.length < 2
+          ? 'signin'
+          : null
+  const passkeyButton = (
+    <Button
+      type="button"
+      variant={atFoot === 'passkey' ? 'default' : 'outline'}
+      busy={busy === 'passkey'}
+      disabled={busy !== null}
+      onClick={() => void presentPasskey()}
+    >
+      <KeyRound aria-hidden="true" />
+      {busy === 'passkey' ? tr.passkeyWorking : tenantHost ? ts.login.passkeyOnApp(tenantHost.app) : tr.passkey}
+    </Button>
+  )
+  const emailButton = (
+    <Button
+      type="button"
+      variant={atFoot === 'email' ? 'default' : 'outline'}
+      busy={busy === 'send'}
+      disabled={busy !== null || cooling}
+      onClick={() => void sendCode()}
+    >
+      <Mail aria-hidden="true" />
+      {busy === 'send' ? tr.emailSending : tr.emailMe}
+    </Button>
+  )
+  const signInButtons =
+    providers.length > 0 ? (
+      providers.map((p) => (
+        <Button
+          key={p.slug || p.start}
+          type="button"
+          variant={atFoot === 'signin' ? 'default' : 'outline'}
+          busy={leaving !== '' && leaving === p.slug}
+          disabled={busy !== null}
+          onClick={() => void signInAgain(p.start, p.slug)}
+        >
+          {tr.signInWith(p.name)}
+        </Button>
+      ))
+    ) : (
+      <Button
+        type="button"
+        variant={atFoot === 'signin' ? 'default' : 'outline'}
+        disabled={busy !== null}
+        onClick={() => void signInAgain()}
+      >
+        {tr.signInAgain}
+      </Button>
+    )
+  const submit = (kind: 'password' | 'code', ready: boolean, label: string) => (
+    // One element for each step, so that the first press on a step is never the end of one on the step before.
+    <Button
+      key={kind}
+      type="submit"
+      form={`${formId}-${kind}`}
+      busy={busy === kind}
+      disabled={busy !== null || !ready || cooling}
+    >
+      {busy === kind ? tr.verifying : label}
+    </Button>
+  )
+  const primary =
+    step === 'code'
+      ? submit('code', code.length === 6, tr.codeSubmit)
+      : atFoot === 'password'
+        ? submit('password', password !== '', tr.passwordSubmit)
+        : atFoot === 'passkey'
+          ? passkeyButton
+          : atFoot === 'email'
+            ? emailButton
+            : atFoot === 'signin'
+              ? signInButtons
+              : null
+
+  // What the way at the foot is not: small buttons in one row under it.
+  const passkeyInBody = has('passkey') && atFoot !== 'passkey'
+  const emailInBody = has('email') && atFoot !== 'email'
+  const signInInBody = has('signin') && atFoot !== 'signin'
+
   return (
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent sheet data-testid="reverify-dialog" aria-describedby="reverify-help">
@@ -212,103 +326,40 @@ export function ReverifyDialog({
               {methods.length === 0 && offer.methods.includes('passkey') && (
                 <p className="text-sm text-muted-foreground">{tr.passkeyUnsupportedInApp}</p>
               )}
-              {has('passkey') && (
-                <Button
-                  type="button"
-                  className="self-end justify-self-end"
-                  busy={busy === 'passkey'}
-                  disabled={busy !== null}
-                  onClick={() => void presentPasskey()}
-                >
-                  <KeyRound aria-hidden="true" />
-                  {busy === 'passkey'
-                    ? tr.passkeyWorking
-                    : tenantHost
-                      ? ts.login.passkeyOnApp(tenantHost.app)
-                      : tr.passkey}
-                </Button>
-              )}
               {has('password') && (
-                <>
-                  {has('passkey') && <Divider />}
-                  <form className="flex flex-col gap-3" onSubmit={(e) => void submitPassword(e)}>
-                    <Field
-                      label={tr.passwordLabel}
-                      help={tr.passwordHelp}
-                      type="password"
-                      name="password"
-                      autoComplete="current-password"
-                      autoFocus={!has('passkey')}
-                      className={field}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                    <Button
-                      type="submit"
-                      className="self-end"
-                      busy={busy === 'password'}
-                      disabled={busy !== null || !password || cooling}
-                    >
-                      {busy === 'password' ? tr.verifying : tr.passwordSubmit}
-                    </Button>
-                  </form>
-                </>
+                <form id={`${formId}-password`} onSubmit={(e) => void submitPassword(e)} noValidate>
+                  <Field
+                    label={tr.passwordLabel}
+                    help={tr.passwordHelp}
+                    type="password"
+                    name="password"
+                    autoComplete="current-password"
+                    autoFocus={!has('passkey')}
+                    className={field}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </form>
               )}
-              {has('email') && (
-                <>
-                  {(has('passkey') || has('password')) && <Divider />}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="self-end justify-self-end"
-                    busy={busy === 'send'}
-                    disabled={busy !== null || cooling}
-                    onClick={() => void sendCode()}
-                  >
-                    <Mail aria-hidden="true" />
-                    {busy === 'send' ? tr.emailSending : tr.emailMe}
-                  </Button>
-                </>
+              {signInOnly && <p className="text-sm text-muted-foreground">{tr.signInOnly}</p>}
+              {(passkeyInBody || emailInBody || signInInBody) && (
+                <div role="group" aria-label={tr.others} className="flex flex-col gap-2">
+                  {!signInOnly && <p className="text-xs text-muted-foreground">{tr.others}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    {passkeyInBody && passkeyButton}
+                    {emailInBody && emailButton}
+                    {signInInBody && signInButtons}
+                  </div>
+                </div>
               )}
               {has('signin') && (
-                <>
-                  {methods.length > 1 && <Divider />}
-                  <div className="grid gap-2">
-                    {signInOnly && <p className="text-sm text-muted-foreground">{tr.signInOnly}</p>}
-                    {providers.length > 0 ? (
-                      providers.map((p) => (
-                        <Button
-                          key={p.slug || p.start}
-                          type="button"
-                          variant={signInOnly ? 'default' : 'outline'}
-                          className="self-end justify-self-end"
-                          busy={leaving !== '' && leaving === p.slug}
-                          disabled={busy !== null}
-                          onClick={() => void signInAgain(p.start, p.slug)}
-                        >
-                          {tr.signInWith(p.name)}
-                        </Button>
-                      ))
-                    ) : (
-                      <Button
-                        type="button"
-                        variant={signInOnly ? 'default' : 'outline'}
-                        className="self-end justify-self-end"
-                        disabled={busy !== null}
-                        onClick={() => void signInAgain()}
-                      >
-                        {tr.signInAgain}
-                      </Button>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {reauthenticates() && providers.length > 0 ? tr.signInHelpInApp : tr.signInHelp}
-                    </p>
-                  </div>
-                </>
+                <p className="text-xs text-muted-foreground">
+                  {inSheet && providers.length > 0 ? tr.signInHelpInApp : tr.signInHelp}
+                </p>
               )}
             </>
           ) : (
-            <form className="flex flex-col gap-3" onSubmit={(e) => void submitCode(e)}>
+            <form id={`${formId}-code`} className="flex flex-col gap-3" onSubmit={(e) => void submitCode(e)} noValidate>
               <p className="text-sm" role="status">
                 {tr.emailSent(sentTo)}
               </p>
@@ -325,15 +376,7 @@ export function ReverifyDialog({
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               />
-              <Button
-                type="submit"
-                className="self-end"
-                busy={busy === 'code'}
-                disabled={busy !== null || code.length !== 6 || cooling}
-              >
-                {busy === 'code' ? tr.verifying : tr.codeSubmit}
-              </Button>
-              <div className="flex flex-wrap justify-end gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -364,34 +407,34 @@ export function ReverifyDialog({
           <Button type="button" variant="outline" onClick={onCancel}>
             {tr.cancel}
           </Button>
+          {primary}
         </DialogFooter>
       </DialogContent>
     </Dialog>
   )
 }
 
-function Divider() {
-  return (
-    <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
-      <span className="h-px flex-1 bg-border" />
-      {tr.or}
-      <span className="h-px flex-1 bg-border" />
-    </div>
-  )
-}
-
 // The host the app mounts once: it registers the dialog with the API client, shows it while a request waits, and
-// answers every request that arrives meanwhile with the same outcome.
+// answers every request that arrives meanwhile with the same outcome. One that needs a verification for a purpose has
+// a turn of its own after a dialog that is for something else.
 export function ReverifyHost() {
   const [offer, setOffer] = useState<ReverifyOffer | null>(null)
-  const waiting = useRef<{ promise: Promise<boolean>; resolve: (ok: boolean) => void } | null>(null)
+  const waiting = useRef<{
+    purpose: ReverifyOffer['purpose']
+    promise: Promise<boolean>
+    resolve: (ok: boolean) => void
+  } | null>(null)
   useEffect(
     () =>
-      setReverifyHost((o) => {
-        if (waiting.current) return waiting.current.promise
+      setReverifyHost(async function ask(o): Promise<boolean> {
+        const now = waiting.current
+        if (now) {
+          const ok = await now.promise
+          return ok && o.purpose && o.purpose !== now.purpose ? ask(o) : ok
+        }
         let resolve: (ok: boolean) => void = () => undefined
         const promise = new Promise<boolean>((r) => (resolve = r))
-        waiting.current = { promise, resolve }
+        waiting.current = { purpose: o.purpose, promise, resolve }
         setOffer(o)
         return promise
       }),
