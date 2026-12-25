@@ -1156,9 +1156,21 @@ From the server, or from a device:
 | Name | Kind | Payload | Result | Without it |
 |---|---|---|---|---|
 | `copies.list` | call | none | `[{space, state, unsent}]` | Hidden |
-| `copies.set` | call | `{space, keep: bool}` | none | Hidden |
+| `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told | Hidden |
 | `copies.changed` | event | `{space, state}` | | |
+| `engine.request` | call | `{method, path, headers, body}`: a write below `/device/api` | `{status, headers, body}`, as the engine answered | The page sends it with `fetch` |
+| `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as Files…" is not offered |
 | `net.changed` | event | `{online}` | | `navigator.onLine` |
+
+- A phone's page uses the engine when the shell lists both `copies.set` and
+  `copies.changed`, and the engine answers `GET /device/api/copies` (docs/api.md,
+  "Kept spaces on a phone"). It asks the engine for the list, not `copies.list`.
+- `engine.request` is for a web view that hands the app no body of an intercepted
+  request, as Android's. Reads always go with `fetch`.
+- `account.signOut` gets `changes` from a page that uses the engine. `send`: nothing is
+  left, and the shell rejects with `code: 'unsent'` when something is. `export`: the shell
+  saves the changes as files first, and rejects when that was not done. `discard`: the
+  person chose to delete them.
 
 They are added calls and events, so the bridge major stays 1. None exists yet;
 they are built with the desktop's account window. The window does not change place,

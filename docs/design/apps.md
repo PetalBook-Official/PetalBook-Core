@@ -977,7 +977,7 @@ Calls (web to shell):
 | `signin.finish` | none | `{result: 'done'}`, or `{needs, …}` as the server's `409 signin_unfinished` says it, or `{result: 'failed', code?}` | The web's sign-in ends by itself |
 | `signin.external` | `{provider, address?, invite?, link?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
 | `passkey.get`, `passkey.create` | The server's options, the content of `publicKey` in the JSON form of WebAuthn | The credential in its JSON form; rejects with `code: 'canceled'` when the person closed the sheet. Used when both are listed | `navigator.credentials` |
-| `copies.list`, `copies.set` | server-spaces-offline.md §7 | | Hidden |
+| `copies.list`, `copies.set`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
 
 Where a payload or a result is only described, slice A1 fixes its form.
 
@@ -1044,6 +1044,8 @@ an app". A shell that lists `signin.finish` does all of this:
   else, until the server has heard of it (`native-sign-in.md` §12.6). While the page is in
   a sign-in that is not finished it ends that alone, and a device that was signed in before stays so.
   `keep` holds then too; a shell that does not list it is not called while texts are there.
+- A page that uses the engine on a phone adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
+  spaces kept there, which go with the sign-out (server-spaces-offline.md §7).
 
 Mobile only (a desktop shell does not list them; the web does not depend on
 them on desktop):
