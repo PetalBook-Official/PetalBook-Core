@@ -12,6 +12,7 @@ import { spaceUrls } from '@/lib/urls'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
 import { tmo } from '@/i18n/moderation'
+import { spaceSettingsItem } from '@/i18n/menuWords'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { NameDialog } from './NameDialog'
@@ -65,7 +66,7 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
       ? [{ key: 'remove' as const, label: t.spaces.removeFromApp, disabled: !current, run: () => setDialog('remove') }]
       : []),
     // Everyone sees the settings (the members, at least); what they may change there depends on the permissions.
-    { key: 'settings', label: t.spaces.settings, disabled: !current, run: () => id && openSettings('general', id) },
+    { key: 'settings', label: spaceSettingsItem(), disabled: !current, run: () => id && openSettings('general', id) },
     ...(reportable ? [{ key: 'report' as const, label: tmo.report.space, run: () => setDialog('report') }] : []),
   ]
   const dialogs = (

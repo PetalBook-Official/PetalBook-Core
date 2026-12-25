@@ -375,7 +375,7 @@ describe('when the bar is up', () => {
       '斜体',
       '删除线',
       '行内代码',
-      '链接…',
+      '链接',
       '减少缩进',
       '增加缩进',
       '上移',
@@ -406,8 +406,8 @@ describe('when the bar is up', () => {
       el.dispatchEvent(down)
       return down.defaultPrevented
     }
-    expect(byLabel('链接…').disabled).toBe(true)
-    expect(pressed(byLabel('链接…').parentElement!)).toBe(true)
+    expect(byLabel('链接').disabled).toBe(true)
+    expect(pressed(byLabel('链接').parentElement!)).toBe(true)
     expect(pressed(bar()!)).toBe(true)
     await click(byLabel('这一块的操作'))
     expect(inBlockMode()).toBe(true)
@@ -1232,7 +1232,7 @@ describe('on a phone', () => {
       '斜体',
       '删除线',
       '行内代码',
-      '链接…',
+      '链接',
       '减少缩进',
       '增加缩进',
       '清除格式',

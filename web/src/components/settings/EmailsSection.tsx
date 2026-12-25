@@ -238,11 +238,11 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                         variant="outline"
                         size="sm"
                         disabled={busy !== ''}
-                        aria-label={t.fmt.labeled(tm.emails.removeAsk, e.email)}
+                        aria-label={t.fmt.labeled(tm.emails.remove, e.email)}
                         onClick={() => setRemoving(e)}
                       >
                         <Trash2 aria-hidden="true" />
-                        {tm.emails.removeAsk}
+                        {tm.emails.remove}
                       </Button>
                     )}
                   </div>

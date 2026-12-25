@@ -226,7 +226,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
         ) : (
           <Button type="button" onClick={() => setApi({ api: null })}>
             <Plus aria-hidden="true" />
-            {d.list.addApi}
+            {d.addApi}
           </Button>
         )}
       </AdminPageActions>

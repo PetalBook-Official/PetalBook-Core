@@ -904,8 +904,8 @@ describe("the administrators' daily text page", () => {
       await settle(() => api('quotes')?.textContent?.includes('语录二') === true, 'renamed')
       // And delete it, after the question.
       await click(api('quotes')!.querySelector('button'))
-      await settle(() => byText('button', d.deleteAsk) !== null, 'delete')
-      await click(byText('button', d.deleteAsk))
+      await settle(() => byText('button', d.delete) !== null, 'delete')
+      await click(byText('button', d.delete))
       await click(byText('button', d.deleteConfirm))
       await settle(() => api('quotes') === null, 'deleted')
       expect(calls().at(-1)).toMatchObject({ method: 'DELETE', url: '/api/admin/daily/apis/quotes' })

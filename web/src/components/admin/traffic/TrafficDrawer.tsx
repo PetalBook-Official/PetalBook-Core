@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { tc } from '@/i18n/console'
 import { tp } from '@/i18n/publish'
+import { onButton } from '@/i18n/menuWords'
 import { StatusDot } from '../StatusDot'
 import { useLiftTakedown } from '../useLiftTakedown'
 import { SiteFigures } from './SiteFigures'
@@ -93,7 +94,7 @@ function Body({
         {manage && !site.down && site.slug && (
           <Button type="button" variant="outline" onClick={onTakedown}>
             <GlobeLock aria-hidden="true" />
-            {tp.admin.action}
+            {onButton(tp.admin.action)}
           </Button>
         )}
         {manage && site.down && !siteOnly && (

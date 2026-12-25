@@ -14,6 +14,7 @@ import { tmo } from '@/i18n/moderation'
 import { ttd } from '@/i18n/todos'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
+import { onButton } from '@/i18n/menuWords'
 import {
   byLabel,
   click,
@@ -445,9 +446,17 @@ describe('the page menu, when the bar is narrow', () => {
     ])
   })
 
+  it('says Share with "…" in the menu, and without on the button of the bar', async () => {
+    await openEditorPage('正文')
+    const button = q('[data-slot="share-button"]')!
+    expect([button.textContent, button.title, button.getAttribute('aria-label')]).toEqual(['分享', '分享', '分享'])
+    await open()
+    expect(labels()).toContain('分享…')
+  })
+
   it('has the reminder as a bell in the bar while the bar has room, and not in the menu', async () => {
     await openEditorPage('正文')
-    expect(byLabel(ttd.page.action)).not.toBeNull()
+    expect(byLabel(onButton(ttd.page.action))).not.toBeNull()
     await open()
     expect(labels()).not.toContain(ttd.page.action)
   })

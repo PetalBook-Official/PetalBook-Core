@@ -210,8 +210,8 @@ describe('the recycle bin', () => {
     expect(itemOf('tang').textContent).not.toContain(tg.recycle.with(1))
     await click(byLabel(tc.table.selectRow('团队的')))
     const labels = [...document.querySelectorAll('[data-slot="bulk-bar"] button')].map((b) => b.textContent)
-    expect(labels).toContain(tg.bulk.buttons.restore)
-    expect(labels).not.toContain(tg.bulk.buttons.purge)
+    expect(labels).toContain(tg.bulk.actions.restore)
+    expect(labels).not.toContain(tg.bulk.actions.purge)
     // The bar floats at the bottom of the screen, so it comes after the list it acts on (a sticky bar above it would scroll away).
     const bar = document.querySelector('[data-slot="bulk-bar"]')!
     const list = document.querySelector('[data-slot="recycle"] table')!
@@ -225,7 +225,7 @@ describe('the recycle bin', () => {
     await settle(() => items().length === 2, 'the items')
     await click(byLabel(tc.table.selectRow('一')))
     await click(byLabel(tc.table.selectRow('二')))
-    await click(buttonIn(document.querySelector('[data-slot="bulk-bar"]'), tg.bulk.buttons.restore))
+    await click(buttonIn(document.querySelector('[data-slot="bulk-bar"]'), tg.bulk.actions.restore))
     await settle(() => document.querySelector('#bulk-count') !== null, 'the plan')
     await type(document.querySelector<HTMLInputElement>('#bulk-count')!, '2')
     await click(buttonIn(dlg(), tg.bulk.confirm))

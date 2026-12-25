@@ -7,12 +7,13 @@ import { usePageTodo, usePageTodoDelete, usePageTodoPut } from '@/api/todos'
 import type { PageMeta } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { ttd } from '@/i18n/todos'
+import { onButton } from '@/i18n/menuWords'
 import { whenText } from '@/lib/todoTime'
 import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
 import { useTodosAvailable } from './useTodosAvailable'
 import { Reveal } from '@/components/ui/motion'
 
-// The bell of a page's top bar: "Remind me…". Where the bar has folded it away, the page's menu has the same action.
+// The bell of a page's top bar: "Remind me". Where the bar has folded it away, the page's menu has the same action.
 export const ReminderBell = forwardRef<HTMLButtonElement, { onOpen: () => void; className?: string }>(
   function ReminderBell({ onOpen, className }, ref) {
     return (
@@ -21,8 +22,8 @@ export const ReminderBell = forwardRef<HTMLButtonElement, { onOpen: () => void; 
         variant="ghost"
         size="icon-sm"
         className={className}
-        aria-label={ttd.page.action}
-        title={ttd.page.action}
+        aria-label={onButton(ttd.page.action)}
+        title={onButton(ttd.page.action)}
         onClick={onOpen}
         data-slot="reminder-bell"
       >

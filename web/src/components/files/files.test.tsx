@@ -18,6 +18,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { ThemeProvider } from '@/providers/theme'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
+import { onButton } from '@/i18n/menuWords'
 import { Breadcrumbs } from './Breadcrumbs'
 import { FileOpsProvider } from './FileOps'
 import { addPage } from '@/testing/adminScene'
@@ -201,8 +202,8 @@ describe('the folder listing', () => {
     await act(async () => byLabel(tc.table.selectRow('归档'))!.click())
     const bar = document.querySelector('[role="toolbar"]')!
     expect(bar.textContent).toContain(t.manage.selected(2))
-    expect(bar.textContent).toContain(t.manage.move)
-    expect(bar.textContent).toContain(t.manage.delete)
+    expect(bar.textContent).toContain(onButton(t.manage.move))
+    expect(bar.textContent).toContain(onButton(t.manage.delete))
     await act(async () => byLabel(t.manage.clearSelection)!.click())
     expect(document.querySelector('[role="toolbar"]')).toBeNull()
   })
@@ -249,7 +250,7 @@ describe('the folder listing', () => {
     await act(async () => byLabel(tc.table.selectRow('随笔'))!.click())
     await act(async () => {
       ;[...document.querySelectorAll<HTMLElement>('[role="toolbar"] button')]
-        .find((b) => b.textContent === t.manage.move)!
+        .find((b) => b.textContent === onButton(t.manage.move))!
         .click()
     })
     await settle(() => document.querySelector('[role="radiogroup"]') !== null, 'picker')

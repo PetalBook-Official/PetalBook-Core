@@ -106,6 +106,7 @@ import {
 import { applyClick, emptySelection, prune, type Selection } from '@/lib/selection'
 import { TableView, ViewTools } from '@/lib/preload'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 
 // The table view, with the virtual list it needs, and the tools of a view are chunks of their own (lib/preload). So are
@@ -825,8 +826,8 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                     variant="ghost"
                     className={`${topBarButton} ${hideFrom[FOLD.create]}`}
                     onClick={() => ops.newFolder(source.folder)}
-                    title={t.manage.newFolder}
-                    aria-label={t.manage.newFolder}
+                    title={onButton(t.manage.newFolder)}
+                    aria-label={onButton(t.manage.newFolder)}
                   >
                     <FolderPlus />
                   </Button>
@@ -1092,7 +1093,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => ops.newFolder(source.folder)}>
                       <FolderPlus />
-                      {t.manage.newFolder}
+                      {onButton(t.manage.newFolder)}
                     </Button>
                   </div>
                 )}

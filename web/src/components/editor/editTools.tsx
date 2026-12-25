@@ -21,6 +21,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 import { actOnBlock, type BlockAction } from './block/BlockHandle'
 import { canMove, selectedBlock } from './block/blockOps'
 import { canInsertFootnote, insertFootnote } from './footnote'
@@ -67,7 +68,7 @@ export type ToolId =
   | 'down'
 
 // One tool: what its button is, and what its line is in a menu when the bar has no room for it: the same command
-// either way (`run`).
+// either way (`run`). The label is the menu's; the button has it without its "…" (i18n/menuWords).
 export interface ToolItem {
   // For a tool that opens a box: whether the box is up.
   opened?: boolean
@@ -141,7 +142,7 @@ export const WORDS = [
 export function wordOf(id: ToolId): string {
   if (id === 'page' || id === 'math' || id === 'date') return t.toolbar.words[id]
   if (id === 'codeBlock') return t.slash.items.code
-  return t.slash.items[id as 'table' | 'image' | 'file' | 'footnote' | 'quote' | 'rule' | 'mathBlock']
+  return onButton(t.slash.items[id as 'table' | 'image' | 'file' | 'footnote' | 'quote' | 'rule' | 'mathBlock'])
 }
 
 // The row a phone swipes above its keyboard, the everyday ones first.

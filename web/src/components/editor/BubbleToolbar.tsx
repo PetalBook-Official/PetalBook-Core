@@ -9,6 +9,7 @@ import { cn } from 'cn'
 import { normalizeUrl } from '@/lib/url'
 import { t } from '@/i18n'
 import { tps } from '@/i18n/pageSharing'
+import { onButton } from '@/i18n/menuWords'
 import { resolveAddressIn } from './pageFiles'
 import { linkOpening } from '@/lib/fileAddress'
 import { pageLinksOf } from './pageLinks'
@@ -198,7 +199,7 @@ export function SelectionBubble({ editor, bar }: { editor: Editor; bar: boolean 
               <Tool label={t.toolbar.code} active={s.code} onClick={() => editor.chain().focus().toggleCode().run()}>
                 <Code />
               </Tool>
-              <Tool label={t.toolbar.link} active={s.link} onClick={() => setLinkMode(true)}>
+              <Tool label={onButton(t.toolbar.link)} active={s.link} onClick={() => setLinkMode(true)}>
                 <Link2 />
               </Tool>
             </>

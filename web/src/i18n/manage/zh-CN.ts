@@ -197,21 +197,6 @@ export const manageZhCN: ManageMessages = {
   bulk: {
     selected: (n) => `已选 ${n} 项`,
     clear: '取消选择',
-    buttons: {
-      delete_spaces: '删除…',
-      delete_users: '删除…',
-      disable_spaces: '停用…',
-      enable_spaces: '启用…',
-      disable_users: '停用…',
-      enable_users: '启用…',
-      restore: '恢复…',
-      purge: '提前清除…',
-      evict: '清除副本…',
-      pin: '设为常驻…',
-      unpin: '取消常驻…',
-      export: '导出所选…',
-      move_storage: '迁移…',
-    },
     actions: {
       delete_spaces: '删除',
       delete_users: '删除',

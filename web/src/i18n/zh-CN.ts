@@ -913,7 +913,8 @@ export const zhCN = {
     current: '当前空间',
     new: '新建空间…',
     rename: '重命名当前空间…',
-    settings: '空间设置…',
+    settings: '空间设置',
+    settingsMac: '空间设置…',
     newTitle: '新建空间',
     renameTitle: '重命名空间',
     made: (name: string) => `已创建空间「${name}」`,
@@ -1427,7 +1428,7 @@ export const zhCN = {
       rose: '玫瑰色',
     },
   },
-  userMenu: { label: '账号菜单', settings: '设置…', admin: '管理后台', signOut: '退出登录' },
+  userMenu: { label: '账号菜单', settings: '设置', settingsMac: '设置…', admin: '管理后台', signOut: '退出登录' },
   viewAs: {
     region: '正在以他人身份查看',
     viewing: (name: string) => `正在以 ${name} 的身份查看`,

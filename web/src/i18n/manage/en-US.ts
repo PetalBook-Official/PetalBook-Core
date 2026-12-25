@@ -199,22 +199,6 @@ export const manageEn = {
   bulk: {
     selected: (n: number) => `${n} selected`,
     clear: 'Clear selection',
-    // The buttons of the bar over the ticked rows: each asks first. `actions` names the job, in titles.
-    buttons: {
-      delete_spaces: 'Delete…',
-      delete_users: 'Delete…',
-      disable_spaces: 'Disable…',
-      enable_spaces: 'Enable…',
-      disable_users: 'Disable…',
-      enable_users: 'Enable…',
-      restore: 'Restore…',
-      purge: 'Purge now…',
-      evict: 'Evict copies…',
-      pin: 'Pin…',
-      unpin: 'Unpin…',
-      export: 'Export selected…',
-      move_storage: 'Move…',
-    },
     actions: {
       delete_spaces: 'Delete',
       delete_users: 'Delete',

@@ -154,10 +154,10 @@ describe('the email addresses of an account', () => {
     expect(m!.fx.sent.mail.filter((x) => x.kind === 'verify').map((x) => x.to)).toEqual(['two@example.test'])
     expect(row('two@example.test')!.textContent).toContain(tm.emails.unverified)
     expect(byLabel(t.fmt.labeled(tm.emails.verify, 'two@example.test'))).not.toBeNull()
-    expect(byLabel(t.fmt.labeled(tm.emails.removeAsk, 'two@example.test'))).not.toBeNull()
+    expect(byLabel(t.fmt.labeled(tm.emails.remove, 'two@example.test'))).not.toBeNull()
     expect(byLabel(t.fmt.labeled(tm.emails.makePrimary, 'two@example.test'))).toBeNull()
     // The primary is never removed.
-    expect(byLabel(t.fmt.labeled(tm.emails.removeAsk, 'admin@example.test'))).toBeNull()
+    expect(byLabel(t.fmt.labeled(tm.emails.remove, 'admin@example.test'))).toBeNull()
   })
 
   it('makes a verified address primary, then removes the old one after asking', async () => {
@@ -166,7 +166,7 @@ describe('the email addresses of an account', () => {
     await click(byLabel(t.fmt.labeled(tm.emails.makePrimary, 'work@example.test')))
     await settle(() => row('work@example.test')!.textContent!.includes(tm.emails.primary), 'the new primary')
     expect(row('admin@example.test')!.textContent).not.toContain(tm.emails.primary)
-    await click(byLabel(t.fmt.labeled(tm.emails.removeAsk, 'admin@example.test')))
+    await click(byLabel(t.fmt.labeled(tm.emails.remove, 'admin@example.test')))
     await settle(() => byText('[role="alertdialog"] button', tm.emails.remove) !== null, 'the question')
     await click(byText('[role="alertdialog"] button', tm.emails.remove))
     await settle(() => row('admin@example.test') === null, 'the removal')
@@ -213,7 +213,7 @@ describe('the email addresses of an account', () => {
     expect(row('held@example.test')!.textContent).toContain(tm.emails.pending)
     expect(byLabel(t.fmt.labeled(tm.emails.verify, 'held@example.test'))).toBeNull()
     expect(byLabel(t.fmt.labeled(tm.emails.makePrimary, 'held@example.test'))).toBeNull()
-    await click(byLabel(t.fmt.labeled(tm.emails.removeAsk, 'held@example.test')))
+    await click(byLabel(t.fmt.labeled(tm.emails.remove, 'held@example.test')))
     await settle(() => byText('[role="alertdialog"] button', tm.emails.remove) !== null, 'the question')
     await click(byText('[role="alertdialog"] button', tm.emails.remove))
     await settle(() => row('held@example.test') === null, 'the withdrawal')

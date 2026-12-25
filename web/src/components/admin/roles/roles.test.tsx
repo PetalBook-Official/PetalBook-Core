@@ -8,6 +8,7 @@ import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tr } from '@/i18n/roles'
 import { tr as trv } from '@/i18n/reverify'
+import { onButton } from '@/i18n/menuWords'
 import registries from '@/api/generated/registries.json' with { type: 'json' }
 import { SPACE_KEYS, featureLabel, grantableKeys } from '@/lib/roleKeys'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted, press } from '@/testing/harness'
@@ -317,7 +318,7 @@ describe('the role editor', () => {
   it('tells, in its own words, that a space role in use is not given the management of a space', async () => {
     await open('roles?tab=space')
     await settle(() => row(ids.moderator) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Moderator')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Moderator')))
     await settle(() => dialogs().length > 0, 'the editor')
     await click(keyBox('space.manage'))
     await click(top().querySelector('button[type="submit"]'))
@@ -332,7 +333,7 @@ describe('the role editor', () => {
   it('changes a role and keeps what the role holds ticked', async () => {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Auditors')))
     await settle(() => dialogs().length > 0, 'the editor')
     expect(keyBox('tenant.audit.read')!.checked).toBe(true)
     expect(keyBox('tenant.users.read')!.checked).toBe(true)
@@ -348,7 +349,7 @@ describe('closing the role editor', () => {
   it('asks over changes, to a new role or an existing one, and not when nothing was entered', async () => {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
-    for (const trigger of [tr.create, t.fmt.labeled(tr.edit, 'Auditors')]) {
+    for (const trigger of [tr.create, t.fmt.labeled(onButton(tr.edit), 'Auditors')]) {
       const start = async () => {
         await click(button(trigger))
         await settle(() => dialogs().length > 0, 'the editor')
@@ -375,7 +376,7 @@ describe('closing the role editor while it saves', () => {
     const held = hold('PATCH', /roles/)
     await open('roles', undefined, held.delay)
     await settle(() => row(ids.auditors) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Auditors')))
     await settle(() => dialogs().length > 0, 'the editor')
     const name = top().querySelector<HTMLInputElement>('input')!
     await type(name, 'Readers')
@@ -393,7 +394,7 @@ describe('the tabs of the role editor', () => {
   const openRole = async (name: string, id: () => string, more?: (d: FixtureData) => void) => {
     await open('roles', more)
     await settle(() => row(id()) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, name)))
+    await click(button(t.fmt.labeled(onButton(tr.edit), name)))
     await settle(() => dialogs().length > 0, 'the editor')
   }
 
@@ -415,7 +416,7 @@ describe('the tabs of the role editor', () => {
     await click(button(tr.editor.cancel, top()))
     await settle(() => dialogs().length === 0, 'closed')
     await goTab(tr.tabs.space)
-    await click(button(t.fmt.labeled(tr.edit, 'Moderator')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Moderator')))
     await settle(() => dialogs().length > 0, 'the space role')
     expect(tabs().length).toBe(0)
   })
@@ -510,7 +511,7 @@ describe('who holds a role', () => {
   async function openAuditors() {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Auditors')))
     await click(tab(tr.editor.tabHolders(1)))
     await settle(() => holders().querySelector('[data-holders="user"] [data-holder]') !== null, 'the holders')
   }
@@ -801,7 +802,7 @@ describe('the plain-language Roles page', () => {
   it('groups the permissions of a custom role in the editor, with plain labels and touch-sized checkboxes', async () => {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Auditors')))
     await settle(() => dialogs().length > 0, 'the editor')
     expect(top().querySelector('[data-area="data"], [data-area="audit"]')).not.toBeNull()
     expect(top().textContent).toContain(tr.keyLabel['tenant.audit.read'])
@@ -1085,7 +1086,7 @@ describe('each action tells its own failure', () => {
   it('says a failed revoke could not be revoked, and a failed grant could not be granted', async () => {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Auditors')))
     await click(tab(tr.editor.tabHolders(1)))
     const section = () => top().querySelector('[data-slot="role-holders-section"]')!
     await settle(() => section().querySelector('[data-holders="user"] [data-holder]') !== null, 'the holders')

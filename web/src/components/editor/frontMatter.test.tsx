@@ -6,6 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/props'
+import { onButton } from '@/i18n/menuWords'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 
@@ -163,7 +164,7 @@ describe('the icon of the open page', () => {
     const [a] = await open()
     await settle(() => document.querySelector('[data-field="points"] input') !== null, 'the panel')
     await type(document.querySelector<HTMLInputElement>('[data-field="points"] input')!, '3')
-    const button = () => [...document.querySelectorAll('button')].find((b) => b.textContent === t.icons.menu)
+    const button = () => [...document.querySelectorAll('button')].find((b) => b.textContent === onButton(t.icons.menu))
     await settle(() => button() !== undefined, 'the icon button')
     await click(button())
     await settle(() => document.querySelector('[data-slot="icon-picker"]') !== null, 'the picker')

@@ -6,6 +6,7 @@ import { tp } from '@/i18n/people'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { addPerson, shareSpace } from '@/api/fixtures/data/scenes'
 import { tmo } from '@/i18n/moderation'
+import { onButton } from '@/i18n/menuWords'
 import { click, installDomShims, mount, pickFromMenu, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
@@ -235,7 +236,7 @@ describe('the members section: an owner', () => {
     await settle(() => panelText().includes(t.members.personalNote), 'the note')
     expect(button(tp.add)).toBeUndefined()
     // And there is no leaving it either.
-    expect(button(t.members.leave)).toBeUndefined()
+    expect(button(onButton(t.members.leave))).toBeUndefined()
   })
 })
 
@@ -297,7 +298,7 @@ describe('a space that an administrator switched off', () => {
     })
     await settle(() => panelText().includes(t.members.disabledLeaveHelp), 'the notice')
     expect(rows()).toHaveLength(0)
-    await click(button(t.members.leave))
+    await click(button(onButton(t.members.leave)))
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(
       [...document.querySelectorAll('[role="alertdialog"] button')].find(

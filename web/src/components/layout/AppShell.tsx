@@ -36,7 +36,7 @@ function CloseMobileOnNavigate() {
   return null
 }
 
-// "Settings…" of a desktop app's menu bar. Settings that are open already stay on their page.
+// "Settings" of a desktop app's menu bar. Settings that are open already stay on their page.
 function MenuCommands() {
   const open = useOpenSettingsFront()
   const { pathname } = useLocation()

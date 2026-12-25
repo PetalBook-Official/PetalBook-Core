@@ -271,9 +271,9 @@ describe('the list of spaces', () => {
     expect(menuItem('常驻服务器')).toBeUndefined()
     await click(byLabel(tg.spaces.selectFor('团队')))
     const labels = [...document.querySelectorAll('[data-slot="bulk-bar"] button')].map((b) => b.textContent)
-    expect(labels).toContain(tg.bulk.buttons.export)
-    expect(labels).not.toContain(tg.bulk.buttons.pin)
-    expect(labels).not.toContain(tg.bulk.buttons.evict)
+    expect(labels).toContain(tg.bulk.actions.export)
+    expect(labels).not.toContain(tg.bulk.actions.pin)
+    expect(labels).not.toContain(tg.bulk.actions.evict)
   })
 })
 
@@ -439,7 +439,7 @@ describe('bulk actions', () => {
   it('shows the plan, wants the number typed, runs a job with its progress and then says it is done', async () => {
     await open('spaces', three)
     await settle(() => rows().length === 5, 'spaces')
-    await bulk(['甲', '乙'], tg.bulk.buttons.delete_spaces)
+    await bulk(['甲', '乙'], tg.bulk.actions.delete_spaces)
     await settle(() => document.querySelectorAll('[data-slot="plan-line"]').length === 2, 'the plan')
     expect(dlg().textContent).toContain(tg.bulk.deleteNote(30))
     expect(confirmButton().disabled).toBe(true)
@@ -482,7 +482,7 @@ describe('bulk actions', () => {
   it('exports the selected spaces in one job: the plan, the number typed, and the job done', async () => {
     await open('spaces', three)
     await settle(() => rows().length === 5, 'spaces')
-    await bulk(['甲', '乙'], tg.bulk.buttons.export)
+    await bulk(['甲', '乙'], tg.bulk.actions.export)
     await settle(() => document.querySelectorAll('[data-slot="plan-line"]').length === 2, 'the plan')
     expect(dlg().querySelector('[data-slot="dialog-title"]')!.textContent).toBe(tg.bulk.exportTitle(2))
     expect(JSON.parse(sent('POST', '/api/admin/confirm')[0].body!)).toMatchObject({ action: 'export' })
@@ -503,7 +503,7 @@ describe('bulk actions', () => {
       d.auth.reverify = reverifyData()
     })
     await settle(() => rows().length === 5, 'spaces')
-    await bulk(['甲', '乙'], tg.bulk.buttons.export)
+    await bulk(['甲', '乙'], tg.bulk.actions.export)
     await settle(() => document.querySelectorAll('[data-slot="plan-line"]').length === 2, 'the plan')
     await typeCount(2)
     await click(confirmButton())
@@ -535,7 +535,7 @@ describe('bulk actions', () => {
         state: 'done',
       },
     })
-    await bulk(['乙', '甲'], tg.bulk.buttons.delete_spaces)
+    await bulk(['乙', '甲'], tg.bulk.actions.delete_spaces)
     await typeCount(2)
     await click(confirmButton())
     await settle(() => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'done', 'done')
@@ -547,7 +547,7 @@ describe('bulk actions', () => {
   it('says when the names changed under the plan, and looks again before anything is done', async () => {
     await open('spaces', three)
     await settle(() => rows().length === 5, 'spaces')
-    await bulk(['甲', '乙'], tg.bulk.buttons.disable_spaces)
+    await bulk(['甲', '乙'], tg.bulk.actions.disable_spaces)
     await typeCount(2)
     // Someone adds a member to one of them meanwhile: the server finds the plan out of date, once.
     m!.fx.fail('POST', '/api/admin/bulk', 409, { code: 'confirm_stale' }, { times: 1 })
@@ -574,7 +574,7 @@ describe('bulk actions', () => {
     // The job waits its turn for a while; then the server restarts and it is interrupted.
     m!.fx.reply('GET', '/api/admin/jobs/:id', job('interrupted', 0))
     m!.fx.reply('GET', '/api/admin/jobs/:id', job('queued', 0), { times: 25 })
-    await bulk(['甲', '乙'], tg.bulk.buttons.disable_spaces)
+    await bulk(['甲', '乙'], tg.bulk.actions.disable_spaces)
     await typeCount(2)
     await click(confirmButton())
     await settle(() => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'queued', 'queued')
@@ -593,7 +593,7 @@ describe('bulk actions', () => {
     m!.fx.reply('GET', '/api/admin/jobs/:id', {
       job: { id: 'j1', action: 'disable_spaces', total: 2, done: 0, failed: [], state: 'failed' },
     })
-    await bulk(['甲', '乙'], tg.bulk.buttons.disable_spaces)
+    await bulk(['甲', '乙'], tg.bulk.actions.disable_spaces)
     await typeCount(2)
     await click(confirmButton())
     await settle(() => document.querySelector('[data-slot="job"]')?.getAttribute('data-state') === 'failed', 'failed')
@@ -603,7 +603,7 @@ describe('bulk actions', () => {
     await open('storage/manage', people)
     await settle(() => personRows().length >= 4, 'people')
     await click(byLabel(tg.people.selectFor('名 leaver')))
-    await click(buttonIn(document.querySelector('[data-slot="bulk-bar"]'), tg.bulk.buttons.delete_users))
+    await click(buttonIn(document.querySelector('[data-slot="bulk-bar"]'), tg.bulk.actions.delete_users))
     await settle(() => document.querySelector('[data-slot="needs-heir"]') !== null, 'the heir is asked for')
     const pick = () => document.querySelector<HTMLSelectElement>('select[aria-label="' + tg.bulk.heir + '"]')!
     await settle(() => pick().options.length > 1, 'people to choose')
@@ -626,7 +626,7 @@ describe('bulk actions', () => {
     await open('storage/manage', people)
     await settle(() => personRows().length >= 4, 'people')
     await click(byLabel(tg.people.selectFor('名 leaver')))
-    await click(buttonIn(document.querySelector('[data-slot="bulk-bar"]'), tg.bulk.buttons.delete_users))
+    await click(buttonIn(document.querySelector('[data-slot="bulk-bar"]'), tg.bulk.actions.delete_users))
     await settle(() => document.querySelector('[data-slot="needs-heir"]') !== null, 'the heir is asked for')
     // The plan with the heir fails once.
     m!.fx.fail('POST', '/api/admin/confirm', 500, { code: 'internal' }, { times: 1 })
@@ -669,7 +669,7 @@ describe('on a phone', () => {
     fits('delete-space')
     await click(buttonIn(dlg(), tg.cancel)!)
     await settle(() => document.querySelector('[data-slot="delete-space"]') === null, 'closed')
-    await bulk(['甲', '乙'], tg.bulk.buttons.disable_spaces)
+    await bulk(['甲', '乙'], tg.bulk.actions.disable_spaces)
     await settle(() => document.querySelectorAll('[data-slot="plan-line"]').length === 2, 'the plan')
     fits('bulk-dialog')
     for (const b of document.querySelectorAll<HTMLElement>('[data-slot="bulk-bar"] button')) expectCompactHit(b)

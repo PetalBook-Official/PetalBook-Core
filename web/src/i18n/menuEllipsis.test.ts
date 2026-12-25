@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import ts from 'typescript'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onButton, settingsItem, spaceSettingsItem } from './menuWords'
 
-// The macOS convention for menus (docs/design/copy.md, "Form"): an item that opens a window, or asks something, before
-// anything happens ends with "…"; one that acts at once, only shows something, or goes to a page has none. What a key
-// does is in its handler, so the two lists below are kept by hand: a new menu item is added to one of them.
+// The "…" of menus (docs/design/copy.md, "Form"): an item that opens a window, or asks something, before anything
+// happens ends with it; one that acts at once, only shows something, or goes to a page has none. What a key does is in
+// its handler, so the two lists below are kept by hand: a new menu item is added to one of them. Settings has it on a
+// Mac only (./menuWords), and a button never has it, also where a menu has the same words.
 
 const files = import.meta.glob<Record<string, unknown>>(['./{en-US,zh-CN}.ts', './*/{en-US,zh-CN}.ts'], {
   eager: true,
@@ -46,8 +49,8 @@ const ASKS = [
   'spaces.new',
   'spaces.rename',
   'spaces.removeFromApp',
-  'spaces.settings',
-  'userMenu.settings',
+  'spaces.settingsMac',
+  'userMenu.settingsMac',
   'feedback:menu',
   'moderation:report.page',
   'moderation:report.space',
@@ -83,19 +86,6 @@ const ASKS = [
   'manage:recycle.export',
   'manage:recycle.purge',
   'manage:people.deletePerson',
-  'manage:bulk.buttons.delete_spaces',
-  'manage:bulk.buttons.delete_users',
-  'manage:bulk.buttons.disable_spaces',
-  'manage:bulk.buttons.enable_spaces',
-  'manage:bulk.buttons.disable_users',
-  'manage:bulk.buttons.enable_users',
-  'manage:bulk.buttons.restore',
-  'manage:bulk.buttons.purge',
-  'manage:bulk.buttons.evict',
-  'manage:bulk.buttons.pin',
-  'manage:bulk.buttons.unpin',
-  'manage:bulk.buttons.export',
-  'manage:bulk.buttons.move_storage',
   'tenantMoves:space.action',
   'publish:admin.action',
   'storage:spaces.evict',
@@ -141,6 +131,8 @@ const ACTS = [
   'pins.pin',
   'pins.unpin',
   'cover.removeCover',
+  'spaces.settings',
+  'userMenu.settings',
   'userMenu.admin',
   'userMenu.signOut',
   'tagColor.none',
@@ -197,5 +189,81 @@ describe('the "…" of menu items', () => {
   it('is not in a title (but that of something under way)', () => {
     const titles = all.filter(([path]) => /(\.title|Title)$/u.test(path))
     expect(titles.filter(([, text]) => text.endsWith('…') && !/ing( in)?…$|……$/u.test(text))).toEqual([])
+  })
+})
+
+describe('the "…" of Settings', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const labels = () => [settingsItem(), spaceSettingsItem()].map((label) => label.endsWith('…'))
+  const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
+
+  it.each([
+    ['a Mac', MAC, 0, true],
+    ['an iPad, which says it is a Mac', MAC, 5, false],
+    ['an iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)', 5, false],
+    ['Android', 'Mozilla/5.0 (Linux; Android 16; Pixel 9)', 5, false],
+    ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0, false],
+    ['Linux', 'Mozilla/5.0 (X11; Linux x86_64)', 0, false],
+  ])('is there on a Mac only: %s', (_, userAgent, maxTouchPoints, dots) => {
+    vi.stubGlobal('navigator', { userAgent, maxTouchPoints })
+    expect(labels()).toEqual([dots, dots])
+  })
+})
+
+// The menu labels that a button shows as they are. A label is followed through the imports of the words and plain
+// constants (`const w = ts.passkeys`).
+const BUTTONS = new Set(['Button', 'button', 'RowAction', 'Tool', 'BarButton', 'MeRow'])
+const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx'], {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+})
+
+function dottedButtons(path: string, source: string): string[] {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const names = new Map<string, string>()
+  const keyOf = (e: ts.Expression): string | undefined => {
+    if (ts.isIdentifier(e)) return names.get(e.text)
+    if (!ts.isPropertyAccessExpression(e)) return undefined
+    const root = keyOf(e.expression)
+    return root === undefined ? undefined : `${root}${root === '' || root.endsWith(':') ? '' : '.'}${e.name.text}`
+  }
+  const found: string[] = []
+  const visit = (node: ts.Node, inButton: boolean) => {
+    if (ts.isImportDeclaration(node)) {
+      const from = /^@\/i18n(?:\/(\w+))?$/.exec((node.moduleSpecifier as ts.StringLiteral).text)
+      const named = node.importClause?.namedBindings
+      if (from && named && ts.isNamedImports(named))
+        for (const n of named.elements) names.set(n.name.text, from[1] ? `${from[1]}:` : '')
+      return
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const key = keyOf(node.initializer)
+      if (key !== undefined) names.set(node.name.text, key)
+    }
+    if (ts.isCallExpression(node) && node.expression.getText() === 'onButton') return
+    if (ts.isJsxOpeningLikeElement(node) || ts.isJsxElement(node)) {
+      const tag = (ts.isJsxElement(node) ? node.openingElement : node).tagName.getText()
+      if (BUTTONS.has(tag)) inButton = true
+      else if (/Item$/.test(tag)) inButton = false
+    }
+    if (inButton && ts.isPropertyAccessExpression(node)) {
+      const key = keyOf(node)
+      if (key !== undefined && ASKS.includes(key))
+        found.push(`${path}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${key}`)
+    }
+    ts.forEachChild(node, (child) => visit(child, inButton))
+  }
+  visit(file, false)
+  return found
+}
+
+describe('the words of a menu on a button', () => {
+  it('lose the "…"', () => {
+    expect([onButton('Share…'), onButton('分享…'), onButton('Pin')]).toEqual(['Share', '分享', 'Pin'])
+  })
+
+  it('are never shown with it', () => {
+    expect(Object.entries(sources).flatMap(([path, source]) => dottedButtons(path, source))).toEqual([])
   })
 })

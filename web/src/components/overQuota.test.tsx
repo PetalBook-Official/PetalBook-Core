@@ -13,6 +13,7 @@ import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
 import { tu } from '@/i18n/usage'
 import { tmo } from '@/i18n/moderation'
+import { onButton } from '@/i18n/menuWords'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { sharedSpace, type SpaceData } from '@/api/fixtures/data/model'
 import type { SpaceReadOnly } from '@/api/types'
@@ -112,9 +113,9 @@ describe('the bar and the file list of a space that is read only', () => {
   it('offers nothing that would be refused, and still lets the pages be selected to delete', async () => {
     await openList()
     expect(byLabel(t.list.newPage)).toBeNull()
-    expect(byLabel(t.manage.newFolder)).toBeNull()
+    expect(byLabel(onButton(t.manage.newFolder))).toBeNull()
     expect(byLabel(t.nav.newFolder)).toBeNull()
-    expect(document.querySelector(`a[aria-label="${t.nav.import}"]`)).toBeNull()
+    expect(document.querySelector(`a[aria-label="${onButton(t.nav.import)}"]`)).toBeNull()
     expect(document.querySelector('[draggable="true"]')).toBeNull()
     // Deleting is the way out: selecting is there.
     expect(document.querySelector('input[type="checkbox"]')).not.toBeNull()

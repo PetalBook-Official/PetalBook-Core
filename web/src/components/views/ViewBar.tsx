@@ -41,6 +41,7 @@ import {
 } from '@/lib/savedViews'
 import type { ViewOp, Written } from '@/lib/workingCopy'
 import { t } from '@/i18n'
+import {} from '@/i18n/menuWords'
 import { inPlace } from '@/lib/place'
 import { Reveal, Rows } from '@/components/ui/motion'
 

@@ -85,7 +85,7 @@ describe("an organization's own daily text interfaces", () => {
   it('saves an interface of its own with a key, and shows the key only as set', async () => {
     await open()
     await settle(() => document.querySelector('[data-slot="daily-sources"]') !== null, 'the page')
-    await click(byText('button', d.list.addApi))
+    await click(byText('button', d.addApi))
     await type(input('api-id'), 'quotes')
     await type(input('api-name'), 'Quotes')
     await type(input('api-url'), 'https://example.org/q')
@@ -116,11 +116,11 @@ describe("an organization's own daily text interfaces", () => {
     await open()
     await settle(() => document.querySelector('[data-slot="daily-sources"]') !== null, 'the page')
     // One button makes an interface; there is no menu with lines, no lines filter, no total of lines.
-    expect(byText('button', d.list.addApi)).not.toBeNull()
+    expect(byText('button', d.addApi)).not.toBeNull()
     expect(byText('button', d.list.add)).toBeNull()
     expect(document.querySelector('[data-slot="lines-total"]')).toBeNull()
     expect(document.querySelectorAll('[data-slot="daily-sources"] [data-provider]')).toHaveLength(8)
-    await click(byText('button', d.list.addApi))
+    await click(byText('button', d.addApi))
     await type(input('api-id'), 'quotes')
     await type(input('api-name'), 'Quotes')
     await type(input('api-url'), 'https://example.org/q')
