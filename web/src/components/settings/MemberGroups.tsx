@@ -297,10 +297,10 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={list.isFetchingNextPage}
+                  busy={list.isFetchingNextPage && tgs.loadingMore}
                   onClick={() => void list.fetchNextPage()}
                 >
-                  {list.isFetchingNextPage ? tgs.loadingMore : tgs.loadMore}
+                  {tgs.loadMore}
                 </Button>
               </div>
             )}

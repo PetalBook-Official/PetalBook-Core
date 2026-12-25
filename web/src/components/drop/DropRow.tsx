@@ -22,7 +22,7 @@ import { tdr } from '@/i18n/drop'
 import { copyText, selectContents } from './clipboard'
 import { isShown, safeHref } from './helpers'
 import { CARD_EDGE } from '@/lib/density'
-import { Swap } from '@/components/ui/motion'
+import { Rows, Swap } from '@/components/ui/motion'
 
 // A text is shown in full to copy; a long one is folded to a few lines until asked.
 const FOLD_LINES = 6
@@ -162,7 +162,8 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       </div>
 
       {/* On a touch screen the buttons are big and drawn by their icons alone: their room is taken back, so an icon stands where the text does. */}
-      <div
+      <Rows
+        as="div"
         className="mt-2 flex flex-wrap pointer-coarse:-mx-2 pointer-coarse:mt-1 pointer-coarse:-mb-2 items-center gap-1"
         role="group"
         aria-label={kindLabel}
@@ -223,19 +224,13 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           {item.expires ? tdr.item.expires(relativeTime(item.expires)) : tdr.item.keeps}
         </p>
         {sure ? (
-          <Button
-            key="sure"
-            className="pb-fade"
-            variant="destructive"
-
-            disabled={actions.busy}
-            onClick={() => actions.remove(item.id)}
-          >
+          <Button key="sure" variant="destructive" disabled={actions.busy} onClick={() => actions.remove(item.id)}>
             <Trash2 aria-hidden="true" />
             {tdr.item.deleteSure}
           </Button>
         ) : (
           <Button
+            key="delete"
             variant="ghost"
             size="icon"
             className={`${cell} text-muted-foreground hover:text-destructive`}
@@ -247,7 +242,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
             <Trash2 aria-hidden="true" />
           </Button>
         )}
-      </div>
+      </Rows>
     </li>
   )
 }

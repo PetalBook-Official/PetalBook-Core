@@ -77,13 +77,20 @@ export function TableFilters({
         </span>
       ))}
       {!adding && fields.length > 0 && (
-        <Button variant="outline" size="sm" disabled={filters.length >= MAX_FILTERS} onClick={() => setAdding(true)}>
+        <Button
+          key="add"
+          variant="outline"
+          size="sm"
+          disabled={filters.length >= MAX_FILTERS}
+          onClick={() => setAdding(true)}
+        >
           <Filter />
           {tp.filter.add}
         </Button>
       )}
       {adding && (
         <AddFilter
+          key="form"
           fields={fields}
           onCancel={() => setAdding(false)}
           onAdd={(f) => {

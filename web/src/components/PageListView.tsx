@@ -42,7 +42,7 @@ import {
 import type { ListParams, PageSummary, PropFilter, SortKey, ViewScope } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
-import { useOpening, Reveal, Rows } from '@/components/ui/motion'
+import { Reveal, Rows, Sideways, useOpening } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageEntriesSkeleton } from '@/components/skeletons'
 import { ErrorState, Spinner } from '@/components/common'
@@ -881,56 +881,60 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             ref={listing}
             className={`mx-auto w-full flex-1 px-2 py-4 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' || ranged ? 'max-w-[96rem]' : 'max-w-3xl'}`}
           >
-            {/* A narrow window has no path and no name in the middle of its bar: the list says its name here, and the bar
+            <Sideways on={mode} data-stands="frame">
+              {/* A narrow window has no path and no name in the middle of its bar: the list says its name here, and the bar
               once this has gone under it. */}
-            <PageHeading ref={heading} className="px-2">
-              {source.kind === 'folder' ? folderName : title}
-            </PageHeading>
-            {above && <div className="mb-2">{above}</div>}
-            {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
+              <PageHeading ref={heading} className="px-2">
+                {source.kind === 'folder' ? folderName : title}
+              </PageHeading>
+              {above && <div className="mb-2">{above}</div>}
+              {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
               wraps when there is no room, so a phone does not spend a row on a lone "+". */}
-            <div
-              key={viewsPending ? 'waiting' : 'tools'}
-              data-stands="all"
-              className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 pb-fade empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0"
-            >
-              {scope && viewsPending && (
-                <>
-                  <Skeleton className="h-8 w-24 pointer-coarse:h-9" />
-                  {isFolder && listLike && <Skeleton className="h-8 w-20 pointer-coarse:h-9" />}
-                </>
-              )}
-              {scope && !viewsPending && (
-                <ViewBar
-                  scope={scope}
-                  views={saved}
-                  rev={working.list?.rev ?? ''}
-                  active={active}
-                  working={state}
-                  modified={modified && mine}
-                  write={write && working.list !== null}
-                  busy={busy}
-                  onPick={working.pick}
-                  onBegin={working.begin}
-                  onEnd={working.end}
-                  onRevert={working.revert}
-                />
-              )}
-              {isFolder && (mode === 'list' || mode === 'cards') && !viewsPending && (
-                <FilterBar
-                  filters={tableFilters}
-                  onChange={setTableFilters}
-                  type={type}
-                  sort={state.sort}
-                  onSort={setSort}
-                  sortDisabled={busy}
-                  mobile={mobile}
-                  headerSort={filesTable}
-                  manual={manualOffered}
-                  folders={filesTable ? { mixed, onToggle: () => setMixed(!mixed) } : undefined}
-                />
-              )}
-            </div>
+              <Rows
+                as="div"
+                on={`${active?.id}:${modified}`}
+                key={viewsPending ? 'waiting' : 'tools'}
+                data-stands="all"
+                className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 pb-fade empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0"
+              >
+                {scope && viewsPending && (
+                  <>
+                    <Skeleton className="h-8 w-24 pointer-coarse:h-9" />
+                    {isFolder && listLike && <Skeleton className="h-8 w-20 pointer-coarse:h-9" />}
+                  </>
+                )}
+                {scope && !viewsPending && (
+                  <ViewBar
+                    scope={scope}
+                    views={saved}
+                    rev={working.list?.rev ?? ''}
+                    active={active}
+                    working={state}
+                    modified={modified && mine}
+                    write={write && working.list !== null}
+                    busy={busy}
+                    onPick={working.pick}
+                    onBegin={working.begin}
+                    onEnd={working.end}
+                    onRevert={working.revert}
+                  />
+                )}
+                {isFolder && (mode === 'list' || mode === 'cards') && !viewsPending && (
+                  <FilterBar
+                    filters={tableFilters}
+                    onChange={setTableFilters}
+                    type={type}
+                    sort={state.sort}
+                    onSort={setSort}
+                    sortDisabled={busy}
+                    mobile={mobile}
+                    headerSort={filesTable}
+                    manual={manualOffered}
+                    folders={filesTable ? { mixed, onToggle: () => setMixed(!mixed) } : undefined}
+                  />
+                )}
+              </Rows>
+            </Sideways>
             <Reveal open={views.isError}>
               <p className="mb-2 text-xs text-muted-foreground">{t.views.loadFailed}</p>
             </Reveal>
@@ -1183,10 +1187,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                       variant="outline"
                       size="sm"
                       onClick={() => void fetchNext()}
-                      disabled={query.isFetchingNextPage}
+                      busy={query.isFetchingNextPage && t.list.loadingMore}
                     >
-                      {query.isFetchingNextPage ? <Spinner /> : null}
-                      {query.isFetchingNextPage ? t.list.loadingMore : t.list.loadMore}
+                      {t.list.loadMore}
                     </Button>
                   ) : null}
                   <span className="text-xs text-muted-foreground">

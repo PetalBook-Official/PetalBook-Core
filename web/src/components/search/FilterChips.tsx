@@ -3,6 +3,7 @@ import { Calendar, Check, ChevronDown, Folder, Tag as TagIcon, Type, X } from 'l
 import { useTags, useTree } from '@/api/hooks'
 import { TagChip } from '@/components/TagChip'
 import { Input } from '@/components/ui/input'
+import { Rows } from '@/components/ui/motion'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
@@ -58,7 +59,11 @@ function Chip({
         >
           {icon}
           <span>{label}</span>
-          {value && <span className="max-w-32 truncate font-medium">{value}</span>}
+          {value && (
+            <span key={value} className="pb-fade max-w-32 truncate font-medium">
+              {value}
+            </span>
+          )}
           {!value && <ChevronDown className="size-3 opacity-60" />}
         </PopoverTrigger>
         {value && (
@@ -66,7 +71,7 @@ function Chip({
             type="button"
             aria-label={t.search.clear(label)}
             onClick={onClear}
-            className={`${chipBase(phone)} ${chipOn} h-auto! rounded-l-none border-l-0 pr-2.5 pl-1.5`}
+            className={`${chipBase(phone)} ${chipOn} pb-fade h-auto! rounded-l-none border-l-0 pr-2.5 pl-1.5`}
           >
             <X className="size-3" />
           </button>
@@ -288,7 +293,9 @@ export function FilterChips({
   const set = (patch: Partial<SearchFilters>) => onChange({ ...filters, ...patch })
   const folderName = filters.folder === null ? undefined : filters.folder
   return (
-    <div
+    <Rows
+      as="div"
+      on={JSON.stringify(filters)}
       role="group"
       aria-label={t.search.filters}
       className={`flex items-center gap-1.5 ${phone ? 'shrink-0' : 'flex-wrap'}`}
@@ -301,7 +308,7 @@ export function FilterChips({
       >
         <Type className="size-3" />
         {t.search.chips.titleOnly}
-        {filters.titleOnly && <Check className="size-3" />}
+        {filters.titleOnly && <Check className="pb-fade size-3" />}
       </button>
       <Chip
         icon={<Folder className="size-3" />}
@@ -372,6 +379,6 @@ export function FilterChips({
           />
         )}
       </Chip>
-    </div>
+    </Rows>
   )
 }

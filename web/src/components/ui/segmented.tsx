@@ -11,6 +11,24 @@ export interface SegmentedOption {
   disabled?: boolean
 }
 
+// One highlight under the chosen of `count` choices, moved by transform from choice to choice: they are equal in width
+// (flex-1, gap-0.5 in a p-0.5 track), so its place is the index. Nothing but the transform moves; it stays still for
+// reduced motion. The choices are `relative`, to lie over it.
+export function SegmentedIndicator({ at, count }: { at: number; count: number }) {
+  return (
+    <div
+      aria-hidden="true"
+      data-slot="segmented-indicator"
+      data-index={at >= 0 ? at : undefined}
+      style={{
+        width: `calc((100% - 0.25rem - ${(count - 1) * 0.125}rem) / ${count})`,
+        transform: `translateX(calc(${Math.max(at, 0)} * (100% + 0.125rem)))`,
+      }}
+      className={`pointer-events-none absolute inset-y-0.5 left-0.5 rounded-md bg-background shadow-sm transition-[transform,opacity] duration-base ease-move motion-reduce:transition-none ${at >= 0 ? '' : 'opacity-0'}`}
+    />
+  )
+}
+
 // A few exclusive choices side by side, as one radio group: one stop for Tab, the arrow keys move the choice (and the
 // focus with it), Home and End jump to the ends. The labels wrap inside their button, so on a phone four of them still
 // fit the width; a button is 32px tall, and 44px to touch by an invisible box above and below it.
@@ -76,18 +94,7 @@ export function Segmented({
       onKeyDown={onKey}
       className={`relative flex min-w-0 gap-0.5 rounded-lg bg-muted p-0.5 ${className}`}
     >
-      {/* One highlight under the chosen button, moved by transform from choice to choice: the buttons are equal in width
-          (flex-1), so its place is the index. Nothing but the transform moves; it stays still for reduced motion. */}
-      <div
-        aria-hidden="true"
-        data-slot="segmented-indicator"
-        data-index={chosen >= 0 ? chosen : undefined}
-        style={{
-          width: `calc((100% - 0.25rem - ${(n - 1) * 0.125}rem) / ${n})`,
-          transform: `translateX(calc(${Math.max(chosen, 0)} * (100% + 0.125rem)))`,
-        }}
-        className={`pointer-events-none absolute inset-y-0.5 left-0.5 rounded-md bg-background shadow-sm transition-[transform,opacity] duration-base ease-move motion-reduce:transition-none ${chosen >= 0 ? '' : 'opacity-0'}`}
-      />
+      <SegmentedIndicator at={chosen} count={n} />
       {options.map((o, i) => {
         const on = i === chosen
         return (

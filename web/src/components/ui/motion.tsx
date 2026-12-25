@@ -302,6 +302,8 @@ export class Steps extends Component<
   // The keyboard is kept as it is for this slide (lib/keepKeyboard).
   private keeps = false
   private ghosts: HTMLElement | null = null
+  // The slide of a whole page that runs: where its page came from, a motion of it, and those of the page that leaves.
+  private slide: { from: number; motion?: Animation; leaving: Animation[] } | null = null
   private room: HTMLElement | null = null
 
   private get depth() {
@@ -355,7 +357,9 @@ export class Steps extends Component<
     // (For this slide, and not for the one that is cut short.)
     const { keeps } = this
     this.keeps = false
-    this.rest()
+    // An answer that comes while the page is still on its way: what it brings joins the page, and the page before goes on.
+    const going = dir === 0 ? this.onItsWay() : null
+    this.rest(going?.leaving)
     this.keeps = keeps
     // What is still opening or closing inside is done at once, so that the new step is measured as it will be.
     for (const a of root.getAnimations?.({ subtree: true }) ?? []) if (a.id === ROOM) a.finish()
@@ -365,17 +369,26 @@ export class Steps extends Component<
       ([el, top]) => el.scrollTop < top && el.scrollTop >= el.scrollHeight - el.clientHeight - 1,
     )
     const old = new Set(before.parts)
-    const layer = document.createElement('div')
+    const layer = this.ghosts ?? document.createElement('div')
     layer.dataset.motionGhost = ''
     layer.setAttribute('inert', '')
     layer.setAttribute('aria-hidden', 'true')
     layer.style.cssText = 'position:absolute;inset:0;margin:0;pointer-events:none'
     const page = dir !== 0 && this.isPage(before.depth)
     const far = page ? window.innerWidth : this.props.shift
-    const asPage = { ms: MS.page, ease: EASE.page }
+    const asPage = going ? { ms: going.left, ease: EASE.move } : { ms: MS.page, ease: EASE.page }
     // What was waited for is there: the mark goes to its place, and the rest comes in, as calmly.
     const calm = page || (!!this.props.pages && dir === 0)
     const side = dir * (far ?? SHIFT)
+    const slide: NonNullable<typeof this.slide> | null = page ? { from: side, leaving: [] } : null
+    if (slide) this.slide = slide
+    // As far on the way as the page is, in the same motion.
+    const join = (el: HTMLElement) => {
+      const m = flow(el, { transform: `translateX(${going!.from}px)` }, { ms: MS.page, ease: EASE.page })
+      m.currentTime = going!.at
+      this.running.push(m)
+      this.slide!.motion = m
+    }
 
     const leave = (p: Part, to: Keyframe, how: { ms: number; ease: string }) => {
       const ghost = makeGhost(p.node)
@@ -385,25 +398,23 @@ export class Steps extends Component<
         boxSizing: 'border-box',
         margin: '0',
         inset: 'auto',
-        left: `${p.box.x - root.clientLeft}px`,
+        left: `${p.box.x - root.clientLeft - (going && carryOf(p.node) !== 'mark' ? going.x : 0)}px`,
         top: `${p.box.y - root.clientTop}px`,
         width: `${p.box.w}px`,
         height: `${p.box.h}px`,
         opacity: '0',
       })
       layer.append(ghost)
-      return () =>
-        this.move(
-          ghost,
-          [
-            { opacity: p.opacity, transform: 'none' },
-            { opacity: page ? p.opacity : 0, ...to },
-          ],
-          how,
+      return () => {
+        const from = { opacity: p.opacity, ...(going ? {} : { transform: 'none' }) }
+        if (going && carryOf(p.node) !== 'mark') join(ghost)
+        this.move(ghost, [from, { opacity: page ? p.opacity : 0, ...(going ? {} : to) }], how, (m) =>
+          slide?.leaving.push(m),
         )
+      }
     }
     const starts: (() => void)[] = []
-    if (calm) this.held = []
+    if (calm && !going) this.held = []
 
     for (const p of after.parts) {
       const same = before.parts.find((o) => o.node === p.node)
@@ -412,25 +423,30 @@ export class Steps extends Component<
       const carried = page ? name === 'mark' : name !== undefined
       const from = same ?? (carried ? before.parts.find((o) => carryOf(o.node) === name) : undefined)
       if (!from) {
-        starts.push(() =>
+        starts.push(() => {
+          if (going) return join(p.node)
           this.move(
             p.node,
             { ...(page ? {} : { opacity: 0 }), transform: `translateX(${side}px)` },
             page ? asPage : far ? { ms: MS.slow, ease: EASE.move } : { ms: calm ? MS.slow : MS.fast, delay: 75 },
-          ),
-        )
+            (m) => slide && (slide.motion ??= m),
+          )
+        })
         continue
       }
       old.delete(from)
-      const [x, y] = [from.box.x - p.box.x, from.box.y - p.box.y]
+      const joins = going !== null && name !== 'mark'
+      const [x, y] = [from.box.x - p.box.x - (joins ? going.x : 0), from.box.y - p.box.y]
       const moved = Math.abs(x) > 0.5 || Math.abs(y) > 0.5
       const faint = same !== undefined && from.opacity !== p.opacity
+      if (joins) starts.push(() => join(p.node))
       if (moved || faint)
         starts.push(() =>
           this.move(
             p.node,
             {
-              ...(moved ? { transform: `translate(${x}px, ${y}px)` } : {}),
+              // (Its own way, beside the one it has with the page.)
+              ...(moved ? (joins ? { translate: `${x}px ${y}px` } : { transform: `translate(${x}px, ${y}px)` }) : {}),
               ...(faint ? { opacity: from.opacity } : {}),
             },
             calm ? asPage : { ease: EASE.move },
@@ -452,9 +468,9 @@ export class Steps extends Component<
         )
 
     // What is beside the screen does not make the page scroll sideways.
-    if (page) root.style.overflowX = 'clip'
+    if (page || going) root.style.overflowX = 'clip'
     if (layer.childElementCount) {
-      root.append(layer)
+      if (!layer.isConnected) root.append(layer)
       this.ghosts = layer
     }
     for (const start of starts) start()
@@ -462,7 +478,7 @@ export class Steps extends Component<
     if (Math.abs(more) > 0.5) {
       // Only what is below is cut off: at the sides a focus ring may reach over the edge.
       // (Nothing of a page: it is on the ground of the window.)
-      if (!page) root.style.overflowY = 'clip'
+      if (!page && !going) root.style.overflowY = 'clip'
       const gap = parseFloat(getComputedStyle(root).rowGap) || 0
       const room = document.createElement('div')
       room.dataset.motionRoom = ''
@@ -488,17 +504,28 @@ export class Steps extends Component<
 
   // Starts one motion of a step, or, while they are held, puts the element where the motion begins. By its own style: a
   // motion that is started and stopped at its first frame was not drawn there by every phone.
-  private move(el: HTMLElement, frames: Keyframe | Keyframe[], how: Parameters<typeof flow>[2]) {
-    if (!this.held) return void this.running.push(flow(el, frames, how))
+  // `began` is told the motion.
+  private move(
+    el: HTMLElement,
+    frames: Keyframe | Keyframe[],
+    how: Parameters<typeof flow>[2],
+    began?: (m: Animation) => void,
+  ) {
+    const start = () => {
+      const m = flow(el, frames, how)
+      this.running.push(m)
+      began?.(m)
+    }
+    if (!this.held) return start()
     const first = Object.entries((Array.isArray(frames) ? frames[0] : frames)!) as [string, string | number][]
     const kept = first.map(([name]) => [name, el.style[name as 'transform']] as const)
     const transition = el.style.transition
     // (A button would go there by a transition of its own.)
     el.style.transition = 'none'
     for (const [name, value] of first) el.style[name as 'transform'] = `${value}`
-    this.held.push((start) => {
+    this.held.push((starts) => {
       for (const [name, value] of kept) el.style[name as 'transform'] = value
-      if (start) this.running.push(flow(el, frames, how))
+      if (starts) start()
       // The style is worked out with none, so nothing is left for a transition to do.
       void getComputedStyle(el).transform
       el.style.transition = transition
@@ -526,17 +553,33 @@ export class Steps extends Component<
     held?.forEach((go) => go(start))
   }
 
-  // Everything in its final state, now.
-  private rest() {
+  // How far a page is that slides, if one does. One that waits to be drawn begins now.
+  private onItsWay() {
+    const { slide } = this
+    if (!slide) return null
+    if (this.held) {
+      this.unwait?.()
+      this.letGo(true)
+    }
+    const at = Number(slide.motion?.currentTime ?? 0)
+    const x = slide.from * (1 - (slide.motion?.effect?.getComputedTiming().progress ?? 0))
+    return { from: slide.from, leaving: slide.leaving, at, x, left: Math.max(MS.page - at, 0) }
+  }
+
+  // Everything in its final state, now. `leaving`: but for the page that leaves, which goes on.
+  private rest(leaving?: Animation[]) {
     this.unwait?.()
     this.letGo(false)
     if (this.keeps) giveKeyboard()
     this.keeps = false
     const was = this.running
-    this.running = []
-    for (const a of was) a.cancel()
-    this.ghosts?.remove()
-    this.ghosts = null
+    this.running = [...(leaving ?? [])]
+    for (const a of was) if (!leaving?.includes(a)) a.cancel()
+    if (!leaving) {
+      this.slide = null
+      this.ghosts?.remove()
+      this.ghosts = null
+    }
     this.room?.remove()
     this.room = null
     if (this.root.current) this.root.current.style.overflowX = this.root.current.style.overflowY = ''
@@ -570,13 +613,23 @@ interface Before {
 
 // A list whose rows come, go and change places while it is looked at: a new row fades in, one that is gone fades out
 // where it was, and the others move to their new places. Each child is a row, with a key. Nothing is measured unless the
-// keys change. A list that became another one (nothing in common, or sorted anew) fades in as a whole.
+// keys (or `on`) change. A list that became another one (nothing in common, or sorted anew) fades in as a whole.
+// `on` is for rows that are the same and change their size (the value of a chip, a line of details): when it changes, the
+// others move as well. `box`: the ref of the list itself, for one that is scrolled.
 // Rows that follow the words of a search as they are typed stay still by themselves (lib/motion, `typing`); `still` is
 // for another reason to, such as a hand that drags them.
 export class Rows extends Component<
-  { as?: 'ul' | 'ol' | 'div' | 'tbody'; still?: boolean } & Omit<ComponentProps<'div'>, 'ref'>
+  {
+    as?: 'ul' | 'ol' | 'div' | 'tbody'
+    on?: string
+    box?: RefObject<HTMLDivElement | null>
+    still?: boolean
+  } & Omit<ComponentProps<'div'>, 'ref'>
 > {
-  private root = createRef<HTMLElement>()
+  private own = createRef<HTMLDivElement>()
+  private get root(): RefObject<HTMLElement | null> {
+    return this.props.box ?? this.own
+  }
   private running: Animation[] = []
   private layer: HTMLElement | null = null
 
@@ -586,10 +639,13 @@ export class Rows extends Component<
     return keys.join('\n')
   }
 
-  getSnapshotBeforeUpdate(prev: { children?: ReactNode }): Before | null {
+  getSnapshotBeforeUpdate(prev: { children?: ReactNode; on?: string }): Before | null {
     const root = this.root.current
-    if (!root || this.props.still || prev.children === this.props.children) return null
-    if (Rows.keys(prev.children) === Rows.keys(this.props.children)) return null
+    if (!root || this.props.still) return null
+    if (prev.on === this.props.on) {
+      if (prev.children === this.props.children) return null
+      if (Rows.keys(prev.children) === Rows.keys(this.props.children)) return null
+    }
     if (typing() || !motionOk() || sliding()) return null
     // Where they are now, halfway to a place if need be; the box as it will be left.
     const at = new Map(this.rows().map((el) => [el, el.getBoundingClientRect()]))
@@ -610,7 +666,8 @@ export class Rows extends Component<
     const kept = now.filter((el) => before.has(el))
     const old = [...before.keys()].filter((el) => el.isConnected)
     // With nothing left, what was there fades out; with other rows in its place, they fade in.
-    const another = kept.length === 0 && before.size > 0 && now.length > 0
+    // (One thing for one other is no list: the one fades out as the other fades in.)
+    const another = kept.length === 0 && before.size > 0 && now.length > 0 && before.size + now.length > 2
     if (another || !oneMoved(old, kept)) {
       arrive(now)
       return this.settle()
@@ -680,12 +737,12 @@ export class Rows extends Component<
   }
 
   render() {
-    const { as: As = 'ul', still: _still, className, ...props } = this.props
-    void _still
+    const { as: As = 'ul', still: _still, on: _on, box: _box, className, ...props } = this.props
+    void [_still, _on, _box]
     const Tag = As as 'div'
     return (
       <Tag
-        ref={this.root as React.RefObject<HTMLDivElement>}
+        ref={this.root as RefObject<HTMLDivElement>}
         {...props}
         className={cn(As === 'tbody' ? '' : 'relative', className)}
       />
@@ -718,6 +775,32 @@ export class Swap extends Component<{ on: string; children: ReactNode; className
         {this.props.children}
       </span>
     )
+  }
+}
+
+// What stands while the view under it becomes one of another width (the name and the tools of a listing): when `on`
+// changes, it goes from its old place at the side to its new one.
+export class Sideways extends Component<{ on: string } & Omit<ComponentProps<'div'>, 'ref'>> {
+  private root = createRef<HTMLDivElement>()
+  private motion: Animation | null = null
+
+  getSnapshotBeforeUpdate(prev: { on: string }): number | null {
+    const el = this.root.current
+    return prev.on !== this.props.on && el && motionOk() && !sliding() ? el.getBoundingClientRect().left : null
+  }
+
+  componentDidUpdate(_: unknown, __: unknown, was: number | null) {
+    const el = this.root.current
+    if (was === null || !el) return
+    this.motion?.cancel()
+    const more = was - el.getBoundingClientRect().left
+    this.motion = Math.abs(more) > 0.5 ? flow(el, { transform: `translateX(${more}px)` }, { ease: EASE.move }) : null
+  }
+
+  render() {
+    const { on: _on, ...props } = this.props
+    void _on
+    return <div ref={this.root} data-slot="sideways" {...props} />
   }
 }
 

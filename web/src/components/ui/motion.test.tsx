@@ -19,6 +19,8 @@ interface Played {
   el: HTMLElement
   frames: Keyframe[]
   id: string
+  // How far the clock of it was put.
+  at?: number
   cut: boolean
   end: () => void
 }
@@ -37,6 +39,12 @@ function fakeAnimate(this: HTMLElement, frames: Keyframe[]) {
     },
     get id() {
       return p.id
+    },
+    get currentTime() {
+      return p.at ?? 200
+    },
+    set currentTime(v: number) {
+      p.at = v
     },
     onfinish: null as (() => void) | null,
     effect: { getComputedTiming: () => ({ progress: 0.5 }) },
@@ -227,6 +235,36 @@ describe('a step', () => {
     expect(card.style.overflowX).toBe('clip')
     await act(async () => played.forEach((p) => p.end()))
     expect(card.style.overflowX).toBe('')
+  })
+
+  it('an answer that comes while a page slides joins it: one way for all of it, and the page before goes on', async () => {
+    const Page = ({ n, more = false }: { n: number; more?: boolean }) => (
+      <Steps step={`${n}${more}`} depth={n} pages data-at="card">
+        <p key={n} data-at={`page-${n}`}>
+          {n}
+        </p>
+        {more && <p data-at="more">more</p>}
+      </Steps>
+    )
+    vi.mocked(window.matchMedia).mockImplementation(
+      (media: string) => ({ matches: media.includes('max-width'), media }) as MediaQueryList,
+    )
+    const frames = byHand()
+    await show(<Page n={0} />)
+    await show(<Page n={1} />)
+    frames(16, 16)
+    const left = of('page-0')[0]
+    expect(left.cut).toBe(false)
+    played.length = 0
+    await show(<Page n={1} more />)
+    // Halfway (the clock of the recorded motions stands at 200 ms), both are at the same place of the same way.
+    const x = { transform: `translateX(${window.innerWidth}px)` }
+    expect(of('page-1').map((p) => [p.frames[0], p.at])).toContainEqual([x, 200])
+    expect(of('more').map((p) => [p.frames[0], p.at])).toEqual([[x, 200]])
+    expect(left.cut).toBe(false)
+    expect(copies()).toHaveLength(1)
+    await act(async () => [left, ...played].forEach((p) => p.end()))
+    expect(copies()).toHaveLength(0)
   })
 
   it('keeps the keyboard of a phone as it is until the slide is over, and gives the new field the focus then', async () => {
