@@ -243,7 +243,7 @@ func (s *Store) settleRow(ctx context.Context, tx *sql.Tx, f *settling, change, 
 	if f.is.Mode == "" && !f.is.none() {
 		f.is.Mode = modeFile
 	}
-	has := false // the database has the text
+	has := false                                          // the database has the text
 	if f.text = f.was.to; f.text == nil && !f.is.none() { // it only moved
 		if f.text, has, err = getText(ctx, tx, f.is.Blob); err == nil && !has {
 			f.text, _, err = s.byID(ctx, tx, f.is.Blob)
