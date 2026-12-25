@@ -363,7 +363,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                         </section>
                       ))}
                       {all.groups.length === 0 && (
-                        <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                        <p className="pb-fade px-4 py-12 text-center text-sm text-muted-foreground">
                           <AllSpacesEmpty state={all} />
                         </p>
                       )}

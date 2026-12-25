@@ -16,7 +16,7 @@ import { comesUp, FEET, HEIGHT, rises, sunk } from '@/lib/rise'
 //   that is at its lower edge: under a foot that stands, that foot's own.
 
 // What grows out of its button. On a phone it does that in more time than elsewhere (motion.css), and is seen from the start.
-const GROWS = '[data-slot="dropdown-menu-content"], [data-slot="popover-content"]'
+const GROWS = '[data-slot="dropdown-menu-content"], [data-slot="popover-content"], [data-slot="context-menu-content"]'
 const PHONE = '(width < 48rem)'
 
 interface Size {
@@ -71,7 +71,8 @@ export function followHeight(el: HTMLElement): () => void {
     if (!before || (before.height === now.height && before.inner === now.inner && before.width === now.width)) return
     // Turned, folded, or not on the screen: there is nothing to go on from.
     if (before.width !== now.width || !before.height || !now.height) return rest()
-    if (!rises(el) || !motionOk() || opens(el)) return
+    // One that is closing has one motion, its way down.
+    if (el.hasAttribute('data-ending-style') || !rises(el) || !motionOk() || opens(el)) return
     const grown = now.height - before.height
     const shown = now.inner - before.inner
     // On its way in or out it is a part of its height further down, and that part has grown too.

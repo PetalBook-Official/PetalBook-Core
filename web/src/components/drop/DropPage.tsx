@@ -421,7 +421,10 @@ export default function DropPage() {
                   className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
                 >
                   {s.loaded > 0 ? (
-                    <div className="h-full bg-brand transition-[width]" style={{ width: `${percent(s)}%` }} />
+                    <div
+                      className="h-full bg-brand transition-[width] duration-base ease-move"
+                      style={{ width: `${percent(s)}%` }}
+                    />
                   ) : (
                     // No share of it is known (yet, or ever, in the apps).
                     <Skeleton className="h-full rounded-full bg-brand/40 motion-reduce:animate-none" />

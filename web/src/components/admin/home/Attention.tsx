@@ -137,7 +137,7 @@ function Row({
     <>
       {expandable ? (
         <ChevronRight
-          className={`mt-1 @min-[36rem]/body:mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`}
+          className={`mt-1 @min-[36rem]/body:mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-base ease-move ${open ? 'rotate-90' : ''}`}
           aria-hidden="true"
         />
       ) : (

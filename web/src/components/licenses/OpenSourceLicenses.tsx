@@ -142,7 +142,7 @@ function Row({ entry }: { entry: Entry }) {
       >
         <ChevronRight
           aria-hidden="true"
-          className={`size-4 shrink-0 text-muted-foreground transition-transform duration-fast ${open ? 'rotate-90' : ''}`}
+          className={`size-4 shrink-0 text-muted-foreground transition-transform duration-base ease-move ${open ? 'rotate-90' : ''}`}
         />
         <span className="min-w-0 flex-1 break-words">
           {entry.name} <span className="text-muted-foreground tabular-nums">{entry.version}</span>

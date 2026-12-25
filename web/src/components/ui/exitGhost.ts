@@ -169,7 +169,9 @@ const stood = (el: HTMLElement) => ({ sheet: midway(el), room: roomOf(el), moves
 const seen = new WeakMap<Element, ReturnType<typeof stood>>()
 
 // With `owner`, a copy is left as well when the owner goes while this is closing; `popup` is the one that scrolls.
-export function useExitGhost(owner?: ExitOwner, popup = false) {
+// `beside`: it stands beside something in the page, and leaves a copy only while that stays: a page that goes as a whole
+// has its own motion.
+export function useExitGhost(owner?: ExitOwner, popup = false, beside = false) {
   const held = useRef<HTMLElement | null>(null)
   // Its exit: null while it is open; `since`, the first frame that showed it going (none yet: it is still seen open).
   const closing = useRef<{ since: number | null } | null>(null)
@@ -208,9 +210,10 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
       // A sheet may still be on its way in, and turns round from where it is.
       const was = exitGhostSwitch.off ? undefined : gone.isConnected ? stood(gone) : seen.get(gone)
       const sheet = was?.sheet ?? null
+      const around = gone.parentElement
       // The node is taken out of the page after this runs, with what is in it still in it: look then.
       queueMicrotask(() => {
-        if (exitGhostSwitch.off || gone.isConnected) return
+        if (exitGhostSwitch.off || gone.isConnected || (beside && !around?.isConnected)) return
         // With less motion asked for it is gone at once; a sheet fades (sheets.css).
         if (!sheet && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
         const left = owner?.gone() ?? null
@@ -241,6 +244,6 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
         setTimeout(() => ghost.remove(), sheet ? EXIT_MS + 50 : EXIT_MS)
       })
     },
-    [owner, popup],
+    [owner, popup, beside],
   )
 }

@@ -45,7 +45,7 @@ export function ExportProgress({ e }: { e: ExportRec }) {
         aria-valuemax={Math.max(e.total, 1)}
         aria-valuenow={e.done}
       >
-        <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+        <div className="h-full bg-primary transition-[width] duration-base ease-move" style={{ width: `${pct}%` }} />
       </div>
       <p role="status" className="text-xs tabular-nums text-muted-foreground" data-slot="export-count">
         {e.state === 'running' && e.total > 0

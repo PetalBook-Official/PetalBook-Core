@@ -227,7 +227,7 @@ export function AdminLayout({
               !bar.on
                 ? 'pl-8'
                 : lead
-                  ? `transition-[margin-left,padding-left] duration-base motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
+                  ? `transition-[margin-left,padding-left] duration-base ease-move motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
                   : 'gap-4 pl-3'
             }
           >

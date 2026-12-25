@@ -204,7 +204,7 @@ function DeleteAccountDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-xl`} data-slot="delete-account-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-xl`} data-slot="delete-account-dialog">
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {

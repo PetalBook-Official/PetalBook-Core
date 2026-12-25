@@ -87,7 +87,7 @@ export default function SetFieldDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {

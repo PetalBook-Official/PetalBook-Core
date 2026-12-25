@@ -36,7 +36,7 @@ How the web app moves: which changes have a transition, how long it takes, and w
 | `ease-move` | `cubic-bezier(.32, .72, 0, 1)` | what goes from one place to another, height |
 | `ease-page` | `cubic-bezier(.4, 0, .2, 1)` | with `duration-page`: a whole screen in motion begins more gently, or half of the way is gone before the eye follows |
 
-Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone goes the width of the screen. Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range (320 for a sheet, 400 for a page) together.
+Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone goes the width of the screen. Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range (320 for a sheet, 400 for a page) together, and another (`motionGuard.test.ts`) finds every other duration, curve, animation or transition of everything in the sources, and names the few that have a reason.
 
 ## Patterns
 
@@ -96,7 +96,7 @@ A change of theme or palette touches every element. A transition on each of them
 | --- | --- | --- |
 | Dialog in the middle, its ground | 200 ms, `ease-enter` | 150 ms |
 | Menu, popover, tooltip | 150 ms, `ease-enter`, from 95 % | 150 ms |
-| Menu and popover, narrower than 768 px | 320 ms, `ease-move`, out of its button, from 60 % | 200 ms |
+| Menu and popover, and the menu of a folder or tag row, narrower than 768 px | 320 ms, `ease-move`, out of its button, from 60 % | 200 ms |
 | [Sheet](#sheets): whatever comes from the bottom of the window, its ground | 320 ms, `ease-move` | 250 ms, `ease-move` |
 | Drawer, panel at a side | 250 ms, `ease-move` | 200 ms, `ease-leave` |
 | Floating bar | 200 ms, `ease-enter`; narrower than 768 px as a sheet | 150 ms; as a sheet |
@@ -105,6 +105,10 @@ A change of theme or palette touches every element. A transition on each of them
 | Top bar and format bar, while a phone held sideways is typed on | with the keyboard, in its time and curve | with the keyboard, in its time and curve |
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
 | The settings, and a page of them over their list (narrower than 768 px) | as [a page](#from-page-to-page) | as a page |
+
+A drawer or a panel at a side (the sidebar, the administration's and its records' drawers, the history's list, backlinks, a peek) goes its whole width on a window narrower than 768 px, in one piece and never see-through; only the ground fades. On a wider window it slides a little and fades. A peek closed beside its listing goes on as a copy; nothing waits for it.
+
+What dims the page is 10 % black everywhere, and comes and goes in the time and the curve of the surface it belongs to.
 
 What is large, and new on the screen, is drawn before it begins to move (`beginsDrawn`, `lib/drawn`): the first frame of a menu took a phone so long that a third of 150 ms was all that was seen.
 
@@ -119,9 +123,11 @@ The list of the settings stays under the page that covers it, so it is where it 
 Everything that comes from the bottom of the window moves in one way: a dialog that is a sheet on a phone (`sheet`, `scroll`, `ResponsiveDialog`), `SheetContent side="bottom"`, a menu or popover of the top bar that is short of room (`data-bar-sheet`), the sheets of the editing bar. What stands at the bottom of a phone's window, its bar and a floating bar, comes and goes there with the same times, whole and never see-through. The values and rules are in `web/src/sheets.css`; a new sheet takes the class `pb-rise`, and its ground `pb-rise-ground`.
 
 - **The foot** of a dialog that is a sheet has a ground of its own under a line, the tint of `bg-muted/50`, which sets the actions apart. It is opaque, since in the sharing dialogs content scrolls under it, and it goes on to the window's edge under the home indicator (`edges.css`). In a window that shares its edge with a column of the shell (`data-edges`) it has the ground of the dialog instead.
+- **A form is a sheet.** On a phone a dialog with something to fill in comes from the bottom (`sheet`, `scroll`, `ResponsiveDialog`); a question, something to read and a list of things to press stay in the middle. A test lists those (`surfaces.test.ts`).
 - **In one piece.** The whole sheet comes up from under the window's lower edge and goes back under it. It is never see-through, and nothing in it fades or moves by itself because the sheet does: what is in it from the start is there in its first frame (`comesUp`, `lib/rise`). Only what comes later fades in, and a placeholder that has waited. Only its ground fades, in the same time. The ground has no blur: it would be worked out anew in every frame.
 - **It turns round.** It is a transition of `translate`, so closing it on its way in goes back from where it is. A sheet that its owner takes off the page leaves a copy that goes on from there (`midway` and `movesOf`, `lib/rise`), also in the middle of a change of its height. No fade in the copy starts over. One that is drawn open from the start comes up too (`@starting-style`; a browser without it shows the sheet at once).
 - **Its height** changes at the bottom of the window, so its top would jump: when content comes late, a list gets shorter, or the keyboard comes or goes. `ui/sheetHeight` lays the sheet out once, at its new height, puts it back where it was by `transform`, and lets it go to its place in 320 ms. The foot stands at the bottom meanwhile, with its own ground down to the window's edge. A sheet that gets lower is above the window's edge for that time, and what would show under it is filled with the ground that is at its lower edge.
+- **One motion on the way out.** A sheet that is closing keeps what it shows, and its height is not followed any more.
 - **The keyboard.** The sheet reaches down behind it, so it comes up from behind its top. Closing a sheet often sends the keyboard away in the same moment: the copy keeps the room it was laid out in (`roomOf`), and goes down from where it stood.
 - **Less motion:** it fades in and out in 150 ms, in its place.
 - **Dragging it down by its top** closes nothing: that does not exist yet.

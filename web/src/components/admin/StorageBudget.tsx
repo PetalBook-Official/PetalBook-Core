@@ -352,7 +352,10 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
           <span>{a.title}</span>
           <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
             {open ? a.hide : a.show}
-            <ChevronDown aria-hidden="true" className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-4 transition-transform duration-base ease-move ${open ? 'rotate-180' : ''}`}
+            />
           </span>
         </button>
       </h3>

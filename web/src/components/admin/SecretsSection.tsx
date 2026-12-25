@@ -150,7 +150,7 @@ function ReplaceDialog({
 }) {
   return (
     <Dialog open={secret !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         {secret && <ReplaceForm key={secret.name} tenant={tenant} secret={secret} onClose={onClose} />}
       </DialogContent>
     </Dialog>

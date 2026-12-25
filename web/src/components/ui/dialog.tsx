@@ -46,7 +46,7 @@ function DialogOverlay({
       ref={scrim}
       forceRender
       className={cn(
-        'fixed inset-0 isolate z-50 bg-black/10 duration-base ease-out data-closed:duration-fast supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0',
+        'fixed inset-0 isolate z-50 bg-black/10 duration-base ease-enter data-closed:duration-fast data-closed:ease-out supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0',
         sheet && 'max-sm:pb-rise-ground',
         className,
       )}

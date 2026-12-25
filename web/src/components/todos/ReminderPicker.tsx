@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { memo, useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { X } from 'lucide-react'
 import { useConsoleAccess } from '@/api/admin'
@@ -221,6 +221,13 @@ function PickerBody({
   )
 }
 
+// What is in the picker stays as it is while the picker closes: taking it away would make the sheet lower on its way
+// down, a second motion beside that one.
+const Held = memo(
+  ({ children }: { open: boolean; children: ReactNode }) => children,
+  (_, next) => !next.open,
+)
+
 // The picker of a reminder: a popover beside what opened it on a wide screen, a bottom sheet on a phone. What was
 // entered is kept here, because the body is another one when the width makes a sheet of the popover; it is dropped as the
 // picker closes, so each opening starts from the clock and the to-do as they are then.
@@ -229,8 +236,12 @@ export function ReminderPicker({ open, onOpenChange, anchor, current, ...rest }:
   const remembered = useTodoEmail()
   const [draft, setDraft] = useState<Draft | null>(null)
   if (open !== (draft !== null)) setDraft(open ? freshDraft(current, remembered) : null)
-  const body = open && draft && (
-    <PickerBody {...rest} draft={draft} onDraft={(change) => setDraft((d) => d && { ...d, ...change })} />
+  const body = (
+    <Held open={open}>
+      {open && draft && (
+        <PickerBody {...rest} draft={draft} onDraft={(change) => setDraft((d) => d && { ...d, ...change })} />
+      )}
+    </Held>
   )
   if (phone)
     return (

@@ -53,7 +53,7 @@ export function BarButton({
       onClick={onClick}
       className={cn(
         // (A finger has no hover: the press itself has to show.)
-        'size-11 shrink-0 transition-all active:scale-90 active:bg-muted',
+        'size-11 shrink-0 transition-[background-color,color,scale] duration-fast active:scale-90 active:bg-muted',
         active || expanded ? 'bg-muted text-foreground' : 'text-muted-foreground',
         className,
       )}

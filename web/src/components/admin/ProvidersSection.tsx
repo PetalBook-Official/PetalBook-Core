@@ -271,7 +271,7 @@ function ProvidersBody({
         )}
         <Dialog open={editing !== null} asks onOpenChange={(open) => !open && void close()}>
           {question}
-          <DialogContent className="max-w-2xl gap-4 sm:max-w-2xl">
+          <DialogContent sheet className="max-w-2xl gap-4 sm:max-w-2xl">
             {editing === 'new' ? (
               <NewProvider
                 onDone={() => setEditing(null)}

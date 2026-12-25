@@ -211,7 +211,7 @@ function PeopleUsage({
       )}
       {editing && (
         <Dialog open onOpenChange={(o) => !o && setEditing(null)}>
-          <DialogContent>
+          <DialogContent sheet>
             <DialogHeader>
               <DialogTitle>{tu.admin.editLimitsFor(editing.user.name)}</DialogTitle>
               <DialogDescription>{editing.user.username}</DialogDescription>

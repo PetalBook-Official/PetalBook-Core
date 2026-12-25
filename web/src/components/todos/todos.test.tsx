@@ -536,6 +536,34 @@ describe('the reminder on a page', () => {
     }
   })
 
+  it('keeps what it shows while it goes down, so a closing sheet does one motion', async () => {
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width: 767px'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia
+    // Its way out never ends here: the popup stays in the page, as it does while it is seen going.
+    const had = (Element.prototype as { getAnimations?: unknown }).getAnimations
+    try {
+      await boot()
+      await openPicker()
+      Object.assign(Element.prototype, { getAnimations: () => [{ finished: new Promise(() => {}) }] })
+      await click(document.querySelector('[data-slot="sheet-content"] button[aria-label]'))
+      const sheet = document.querySelector('[data-slot="sheet-content"]')!
+      expect(sheet.hasAttribute('data-closed')).toBe(true)
+      expect(sheet.querySelector('[data-slot="reminder-picker"]')).not.toBeNull()
+    } finally {
+      Object.assign(Element.prototype, { getAnimations: had })
+      window.matchMedia = real
+    }
+  })
+
   it('keeps what was entered when the width makes the popover a sheet and back, and starts fresh when opened again', async () => {
     const real = window.matchMedia
     let phone = false
