@@ -62,7 +62,10 @@ export function KeptPage({
         {head?.row}
         {head?.title}
         {(write || subtitle) && (
-          <div className="pb-subtitle mt-1 break-words whitespace-pre-wrap pointer-coarse:min-h-9" {...underTitle}>
+          <div
+            className="pb-subtitle mt-1 break-words whitespace-pre-wrap select-text pointer-coarse:min-h-9"
+            {...underTitle}
+          >
             {subtitle || <br />}
           </div>
         )}

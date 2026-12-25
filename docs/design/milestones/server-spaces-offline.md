@@ -1159,7 +1159,7 @@ From the server, or from a device:
 | `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told | Hidden |
 | `copies.changed` | event | `{space, state}` | | |
 | `engine.request` | call | `{method, path, headers, body}`: a write below `/device/api` | `{status, headers, body}`, as the engine answered | The page sends it with `fetch` |
-| `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as Files…" is not offered |
+| `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as files" is not offered |
 | `net.changed` | event | `{online}` | | `navigator.onLine` |
 
 - A phone's page uses the engine when the shell lists both `copies.set` and

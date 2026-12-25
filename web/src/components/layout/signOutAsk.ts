@@ -4,6 +4,9 @@
 import type { Why } from '@/editor/draftSender'
 import type { UnsentText } from '@/editor/unsentOf'
 
+/** So many texts are named; the others are counted. */
+export const NAMED = 3
+
 export interface Asks {
   texts: UnsentText[]
   // After a round of sending: why which text is still here, by its `id`.

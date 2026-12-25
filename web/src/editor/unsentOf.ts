@@ -71,6 +71,9 @@ function wordsIn(node: DocJSON | undefined): string {
   }
   return words
 }
+/** What a page is called that is told by its title and its text alone; '' when there are neither. */
+export const nameOfText = (title: unknown, body: string): string =>
+  (typeof title === 'string' && cut(title)) || firstWords(body)
 const nameOfDraft = (d: StoredDraft): string =>
   cut(d.fields.title) || (d.bodyText !== undefined ? firstWords(d.bodyText) : cut(wordsIn(d.bodyJson)))
 function nameOfSource(text: string): string {

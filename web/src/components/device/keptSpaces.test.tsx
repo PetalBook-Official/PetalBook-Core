@@ -317,7 +317,7 @@ describe('signing out with changes in a kept space', () => {
   const answer = (which: string) =>
     $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
   const leaves = () => engine!.shell.calls.filter((c) => c.name === 'account.signOut').map((c) => c.payload)
-  const signOut = async (o: Start = {}, items?: Record<string, unknown>[]) => {
+  const signOut = async (o: Start = {}, items?: Record<string, unknown>[] | (() => Record<string, unknown>[])) => {
     // (Not sent by itself before it is asked.)
     let sends = false
     await start({
@@ -327,7 +327,7 @@ describe('signing out with changes in a kept space', () => {
       ...o,
       shell: { calls: ['account.signOut', 'account.signOut.keep', ...(o.shell?.calls ?? [])], ...o.shell },
     })
-    if (items) await act(async () => engine!.says(space, { items }))
+    if (items) await act(async () => engine!.says(space, { items: Array.isArray(items) ? items : items() }))
     else
       await act(async () => {
         engine!.device.data.spaces[0].pages.find((p) => p.id === id)!.body = '在设备上写的\n'
@@ -358,6 +358,18 @@ describe('signing out with changes in a kept space', () => {
     await click(answer('delete'))
     await settle(() => leaves().length === 1, 'signed out', 750)
     expect(leaves()).toEqual([{ keep: false, changes: 'discard' }])
+  })
+
+  it('names a page without a title that no list has read by the first words the device has', async () => {
+    let bare = ''
+    const before = (fx: FixtureServer) => {
+      bare = (fx.on(space)('POST', '/pages', { folder: '', meta: {}, body: '## 买一把剪刀\n' }).body as Page).id
+      engine!.keep(space)
+    }
+    await signOut({ before }, () => [
+      { page: bare, path: `2026-11-21-${bare.slice(-4).toLowerCase()}.md`, kind: 'changed' },
+    ])
+    expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.change.changed('买一把剪刀'))
   })
 
   it('names a page without a title as the lists do', async () => {

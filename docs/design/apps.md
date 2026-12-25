@@ -692,6 +692,10 @@ device.
   first sign-in, in the apps only, with one sentence on what it is good for (owner,
   2026-12-24). Whoever turns it off there, or never came to that page, has only the pages
   they opened, to read (§9.5). Every other space is chosen in its own menu.
+  The page's own button is the answer: going back says nothing, and skipping the
+  introduction, there or before, or closing the page keeps nothing. Who did the
+  introduction on another device sees this page alone. It is asked once for each person
+  and device, and never again.
 - Phones, once they have copies: the first copy and attachments wait for Wi-Fi
   unless mobile data is allowed.
 

@@ -916,7 +916,7 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 | `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户 | 隐藏 |
 | `copies.changed` | 事件 | `{space, state}` | | |
 | `engine.request` | 调用 | `{method, path, headers, body}`：`/device/api` 下的一次写入 | `{status, headers, body}`，即引擎的回答 | 页面用 `fetch` 发送 |
-| `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件…" |
+| `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件" |
 | `net.changed` | 事件 | `{online}` | | `navigator.onLine` |
 
 - 外壳同时列出 `copies.set` 和 `copies.changed`，且引擎回答

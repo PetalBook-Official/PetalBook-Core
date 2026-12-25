@@ -98,7 +98,7 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
       <DialogDescription className="-mt-2">
         <Swap on={says}>{says}</Swap>
       </DialogDescription>
-      <DialogBody>
+      <DialogBody className="grid-cols-[minmax(0,1fr)]">
         <Arrive waiting={waits && <p className="text-muted-foreground">{list.loading}</p>}>
           {n > 0 && (
             <Rows as="ul">

@@ -7,6 +7,7 @@
 //   - Without the engine, or with one that does not write yet, nothing here does anything.
 
 import { toDevice, type ToDevice } from '@/api/engine'
+import type { Page } from '@/api/types'
 import { connection } from '@/api/exchange'
 import { storedDraftsOf } from '@/editor/draftStore'
 import { editorsOf, savesOf, type SaveController } from '@/editor/saveController'
@@ -97,6 +98,12 @@ async function ask<T>(o: Pick<ToDevice, 'method' | 'path' | 'patient'>): Promise
   return JSON.parse(text) as T
 }
 const at = (space: string, what: string) => `/copies/${encodeURIComponent(space)}/${what}`
+
+/** A page as the device has it; null when it does not say. */
+export const copiedPage = (space: string, page: string): Promise<Page | null> =>
+  ask<Page>({ method: 'GET', path: `/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}` }).catch(
+    () => null,
+  )
 
 // The first copy is whole, and it is not going.
 export const opens = (c: Copy): boolean => c.synced !== undefined && !['making', 'removing'].includes(c.state)

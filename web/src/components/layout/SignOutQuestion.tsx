@@ -17,7 +17,7 @@ import type { UnsentText } from '@/editor/unsentOf'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { touchHit } from '@/lib/touch'
-import { signOutAsk, type Asks, type Shown } from './signOutAsk'
+import { NAMED, signOutAsk, type Asks, type Shown } from './signOutAsk'
 
 // The question before somebody signs out with texts on this device that the server does not have: send them first, keep
 // them here, or delete them. Closing it means that they do not sign out. It names three at most, so with a hundred it is as
@@ -42,8 +42,6 @@ export function SignOutQuestion() {
   if (!shown) return null
   return <Asked shown={shown} open={wanted && turn} />
 }
-
-const NAMED = 3
 
 function nameOf(x: UnsentText): string {
   const words = t.unsent.signOut

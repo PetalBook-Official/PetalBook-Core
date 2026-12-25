@@ -8,13 +8,13 @@ import { draftSent, noteSent } from '@/editor/draftSent'
 import { keepHere, losesText, onceSavesHadTheirTime, onScreenAlone } from '@/editor/leaveRule'
 import { draftRef } from '@/editor/draftStore'
 import { discardOpen, flushAllSaves, unsavedEditors } from '@/editor/saveController'
-import { deleteTexts, sameText, textsStay, unsentOf, type UnsentText } from '@/editor/unsentOf'
+import { deleteTexts, nameOfText, sameText, textsStay, unsentOf, type UnsentText } from '@/editor/unsentOf'
 import { signOutTo } from '@/lib/auth'
 import { notesSaved } from '@/lib/capture'
 import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
-import { deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
+import { copiedPage, deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
 import { exportsAtSignOut, keepsAtSignOut, type LeaveChanges } from '@/lib/shell'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { viewAsId } from '@/lib/viewAs'
@@ -23,7 +23,7 @@ import { tk } from '@/i18n/kept'
 import { shownName, whyHeld } from '@/components/device/reasons'
 import { knownPages } from '@/components/editor/PageHead'
 import { appClients } from '@/lib/tenantClient'
-import { signOutAsk } from './signOutAsk'
+import { NAMED, signOutAsk } from './signOutAsk'
 
 export interface SignOutOptions {
   // Aborted when the dialog it was begun in is gone, which takes back what is asked; what comes after the answer goes on.
@@ -141,6 +141,8 @@ async function allNow(who: string): Promise<UnsentText[]> {
   const texts = textsNow(who)
   const { copies, changes } = deviceCopies.get()
   const { change } = tk.signOut
+  // Pages without a title that no list has said the words of: the device is asked, for those that are named.
+  const nameless: Promise<void>[] = []
   for (const c of copies) {
     const items = changes.get(c.space)?.items ?? []
     // (`raw` is what was done, by which it is told from another change; the name is only shown.)
@@ -153,12 +155,22 @@ async function allNow(who: string): Promise<UnsentText[]> {
       if (x.page && texts.some((y) => y.kind === 'page' && y.ref === draftRef(who, c.space, x.page!))) continue
       const say = x.kind === 'new' || x.kind === 'moved' || x.kind === 'deleted' ? change[x.kind] : change.changed
       const page = x.page ? known.map((k) => k.get(x.page!)).find((k) => k?.title !== undefined) : undefined
-      const name = say(shownName(x.page, x.path, page).text)
-      more(x.page ?? `/${x.path ?? ''}`, `${x.kind} ${x.path ?? ''}`, name, whyHeld(x) ? 'stays' : 'send')
+      const shown = shownName(x.page, x.path, page)
+      more(x.page ?? `/${x.path ?? ''}`, `${x.kind} ${x.path ?? ''}`, say(shown.text), whyHeld(x) ? 'stays' : 'send')
+      if (x.page && shown.untitled && !page && x.kind !== 'deleted' && texts.length <= NAMED) {
+        const it = texts.at(-1)!
+        const read = copiedPage(c.space, x.page).then((p) => {
+          const as = p?.draft ?? p
+          const words = as ? nameOfText(as.meta.title, as.body) : ''
+          if (words) it.name = say(words)
+        })
+        nameless.push(read)
+      }
     }
     // What it did not name.
     if (c.unsent > items.length) more('', '', c.name, 'send')
   }
+  await Promise.all(nameless)
   return texts
 }
 
