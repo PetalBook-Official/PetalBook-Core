@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"unicode/utf8"
 
@@ -90,12 +91,14 @@ func (p *sending) deliver(ctx context.Context, c filestore.Change) error {
 	}
 	what, sent := changeOf(c)
 	if err := p.stage(ctx, what); err != nil {
+		if re := refusalOf(err); re != nil && re.Status == http.StatusRequestEntityTooLarge {
+			return p.refusedWith(ctx, c, re)
+		}
 		return err
 	}
 	got, err := p.up.Apply(ctx, p.r.Space, what)
 	if err != nil {
-		var re *Refusal
-		if errors.As(err, &re) {
+		if re := refusalOf(err); re != nil {
 			return p.refusedWith(ctx, c, re)
 		}
 		return err
@@ -118,7 +121,26 @@ func (p *sending) deliver(ctx context.Context, c filestore.Change) error {
 	return nil
 }
 
-// stage sends ahead what is no text, as a change can only have its sum.
+// saysTooLargeBefore is the Code of a Refusal that is not the server's: something
+// before it, a proxy, takes no request of that size.
+const saysTooLargeBefore = "too_large_before_the_server"
+
+// refusalOf is the refusal of a change that err is, nil for none. A proxy's is one
+// too, or the same would be sent again for good. Whether the change was made it does
+// not say, but that is asked of the server after any (refusedWith).
+func refusalOf(err error) *Refusal {
+	var re *Refusal
+	var u *Unavailable
+	if errors.As(err, &re) {
+		return re
+	} else if errors.As(err, &u) && u.TooLarge {
+		return &Refusal{Status: http.StatusRequestEntityTooLarge, Code: saysTooLargeBefore, Msg: u.Err.Error()}
+	}
+	return nil
+}
+
+// stage sends ahead what is no text, as a change can only have its sum. A refusal
+// names the file.
 func (p *sending) stage(ctx context.Context, c Change) error {
 	for i := range c.Files {
 		f := &c.Files[i]
@@ -128,6 +150,11 @@ func (p *sending) stage(ctx context.Context, c Change) error {
 		sum, data := sha256.Sum256(f.Data), f.Data
 		f.SHA256, f.Data = hex.EncodeToString(sum[:]), nil
 		if err := p.up.Stage(ctx, f.SHA256, int64(len(data)), func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }); err != nil {
+			if re := refusalOf(err); re != nil {
+				named := *re
+				named.Path = f.Path
+				return &named
+			}
 			return err
 		}
 	}

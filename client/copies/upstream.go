@@ -237,7 +237,9 @@ func noSignIn() error {
 // Unavailable is no answer, or one that says nothing but to come later.
 type Unavailable struct {
 	// Offline: the server was not reached, or what answered is not it.
-	Offline    bool
+	Offline bool
+	// TooLarge: what answered is not the server, and takes no request of that size.
+	TooLarge   bool
 	RetryAfter time.Duration
 	Err        error
 }

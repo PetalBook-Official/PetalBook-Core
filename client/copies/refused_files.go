@@ -9,6 +9,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/index"
@@ -36,6 +37,10 @@ import (
 //	the server does not have what   what is unsent begins from what the server has
 //	a file began from               now (filestore.Rebase), and goes
 //	the server has no room          only deletions go, until something changes here
+//	                                or a day has passed: then the least there is goes
+//	                                first, and the rest when that was taken
+//
+// What is before the server may refuse a change for its size as well (refusalOf).
 //
 // Held is a content at a path (Held.Blob): another one is tried, and by hand
 // everything is.
@@ -43,6 +48,10 @@ import (
 // maxHeld is how many files one sync learns from the server that it does not take.
 // After the second the parts are halved each time, so that the others get through.
 const maxHeld = 20
+
+// roomAgain is how long after the server had no room it is tried again, with nothing
+// changed here: room is made elsewhere too, and nobody says so.
+const roomAgain = 24 * time.Hour
 
 // sending is one sync's sending.
 type sending struct {
@@ -68,7 +77,9 @@ type sending struct {
 	held     []Held // everything that does not go, as of the last part
 	looked   bool   // held says something
 	full     error  // the server has no room: only deletions go
+	said     bool   // it has said so now, and not only the last time
 	freed    bool   // some went since
+	probe    bool   // it had none a day ago: the next part is the least there is
 }
 
 // run settles the change that is on its way, and sends what is not sent.
@@ -134,7 +145,7 @@ func (p *sending) run(ctx context.Context) (err error) {
 			}
 		}
 	}
-	if p.full != nil && !p.freed {
+	if p.said && !p.freed {
 		mark, err := p.st.Mark(ctx)
 		if err != nil {
 			return err
@@ -156,16 +167,19 @@ func (p *sending) quotaAt(mark string) {
 	p.s.mu.Lock()
 	defer p.s.mu.Unlock()
 	if c := p.s.copies[p.r.ID]; c != nil {
-		c.quotaAt = mark
+		c.quotaAt, c.quotaDate, c.quotaRan = mark, p.s.now().Round(0), p.s.opt.Running()
 	}
 }
 
-// noRoomStill finds out whether everything is as it was when the server had no room.
+// noRoomStill finds out whether everything is as it was when the server had no room,
+// and that not long ago. Either clock will do: the one that nobody sets may stand
+// while a phone sleeps, and a wrong date costs one small part.
 func (p *sending) noRoomStill(ctx context.Context) error {
 	p.s.mu.Lock()
-	at := ""
+	at, long := "", false
 	if c := p.s.copies[p.r.ID]; c != nil {
 		at = c.quotaAt
+		long = p.s.now().Round(0).Sub(c.quotaDate) >= roomAgain || p.s.opt.Running()-c.quotaRan >= roomAgain
 	}
 	p.s.mu.Unlock()
 	if at == "" || p.byHand {
@@ -175,10 +189,13 @@ func (p *sending) noRoomStill(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if mark == at {
-		p.full = errQuota
-	} else {
+	switch {
+	case mark != at:
 		p.quotaAt("")
+	case long:
+		p.probe = true
+	default:
+		p.full = errQuota
 	}
 	return nil
 }
@@ -290,7 +307,8 @@ func (p *sending) part(ctx context.Context) (paths []string, unsure []filestore.
 }
 
 // reasonFor finds out what can be known without the server about whether it takes
-// a file.
+// a file. A name that some systems cannot store is the server's to judge: it has
+// folders of such names, and takes what is written in them.
 func (p *sending) reasonFor(i *unsentItem) {
 	hold := func(why string, limit int64) { i.reason, i.limit = why, limit }
 	if why := neverSent(i.at); why != "" {
@@ -305,7 +323,7 @@ func (p *sending) reasonFor(i *unsentItem) {
 		if h.Path != i.at || h.Blob != i.Blob {
 			continue
 		}
-		if n < len(p.refused) || h.Reason == HeldRefused || h.Reason == HeldTooLarge && (h.Limit == p.r.MaxFile || h.Limit == maxPartText) {
+		if n < len(p.refused) || h.Reason == HeldRefused || h.Reason == HeldTooLarge && (h.Limit == p.r.MaxFile || h.Limit == maxPartText || h.Limit == 0) {
 			hold(h.Reason, h.Limit)
 			return
 		}
@@ -316,8 +334,6 @@ func (p *sending) reasonFor(i *unsentItem) {
 	switch limit := p.r.MaxFile; {
 	case i.Page == "" && space.IsPagePath(i.Path):
 		hold(HeldPage, 0) // without an id, or with that of another one
-	case i.From != i.Path && len(page.UnportablePaths([]string{i.Path})) > 0:
-		hold(HeldName, 0)
 	case limit > 0 && i.Size > limit && i.Blob != i.FromBlob && (i.From == "" || i.Size >= i.FromSize): // one that is over it may get smaller
 		hold(HeldTooLarge, limit)
 	}
@@ -516,6 +532,9 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 		}
 		at[k].in = append(at[k].in, n)
 	}
+	if p.probe && len(sets) > 1 {
+		sets = []*set{slices.MinFunc(sets, func(a, b *set) int { return cmp.Or(cmp.Compare(a.text, b.text), cmp.Compare(a.files, b.files)) })}
+	}
 	count, text := 0, int64(0)
 	take := func(n int) {
 		paths = append(paths, items[n].at)
@@ -554,6 +573,7 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 // done notes that the files of a change are at the server. The next part may be
 // larger again.
 func (p *sending) done(c filestore.Change) {
+	p.probe = false
 	p.files, p.text = min(2*p.files, p.s.partFiles), min(2*p.text, maxPartText)
 	for _, f := range c.Pages {
 		p.freed = p.freed || p.full != nil
@@ -622,7 +642,7 @@ func (p *sending) refusedWith(ctx context.Context, c filestore.Change, re *Refus
 		if p.full != nil {
 			return p.full // it takes no deletions either
 		}
-		p.full = fmt.Errorf("%w: %s", errQuota, re.Msg)
+		p.full, p.said = fmt.Errorf("%w: %s", errQuota, re.Msg), true
 		return nil
 	}
 	if re.Code == SaysStageExpired {
@@ -678,14 +698,19 @@ func (p *sending) halve(c filestore.Change) {
 
 // hold has files stay here because of a refusal.
 func (p *sending) hold(ctx context.Context, re *Refusal, files ...filestore.OnItsWay) error {
-	if re.Status == http.StatusRequestEntityTooLarge && re.Path != "" {
+	if re.Status == http.StatusRequestEntityTooLarge && re.Path != "" && re.Code != saysTooLargeBefore {
 		p.refreshLimit(ctx) // then the others over it are found here
 	}
 	for _, f := range files {
 		h := Held{Path: cmp.Or(f.Path, f.From), Reason: HeldRefused, Blob: f.Blob}
 		if re.Status == http.StatusRequestEntityTooLarge {
-			if h.Reason, h.Limit = HeldTooLarge, p.r.MaxFile; re.Path == "" {
+			h.Reason = HeldTooLarge
+			switch {
+			case re.Code == saysTooLargeBefore: // it does not say what it takes
+			case re.Path == "":
 				h.Limit = maxPartText
+			default:
+				h.Limit = p.r.MaxFile
 			}
 		}
 		p.refused = append(p.refused, h)

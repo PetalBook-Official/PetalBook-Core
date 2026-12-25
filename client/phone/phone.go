@@ -365,7 +365,9 @@ func (e *Engine) Drop(ctx context.Context, id string, sure bool) error {
 // Export writes what of a copy is only on this device to dir, a new folder
 // outside of Options.Dir (copies.Service.ExportUnsent). It needs neither a
 // network nor access to the space, so it is what to offer before Drop for a copy
-// that has something unsent and can send no more. Nothing is deleted by it.
+// that has something unsent and can send no more. Nothing is deleted by it, and texts
+// kept beside the copy count as told of only once the page says so, after the person
+// has saved the files (POST /device/api/copies/{space}/aside).
 func (e *Engine) Export(ctx context.Context, id, dir string) error {
 	e.mu.Lock()
 	closed := e.closed

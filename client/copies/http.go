@@ -193,7 +193,7 @@ func (h *httpUpstream) refused(resp *http.Response) error {
 		}
 		return &Unavailable{RetryAfter: after, Err: fmt.Errorf("%d %s", resp.StatusCode, e.Error)}
 	case !well || !ours(resp) || resp.StatusCode/100 == 3:
-		return &Unavailable{Offline: true, RetryAfter: after, Err: fmt.Errorf("what answered (%d) is not the server", resp.StatusCode)}
+		return &Unavailable{Offline: true, TooLarge: resp.StatusCode == http.StatusRequestEntityTooLarge, RetryAfter: after, Err: fmt.Errorf("what answered (%d) is not the server", resp.StatusCode)}
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden && (e.Copies != nil || len(e.Remove) > 0) {
 		ended := &Ended{Remove: e.Remove, Code: e.Error, Msg: e.Message}

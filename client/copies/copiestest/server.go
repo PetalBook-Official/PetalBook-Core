@@ -312,7 +312,8 @@ type Sent struct {
 }
 
 // RefuseApply has f look at each change that was not made yet: nil takes it, and a
-// Fault is the refusal, of which Status, Code and Path are used. nil for f ends it.
+// Fault is the refusal, of which Status, Code and Path are used, or Status and HTML.
+// nil for f ends it.
 func (s *Server) RefuseApply(f func(files []Sent) *Fault) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -605,9 +606,7 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 			http.Redirect(w, r, f.Redirect, http.StatusFound)
 			return
 		case f.HTML:
-			w.Header().Set("Content-Type", "text/html")
-			w.WriteHeader(max(f.Status, 200))
-			io.WriteString(w, `<html><body>Sign in to the network. {"copies":"remove"}</body></html>`)
+			foreignPage(w, f.Status)
 			return
 		case f.Status != 0:
 			deny(w, f.Status, f.Code, f.Path)
@@ -646,6 +645,13 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 			panic(http.ErrAbortHandler)
 		}
 	}
+}
+
+// foreignPage answers as something between the device and the server does.
+func foreignPage(w http.ResponseWriter, status int) {
+	w.Header().Set("Content-Type", "text/html")
+	w.WriteHeader(max(status, 200))
+	io.WriteString(w, `<html><body>Sign in to the network. {"copies":"remove"}</body></html>`)
 }
 
 func (s *Server) credential(w http.ResponseWriter, r *http.Request, name string) (*Credential, bool) {
@@ -1068,7 +1074,11 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	refuse := s.refuse
 	s.mu.Unlock()
 	if refuse != nil {
-		if no := refuse(sent); no != nil {
+		if no := refuse(sent); no != nil && no.HTML {
+			w.Header().Del(localapi.APIHeader)
+			foreignPage(w, no.Status)
+			return
+		} else if no != nil {
 			deny(w, no.Status, no.Code, no.Path)
 			return
 		}

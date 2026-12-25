@@ -192,8 +192,10 @@ type copyState struct {
 	fails          int
 	failed         string // what the last sync hit, "" when it did not
 	// quotaAt is the commit at which the server had no room for more; without Git
-	// it is the store's Mark then.
+	// it is the store's Mark then, and quotaDate and quotaRan say when that was.
 	quotaAt       string
+	quotaDate     time.Time
+	quotaRan      time.Duration
 	conflicts     int
 	conflictPages []Conflict // what these were, of a copy without Git
 	progress      Progress   // of what is being taken in, without Git

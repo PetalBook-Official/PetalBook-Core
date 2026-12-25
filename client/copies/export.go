@@ -31,9 +31,11 @@ var ErrNotEmpty = errors.New("the folder for the export is not empty")
 // Markdown at the paths it has in the space: the pages and files that differ
 // from what the server is known to have, files no commit has, and drafts, each
 // as a page of its own that is not public. The folder opens as a space. Nothing
-// in the copy changes. Files that were deleted here are not in it: there is
-// nothing to write. Of a copy that is held because the server does not have the
-// space it is everything, with the attachments that are on this device.
+// in the copy changes, and what is kept beside it does not count as told of: whether
+// the person saved these files is not known here (ShowedAside). Files that were
+// deleted here are not in it: there is nothing to write. Of a copy that is held
+// because the server does not have the space it is everything, with the attachments
+// that are on this device.
 //
 // Of a copy without Git there is besides: a page as it was sent, when the change
 // has no answer and the page is another now; under Kept what was taken out of the
@@ -95,15 +97,7 @@ func (s *Service) exportUnsent(ctx context.Context, r row, dir string) (err erro
 	if err != nil {
 		return err
 	}
-	var kept []keptFile
-	defer func() {
-		if err = errors.Join(err, out.end(err == nil)); err != nil || len(kept) == 0 {
-			return
-		}
-		if err := s.lookAside(ctx, id, kept, false); err != nil && !errors.Is(err, ErrNoCopy) {
-			s.log.Warn("it could not be noted that what is kept beside a copy was exported", "space", id, "error", err)
-		}
-	}()
+	defer func() { err = errors.Join(err, out.end(err == nil)) }()
 	write := func(rel string, fill func(w io.Writer) error) error {
 		s.at("export file")
 		return out.write(rel, fill)
@@ -121,7 +115,7 @@ func (s *Service) exportUnsent(ctx context.Context, r row, dir string) (err erro
 		s.log.Warn("a copy is exported without its space being opened", "space", id, "error", err)
 	}
 	if s.opt.Stores != nil {
-		kept, err = s.exportRecords(ctx, r, sp, write)
+		err = s.exportRecords(ctx, r, sp, write)
 	} else {
 		err = s.exportChanges(ctx, r, sp, write)
 	}
@@ -307,18 +301,17 @@ const (
 )
 
 // exportRecords writes what of a copy without Git the server does not have. It
-// only looks at the copy, and does without the open space (sp may be nil). It gives
-// the files among it that were kept beside the copy.
-func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, write writeFunc) ([]keptFile, error) {
+// only looks at the copy, and does without the open space (sp may be nil).
+func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, write writeFunc) error {
 	st, done := s.store(r.ID)
 	defer done()
 	own, ok := st.(records)
 	if !ok {
-		return nil, errNoReceiver
+		return errNoReceiver
 	}
 	files, err := own.UnsentFiles(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	pageOf := map[string]string{} // by path
 	asFound := map[string]bool{}  // paths of pages whose record cannot be read
@@ -339,7 +332,7 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 	}
 	if r.Gone.last() {
 		if paths, err = own.TrackedFiles(ctx, "HEAD"); err != nil { // with those above
-			return nil, err
+			return err
 		}
 	}
 	for p := range asFound {
@@ -364,16 +357,16 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 			}
 			continue
 		} else if err != nil {
-			return nil, err
+			return err
 		}
 		here[cmp.Or(pageOf[p], p)] = blob
 		if err := write.bytes(p, data); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	changes, err := own.Sent(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, c := range changes {
 		if c.Damaged {
@@ -386,7 +379,7 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 			}
 			ext := path.Ext(p.Path)
 			if err := write.bytes(strings.TrimSuffix(p.Path, ext)+" (sent)"+ext, s.another(p.Path, p.Text)); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
@@ -394,7 +387,7 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 		dir := s.opt.Beside(r.ID)[besideUnsent]
 		list, err := os.ReadDir(dir)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, e := range list {
 			// The files of a record or a change have its name, and more after it.
@@ -403,27 +396,27 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 			}
 			data, err := osfile.ReadFile(filepath.Join(dir, e.Name()))
 			if err != nil {
-				return nil, err
+				return err
 			}
 			if err := write.bytes(exportUnreadable+"/"+e.Name(), data); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
 	kept, err := s.keptFiles(r.ID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, f := range kept {
 		data, err := osfile.ReadFile(f.file)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if err := write.bytes(exportKept+"/"+f.path, s.another(f.path, data)); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return kept, nil
+	return nil
 }
 
 // What the folders of Options.Beside are, in their order: the Unsent and the Kept

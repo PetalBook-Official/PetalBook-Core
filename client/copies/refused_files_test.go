@@ -183,9 +183,8 @@ func TestAPhoneIsOverQuota(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 	w.srv.Reset()
-	for range 5 {
-		w.d.pass(24 * time.Hour)
-		w.d.svc.Poll()
+	for range 22 {
+		w.later()
 	}
 	if n := w.srv.Count(copiestest.Apply); n != 0 {
 		t.Errorf("sent %d times for nothing", n)
@@ -205,6 +204,58 @@ func TestAPhoneIsOverQuota(t *testing.T) {
 	}
 	w.arrived(t, 10)
 	w.whole(t, w.d)
+}
+
+// Room is made at the server and nothing changes in the space: the phone finds out
+// by itself within a day. Until then it asks once a day, with the least there is.
+func TestThereIsRoomAgain(t *testing.T) {
+	t.Parallel()
+	for name, day := range map[string]func(w *writing){
+		"running": func(w *writing) {
+			for range 24 {
+				w.later()
+			}
+		},
+		"asleep": func(w *writing) { // no clock ran but the date
+			w.d.jump(24 * time.Hour)
+			w.d.svc.Poll()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newSender(t)
+			var tried [][]copiestest.Sent
+			w.srv.RefuseApply(func(files []copiestest.Sent) *copiestest.Fault {
+				tried = append(tried, files)
+				return &copiestest.Fault{Status: 507, Code: "quota_exceeded"}
+			})
+			w.d.create(w.id, "A long one", strings.Repeat("much text\n", 1000))
+			w.make(10)
+			w.later()
+			tried = nil
+			for range 3 {
+				day(w)
+			}
+			if len(tried) != 3 {
+				t.Errorf("tried %d times in three days", len(tried))
+			}
+			for _, files := range tried {
+				if len(files) != 1 || files[0].Path == "A long one.md" {
+					t.Errorf("tried with %+v", files)
+				}
+			}
+			if s := w.d.status(w.id); s.Reason != copies.ReasonServerFull || s.Unsent != 11 {
+				t.Errorf("%+v", s)
+			}
+			w.srv.RefuseApply(nil)
+			day(w)
+			w.arrived(t, 10)
+			w.whole(t, w.d)
+			if s := w.d.status(w.id); s.Reason != "" || s.Unsent != 0 {
+				t.Errorf("%+v", s)
+			}
+		})
+	}
 }
 
 // More than one change can have goes in several, and what belongs together in one.
@@ -285,6 +336,130 @@ func TestTheServerTakesSmallerChanges(t *testing.T) {
 	w.later()
 	w.arrived(t, 20)
 	w.whole(t, w.d)
+}
+
+// tooLarge is the answer of a proxy that takes no request of that size.
+var tooLarge = copiestest.Fault{Status: 413, HTML: true}
+
+// What is before the server takes less than the server: the phone finds out how
+// much. What is too large by itself stays, and holds nothing back.
+func TestAProxyTakesSmallerChanges(t *testing.T) {
+	t.Parallel()
+	w := newSender(t)
+	w.srv.RefuseApply(func(files []copiestest.Sent) *copiestest.Fault {
+		if len(files) > 3 || slices.ContainsFunc(files, func(s copiestest.Sent) bool { return s.Path == "Odd.md" }) {
+			return &tooLarge
+		}
+		return nil
+	})
+	odd := w.d.create(w.id, "Odd", "an odd text\n")
+	w.make(20)
+	w.later()
+	w.arrived(t, 20)
+	s := w.d.status(w.id)
+	if len(s.Held) != 1 || s.Held[0].Path != "Odd.md" || s.Held[0].Reason != copies.HeldTooLarge || s.Held[0].Limit != 0 || s.Unsent != 1 {
+		t.Fatalf("%+v", s) // nobody said how large it may be
+	}
+	w.srv.Reset()
+	for range 5 {
+		w.later()
+	}
+	w.d.create(w.id, "Another", "another text\n")
+	w.later()
+	if n := w.srv.Count(copiestest.Apply); n != 1 {
+		t.Errorf("%d changes were sent", n)
+	}
+	w.srv.RefuseApply(nil)
+	w.d.edit(w.id, odd, add("and more\n"))
+	w.later()
+	w.whole(t, w.d)
+	once(t, w.sp.Root, "and more")
+}
+
+// A proxy's refusal says nothing of what became of the change: only the server does.
+func TestAProxyRefusesWhatWasMade(t *testing.T) {
+	t.Parallel()
+	w := newSender(t)
+	n := w.commits(t)
+	w.srv.Next(copiestest.Apply, copiestest.Fault{Drop: "after"}, tooLarge)
+	w.make(4)
+	w.later()
+	if got := w.srv.Count(copiestest.Apply); got != 1 {
+		t.Fatalf("sent %d times", got)
+	}
+	// While the server cannot be asked, the change stays as it is.
+	w.srv.Always(copiestest.Changes, copiestest.Fault{Drop: "before"})
+	w.later()
+	if s := w.d.status(w.id); s.State != copies.StateOffline || s.Unsent != 4 || len(s.Held) != 0 {
+		t.Errorf("%+v", s)
+	}
+	w.srv.Always(copiestest.Changes, copiestest.Fault{})
+	w.srv.Next(copiestest.Apply, tooLarge)
+	w.later()
+	w.arrived(t, 4)
+	w.whole(t, w.d)
+	if got := w.commits(t); got != n+1 {
+		t.Errorf("%d commits, not one more than %d", got, n)
+	}
+}
+
+// A file that goes ahead of its change is too large for the server, or for what is
+// before it.
+func TestAFileIsTooLargeToGoAhead(t *testing.T) {
+	t.Parallel()
+	for name, f := range map[string]copiestest.Fault{"the server": {Status: 413, Code: "file_too_large"}, "a proxy": tooLarge} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newSender(t)
+			w.srv.Always(copiestest.Stage, f)
+			w.picture(t, "assets/z.png")
+			w.make(10)
+			w.later()
+			w.arrived(t, 10)
+			if s := w.d.status(w.id); len(s.Held) != 1 || s.Held[0].Reason != copies.HeldTooLarge || s.Unsent != 1 {
+				t.Errorf("%+v", s)
+			}
+		})
+	}
+}
+
+// Windows cannot store a folder of this name, and the server has it: what is written
+// in it goes, after a new name and as the page an edit becomes.
+func TestTextInAFolderOfAReservedName(t *testing.T) {
+	t.Parallel()
+	const in = "0A0A0A0A01"
+	for _, back := range []bool{false, true} {
+		t.Run(fmt.Sprintf("put back %v", back), func(t *testing.T) {
+			t.Parallel()
+			w := newSender(t)
+			w.outside(t, func(root string) {
+				if err := os.MkdirAll(filepath.Join(root, "con"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				write(t, filepath.Join(root, "con", "In.md"), "---\nid: "+in+"\ntitle: In\n---\nin\n")
+			})
+			first := w.sp.Tip()
+			edit(t, w.sp.Sp(), in, add("second\n"))
+			w.sp.Tip()
+			w.d.sync(w.id)
+			if back {
+				w.sp.Rewind(first)
+			} else {
+				w.d.in(w.id, func(sp *space.Space) {
+					if _, err := sp.Update(space.Author{}, in, "", func(m page.Meta, body string) (page.Meta, string, error) {
+						m[m.Index("title")].Value = "Other"
+						return m, body, nil
+					}); err != nil {
+						t.Fatal(err)
+					}
+				})
+			}
+			w.d.edit(w.id, in, add("typed here\n"))
+			w.later()
+			w.whole(t, w.d)
+			once(t, w.sp.Root, "typed here")
+		})
+	}
 }
 
 // The server was put back to before what the phone began from, once or again while
@@ -463,8 +638,11 @@ func TestTheServerIsPutBackAfterAPhoneSent(t *testing.T) {
 					t.Fatal(err)
 				}
 				once(t, to, "typed here")
-				if s := w.d.status(w.id); s.Aside != 0 {
+				if s := w.d.status(w.id); s.Aside != 1 { // it may not have been saved
 					t.Errorf("after the export: %+v", s)
+				}
+				if left, err := w.d.svc.ShowedAside(t.Context(), w.id, 1); err != nil || left != 0 {
+					t.Errorf("%d left: %v", left, err)
 				}
 			})
 		}
@@ -521,6 +699,39 @@ func TestWhatIsKeptBesideACopyGoes(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	w.keptOnce(t, "the third")
+	if s := w.d.status(w.id); s.Aside != 1 {
+		t.Errorf("%+v", s)
+	}
+}
+
+// An export is not told of: the app writes it before the person says where it is to
+// go, and they may say nowhere. The same goes for a sign-out that is not gone on with.
+func TestAnExportThatNobodySaved(t *testing.T) {
+	t.Parallel()
+	w := newSender(t)
+	before := w.sp.Tip()
+	w.d.edit(w.id, w.page, add("typed here\n"))
+	w.d.sync(w.id)
+	w.sp.Rewind(before)
+	w.d.sync(w.id)
+	to := t.TempDir()
+	if err := w.d.svc.ExportUnsent(t.Context(), w.id, filepath.Join(to, "one")); err != nil {
+		t.Fatal(err)
+	}
+	stay, err := w.d.svc.Leave(t.Context(), w.d.svc.Accounts()[0].ID, copies.ExportFirst, filepath.Join(to, "all"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stay()
+	for _, dir := range []string{"one", "all"} {
+		once(t, filepath.Join(to, dir), "typed here")
+	}
+	for range 40 {
+		w.d.pass(24 * time.Hour)
+		w.d.svc.Poll()
+		w.d.sync(w.id)
+	}
+	w.keptOnce(t, "typed here")
 	if s := w.d.status(w.id); s.Aside != 1 {
 		t.Errorf("%+v", s)
 	}
@@ -664,19 +875,26 @@ func TestAPhoneIsStoppedWhileItIsRefused(t *testing.T) {
 	}
 }
 
+// picture has the phone hold a new file that is no text, and gives its bytes.
+func (w *writing) picture(t *testing.T, at string) string {
+	t.Helper()
+	const picture = "\x89PNG\r\n\x1a\n\x00\xff\xfe"
+	w.d.in(w.id, func(sp *space.Space) {
+		if err := os.MkdirAll(filepath.Join(sp.Root(), filepath.Dir(at)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(sp.Root(), at), picture)
+		note(t, sp, gitstore.Noted{Path: at, ID: gitstore.BlobID([]byte(picture)), Data: func() ([]byte, error) { return []byte(picture), nil }})
+	})
+	return picture
+}
+
 // A file that is no text gets to the server byte by byte, also when the server has
 // dropped what was sent ahead of the change.
 func TestAFileThatIsNoText(t *testing.T) {
 	t.Parallel()
-	const picture = "\x89PNG\r\n\x1a\n\x00\xff\xfe"
 	w := newSender(t)
-	w.d.in(w.id, func(sp *space.Space) {
-		if err := os.MkdirAll(filepath.Join(sp.Root(), "assets"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		write(t, filepath.Join(sp.Root(), "assets", "z.png"), picture)
-		note(t, sp, gitstore.Noted{Path: "assets/z.png", ID: gitstore.BlobID([]byte(picture)), Data: func() ([]byte, error) { return []byte(picture), nil }})
-	})
+	picture := w.picture(t, "assets/z.png")
 	w.srv.Next(copiestest.Apply, copiestest.Fault{Before: w.srv.DropStaged})
 	if err := w.d.svc.SyncNow(t.Context(), w.id); err == nil {
 		t.Error("no error")

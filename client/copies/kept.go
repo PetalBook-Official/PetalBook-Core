@@ -20,9 +20,10 @@ import (
 // place. It may be the last there is of them, and nothing sends it.
 //
 // It lies in a folder for each day. One goes goneKeep after all that is in it was
-// shown: the person was told how many there are, or exported them. That time is
-// counted as for a space that is gone (gone.go), so a wrong date does not shorten
-// it. What was never shown stays, and so does a day in which something is new.
+// shown: the person was told how many there are, or has saved them. An export alone is
+// not that, since they may give up when they are asked where it is to go. That time is
+// counted as for a space that is gone (gone.go), so a wrong date does not shorten it.
+// What was never shown stays, and so does a day in which something is new.
 
 // aside is what of that the row remembers.
 type aside struct {
@@ -162,7 +163,7 @@ func sweepAside(dir string) error {
 }
 
 // ShowedAside notes that the person was told of n files that are kept beside a copy
-// (Unsent.Aside). When there are others by now, nothing is noted. It gives the
+// (Unsent.Aside), or has them in an export that was saved. When there are others by now, nothing is noted. It gives the
 // number that is to be shown still.
 func (s *Service) ShowedAside(ctx context.Context, id string, n int) (int, error) {
 	if err := s.lookAside(ctx, id, nil, false); err != nil {

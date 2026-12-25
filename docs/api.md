@@ -13611,8 +13611,9 @@ first copy is not whole.
 | `unreadable` | What was written cannot be read from the disk any more. It is not deleted, and nothing is sent of it |
 
 - `held` is there when the server does not take it: `too_large` (`limit` is the largest
-  size in bytes), `refused`, `name` (some systems cannot store the name), `not_a_page` (a
-  page without a usable id, or not text), `not_an_ordinary_file` or `with_a_held_file` (it
+  size in bytes, left out when nobody said it), `refused`, `name` (a hidden file, which no
+  space takes), `not_a_page` (a page without a usable id, or not text),
+  `not_an_ordinary_file` or `with_a_held_file` (it
   belongs with one that is held: it takes its place, or shows it), `copy_setting` (a
   setting of the space, which only the server changes) or `not_on_this_device` (a file
   that was moved here, of which the device never had the content, and which the server
@@ -13631,11 +13632,17 @@ with every change.
 Files that take each other's places, and a page with an attachment it shows, are in one
 part; so is a moved folder that fits. When the server does not take a file, that is held
 and the rest goes. When it has no room (`507`), the space has the reason `server_full`,
-everything stays, and only deletions go until something is changed here or the person asks
-for a sync. When the server was put back to an older state and does not have what an edit
-began from (`409 base_unknown`), the edit goes as it is if the page is the same there, as
-a new page that names the first one in `conflict_of` if it is another, and as the page
-itself if there is none.
+everything stays, and only deletions go until something is changed here, the person asks
+for a sync or a day has passed: room is made elsewhere too, so once a day the smallest
+part is tried, and the rest follows when that is taken. A `413` that a proxy before the
+server gives is dealt with like the server's own, after the server was asked whether it
+has the change: it goes in smaller parts, and a single file that is still too large is
+held as `too_large` without a `limit`.
+
+When the server was put back to an older state and does not have what an edit began from
+(`409 base_unknown`), the edit goes as it is if the page is the same there, as a new page
+that names the first one in `conflict_of` if it is another, and as the page itself if
+there is none.
 
 ### `POST /device/api/copies/{space}/aside`
 
@@ -13646,13 +13653,15 @@ was damaged, or had no place in the space.
 
 The page says that there are `aside` such texts and how long they stay, and offers the
 export, where the app can export one space (`copies.export`, server-spaces-offline.md §7);
-elsewhere it says nothing, so that nothing is deleted that nobody could get at. An export
-counts as told. When the person puts the message away instead, the page sends that number:
+elsewhere it says nothing, so that nothing is deleted that nobody could get at. **An export
+does not count as told by itself**: the person may give up when they are asked where the
+files are to go. The page sends that number once `copies.export` has succeeded, which it
+does only when the files are saved, or when the person puts the message away:
 
 `{"shown": 3}` answers `{"aside": 0}`, what is still to be told. When there is another
 number by now nothing is noted, and the answer is that number. **A text is deleted 30
-days after the person was told of it or exported it, never before that**, and a wrong date
-does not shorten the time. `400 invalid` for a number below 0, `404 not_found` as above.
+days after the page has said so, never before that**, and a wrong date does not shorten
+the time. `400 invalid` for a number below 0, `404 not_found` as above.
 
 ### `POST /device/api/copies/{space}/settle`
 
