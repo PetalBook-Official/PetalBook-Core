@@ -59,13 +59,13 @@ func TestARefusedPageHoldsNothingBack(t *testing.T) {
 		fault  copiestest.Fault
 		reason string
 	}{
-		"its path":              {copiestest.Fault{Status: 400, Code: "invalid", Path: "Odd.md"}, copies.HeldRefused},
-		"its place":             {copiestest.Fault{Status: 409, Code: "conflict", Path: "Odd.md"}, copies.HeldRefused},
-		"its size":              {copiestest.Fault{Status: 413, Code: "file_too_large", Path: "Odd.md"}, copies.HeldTooLarge},
-		"no file is named":      {copiestest.Fault{Status: 400, Code: "invalid"}, copies.HeldRefused},
-		"a file nobody knows":   {copiestest.Fault{Status: 400, Code: "invalid", Path: "Else.md"}, copies.HeldRefused},
-		"the size of a change":  {copiestest.Fault{Status: 413, Code: "change_too_large"}, copies.HeldTooLarge},
-		"a word that is unkown": {copiestest.Fault{Status: 422, Code: "of_another_time"}, copies.HeldRefused},
+		"its path":               {copiestest.Fault{Status: 400, Code: "invalid", Path: "Odd.md"}, copies.HeldRefused},
+		"its place":              {copiestest.Fault{Status: 409, Code: "conflict", Path: "Odd.md"}, copies.HeldRefused},
+		"its size":               {copiestest.Fault{Status: 413, Code: "file_too_large", Path: "Odd.md"}, copies.HeldTooLarge},
+		"no file is named":       {copiestest.Fault{Status: 400, Code: "invalid"}, copies.HeldRefused},
+		"a file nobody knows":    {copiestest.Fault{Status: 400, Code: "invalid", Path: "Else.md"}, copies.HeldRefused},
+		"the size of a change":   {copiestest.Fault{Status: 413, Code: "change_too_large"}, copies.HeldTooLarge},
+		"a word that is unknown": {copiestest.Fault{Status: 422, Code: "of_another_time"}, copies.HeldRefused},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -710,5 +710,24 @@ func TestTheStoreIsLostWithSomethingUnsent(t *testing.T) {
 				t.Errorf("%q", got)
 			}
 		})
+	}
+}
+
+// One page among many is refused without its name: finding it takes few changes, and
+// the others do not go one by one after that.
+func TestFindingARefusedPageIsCheap(t *testing.T) {
+	t.Parallel()
+	w := newSender(t)
+	w.refuses("Odd.md", copiestest.Fault{Status: 400, Code: "invalid"})
+	w.d.create(w.id, "Odd", "an odd text\n")
+	w.make(99)
+	w.srv.Reset()
+	w.later()
+	w.arrived(t, 99)
+	if n := w.srv.Count(copiestest.Apply); n > 20 {
+		t.Errorf("%d changes were sent", n)
+	}
+	if n := w.srv.Count(copiestest.Info); n != 0 {
+		t.Errorf("the limits were asked for %d times", n)
 	}
 }

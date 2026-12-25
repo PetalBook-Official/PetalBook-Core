@@ -90,7 +90,7 @@ func (p *sending) run(ctx context.Context) (err error) {
 			return err
 		}
 	}
-	if p.byHand || slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge }) {
+	if slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge }) {
 		p.refreshLimit(ctx)
 	}
 	if err := p.noRoomStill(ctx); err != nil {
@@ -551,8 +551,10 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 	return slices.Compact(paths)
 }
 
-// done notes that the files of a change are at the server.
+// done notes that the files of a change are at the server. The next part may be
+// larger again.
 func (p *sending) done(c filestore.Change) {
+	p.files, p.text = min(2*p.files, p.s.partFiles), min(2*p.text, maxPartText)
 	for _, f := range c.Pages {
 		p.freed = p.freed || p.full != nil
 		delete(p.todo, nameOf(f.Page, cmp.Or(f.Path, f.From)))
