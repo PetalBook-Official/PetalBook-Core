@@ -1068,7 +1068,7 @@ them on desktop):
 | `nav.back` | event | `{n, began?}`: a number of its own, and when the finger came down, in milliseconds since 1970; once for each completed gesture (§7.6) | The web closes the topmost layer. For a shell that lists `nav.back.state` it goes back a page when no layer is open |
 | `nav.backing` | event | `{phase: 'begin' \| 'move' \| 'cancel', progress, edge: 'left' \| 'right'}`; `progress` from 0 to 1 (§7.6) | The gesture itself: the topmost layer goes with the finger |
 | `nav.back.state` | call | `{does: 'none' \| 'web' \| 'shell', asks}`; at load and on every change (§7.6) | For a shell that goes back from page to page with its own gesture too: what back would do now, and whether a question comes first |
-| `nav.page` | call | `{key, index, scroll, scope, private?, how?, began?}`; on every other entry and when its scroll has come to rest (§7.6) | Which entry of the history is on the screen, how far it is scrolled, and whose it is, for a shell that keeps pictures of pages |
+| `nav.page` | call | `{key, index, scroll, scope, private?, first?, how?, began?}`; on every other entry and when its scroll has come to rest (§7.6) | Which entry of the history is on the screen, how far it is scrolled, and whose it is, for a shell that keeps pictures of pages |
 | `nav.back.done` | call | `{result: 'arrived' \| 'stayed' \| 'asking', n}`; once for each `nav.back` that had a number (§7.6) | What became of that `nav.back` |
 | `nav.back.gone` | event | `{n}`: of the `nav.back` whose picture, or the plain ground in place of one, is off the page (§7.6) | The page scrolls and moves by itself again at once |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
@@ -1386,7 +1386,7 @@ In an app the shell draws it natively; in a browser the web draws it
   - **A `nav.back` is not lost because the one before is still on its way.** It is kept, and taken
     when that one is done. It then closes the layer that is open by then, or goes back one more
     page, or finds that there is none before.
-  - **`nav.page {key, index, scroll, scope, private?, how?, began?, ms?, curve?}`** is sent when another entry of the history is on
+  - **`nav.page {key, index, scroll, scope, private?, first?, how?, began?, ms?, curve?}`** is sent when another entry of the history is on
     the screen, the settings' too, and 150 ms after its scroll has come to rest.
     - `key` names the entry. The same page opened twice has two, and so has a page that was
       gone on in by the address of a heading. Back from there is a step like any other:
@@ -1414,6 +1414,10 @@ In an app the shell draws it natively; in a browser the web draws it
       showed it has gone. A page that comes in those 0.4 s is private for as long. An
       entry that was left while it was private stays so until it is told of again. A part
       of the web that draws such a secret says so with `usePrivate` (`web/src/lib/privateEntry.ts`).
+    - `first: true` is there on a phone for Home, Notifications, Me and the list of the settings: the
+      gesture from the edge of the window goes to no page before them. It is about the gesture alone:
+      the way back in the page stays, an open layer is still closed by the gesture
+      (`nav.back.state` says `web`), and Android's own back is never without an effect there.
     - `how` is there only where another entry has come on the screen, so that what the shell draws
       itself (its bar at the bottom) can move in step with the page: `'open'`, the page comes in from
       the right; `'back'`, the page goes out to the right; `'none'`, no motion of a page (the page is
