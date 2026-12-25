@@ -634,6 +634,8 @@ describe('administrators and tenants in the Users page and the navigation', () =
       tc.sections.exports,
       tc.sections.settings,
       tc.sections.audit,
+      // For the words of the organization's word filter.
+      tc.sections.reports,
     ])
     expect(t.appName).not.toBe('')
   })
