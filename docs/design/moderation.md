@@ -1114,3 +1114,45 @@ What the design left open or had otherwise:
   can be found, it would separate "blocked me" from "disabled".
 - **Declining is not told and does not forbid another invitation**, so the notices
   are what is limited: one for a space, and twenty from one person.
+
+## 18. Changed when the contract of slice 4 was written
+
+2026-12-25, against the code with blocking and page sharing. The contract is in
+`docs/api.md`, "The filter", which is now the authority.
+
+- **Only the public site is "made public"** (7.1). A page opened by a link, also
+  one for anyone, is not checked: it is read live from its space, is given to
+  chosen people and listed nowhere, and has no version that could be withheld.
+- **Every new version is checked where the site and GitHub Pages are built**, not
+  in each writer, so no save, push, merge or offline change can be refused,
+  delayed or lost. Making a page public is checked before its commit; the sharing
+  route does so only when it puts the page on the site or changes its address.
+- **The address and, while shown, the folder are read** as the page's text is, and
+  the verdict is for them too. A public title that arrived by a pull is checked at
+  the rendering; a refused one gives way to the site's `slug` (`titleWithheld`).
+- **"Where" is a field, `places`**: a line of the visible text with the word's
+  position, one for each word, at most 5.
+- **A withheld page is checked again when the words or the setting changed**, at
+  the next rendering of its space. A clean page still is not (7.3).
+- **One notice for one rendering**, with a `count`: a setting can withhold
+  hundreds of pages at once. The page's own share dialog says so too
+  (`site.withheld`).
+- **A flag of the organization's own words only goes to the organization**, also
+  for a public page; built-in and site words go to the site. The entry is marked
+  by a column, `report_entries.filter`, since an empty user also means a purged
+  account. Its copy is the text the filter read, not the served HTML: taking a
+  snapshot needs the space's lock and does not exist for a site on GitHub only.
+- **`moderation.words` has routes of its own** (9.3): a list setting is sent
+  whole, past the limit of a settings request, the last writer wins, and an
+  organization's administrators would read the site's words. The new code
+  `words_full` caps a list.
+- **A username is never made from a refused name**, also where the name itself is
+  not refused (single sign-on, SCIM, an administrator).
+- **An organization's `slug` is checked only when the organization is made**: only
+  a site administrator changes it later, and theirs is not refused.
+- **Tables:** `public_pages` also gains `flags` and `flagged`, the flagged words
+  of the version and those a report was sent for, so that a stop between the
+  verdict and the report loses nothing; `space_publish` gains `title_ok`.
+- **The built-in list starts with 40 to 80 entries a language**, fewer than 7.2
+  said: a false refusal costs a person their page, and reports cover what is
+  missing. Both lists are read by a person before they ship.
