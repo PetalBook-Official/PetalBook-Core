@@ -314,7 +314,9 @@ export class Steps extends Component<
     const root = this.root.current
     const before = handover?.join === this.props.join ? handover : null
     if (before) handover = null
-    // The same surface, taken out and put back (strict mode): it goes on with what it was doing.
+    // The same surface, taken out and put back (strict mode): it goes on with what it was doing, and what was still to
+    // begin is waited for again.
+    if (this.held) return this.whenDrawn()
     if (!root || before?.root === root || !motionOk()) return
     if (before && performance.now() - before.at < HANDOVER_MS) return this.play(before, 0)
     if (!this.props.join) return

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, useState, type ReactNode } from 'react'
+import { act, StrictMode, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 // Node's own module: the web app has no Node typings, and the test runs in Node.
 // @ts-expect-error TS2591
@@ -265,6 +265,28 @@ describe('a step', () => {
     expect(copies()).toHaveLength(1)
     await act(async () => [left, ...played].forEach((p) => p.end()))
     expect(copies()).toHaveLength(0)
+  })
+
+  it('one that takes over from another begins and ends in strict mode too, which takes it out and puts it back', async () => {
+    const Page = ({ n }: { n: number }) => (
+      <StrictMode>
+        <Steps key={n} step={`${n}`} join="strict" pages data-at="card">
+          <p data-at={`page-${n}`}>{n}</p>
+        </Steps>
+      </StrictMode>
+    )
+    await show(<Page n={0} />)
+    await act(async () => played.forEach((p) => p.end()))
+    const frames = byHand()
+    played.length = 0
+    await show(<Page n={1} />)
+    const next = document.querySelector<HTMLElement>('[data-at="page-1"]')!
+    expect(next.style.opacity).toBe('0')
+    frames(16, 16)
+    expect(next.style.opacity).toBe('')
+    expect(of('page-1')).toHaveLength(1)
+    await act(async () => played.forEach((p) => p.end()))
+    expect(copies()).toEqual([])
   })
 
   it('keeps the keyboard of a phone as it is until the slide is over, and gives the new field the focus then', async () => {
