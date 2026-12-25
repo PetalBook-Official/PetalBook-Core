@@ -242,7 +242,7 @@ function Body({ f, sending }: { f: FeedbackDetail; sending: RefObject<boolean> }
           )}
           <Field label={d.text}>
             {/* The sender's words, as text: line breaks kept by CSS, nothing read as markup. */}
-            <p className="whitespace-pre-wrap break-words" data-slot="feedback-text">
+            <p className="whitespace-pre-wrap break-words select-text" data-slot="feedback-text">
               {f.text}
             </p>
           </Field>
@@ -325,7 +325,7 @@ function Closed({ f }: { f: FeedbackDetail }) {
       )}
       <p className="text-xs font-medium text-muted-foreground">{d.reply}</p>
       {f.reply ? (
-        <p className="text-sm break-words whitespace-pre-wrap" data-slot="feedback-reply">
+        <p className="text-sm break-words whitespace-pre-wrap select-text" data-slot="feedback-reply">
           {f.reply}
         </p>
       ) : (

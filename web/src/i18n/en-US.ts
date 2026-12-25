@@ -164,7 +164,7 @@ export const en: Messages = {
     title: 'Favorites',
     section: 'Favorite pages, folders and views',
     empty: 'No favorites yet.',
-    emptyHint: 'Click the star at the top right of a page, or right-click a folder, to add one.',
+    emptyHint: 'Use the star at the top right of a page, or “Favorite” in a folder’s “More actions” menu.',
     add: 'Favorite',
     remove: 'Remove from favorites',
     addPage: 'Favorite this page',
