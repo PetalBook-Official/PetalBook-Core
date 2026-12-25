@@ -13243,6 +13243,8 @@ What a device wrote, as one change: one commit, or nothing.
   many commits the files come has no limit of its own and hardly costs time. The
   change is made whole, and other saves in the space wait while its files are
   written, about a second for each 1,000 pages.
+- **A folder without a page** is kept by the empty file `<folder>/.gitkeep`, the only
+  hidden file that is taken. With a text, or at the top of the space, it is `400 invalid`.
 - **An attachment**, under `assets/`, is never put over another: other bytes at a path
   that is taken are `409 conflict` with `path`. Some spaces keep their attachments
   outside the repository. For the device the difference is this: `changes` does not
@@ -13308,7 +13310,7 @@ Refusals, all with nothing written:
 | | |
 |---|---|
 | `409 base_unknown` | `files` names every file, as `{"page", "path"}`, whose base the server cannot use: the commit is not in the history any more, or did not have that blob at that path; the change is not there. The device compares ids and says what these come from now. The other files are not judged |
-| `400 invalid` | `path` says which file: a name no system can store, a path under `.petalbook/`, a page whose text has another id, two files that are one or that come from one, a base that is not said in full, a folder where a file is |
+| `400 invalid` | `path` says which file: a name no system can store, a hidden file, a path under `.petalbook/`, a page whose text has another id, two files that are one or that come from one, a base that is not said in full, a folder where a file is |
 | `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
 | `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
 | `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |

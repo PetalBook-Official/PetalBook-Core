@@ -38,6 +38,9 @@ func (s *Space) checkApply(ctx context.Context, by Author, repo gitstore.Reposit
 			named = f.Path
 		}
 		usable := func(p string) error {
+			if dir, ok := keptFolder(p); ok && checkRel(dir) == nil {
+				return nil
+			}
 			asset := strings.HasPrefix(p, AssetsDir+"/")
 			if p == "" || (asset && !validAssetPath(p)) || (!asset && checkRel(p) != nil) {
 				return refuseApply(ErrApplyPath, p)
@@ -89,6 +92,10 @@ func (s *Space) checkApply(ctx context.Context, by Author, repo gitstore.Reposit
 			at[f.Path] = at[f.Path] || !f.Delete
 			from[f.from] = true
 		}
+		_, keeps := keptFolder(f.Path)
+		if _, was := keptFolder(f.from); f.from != "" && (was != keeps || keeps && f.was != emptyBlob) {
+			return nil, refuseApply(ErrApplyPath, named) // it has no text, and becomes nothing else
+		}
 		if f.Delete {
 			out = append(out, f)
 			continue
@@ -123,6 +130,9 @@ func (s *Space) checkApply(ctx context.Context, by Author, repo gitstore.Reposit
 		} else {
 			f.blob = gitstore.BlobID(f.Data)
 		}
+		if keeps && f.blob != emptyBlob {
+			return nil, refuseApply(ErrApplyPath, named)
+		}
 		if err := by.checkFileSize(named, size, 0); err != nil {
 			// A file already over the limit may get smaller.
 			had := int64(len(f.wasText))
@@ -150,6 +160,15 @@ func (s *Space) checkApply(ctx context.Context, by Author, repo gitstore.Reposit
 		}
 	}
 	return out, nil
+}
+
+var emptyBlob = gitstore.BlobID(nil)
+
+// keptFolder is the folder that the file at p keeps while it has no page
+// (CreateFolder). It is the one hidden file a device may send, always empty.
+func keptFolder(p string) (dir string, ok bool) {
+	dir, ok = strings.CutSuffix(p, "/.gitkeep")
+	return dir, ok && dir != ""
 }
 
 // blobOfFile is the blob id and the size of a file, read once in a fixed
