@@ -56,6 +56,8 @@ interface State {
   kept: boolean
   // When what the server has was written.
   savedAt: string
+  // It is with the engine in the app.
+  device?: boolean
   // The source view has a header that cannot be read.
   headerBroken?: boolean
   // An attempt the person asked for is out (useAskedRetry).

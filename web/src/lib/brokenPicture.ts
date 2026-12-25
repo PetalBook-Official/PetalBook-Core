@@ -4,7 +4,10 @@
 
 import { buttonVariants } from '@/components/ui/button'
 import { t } from '@/i18n'
+import { DEVICE_BASE } from '@/api/engine'
 import { connection } from '@/api/exchange'
+import { addressNow } from './fileAddress'
+import { onSides } from './deviceSides'
 
 export type PictureFault = 'missing' | 'forbidden' | 'offline' | 'unshowable'
 
@@ -33,7 +36,9 @@ export function pictureName(src: string): string {
 
 // An <img> says only that it failed. A file of this site can be asked why; another site cannot (and is not asked).
 async function faultOf(src: string): Promise<Finding> {
-  if (navigator.onLine === false) return { why: 'offline' }
+  // (What the engine in the app has is on this device.)
+  const here = src.startsWith(`${DEVICE_BASE}/`)
+  if (navigator.onLine === false && !here) return { why: 'offline' }
   // A file of this site has a path from its root; anything else is another's.
   if (!/^\/(?!\/)/.test(src)) return { why: 'unshowable' }
   try {
@@ -46,7 +51,7 @@ async function faultOf(src: string): Promise<Finding> {
     return { why: 'unshowable', there: status === 200 && !!headers.get('Content-Type')?.startsWith('image/') }
   } catch {
     // Nothing answered: the connection is asked about, and says when it is back.
-    connection.failedOne(false)
+    if (!here) connection.failedOne(false)
     return { why: 'offline' }
   }
 }
@@ -78,7 +83,7 @@ export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset
     box.setAttribute('aria-busy', 'true')
     // Hidden under the box, a lazy picture would never be asked for.
     img.setAttribute('loading', 'eager')
-    img.setAttribute('src', src())
+    img.setAttribute('src', addressNow(src()))
   }
   const back = () => {
     if (fault === 'offline') again()
@@ -100,9 +105,12 @@ export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset
       if (before === 'away') back()
       else if (before === 'doubt') guess()
     })
+    // Its space is asked of the device from now on, or of the server again.
+    const offSides = onSides(back)
     window.addEventListener('online', back)
     unwatch = () => {
       off()
+      offSides()
       window.removeEventListener('online', back)
     }
   }

@@ -7,6 +7,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -179,18 +180,31 @@ export function SpaceMenu({
               </DropdownMenuItem>
             )}
             {actions.length > 0 && <DropdownMenuSeparator />}
-            {actions.map(({ key, label, disabled, run }) => (
-              <DropdownMenuItem
-                key={key}
-                className={row}
-                disabled={disabled}
-                onClick={run}
-                {...(key === 'settings' ? settingsPreload : {})}
-              >
-                {label}
-                {key === 'settings' && <ProblemDot className="ml-auto" />}
-              </DropdownMenuItem>
-            ))}
+            {actions.map(({ key, label, disabled, checked, run }) =>
+              checked === undefined ? (
+                <DropdownMenuItem
+                  key={key}
+                  className={row}
+                  disabled={disabled}
+                  onClick={run}
+                  {...(key === 'settings' ? settingsPreload : {})}
+                >
+                  {label}
+                  {key === 'settings' && <ProblemDot className="ml-auto" />}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuCheckboxItem
+                  key={key}
+                  className={row}
+                  checked={checked}
+                  disabled={disabled}
+                  closeOnClick
+                  onClick={run}
+                >
+                  {label}
+                </DropdownMenuCheckboxItem>
+              ),
+            )}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>

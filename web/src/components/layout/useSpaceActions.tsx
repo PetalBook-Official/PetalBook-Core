@@ -18,11 +18,14 @@ import { NameDialog } from './NameDialog'
 import { NewLocalSpaceDialog } from './NewLocalSpaceDialog'
 import { NewSpaceDialog } from './NewSpaceDialog'
 import { RemoveSpaceDialog } from './RemoveSpaceDialog'
+import { useKeepHere } from './useKeepHere'
 import { useSpaceState } from './useSpaceState'
 
 export interface SpaceAction {
-  key: 'new' | 'rename' | 'remove' | 'settings' | 'report'
+  key: 'new' | 'rename' | 'remove' | 'settings' | 'keep' | 'report'
   label: string
+  // It is switched on or off, rather than done.
+  checked?: boolean
   disabled?: boolean
   run: () => void
 }
@@ -38,6 +41,7 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
   const current = spaces.find((s) => s.id === id)
   const local = isLocalMulti(session)
   const [dialog, setDialog, close] = useSpaceState<'new' | 'rename' | 'remove' | 'report'>()
+  const keep = useKeepHere(current)
   const reportable = useReportAvailable() && reportableSpace(current)
   // For an answer that comes late, on a page with no space in its address: the space shown here, none once what offered
   // the actions has left the screen.
@@ -66,10 +70,12 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
       : []),
     // Everyone sees the settings (the members, at least); what they may change there depends on the permissions.
     { key: 'settings', label: t.spaces.settings, disabled: !current, run: () => id && openSettings('general', id) },
+    ...(keep.action ? [keep.action] : []),
     ...(reportable ? [{ key: 'report' as const, label: tmo.report.space, run: () => setDialog('report') }] : []),
   ]
   const dialogs = (
     <>
+      {keep.question}
       {local ? (
         <NewLocalSpaceDialog
           open={dialog === 'new'}

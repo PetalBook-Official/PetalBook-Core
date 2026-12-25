@@ -38,6 +38,7 @@ import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
 import { failureText, isLost } from '@/lib/failure'
+import { onSides, sideOf } from '@/lib/deviceSides'
 import { inShell } from '@/lib/shell'
 import { useDefaultWidth, widthOfPage } from '@/lib/pageWidth'
 import { loadMode } from '@/source/editMode'
@@ -46,6 +47,10 @@ import { tcn } from '@/i18n/connection'
 import { inPlace } from '@/lib/place'
 
 const isAway = () => connection.state() === 'away'
+const onReach = (fn: () => void) => {
+  const off = [connection.subscribe(fn), onSides(fn)]
+  return () => off.forEach((f) => f())
+}
 
 // What says nothing of the page itself: no answer, or a fault of the server's.
 const isPassing = (e: Error) => isLost(e) || (e instanceof ApiError && (e.status >= 500 || e.status === 429))
@@ -255,7 +260,9 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
   }
   // It is known already that nothing answers: the page is not waited for, only what was still on its way when it was
   // left (the text may change by that).
-  const away = useSyncExternalStore(connection.subscribe, isAway)
+  // (A page that an app has on the device is read from there.)
+  const outOfReach = () => isAway() && sideOf(space, id) === 'server'
+  const away = useSyncExternalStore(onReach, outOfReach)
   const waits = away && !current.page
   const openKept = useEffectEvent(() => {
     const lost = Object.assign(new ApiError(0, 'network', tcn.reach.none.title), { lost: 'read' as const })
@@ -268,7 +275,7 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
     void waitForSaves(space, id)
       .then(() => settled(pageOf(draftRef(userId, space, id))))
       .then(() => {
-        if (!over && isAway()) openKept()
+        if (!over && isAway() && sideOf(space, id) === 'server') openKept()
       })
     return () => void (over = true)
   }, [waits, space, id, userId])

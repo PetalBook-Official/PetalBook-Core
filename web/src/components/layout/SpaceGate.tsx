@@ -4,6 +4,7 @@ import { rememberSpace, useActiveSpace, useSession, useSpaces } from '@/api/hook
 import type { SpaceInfo } from '@/api/types'
 import { LostAccess } from '@/components/sharing/lostAccess'
 import { OpenSpaceNotice, viaOrganizationOnly } from '@/components/sharing/OpenSpaceNotice'
+import { DeviceNotice } from '@/components/device/DeviceNotice'
 import { ErrorState, PageFallback } from '@/components/common'
 import { TagColorsScope } from '@/components/TagChip'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -106,18 +107,21 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   // A new key per space: nothing of the old one stays mounted.
   return (
     <>
-      <Reveal key={`view:${space}`} edge open={inOpenView(shown)}>
-        {inOpenView(shown) && <AdminViewBanner space={shown} />}
-      </Reveal>
-      <Reveal key={`open:${space}`} edge open={viaOrganizationOnly(current)}>
-        {current && viaOrganizationOnly(current) && <OpenSpaceNotice space={current} />}
-      </Reveal>
-      <Reveal key={`unsure:${space}`} edge open={!!kept && !!failed}>
-        {kept && failed && <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />}
-      </Reveal>
-      <ReadOnlyBar key={`readonly:${space}`} />
-      <StorageNoticeBanner key={`storage:${space}`} />
-      <SettingsNoticeBanner key={`notice:${space}`} />
+      <div className="space-banners">
+        <Reveal key={`view:${space}`} edge open={inOpenView(shown)}>
+          {inOpenView(shown) && <AdminViewBanner space={shown} />}
+        </Reveal>
+        <Reveal key={`open:${space}`} edge open={viaOrganizationOnly(current)}>
+          {current && viaOrganizationOnly(current) && <OpenSpaceNotice space={current} />}
+        </Reveal>
+        <Reveal key={`unsure:${space}`} edge open={!!kept && !!failed}>
+          {kept && failed && <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />}
+        </Reveal>
+        <ReadOnlyBar key={`readonly:${space}`} />
+        <StorageNoticeBanner key={`storage:${space}`} />
+        <DeviceNotice key={`device:${space}`} space={shown} />
+        <SettingsNoticeBanner key={`notice:${space}`} />
+      </div>
       {/* The tags' colors once for every chip of the space's pages (a list of hundreds of them among them). */}
       <TagColorsScope key={`tags:${space}`}>
         {/* A space that is archived or being restored waits here for its restore (RestoreGate). */}

@@ -12,8 +12,10 @@ export interface Asks {
   held: boolean
   // Texts can stay on this device.
   keeps: boolean
+  // They are changes in spaces the app keeps here, which go with the sign-out: it can save them as files first.
+  exports?: boolean
 }
-export type Answer = 'send' | 'keep' | 'delete'
+export type Answer = 'send' | 'keep' | 'export' | 'delete'
 export type Phase =
   | { is: 'asking' }
   | { is: 'sending'; at: number; of: number; stop: () => void; stopping: boolean }

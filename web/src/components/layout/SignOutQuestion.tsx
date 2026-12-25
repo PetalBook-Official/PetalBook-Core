@@ -15,6 +15,7 @@ import { Reveal, Swap } from '@/components/ui/motion'
 import { QuestionFrame, takeTurn } from '@/components/ui/question'
 import type { UnsentText } from '@/editor/unsentOf'
 import { t } from '@/i18n'
+import { tk } from '@/i18n/kept'
 import { touchHit } from '@/lib/touch'
 import { signOutAsk, type Asks, type Shown } from './signOutAsk'
 
@@ -63,8 +64,10 @@ function noSending({ held, texts, keeps }: Asks, away: boolean): string {
 function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }) {
   const words = t.unsent.signOut
   const away = useSyncExternalStore(connection.subscribe, () => connection.state() === 'away')
-  const { texts, left, keeps, held } = asks
+  const { texts, left, keeps, held, exports } = asks
   const n = texts.length
+  // Changes of kept spaces are among them.
+  const ofDevice = texts.some((x) => x.kind === 'device')
   const asking = phase.is === 'asking'
   // The ones that failed are the news.
   const named = (left ? [...texts].sort((a, b) => Number(b.goes === 'send') - Number(a.goes === 'send')) : texts).slice(
@@ -111,10 +114,10 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     >
       <AlertDialogHeader className="pr-9">
         <AlertDialogTitle className="[overflow-wrap:anywhere]">
-          <Swap on={`${!!left} ${n}`}>{left ? words.leftTitle(n) : words.title(n)}</Swap>
+          <Swap on={`${!!left} ${n}`}>{left ? words.leftTitle(n) : (ofDevice ? tk.signOut : words).title(n)}</Swap>
         </AlertDialogTitle>
         <AlertDialogDescription>
-          <Swap on={`${!!left}`}>{left ? words.leftHelp : words.help(n)}</Swap>
+          <Swap on={`${!!left}`}>{left ? words.leftHelp : ofDevice ? tk.signOut.help : words.help(n)}</Swap>
         </AlertDialogDescription>
       </AlertDialogHeader>
       <Swap on={`${!!left} ${named.map((x) => x.id).join('\n')}`}>
@@ -129,7 +132,9 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
               )}
             </li>
           ))}
-          {n > named.length && <li className="text-muted-foreground">{words.more(n - named.length)}</li>}
+          {n > named.length && (
+            <li className="text-muted-foreground">{(ofDevice ? tk.signOut : words).more(n - named.length)}</li>
+          )}
         </ul>
       </Swap>
       <div className="grid gap-1.5 text-xs text-pretty text-muted-foreground">
@@ -138,7 +143,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
             {note}
           </p>
         </Reveal>
-        <p>{keeps ? words.about : words.keepsNot}</p>
+        <p>{ofDevice ? tk.signOut.removes : keeps ? words.about : words.keepsNot}</p>
       </div>
       <AlertDialogFooter>
         <Swap on={phase.is} className="flex min-w-full flex-wrap items-center justify-end gap-(--press-gap)">
@@ -158,11 +163,11 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
                 type="button"
                 variant="outline"
                 className={touchHit}
-                data-answer="keep"
-                disabled={!keeps}
-                onClick={() => signOutAsk.answer('keep')}
+                data-answer={exports ? 'export' : 'keep'}
+                disabled={!keeps && !exports}
+                onClick={() => signOutAsk.answer(exports ? 'export' : 'keep')}
               >
-                {words.keep}
+                {exports ? tk.signOut.export : words.keep}
               </AlertDialogAction>
               <AlertDialogAction
                 ref={send}

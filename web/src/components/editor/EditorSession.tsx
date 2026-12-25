@@ -71,6 +71,7 @@ import {
   type Merge,
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
+import { holdPage, onSides, sideOf } from '@/lib/deviceSides'
 import { loadMode, saveMode, type EditMode } from '@/source/editMode'
 import type { SourceHandle } from '@/source/SourceEditor'
 import { dropOldSource, saveRawSource, setAsideSource, takeOldSource, type RawSource } from '@/source/rawSources'
@@ -274,7 +275,7 @@ export function EditorSession({
   // signed out) and what the server holds as a draft are both weighed against
   // the file before anything is shown: by content and lineage, not by clocks.
   const [ref] = useState(() => draftRefFor(userId, space, initial.id))
-  const [drafts] = useState(() => draftStoreFor(ref))
+  const [drafts] = useState(() => draftStoreFor(ref, undefined, () => sideOf(space, initial.id) === 'device'))
   const [typingKept] = useState(
     () => erase && !canWrite && quota !== null && (initial.draft != null || draftsToOpen(ref).local !== null),
   )
@@ -392,7 +393,7 @@ export function EditorSession({
         onExternalChange: reload.call,
         onMerge: mergeShown.call,
         onSavedOn: savedOnMerge.call,
-        reachable: () => connection.state() !== 'away',
+        reachable: () => connection.state() !== 'away' || sideOf(space, initial.id) === 'device',
         read: live.read,
         api: {
           putDraft: (id, input, opts) => client.putDraft(id, input, opts),
@@ -427,7 +428,14 @@ export function EditorSession({
         },
       }),
   )
+  // The page is asked of whom it was read from (the server, or the device of an app that keeps the space) until all of it is
+  // saved. Declared before what attaches the controller, which may save at once.
+  useLayoutEffect(() => {
+    const release = holdPage(space, initial.id, initial)
+    return () => void setTimeout(() => void waitForSaves(space, initial.id).finally(release))
+  }, [space, initial])
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  const onDevice = useSyncExternalStore(onSides, () => sideOf(space, initial.id) === 'device')
   // Left, what was kept of the page is older than what was written here: kept is what the file has, once it has it all.
   useEffect(
     () => () => {
@@ -1282,6 +1290,7 @@ export function EditorSession({
     draftSafe: !controller.hasUnsaved(),
     kept: controller.keptHere,
     savedAt: controller.savedAt,
+    device: onDevice,
     headerBroken: sv.broken,
     retrying,
     trying,

@@ -1,6 +1,16 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ArrowLeft, CheckCircle2, FilePlus2, PenLine, Search, ShieldCheck, Sparkles, Star } from 'lucide-react'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  FilePlus2,
+  PenLine,
+  Search,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Star,
+} from 'lucide-react'
 import { RepositoryIcon } from '@/lib/placeIcons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -10,10 +20,14 @@ import { useSearchDialog } from '@/components/search/SearchDialog'
 import { tourSteps, type TourStep } from '@/lib/onboarding'
 import { adminPath } from '@/lib/urls'
 import { to } from '@/i18n/onboard'
+import { tk } from '@/i18n/kept'
+import { answerKeep } from '@/lib/keepAsked'
+import { KeepSwitch } from './KeepSwitch'
 import { RepoSteps } from './RepoSteps'
 
 const ICONS: Record<TourStep, typeof Sparkles> = {
   welcome: Sparkles,
+  device: Smartphone,
   page: FilePlus2,
   editor: PenLine,
   favorites: Star,
@@ -29,14 +43,33 @@ const ICONS: Record<TourStep, typeof Sparkles> = {
 export function Tour({
   admin,
   repo,
-  onClose,
+  personal = null,
+  onClose: closed,
 }: {
   admin: boolean
   repo: boolean
+  // The personal space, where it is still to be asked whether this device keeps it.
+  personal?: string | null
   onClose: (finished: boolean) => void
 }) {
-  const steps = tourSteps({ admin, repo })
-  const [i, setI] = useState(0)
+  const [i, setStep] = useState(0)
+  // (Known a moment after the start; the steps do not change once somebody has gone on.)
+  const [offered, setOffered] = useState(personal)
+  if (i === 0 && offered !== personal) setOffered(personal)
+  const [keep, setKeep] = useState(true)
+  const steps = tourSteps({ admin, repo, device: offered !== null })
+  // Nothing is copied before the step is left, whichever way.
+  const settle = () => {
+    if (offered !== null && id === 'device') answerKeep(offered, keep)
+  }
+  const setI = (to: number) => {
+    settle()
+    setStep(to)
+  }
+  const onClose = (finished: boolean) => {
+    settle()
+    closed(finished)
+  }
   const next = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
   const capture = useQuickCapture()
@@ -44,7 +77,7 @@ export function Tour({
   const id = steps[i]
   const Icon = ICONS[id]
   const last = i === steps.length - 1
-  const text = to.tour.steps[id]
+  const text = id === 'device' ? tk.offer : to.tour.steps[id]
   // An action leaves the tour (it shows the thing itself): the tour counts as seen, and the help menu opens it again.
   const leave = (then: () => void) => {
     onClose(false)
@@ -114,6 +147,7 @@ export function Tour({
                 {'body' in text ? text.body : ''}
               </DialogDescription>
             )}
+            {id === 'device' && <KeepSwitch on={keep} onChange={setKeep} />}
             {action && (
               <div>
                 <Button variant="outline" onClick={action.run}>

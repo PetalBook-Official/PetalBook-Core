@@ -219,13 +219,45 @@ export const renewSession = () => account('account.renew')
 // Ends the sign-in of the app, the page's session with it, or one that is not finished. Rejects when it did not.
 // `keep`: the page has asked, and texts that were not sent stay on this device. A shell that can do that says so; another
 // one takes everything of the person away.
+// `changes`: what becomes of changes in the spaces kept here that the server does not have, for a shell that keeps spaces
+// (below). `send`: there are none, as the page has sent them; the shell refuses while there is one. `export`: it saves them
+// as files first, and rejects when that was not done. `discard`: the person deletes them.
+export type LeaveChanges = 'send' | 'export' | 'discard'
 export const signsOutByShell = () => has('account.signOut')
 export const keepsAtSignOut = () => !signsOutByShell() || has('account.signOut.keep')
-export async function signOutByShell(keep: boolean): Promise<void> {
-  await (has('account.signOut.keep')
-    ? current()!.call('account.signOut', { keep })
-    : current()!.call('account.signOut'))
+export const exportsAtSignOut = () => keepsSpaces() && has('account.signOut.export')
+export async function signOutByShell(keep: boolean, changes: LeaveChanges = 'send'): Promise<void> {
+  const said = { ...(has('account.signOut.keep') ? { keep } : {}), ...(keepsSpaces() ? { changes } : {}) }
+  await (Object.keys(said).length ? current()!.call('account.signOut', said) : current()!.call('account.signOut'))
 }
+
+// --- spaces kept on the device (docs/design/milestones/server-spaces-offline.md, §7) ---
+//
+// A phone's app with an engine in it lists `copies.set` and `copies.changed`. What there is to know of the copies is asked
+// of the engine itself (api/device).
+export const keepsSpaces = () => phoneShell() && has('copies.set') && hasEvent('copies.changed')
+export const onCopiesChanged = (handler: () => void): (() => void) | null =>
+  keepsSpaces() ? current()!.on('copies.changed', handler) : null
+// A space is kept from now on, or its copy is removed. `unsent`: the copy may be the last one of what is in it, and nothing
+// was removed; with `sure` the person was told.
+export async function setCopy(space: string, keep: boolean, sure = false): Promise<'done' | 'unsent' | 'failed'> {
+  if (!keepsSpaces()) return 'failed'
+  try {
+    await current()!.call('copies.set', { space, keep, ...(sure ? { sure } : {}) })
+    return 'done'
+  } catch (e) {
+    return (e as { code?: unknown } | null)?.code === 'unsent' ? 'unsent' : 'failed'
+  }
+}
+// The engine is asked over the bridge, where the web view hands it no bodies.
+export interface EngineAnswer {
+  status: number
+  headers?: Record<string, string>
+  body?: string
+}
+export const asksEngine = () => has('engine.request')
+export const engineRequest = (request: { method: string; path: string; headers: object; body: string }) =>
+  current()!.call('engine.request', request) as Promise<EngineAnswer | null | undefined>
 
 // Whose the app is now, by id (null: nobody's).
 export function onAccountChanged(handler: (user: string | null) => void): (() => void) | null {

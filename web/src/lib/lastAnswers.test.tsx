@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react'
+import type { Editor } from '@tiptap/core'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Page, SpaceInfo } from '@/api/types'
@@ -8,6 +9,7 @@ import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { onboardingKey } from '@/lib/onboarding'
 import { badWire } from '@/testing/badWire'
+import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { memoryShelf } from '@/testing/memoryShelf'
@@ -360,4 +362,46 @@ describe('what is not kept', () => {
     await nap(400)
     for (const key of shelf.rows.keys()) expect(key).not.toContain('"q"')
   }, 40_000)
+})
+
+describe('a space the app keeps on the device', () => {
+  let engine: FakeEngine | undefined
+  let online = true
+  afterEach(() => {
+    engine?.remove()
+    engine = undefined
+    online = true
+  })
+
+  it('opens a page that was never opened, takes what is written, and sends it at a later start', async () => {
+    await visited()
+    const id = addPage('第一段\n', '没有打开过')
+    engine = fakeEngine(fx, { online: () => online })
+    engine.keep(main())
+    globalThis.fetch = engine.wire(net.wire)
+    online = false
+    net.fault(/./, { kind: 'reset' })
+    await start(pageAt(id))
+    const prose = () => editor() as (HTMLElement & { editor?: Editor }) | null
+    await settle(
+      () => prose()?.textContent === '第一段' && prose()?.getAttribute('contenteditable') === 'true',
+      'the page',
+      1000,
+    )
+    await act(async () => void prose()!.editor!.commands.insertContentAt(4, '离线写的'))
+    await settle(() => !!engine!.device.data.spaces[0].drafts[id], 'the draft on the device', 750)
+    // The app is ended before the draft is a version.
+    await stop()
+    const stored = () => fx.data.spaces[0].pages.find((p) => p.id === id)!.body
+    expect(stored()).toBe('第一段\n')
+
+    online = true
+    net.clear()
+    await start(pageAt(id))
+    await settle(() => !!prose()?.textContent, 'the page', 1000)
+    expect(prose()!.textContent).toBe('第一段离线写的')
+    await settle(() => stored().includes('离线写的'), 'the text on the server', 1500)
+    expect(prose()!.textContent).toBe('第一段离线写的')
+    expect(fx.data.spaces[0].pages.filter((p) => p.meta.title === '没有打开过')).toHaveLength(1)
+  }, 90_000)
 })

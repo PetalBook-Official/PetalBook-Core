@@ -6,6 +6,7 @@ import { applySession } from '@/api/hooks'
 import type { Why } from '@/editor/draftSender'
 import { draftSent, noteSent } from '@/editor/draftSent'
 import { keepHere, losesText, onceSavesHadTheirTime, onScreenAlone } from '@/editor/leaveRule'
+import { draftRef } from '@/editor/draftStore'
 import { discardOpen, flushAllSaves, unsavedEditors } from '@/editor/saveController'
 import { deleteTexts, sameText, textsStay, unsentOf, type UnsentText } from '@/editor/unsentOf'
 import { signOutTo } from '@/lib/auth'
@@ -13,10 +14,13 @@ import { notesSaved } from '@/lib/capture'
 import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
-import { keepsAtSignOut } from '@/lib/shell'
+import { deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
+import { exportsAtSignOut, keepsAtSignOut, type LeaveChanges } from '@/lib/shell'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
+import { tk } from '@/i18n/kept'
+import { nameAt, whyHeld } from '@/components/device/reasons'
 import { signOutAsk } from './signOutAsk'
 
 export interface SignOutOptions {
@@ -85,15 +89,16 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
     if (!same()) return stay()
   }
   // What it did not take is asked about. (Of a view as a person nothing is on this device.)
-  const remove = who === null || viewAsId() !== null ? [] : await settleTexts(qc, who, same, o)
-  if (!remove || !same()) return stay()
+  const settled = who === null || viewAsId() !== null ? NOTHING : await settleTexts(qc, who, same, o)
+  if (!settled || !same()) return stay()
+  const { remove, changes } = settled
   signOutAsk.phase({ is: 'leaving' })
   // What was set since the last batch goes to the person's file before the session ends.
   if (!o.held) await within(2000, syncedPrefs()?.flush())
   if (!same()) return stay()
   let idp: string | null
   try {
-    idp = await madeFor(() => api.logout(textsStay(remove)))
+    idp = await madeFor(() => api.logout(textsStay(remove), changes))
   } catch (e) {
     stay()
     if (!same()) return false
@@ -128,46 +133,80 @@ function textsNow(who: string): UnsentText[] {
   return unsentOf(who, !keepsAtSignOut())
 }
 
-// Asks what is to become of them, until that is done or the person stays (null). Resolves to those to delete.
+// And the changes in spaces an app keeps here: these go with the sign-out. (A page with a text above is there once.)
+async function allNow(who: string): Promise<UnsentText[]> {
+  await readCopies()
+  const texts = textsNow(who)
+  const { copies, changes } = deviceCopies.get()
+  const { change } = tk.signOut
+  for (const c of copies) {
+    const items = changes.get(c.space)?.items ?? []
+    const more = (id: string, name: string, goes: UnsentText['goes']) =>
+      texts.push({ kind: 'device', id: `device:${c.space}/${id}`, ref: '', space: c.space, raw: name, name, goes })
+    for (const x of items) {
+      if (x.page && texts.some((y) => y.kind === 'page' && y.ref === draftRef(who, c.space, x.page!))) continue
+      const say = x.kind === 'new' || x.kind === 'moved' || x.kind === 'deleted' ? change[x.kind] : change.changed
+      more(x.page ?? `/${x.path ?? ''}`, say(nameAt(x.path)), whyHeld(x) ? 'stays' : 'send')
+    }
+    // What it did not name.
+    if (c.unsent > items.length) more('', c.name, 'send')
+  }
+  return texts
+}
+
+interface Settled {
+  // To be deleted here.
+  remove: UnsentText[]
+  changes?: LeaveChanges
+}
+const NOTHING: Settled = { remove: [] }
+
+// Asks what is to become of them, until that is done or the person stays (null).
 async function settleTexts(
   qc: QueryClient,
   who: string,
   same: () => boolean,
   { signal, held = false }: SignOutOptions,
-): Promise<UnsentText[] | null> {
-  const keeps = keepsAtSignOut()
-  let texts = textsNow(who)
+): Promise<Settled | null> {
+  let texts = await allNow(who)
   let left: Map<string, Why> | undefined
   while (texts.length > 0) {
+    if (!same()) return null
+    const ofDevice = texts.some((x) => x.kind === 'device')
+    const keeps = keepsAtSignOut() && !ofDevice
+    const exports = exportsAtSignOut() && texts.every((x) => x.kind === 'device')
     const withdraw = () => signOutAsk.answer(null)
     if (signal?.aborted) return null
     signal?.addEventListener('abort', withdraw, { once: true })
-    const answer = await signOutAsk.ask({ texts, left, held, keeps })
+    const answer = await signOutAsk.ask({ texts, left, held, keeps, exports })
     signal?.removeEventListener('abort', withdraw)
     if (answer === null || !same() || isSignedOut()) return null
-    if (answer === 'keep') return []
+    if (answer === 'keep') return NOTHING
+    if (answer === 'export') return { remove: [], changes: 'export' }
     if (answer === 'delete') {
       const asked = texts
-      const since = textsNow(who).filter((x) => !asked.some((y) => sameText(x, y)))
-      if (since.length === 0 || keeps) return asked
+      const now = await allNow(who)
+      const since = now.filter((x) => !asked.some((y) => sameText(x, y)))
+      if (since.length === 0 || (keeps && !since.some((x) => x.kind === 'device')))
+        return { remove: asked, changes: ofDevice ? 'discard' : undefined }
       // An app that takes everything away would take these unseen.
-      texts = textsNow(who)
+      texts = now
       left = undefined
       continue
     }
     const stop = new AbortController()
     left = await send(qc, who, texts, stop)
     if (!same() || isSignedOut()) return null
-    texts = textsNow(who)
+    texts = await allNow(who)
     if (stop.signal.aborted) {
       if (texts.length === 0) return null
       left = undefined
       continue
     }
     // What nobody can send from here stays, as was said.
-    if (keeps && texts.every((x) => x.goes === 'stays')) return []
+    if (keeps && texts.every((x) => x.goes === 'stays' && x.kind !== 'device')) return NOTHING
   }
-  return []
+  return NOTHING
 }
 
 async function send(qc: QueryClient, who: string, texts: UnsentText[], stop: AbortController) {
@@ -185,12 +224,24 @@ async function send(qc: QueryClient, who: string, texts: UnsentText[], stop: Abo
   progress(1, texts.filter((x) => x.goes === 'send').length)
   try {
     const { sendNow } = await import('@/editor/draftSender')
-    return await sendNow(who, texts, {
+    const mine = texts.filter((x) => x.kind !== 'device')
+    const left = await sendNow(who, mine, {
       signal: stop.signal,
       onProgress: progress,
       onSent: (space, page) => draftSent(qc, who, space, page),
       onNote: (space) => noteSent(qc, space),
     })
+    // The app sends its own, with what this window has just handed over to it.
+    await readCopies()
+    for (const c of deviceCopies.get().copies) {
+      if (stop.signal.aborted) break
+      if (c.unsent === 0) continue
+      const why = await sendCopy(c.space)
+      const said = why === 'offline' ? 'answer' : 'now'
+      if (why !== null)
+        texts.filter((x) => x.kind === 'device' && x.space === c.space).forEach((x) => left.set(x.id, said))
+    }
+    return left
   } catch {
     // Its code could not be read, or the locks failed.
     return new Map(texts.map((x) => [x.id, 'answer' as Why]))

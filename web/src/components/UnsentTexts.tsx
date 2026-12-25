@@ -3,12 +3,15 @@ import { useQueryClient } from '@tanstack/react-query'
 import { connection } from '@/api/exchange'
 import { useSession } from '@/api/hooks'
 import { draftSent } from '@/editor/draftSent'
-import { onUnsent, unsentCount, unsentToSend, watchUnsent } from '@/editor/unsentTexts'
+import { onUnsent, setDevice, unsentCount, unsentToSend, watchUnsent } from '@/editor/unsentTexts'
+import { copyMoved, copyRenewed } from '@/api/hooks'
+import { deviceCopies, watchCopies } from '@/lib/deviceCopies'
 import { saysUnsent, setUnsent } from '@/lib/shell'
 import { viewAsId } from '@/lib/viewAs'
 
 // While somebody is signed in: which of their texts on this device the server does not have (the marks in the lists),
-// and the sending of those by itself. Draws nothing.
+// and the sending of those by itself. In an app that keeps spaces on the device also those of the engine, and whom each
+// space is asked of (lib/deviceCopies). Draws nothing.
 export function UnsentTexts() {
   const qc = useQueryClient()
   const session = useSession().data
@@ -34,7 +37,24 @@ export function UnsentTexts() {
         .catch(() => undefined)
         .finally(() => void (reading = false))
     }
-    const off = [watchUnsent(owner), onUnsent(begin), connection.onBack(begin)]
+    const kept = () => {
+      const { copies, changes } = deviceCopies.get()
+      setDevice(
+        new Map(
+          copies.map((c) => {
+            const items = changes.get(c.space)?.items ?? []
+            return [c.space, { items, unnamed: Math.max(0, c.unsent - items.length) }]
+          }),
+        ),
+      )
+    }
+    const off = [
+      watchUnsent(owner),
+      onUnsent(begin),
+      connection.onBack(begin),
+      deviceCopies.subscribe(kept),
+      user ? watchCopies(user, { moved: copyMoved, renewed: copyRenewed }) : () => undefined,
+    ]
     begin()
     // An app is told how many, as it asks before it takes them away.
     if (saysUnsent()) {

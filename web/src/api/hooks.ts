@@ -22,7 +22,8 @@ import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
 import { currentTenantId } from '@/lib/currentTenant'
 import { currentPersonId } from '@/lib/currentPerson'
-import { forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
+import { appClients, forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
+import { isOpen } from '@/lib/deviceSides'
 import { browserNotifyOn } from '@/lib/browserNotify'
 import { draftRef } from '@/editor/draftStore'
 import { pageOf, settled } from '@/editor/pageLock'
@@ -1157,6 +1158,17 @@ export function invalidateListings(qc: QueryClient, space: string) {
     qc.invalidateQueries({ queryKey: keys.sidebar(space) }),
   ])
 }
+
+// A space is asked of the engine in the app from now on, or of the server again (lib/deviceCopies): what is on the screen
+// of it is read there. Not the page somebody has open: its editor keeps its side, and looks for itself.
+export const copyMoved = (space: string) =>
+  void appClients().forEach((qc) =>
+    qc.invalidateQueries({
+      queryKey: ['space', space],
+      predicate: ({ queryKey: [, , part, id] }) => !(part === 'page' && isOpen(space, id as string)),
+    }),
+  )
+export const copyRenewed = (space: string) => appClients().forEach((qc) => void invalidateListings(qc, space))
 
 // What a person's own listings name a page by while they have a draft of it: the server puts the draft's label (its
 // title, else the first line of its body that has text, as plain text and cut) in place of the file's, for them alone.

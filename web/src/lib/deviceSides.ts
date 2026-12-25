@@ -1,0 +1,154 @@
+// Whom a space is asked of in an app that keeps spaces on the device: the server (`/api`), or the engine in the app
+// (`/device/api`, docs/api.md, "Kept spaces on a phone"). This is the state alone; lib/deviceCopies moves the spaces, and
+// api/client asks here for every request. Without the engine every answer is "server".
+//
+//   - A page that is open stays on the side it was read from until its last save is through (`holdPage`), but for a space
+//     that has been handed back: then it is the server's with the others.
+//   - A page with a draft on the server, or with text in this window that was typed on the server's page, is asked of the
+//     server also while its space is with the device. Written on both, the person would meet their own text as a conflict.
+
+import type { Page } from '@/api/types'
+import { browserStorage, draftRef, loadDraft } from '@/editor/draftStore'
+
+export type Side = 'server' | 'device'
+
+// Whose the copies are; null: there is no engine, or nobody is signed in.
+let person: string | null = null
+// The spaces that are asked of the device now.
+const here = new Set<string>()
+// The side of each open page. A page can be open twice for a moment: what is left still saves.
+const open = new Map<string, { side: Side }[]>()
+const listeners = new Set<() => void>()
+// Changes made on the device, by space: how many are under way, and how many there have been.
+const writes = new Map<string, { now: number; all: number }>()
+
+const pageKey = (space: string, page: string) => `${space}/${page}`
+
+export const onSides = (fn: () => void): (() => void) => {
+  listeners.add(fn)
+  return () => void listeners.delete(fn)
+}
+
+export function copiesOf(who: string | null): void {
+  if (person === who) return
+  person = who
+  here.clear()
+  open.clear()
+  writes.clear()
+  if (looked) {
+    looked = false
+    look = new Promise((r) => (tell = r))
+  }
+  listeners.forEach((fn) => fn())
+}
+
+// Whether it was looked which spaces are the device's in this start: a space with changes the server does not have is, with
+// a connection as well, and its pages would be read without them. Nothing is read of a space before that (api/client).
+let looked = false
+let tell = () => {}
+let look = new Promise<void>((r) => (tell = r))
+export const sidesKnown = (): boolean => looked
+export const whenSidesKnown = (): Promise<void> => look
+export function noteSidesKnown(): void {
+  looked = true
+  tell()
+}
+
+export const isHere = (space: string): boolean => here.has(space)
+export const spacesHere = (): string[] => [...here]
+export function moveSpace(space: string, to: Side): void {
+  if (person === null || here.has(space) === (to === 'device')) return
+  if (to === 'device') here.add(space)
+  else {
+    here.delete(space)
+    for (const [key, holds] of open) if (key.startsWith(`${space}/`)) holds.forEach((h) => (h.side = 'server'))
+  }
+  listeners.forEach((fn) => fn())
+}
+
+// --- the pages that stay with the server --------------------------------------------------------
+
+const DRAFTED = 'pb.server-draft.'
+
+/** The server has a draft of the page, or may have (`there`), or none any more. */
+export function noteServerDraft(space: string, page: string, there: boolean): void {
+  if (person === null) return
+  const key = DRAFTED + draftRef(person, space, page)
+  try {
+    if (there) browserStorage()?.setItem(key, '1')
+    else browserStorage()?.removeItem(key)
+  } catch {
+    // The text itself has the same storage, and is on the page then.
+  }
+}
+
+function staysWithServer(space: string, page: string): boolean {
+  const ref = draftRef(person!, space, page)
+  const text = loadDraft(ref)
+  if (text && text.confirmed === undefined) return !text.device
+  try {
+    return browserStorage()?.getItem(DRAFTED + ref) != null
+  } catch {
+    return false
+  }
+}
+
+/** Whom a page is asked of now. */
+export function sideOf(space: string, page?: string): Side {
+  if (person === null) return 'server'
+  const held = page === undefined ? undefined : open.get(pageKey(space, page))?.at(-1)
+  if (held) return held.side
+  return here.has(space) && !(page !== undefined && staysWithServer(space, page)) ? 'device' : 'server'
+}
+
+// An answer of the device's.
+const fromDevice = new WeakSet<object>()
+export const noteOfDevice = (answer: unknown): void => {
+  if (typeof answer === 'object' && answer !== null) fromDevice.add(answer)
+}
+export const isOfDevice = (answer: object): boolean => fromDevice.has(answer)
+
+/** An editor opens `read`: its page keeps the side that was read from, until the returned function is called. */
+export function holdPage(space: string, page: string, read: Page): () => void {
+  if (person === null) return () => undefined
+  const hold = { side: isOfDevice(read) && here.has(space) ? ('device' as const) : ('server' as const) }
+  const key = pageKey(space, page)
+  open.set(key, [...(open.get(key) ?? []), hold])
+  return () => {
+    const left = (open.get(key) ?? []).filter((h) => h !== hold)
+    if (left.length) open.set(key, left)
+    else open.delete(key)
+  }
+}
+export const isOpen = (space: string, page: string): boolean => open.has(pageKey(space, page))
+
+// --- requests --------------------------------------------------------------------------------
+
+// What a copy has of its space. The rest (its people, sharing, publishing, storage, exports) is the server's alone.
+const HAS =
+  /^\/spaces\/([^/]+)\/(pages|folders|tree|tenant|tags|types|appearance|sources|templates|checks|views|files|daily|favorites|import|attachments|export)(\/|$)/
+const NOT_OF_PAGE = /^\/spaces\/[^/]+\/pages\/[^/]+\/(sharing|publish)(\/|$)/
+const PAGE = /^\/spaces\/[^/]+\/pages\/([^/]+)/
+const NO_PAGES = ['batch', 'groups']
+
+/** The space for whose copy a request is; null: it is the server's. */
+export function askedOfDevice(path: string, who: string | null): string | null {
+  if (here.size === 0 || who !== person) return null
+  const [, part] = HAS.exec(path) ?? []
+  if (part === undefined || NOT_OF_PAGE.test(path)) return null
+  const space = decodeURIComponent(part)
+  const id = PAGE.exec(path)?.[1]
+  const page = id === undefined || NO_PAGES.includes(id) ? undefined : decodeURIComponent(id)
+  return sideOf(space, page) === 'device' ? space : null
+}
+
+export function noteDeviceWrite(space: string): () => void {
+  const w = writes.get(space) ?? { now: 0, all: 0 }
+  writes.set(space, w)
+  w.now++
+  w.all++
+  return () => void w.now--
+}
+export const deviceWrites = (space: string): { now: number; all: number } => ({
+  ...(writes.get(space) ?? { now: 0, all: 0 }),
+})
