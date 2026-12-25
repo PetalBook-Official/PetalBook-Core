@@ -395,7 +395,7 @@ describe('a write is made once', () => {
     const page = await api.getPage(id)
     net.fault(/draft|logout/, { kind: 'reset' })
     const save = watch(api.putDraft(id, { baseRev: page.rev, prev: '', meta: page.meta, body: 'typed\n' }))
-    const out = watch(api.logout())
+    const out = watch(api.logout(false))
     await pass(20_000)
     expect(save.error).toMatchObject({ code: 'network' })
     expect(out.error).toMatchObject({ code: 'network' })

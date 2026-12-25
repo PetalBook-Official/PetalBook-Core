@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sharedSpace, type SpaceData } from '@/api/fixtures/data/model'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import type { FixtureServer } from '@/api/fixtures/server'
+import { spaceApi } from '@/api/client'
 import type { Page } from '@/api/types'
-import { captureKey, loadCapture, saveCapture, savingNote } from '@/lib/capture'
+import { writeIds } from '@/api/writeIds'
+import { captureKey, loadCapture, makeNote, saveCapture, savingNote } from '@/lib/capture'
 import { adoptCurrentPersonId } from '@/lib/currentPerson'
 import { badWire } from '@/testing/badWire'
 import { installDomShims, mount, type FxMounted } from '@/testing/harness'
@@ -85,13 +87,73 @@ describe('sending at once', () => {
   it('makes one page of a note whose answer was lost, also when it is sent again', async () => {
     saveCapture(key(), '一次')
     net.fault(/\/pages$/, { kind: 'reset', deliver: true }, { method: 'POST' })
-    expect(await go()).toEqual(['answer'])
+    expect(await go()).toEqual(['maybe'])
     expect(loadCapture(key())).toBe('一次')
     net.clear()
     expect(await go()).toEqual([])
     expect(notes('一次\n')).toBe(1)
     expect(new Set(made().map((r) => r.id)).size).toBe(1)
   }, 20_000)
+
+  // As after a reload, and in another window: what this one remembers of its requests is gone.
+  const forget = () => writeIds.clear()
+  async function lostAnswer() {
+    saveCapture(key(), '一次')
+    net.fault(/\/pages$/, { kind: 'reset', deliver: true }, { method: 'POST' })
+    expect(await go()).toEqual(['maybe'])
+    net.clear()
+    forget()
+  }
+
+  it('makes one page of such a note also from a window that did not send it', async () => {
+    await lostAnswer()
+    expect(await go()).toEqual([])
+    expect(notes('一次\n')).toBe(1)
+    expect(loadCapture(key())).toBe('')
+    // The same words again are another note.
+    saveCapture(key(), '一次')
+    expect(await go()).toEqual([])
+    expect(notes('一次\n')).toBe(2)
+  }, 20_000)
+
+  it('does not send it once the server may have forgotten it, and says that it may be there', async () => {
+    await lostAnswer()
+    const now = Date.now()
+    const later = vi.spyOn(Date, 'now').mockReturnValue(now + 11 * 60_000)
+    expect(await go()).toEqual(['maybe'])
+    later.mockRestore()
+    expect(notes('一次\n')).toBe(1)
+    expect(loadCapture(key())).toBe('一次')
+    // Typed on, it is another note.
+    saveCapture(key(), '一次又一次')
+    expect(await go()).toEqual([])
+  }, 20_000)
+
+  it('the field says once that it may be there, and then saves it because the person says so', async () => {
+    await lostAnswer()
+    const input = { folder: space.info.inbox!, body: '一次\n' }
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 11 * 60_000)
+    const press = () => makeNote(key(), input, (id) => spaceApi(space.info.id).createPage(input, { id }))
+    await expect(press()).rejects.toMatchObject({ lost: 'unknown' })
+    expect(notes('一次\n')).toBe(1)
+    expect(await go()).toEqual(['maybe'])
+    await press()
+    vi.restoreAllMocks()
+    expect(notes('一次\n')).toBe(2)
+  }, 20_000)
+
+  it('sends again what the server refused', async () => {
+    saveCapture(key(), '一次')
+    fx.fail('POST', '/api/spaces/:space/pages', 403, { code: 'no_permission' }, { times: 1 })
+    expect(await go()).toEqual(['right'])
+    forget()
+    const now = Date.now()
+    const later = vi.spyOn(Date, 'now').mockReturnValue(now + 11 * 60_000)
+    expect(await go()).toEqual([])
+    later.mockRestore()
+    expect(notes('一次\n')).toBe(1)
+  })
 
   it('does not send a note that a field is saving, nor one that another window sends', async () => {
     saveCapture(key(), '在存')
@@ -111,7 +173,7 @@ describe('sending at once', () => {
     theirs(changed)
     on('DELETE', `/pages/${deleted.id}`)
     const release = hold(pageOf(refs[1]))
-    expect(await go()).toEqual(['conflict', 'elsewhere', 'gone'])
+    expect((await go()).sort()).toEqual(['conflict', 'elsewhere', 'gone'])
     release()
     expect(refs.map((r) => loadDraft(r) !== null)).toEqual([true, true, true, false])
   })

@@ -9,6 +9,7 @@ import { draftRef, loadDraft, saveDraft, type DraftContent } from '@/editor/draf
 import { t } from '@/i18n'
 import { th } from '@/i18n/home'
 import { torg } from '@/i18n/orgs'
+import { tr as trv } from '@/i18n/reverify'
 import { ts } from '@/i18n/signin'
 import { tcl } from '@/i18n/clients'
 import { captureKey, loadCapture, saveCapture } from '@/lib/capture'
@@ -18,7 +19,7 @@ import { badWire } from '@/testing/badWire'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { byText, click, installDomShims, press, settle, type } from '@/testing/harness'
 import { setWidth } from '@/testing/phoneApp'
-import { answerSignOut, signOutButton, signOutQuestion } from '@/testing/question'
+import { answer, answerSignOut, question, signOutButton, signOutQuestion } from '@/testing/question'
 
 // Signing out with texts on this device that the server does not have (docs/design/storage-and-sync.md, "Signing out").
 
@@ -96,6 +97,11 @@ const goTo = (path: string) =>
     window.history.pushState({ idx, key: path }, '', path)
     window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
   })
+// The draft of another version of the web, which this one does not read.
+const foreign = (id = 'P1') => {
+  localStorage.setItem(`pb.draft.${draftRef(me, space, id)}`, '{"v":2,"fields":{"title":"新格式"},"body":"x"}')
+}
+const drafts = () => Object.keys(localStorage).filter((k) => k.startsWith('pb.draft.'))
 const failLogout = () =>
   net.fault(/\/logout$/, { kind: 'answer', status: 500, body: '{"error":"internal"}' }, { method: 'POST' })
 
@@ -271,6 +277,55 @@ describe('send first', () => {
   })
 })
 
+describe('an open text that this device cannot store', () => {
+  async function typedNowhere(fault: Parameters<typeof net.fault>[1], failedBefore = false) {
+    await start()
+    const page = newPage('开着')
+    await goTo(`/s/${space}/p/${page.id}`)
+    const field = () => document.querySelector<HTMLTextAreaElement>('.pb-title')
+    await settle(() => field() !== null, 'the page')
+    net.fault(/\/draft$/, fault, { method: 'PUT' })
+    const real = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k.startsWith('pb.draft.')) throw new DOMException('full', 'QuotaExceededError')
+      real.call(this, k, v)
+    })
+    await type(field()!, '没处放')
+    if (failedBefore) await settle(() => text().includes(t.editor.save.notKept), 'the failure', 500)
+    await signOut()
+    await settle(() => question() !== null, 'the question', 500)
+    expect(question()!.textContent).toContain(t.editor.leaveNotKept.title)
+    expect(logouts()).toBe(0)
+  }
+
+  it.each<[string, Parameters<typeof net.fault>[1]]>([
+    ['that the server refuses', { kind: 'answer', status: 500, body: '{"error":"internal"}' }],
+    ['whose save gets no answer', { kind: 'hang' }],
+  ])(
+    '%s is asked about, once, and nobody is signed out by a no',
+    async (_, fault) => {
+      await typedNowhere(fault)
+      await answer(t.editor.leaveNotKept, 'keep')
+      await wait()
+      expect(logouts()).toBe(0)
+      expect(document.querySelector<HTMLTextAreaElement>('.pb-title')!.value).toBe('没处放')
+    },
+    30_000,
+  )
+
+  it.each([false, true])(
+    'is shown to be copied after a yes (failed before: %s)',
+    async (before) => {
+      await typedNowhere({ kind: 'answer', status: 500, body: '{"error":"internal"}' }, before)
+      await answer(t.editor.leaveNotKept, 'discard')
+      await isOut()
+      const { rescuedTexts } = await import('@/lib/rescuedText')
+      expect(rescuedTexts().map((x) => x.title)).toEqual(['没处放'])
+    },
+    30_000,
+  )
+})
+
 describe('keep', () => {
   it('leaves the texts for the same person, and the next one is not asked about them', async () => {
     let page!: Page
@@ -423,6 +478,50 @@ describe('every way out', () => {
   })
 })
 
+describe('signing in again from the verification dialog', () => {
+  async function again() {
+    const { api } = await import('@/api/client')
+    const { reverifyData } = await import('@/api/fixtures/routes/reverify')
+    fx.data.auth.reverify = reverifyData({ stale: true, methods: ['signin'], signin: [] })
+    await act(async () => void api.makePrimaryEmail('a@example.test').catch(() => undefined))
+    const button = () => byText('[data-testid="reverify-dialog"] button', trv.signInAgain)
+    await settle(() => !!button(), 'the dialog')
+    await click(button())
+  }
+  const dialog = () => document.querySelector('[data-testid="reverify-dialog"]')
+
+  it('asks, and closing the question leaves the person at the dialog', async () => {
+    let page!: Page
+    await start(() => (page = keep('甲')))
+    await again()
+    await answerSignOut('close')
+    await settle(() => signOutQuestion() === null, 'the question to go')
+    expect(logouts()).toBe(0)
+    expect(byText('[data-testid="reverify-dialog"] button', trv.signInAgain)).toHaveProperty('disabled', false)
+    await click(byText('[data-testid="reverify-dialog"] button', trv.signInAgain))
+    await answerSignOut('keep')
+    await isOut()
+    expect(dialog()).toBeNull()
+    expect(loadDraft(refOf(page))).not.toBeNull()
+  })
+
+  it('comes back to where the person was', async () => {
+    await start()
+    await goTo('/settings/security')
+    await again()
+    await isOut()
+    expect(window.location.search).toBe(`?return=${encodeURIComponent('/settings/security')}`)
+  })
+
+  it('says why when signing out fails', async () => {
+    await start()
+    failLogout()
+    await again()
+    await settle(() => !!dialog()?.querySelector('[role="alert"]')?.textContent, 'the message')
+    expect(at()).not.toBe('/login')
+  })
+})
+
 describe('in an app', () => {
   const calls = (more: string[]) => ['account.signOut', ...more]
   const told = () => shell!.calls.filter((c) => c.name === 'account.signOut').map((c) => c.payload)
@@ -463,4 +562,83 @@ describe('in an app', () => {
     expect(told()).toEqual([])
     expect(text()).toContain(words.template('周报'))
   })
+
+  // The next one is signed in here: its storage is the window's, which takes everything with it unless told to keep it.
+  const inOneStorage = (more: string[], also: Record<string, unknown> = {}) =>
+    (shell = installFakeShell({
+      platform: 'android',
+      calls: [...calls(more), ...Object.keys(also)],
+      answers: {
+        'account.signOut': (p: unknown) => {
+          if (!(p as { keep?: boolean } | undefined)?.keep) localStorage.clear()
+          fx.data.auth.signedIn = null
+        },
+        ...also,
+      },
+    }))
+
+  it('keeps what one person left here when another signs out', async () => {
+    inOneStorage(['account.signOut.keep'])
+    let page!: Page
+    await start(
+      () => (page = keep('甲')),
+      (d) => void addPerson(d, 'dora', { password: 'a-long-password' }),
+    )
+    await signOut()
+    await answerSignOut('keep')
+    await isOut()
+    await signInAs('dora', 'a-long-password')
+    await signOut()
+    await isOut()
+    expect(signOutQuestion()).toBeNull()
+    expect(told()).toEqual([{ keep: true }, { keep: true }])
+    expect(loadDraft(refOf(page))).not.toBeNull()
+  }, 20_000)
+
+  it('keeps a text this version cannot read, without a question', async () => {
+    inOneStorage(['account.signOut.keep'])
+    await start(foreign)
+    await signOut()
+    await isOut()
+    expect(told()).toEqual([{ keep: true }])
+    expect(drafts()).toHaveLength(1)
+  })
+
+  it('that would take such a text away, asks about it first', async () => {
+    inOneStorage([])
+    await start(foreign)
+    await signOut()
+    await asks()
+    expect(rows()).toEqual(['新格式'])
+    expect(signOutButton('send')!.disabled).toBe(true)
+    await answerSignOut('close')
+    await settle(() => signOutQuestion() === null, 'the question to go')
+    expect(drafts()).toHaveLength(1)
+    await signOut()
+    await answerSignOut('delete')
+    await isOut()
+    expect(drafts()).toEqual([])
+  })
+
+  it.each([[['account.signOut.keep'], [{ keep: true }]] as const, [[], []] as const])(
+    'loses nothing when a sign-in that failed is begun again (%j)',
+    async (more, payloads) => {
+      const failed = { result: 'failed', code: 'signin_expired' }
+      inOneStorage([...more], { 'signin.external': {}, 'signin.finish': failed })
+      await start(
+        () => {
+          const page = { id: 'P1', rev: 'r', meta: { title: '甲' } } as unknown as Page
+          saveDraft(refOf(page), copyOf(page, 'x'))
+        },
+        undefined,
+        (d) => void (d.auth.client = 'signin'),
+      )
+      const again = () => byText('button', ts.finish.startAgain)
+      await settle(() => !!again(), 'the button')
+      await click(again())
+      await isOut()
+      expect(told()).toEqual(payloads)
+      expect(drafts()).toHaveLength(1)
+    },
+  )
 })

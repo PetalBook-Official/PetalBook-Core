@@ -8,7 +8,8 @@ import { AuthLayout } from '@/components/auth/AuthLayout'
 import { FormNotice } from '@/components/auth/Field'
 import { signInFailure } from '@/components/auth/signInFailure'
 import { Button } from '@/components/ui/button'
-import { finishSignIn, type Finished } from '@/lib/shell'
+import { textsStay } from '@/editor/unsentOf'
+import { finishSignIn, keepsAtSignOut, type Finished } from '@/lib/shell'
 import { useNotice } from '@/lib/useNotice'
 import { ts } from '@/i18n/signin'
 
@@ -58,8 +59,10 @@ export function FinishSignIn() {
   }
   const startAgain = async () => {
     setBusy(true)
-    // What is left of it on the server ends by itself.
-    await api.logout().catch(() => undefined)
+    // Nothing is asked here, so nothing is lost: texts of an earlier time stay, and an app that would take them away is not
+    // told. What is left of the sign-in on the server ends by itself.
+    const keep = textsStay()
+    if (!keep || keepsAtSignOut()) await api.logout(keep).catch(() => undefined)
     applySession(qc, null)
     setGone(true)
   }

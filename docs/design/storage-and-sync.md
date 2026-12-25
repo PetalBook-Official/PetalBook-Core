@@ -287,25 +287,37 @@ draft and no version.
 first (`components/layout/useSignOut.ts`, `SignOutQuestion.tsx`): send them first, keep
 them on this device, or delete them. Closing the question means that nobody signs out;
 with nothing unsent nothing is asked. Every button that signs out does this, also those of
-the pages a held session stops at, where nothing can be sent. A session that ended by
+the pages a held session stops at, where nothing can be sent, and "Sign in again" when an
+action asks the person to verify. A session that ended by
 itself, and signing out other devices, ask nothing.
 
 - **What counts** (`editor/unsentOf.ts`), whatever its age: a page's draft without
   `confirmed`, one put aside, one of a page that is shared on its own, source text whose
   header does not read, a quick note, a template that met a newer version. Of the person
   who signs out alone. A draft in a format this version cannot read is neither counted nor
-  deleted, since nothing says whether it was sent. What is only half filled in (a report,
+  deleted, since nothing says whether it was sent; only an app that cannot keep texts would
+  take it away, so there it counts. Open text that neither the server took within 4 seconds
+  nor this device can store is asked about by its page, as when that page is left
+  (`onceSavesHadTheirTime` in `editor/leaveRule.ts`). What is only half filled in (a report,
   feedback) is not stored, and goes as it always has.
 - **Send first** (`sendNow` in `editor/draftSender.ts`) follows the rules of "Sent by
   itself", for drafts and quick notes; a quick note becomes a page in the inbox by the
-  ordinary `POST /pages`, whose id makes one page of a request that is repeated. The other
-  kinds need the person: the question says that they stay. If something that can be sent
+  ordinary `POST /pages`. The id of that request is kept beside the note
+  (`pb.note-sent.<person>.<space>`, `makeNote` in `lib/capture.ts`) until the note is gone,
+  for whichever window sends it next. While the server surely remembers the id (10 minutes,
+  the same `PetalBook-Instance`), sending again makes no second page. After that the note is
+  not sent: the question says that it may already be saved. The note's own Save says so too,
+  once, and then saves it. The other kinds need the person: the question says that they stay. If something that can be sent
   was not, nobody is signed out, and the question comes back with the reasons.
 - **Delete** removes exactly the texts that were counted, after the server ended the
   session: when that fails nothing is gone. A text is known by its token or its mark, so
   what was typed since stays. A window that still shows a deleted text would write it once
   more as it goes; a note (`pb.letgo.<page>`, 30 days) keeps it from that, for that very
   text only (`editor/letGo.ts`).
+- **In an app** the page says whether anything stays (`textsStay` in `editor/unsentOf.ts`):
+  any text on this device that is on no server, whoever typed it and in whatever format.
+  Otherwise one person's sign-out would take away what another was told is kept. The same
+  holds when a sign-in that failed is begun again, where nothing is asked.
 - **Without a connection** sending is not offered. Signing out itself needs the server in a
   browser, so there the person stays signed in, with every text.
 

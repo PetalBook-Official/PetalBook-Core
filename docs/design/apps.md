@@ -1034,14 +1034,16 @@ an app". A shell that lists `signin.finish` does all of this:
   the same person signs in again, up to and with `finish` and a new session. The page repeats what it was
   asked to verify for.
 - Before `account.signOut` the page has asked what is to become of texts that were not sent, so the
-  shell asks nothing itself. `keep: true` says that some stay on this device: the shell then leaves the
-  storage of the window as it is, for the same person's next sign-in here. A shell that does not list
-  `account.signOut.keep` gets no payload and takes everything away; the page then does not offer to keep
+  shell asks nothing itself. `keep: true` says that some stay on this device, of this person or of another who
+  signed in here before: the shell then leaves the storage of the window as it is, for their next sign-in
+  here. A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
+  gets no payload and takes everything away; the page then does not offer to keep
   them, and calls only once nothing is left or the person chose to delete.
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
   it signs out all the same: the refresh token is kept, marked for revocation and used for nothing
   else, until the server has heard of it (`native-sign-in.md` §12.6). While the page is in
   a sign-in that is not finished it ends that alone, and a device that was signed in before stays so.
+  `keep` holds then too; a shell that does not list it is not called while texts are there.
 
 Mobile only (a desktop shell does not list them; the web does not depend on
 them on desktop):

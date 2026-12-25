@@ -1306,6 +1306,7 @@ export const zhCN = {
         gone: '页面或其空间已不存在。',
         elsewhere: '已在另一个窗口中打开。',
         answer: 'PetalBook 没有响应。',
+        maybe: '可能已经保存，请在空间的收件箱中查看。',
         place: '此空间已不再接受快速记录。',
         now: '目前无法保存。',
         stays: '无法在此发送。',

@@ -2,7 +2,8 @@
 // before they sign out (components/layout/useSignOut), and the deleting of exactly those. (unsentTexts.ts is another
 // question: which pages have a mark in the lists, and what is sent by itself.)
 //
-// A draft in a format this version does not read is not among them: nothing says whether it was sent.
+// A draft in a format this version does not read is among them only where it is asked for: nothing says whether it was
+// sent. An app that takes the storage away as somebody signs out would take it too.
 
 import type { DocJSON } from '@/markdown'
 import { captureSpace, noteBody, takeCapture } from '@/lib/capture'
@@ -13,7 +14,8 @@ import { letGo } from './letGo'
 
 // page: a page's own draft. aside: a second text of a page, from another window. shared: of a page that is shared on its
 // own. source: source text whose header does not read. note: a quick note. template: one that met a newer version.
-export type UnsentKind = 'page' | 'aside' | 'shared' | 'source' | 'note' | 'template'
+// unread: a draft in a format this version does not read.
+export type UnsentKind = 'page' | 'aside' | 'shared' | 'source' | 'note' | 'template' | 'unread'
 
 export interface UnsentText {
   kind: UnsentKind
@@ -75,10 +77,32 @@ function nameOfSource(text: string): string {
   return title ? cut(title) : firstWords(text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, ''))
 }
 
-function draftAt(key: string, raw: string): UnsentText | null {
+// (What is no JSON object holds nothing: draftStore removes it.)
+function unreadAt(key: string, raw: string): UnsentText | null {
+  try {
+    const d = JSON.parse(raw) as { fields?: { title?: unknown } } | null
+    if (typeof d !== 'object' || d === null || Array.isArray(d)) return null
+    const title = d.fields?.title
+    const space = decode(key.slice(DRAFT_KEYS.length).split('/')[1])
+    return {
+      kind: 'unread',
+      id: key,
+      ref: '',
+      space,
+      raw,
+      name: typeof title === 'string' ? cut(title) : '',
+      goes: 'stays',
+    }
+  } catch {
+    return null
+  }
+}
+
+function draftAt(key: string, raw: string, unread: boolean): UnsentText | null {
   const id = key.slice(DRAFT_KEYS.length)
   const d = readDraft(id, raw)
-  if (!d || d.confirmed !== undefined) return null
+  if (!d) return unread ? unreadAt(key, raw) : null
+  if (d.confirmed !== undefined) return null
   const parts = id.split('/')
   if (parts.length < 3) return null
   const kind = parts.length > 3 ? 'aside' : sharedPageOf(decode(parts[2])) !== null ? 'shared' : 'page'
@@ -95,18 +119,18 @@ function draftAt(key: string, raw: string): UnsentText | null {
   }
 }
 
-// The latest first.
-export function unsentOf(person: string): UnsentText[] {
+// The latest first. `person` null: everybody's. `unread`: also the drafts this version does not read.
+export function unsentOf(person: string | null, unread = false): UnsentText[] {
   const storage = browserStorage()
   const found: UnsentText[] = []
   if (!storage) return found
-  const mine = `${encodeURIComponent(person)}/`
+  const mine = person === null ? '' : `${encodeURIComponent(person)}/`
   const sources = new Set<string>()
   const at = (key: string) => {
     const raw = storage.getItem(key)
     if (raw === null) return
     if (key.startsWith(DRAFT_KEYS + mine)) {
-      const draft = draftAt(key, raw)
+      const draft = draftAt(key, raw, unread)
       if (draft) found.push(draft)
       return
     }
@@ -122,7 +146,7 @@ export function unsentOf(person: string): UnsentText[] {
       return
     }
     for (const prefix of [OLD_PREFIX, RAW_PREFIX])
-      if (key.startsWith(prefix + mine)) sources.add(key.slice(prefix.length))
+      if (key.startsWith(prefix + mine)) return void sources.add(key.slice(prefix.length))
   }
   try {
     for (const key of Array.from({ length: storage.length }, (_, i) => storage.key(i))) if (key) at(key)
@@ -157,6 +181,12 @@ export const sameText = (a: UnsentText, b: UnsentText): boolean =>
     ? a.id === b.id && a.raw === b.raw
     : a.ref === b.ref && (a.token === b.token || (!!a.mark && a.mark === b.mark))
 
+// Whether anything is on this device that is on no server, whoever typed it, besides these texts. What signs somebody out
+// says so (api.logout): an app may otherwise take the storage of the window away, and with it what another person, or this
+// one the last time, was told is kept.
+export const textsStay = (besides: UnsentText[] = []): boolean =>
+  unsentOf(null, true).some((x) => !besides.some((y) => sameText(y, x)))
+
 // Deletes these texts, each only if it is still the one that is given: what was typed since stays. An editor that shows
 // one does not bring it back (letGo.ts).
 export function deleteTexts(list: UnsentText[]): void {
@@ -181,7 +211,7 @@ export function deleteTexts(list: UnsentText[]): void {
   for (const x of list) {
     if (x.kind === 'source') dropOldSource(x.ref, { rev: '', text: x.raw! })
     else if (x.kind === 'note') takeCapture(x.id, x.raw!)
-    else if (x.kind === 'template')
+    else if (x.kind === 'template' || x.kind === 'unread')
       try {
         if (storage.getItem(x.id) === x.raw) storage.removeItem(x.id)
       } catch {
@@ -195,6 +225,6 @@ export function deleteTexts(list: UnsentText[]): void {
 // The copies there now of these drafts.
 function storedNow(list: UnsentText[]): UnsentText[] {
   const people = new Set(list.map((x) => decode(x.ref.split('/')[0])))
-  const now = [...people].flatMap(unsentOf)
+  const now = [...people].flatMap((p) => unsentOf(p))
   return now.filter((x) => x.token !== undefined && list.some((y) => sameText(y, x)))
 }

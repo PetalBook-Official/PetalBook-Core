@@ -1330,6 +1330,7 @@ export const en: Messages = {
         gone: 'The page or its space no longer exists.',
         elsewhere: 'It is open in another window.',
         answer: 'PetalBook did not answer.',
+        maybe: 'It may already be saved. Check the inbox of the space.',
         place: 'This space no longer accepts quick notes.',
         now: 'It cannot be saved at the moment.',
         stays: 'It cannot be sent from here.',

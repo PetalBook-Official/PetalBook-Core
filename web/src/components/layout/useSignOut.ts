@@ -5,9 +5,9 @@ import { api, isSignedOut } from '@/api/client'
 import { applySession } from '@/api/hooks'
 import type { Why } from '@/editor/draftSender'
 import { draftSent, noteSent } from '@/editor/draftSent'
-import { keepHere } from '@/editor/leaveRule'
+import { keepHere, losesText, onceSavesHadTheirTime, onScreenAlone } from '@/editor/leaveRule'
 import { discardOpen, flushAllSaves, unsavedEditors } from '@/editor/saveController'
-import { deleteTexts, sameText, unsentOf, type UnsentText } from '@/editor/unsentOf'
+import { deleteTexts, sameText, textsStay, unsentOf, type UnsentText } from '@/editor/unsentOf'
 import { signOutTo } from '@/lib/auth'
 import { notesSaved } from '@/lib/capture'
 import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
@@ -40,15 +40,21 @@ let leaving = false
 export function useSignOut(): (options?: SignOutOptions) => Promise<boolean> {
   const qc = useQueryClient()
   const navigate = useNavigate()
-  return async (options = {}) => {
-    if (leaving) return false
-    leaving = true
-    try {
-      return await signOut(qc, () => void navigate('/login', { replace: true }), options)
-    } finally {
-      signOutAsk.close()
-      leaving = false
-    }
+  return (options = {}) => alone(() => signOut(qc, () => void navigate('/login', { replace: true }), options))
+}
+// The same for what stands above the pages, where nothing navigates: `to` says where it leads.
+export function useSignOutTo(): (options: SignOutOptions & { to: string }) => Promise<boolean> {
+  const qc = useQueryClient()
+  return (options) => alone(() => signOut(qc, () => undefined, options))
+}
+async function alone(work: () => Promise<boolean>): Promise<boolean> {
+  if (leaving) return false
+  leaving = true
+  try {
+    return await work()
+  } finally {
+    signOutAsk.close()
+    leaving = false
   }
 }
 
@@ -64,19 +70,30 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   // Asked before anything ends: a refusal leaves the session and the page as they are.
   if (!(await mayLeave(o.signal))) return false
   if (!same()) return stay()
+  // (Of these the person has just said that they may go.)
+  const agreed = new Map(
+    unsavedEditors()
+      .filter(losesText)
+      .map((c) => [c, c.textMark]),
+  )
   // What is typed goes to the server first, if it will take it within a few seconds.
   await within(4000, Promise.all([flushAllSaves(), notesSaved()]))
   if (!same()) return stay()
+  // Neither the server nor this device took it: the page asks, as it does when a save has failed before.
+  if (onScreenAlone().some((c) => agreed.get(c) !== c.textMark)) {
+    if (!(await onceSavesHadTheirTime(() => mayLeave(o.signal)))) return stay()
+    if (!same()) return stay()
+  }
   // What it did not take is asked about. (Of a view as a person nothing is on this device.)
-  const texts = who === null || viewAsId() !== null ? nothing : await settleTexts(qc, who, same, o)
-  if (!texts || !same()) return stay()
+  const remove = who === null || viewAsId() !== null ? [] : await settleTexts(qc, who, same, o)
+  if (!remove || !same()) return stay()
   signOutAsk.phase({ is: 'leaving' })
   // What was set since the last batch goes to the person's file before the session ends.
   if (!o.held) await within(2000, syncedPrefs()?.flush())
   if (!same()) return stay()
   let idp: string | null
   try {
-    idp = await madeFor(() => api.logout(texts.keep))
+    idp = await madeFor(() => api.logout(textsStay(remove)))
   } catch (e) {
     stay()
     if (!same()) return false
@@ -86,9 +103,9 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
     return false
   }
   // Only now, and before the editors go: they write what they have once more.
-  if (texts.remove.length > 0) {
-    deleteTexts(texts.remove)
-    discardOpen((mark) => texts.remove.some((x) => x.mark === mark))
+  if (remove.length > 0) {
+    deleteTexts(remove)
+    discardOpen((mark) => remove.some((x) => x.mark === mark))
   }
   syncedPrefs()?.reset()
   if (o.to) {
@@ -104,26 +121,20 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   return true
 }
 
-// What becomes of the texts. `keep`: some stay on this device, which an app is told.
-interface Settled {
-  remove: UnsentText[]
-  keep: boolean
-}
-const nothing: Settled = { remove: [], keep: false }
-
-// The texts of the person that the server does not have, as the editors have them now.
+// The texts of the person that the server does not have, as the editors have them now. An app that cannot keep texts takes
+// those away as well that this version does not read, so there they count.
 function textsNow(who: string): UnsentText[] {
   unsavedEditors().forEach(keepHere)
-  return unsentOf(who)
+  return unsentOf(who, !keepsAtSignOut())
 }
 
-// Asks what is to become of them, until that is done or the person stays (null).
+// Asks what is to become of them, until that is done or the person stays (null). Resolves to those to delete.
 async function settleTexts(
   qc: QueryClient,
   who: string,
   same: () => boolean,
   { signal, held = false }: SignOutOptions,
-): Promise<Settled | null> {
+): Promise<UnsentText[] | null> {
   const keeps = keepsAtSignOut()
   let texts = textsNow(who)
   let left: Map<string, Why> | undefined
@@ -134,11 +145,11 @@ async function settleTexts(
     const answer = await signOutAsk.ask({ texts, left, held, keeps })
     signal?.removeEventListener('abort', withdraw)
     if (answer === null || !same() || isSignedOut()) return null
-    if (answer === 'keep') return { remove: [], keep: true }
+    if (answer === 'keep') return []
     if (answer === 'delete') {
       const asked = texts
       const since = textsNow(who).filter((x) => !asked.some((y) => sameText(x, y)))
-      if (since.length === 0 || keeps) return { remove: asked, keep: since.length > 0 }
+      if (since.length === 0 || keeps) return asked
       // An app that takes everything away would take these unseen.
       texts = textsNow(who)
       left = undefined
@@ -154,9 +165,9 @@ async function settleTexts(
       continue
     }
     // What nobody can send from here stays, as was said.
-    if (keeps && texts.every((x) => x.goes === 'stays')) return { remove: [], keep: texts.length > 0 }
+    if (keeps && texts.every((x) => x.goes === 'stays')) return []
   }
-  return nothing
+  return []
 }
 
 async function send(qc: QueryClient, who: string, texts: UnsentText[], stop: AbortController) {

@@ -34,7 +34,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { captureKey, loadCapture, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
+import { captureKey, loadCapture, makeNote, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
 import { clipboardMeansFiles, imageMarkdown, isImageFile } from '@/lib/imageFiles'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { formatBytes } from '@/lib/bytes'
@@ -264,7 +264,11 @@ function CaptureForm({
     try {
       // An untitled page: the text is all there is (docs/design/data-model.md, 3.2).
       page = await savingNote(key, async () => {
-        const made = await create.mutateAsync({ folder: inbox, body: body ?? '', tz: tzOffset() })
+        const input = { folder: inbox, body: body ?? '', tz: tzOffset() }
+        // (Pictures alone are no text that is kept.)
+        const made = await (body === null
+          ? create.mutateAsync(input)
+          : makeNote(key, input, (write) => create.mutateAsync({ ...input, write })))
         // The note exists from here on: the kept text is not offered again.
         saveCapture(key, '')
         return made

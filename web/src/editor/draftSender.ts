@@ -8,7 +8,7 @@ import { connection } from '@/api/exchange'
 import type { Page, PageMeta, SavePageInput, SpaceInfo } from '@/api/types'
 import { currentPersonId, runAs } from '@/lib/currentPerson'
 import { currentTenantId, runInTenant } from '@/lib/currentTenant'
-import { loadCapture, noteBody, noteLock, takeCapture } from '@/lib/capture'
+import { loadCapture, makeNote, maybeMade, noteBody, noteLock, takeCapture, wouldRepeat } from '@/lib/capture'
 import { canWrite, permissionsOf } from '@/lib/permissions'
 import { tzOffset } from '@/lib/templates'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
@@ -51,6 +51,8 @@ export type Why =
   | 'elsewhere'
   // The server did not answer, or failed.
   | 'answer'
+  // Of a quick note: no answer came to an earlier sending, so its page may be there.
+  | 'maybe'
   // The space takes no quick notes.
   | 'place'
   // Not possible at the moment, for a reason of the space or the account.
@@ -401,7 +403,9 @@ export async function sendNow(person: string, texts: UnsentText[], o: SendNow): 
       if (info.storage?.cache === 'restoring') return 'now'
       if (info.disabled || info.storage?.cache === 'archived' || !info.inbox || !canWrite(info)) return 'place'
       const client = await ask(async () => spaceApi(space, tenant))
-      await ask(() => client.createPage({ folder: info.inbox, body, tz: tzOffset() }, { quiet: true }), tenant)
+      const input = { folder: info.inbox, body, tz: tzOffset() }
+      if (wouldRepeat(key, input)) return 'maybe'
+      await makeNote(key, input, (id) => ask(() => client.createPage(input, { quiet: true, id }), tenant))
       takeCapture(key, text)
       o.onNote(space)
       return null
@@ -425,6 +429,8 @@ export async function sendNow(person: string, texts: UnsentText[], o: SendNow): 
         }
         // The server, or the session: it would be the same for the others.
         for (const x of list.slice(i)) left.set(x.id, 'answer')
+        const body = text.kind === 'note' && noteBody(text.raw ?? '')
+        if (body && maybeMade(text.id, body)) left.set(text.id, 'maybe')
         return
       }
     }

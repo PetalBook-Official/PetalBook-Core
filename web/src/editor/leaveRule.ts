@@ -9,10 +9,27 @@ import { notSafe, unsavedEditors, type SaveController } from './saveController'
 //
 // It says how things are as of the last time the text was written here, and changes nothing. Who is about to leave
 // writes it first (`keepHere`).
+// While somebody signs out, the save of an open text has had its time: what is on this screen alone then counts, whatever
+// has become of the save.
+let hadItsTime = false
+export async function onceSavesHadTheirTime<T>(ask: () => Promise<T>): Promise<T> {
+  hadItsTime = true
+  try {
+    return await ask()
+  } finally {
+    hadItsTime = false
+  }
+}
+export const onScreenAlone = (): SaveController[] => {
+  const open = unsavedEditors()
+  open.forEach(keepHere)
+  return open.filter((c) => !c.keptHere)
+}
+
 export function losesText(c: SaveController): boolean {
   const now = c.getSnapshot()
   if (c.keptHere || !c.hasUnsaved() || isUnauthenticated(now.error)) return false
-  return notSafe(now) || connection.state() !== 'good'
+  return hadItsTime || notSafe(now) || connection.state() !== 'good'
 }
 
 export function keepHere(c: SaveController): void {
