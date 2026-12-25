@@ -5,7 +5,7 @@
 // it moves: the whole page, or its bars where what is read stays.
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { scrollerOf, viewOf } from '@/lib/keepPlace'
-import { EASE, MS, motionOk } from '@/lib/motion'
+import { EASE, flow, MS, motionOk } from '@/lib/motion'
 import { addTitleBanner } from '@/lib/titleBar'
 import { typedIn } from '@/lib/typedIn'
 
@@ -18,10 +18,12 @@ const LINE_ROOM = 8
 const root = () => document.documentElement
 
 // What stands in the flow under the row, and so moves when the row comes or goes. What is fixed to the bottom does not.
-const BELOW = '[data-slot="sidebar-inset"] > *, [data-slot="sidebar-container"] > *, [data-slot="reader"] > *'
+const BELOW =
+  '[data-slot="sidebar-inset"] > *, [data-slot="sidebar-container"] > *, [data-slot="reader"] > *, ' +
+  '[data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]'
 
 // A wrapper that draws no box of its own cannot be moved: what is in it is. What is fixed to the window stays.
-function below(from: Iterable<Element> = document.querySelectorAll(BELOW)): Element[] {
+export function below(from: Iterable<Element> = document.querySelectorAll(BELOW)): Element[] {
   return [...from].flatMap((el) => {
     const { display, position } = getComputedStyle(el)
     if (display === 'contents') return below(el.children)
@@ -134,6 +136,24 @@ function shift(el: Element, by: number, entering: boolean): Animation {
     easing: EASE.page,
     fill: entering ? 'none' : 'forwards',
   })
+}
+
+// The row that stands gets another height (`change`: a longer announcement takes the place of a short one): its lower edge
+// and what is under it go there together.
+export function reheight(bar: HTMLElement, change: () => void) {
+  const still = !motionOk() || (bar.getAnimations?.() ?? []).some((a) => a.playState === 'running')
+  if (still) return change()
+  const other = otherRow(bar)
+  const look = () => ({ height: bar.offsetHeight, top: pageTop(), at: other ? middleOf(other) : 0 })
+  const was = look()
+  change()
+  const now = look()
+  const by = now.top - was.top
+  if (Math.abs(by) < 0.5) return
+  const how = { ms: MS.base, ease: EASE.move }
+  flow(bar, [{ height: `${was.height}px` }, { height: `${now.height}px` }], how)
+  for (const el of moved(false)) flow(el, { transform: `translateY(${-by}px)` }, how)
+  if (other && now.at !== was.at) flow(other, { transform: `translateY(${was.at - now.at}px)` }, how)
 }
 
 // Draws a row while it is wanted and while it leaves. `atOnce`: with no motion (a keyboard that comes up moves
