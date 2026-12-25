@@ -782,7 +782,8 @@ In the engine's data directory (local-spaces.md), one account per folder:
 - A copy has a local id of its own. The registry maps
   `(account, server space)` to it. The engine route `GET /api/copies` lists
   copies with both ids. The account view (§4.3) translates between both ids (page
-  ids are the same on both sides).
+  ids are the same on both sides). On a phone, where only one account is in a folder
+  (§8), a copy has the id of its space on the server, and nothing is translated.
 - The system folders and what each platform requires are in §10. One change to
   apps.md §6.3 follows from it (made there): on Windows the data directory is
   `%LOCALAPPDATA%\PetalBook`, not `%APPDATA%`. Roaming profiles would copy
@@ -1179,7 +1180,16 @@ so no call hands a page over.
   (`local.db`), the spaces, what is not sent, the attachments. Two accounts share no
   file and no search. The desktop keeps one state for all of them, since its window
   shows them together.
-  - **Signing out deletes the folder.** A mark is written in it first, then it gets
+  - **Signing out asks about what is not sent.** The app says what the person chose:
+    send first, export, or discard. Without a choice, or when something is left that
+    the choice does not cover, nothing is deleted and the engine goes on. Pages,
+    deletions, drafts, a change without an answer, and files that were taken out of
+    the space and kept all count, and what cannot be read counts too. The same holds
+    for an account that is not open (`Forget`), but nothing can be sent from it. An
+    export needs no network and no access to the space, and goes to a folder outside
+    of the accounts. A space whose access was taken away is exported in the same way
+    (`Export`) before it is removed.
+  - **Then it deletes the folder.** A mark is written in it first, then it gets
     another name, then it goes. A sign-out that is cut off is finished by the next
     start, or by `Forget`. It works without a network; the server is told if it
     answers within three seconds. Until the folder is gone the account cannot be
@@ -1213,8 +1223,10 @@ so no call hands a page over.
   being written ends, and nothing begins. That is no failure, and adds nothing to the
   time before the next try. Pages can be read meanwhile.
 - **The interface reads through `/device/api`.** The app hands the request to the engine;
-  nothing listens on the network. Only `GET` and `HEAD` are answered, and neither
-  cookies nor credentials are passed on.
+  nothing listens on the network. Only `GET` and `HEAD` are answered until writing is
+  switched on (`Options.Writes`), and neither cookies nor credentials are passed on. The
+  routes, what may be written, the state of the copies and `settle` are in docs/api.md,
+  "Kept spaces on a phone".
 - **The read is `GET …/changes`**, because a phone has no Git (decided 2026-12-23).
   The desktop goes on fetching with `upload-pack`.
   - The device says which commit it has and gets the files that differ, with the text

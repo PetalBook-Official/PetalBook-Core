@@ -237,8 +237,9 @@ func lastKnown(had []row, waiting map[key]theirs) map[key]string {
 }
 
 // items finds out which file each line is about. all says that what no line
-// names is gone.
-func (s *Store) items(is unsent, files []File, had []row, waiting map[key]theirs, seconds map[key]string, all bool) (out []*item, undo []row) {
+// names is gone. Of the pages asked for by their ids every file is named, so one
+// that no line has where it was is not there any more.
+func (s *Store) items(is unsent, files []File, had []row, waiting map[key]theirs, seconds map[key]string, all bool, asked map[string]bool) (out []*item, undo []row) {
 	was := make(map[key]row, len(had))
 	for _, r := range had {
 		was[r.key] = r
@@ -270,7 +271,7 @@ func (s *Store) items(is unsent, files []File, had []row, waiting map[key]theirs
 			i.next.Path = known[k]
 		} else {
 			i.next = side{Path: f.Path, Blob: f.Blob, Mode: f.Mode, Size: f.Size}
-			i.here = inFolder(f.Path, f.Mode, f.Blob) || has && r.here && r.side.same(i.next)
+			i.here = inFolder(f.Path, f.Mode) || has && r.here && r.side.same(i.next)
 		}
 		items[k] = i
 	}
@@ -294,7 +295,7 @@ func (s *Store) items(is unsent, files []File, had []row, waiting map[key]theirs
 			return true
 		}
 		who, there := listed[p]
-		return gone[p] || there && who != k.page() || all && !there
+		return gone[p] || there && who != k.page() || (all || asked[k.page()]) && !there
 	}
 	var deleted []File // second files, here, and that is not sent; the database may have lost them
 	for _, f := range rest {
@@ -355,7 +356,7 @@ func (s *Store) items(is unsent, files []File, had []row, waiting map[key]theirs
 		if items[k] == nil && is.recs[k] == nil && is.held[k.fileName()] == nil {
 			r, has := was[k]
 			i := &item{key: k, old: r, has: has, next: t.side, gone: t.gone, second: seconds[k]}
-			i.here = !t.gone && inFolder(t.side.Path, t.side.Mode, t.side.Blob)
+			i.here = !t.gone && inFolder(t.side.Path, t.side.Mode)
 			items[k] = i
 		}
 	}
@@ -494,7 +495,7 @@ func (s *Store) needTexts(ctx context.Context, items []*item, lacks map[string]b
 		var ok bool
 		if err := look(func() (err error) {
 			s.lines.Add(1)
-			if data, ok, err = s.byID(ctx, i.next.Blob); ok && err == nil {
+			if data, ok, err = s.byID(ctx, s.db, i.next.Blob); ok && err == nil {
 				err = putText(ctx, s.db, i.next.Blob, data)
 			}
 			return err
@@ -1001,9 +1002,15 @@ func (s *Store) writeTemp(ctx context.Context, sd side, top, flush bool) (string
 	return writeTempIn(dir, data, mode, flush)
 }
 
+// putWas keeps the text of a page that another one takes the place of (keepReplaced).
+func putWas(ctx context.Context, q asker, r row, now time.Time) error {
+	_, err := q.ExecContext(ctx, `INSERT OR REPLACE INTO was (blob, key, at) VALUES (?, ?, ?)`, r.side.Blob, r.key, now.Unix())
+	return err
+}
+
 // noteBatch is the transaction of a batch.
 func (s *Store) noteBatch(ctx context.Context, tx *sql.Tx, pl *placing, items []*item, leaves map[string]string) error {
-	now := s.opt.Now().Unix()
+	now := s.opt.Now()
 	for _, i := range items {
 		waited := i.from == ""
 		if !waited || i.gone {
@@ -1016,10 +1023,21 @@ func (s *Store) noteBatch(ctx context.Context, tx *sql.Tx, pl *placing, items []
 			next.Commit = pl.set.Commit
 		}
 		if i.waits {
-			if !i.gone && i.has && i.old.side.same(next) {
+			from, has := i.old.side, i.has
+			if r := s.recs[i.key]; r != nil {
+				from, has = r.From, !r.From.none()
+			}
+			if !i.gone && has && from.same(next) {
 				// As the change here began from: nothing newer waits any more.
 				if err := dropTheirs(ctx, tx, i.key); err != nil {
 					return err
+				}
+				if !i.has || !i.old.side.same(next) {
+					// The record knows more than the database, whose last lines a power
+					// cut took.
+					if err := putRow(ctx, tx, row{key: i.key, side: next, here: i.here}); err != nil {
+						return err
+					}
 				}
 			} else if err := putTheirs(ctx, tx, i.key, theirs{next, i.gone, i.blocked}); err != nil {
 				return err
@@ -1030,7 +1048,7 @@ func (s *Store) noteBatch(ctx context.Context, tx *sql.Tx, pl *placing, items []
 			return err
 		}
 		if i.has && i.old.here && isPage(i.old.side.Path) && (i.gone || i.old.side.Blob != next.Blob) {
-			if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO was (blob, key, at) VALUES (?, ?, ?)`, i.old.side.Blob, i.key, now); err != nil {
+			if err := putWas(ctx, tx, i.old, now); err != nil {
 				return err
 			}
 		}
@@ -1070,6 +1088,11 @@ func (s *Store) finishSet(ctx context.Context, pl *placing) error {
 				}
 			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM coming`); err != nil {
+				return err
+			}
+			// The set was asked for with these: one that an answer brings gives up
+			// the set.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM ahead`); err != nil {
 				return err
 			}
 		}

@@ -25,7 +25,7 @@ const prefix = "/device"
 // passed are the headers of a request that a route may see. What says who asks
 // is the server's business, not the device's, and the engine has nothing that
 // a browser would have to ask about again.
-var passed = []string{"Accept", "Accept-Language", "Range", "If-Range"}
+var passed = []string{"Accept", "Accept-Language", "Range", "If-Range", "Content-Type", localapi.RequestHeader}
 
 // Request is a request of the web app.
 type Request struct {
@@ -33,6 +33,10 @@ type Request struct {
 	// Path is the path with the query: /device/api/...
 	Path   string
 	Header map[string]string
+	// Body is the whole body, nil for none. It is bytes and no stream: what may
+	// be written here is text of a bounded size, and an app has it in one piece
+	// before it hands it over. It is only read, and only until Handle returns.
+	Body []byte
 }
 
 // Response is the answer. Body is a stream: the caller closes it, read to its
@@ -44,14 +48,16 @@ type Response struct {
 }
 
 // Handle answers a request for /device/api/... from what is on the device. Only
-// reading is answered. An error is no answer: the engine is closed, or ctx has
-// ended. The body ends with ctx too.
+// reading is answered without Options.Writes, and with it what writes.go lists. A
+// write that is answered is on the disk. An error is no answer: the engine is
+// closed, or ctx has ended, and then a write may have been made or not. The body
+// ends with ctx too.
 func (e *Engine) Handle(ctx context.Context, r Request) (*Response, error) {
 	u, err := url.ParseRequestURI(r.Path)
 	if err != nil || u.Host != "" || !strings.HasPrefix(u.Path, prefix+"/api/") || path.Clean(u.Path) != strings.TrimSuffix(u.Path, "/") {
 		return refuse(http.StatusNotFound, "not_found", "No such endpoint."), nil
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if !e.opt.Writes && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return refuse(http.StatusForbidden, "no_permission", "Spaces on this device can only be read."), nil
 	}
 	target := strings.TrimPrefix(u.EscapedPath(), prefix)
@@ -59,7 +65,9 @@ func (e *Engine) Handle(ctx context.Context, r Request) (*Response, error) {
 		target += "?" + u.RawQuery
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	req, err := http.NewRequestWithContext(ctx, r.Method, "http://localhost"+target, nil)
+	// The body is copied: with an end of ctx the handler may read it for longer
+	// than this call takes.
+	req, err := http.NewRequestWithContext(ctx, r.Method, "http://localhost"+target, bytes.NewReader(bytes.Clone(r.Body)))
 	if err != nil {
 		cancel()
 		return nil, err
@@ -96,7 +104,7 @@ func (e *Engine) Handle(ctx context.Context, r Request) (*Response, error) {
 			a.WriteHeader(http.StatusInternalServerError) // when nothing was said
 			out.Close()
 		}()
-		e.api.ServeHTTP(a, req)
+		e.web.ServeHTTP(a, req)
 		a.WriteHeader(http.StatusOK)
 	}()
 	select {

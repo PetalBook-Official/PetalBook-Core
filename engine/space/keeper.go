@@ -27,6 +27,8 @@ type keptTxs struct {
 	// left are transactions whose files may be written in part, or whose end is
 	// not on the disk: no change is made before they are put right.
 	left map[uint64]leftTx
+	// told is Space.OnKept's.
+	told func()
 }
 
 // leftTx is a transaction to put right: made whole, or, with undo, taken back
@@ -161,6 +163,21 @@ func (c *committer) noteDone(tx uint64) {
 		c.log.Error("a change is not in place on the disk yet; it is put right before the next one", "transaction", tx, "error", err)
 		k.left[tx] = leftTx{n, false}
 	}
+	if k.told != nil {
+		k.told() // it is in the records either way
+	}
+}
+
+// OnKept sets what is told of every change of a space kept without a repository
+// once it is noted for good; not of what the space takes in. f runs under the
+// space's lock and must return quickly. nil removes it.
+func (s *Space) OnKept(f func()) {
+	if s.cm == nil {
+		return
+	}
+	s.cm.mu.Lock()
+	defer s.cm.mu.Unlock()
+	s.cm.kept.told = f
 }
 
 // leave keeps tx for mend: its writing stopped part way. Hold mu.
@@ -208,6 +225,9 @@ func (c *committer) mend(ctx context.Context) (moved []string, err error) {
 			return moved, err
 		}
 		delete(c.kept.left, tx)
+		if c.kept.told != nil {
+			c.kept.told()
+		}
 	}
 	return moved, nil
 }
