@@ -225,7 +225,8 @@ describe('the email addresses of an account', () => {
         created,
       })
     }
-    await open(claim, () => row('held@example.test') !== null)
+    // The button comes once the server has said that it sends mail.
+    await open(claim, () => byLabel(t.fmt.labeled(tm.emails.resend, 'held@example.test')) !== null)
     expect(row('held@example.test')!.textContent).toContain(tm.emails.pending)
     await click(byLabel(t.fmt.labeled(tm.emails.resend, 'held@example.test')))
     await settle(() => section()!.textContent!.includes(tm.emails.sent('held@example.test')), 'the word of it')
