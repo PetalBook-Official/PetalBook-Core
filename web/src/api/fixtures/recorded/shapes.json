@@ -6275,6 +6275,10 @@
   "request?": "string"
  },
  "GET /api/spaces/{}/members 200": {
+  "adding?": {
+   "mail": "boolean",
+   "registration": "boolean"
+  },
   "general": {
    "$or": [
     "null",

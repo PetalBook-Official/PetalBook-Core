@@ -86,8 +86,6 @@ AHEAD.push(
 AHEAD.push(/\/sharing[\w/{}]* 200: \$\.invited\[\d+\]\.resend: string, recorded null$/)
 // Where a job is, when its last run began, and why it failed (docs/api.md, "Jobs").
 AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|retryable): a new key$/)
-// What a space of the personal home says of inviting an address: recorded with the server that has it.
-AHEAD.push(/^GET \/api\/spaces\/default\/members 200: \$\.adding: a new key$/)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'
