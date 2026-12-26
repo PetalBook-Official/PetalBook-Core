@@ -45,6 +45,9 @@ describe('/account/delete', () => {
     expect(page()!.textContent).toContain(tda.kept)
     expect(page()!.textContent).toContain(tda.grace(ACCOUNT_DELETION_DAYS))
     expect(page()!.textContent).toContain(tda.page.records)
+    // How long is the site's to set, and may be without an end: no period is promised, and none is named without a policy.
+    expect(page()!.textContent).not.toMatch(/limited time|有限时间/)
+    expect(page()!.textContent).not.toContain(tda.page.periods)
     expect(page()!.textContent).toContain(tda.page.apple)
     expect(page()!.querySelector('input')).toBeNull()
     expect(action()!.textContent).toBe(tda.page.signIn)
@@ -60,6 +63,7 @@ describe('/account/delete', () => {
   it('links the privacy policy when the site has one', async () => {
     await open(false, { data: (d: FixtureData) => void (d.auth.privacyUrl = 'https://example.test/privacy') })
     await settle(() => !!page()!.querySelector('a[href="https://example.test/privacy"]'), 'the link')
+    expect(page()!.textContent).toContain(tda.page.periods)
   })
 
   it('says whom to ask without a sign-in: at the contact address below, when the site has one', async () => {

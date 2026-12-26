@@ -944,6 +944,8 @@ Server work, in slice A8 (§15):
      **with another way to sign in**: remove the Apple identity and its tokens,
      end the sessions and device grants whose sign-in was that identity, audit
      `identity_unlinked` with `by: apple`, and notify the person.
+     A link that an organization's domain rule made is no other way: it signs in
+     to that organization only.
    - The same for a person **for whom Apple is the only way**: keep the link,
      drop the tokens, end the same sessions and devices, audit
      `identity_revoked` with `by: apple`. Apple gives the same subject when the
@@ -973,7 +975,16 @@ Server work, in slice A8 (§15):
    also watches Apple's credential state (the revoked notice, and each time it
    comes to the front), as TN3194 asks of apps. A revoked state alone signs
    nobody out, since removing Apple in PetalBook revokes it too: the app renews,
-   and signs out when the device has ended or the link is still on the account.
+   and signs out when the device has ended or the link it signed in with (its `id`)
+   is still on the account.
+
+**The test build and the store's have one bundle id** (owner, 2026-12-25), so
+Apple knows one app. Revoking a person's token on the test server probably ends
+their consent for the whole app, and Apple tells only the one address that the
+app has. While both servers have Sign in with Apple, an unlinking or a deletion
+on one can then sign the same Apple Account out of the other. Until the owner
+decides otherwise, tests use an Apple Account that is not used on the official
+server. An App ID and a Services ID of its own for the test build would end it.
 
 The Human Interface Guidelines ask that the Apple button is no smaller than the
 other sign-in buttons and is seen without scrolling. Google stands first and
@@ -1076,7 +1087,16 @@ Review needs a working demo account and a live server
   site's contact address, and has one button: signed out it signs the person in,
   which works without the app, and signed in it leads to the section where the
   account is deleted. The privacy statement (5.15) lists what is kept after
-  deletion: the audit rows, for their retention period, and what backups hold.
+  deletion: the audit rows, for their retention period, what backups hold, and
+  the records of ended devices (400 days at most, §6.3). Play asks for the periods, and the page names none itself, so
+  **before a submission the official server has**:
+  - `legal.privacyUrl`, and in that policy each period as it is really set;
+  - `legal.contact`: without it a person who cannot sign in is sent to "the site
+    administrator", which is no way to reach us;
+  - a rule for the audit log that ends. By default a row stays while it is
+    younger than 90 days **or** among the newest 100,000, so on a small server
+    it stays for longer than any period stated: set `audit.keepMode` to `and`,
+    or days for each category.
 - **Privacy policy** ([App Review Guidelines 5.1.1(i)](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage)).
   Both stores ask for one, and Apple asks for a link inside the app too. The app
   shows it in About and on the sign-in page once `legal.privacyUrl` is set, so

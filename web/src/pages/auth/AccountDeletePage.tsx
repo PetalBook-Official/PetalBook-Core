@@ -55,9 +55,12 @@ export default function AccountDeletePage() {
           <p>{tda.kept}</p>
           <p>{p.records}</p>
           <Reveal open={!!privacy}>
-            <a href={privacy} target="_blank" rel="noreferrer" className="text-brand underline underline-offset-4">
-              {ts.terms.privacyLink}
-            </a>
+            <p>
+              {p.periods}{' '}
+              <a href={privacy} target="_blank" rel="noreferrer" className="text-brand underline underline-offset-4">
+                {ts.terms.privacyLink}
+              </a>
+            </p>
           </Reveal>
         </section>
         <p className="text-muted-foreground">{p.apple}</p>

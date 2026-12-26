@@ -61,7 +61,8 @@ export const deleteAccountZhCN = {
       `打开「${settings}」中的「${profile}」，选择「${open}」。`,
     stepConfirm: '选择删除时间并确认。',
     dataTitle: '删除与保留的内容',
-    records: '安全记录（如登录记录）和备份可能在一段有限时间内保留其中部分内容。',
+    records: '删除后，安全记录（如登录记录）和备份可能仍保留其中部分内容，保留时间由本站设定。',
+    periods: '具体期限见隐私政策：',
     apple: '如果你使用 Apple 登录，还可以在 Apple 账户设置中停止将其用于 PetalBook。',
     cannot: (contact: boolean) =>
       contact ? '如果无法登录，请通过下方的联系方式申请删除。' : '如果无法登录，请联系站点管理员删除账号。',

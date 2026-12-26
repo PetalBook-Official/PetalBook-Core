@@ -61,7 +61,9 @@ export const deleteAccountEn: DeleteAccountMessages = {
     stepOpen: (settings, profile, open) => `Open ${settings}, then ${profile}, and choose “${open}”.`,
     stepConfirm: 'Choose when it happens, and confirm.',
     dataTitle: 'What is deleted and what is kept',
-    records: 'Security records, such as sign-ins, and backups may keep some of it for a limited time.',
+    records:
+      'Security records, such as sign-ins, and backups may keep some of it after the deletion. How long is set by this site.',
+    periods: 'The periods are stated in the privacy policy:',
     apple: 'If you sign in with Apple, you can also stop using it for PetalBook in your Apple Account settings.',
     cannot: (contact) =>
       contact

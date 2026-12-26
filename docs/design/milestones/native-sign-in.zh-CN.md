@@ -534,12 +534,14 @@
 3. **服务器到服务器通知。** `POST /api/auth/apple/{slug}/events` 接收 Apple 签名的事件（api.md 的 “Apple's notices”）。服务器用 Apple 的公钥验证 JWS（`iss` 为 `https://appleid.apple.com`，`aud` 为我们的 Services ID 或应用的 Bundle ID）。早于本人最近一次 Apple 登录的事件忽略；重复处理同一事件不改变任何东西。处理方式：
    - `email-disabled`：把该地址标为无法送达。
    - `email-enabled`：清除该标记。
-   - `consent-revoked` 和 `account-deleted`（Apple ID 已删除），对**另有其他登录方式**的人：移除该 Apple 身份及其令牌，结束以该身份登录的会话和设备授权，写入审计 `identity_unlinked`（`by: apple`），并通知本人。
+   - `consent-revoked` 和 `account-deleted`（Apple ID 已删除），对**另有其他登录方式**的人：移除该 Apple 身份及其令牌，结束以该身份登录的会话和设备授权，写入审计 `identity_unlinked`（`by: apple`），并通知本人。由组织的域名规则建立的关联不算其他登录方式，因为它只能登录该组织。
    - 同样的事件，对**只能用 Apple 登录**的人：保留关联，丢弃令牌，结束同样的会话和设备，写入审计 `identity_revoked`（`by: apple`）。本人再次授权时 Apple 给出的主体不变，所以保留关联才能回到原账户；否则会得到第二个空账户，原账户再也打不开。
 
    Apple 自己的技术说明中，事件名称写法不一致（`account-delete` 和 `account-deleted` 都出现过），处理程序两者都接受，并记录未知类型而不采取动作（[Processing changes for Sign in with Apple accounts](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts)、[TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)）。
 4. **保存 Apple 的刷新令牌。** 每次通过 Apple 登录时获得的刷新令牌，像其他提供方密钥一样密封保存在身份关联现有的 `refresh_enc` 列中（`linked_accounts`），按签发给的客户端各存一份。续期仓库令牌的循环必须跳过这些行。删除 PetalBook 账户时，以及本人解除 Apple 关联时，服务器通过可重试的任务调用 Apple 的 `/auth/revoke`，所以删除从不等待 Apple。TN3194 要求在删除账户时这样做，并说明即使没有任何令牌也要完成删除。
-5. **Apple 的原生面板随商店版本提供。** 没有找到强制要求它的规定；我们计划采用，是因为 iOS 用户期望如此。提供方列表给出 `native: "apple"`，应用把 Apple 的响应发给 `POST /api/app/signin/apple`，服务器按应用自己的标识和 nonce 检查（api.md 的 “Apple's own sheet, in an app”）。测试构建在系统面板中使用 Apple 的网页。对在 Apple 面板中完成的登录，应用还按 TN3194 的要求关注 Apple 的凭据状态（撤销通知，以及每次回到前台时）。仅凭“已撤销”不退出登录，因为在 PetalBook 中移除 Apple 也会撤销它：应用先续期，当设备已被结束或账户上仍有该关联时才退出。
+5. **Apple 的原生面板随商店版本提供。** 没有找到强制要求它的规定；我们计划采用，是因为 iOS 用户期望如此。提供方列表给出 `native: "apple"`，应用把 Apple 的响应发给 `POST /api/app/signin/apple`，服务器按应用自己的标识和 nonce 检查（api.md 的 “Apple's own sheet, in an app”）。测试构建在系统面板中使用 Apple 的网页。对在 Apple 面板中完成的登录，应用还按 TN3194 的要求关注 Apple 的凭据状态（撤销通知，以及每次回到前台时）。仅凭“已撤销”不退出登录，因为在 PetalBook 中移除 Apple 也会撤销它：应用先续期，当设备已被结束，或账户上仍有登录时所用的那个关联（按 `id`）时才退出。
+
+**测试构建与商店构建使用同一个 bundle id**（所有者，2026-12-25），所以对 Apple 来说是同一个应用。在测试服务器上撤销某人的令牌，很可能会结束其对整个应用的授权，而 Apple 只通知该应用登记的一个地址。两个服务器都启用 Apple 登录时，在一边解除关联或删除账户，可能使同一 Apple 账户在另一边退出登录。在所有者另行决定之前，测试使用没有在官方服务器上用过的 Apple 账户。为测试构建单独设置 App ID 和 Services ID 可以消除这一影响。
 
 人机界面指南要求 Apple 按钮不小于其他登录按钮，且无需滚动即可看到。直接显示的按钮中 Google 在最前、Apple 在最后（所有者）；各行大小相同，Apple 始终在直接显示之列，在 375 × 667 的屏幕上可见。
 
@@ -584,7 +586,10 @@
   - 应用内删除账户及其数据的路径（可以从应用链接到网页资源）；
   - 在“数据安全”表单中填写一个网页链接，用户不必安装应用也能在那里申请删除。该页面须写明与 Play 上一致的应用名或开发者名。
 
-  因安全、防欺诈或法律原因保留的数据必须披露。删除功能本身已有（§8.1.2）。A8 增加一个公开页面 `<origin>/account/delete`。页面写明 PetalBook，给出步骤，说明删除什么、保留什么、何时执行，链接隐私政策和站点联系地址，并只有一个按钮：未登录时用于登录（无需应用即可完成），已登录时前往删除账户的区域。隐私声明（5.15）列出删除后仍保留的内容：审计记录（保留到其保存期限为止）以及备份中的内容。
+  因安全、防欺诈或法律原因保留的数据必须披露。删除功能本身已有（§8.1.2）。A8 增加一个公开页面 `<origin>/account/delete`。页面写明 PetalBook，给出步骤，说明删除什么、保留什么、何时执行，链接隐私政策和站点联系地址，并只有一个按钮：未登录时用于登录（无需应用即可完成），已登录时前往删除账户的区域。隐私声明（5.15）列出删除后仍保留的内容：审计记录（保留到其保存期限为止）、备份中的内容，以及已结束设备的记录（最多 400 天，§6.3）。Google Play 要求说明期限，而页面本身不写期限，所以**提交前官方服务器须具备**：
+  - `legal.privacyUrl`，并且该政策按实际设置写明每一项期限；
+  - `legal.contact`：没有它，无法登录的人只会看到“联系站点管理员”，这并不是能联系到我们的方式；
+  - 会到期的审计日志规则。默认情况下，不满 90 天**或**属于最新 100,000 条的记录都会保留，所以在小型服务器上，保留时间会超过任何写明的期限：将 `audit.keepMode` 设为 `and`，或为各类别分别设置天数。
 - **隐私政策**（[审核指南 5.1.1(i)](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage)）。两个商店都要求提供，Apple 还要求应用内有链接。设置 `legal.privacyUrl` 后，应用在“关于”和登录页显示它，所以提交前官方服务器要先设置好。
 - **“数据安全”表单。** 登录涉及收集：
   - 姓名、邮箱地址和用户 ID（账户）；

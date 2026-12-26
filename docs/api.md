@@ -1698,8 +1698,10 @@ No deletion ever waits for Apple. The job is not listed to anyone
 
 `POST /api/auth/apple/{slug}/events` takes Apple's server-to-server
 notifications for that provider. Body `{"payload": "<JWS>"}`, at most 64 KiB; no
-session, no cookie, and it is not held to the cross-site check. A limit for each
-address applies (`429 rate_limited`). The signature is checked against Apple's
+session, no cookie, and it is not held to the cross-site check. An
+address may send 1,200 a minute, and 60 a minute of those that are answered
+`400`; over either it is `429 rate_limited` with `Retry-After`, and the server's
+log has a warning. The signature is checked against Apple's
 keys, the issuer against Apple, the audience against the Services ID or the app's
 bundle id, and the subject finds the link.
 
@@ -1721,7 +1723,13 @@ pages differ. Handling an event again changes nothing.
 | The same, and Apple is their only way | The link **stays**, so that signing in with Apple again leads to this account and not to a second one; the tokens are dropped; the same sessions and devices end; audit `identity_revoked` with `by: "apple"`. Nothing of theirs is deleted |
 
 "Another way" is a password, a passkey, another provider that is on, or, where
-mailed codes are on, a verified address that is not a relay address.
+mailed codes are on, a verified address that is not a relay address. A link that
+an organization's single sign-on made by its domain rule is none: it signs in to
+that organization only.
+
+Both audit rows have `event`, `consent-revoked` or `account-deleted`: a person
+whose Apple Account was deleted cannot allow it again, so with no other way in
+they do not come back by themselves, and the server's log says so too.
 
 #### `?sso_error=` codes
 
@@ -1991,8 +1999,8 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `rate_limited` | a key first went over the per-minute limit or a failure cap in a window (once per key and window, not per request) | `limit` (`per_minute`, `ip`, `username`, `pair`) |
 | `lockout` | a key was locked | `scope`, `minutes` |
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
-| `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`; `apple` when Apple said that the person stopped using it) |
-| `identity_revoked` | Apple said the same of a person who has no other way to sign in: the identity stays, its tokens and sign-ins do not (see "Apple's notices") | `provider`, `by` (`apple`) |
+| `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`; `apple` when Apple said that the person stopped using it, with `event`) |
+| `identity_revoked` | Apple said the same of a person who has no other way to sign in: the identity stays, its tokens and sign-ins do not (see "Apple's notices") | `provider`, `by` (`apple`), `event` (`consent-revoked`, `account-deleted`) |
 | `sessions_ended` | a site administrator ended a person's session or all of them, or a person ended their own | `by` (`admin`, `self`), `count` |
 | `ip_details_viewed` | the server asked the online provider about the address of a row, because a site administrator pressed the button (see "Places of addresses"); written whether or not the provider answered, not for an answer kept from before; shown to the site's administrators only. The row's `ip` is the administrator's own | `address` (the one asked for), `entry` (the id of the row it is in), `provider` (`ipinfo`), `ok` |
 | `sessions_viewed` | a site administrator looked at another person's sessions; at most once an hour for the two; the audit log shows it to the site's administrators only, and the person's own account data has it too, saying only that an administrator looked | |
@@ -2082,7 +2090,7 @@ password, when it was last set); `lastUsed` is when it last signed the person
 in, `null` for never. The time is written at each sign-in (one `UPDATE`), after
 every check has passed: a refused attempt (wrong password, disabled account,
 `local_login_refused`, a provider's refusal) writes nothing. `removable` is whether the row may be removed
-now: removing a link or a passkey must leave a way that works now (the password, a passkey while passkeys are on, a link whose provider is on; one count, shared by these guards and by `removable`), otherwise it is
+now: removing a link or a passkey must leave a way that works now (the password, a passkey while passkeys are on, a link whose provider is on; one count, shared by these guards and by `removable`; a link that an organization's single sign-on made by its domain rule opens a session for that organization only, so it is none of them), otherwise it is
 `409 last_method` (an identity) or `409 conflict` (the last passkey), so the
 page can say why; the password is never removed, only changed. `canUnlink` is
 whether at least two ways work now. `passkeys` stays as above.
@@ -2256,7 +2264,8 @@ domain's organization as one confirmed by its link does. Audit, beside
 #### `DELETE /api/account/links/{id}`
 
 `204`. Refused with `409 last_method` when it would leave the user with no way
-to sign in (no password, no other linked account, no passkey): nothing is
+to sign in (no password, no other linked account, no passkey; a link of an
+organization's domain rule does not count, as in `removable`): nothing is
 changed then, the repository tokens included. `404 not_found` for one the person
 does not have. Whether it may go and its removal are one step, and the
 repository tokens it holds go with it; the platform is asked to revoke the
@@ -14246,8 +14255,9 @@ With the header `PetalBook-Signin`, and a body no larger than any sign-in's:
  "name": "Kazuha Example", "invite": "<token>"}
 ```
 
-`name` (Apple gives it at the person's first authorization only) and `invite` are
-optional.
+`name` and `invite` are optional. Apple gives the name at the person's first
+authorization only, so the app keeps it until the server has answered `204` for
+that person, and sends it when the sheet gives none.
 
 | Answer | When |
 |---|---|
@@ -17747,8 +17757,10 @@ The rules:
 **Without the app.** `<origin>/account/delete` is a public page of the web
 interface (no route of the server, accounts mode): it names PetalBook, says how
 to delete the account, what is deleted and what is kept, and leads to the sign-in
-and then to the section above. It is the address given to app stores for asking
-for a deletion without the app.
+and then to the section above. How long security records and backups keep
+something is the site's to set, so the page names no period and refers to the
+privacy policy (`legal.privacyUrl`), and who cannot sign in to `legal.contact`.
+It is the address given to app stores for asking for a deletion without the app.
 
 #### `GET /api/account/deletion`
 
