@@ -968,6 +968,7 @@ Calls (web to shell):
 | `notify.show` | `{id, title, body, path}` | none | The browser's `Notification`, as `BrowserNotifier` does |
 | `badge.set` | `{count}` (0 clears) | none | Nothing |
 | `theme.set` | `{mode: 'light' \| 'dark' \| 'system'}` | none | Nothing (the page's own theme still applies) |
+| `theme.colors` | `{light, dark}`, each `{ground, text, muted, accent, onAccent, bar, chosen, onChosen, danger, onDanger}`: `#rrggbb` (below) | none | Nothing: the shell draws in the default palette |
 | `language.set` | `{tag}`: a full tag such as `en-US` or `zh-CN`, sent once at every load | none | Nothing |
 | `titlebar.set` | `{height, color, symbolColor}`: CSS px, an integer from 24 to 120; `#rrggbb`, what is behind the controls; `#rrggbb` | none | Nothing: the window keeps a title bar of its own (§7.5) |
 | `menu.popup` | `{x, y}`: CSS px in the page | none, when the menu closes | No menu button is shown (§7.5) |
@@ -1086,6 +1087,23 @@ them on desktop):
 
 App lock and biometrics have no call at all: the shell covers the window and
 unlocks it; the web neither knows nor can bypass it.
+
+**The colors of the palette.** A person chooses a palette in Settings, and what
+an app draws itself is in it too. `theme.colors` is sent at every load and as
+soon as another palette is chosen, always with both forms: the shell takes the
+one that `theme.set` (or, for `system`, the system) says, and goes over from one
+to the other by itself.
+
+| Color | What it is for |
+|---|---|
+| `ground`, `text`, `muted` | the page's ground (behind the page, the strip at the top, the start screen), text on it, and quieter text and icons, also those of the bar |
+| `accent`, `onAccent` | the petal color: a spinner, a link, a button that is filled; and what is written on it |
+| `bar`, `chosen`, `onChosen` | the bar at the bottom where the shell draws its ground, the capsule of the entry that is open, and its icon and name; a bar of the system's own material takes only `accent` for the entry that is open |
+| `danger`, `onDanger` | a count |
+
+The shell changes its colors at once, over 200 ms like the page (at once with
+reduced motion), keeps the last ones and starts with them. Before the first call
+ever it has the default palette's.
 
 ### 7.3 Rules for the bridge
 
