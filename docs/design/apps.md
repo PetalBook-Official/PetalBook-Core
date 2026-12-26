@@ -1424,8 +1424,9 @@ In an app the shell draws it natively; in a browser the web draws it
       showed it has gone. A page that comes in those 0.4 s is private for as long. An
       entry that was left while it was private stays so until it is told of again. A part
       of the web that draws such a secret says so with `usePrivate` (`web/src/lib/privateEntry.ts`).
-    - `first: true` is there on a phone for Home, Notifications, Me and the list of the settings: the
-      gesture from the edge of the window goes to no page before them. It is about the gesture alone:
+    - `first: true` is there on a phone for Home, Notifications and Me: the gesture from the edge of
+      the window goes to no page before them. The list of the settings is opened from Me, and the
+      gesture leads back there. It is about the gesture alone:
       the way back in the page stays, an open layer is still closed by the gesture
       (`nav.back.state` says `web`).
       Android's own back does not go through the places that were pressed before: from Notifications

@@ -3,6 +3,7 @@
 // or address instead of asking.
 
 import { useId, useState, type FormEvent } from 'react'
+import { CircleMinus, LogOut, UserMinus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useBlock, type BlockAnswer } from '@/api/blocks'
 import { api, ApiError, spaceApi } from '@/api/client'
@@ -198,6 +199,7 @@ function Left({ answer }: { answer: BlockAnswer }) {
                 )
               }}
             >
+              <LogOut aria-hidden="true" />
               {words.leave}
             </Button>
           )}
@@ -222,6 +224,7 @@ function Left({ answer }: { answer: BlockAnswer }) {
                 await act(s.id, () => spaceApi(s.id).removeMember(other), words.removedFromSpace(name))
               }}
             >
+              <UserMinus aria-hidden="true" />
               {words.removeFromSpace}
             </Button>
           )}
@@ -245,6 +248,7 @@ function Left({ answer }: { answer: BlockAnswer }) {
             void act(`${p.space}/${p.page}`, () => api.leaveSharedPage(p.space, p.page), words.removedPage)
           }
         >
+          <CircleMinus aria-hidden="true" />
           {words.removePage}
         </Button>
       </div>

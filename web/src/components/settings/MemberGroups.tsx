@@ -21,7 +21,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
+import { RoleMenu } from '@/components/people/RoleMenu'
 import { RowMenu } from '@/components/people/RowMenu'
+import { RoleWords } from '@/components/sharing/People'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { useReportableSpace } from '@/components/moderation/useReportAvailable'
 import { useDebounced } from '@/lib/useDebounced'
@@ -32,7 +34,7 @@ import { tg } from '@/i18n/groups'
 import { groupMemberError } from './memberErrors'
 import { SettingsSection } from './SettingsParts'
 import { spaceRoleName } from '@/lib/roleNames'
-import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
+import { startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import type { RoleOption } from '@/components/people/csvImport'
 import { useNotSaved, useRefusal } from '@/components/layout/useSpaceState'
 import { CARD_EDGE } from '@/lib/density'
@@ -93,39 +95,30 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
         {list.shown.map((g) => (
           <li
             key={g.groupId}
-            className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
+            className={`flex min-h-14 items-center gap-2 px-3 py-2 ${CARD_EDGE}`}
             data-group={g.groupId}
           >
-            <div className="min-w-0 flex-1 basis-48">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="truncate text-sm font-medium">{g.name}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2">
+                <span className="truncate text-sm">{g.name}</span>
                 <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>{tg.sourceNames[g.source]}</Badge>
                 {g.yours && <span className="text-xs text-muted-foreground">{tgs.yours}</span>}
               </div>
               <div className="text-xs text-muted-foreground">{tgs.people(g.people)}</div>
             </div>
-            <div className="w-40 max-w-full min-w-0">
-              {manage ? (
-                <SpaceRoleSelect
-                  value={g.role}
-                  roleName={g.roleName}
-                  permissions={g.permissions}
-                  choices={picker.choices}
-                  names={picker.names}
-                  custom={picker.custom}
-                  label={t.fmt.labeled(g.name, tgs.role)}
-                  disabled={setRole.isPending}
-                  onChange={(r) => void change(g, r)}
-                />
-              ) : (
-                <span
-                  className="block truncate text-sm"
-                  title={spaceRoleName(g.role, g.permissions, picker.names, g.roleName)}
-                >
-                  {spaceRoleName(g.role, g.permissions, picker.names, g.roleName)}
-                </span>
-              )}
-            </div>
+            {manage ? (
+              <RoleMenu
+                label={t.fmt.labeled(g.name, tgs.role)}
+                role={g.role}
+                roleName={g.roleName}
+                permissions={g.permissions}
+                picker={picker}
+                busy={setRole.isPending && setRole.variables.groupId === g.groupId}
+                onChange={(r) => void change(g, r)}
+              />
+            ) : (
+              <RoleWords>{spaceRoleName(g.role, g.permissions, picker.names, g.roleName)}</RoleWords>
+            )}
             {manage && (
               <RowMenu
                 label={t.fmt.labeled(tp.list.more, g.name)}

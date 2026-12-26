@@ -771,8 +771,16 @@ describe('a shell that keeps pictures of pages', () => {
       await go(to)
       return pages().at(-1)!.first
     }
-    for (const to of ['/notifications', '/s/a/', '/me', '/settings', '/s/a']) expect(await at(to), to).toBe(true)
-    for (const to of ['/s/a/recent', '/s/a/f/Work', '/s/a/p/1', '/settings/security', '/admin', '/s/a/search'])
+    for (const to of ['/notifications', '/s/a/', '/me', '/s/a']) expect(await at(to), to).toBe(true)
+    for (const to of [
+      '/settings',
+      '/s/a/recent',
+      '/s/a/f/Work',
+      '/s/a/p/1',
+      '/settings/security',
+      '/admin',
+      '/s/a/search',
+    ])
       expect(await at(to), to).toBeUndefined()
   })
 

@@ -302,7 +302,7 @@ export function asPhone(): () => void {
 
 // The words of the actions in a row's "⋯" menu (opens it, reads it, and closes it with Escape).
 export async function menuOf(row: Element | null | undefined): Promise<string[]> {
-  const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]')
+  const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]:not([data-slot="role-menu"])')
   if (!trigger) throw new Error('no menu in the row')
   await click(trigger)
   await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the row menu')
@@ -314,9 +314,25 @@ export async function menuOf(row: Element | null | undefined): Promise<string[]>
   return words
 }
 
+// The words that open the choices of a role (components/people/RoleMenu); `label` is whose role it is.
+export const roleMenu = (label: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLElement>('[data-slot="role-menu"]')].find((b) =>
+    b.getAttribute('aria-label')?.startsWith(label),
+  )
+
+// Opens it and picks the role written `role`.
+export async function pickRole(label: string, role: string) {
+  await click(roleMenu(label))
+  const items = () => [...document.querySelectorAll('[role="menuitemradio"]')]
+  await settle(() => items().length > 0, 'the roles')
+  const el = items().find((i) => i.textContent?.trim() === role)
+  if (!el) throw new Error(`no "${role}" among the roles`)
+  await click(el)
+}
+
 // Opens a row's "⋯" menu and picks the action written `item`.
 export async function pickFromMenu(row: Element | null | undefined, item: string) {
-  const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]')
+  const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]:not([data-slot="role-menu"])')
   if (!trigger) throw new Error('no menu in the row')
   await click(trigger)
   await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the row menu')

@@ -32,6 +32,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import type { RoleOption } from '@/components/people/csvImport'
+import { RoleMenu } from '@/components/people/RoleMenu'
 import { RowMenu } from '@/components/people/RowMenu'
 import { can } from '@/lib/permissions'
 import { t } from '@/i18n'
@@ -39,13 +40,14 @@ import { tp } from '@/i18n/people'
 import { tg } from '@/i18n/groups'
 import { useQueryClient } from '@tanstack/react-query'
 import { spaceRoleName } from '@/lib/roleNames'
-import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
+import { startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { useNotSaved, useRefusal } from '@/components/layout/useSpaceState'
 import { tmo } from '@/i18n/moderation'
 import { onButton } from '@/i18n/menuWords'
 import { MembersAccess } from '@/components/sharing/MembersAccess'
+import { Names, RoleWords } from '@/components/sharing/People'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { memberError } from './memberErrors'
 import { SettingsNote, SettingsSection } from './SettingsParts'
@@ -216,47 +218,37 @@ function MemberList({
       {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={t.longList.members} />}
       <Rows className="rounded-lg border empty:hidden" data-slot="members-list">
         {list.shown.map((m) => (
-          <li key={m.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}>
-            <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
-              <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? mine : undefined} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium">{m.name}</span>
-                  {m.you && <span className="text-xs text-muted-foreground">{t.members.you}</span>}
-                  {m.viaGroups && (
-                    <span className="text-xs text-muted-foreground">
-                      {tg.space.viaGroups}
-                      {m.effectiveRole && m.effectiveRole !== m.role
-                        ? ` · ${tg.space.effective(spaceRoleName(m.effectiveRole, m.effectivePermissions, picker.names, m.effectiveRoleName))}`
-                        : ''}
-                    </span>
-                  )}
-                </div>
-                <div className="truncate text-xs text-muted-foreground">{m.username}</div>
-              </div>
-            </div>
-            <div className="w-40 max-w-full min-w-0">
-              {manage ? (
-                <SpaceRoleSelect
-                  value={m.role}
-                  roleName={m.roleName}
-                  permissions={m.permissions}
-                  choices={picker.choices}
-                  names={picker.names}
-                  custom={picker.custom}
-                  label={t.fmt.labeled(m.name, t.members.role)}
-                  disabled={setRole.isPending}
-                  onChange={(r) => void change(m, r)}
-                />
-              ) : (
-                <span
-                  className="block truncate text-sm"
-                  title={spaceRoleName(m.role, m.permissions, picker.names, m.roleName)}
-                >
-                  {spaceRoleName(m.role, m.permissions, picker.names, m.roleName)}
-                </span>
-              )}
-            </div>
+          <li key={m.userId} className={`flex min-h-14 items-center gap-2 px-3 py-2 ${CARD_EDGE}`}>
+            <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? mine : undefined} />
+            <Names
+              name={m.name}
+              under={m.username}
+              you={m.you}
+              note={[
+                m.viaGroups && tg.space.viaGroups,
+                m.viaGroups &&
+                  m.effectiveRole &&
+                  m.effectiveRole !== m.role &&
+                  tg.space.effective(
+                    spaceRoleName(m.effectiveRole, m.effectivePermissions, picker.names, m.effectiveRoleName),
+                  ),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+            {manage ? (
+              <RoleMenu
+                label={t.fmt.labeled(m.name, t.members.role)}
+                role={m.role}
+                roleName={m.roleName}
+                permissions={m.permissions}
+                picker={picker}
+                busy={setRole.isPending && setRole.variables.user === m.userId}
+                onChange={(r) => void change(m, r)}
+              />
+            ) : (
+              <RoleWords>{spaceRoleName(m.role, m.permissions, picker.names, m.roleName)}</RoleWords>
+            )}
             <RowMenu
               label={t.fmt.labeled(tp.list.more, m.name)}
               actions={[
@@ -387,21 +379,17 @@ function Invited({
         {list.shown.map((i) => (
           <li
             key={i.user.id}
-            className={`flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
+            className={`flex min-h-14 items-center gap-2 px-3 py-2 text-muted-foreground ${CARD_EDGE}`}
           >
-            <div className="flex min-w-0 flex-1 basis-48 items-center gap-3 text-muted-foreground">
-              <span className="opacity-60">
-                <Avatar id={i.user.id} name={i.user.name} username={i.user.username} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm">{i.user.name}</div>
-                <div className="truncate text-xs">
-                  {[i.user.username, words.invited, spaceRoleName(i.role), i.by && words.by(i.by.name)]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
-              </div>
-            </div>
+            <span className="opacity-60">
+              <Avatar id={i.user.id} name={i.user.name} username={i.user.username} />
+            </span>
+            <Names
+              name={i.user.name}
+              under={i.user.username}
+              note={[words.invited, i.by && words.by(i.by.name)].filter(Boolean).join(' · ')}
+            />
+            <RoleWords>{spaceRoleName(i.role)}</RoleWords>
             <RowMenu
               label={t.fmt.labeled(tp.list.more, i.user.name)}
               actions={[

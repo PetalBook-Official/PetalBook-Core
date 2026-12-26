@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import type { NotificationItem } from '@/api/types'
 import { useMarkNotificationsRead, useSpaces } from '@/api/hooks'
 import { useSpaceInvites } from '@/api/spaceInvites'
+import { ACCEPT } from '@/components/people/InvitationList'
 import { RowMenu } from '@/components/people/RowMenu'
 import { usePersonActions } from '@/components/people/usePersonActions'
 import { useAnswerInvite } from '@/components/spaces/SpaceInvitations'
@@ -47,7 +48,13 @@ export function NotificationRow({
     else if (!item.read) mark.mutate([item.id])
     onOpen?.()
   }
-  const inner = (
+  const when = (
+    <span className="text-xs/4 text-muted-foreground tabular-nums">
+      {item.at ? relativeTime(item.at, now) : tn.ongoing}
+    </span>
+  )
+  // `answers`: when it came stands on their line.
+  const inner = (answers = false) => (
     <>
       <span aria-hidden="true" className="flex h-5 shrink-0 items-center">
         <span
@@ -74,9 +81,7 @@ export function NotificationRow({
           </span>
         )}
         {d.body && <span className="line-clamp-2 text-xs/4 break-words text-muted-foreground">{d.body}</span>}
-        <span className="text-xs/4 text-muted-foreground tabular-nums">
-          {item.at ? relativeTime(item.at, now) : tn.ongoing}
-        </span>
+        {!answers && when}
       </span>
     </>
   )
@@ -112,10 +117,11 @@ export function NotificationRow({
       <div
         data-slot="notification"
         data-unread={!item.read}
-        className={`flex min-w-0 flex-col gap-2 rounded-lg px-2 py-2.5 ${inset}`}
+        className={`flex min-w-0 flex-col gap-1 rounded-lg px-2 py-2.5 ${inset}`}
       >
-        <div className="flex min-w-0 items-start gap-2.5">{inner}</div>
+        <div className="flex min-w-0 items-start gap-2.5">{inner(true)}</div>
         <ViewRequestAnswers
+          when={when}
           id={request.id}
           by={request.by.name}
           startsAt={request.startsAt}
@@ -137,13 +143,14 @@ export function NotificationRow({
       <div
         data-slot="notification"
         data-unread={!item.read}
-        className={`flex min-w-0 flex-col gap-2 rounded-lg px-2 py-2.5 ${inset}`}
+        className={`flex min-w-0 flex-col gap-1 rounded-lg px-2 py-2.5 ${inset}`}
       >
         <div className="flex min-w-0 items-start gap-2.5">
-          {inner}
+          {inner(true)}
           {menu && <span className="-my-1.5 shrink-0">{menu}</span>}
         </div>
         <NoticeAnswers
+          when={when}
           accept={tbl.invites.accept}
           decline={tbl.invites.decline}
           pending={answer.pending(item.ref)}
@@ -160,7 +167,7 @@ export function NotificationRow({
       data-unread={!item.read}
       className={cls}
     >
-      {inner}
+      {inner()}
     </Link>
   ) : (
     <button
@@ -170,7 +177,7 @@ export function NotificationRow({
       data-unread={!item.read}
       className={`${cls} ${onOpen ? 'w-[calc(100%-1rem)]' : 'w-full'}`}
     >
-      {inner}
+      {inner()}
     </button>
   )
   if (!invited && item.kind !== 'page_shared') return row
@@ -190,6 +197,7 @@ function NoticeAnswers({
   acceptLabel,
   declineLabel,
   about,
+  when,
   pending,
   onAnswer,
   slot,
@@ -200,6 +208,7 @@ function NoticeAnswers({
   declineLabel?: string
   // A line above the buttons.
   about?: string
+  when: ReactNode
   pending: boolean
   onAnswer: (yes: boolean) => void
   slot?: string
@@ -207,8 +216,16 @@ function NoticeAnswers({
   return (
     <div className="grid min-w-0 gap-2 pl-[1.125rem]" data-slot={slot ?? 'notice-answers'}>
       {about && <p className="text-xs text-muted-foreground">{about}</p>}
-      <div className="flex min-w-0 flex-wrap gap-2">
-        <Button type="button" size="sm" disabled={pending} aria-label={acceptLabel} onClick={() => onAnswer(true)}>
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+        <span className="mr-auto">{when}</span>
+        <Button
+          type="button"
+          size="sm"
+          className={ACCEPT}
+          disabled={pending}
+          aria-label={acceptLabel}
+          onClick={() => onAnswer(true)}
+        >
           {accept}
         </Button>
         <Button
@@ -231,11 +248,13 @@ function ViewRequestAnswers({
   id,
   by,
   startsAt,
+  when,
   onAnswered,
 }: {
   id: string
   by: string
   startsAt: string
+  when: ReactNode
   onAnswered: () => void
 }) {
   const answer = useAnswerViewRequest()
@@ -256,6 +275,7 @@ function ViewRequestAnswers({
   return (
     <NoticeAnswers
       slot="view-request-answers"
+      when={when}
       about={tsg.notice.startsAt(absoluteTime(startsAt))}
       accept={tsg.notice.agree}
       decline={tsg.notice.decline}
