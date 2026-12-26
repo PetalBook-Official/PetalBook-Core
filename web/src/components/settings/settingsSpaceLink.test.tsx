@@ -94,6 +94,9 @@ describe('the settings link of a space', () => {
       expect(dialog()?.textContent).toContain('Space 02')
       expect(dialog()?.textContent).toContain(t.exporting.spaceTitle)
       expect(behind()).toBe('01FMANY002')
+      // Showing a part moves only the list inside: a frame that can scroll goes up with it, and its head is gone.
+      expect(dialog()!.classList.contains('overflow-clip')).toBe(true)
+      expect(dialog()!.classList.contains('overflow-hidden')).toBe(false)
     } finally {
       Element.prototype.scrollIntoView = real
     }
