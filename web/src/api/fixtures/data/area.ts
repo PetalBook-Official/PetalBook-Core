@@ -34,7 +34,7 @@ export interface AccountData {
   // The addresses beyond the one on the account (the account's own address is always listed first).
   emails: AccountEmail[]
   tokens: ApiToken[]
-  // The address a PATCH /api/account waits on because another account holds it unverified (GET's emailPending).
+  // The address a PATCH /api/account waits on until its link is followed (GET's emailPending).
   emailPending?: string
   // null: the server has no authorization server, and the grants answer 404.
   grants: Grant[] | null

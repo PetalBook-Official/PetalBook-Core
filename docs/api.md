@@ -2018,8 +2018,8 @@ page can say why; the password is never removed, only changed. `canUnlink` is
 whether at least two ways work now. `passkeys` stays as above.
 
 `emailPending` is there only while an address waits for its link: the one the
-person asked to make their primary address through `PATCH /api/account`, which
-another account holds unverified (see there).
+person asked to make their primary address through `PATCH /api/account` (see
+there).
 
 `emails` are the account's addresses, the primary first (see "More than one
 email address"): its primary alone while the tenant's
@@ -2037,49 +2037,55 @@ that the user has no linked account at.
 `{"name": "…", "username": "…", "email": "…", "lang": "zh-CN"}`, each optional. `200` with
 `{"user": {…}}`. `lang` is the account's language (see "Languages"): read
 loosely, stored as a registry tag, `400 invalid` when it reads as no language;
-it is not audited and sends no message. A changed `email` makes `emailVerified` `false` (ask for the
-link with `POST /api/account/email/verify`); the old address is sent a note, and
-stays on the account as another address when it was verified (see "More than one
-email address"). A changed `username` is `409 exists` when taken, `400 username_reserved`, and at most
+it is not audited and sends no message. A new `email` waits for its link (below).
+`""` removes the address, and another spelling of the primary one, or an address
+the account already holds verified, takes effect at once; the old address is then
+sent a note, and stays on the account as another address when it was verified
+(see "More than one email address"). A changed `username` is `409 exists` when taken, `400 username_reserved`, and at most
 once in 30 days (`409 username_change_limit` with `nextAt`; see "Usernames"); the
 old one signs in no more. Each change is audited as `user_changed` with `old`.
 A new name or username the filter refuses is `422 content_refused` with `field`
 `name` or `username` ("The filter").
 
-An `email` that **another account holds unverified** is not refused (whoever proves
-an address owns it). The account keeps its address, a link goes to the new one
-(its own message, `email_claim_primary`: it names the account, says the address
-becomes its primary one, and with `accounts.multipleEmails` off that it replaces
-the current one; 24 hours, once), and the answer is `200` with the account as it
-is and `"emailPending": "<the address>"` (also in `GET /api/account` until it is
-followed or withdrawn); the other fields of the request apply at once. Following
-the link (`POST /api/email/confirm`) makes the address the account's primary
-one, verified, taken from the account that held it (told, `email_released`):
-with `accounts.multipleEmails` off the old address is removed, as in an
-ordinary change (and told, as above); on, it stays as another address, as after
-`POST /api/account/emails/primary` (both are told).
+**Any other `email` is pending until its link is followed**, whether it is
+free, held by another account (verified or not) or kept by a deleted one. The
+account keeps its address, a link goes to the new one, and the answer is `200`
+with the account as it is and `"emailPending": "<the address>"` (also in
+`GET /api/account` until it is followed, withdrawn or expired); the other fields
+of the request apply at once. **The answer is the same for every address: it
+does not tell whether anybody has an account with it.** Only the mail differs:
 
-What this tells the caller, plainly: **the answer tells an address held
-verified (`409 email_taken`) from one held unverified (`200` with
-`emailPending`)**, and from a free one (the change applies at once, no
-`emailPending`). Each such request **mails the address** the caller typed, so
-it is held to the mail caps (3 messages an hour to an address, 5 from one
-caller): over them it is `429 rate_limited` and no link is sent or waited for.
-The cap is taken after the rest of the request was stored, so a request that
-fails on another field (`409 exists` for a username) spends none, and one over
-the cap keeps the other fields it changed.
+- an address nobody holds verified gets `email_claim_primary` (it names the
+  account and says the address becomes its primary one, and with
+  `accounts.multipleEmails` off that it replaces a verified current one);
+- an address another account holds verified, or a deleted account keeps, gets
+  `email_held`: it says that the address already belongs to an account, names
+  nobody, and has no link. Another spelling of the mailbox another account
+  holds unverified is answered this way too.
 
-There is one such claim at a time: another `email` (a claim or a change that
-applies at once), the current one again (`PATCH` with it withdraws the claim), a
-primary changed another way (`POST /api/account/emails/primary`, an
-administrator), or a link the queue refused (`503 unavailable`) leaves none
-waiting, and the earlier link stops working. A holder that proves the address
-first keeps it: the link is `409 email_taken`. An address held verified, or by
-a deleted account, is `409 email_taken` as before, and so is any address held
-by another account while mail is off (nothing could prove it). Audit:
-`email_added` with `primary: true` when the link is sent; when it is followed
-`email_verified` and `email_released`, and with `accounts.multipleEmails` off
-`user_changed` (with `old`), on `email_primary_changed` (with `old`).
+The current primary address is told of the request (`email_added`). Following
+the link (`POST /api/email/confirm`, 24 hours, once) makes the address the
+account's primary one, verified, taken from an account that held it unverified
+(told, `email_released`). The old primary stays as another address when the
+person holds it verified and `accounts.multipleEmails` is on; otherwise it is
+removed (and told when it was verified).
+
+There is one pending primary address at a time: another `email`, the current one
+again (`PATCH` with it withdraws the pending one), a primary changed another way
+(`POST /api/account/emails/primary`, an administrator), or a link the queue
+refused (`503 unavailable`) leaves none waiting, and the earlier link stops
+working. When another account proves the address first, it stays listed until
+its own expiry and nobody is told; its link then answers `409 email_taken`.
+
+`400 invalid`, `400 email_not_ascii`, `409 email_limit` (10 addresses, the
+pending ones counted). While mail is off nothing can prove an address: every new
+address is `409 mail_not_configured`, and a site administrator sets it. The
+limits of "Mail caps" apply (`429 rate_limited`); they are taken after the rest
+of the request was stored, so a request that fails on another field (`409 exists`
+for a username) spends none, and one over them keeps the other fields it
+changed. Audit: `email_added` with `primary: true` when the request is accepted;
+when the link is followed `email_verified`, `email_released` where an account
+lost it, and `user_changed` or `email_primary_changed` (with `old`).
 
 ### `POST /api/account/password`
 
@@ -16021,7 +16027,8 @@ Signed in. `{"lang": "zh-CN"}`. Sends a link
 the account has no email; `400 email_not_ascii` (from 3.6) for one stored with characters outside ASCII while
 `users.emailNonAscii` is off; `409 email_verified` when it is verified already
 (not when only a tenant administrator marked it: the person may confirm it,
-which clears the mark); `429 rate_limited` after 3 in an hour.
+which clears the mark); `429 rate_limited` by the limits of one's own addresses
+("Mail caps").
 
 #### `POST /api/email/confirm`
 
@@ -16029,10 +16036,6 @@ Public, so the link works on another device. `{"token": "…"}`. `204`: the
 account's `emailVerified` becomes `true` if its `email` is still the one the
 link was sent to. `404 not_found` for a token unknown, used, expired, or made
 for an address the account no longer has. Audit `email_verified`.
-
-`PATCH /api/account` with a new `email` (which clears `emailVerified`, as
-before) also sends a note to the old address when that one was verified ("the
-address of your account was changed"), with no link in it.
 
 Any change of an account's `email` (the person's `PATCH /api/account`, an
 administrator's `PATCH /api/users/{id}`) makes every verification and reset
@@ -16049,52 +16052,51 @@ Every address is unique on the server (the key of "Signing in by email
 address"), and the rule of who holds an address applies to each.
 
 - **Add, then confirm.** `POST /api/account/emails` with
-  `{"email": "…", "lang": "zh-CN"}` sends the address a verification link
-  (`/verify-email#<token>`, 24 hours) and the primary a note with no link.
-  `202 {"sent": true}`. An address nobody has becomes an unverified address of
-  the account at once; it counts (signs in, resets, meets a domain
-  requirement) only once its link is followed (`POST /api/email/confirm`). An
-  address another account holds unverified (or only a tenant administrator
-  marked) has no row until it is proved: it shows in `emails` as
-  `"pending": true` (not verified, never primary), and its link, a message of
-  its own that names the account and says that confirming moves the address
-  away from any other account that has it unconfirmed, moves it to this
-  account (that account is told, as `email_released`). Whoever proves an
-  address first has it; a later link is `409 email_taken`. `409 email_taken`
-  for an address another account holds verified, or a deleted account keeps;
-  `409 exists` for one already on the account; `409 email_limit` at 10
-  addresses; `400 invalid`, `400 email_not_ascii`, `409 mail_not_configured`;
-  `429 rate_limited` by the mail caps (3 messages an hour to an address, 5 an
-  hour from one caller).
+  `{"email": "…", "lang": "zh-CN"}` keeps the address as pending and sends it a
+  verification link (`/verify-email#<token>`, 24 hours); the primary gets a note
+  with no link. `202 {"sent": true}`. **The answer is the same whether the
+  address is free, held by another account or kept by a deleted one**: nothing
+  is stored on the account until the link is followed (`POST /api/email/confirm`),
+  and only then does the address count (signs in, resets, meets a domain
+  requirement). It shows in `emails` as `"pending": true` (not verified, never
+  primary) until then, or until it expires. An address another account holds
+  unverified (or only a tenant administrator marked) gets a message of its own
+  that says confirming moves the address away from that account (which is told,
+  as `email_released`); one held verified, or by a deleted account, gets
+  `email_held`, which says the address already belongs to an account, names
+  nobody and has no link. Whoever proves an address first has it; a later link
+  is `409 email_taken`, and the pending entry stays listed until its own expiry.
+  `409 exists` for one already on the account or pending; `409 email_limit` at
+  10 addresses, the pending ones counted; `400 invalid`, `400 email_not_ascii`,
+  `409 mail_not_configured`; `429 rate_limited` by the limits of one's own
+  addresses ("Mail caps").
 - **The first address.** On an account without any address (the first
   administrator, an account made with a username alone), the first one whose
-  link is followed becomes the primary one, whether it was a row or a claim. An account that
+  link is followed becomes the primary one. An account that
   loses an unverified primary to whoever proved it has its oldest verified
   address as the primary again.
 - **Linking a sign-in provider** adds the provider's address, verified, when the
   sign-in vouches for it (see "Linked accounts"): the primary of an account that
   has none, else a further one.
 - **A new primary typed in the profile** (`PATCH /api/account` with an `email`):
-  it is the primary at once, unverified until its link is followed. The old
-  primary, when the person holds it verified, stays as another address and
-  goes on signing in; one that was not verified is replaced. Typing an address
-  the account already holds verified, or another spelling of the same mailbox,
-  makes it the primary, verified as it was. `409 email_limit` when the account
-  has 10 addresses already; `409 primary_email` for `""` while it has others;
-  `409 last_method` when a verified address would go and nothing else signs the
-  person in.
+  pending like an added one (see there). An address the account already holds
+  verified, or another spelling of the primary one, is set at once. `409
+  primary_email` for `""` while it has others; `409 last_method` when a verified
+  address would go and nothing else signs the person in.
 - **Verify again.** `POST /api/account/emails/verify` with `{"email", "lang"}`
-  sends a new link (the earlier link of that address stops working; links of
-  the account's other addresses keep working). `202`. The primary is
-  `POST /api/account/email/verify`'s. `409 email_verified` when the person
-  holds the address already; `404 not_found` for an address the account does
-  not have; the same caps.
+  sends a new link to an address of the account or a pending one, the pending
+  primary included (the earlier link of that address stops working; links of the
+  account's other addresses keep working). `202`. The primary is
+  `POST /api/account/email/verify`'s. `409 email_verified` when the person holds
+  the address already; `404 not_found` for an address the account neither has
+  nor waits for; the same limits.
 - **Make primary.** `POST /api/account/emails/primary` with `{"email"}`:
   `200 {"user": {…}}`. Only an address the person holds verified (not one only
-  a tenant administrator marked): `409 email_unverified` otherwise. The old
+  a tenant administrator marked): `409 email_unverified` otherwise, and for a
+  pending one. The old
   primary stays as another address. The new and the old primary are told.
 - **Remove.** `DELETE /api/account/emails/{email}`: `204`, with the links sent
-  to it; for a pending claim it withdraws the claim (its link stops working). Never the primary: `409 primary_email` (make another primary first).
+  to it; for a pending one it withdraws the request (its link stops working). Never the primary: `409 primary_email` (make another primary first).
   `409 last_method` for the last address the person holds verified when nothing
   else signs them in (no password, passkey or linked sign-in that works).
   The primary is told, and the removed address when it was verified.
@@ -16438,6 +16440,18 @@ the user, whose `quota` is the person's own limits as they are now.
   caller's address, `registration.perHour` registrations a tenant an hour, 1,000
   pending registrations a tenant, 1,000 messages waiting on the server. Counts
   are in memory, like 2.8's.
+- **One's own addresses** (`POST /api/account/email/verify`,
+  `POST /api/account/emails`, `…/emails/verify` and a new `email` of
+  `PATCH /api/account`) have limits of their own: in an hour 3 messages for one
+  account and address, 10 for one account and the 5 of the caller's address,
+  over them `429 rate_limited`. One address also gets at most 3 such messages an
+  hour over all accounts; past that the request is answered as usual, nothing is
+  sent and the link sent before keeps working. They spend nothing of the 3 an
+  hour that a registration or another request to the address counts.
+- **A full table of counts** (10,000 addresses or callers) refuses nobody: new
+  ones are counted approximately, in a fixed 1 MiB, erring only toward refusing
+  early. The messages only the holder of an account can cause are counted in a
+  table of their own, which strangers cannot fill.
 - **Domains**: `registration.domains` limits who may register by address.
 - Tokens are 32 random bytes, sent only in the link's fragment (never a query:
   not in logs or `Referer`), stored only as a SHA-256 hash, single use.
@@ -16486,7 +16500,7 @@ not fill the log).
 | `site_admin_explicit` | 400 | an administrator of the default tenant made by hand without saying whether it is a site administrator (`siteAdmin`) |
 | `people_limit` | 409 | an account that would take its tenant over `quota.people`: accepting an invite, confirming a registration, approving a join request, restoring a person from the recycle bin (the item stays in the bin); `?sso_error=people_limit` for a sign-in |
 | `password_reset_off` | 403 | asking for a reset while mail is not enabled |
-| `mail_not_configured` | 409 | opening registration, asking for a verification, or sending a reset while mail is not enabled |
+| `mail_not_configured` | 409 | opening registration, asking for a verification, a person's own new email address, or sending a reset while mail is not enabled |
 | `mail_needs_public_url` | 400 | enabling mail without `--public-url` |
 | `mail_insecure` | 400 | `security: "none"` to a host that is not loopback (for an organization's own sender, `none` at all) |
 | `mail_host_not_public` | 400 | an organization's own mail server named by an address that is not public (loopback, private, link-local) or by a name of this machine (`localhost`, `.local`, `.internal`) |
@@ -18647,7 +18661,7 @@ day's limit is not queued, and what asked for it answers `429 rate_limited` with
 rows it did not send say `mail: "limited"` and carry the link to hand over, as for
 a full queue. The flows that never say whether an address exists keep saying the
 same, and log it. **Security mail is counted but never held to the limit**:
-a verification (`verify`, `email_claim`, `email_claim_primary`), a reset (`reset`, `reset_sso`) and a
+a verification (`verify`, `email_claim`, `email_claim_primary`, `email_held`), a reset (`reset`, `reset_sso`) and a
 registration's messages (`register_*`), so that anonymous requests cannot use up
 a tenant's allowance and lock its people out of their passwords. The slot is
 taken in memory in one step on top of the day's written count (read outside any
@@ -21634,7 +21648,7 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `join_limit` | 429 | a tenant holds 1,000 requests to join waiting already |
 | `tenant_disabled` | 409 | approving a request to join a disabled tenant |
 | `join_decided` | 409 | approving, denying or withdrawing a request to join that is no longer waiting (decided, withdrawn, canceled or expired) |
-| `email_taken` | 409 | setting an address another account holds, verified or not (also a deleted account until its purge) |
+| `email_taken` | 409 | setting an address another account holds, verified or not (also a deleted account until its purge), by an administrator or by following a link; a person's own request to add or change an address never says so |
 | `email_not_ascii` | 400 | an address with characters outside ASCII while `users.emailNonAscii` is off; also asking to verify such a stored address then |
 | `feature_off` | 403 | the tenant does not have the feature (`features.*`) what was asked needs; with `feature` (and `permission`, the key, when a route's key needs it); the message is a capitalized sentence naming it ("The API tokens feature is turned off for this organization.") |
 | `takeover_required` | 403 | an administrator who is not a member of the space asked for what only taking it over gives (see "Taking over a space") |

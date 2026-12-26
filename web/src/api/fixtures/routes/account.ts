@@ -41,6 +41,20 @@ function emailsOf(c: Ctx): AccountEmail[] {
   return [...own, ...c.data.area.account.emails.filter((e) => !e.primary)]
 }
 
+// The server can send a link.
+const mailOn = (c: Ctx) => c.data.auth.forgot || c.data.admin.mail.enabled
+const needMail = (c: Ctx) => {
+  if (!mailOn(c)) throw new Refusal(409, 'mail_not_configured', 'Mail is not enabled.')
+}
+const sameEmail = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+// The message a new address gets. It goes to every address alike; one another account holds proved is told that it is
+// in use, and gets no link.
+function mailNewAddress(c: Ctx, to: string, kind: 'verify' | 'email_claim_primary') {
+  const held = c.data.auth.users.some((o) => o !== me(c) && o.emailVerified && sameEmail(o.email, to))
+  c.data.sent.mail.push(held ? { to, kind: 'email_held', token: '' } : { to, kind, token: `${kind}-${to}` })
+}
+
 // A token as the list says it: its state follows the clock.
 function tokenView(c: Ctx, t: ApiToken): ApiToken {
   const expired = t.expires !== null && Date.parse(t.expires) <= c.now()
@@ -184,28 +198,24 @@ export const accountRoutes: Route[] = [
         if (email !== undefined) delete a.emailPending
         return { user: plain(u) }
       }
-      // As the server answers: an address another account holds verified is 409, and one held unverified waits for
-      // its link (the account keeps its own) when mail can send it, else it is 409 too.
-      const holder = c.data.auth.users.find(
-        (o) => o !== u && o.email !== '' && o.email.toLowerCase() === email.toLowerCase(),
-      )
-      if (holder && (holder.emailVerified || !c.data.admin.mail.enabled))
-        throw new Refusal(409, 'email_taken', 'Another account has that email address.')
-      if (holder) {
+      // As the server answers: an address the account holds, or another spelling of its primary one, is set at once.
+      const several = c.data.features['accounts.multipleEmails']
+      const own = several ? a.emails.find((e) => !e.pending && e.verified && sameEmail(e.email, email)) : undefined
+      if (email !== '' && !own && !sameEmail(email, u.email)) {
+        // Every other address waits for its link, whoever holds it; the account keeps its own.
+        needMail(c)
+        a.emails = a.emails.filter((e) => !(e.pending && sameEmail(e.email, email)))
         a.emailPending = email
-        c.data.sent.mail.push({ to: email, kind: 'email_claim_primary', token: `claim-${email}` })
+        mailNewAddress(c, email, 'email_claim_primary')
         return { user: plain(u), emailPending: email }
       }
-      // A new address is not verified until its link is followed.
       delete a.emailPending
       // With several addresses the old one stays when it was verified, and one of the account's own keeps what it is.
-      const several = c.data.features['accounts.multipleEmails']
-      const own = several ? a.emails.find((e) => e.email.toLowerCase() === email.toLowerCase()) : undefined
       a.emails = a.emails.filter((e) => e !== own)
-      if (several && u.email && u.emailVerified)
+      if (several && email !== '' && u.email && u.emailVerified && !sameEmail(email, u.email))
         a.emails.push({ email: u.email, primary: false, verified: true, created: u.created })
-      u.email = email
       u.emailVerified = own?.verified === true
+      u.email = email
       return { user: plain(u) }
     },
   ],
@@ -310,9 +320,13 @@ export const accountRoutes: Route[] = [
     'POST',
     '/api/account/emails',
     (c) => {
+      needMail(c)
       const a = c.data.area.account
-      a.emails.push({ email: c.body.email, primary: false, verified: false, created: rfc3339(c.now()) })
-      c.data.sent.mail.push({ to: c.body.email, kind: 'verify', token: `verify-${c.body.email}` })
+      const email = String(c.body.email ?? '')
+      if (emailsOf(c).some((e) => sameEmail(e.email, email)))
+        throw new Refusal(409, 'exists', 'That address is already on your account.')
+      a.emails.push({ email, primary: false, verified: false, pending: true, created: rfc3339(c.now()) })
+      mailNewAddress(c, email, 'verify')
       return reply(202, { sent: true })
     },
   ],
@@ -320,7 +334,8 @@ export const accountRoutes: Route[] = [
     'POST',
     '/api/account/emails/verify',
     (c) => {
-      c.data.sent.mail.push({ to: c.body.email, kind: 'verify', token: `verify-${c.body.email}` })
+      needMail(c)
+      mailNewAddress(c, c.body.email, 'verify')
       return { sent: true }
     },
   ],
@@ -331,6 +346,8 @@ export const accountRoutes: Route[] = [
       const u = me(c)
       const a = c.data.area.account
       const next = a.emails.find((e) => e.email === c.body.email)
+      if (next?.pending)
+        throw new Refusal(409, 'email_unverified', 'Only a verified address can be the primary one; confirm it first.')
       if (next) {
         // The old primary becomes one of the others.
         if (u.email) a.emails.push({ email: u.email, primary: false, verified: u.emailVerified, created: u.created })
@@ -347,6 +364,7 @@ export const accountRoutes: Route[] = [
     (c) => {
       const a = c.data.area.account
       a.emails = a.emails.filter((e) => e.email !== c.params.email)
+      if (a.emailPending === c.params.email) delete a.emailPending
     },
   ],
   [

@@ -137,34 +137,36 @@ export const mailEn: MailMessages = {
     title: 'Email addresses',
     help: 'The primary address identifies your account and gets its notices. Any verified address signs in and resets your password. A new address takes effect once you follow the link sent to it.',
     helpNoMail:
-      'The primary address identifies your account. This server sends no mail, so no other address can be added here; change the primary address under Edit profile.',
+      'The primary address identifies your account. This server sends no mail, so addresses cannot be added or changed here. Ask a site administrator.',
     none: 'No email address yet',
-    noneNoMail: 'This server sends no mail, so an address cannot be added here. Type it under Edit profile.',
+    noneNoMail: 'This server sends no mail, so an address cannot be added here. Ask a site administrator to set it.',
     markedHelpNoMail:
       'An administrator marked it verified. It can be the primary address once you confirm it yourself, which needs a server that sends mail.',
     primary: 'Primary',
     verified: 'Verified',
     unverified: 'Not verified',
     pending: 'Waiting for confirmation',
-    pendingHelp: 'Follow the link sent to this address to add it. Remove it to withdraw the request.',
+    pendingHelp:
+      'An address waits until the link sent to it is followed. One that already belongs to another account gets a message with no link. Remove an address to withdraw the request.',
     marked: 'Marked verified by an administrator',
     markedHelp: 'An administrator marked it verified. Confirm it yourself before it can be the primary address.',
     relayHelp:
       'The primary address is an Apple relay address. Others do not recognize you by it, and mail stops if you turn off forwarding at Apple. Add an address that you use and make it the primary address.',
     verify: 'Verify',
+    resend: 'Send again',
     makePrimary: 'Make primary',
     remove: 'Remove',
     removeAsk: 'Remove…',
     add: 'Add an address',
     addTitle: 'Add an email address',
     addHelp:
-      'A verification message is sent to this address. It can be used to sign in only after you follow the link in it.',
+      'A message is sent to this address. It is added once you follow the link in it; if it already belongs to another account, the message says so.',
     address: 'Email address',
     send: 'Send the message',
     sending: 'Sending…',
     cancel: 'Cancel',
     sent: (email: string) =>
-      `A verification message is on its way to ${email}. Once you follow its link, the address shows as verified.`,
+      `A message is on its way to ${email}. Once you follow the link in it, the address shows as verified.`,
     madePrimary: (email: string) => `${email} is now the primary address.`,
     removeTitle: 'Remove this address?',
     removeBody: (email: string) =>
