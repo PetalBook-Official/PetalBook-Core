@@ -15,6 +15,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useStepInPage } from '@/lib/layers'
 import { stepTo } from '@/lib/pageMotion'
 import { isAdminPath, realmOf } from '@/lib/realm'
+import { placeOf } from './PageBehind'
 import { isSettingsPath, useHeldSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
 
 type Held = React.ContextType<typeof LocationContext>
@@ -77,12 +78,6 @@ class PageStep extends Component<{ real: Location; type: Held['navigationType'];
   }
 }
 const ADMIN = 'admin'
-
-// The place the dialog was opened from, if it is a place of the app.
-function placeOf(from: string | undefined): string | null {
-  if (!from || !from.startsWith('/') || from.startsWith('//') || isSettingsPath(from)) return null
-  return from === '/' ? null : from
-}
 
 export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: ReactNode }) {
   const real = useLocation()
