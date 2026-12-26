@@ -1567,8 +1567,8 @@ First the unsent text is settled, by the page: it lets the editors finish saving
 anything is left in the window's storage it asks whether to send it first, keep it on
 this device or delete it (storage-and-sync.md, "Signing out"). Then it calls
 `account.signOut`, with `keep` for a shell that lists `account.signOut.keep` (apps.md
-§7.2). What is left in the copies (server-spaces-offline.md §3.4) the page does not know:
-the app asks about that. Only then are the steps below taken. Signing out here
+§7.2). What is left in the copies (server-spaces-offline.md §3.4) the page asks about in the same
+question, and passes the answer on as `changes`. Only then are the steps below taken. Signing out here
 removes the copies. That is the difference from a sign-out made elsewhere, which
 keeps them, read-only.
 
@@ -1580,7 +1580,11 @@ included.
    the server.
 2. `POST /oauth/revoke` with the refresh token. If the network is down it is
    retried at the next start; the token is kept encrypted until then, marked
-   for revocation, and not otherwise used.
+   for revocation, and not otherwise used. **The exception is a system without a key store**
+   (§12.3), where the token is never written: signed out there without a network, and quit
+   before it is back, the app cannot tell the server any more. The person is signed out on
+   this device all the same; the device stays in the list of "Signed-in devices" until it is
+   removed there.
 3. `POST /api/logout` in the partition, which ends the window's session.
 4. `session.clearStorageData()` on the partition; with `keep: true` its cookies, caches
    and databases (the last answers of the server) only, and the texts in its localStorage stay for the same person's next

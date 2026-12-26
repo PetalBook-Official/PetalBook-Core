@@ -510,6 +510,75 @@ describe('signing out with changes in a kept space', () => {
   })
 })
 
+describe('a sign-out that waits for the network', () => {
+  const answer = (which: string) =>
+    $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
+  const called = (name: string) => engine!.shell.calls.filter((c) => c.name === name)
+  const ask = async (more: string[], answers: Record<string, unknown>) => {
+    let sends = false
+    await start({
+      kept: true,
+      path: () => '/me',
+      online: () => sends,
+      shell: { calls: ['account.signOut', 'account.signOut.keep', ...more], answers },
+    })
+    await act(async () => {
+      engine!.device.data.spaces[0].pages.find((p) => p.id === id)!.body = '在设备上写的\n'
+      engine!.changed()
+    })
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('send') !== null, 'the question', 750)
+    sends = true
+  }
+
+  it('is ended by the person while the app sends, and nobody is signed out', async () => {
+    let end: (why: unknown) => void = () => undefined
+    await ask(['account.signOut.cancel'], {
+      'account.signOut': () => new Promise((_, no) => (end = no)),
+      'account.signOut.cancel': () => end({ code: 'canceled' }),
+    })
+    await click(answer('send'))
+    await settle(() => called('account.signOut').length === 1, 'the app signs out', 750)
+    expect(answer('stop')!.disabled).toBe(false)
+    await click(answer('stop'))
+    await settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+    expect(called('account.signOut.cancel')).toHaveLength(1)
+    expect(window.location.pathname).not.toBe('/login')
+    expect(button(t.userMenu.signOut)).toBeDefined()
+  })
+
+  it('has no such button in an app that cannot end it', async () => {
+    await ask([], { 'account.signOut': () => new Promise(() => undefined) })
+    await click(answer('send'))
+    await settle(() => called('account.signOut').length === 1, 'the app signs out', 750)
+    expect(answer('stop')!.disabled).toBe(true)
+  })
+
+  it('is ended while the engine sends a space, and asks again', async () => {
+    await ask([], {})
+    const real = globalThis.fetch
+    let sent = 0
+    let off = false
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith('/settle')
+        ? new Promise((_, no) => {
+            sent++
+            init!.signal!.addEventListener('abort', () => {
+              off = true
+              no(new DOMException('', 'AbortError'))
+            })
+          })
+        : real(input, init)) as typeof fetch
+    await click(answer('send'))
+    await settle(() => answer('stop') !== null && sent > 0, 'the sending', 750)
+    await click(answer('stop'))
+    await settle(() => answer('send') !== null, 'the question again', 750)
+    expect(off).toBe(true)
+    expect(called('account.signOut')).toHaveLength(0)
+  })
+})
+
 describe('signing out when the app cannot', () => {
   // (Those of the test before are not this one's.)
   afterEach(settleToasts)

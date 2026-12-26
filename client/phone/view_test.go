@@ -45,7 +45,7 @@ func TestTheDocumentSaysWhatTheEngineAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, doc, ok := strings.Cut(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n## Kept spaces on a phone: `/device/api`\n")
+	_, doc, ok := strings.Cut(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n## Kept spaces on a device: `/device/api`\n")
 	if !ok {
 		t.Fatal("the section is gone")
 	}

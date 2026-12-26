@@ -1,6 +1,7 @@
 // The row above the app while PetalBook cannot be reached (docs/design/connection.md, "What is said"): the announcement
 // bar's, on a gray of its own. It comes and goes by itself (lib/offlineBar), under any other row that is there. To a
-// screen reader the state is told by the label's region (components/ConnectionLabel) alone.
+// screen reader the state is told by the label's region (components/ConnectionLabel) alone. In the same row the app says that
+// its own engine stays stopped, in the words of this computer's pages, and starts it again.
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { CircleCheck, CloudOff, RotateCw } from 'lucide-react'
 import { connection } from '@/api/exchange'
@@ -12,9 +13,10 @@ import { anyStuck } from '@/editor/saveController'
 import { allGoByThemselves, onUnsent } from '@/editor/unsentTexts'
 import { useKeyboardOpen } from '@/hooks/use-keyboard-open'
 import { useSystemOffline } from '@/hooks/use-system-offline'
-import { tcn } from '@/i18n/connection'
+import { tcn, tcnHere } from '@/i18n/connection'
 import { typing } from '@/lib/motion'
-import { tryAgain, useTrying } from '@/lib/tryAgain'
+import { restartsEngine } from '@/lib/shell'
+import { tryAgain, tryEngine, useTrying, useTryingEngine } from '@/lib/tryAgain'
 import { cn } from '@/lib/utils'
 import { useOfflineBar, type Told } from '@/lib/offlineBar'
 import { underPicture } from '@/lib/pageBack'
@@ -62,7 +64,7 @@ function watchOthers(fn: () => void) {
 const isKept = () => allGoByThemselves() && !anyStuck()
 
 export function OfflineBar() {
-  const { told, here } = useOfflineBar()
+  const { told, here, engine } = useOfflineBar()
   // A keyboard on the screen leaves no room for it, and the page is laid out for that: it comes when the keyboard goes.
   const keyboard = useKeyboardOpen()
   const el = useRef<HTMLDivElement>(null)
@@ -73,28 +75,40 @@ export function OfflineBar() {
   const cause = useSyncExternalStore(connection.subscribe, connection.cause)
   const noNetwork = useSystemOffline()
   const goes = useSyncExternalStore(onUnsent, isKept)
-  const trying = useTrying()
+  const [ofServer, ofEngine] = [useTrying(), useTryingEngine()]
 
   // What it said last holds while it goes; and until the label says otherwise nothing is back.
   const saying = {
+    engine,
     back: told === 'back',
     kept: goes,
-    reason: cause === 'none' ? (noNetwork ? tcn.bar.reason.offline : '') : cause ? tcn.bar.reason[cause] : '',
+    reason: engine
+      ? ''
+      : cause === 'none'
+        ? noNetwork
+          ? tcn.bar.reason.offline
+          : ''
+        : cause
+          ? tcn.bar.reason[cause]
+          : '',
   }
   const [last, setLast] = useState(saying)
   // (Back, but not said yet: the reason and the promise stay as they were.)
-  const next = told === 'back' ? saying : told === 'away' && cause !== null ? saying : last
-  if (next.back !== last.back || next.kept !== last.kept || next.reason !== last.reason) setLast(next)
+  const next = told === 'back' ? saying : told === 'away' && (engine || cause !== null) ? saying : last
+  if (next.engine !== last.engine || next.back !== last.back || next.kept !== last.kept || next.reason !== last.reason)
+    setLast(next)
   if (!drawn) return null
 
-  const away = trying === null ? tcn.label.away : tcn.bar[trying]
+  const words = next.engine ? tcnHere : tcn
+  const trying = next.engine ? ofEngine : ofServer
+  const away = trying === null ? words.label.away : words.bar[trying]
   // Under another row there is one line: what is written comes before the reason, which a narrow window has no room for.
   // Alone, a narrow window has two.
   const { reason } = next
-  const kept = next.kept && (under ? tcn.bar.keptBrief : tcn.bar.kept)
+  const kept = next.kept && (under ? words.bar.keptBrief : words.bar.kept)
   const rest = reason && kept && !under ? tcn.whole(reason, kept) : kept || reason
   const wide = rest ? tcn.whole(away, rest) : away
-  const more = next.kept ? (under ? tcn.bar.keptShort : tcn.bar.keptBrief) : under ? '' : reason
+  const more = next.kept ? (under ? words.bar.keptShort : words.bar.keptBrief) : under ? '' : reason
   const narrow = more ? tcn.whole(away, more) : away
   const busy = trying === 'trying'
   const Icon = next.back ? CircleCheck : busy ? RotateCw : CloudOff
@@ -103,10 +117,10 @@ export function OfflineBar() {
       elRef={el}
       look={LOOK}
       height="--offline-text"
-      on={next.back ? 'back' : (trying ?? 'away')}
+      on={`${next.engine ? 'engine ' : ''}${next.back ? 'back' : (trying ?? 'away')}`}
       leaving={!want}
       under={under}
-      aria-label={tcn.bar.region}
+      aria-label={words.bar.region}
       data-slot="offline-bar"
       data-told={next.back ? 'back' : 'away'}
       lead={
@@ -117,7 +131,7 @@ export function OfflineBar() {
       }
       text={
         next.back ? (
-          tcn.bar.back
+          words.bar.back
         ) : (
           <>
             <span className="max-md:hidden">{wide}</span>
@@ -126,14 +140,15 @@ export function OfflineBar() {
         )
       }
       actions={
-        !next.back && (
+        !next.back &&
+        (!next.engine || restartsEngine()) && (
           <RowButton
             icon={RotateCw}
-            label={tcn.tryAgain}
+            label={next.engine ? words.restart : words.tryAgain}
             // The icon before the words turns, and the words say it.
             disabled={busy}
             focusableWhenDisabled
-            onClick={() => void tryAgain()}
+            onClick={() => void (next.engine ? tryEngine() : tryAgain())}
             className={cn(LOOK.button, under ? LOW : LOW_WINDOW, busy && 'opacity-50')}
           />
         )

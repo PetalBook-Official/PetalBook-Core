@@ -28,7 +28,8 @@ export type Phase =
   | { is: 'asking' }
   | { is: 'sending'; at: number; of: number; stop: () => void; stopping: boolean }
   // The answer is given, and the session is being ended.
-  | { is: 'leaving' }
+  // (`stop`: the app is still sending, and can be told to end that.)
+  | { is: 'leaving'; stop?: () => void; stopping?: boolean }
 export interface Shown {
   open: boolean
   asks: Asks

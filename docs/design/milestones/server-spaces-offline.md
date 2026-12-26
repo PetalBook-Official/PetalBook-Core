@@ -871,6 +871,13 @@ apps.md §9.6.
   without an answer does not mean that it is away: the page then asks for the list of
   copies, and only if that is not answered either does it count as away. A write that
   fails again and again is therefore tried less and less often.
+- **An engine that stays stopped is said.** The app starts it again after 1, 2, 4 and 8
+  seconds without a word, and then gives up until a person asks for it. The page hears that
+  from `/device/api` (`503` with `stopped`) and says it in the row above the app, in the words
+  of this computer's own pages ("PetalBook is not responding"), with Restart
+  (`engine.restart`). It does so only where it matters: with a space on the device's side, or
+  without a connection. It comes before "Not connected". What was written stays in the
+  window's storage and is saved after the restart.
 - If the server refuses the changes, the space stays on its copy and says why.
 - The last answers for session, settings, preferences and the space list are kept on
   the device, so the app starts without a connection.
@@ -1179,29 +1186,33 @@ From the server, or from a device:
 |---|---|---|---|---|
 | `copies.list` | call | none | `[{space, state, unsent}]` | Hidden |
 | `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told | Hidden |
-| `copies.changed` | event | `{space, state}`, to every window of the account; also when the engine is there again | | |
+| `copies.changed` | event | `{space, state}`, to every window of the account; without members when it is about the engine itself: it is there again, or stays stopped | | |
 | `engine.request` | call | `{method, path, headers, body}`: a write below `/device/api` | `{status, headers, body}`, as the engine answered | The page sends it with `fetch` |
 | `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as files" is not offered |
+| `account.signOut.cancel` | call | none | none, at once. The `account.signOut` that is under way ends with `code: 'canceled'` and the person stays signed in, or as it would have when something was deleted already | Stop cannot be pressed while the shell signs out |
+| `engine.restart` | call | none | none, once the engine that stayed stopped is there again; rejects when it is not | The row has no Restart |
 | `copies.export` | call | `{space}` | none, once the changes of that space that were not sent, and the texts kept beside it, are saved as files where the person chose; rejects with `code: 'canceled'` when they chose nothing, and with another when it failed | The page says nothing of texts kept beside a space |
 | `net.changed` | event | `{online}` | | `navigator.onLine` |
 
 - A page uses the engine, on a phone and on a computer, when the shell lists both
   `copies.set` and `copies.changed`, and the engine answers `GET /device/api/copies` (docs/api.md,
-  "Kept spaces on a phone"). It asks the engine for the list, not `copies.list`.
+  "Kept spaces on a device"). It asks the engine for the list, not `copies.list`.
 - `engine.request` is for a web view that hands the app no body of an intercepted
   request, as Android's. Reads always go with `fetch`.
 - `account.signOut` gets `changes` from a page that uses the engine. `send`: nothing is
   left, and the shell rejects with `code: 'unsent'` when something is. `export`: the shell
   saves the changes as files first, and rejects when that was not done. `discard`: the
   person chose to delete them. After `unsent` the page asks the person again, also when it
-  found nothing itself: the app may have texts of a space that is on no list.
+  found nothing itself: the app may have texts of a space that is on no list. With a network
+  on which nothing moves `send` can take minutes, so the person can end it
+  (`account.signOut.cancel`), as they can the sending before it.
 - Texts kept beside a space (`aside`, docs/api.md) are deleted 30 days after the person was
   told of them, so the page tells of them only where `copies.export` is listed. It reports
   them as told when the message is put away or `copies.export` has answered; an export alone
   does not count, since the person may not have got the files.
 
-They are added calls and events, so the bridge major stays 1. None exists yet;
-they are built with the desktop's account window. The window does not change place,
+They are added calls and events, so the bridge major stays 1. The desktop's account window
+lists them all but `engine.request` and `net.changed`. The window does not change place,
 so no call hands a page over.
 
 ## 8. Phones: what carries over
@@ -1273,7 +1284,7 @@ so no call hands a page over.
   nothing listens on the network. Only `GET` and `HEAD` are answered until writing is
   switched on (`Options.Writes`), and neither cookies nor credentials are passed on. The
   routes, what may be written, the state of the copies and `settle` are in docs/api.md,
-  "Kept spaces on a phone".
+  "Kept spaces on a device".
 - **The read is `GET …/changes`**, because a phone has no Git (decided 2026-12-23).
   The desktop goes on fetching with `upload-pack`.
   - The device says which commit it has and gets the files that differ, with the text

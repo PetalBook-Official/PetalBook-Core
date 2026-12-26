@@ -1,7 +1,7 @@
 package phone
 
 // What the web app is told of the copies themselves, below /device/api/copies
-// (docs/api.md, "Kept spaces on a phone"). All else below /device/api is a route
+// (docs/api.md, "Kept spaces on a device"). All else below /device/api is a route
 // of a server, by the same address and with the same answer. A space has the id
 // it has on the server, so nothing is translated.
 

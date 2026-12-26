@@ -6,7 +6,7 @@ import { addressNow } from '@/lib/fileAddress'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { ApiError, fileUrl, spaceApi } from './client'
 
-// The requests of a space that is with the engine in the app (docs/api.md, "Kept spaces on a phone: `/device/api`").
+// The requests of a space that is with the engine in the app (docs/api.md, "Kept spaces on a device: `/device/api`").
 
 let shell: FakeShell | undefined
 let asked: { url: string; init?: RequestInit }[]

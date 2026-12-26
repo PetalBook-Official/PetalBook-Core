@@ -113,7 +113,7 @@ export const deviceCopies = {
 }
 export const copyOf = (space: string): Copy | undefined => state.copies.find((c) => c.space === space)
 
-async function ask<T>(o: Pick<ToDevice, 'method' | 'path' | 'patient'> & { body?: object }): Promise<T> {
+async function ask<T>(o: Pick<ToDevice, 'method' | 'path' | 'patient' | 'signal'> & { body?: object }): Promise<T> {
   const write = o.method !== 'GET'
   const { status, text } = await toDevice({
     ...o,
@@ -519,14 +519,15 @@ export async function readCopies(): Promise<void> {
 
 /**
  * Sends what a kept space has, for who signs out. Resolves to why something is left, null for nothing. (The space may stay
- * with the device; signing out ends it.)
+ * with the device; signing out ends it.) `signal` ends the wait, also for a network on which nothing moves.
  */
-export async function sendCopy(space: string): Promise<string | null> {
+export async function sendCopy(space: string, signal?: AbortSignal): Promise<string | null> {
   try {
     const said = await ask<{ settled?: boolean; reason?: string }>({
       method: 'POST',
       path: at(space, 'settle'),
       patient: true,
+      signal,
     })
     return said.settled === true ? null : (said.reason ?? 'unsent')
   } catch {

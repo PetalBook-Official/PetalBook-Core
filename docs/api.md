@@ -50,7 +50,7 @@ The web app talks to the server only through this API.
   `app_refused`, `app_session_scope`, `copy_removed` (403), `device_limit`,
   `signin_expired`, `signin_failed` and `signin_unfinished` (409); see "Offline copies: the routes of a device" and
   "The sign-in of an app, and the copies an organization sees".
-  An engine on a phone adds `online_only` (409); see "Kept spaces on a phone".
+  An engine on a phone adds `online_only` (409); see "Kept spaces on a device".
   The engine of an app (desktop or phone) answers `device_full` (507) when its
   device has no room left: what was to be written was not stored, and the page
   keeps the text it sent.
@@ -697,7 +697,7 @@ A desktop shell runs the engine as its child with the hidden flag
 
 `petalbook-engine account --dir DIR --app-launch [--listen 127.0.0.1:0]
 [--lock-wait 60s]` keeps the spaces of one signed-in person of one server for a
-desktop app: the engine of "Kept spaces on a phone" over loopback. Only a shell
+desktop app: the engine of "Kept spaces on a device" over loopback. Only a shell
 runs it (contract version 1, the `api` of the ready line). The secret, `--listen`,
 the ready line and the end of stdin are those of `--app-launch` above. Before it
 listens it takes the lock of DIR, waiting up to `--lock-wait` for an older
@@ -706,7 +706,7 @@ process. No account is open at the start. Logs go to standard error.
 **Every request** carries `Authorization: Bearer <secret>` and a loopback `Host`;
 otherwise `403 forbidden`. There is no cookie and no ticket.
 
-**The page's requests**, `/device/api/…`, are answered as "Kept spaces on a phone"
+**The page's requests**, `/device/api/…`, are answered as "Kept spaces on a device"
 says, with `PetalBook-API: 1`. `503` without that header, with `closed` or another
 word as `error`, is no answer: no account is open, the process is stopping, or a
 write may or may not have been made.
@@ -14323,13 +14323,13 @@ An item is `{"user": {"id", "username", "name"}, "space": {"id", "name"}, "insta
 yet that the copy is gone) or `removed`. `seen` is exact to the day. `lastFetch`,
 `unsentAt`, `removalAsked` and `removed` are left out while there is nothing to say.
 
-## Kept spaces on a phone: `/device/api`
+## Kept spaces on a device: `/device/api`
 
-A phone app has the engine in it (`client/phone`), which keeps spaces of one person of
-one server on the device. The app hands it each request of the web app whose address
-begins with `/device/api/` (`docs/design/apps.md` §6.9). On a phone nothing listens on
-the network; a desktop app runs the engine as a process of its own ("The engine of an
-account"). No cookie, credential or `Authorization` of the page's reaches it. The page chooses by the address
+An app has an engine that keeps spaces of one person of one server on the device, and
+hands it each request of the web app whose address begins with `/device/api/`
+(`docs/design/apps.md` §6.9). A phone app has it inside (`client/phone`), and nothing
+listens on the network; a desktop app runs it as a process of its own on the loopback
+address ("The engine of an account"). No cookie, credential or `Authorization` of the page's reaches it. The page chooses by the address
 whom it asks, a server (`/api`) or the device.
 
 **The routes are the server's.** `/device/api/<route>` is asked and answers as
@@ -14347,13 +14347,17 @@ that ended, is shown as it is.
 Changes come and go, and an attachment is fetched when a person opens it; none is fetched
 otherwise.
 
-**Writing has a switch**, `Options.Writes`, which the app does not set yet. While it is
+**Writing has a switch**, `Options.Writes`, which the phone apps do not set yet and the
+desktop app does. While it is
 off, every request but `GET` and `HEAD` is `403 no_permission`, an earlier version of a
 page is `503 not_cached`, and `/device/api/copies` with what is below it is not answered.
 What follows holds when it is on. A write needs `Content-Type: application/json`, and may
 have `PetalBook-Request` (see "Answers that never came"). Every answer of the engine's
 has `PetalBook-API: 1`, refusals and those of `/device/api/copies` too: the page takes one
-without it for something else's.
+without it for something else's. A `503` without it is an app whose engine does not
+answer now. With `{"error": "stopped"}` the app has tried to start it again and has given
+up: the page says so, and a person starts it (`engine.restart`,
+`docs/design/milestones/server-spaces-offline.md` §7). Any other `error` passes by itself.
 
 | Written on the device | Route below `/device/api/spaces/{space}` |
 |---|---|

@@ -15,7 +15,14 @@ import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { copiedPage, deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
-import { exportsAtSignOut, keepsAtSignOut, keepsSpaces, type LeaveChanges } from '@/lib/shell'
+import {
+  exportsAtSignOut,
+  keepsAtSignOut,
+  keepsSpaces,
+  stopSignOut,
+  stopsSignOut,
+  type LeaveChanges,
+} from '@/lib/shell'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
@@ -64,6 +71,15 @@ async function alone(work: () => Promise<boolean>): Promise<boolean> {
   }
 }
 
+// An app may still be sending, for as long as the network takes. Stopped, it signs nobody out, or it is too late for that.
+function sayLeaving(stopping = false) {
+  const stop = () => {
+    sayLeaving(true)
+    stopSignOut()
+  }
+  signOutAsk.phase({ is: 'leaving', ...(stopsSignOut() ? { stop, stopping } : {}) })
+}
+
 async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions): Promise<boolean> {
   // The session to end is this person's: the answers and the saving take a while, and another may sign in meanwhile.
   const madeFor = keepMadeFor()
@@ -94,7 +110,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   const asks = who !== null && viewAsId() === null
   let settled = asks ? await settleTexts(qc, who, same, o) : NOTHING
   if (!settled || !same()) return stay()
-  signOutAsk.phase({ is: 'leaving' })
+  sayLeaving()
   // What was set since the last batch goes to the person's file before the session ends.
   if (!o.held) await within(2000, syncedPrefs()?.flush())
   if (!same()) return stay()
@@ -123,7 +139,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
         } else throw e
         if (!next || !same()) return stay()
         settled = next
-        signOutAsk.phase({ is: 'leaving' })
+        sayLeaving()
       }
     }
   } catch (e) {
@@ -307,7 +323,7 @@ async function send(qc: QueryClient, who: string, texts: UnsentText[], stop: Abo
     for (const c of deviceCopies.get().copies) {
       if (stop.signal.aborted) break
       if (c.unsent === 0) continue
-      const why = await sendCopy(c.space)
+      const why = await sendCopy(c.space, stop.signal)
       const said = why === 'offline' ? 'answer' : 'now'
       if (why !== null)
         texts.filter((x) => x.kind === 'device' && x.space === c.space).forEach((x) => left.set(x.id, said))

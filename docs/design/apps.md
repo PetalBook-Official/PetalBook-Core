@@ -1002,7 +1002,7 @@ Calls (web to shell):
 | `signin.finish` | none | `{result: 'done'}`, or `{needs, …}` as the server's `409 signin_unfinished` says it, or `{result: 'failed', code?}` | The web's sign-in ends by itself |
 | `signin.external` | `{provider, address?, invite?, link?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
 | `passkey.get`, `passkey.create` | The server's options, the content of `publicKey` in the JSON form of WebAuthn | The credential in its JSON form; rejects with `code: 'canceled'` when the person closed the sheet. Used when both are listed | `navigator.credentials` |
-| `copies.list`, `copies.set`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
+| `copies.list`, `copies.set`, `copies.export`, `account.signOut.export`, `account.signOut.cancel`, `engine.restart`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
 
 Where a payload or a result is only described, slice A1 fixes its form.
 
@@ -1019,7 +1019,7 @@ Events (shell to web):
 | `account.changed` | `{user}`: the id, or `null` for nobody | After sign-in, when the device's sign-in ended, after sign-out |
 | `app.state` | `{active}` | The app came to the front or left it (the web refetches when it comes) |
 | `net.changed` | `{online}` | The system's network changed: a hint, never proof (§9.6) |
-| `copies.changed` | `{space, state}` | A copy's state changed (server-spaces-offline.md §7) |
+| `copies.changed` | `{space, state}`, or `{}` | A copy's state changed, or the engine is there again or stays stopped (server-spaces-offline.md §7) |
 
 **Signing in.** The page draws the sign-in and every step of it; the shell holds the
 credentials and opens the system's sheet. The routes are in docs/api.md, "The sign-in of
@@ -1076,7 +1076,7 @@ an app". A shell that lists `signin.finish` does all of this:
   server, and sends `POST /api/logout` with the old session once there is a connection. The page does not send it.
   When the shell can neither note that session on the disk nor tell the server, it rejects, and the person stays signed in. The
   account's other windows see `pb.signedIn` emptied and go to the sign-in page, also when the session cannot be asked for.
-- A page that uses the engine on a phone adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
+- A page that uses the engine adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
   spaces kept there, which go with the sign-out (server-spaces-offline.md §7).
 - A rejection has a `code`. `unsent`: there is something that was not sent, and the page asks what becomes of it.
   `canceled` (the person closed the window that saves the files) is a cancellation: the page says nothing, the person

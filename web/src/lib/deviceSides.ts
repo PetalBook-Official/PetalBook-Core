@@ -1,5 +1,5 @@
 // Whom a space is asked of in an app that keeps spaces on the device: the server (`/api`), or the engine in the app
-// (`/device/api`, docs/api.md, "Kept spaces on a phone"). This is the state of this window alone; lib/deviceCopies moves
+// (`/device/api`, docs/api.md, "Kept spaces on a device"). This is the state of this window alone; lib/deviceCopies moves
 // the spaces, in all windows, and api/client asks here for every request. Without the engine every answer is "server".
 //
 //   - A page that is open stays on the side it was read from until its last save is through (`holdPage`), but for a space
