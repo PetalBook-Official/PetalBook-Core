@@ -197,6 +197,9 @@ func TestCoreErrorCodesAreListed(t *testing.T) {
 	if err := json.Unmarshal(data, &listed); err != nil {
 		t.Fatal(err)
 	}
+	if !sort.StringsAreSorted(listed) {
+		t.Error("web/src/i18n/errorCodes.json is not sorted, as the server's -update-codes writes it")
+	}
 	on := map[string]bool{}
 	for _, c := range listed {
 		on[c] = true
