@@ -20034,6 +20034,8 @@ may manage (`404 not_found` otherwise).
   organization's own server never sees which invitations were not sent. Unlike security mail it is held to
   `rate.mailPerDay`, and an invitation that is not sent for what its holder is counts as one that was. On a server
   whose site sends no mail, an organization with a sender of its own sends none of these.
+  In the site's queue it is ordinary mail: it has none of the places kept for security mail, and counts against the 200 a
+  tenant may have waiting ("Queues"). One that finds no place is not sent, and is counted like the others.
 - **Ordinary mail** (an invitation into the tenant that sends it, a test) goes by the first of: the tenant's own
   sender, when it is enabled, its password can be opened, and the site allows it
   (`mail.ownSender`; asked again at each delivery, and a message of a tenant that
