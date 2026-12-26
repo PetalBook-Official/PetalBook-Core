@@ -76,9 +76,13 @@ set's own rule is unchanged: it may not import the client set, and not
 - `client/copies`: the copies of a PetalBook server's spaces on this device: the
   accounts, the first copy, the sync over the server's routes, and what becomes
   of a copy when access ends. Its test server is `client/copies/copiestest`.
-- `client/phone`: the engine as an app on a phone has it, in place of the command:
-  one account in one folder, and the reading routes without a port. It is the
-  second root of the client set, and nothing it reaches starts a program.
+- `client/phone`: the engine of an account as an app has it: one account in one
+  folder, and its routes without a port. A phone's app builds it in, and it is the
+  second root of the client set; on a computer it is `petalbook-engine account`.
+  Nothing it reaches starts a program.
+- `client/phone/wire`: what every app's shell and that engine say to each other:
+  the options, the error words, the token answer, the state and the choices at a
+  sign-out.
 - `client/drafts`: the draft engine, which takes a database and the spaces it
   is given and knows nothing of tenants.
 - `internal/importer`, `client/webui`, `internal/webdist` and

@@ -338,7 +338,7 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 		opt.Transport = http.DefaultTransport
 	}
 	if opt.FreeDisk == nil {
-		opt.FreeDisk = freeDisk
+		opt.FreeDisk = FreeDisk
 	}
 	if opt.Device == "" {
 		opt.Device, _ = os.Hostname()

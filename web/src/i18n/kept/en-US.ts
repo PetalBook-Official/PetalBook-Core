@@ -1,4 +1,4 @@
-// The spaces a phone's app keeps on the device (docs/design/apps.md, §6.8; server-spaces-offline.md, §4.3).
+// The spaces an app keeps on the device (docs/design/apps.md, §6.8; server-spaces-offline.md, §4.3).
 export const keptEn = {
   // Of each space, in its menu.
   keep: 'Keep on this device',
@@ -15,6 +15,8 @@ export const keptEn = {
     body: 'Pages you have opened stay on this device. Your whole personal space can be kept here as well.',
     label: 'Keep your personal space on this device',
     help: 'View and edit it without a connection. The first copy waits for Wi‑Fi, and attachments are downloaded when opened.',
+    helpComputer:
+      'View and edit it without a connection. The first copy waits while the connection is metered, and attachments are downloaded when opened.',
     note: 'You can change this in the menu of the space at any time.',
     done: 'Continue',
   },

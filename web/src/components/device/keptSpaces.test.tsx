@@ -135,6 +135,30 @@ describe('the personal space in the introduction', () => {
     expect(asked()).toBe('1')
   })
 
+  it.each([
+    ['ios', 'help'],
+    ['android', 'help'],
+    ['desktop', 'helpComputer'],
+  ] as const)('is offered in an app on %s, and says when the first copy waits there', async (platform, words) => {
+    await start({ shell: { platform } })
+    await settle(() => $('[data-slot="keep-offer"]') !== null, 'the question', 750)
+    expect($('[data-slot="keep-switch"]')!.textContent).toContain(tk.offer[words])
+    await click(button(tk.offer.done)!)
+    await settle(() => sets().length === 1, 'the call')
+    expect(sets()).toEqual([{ space, keep: true }])
+  })
+
+  it('is not asked any more once it was answered in another window', async () => {
+    await start()
+    await settle(() => $('[data-slot="keep-offer"]') !== null, 'the question', 750)
+    await act(async () => {
+      localStorage.setItem(`pb.keep-asked.${app!.fx.data.auth.users[0].id}`, '1')
+      window.dispatchEvent(new StorageEvent('storage'))
+    })
+    await settle(() => $('[data-slot="keep-offer"]') === null, 'closed', 750)
+    expect(sets()).toEqual([])
+  })
+
   it('is asked alone where the tour was done elsewhere, and switched off it is never asked again', async () => {
     await start()
     await settle(() => $('[data-slot="keep-offer"]') !== null, 'the question', 750)

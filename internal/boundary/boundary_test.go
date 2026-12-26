@@ -221,10 +221,11 @@ func chain(parent map[string]string, to string) string {
 // with the design doc (docs/design/boundary.md, apps.md §5).
 var clientPackages = []string{
 	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/spaces", "client/copies", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages", "internal/thirdparty",
-	"client/phone",
+	"client/phone", "client/phone/wire",
 }
 
-// phoneRoot is what the apps on phones are built from in place of the command.
+// phoneRoot is what the apps on phones are built from in place of the command,
+// which reaches it too ("account").
 const phoneRoot = "client/phone"
 
 // clientForbiddenExternal are import paths the client set may not reach: the

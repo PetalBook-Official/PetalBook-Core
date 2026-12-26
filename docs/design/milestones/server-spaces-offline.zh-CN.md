@@ -654,6 +654,22 @@ apply 同样拒绝这些路径（§1.3）。
   完成同步，并用删除副本前的那项检查（`unsentIn`）确认没有未发送的内容。不使用未发送数量，
   因为它不包括草稿。
 - **正在输入的页面绝不换边。**
+- **App 的所有窗口始终在同一边**（`web/src/lib/deviceCopies.ts`）。任何一个窗口发现没有
+  连接，就把空间切到副本并告知其他窗口。由一个窗口主导，只有它把空间交还给服务器；它
+  关闭后由下一个窗口主导。
+  - 交还之前先询问其他窗口：3 秒内没有人输入，且它们的草稿已在设备上。`settle` 之后再
+    询问一次是否仍然如此；从第二次回答起，在该空间中的写入会等到得知归属哪一边为止，
+    窗口恰在此时最小化或关闭也一样：文字已在它的存储中。
+  - 不回答的窗口视为有人正在输入，除非它存在期间持有的锁表明它已经不在。
+  - 新打开的窗口先询问各空间在哪一边，再读取空间中的内容。窗口的存储记录哪些空间在设备
+    一边，从切换时起，到交还时止。窗口打开时引擎没有回答，这些空间也不从服务器读取，因为
+    服务器缺少在此设备上写入的内容；引擎回答后再读取。
+  - 只有一个窗口时立即由它主导，与手机上相同。网页视图没有 `navigator.locks` 或
+    `BroadcastChannel` 时，每个窗口也是如此。
+- **引擎暂时不在，不等于没有连接。** 在电脑上它是单独的进程，会被重新启动。期间文字留在
+  窗口的存储中；引擎再次回答后，无需按键即会保存，最小化的窗口也一样。引擎恢复后，App
+  发出 `copies.changed`。单个请求没有得到回答，不表示引擎不在：页面随后询问副本列表，列表
+  也没有回答时才视为不在。因此反复失败的写入，重试间隔会越来越长。
 - 服务器拒绝改动时，空间留在副本上并说明原因。
 - 会话、设置、偏好和空间列表的最近回答保存在设备上，所以 App 没有网络也能启动。
 
@@ -914,15 +930,15 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 |---|---|---|---|---|
 | `copies.list` | 调用 | 无 | `[{space, state, unsent}]` | 隐藏 |
 | `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户 | 隐藏 |
-| `copies.changed` | 事件 | `{space, state}` | | |
+| `copies.changed` | 事件 | `{space, state}`，发给该账户的每个窗口；引擎恢复时也发出 | | |
 | `engine.request` | 调用 | `{method, path, headers, body}`：`/device/api` 下的一次写入 | `{status, headers, body}`，即引擎的回答 | 页面用 `fetch` 发送 |
 | `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件" |
 | `copies.export` | 调用 | `{space}` | 无；该空间未发送的更改和保留在空间之外的文字已保存为文件，位置由用户选择。用户没有选择时以 `code: 'canceled'` 拒绝，失败时以其他代码拒绝 | 页面不提示保留在空间之外的文字 |
 | `net.changed` | 事件 | `{online}` | | `navigator.onLine` |
 
 - 外壳同时列出 `copies.set` 和 `copies.changed`，且引擎回答
-  `GET /device/api/copies`（docs/api.md，"Kept spaces on a phone"）时，手机上的页面才
-  使用引擎。列表向引擎询问，不用 `copies.list`。
+  `GET /device/api/copies`（docs/api.md，"Kept spaces on a phone"）时，页面才使用引擎，
+  手机和电脑上都是如此。列表向引擎询问，不用 `copies.list`。
 - `engine.request` 用于不把被拦截请求的正文交给 App 的网页视图，例如 Android。读取始终用
   `fetch`。
 - 使用引擎的页面在 `account.signOut` 中带 `changes`。`send`：没有剩余的更改，如果有，外壳
