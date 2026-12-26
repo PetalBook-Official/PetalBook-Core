@@ -2590,7 +2590,7 @@ function suite(target: Target) {
             call(browser(), 'POST', `/api/auth/apple/${slug}/events`, body)
           const none = await events(`ct-${run}`.toLowerCase(), { payload: 'a.b.c' })
           expect([none.status, none.json.error]).toEqual([404, 'not_found'])
-          const empty = await events({})
+          const empty = await events(`ct-${run}`.toLowerCase(), {})
           expect([empty.status, empty.json.error]).toEqual([400, 'invalid'])
         })
 
