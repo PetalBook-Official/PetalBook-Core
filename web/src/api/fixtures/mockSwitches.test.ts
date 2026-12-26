@@ -24,6 +24,8 @@ const KEYS = [
   'MOCK_MOVES',
   'MOCK_VIEWAS',
   'MOCK_BLOCKING',
+  'MOCK_FILTER',
+  'MOCK_PUBLISH',
 ]
 afterEach(() => {
   for (const k of KEYS) delete env[k]
@@ -257,5 +259,62 @@ describe('MOCK_BLOCKING', () => {
     expect((get(fx, '/api/account/space-invites').body as { invites: [] }).invites).toHaveLength(2)
     const mine = fx.data.spaces.find((s) => s.info.name === '家庭账本')!
     expect((get(fx, `/api/spaces/${mine.info.id}/members`).body as { invited: [] }).invited).toHaveLength(2)
+  })
+})
+
+describe('MOCK_FILTER', () => {
+  const sign = (fx: FixtureServer) =>
+    fx.handle('POST', '/api/login', JSON.stringify({ identifier: 'admin', password: 'petalbook-admin' }))
+  const send = (fx: FixtureServer, method: string, path: string, body: unknown) =>
+    fx.handle(method, path, JSON.stringify(body))
+
+  it('has words, withheld pages and a report by the filter; many has full lists', () => {
+    const fx = mock({ MOCK_FILTER: '1', MOCK_PUBLISH: '1' })
+    sign(fx)
+    const words = get(fx, '/api/admin/moderation/words').body as { refuse: string[]; limit: number }
+    expect(words.refuse).toContain('zzblocked')
+    const space = fx.data.spaces[0].info.id
+    const publishing = get(fx, `/api/spaces/${space}/publishing`).body as {
+      withheldCount: number
+      titleWithheld: string[]
+      pages: { id: string }[]
+      withheld: { id: string }[]
+    }
+    expect(publishing.withheldCount).toBe(2)
+    expect(publishing.titleWithheld).toHaveLength(1)
+    expect(publishing.pages.map((p) => p.id)).not.toContain(publishing.withheld[0].id)
+    expect(fx.data.admin.reports.items.some((r) => r.entries.some((e) => e.filter))).toBe(true)
+
+    for (const k of KEYS) delete env[k]
+    const many = mock({ MOCK_FILTER: 'many', MOCK_PUBLISH: '1' })
+    expect(many.data.admin.filter.site.refuse).toHaveLength(1000)
+  })
+
+  it('refuses the invented words in names, and not once the filter only flags', () => {
+    const fx = mock({})
+    sign(fx)
+    const refused = send(fx, 'POST', '/api/spaces', { name: 'zzrefuse' })
+    expect(refused.status).toBe(422)
+    expect(refused.body).toMatchObject({ error: 'content_refused', field: 'name', words: ['zzrefuse'] })
+    expect(send(fx, 'PATCH', '/api/account', { name: '违禁示例' }).status).toBe(422)
+    fx.data.admin.settings.find((s) => s.key === 'moderation.filter')!.site.value = 'flag'
+    expect(send(fx, 'POST', '/api/spaces', { name: 'zzrefuse' }).status).toBeLessThan(300)
+  })
+
+  it('answers the lists as the contract says', () => {
+    const fx = mock({ MOCK_ORGS: '1' })
+    sign(fx)
+    const change = (path: string, body: unknown) => send(fx, 'PATCH', path, body)
+    expect(change('/api/admin/moderation/words', { list: 'flag', add: ['Zz a', 'zz a', '!!'] }).body).toMatchObject({
+      flag: ['Zz a'],
+      changed: { added: 1, present: 1, skippedCount: 1, skipped: [{ word: '!!', reason: 'characters' }] },
+    })
+    expect(change('/api/admin/moderation/words', { list: 'refuse', add: ['zz a'] }).body).toMatchObject({
+      flag: [],
+      changed: { moved: 1 },
+    })
+    expect(change('/api/admin/tenants/0000000000/moderation/words', { list: 'refuse', add: ['zz'] }).status).toBe(409)
+    const acme = fx.data.admin.tenants.find((t) => t.slug === 'acme')!
+    expect(change(`/api/admin/tenants/${acme.id}/moderation/words`, { list: 'allow', add: ['zz'] }).status).toBe(400)
   })
 })

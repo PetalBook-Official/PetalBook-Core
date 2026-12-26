@@ -17,6 +17,7 @@ import { torg } from '@/i18n/orgs'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { SECTION_STACK_Y } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
+import { refusalOf } from '@/components/moderation/refusal'
 
 // The organizations of the account (docs/api.md, "Joining, leaving, and creating organizations"): those the person is in,
 // with leaving; those their verified addresses let them join; and making one of their own. All of it is about the
@@ -147,8 +148,11 @@ function CreateOrganization() {
   const [slug, setSlug] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)
   const [error, setError] = useState('')
+  // The filter refused one of the two: said at its field.
+  const [refused, setRefused] = useState<{ name?: string; slug?: string }>({})
   const submit = () => {
     setError('')
+    setRefused({})
     create.mutate(
       { name: name.trim(), slug },
       {
@@ -159,7 +163,11 @@ function CreateOrganization() {
           setSlug('')
           setSlugTouched(false)
         },
-        onError: (err) => setError(err instanceof ApiError ? err.message : torg.createFailed),
+        onError: (err) => {
+          const why = refusalOf(err)
+          if (why) return setRefused({ [why.field === 'organizationSlug' ? 'slug' : 'name']: why.message })
+          setError(err instanceof ApiError ? err.message : torg.createFailed)
+        },
       },
     )
   }
@@ -169,6 +177,7 @@ function CreateOrganization() {
         data-add="organization"
         onClick={() => {
           setError('')
+          setRefused({})
           setOpen(true)
         }}
       >
@@ -190,8 +199,10 @@ function CreateOrganization() {
         <Field
           label={torg.name}
           value={name}
+          error={refused.name}
           maxLength={80}
           onChange={(e) => {
+            setRefused({})
             setName(e.target.value)
             if (!slugTouched) setSlug(slugOf(e.target.value))
           }}
@@ -202,8 +213,10 @@ function CreateOrganization() {
           label={torg.slug}
           help={torg.slugHelp}
           value={slug}
+          error={refused.slug}
           maxLength={32}
           onChange={(e) => {
+            setRefused({})
             setSlugTouched(true)
             setSlug(e.target.value.toLowerCase())
           }}

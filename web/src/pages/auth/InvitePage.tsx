@@ -157,7 +157,8 @@ function InviteForm() {
       else if (err instanceof ApiError && err.code === 'sign_in_required') setSignInFirst(true)
       else if (err instanceof ApiError && err.code === 'rate_limited') setError(ts.login.rateLimited)
       else if (err instanceof ApiError && err.code === 'not_found') setCheck({ state: 'invalid' })
-      else if (err instanceof ApiError && err.code === 'invalid') setFieldError({ name: err.message })
+      else if (err instanceof ApiError && (err.code === 'invalid' || err.code === 'content_refused'))
+        setFieldError({ name: err.message })
       else setError(err instanceof ApiError ? err.message : t.auth.failed)
       settle()
     }

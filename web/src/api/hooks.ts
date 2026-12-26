@@ -2802,6 +2802,10 @@ export function usePublishPage() {
     mutationKey: ['space', space],
     mutationFn: ({ id, ...input }: { id: string; publish: boolean; slug?: string }) =>
       spaceApi(space).publishPage(id, input),
+    onSettled: (_r, _e, { id }) => {
+      // The share dialog of the page says whether it is on the site and shown there.
+      void qc.invalidateQueries({ queryKey: ['space', space, 'pageSharing', id] })
+    },
     onSuccess: (_r, { id }) => {
       void qc.invalidateQueries({ queryKey: ['space', space, 'publishing'] })
       void qc.invalidateQueries({ queryKey: keys.page(space, id) })

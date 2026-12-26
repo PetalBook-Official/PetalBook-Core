@@ -25,6 +25,7 @@ import { formatBytes } from '@/lib/bytes'
 import { isIconName } from '@/lib/icons/useIcons'
 import { dropKept, useKept } from '@/lib/kept'
 import { absoluteTime } from '@/lib/time'
+import { tfl } from '@/i18n/filter'
 import { tmo } from '@/i18n/moderation'
 import { tra } from '@/i18n/reportsAdmin'
 import { useScope } from '../TenantScope'
@@ -155,8 +156,10 @@ function Body({ r, onOnly }: { r: ReportDetail; onOnly: (only: ReportsOnly) => v
               <li key={i} className={`grid min-w-0 gap-1 px-3 py-2 ${CARD_EDGE}`}>
                 <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted-foreground">
                   <span className="min-w-0 break-words">
-                    <span className="font-medium text-foreground">{e.user?.name ?? d.deletedUser}</span> ·{' '}
-                    {tmo.categories[e.category]}
+                    <span className="font-medium text-foreground">
+                      {e.filter ? tfl.words.reporter : (e.user?.name ?? d.deletedUser)}
+                    </span>{' '}
+                    · {tmo.categories[e.category]}
                   </span>
                   {time(e.created)}
                 </div>

@@ -12,6 +12,7 @@ import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../ki
 import { siteUsable } from '../data/siteStorage.ts'
 import { choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
 import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
+import { refuseName } from '../data/words.ts'
 
 // `lang` is the account's language, '' while it is not known (docs/api.md, "The account's language").
 export const view = ({ password: _p, passkeys: _k, ...user }: UserRec): SessionUser => (
@@ -182,6 +183,8 @@ export const authRoutes: Route[] = [
     '/api/invites/accept',
     (c) => {
       const a = c.data.auth
+      // The name the invitation filled in is not asked about again.
+      if (c.body.name !== a.invite?.fill?.name) refuseName(c.data, HOME_ID, 'name', c.body.name)
       const u = add(a.users, accountFrom(c, c.data.auth.invite?.role ?? 'member'))
       settleAvatars(c.data) // the new account's default avatar, in this very answer
       return reply(201, signIn(c.data, u, c.headers))
@@ -335,6 +338,10 @@ export const authRoutes: Route[] = [
       if (sso?.enforced)
         throw new Refusal(409, 'sso_required', 'this organization signs its people in with single sign-on', { sso })
       requireAgreement(c)
+      refuseName(c.data, HOME_ID, 'name', c.body.name)
+      const org = c.body.org as { name?: unknown; slug?: unknown } | undefined
+      refuseName(c.data, HOME_ID, 'organizationName', org?.name)
+      refuseName(c.data, HOME_ID, 'organizationSlug', org?.slug)
       // An address of a domain that joins its organization registers there, open or not (3.6 d5).
       const join = c.body.org
         ? undefined
@@ -427,6 +434,8 @@ export const authRoutes: Route[] = [
       const t = a.emailSignups[String(c.body.ticket ?? '')]
       if (!t || t.expires < c.now()) throw new Refusal(404, 'signup_expired', 'This sign-up has expired.')
       requireAgreement(c)
+      // Before the ticket is used up.
+      refuseName(c.data, HOME_ID, 'name', c.body.name)
       delete a.emailSignups[String(c.body.ticket)]
       const join = a.joinDomains[domainOf(t.email)]
       if (join?.mode === 'request') {

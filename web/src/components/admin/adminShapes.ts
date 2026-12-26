@@ -35,7 +35,7 @@ export const SECTION_SHAPE: Record<AdminSection, AdminShape> = {
   settings: { tabs: true, content: 'settings', wide: true, actions: false, detail: false },
   tenants: { tabs: true, content: 'table', wide: true, actions: true, detail: false },
   audit: { tabs: false, content: 'table', wide: true, actions: true, detail: false },
-  reports: { tabs: false, content: 'table', wide: true, actions: false, detail: false },
+  reports: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
   announcements: { tabs: false, content: 'table', wide: true, actions: true, detail: false },
   feedback: { tabs: false, content: 'table', wide: true, actions: false, detail: false },
   status: { tabs: false, content: 'form', wide: false, actions: false, detail: false },

@@ -6,6 +6,7 @@ import { useSpaces } from '@/api/hooks'
 import { addPerson } from '@/api/fixtures/data/scenes'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { TenantProvider } from '@/components/layout/TenantProvider'
+import { tfl } from '@/i18n/filter'
 import { tsh } from '@/i18n/sharing'
 import { tps } from '@/i18n/pageSharing'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
@@ -213,5 +214,28 @@ describe('the Share dialog of a page', () => {
     await type(search, 'person 77')
     await settle(() => !text().includes('Person 12'), 'the others left out')
     expect(text()).toContain('@p77')
+  })
+})
+
+describe('the word filter in the Share dialog', () => {
+  const notice = () => document.querySelector('[data-slot="refused-notice"]')
+
+  // A page on the site whose latest version the filter refuses. The word is the mock's invented one.
+  it('says a public page is not shown, and checks it again once mended', async () => {
+    await open('anyone', null, (fx) => {
+      const s = fx.data.spaces[0]
+      s.publishing.section = { ...s.publishing.section, site: true, slug: 'handbook' }
+      const p = s.pages.find((x) => x.id === PAGE)!
+      p.meta.publish = true
+      p.body = 'It says zzrefuse here.'
+      s.publishing.order.push(PAGE)
+    })
+    await says(tfl.withheld.atPage('zzrefuse'))
+    await click(button(tfl.withheld.checkAgain))
+    await settle(() => notice() !== null, 'the refusal')
+    expect(notice()!.querySelector('mark')!.textContent).toContain('zzrefuse')
+    m!.fx.data.spaces[0].pages.find((x) => x.id === PAGE)!.body = 'Mended.'
+    await click(button(tfl.withheld.checkAgain))
+    await settle(() => !text().includes(tfl.withheld.atPage('zzrefuse')), 'shown again')
   })
 })

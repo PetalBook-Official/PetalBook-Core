@@ -748,6 +748,11 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/feedback/01FBSITE01'],
     ['GET', '/api/admin/feedback/01FBSITE01/screenshot'],
     ['PATCH', '/api/admin/feedback/01FBSITE02', { state: 'closed', reply: 'Thank you.' }],
+    // The word filter's lists: the site's, and an organization's.
+    ['GET', '/api/admin/moderation/words'],
+    ['PATCH', '/api/admin/moderation/words', { list: 'refuse', add: ['zzprobe', 'x'] }],
+    ['GET', '/api/admin/tenants/01TNTWO001/moderation/words'],
+    ['PATCH', '/api/admin/tenants/01TNTWO001/moderation/words', { list: 'flag', add: ['zzprobe'] }],
     // Reports: sending one (of a person), the site's list, an item, its copies and an image, holding, withdrawing, closing.
     ['POST', '/api/reports', { target: { kind: 'person', user: '01FXDAVE01' }, category: 'spam' }],
     ['GET', '/api/admin/reports?state=open'],

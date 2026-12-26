@@ -235,6 +235,7 @@ export const consoleZhCN = {
     'tenants/tenants': '组织列表，以及是否允许多个组织。',
     'audit/audit': '管理员做过的事，按时间倒序。',
     'reports/reports': '用户发给站点管理员的举报，按处理时限从早到晚排列。',
+    'reports/words': '公开文字和名称中拒绝公开、公开并举报或始终允许的词语。',
     'announcements/announcements': '写给所有用户的公告：撰写、发送与撤回。',
     'feedback/feedback': '用户发给本服务器管理员的反馈，按时间倒序。',
     'status/status': '服务器现在的运行情况。',
@@ -262,6 +263,7 @@ export const consoleZhCN = {
     'storage/usage': (name?: string) => `${name ? `${name} ` : '本组织'}里每个人用了多少。`,
     'settings/settings': () => '每个设置在本组织及其空间中如何生效，以及空间和个人能否更改。',
     'reports/reports': (name?: string) => `${name ? `${name} ` : '本组织'}内的举报，按处理时限从早到晚排列。`,
+    'reports/words': (name?: string) => `${name ? `${name} ` : '本组织'}的公开文字和名称中拒绝公开或需要举报的词语。`,
     'feedback/feedback': (name?: string) => `${name ? `${name} ` : '本组织'}的成员发给管理员的反馈，按时间倒序。`,
   } as Record<string, (name?: string) => string>,
   tabs: {

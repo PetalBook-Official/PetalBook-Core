@@ -331,6 +331,23 @@ describe('the sign-up a code opens', () => {
     expect(JSON.parse(sentTo('/api/auth/email/signup')[0].body!)).toMatchObject({ name: 'New Person' })
   })
 
+  it('says at its field that a name is refused by the word filter, and keeps the sign-up', async () => {
+    await open({}, (d) => void (d.auth.register = true))
+    await continueWith('new@example.test')
+    await settle(() => codeInput() !== null, 'the code step')
+    await type(codeInput()!, EMAIL_CODE)
+    await settle(() => signupStep() !== null, 'the sign-up step')
+    const name = () => signupStep()!.querySelector<HTMLInputElement>('input[autocomplete="name"]')!
+    // The mock's invented word.
+    await type(name(), 'Zzrefuse')
+    await click(signupStep()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!)
+    await click(buttonWith(ts.emailSignup.submit))
+    await settle(() => name().getAttribute('aria-invalid') === 'true', 'the refusal')
+    await type(name(), 'New Person')
+    await click(buttonWith(ts.emailSignup.submit))
+    await settle(() => locationText() === '/', 'signed in')
+  })
+
   it('asks for the terms the site has set', async () => {
     await open({}, (d) => {
       d.auth.register = true

@@ -12,6 +12,7 @@ import { content, lang, languages, setLanguage, type Content } from '@/i18n'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { tp } from '@/i18n/people'
 import { ResponsiveDialog } from './ResponsiveDialog'
+import { refusalOf } from '@/components/moderation/refusal'
 
 function useStoreUser() {
   const qc = useQueryClient()
@@ -80,6 +81,7 @@ function EditProfileInner({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [usernameError, setUsernameError] = useState('')
+  const [nameError, setNameError] = useState('')
   const [result, setResult] = useState('')
 
   // The language is the browser's own choice; changing it reloads the page, so it is last.
@@ -103,6 +105,7 @@ function EditProfileInner({
     setBusy(true)
     setError('')
     setUsernameError('')
+    setNameError('')
     // What follows the save (a mail, the language) is for the person who pressed it.
     const madeFor = keepMadeFor()
     try {
@@ -122,6 +125,8 @@ function EditProfileInner({
       if (err instanceof ApiError && err.code === 'exists' && body.username) setUsernameError(tp.profile.usernameTaken)
       else if (err instanceof ApiError && (err.code === 'username_reserved' || err.code === 'username_change_limit'))
         setUsernameError(err.message)
+      else if (err instanceof ApiError && err.code === 'content_refused')
+        (refusalOf(err)?.field === 'username' ? setUsernameError : setNameError)(err.message)
       else setError(err instanceof ApiError ? err.message : tp.failed)
     }
     setBusy(false)
@@ -164,8 +169,12 @@ function EditProfileInner({
         </PictureActions>
         <Field
           label={tp.profile.name}
+          error={nameError}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            setNameError('')
+          }}
           autoComplete="name"
           autoFocus
           required
@@ -176,7 +185,10 @@ function EditProfileInner({
           help={tp.profile.usernameHelp}
           error={usernameError}
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          onChange={(e) => {
+            setUsername(e.target.value)
+            setUsernameError('')
+          }}
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}

@@ -425,9 +425,11 @@ describe('the sidebar in groups', () => {
       addPerson(d, 'second', { role: 'admin', siteAdmin: true })
       asTenantAdmin(d)
       d.features['features.tenantAudit'] = false
+      d.auth.users[0].permissions = d.auth.users[0].permissions!.filter((k) => k !== 'tenant.settings.read')
     })
     await settle(() => document.querySelector('[data-slot="nav-group"]') !== null, 'the groups')
-    // A tenant administrator has no tenants, no server status and, with the audit withheld, nothing under Oversight.
+    // A tenant administrator has no tenants and no server status; without the settings there are no words of the filter
+    // either, and with the audit withheld there is nothing under Oversight.
     expect(groupsOf().map((g) => g.label)).toEqual([tc.groups.people, tc.groups.content, tc.groups.settings])
     expect(groupsOf()[0].items).toEqual([tc.sections.users, tc.sections.groups])
   })

@@ -202,6 +202,27 @@ describe('my profile', () => {
   })
 })
 
+describe('my profile, a name the word filter refuses', () => {
+  it('says so at the field, and no longer once it is changed', async () => {
+    m = await mount(
+      <Routes>
+        <Route path="/settings/:section?" element={<SettingsRoute />} />
+      </Routes>,
+      { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/settings/profile'] },
+    )
+    await settle(() => document.querySelector('[data-slot="profile-values"]') !== null, 'the profile')
+    await click(button(tp.profile.editProfile))
+    await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
+    const name = () => document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!
+    // The mock's invented word.
+    await type(name(), 'Zzrefuse')
+    await click(button(tp.profile.save, lastDialog()))
+    await settle(() => name().getAttribute('aria-invalid') === 'true', 'the refusal')
+    await type(name(), 'A name')
+    expect(name().getAttribute('aria-invalid')).not.toBe('true')
+  })
+})
+
 describe('my profile, an address another account holds unverified', () => {
   it('says the link was sent and keeps showing the current address', async () => {
     m = await mount(

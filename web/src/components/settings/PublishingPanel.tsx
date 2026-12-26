@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Copy, ExternalLink, Globe, Save, Upload } from 'lucide-react'
+import { Copy, ExternalLink, EyeOff, Globe, RefreshCw, Save, Upload } from 'lucide-react'
 import { Link } from 'react-router'
 import { useSettingsLink } from '@/components/settings/useSettings'
 import { toast } from 'sonner'
@@ -16,7 +16,7 @@ import {
   useSpaceId,
   useSpacePermissions,
 } from '@/api/hooks'
-import type { GithubPagesState, PublishedPage, Publishing, PublishSection } from '@/api/types'
+import type { ContentRefused, GithubPagesState, PublishedPage, Publishing, PublishSection } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
@@ -30,11 +30,17 @@ import { useOwnToast } from '@/lib/ownToast'
 import { useDebounced } from '@/lib/useDebounced'
 import { usePublicOrigin } from '@/lib/publicAddress'
 import { spaceUrls } from '@/lib/urls'
+import { t } from '@/i18n'
 import { tp } from '@/i18n/publish'
 import PublicTraffic from './PublicTraffic'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows, Swap } from '@/components/ui/motion'
+import { RowMenu } from '@/components/people/RowMenu'
+import { LongList, useListView } from '@/components/sharing/People'
+import { RefusedDialog } from '@/components/moderation/RefusedNotice'
+import { refusalOf } from '@/components/moderation/refusal'
+import { tfl } from '@/i18n/filter'
 
 const a = tp.panel
 const SLUG = /^[a-z0-9-]{1,63}$/
@@ -98,6 +104,7 @@ function Body({ v }: { v: Publishing }) {
       {!manage && <p className="text-xs text-muted-foreground">{a.noManage}</p>}
       <Form key={JSON.stringify(v.publish)} v={v} manage={manage} />
       <Reveal open={!!v.githubPages}>{v.githubPages && <GithubStatus g={v.githubPages} manage={manage} />}</Reveal>
+      <Reveal open={v.withheld.length > 0}>{v.withheld.length > 0 && <WithheldPages v={v} manage={manage} />}</Reveal>
       <PublicPages v={v} manage={manage} />
       {manage && v.publish.site && v.publish.slug && <PublicTraffic />}
     </div>
@@ -143,7 +150,7 @@ function Group({
 }
 
 // What the name typed says: free, the space's own, taken, or not a name; "" while nothing is to be said.
-type NameSay = '' | 'checking' | 'available' | 'current' | 'taken' | 'invalid' | 'failed'
+type NameSay = '' | 'checking' | 'available' | 'current' | 'taken' | 'invalid' | 'refused' | 'failed'
 
 // The check of the public name as it is typed: what can be told from the characters is told at once; the rest is asked
 // of the server once the typing has paused. The save checks again and has the last word.
@@ -179,6 +186,8 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
   const suggestions = (repos.data?.pages.flatMap((p) => p.items) ?? []).filter((r) => r.canPush)
   const ghOff = !v.targets.githubPages && !gh
   const [error, setError] = useRefusal()
+  // The field the filter refused of what was last saved.
+  const [refusedField, setRefusedField] = useState('')
   const locked = !manage || put.isPending
   // A target that is off for the layers above cannot be turned on; one that is on can always be turned off.
   const siteOff = !v.targets.site && !site
@@ -217,14 +226,20 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
       theme: 'default',
     }
     setError('')
+    setRefusedField('')
     void put.mutateAsync(input).then(
       () => toast.success(a.saved),
-      (e) => setError(why(e, a.saveFailed)),
+      (e) => {
+        setRefusedField(refusalOf(e)?.field ?? '')
+        setError(why(e, a.saveFailed))
+      },
     )
   }
   const nameBad =
     say === 'taken' ||
     say === 'invalid' ||
+    say === 'refused' ||
+    (error !== '' && refusedField === 'slug') ||
     error === a.slugInvalid ||
     error === a.slugRequired ||
     error === a.errors.slug_taken
@@ -293,26 +308,39 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
                 <p
                   id="publishing-slug-say"
                   aria-live="polite"
-                  className={`min-h-4 text-xs ${say === 'taken' || say === 'invalid' ? 'text-destructive' : 'text-muted-foreground'}`}
+                  className={`min-h-4 text-xs ${say === 'taken' || say === 'invalid' || say === 'refused' ? 'text-destructive' : 'text-muted-foreground'}`}
                 >
                   {say === 'checking' && a.name.checking}
                   {say === 'available' && a.name.available(name)}
                   {say === 'current' && a.name.current}
                   {say === 'taken' && a.name.taken}
                   {say === 'invalid' && a.name.invalid}
+                  {say === 'refused' && a.name.refused}
                   {say === 'failed' && a.name.failed}
                 </p>
               </div>
             </SettingsRow>
             <SettingsRow title={a.siteTitle} help={a.siteTitleHelp} controlId="publishing-title-field">
-              <Input
-                id="publishing-title-field"
-                value={title}
-                maxLength={120}
-                disabled={locked}
-                className="w-full min-w-0 @xl:w-64"
-                onChange={(e) => setTitle(e.target.value)}
-              />
+              <div className="grid w-full min-w-0 gap-1 @xl:w-64">
+                <Input
+                  id="publishing-title-field"
+                  value={title}
+                  maxLength={120}
+                  disabled={locked}
+                  className="w-full min-w-0"
+                  aria-invalid={error !== '' && refusedField === 'title' ? true : undefined}
+                  aria-describedby={v.titleWithheld.length > 0 ? 'publishing-title-withheld' : undefined}
+                  onChange={(e) => {
+                    setTitle(e.target.value)
+                    setError('')
+                  }}
+                />
+                <Reveal open={v.titleWithheld.length > 0}>
+                  <p id="publishing-title-withheld" className="text-xs break-words text-destructive">
+                    {tfl.withheld.publicTitle(v.titleWithheld.join(tfl.refused.join))}
+                  </p>
+                </Reveal>
+              </div>
             </SettingsRow>
           </SettingsRows>
         </Group>
@@ -748,9 +776,16 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
         <p className="text-sm text-muted-foreground">{a.notServing}</p>
       </Reveal>
       {pages.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{a.pagesEmpty}</p>}
-      <Rows className="divide-y divide-border/60 empty:hidden">
+      <Rows className="empty:hidden">
         {pages.map((p) => (
-          <Row key={p.id} space={space} p={p} manage={manage} onGone={() => setGone((g) => new Set(g).add(p.id))} />
+          <Row
+            key={p.id}
+            space={space}
+            p={p}
+            site={v.serving ? v.url : ''}
+            manage={manage}
+            onGone={() => setGone((g) => new Set(g).add(p.id))}
+          />
         ))}
       </Rows>
       {next && (
@@ -778,7 +813,102 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
   )
 }
 
-function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; manage: boolean; onGone: () => void }) {
+// The public pages whose latest version the filter refuses: not served until a version passes. A few, and the rest on
+// request.
+function WithheldPages({ v, manage }: { v: Publishing; manage: boolean }) {
+  const space = useSpaceId()
+  const toast = useOwnToast()
+  const publish = usePublishPage()
+  const view = useListView()
+  const [refused, setRefused] = useState<ContentRefused | null>(null)
+  // The page it is about: its text is changed there.
+  const [asked, setAsked] = useState('')
+  const words = tfl.withheld
+  const run = (id: string, on: boolean) => {
+    setAsked(id)
+    void publish.mutateAsync({ id, publish: on }).then(
+      () => toast.success(on ? words.shown : a.unpublished),
+      (e) => {
+        const refusal = refusalOf(e)
+        if (refusal) setRefused(refusal)
+        else toast.error(why(e, on ? words.checkFailed : tp.menu.unpublishFailed))
+      },
+    )
+  }
+  const rows = v.withheld.map((p) => {
+    const found = words.contains(p.words.join(tfl.refused.join))
+    return {
+      key: p.id,
+      words: [p.title, ...p.words],
+      leaving: publish.isPending && publish.variables.id === p.id,
+      node: (
+        <>
+          <div className="min-w-0 flex-1 py-1">
+            <Link
+              to={spaceUrls(space).page(p.id)}
+              className="block truncate text-sm font-medium underline-offset-4 touch-hit-y hover:underline"
+              title={p.title}
+            >
+              {p.title}
+            </Link>
+            <p className="text-xs break-words text-muted-foreground">{found}</p>
+          </div>
+          {manage && (
+            <RowMenu
+              label={words.actions(p.title)}
+              actions={[
+                {
+                  label: words.checkAgain,
+                  icon: <RefreshCw />,
+                  onSelect: () => run(p.id, true),
+                  disabled: publish.isPending,
+                },
+                { label: words.stop, icon: <EyeOff />, onSelect: () => run(p.id, false), disabled: publish.isPending },
+              ]}
+            />
+          )}
+        </>
+      ),
+    }
+  })
+  return (
+    <section aria-labelledby="withheld-pages" className="flex flex-col gap-2 pb-2">
+      <div className="border-b pb-2">
+        <h3 id="withheld-pages" className="text-sm font-semibold">
+          {words.title}
+        </h3>
+        <p className="text-xs text-pretty text-muted-foreground">{words.help}</p>
+      </div>
+      <LongList
+        rows={rows}
+        view={view}
+        search={words.search}
+        none={words.none}
+        all={words.viewAll}
+        labelledBy="withheld-pages"
+      />
+      {v.withheldCount > v.withheld.length && (
+        <p className="text-xs text-muted-foreground">{words.more(v.withheldCount - v.withheld.length)}</p>
+      )}
+      <RefusedDialog refused={refused} to={spaceUrls(space).page(asked)} onClose={() => setRefused(null)} />
+    </section>
+  )
+}
+
+function Row({
+  space,
+  p,
+  site,
+  manage,
+  onGone,
+}: {
+  space: string
+  p: PublishedPage
+  // The address of the space's public pages, which stands above the list.
+  site: string
+  manage: boolean
+  onGone: () => void
+}) {
   const toast = useOwnToast()
   const unpublish = usePublishPage()
   const copy = () =>
@@ -786,56 +916,51 @@ function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; ma
       () => toast.success(tp.menu.copied),
       () => toast.error(tp.menu.copyFailed),
     )
+  const stop = () =>
+    void unpublish.mutateAsync({ id: p.id, publish: false }).then(
+      () => {
+        toast.success(a.unpublished)
+        onGone()
+      },
+      (e) => toast.error(why(e, tp.menu.unpublishFailed)),
+    )
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
-      <div className="min-w-[min(5rem,100%)] flex-1">
+    <li className="flex min-h-12 items-center gap-2 py-1 pointer-coarse:min-h-14">
+      <div className="min-w-0 flex-1">
         <Link
           to={spaceUrls(space).page(p.id)}
-          className="flex min-w-0 items-center text-sm font-medium underline-offset-4 hover:underline"
+          className="block truncate text-sm font-medium underline-offset-4 touch-hit-y hover:underline"
+          title={p.title}
         >
-          <span className="truncate">{p.title}</span>
+          {p.title}
         </Link>
-        <a
-          href={p.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex min-w-0 items-center text-xs text-muted-foreground underline-offset-4 hover:underline"
-        >
-          <span className="truncate">{p.url}</span>
-        </a>
+        {/* Only what sets this address apart: cut short, the whole one would look the same in every row. */}
+        <p className="truncate text-xs text-muted-foreground" title={p.url}>
+          {site && p.url.startsWith(site) ? `/${p.url.slice(site.length).replace(/^\/+/, '')}` : p.url}
+        </p>
       </div>
-      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-
-          onClick={() => void copy()}
-        >
-          <Copy aria-hidden="true" />
-          {a.copy}
-        </Button>
-        {manage && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-
-            busy={unpublish.isPending && a.unpublish}
-            onClick={() =>
-              void unpublish.mutateAsync({ id: p.id, publish: false }).then(
-                () => {
-                  toast.success(a.unpublished)
-                  onGone()
-                },
-                (e) => toast.error(why(e, tp.menu.unpublishFailed)),
-              )
-            }
-          >
-            {a.unpublish}
-          </Button>
-        )}
-      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        className="shrink-0"
+        aria-label={t.fmt.labeled(tp.menu.copy, p.title)}
+        title={tp.menu.copy}
+        onClick={() => void copy()}
+      >
+        <Copy aria-hidden="true" />
+      </Button>
+      <RowMenu
+        label={tfl.withheld.actions(p.title)}
+        actions={[
+          {
+            label: a.openPublic,
+            icon: <ExternalLink />,
+            onSelect: () => void window.open(p.url, '_blank', 'noopener,noreferrer'),
+          },
+          ...(manage ? [{ label: a.unpublish, icon: <EyeOff />, onSelect: stop, disabled: unpublish.isPending }] : []),
+        ]}
+      />
     </li>
   )
 }

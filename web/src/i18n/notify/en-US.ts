@@ -44,6 +44,7 @@ export const notifyEn: NotifyMessages = {
     attachments_auto_removed: 'Attachments cleaned up',
     publishing_taken_down: 'Public pages taken down',
     publishing_failed: 'Publishing failed',
+    publishing_withheld: 'Public pages not shown',
     pages_left_on_github: 'Pages left on GitHub',
     space_moved_tenant: 'Space moved to another organization',
     tenant_merged: 'Organization merged',

@@ -1331,7 +1331,8 @@ it the account has its username for one, `user-` and a random number).
 the content rules. A
 ticket that is unknown, expired or used is `404 signup_expired`; it is used up
 only when the account (or the request) is made, so a refused name can be typed
-again.
+again. A name the filter refuses is `422 content_refused` ("The filter"), before
+anything is counted.
 
 The rules of registration are asked again, as they stand now: the address's
 domain joins its organization (`domains`' join mode, unless that
@@ -2042,6 +2043,8 @@ stays on the account as another address when it was verified (see "More than one
 email address"). A changed `username` is `409 exists` when taken, `400 username_reserved`, and at most
 once in 30 days (`409 username_change_limit` with `nextAt`; see "Usernames"); the
 old one signs in no more. Each change is audited as `user_changed` with `old`.
+A new name or username the filter refuses is `422 content_refused` with `field`
+`name` or `username` ("The filter").
 
 An `email` that **another account holds unverified** is not refused (whoever proves
 an address owns it). The account keeps its address, a link goes to the new one
@@ -2738,6 +2741,8 @@ accepts it there (`POST /api/account/invites/accept`, "Joining as an account"
 below); it is told to the holder of the link only. A `name` left empty (or out) takes what the invite fills
 in; the username is made from it, and is in the answer: with no address on the
 account it is what the person signs in with. The invite's `email`, if it has one, becomes the account's (not verified).
+A name the filter refuses is `422 content_refused` ("The filter"), unless it is
+the one the invitation filled in.
 `404 not_found` for a bad token. While `ssoOnly` is in effect, an invite for
 the `member` role cannot be accepted with a password: `403 local_login_refused`
 (the page offers the providers instead, which accept it with
@@ -2989,7 +2994,9 @@ From milestone 3.1 (see "Server storage"):
 ### `PATCH /api/spaces/{space}`
 
 Accounts mode, needs `manage`. `{"name": "…", "inbox": "…"}`, each optional; at
-least one must be given. `200` with the space.
+least one must be given. `200` with the space. A new name of a shared space, here
+and in `POST /api/spaces`, is checked by the filter (`422 content_refused`, "The
+filter").
 
 ## Sharing: a space open to its organization
 
@@ -3343,8 +3350,8 @@ a session; `200` with what `GET` answers. The checks, in this order:
 4. `403 takeover_required`: an administrator who is not a member would widen it. They may narrow from every step.
 5. `403 no_permission`: choosing or leaving a link step, or changing the site, without `manage`.
 6. `409 setting_restricted`: the pair is not among the `choices`.
-7. The refusals of `PUT …/publish` for the site: `publishing_off`, `slug_taken`, `publish_too_large`, and
-   `507 quota_exceeded` while the space is read only over a quota.
+7. The refusals of `PUT …/publish` for the site: `publishing_off`, `slug_taken`, `publish_too_large`,
+   `422 content_refused` ("The filter"), and `507 quota_exceeded` while the space is read only over a quota.
 
 From 4 on, a refusal has `current`: what `GET` answers now.
 
@@ -3352,6 +3359,9 @@ From 4 on, a refusal has `current`: what `GET` answers now.
 is again what it was and a link it made is gone. Narrower: the access first, then the commit that takes the page off the
 site, so access by the link ends even when the commit fails; the answer is then the error, with a `current` that has
 `site.on: true`. The same request again finishes it.
+
+`site` of the answer is `{"offered", "on", "url", "slug", "withheld"}`; `withheld` is the words that keep the
+public version from being served, `[]` for none (see "The filter").
 
 ### People added by name
 
@@ -9828,6 +9838,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `feedback_reply` | an administrator closed the person's feedback with a reply; `ref` is the feedback | `{"kind", "reply"}` |
 | `publishing_taken_down` | an administrator took a space's publishing down (see "Public pages"); to each owner of the space, with the `publishing_taken_down` audit row; `ref` is the space | `{"space", "reason"}` |
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
+| `publishing_withheld` | a public page stopped being served because its latest version has a word the filter refuses (see "The filter"); to each owner of the space, with the `publishing_withheld` audit row; `ref` is the space | `{"space", "page", "title", "words", "count"}` (`space` is its name, `words` at most 5, `count` the pages withheld at once) |
 | `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
 | `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` and, when attachments could not be included, `"missing"`, how many (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
@@ -10815,8 +10826,8 @@ and tested:
 
 ## Reports and content rules
 
-Decided by the owner on 2026-12-21; the reasons and the parts to come (the filter, reports by signed-out visitors, taking one page down) are in
-[the design](design/moderation.md). People report what others made, an
+Decided by the owner on 2026-12-21; the reasons and the parts to come (reports by signed-out visitors, taking one page down) are in
+[the design](design/moderation.md). Public text and names are also checked by a word list ("The filter"). People report what others made, an
 organization's administrators or the site's handle it, and a copy of what was
 reported is kept. Accounts mode only: in single-user mode every route here is
 `404 not_found`. A token or an MCP client gets `403 token_scope`, a view as a
@@ -10969,8 +10980,9 @@ daily cleanup. The only administrator of the site is the one exception.
   "overturned": {"at", "note"} | null}`.
 - `GET /api/admin/reports/{id}` adds:
   - `entries`: `[{"user": {"id", "username", "name"} | null, "category", "text",
-    "created"}]`, the oldest first, 50 at most; `user` is `null` once the account
-    is purged.
+    "filter", "created"}]`, the oldest first, 50 at most; `user` is `null` once the
+    account is purged, and in the entry of the word filter, which has `filter:
+    true` (see "The filter").
   - `copies`: `[{"n", "format": "html" | "markdown" | "facts", "created",
     "editor", "bytes", "files": [{"name", "type", "bytes", "kept"}]}]`.
   - `owners` and `members`: the space's people as they are now, to choose the
@@ -11083,8 +11095,223 @@ changes nothing. The site can take over what an organization did.
   or of one that starts with the space or the person asked for, and `overdue` one of at most 100 rows of it. The day's count reads the person's
   entries by (`user_id, last_at`). No other request does anything new.
 
+### The filter
+
+A word list checks what people make public: the text of public pages, the
+public site's title and address, and names. The reasons are in
+[the design](design/moderation.md), sections 7 and 18. Nothing is sent anywhere.
+Accounts mode only: in single-user mode and in the local engine nothing is
+checked.
+
+**Never read by the filter:** private notes, personal spaces' private pages,
+drafts, the pages of shared spaces, also one opened by a link to anyone,
+attachments and their file names, the drop area, feedback and reports. A page of
+a personal space is checked when it is on the space's public site or its GitHub
+Pages, as every public page is. Saving a page never waits for the filter and
+never fails because of it.
+
+**What it does** is `moderation.filter`, a choice `off` < `flag` < `refuse`
+(site and tenant, default `refuse`, the site's `lower` `tighten`: an
+organization can only be stricter):
+
+| `moderation.filter` | a built-in or a `refuse` word | a built-in word that is only flagged, or a `flag` word |
+|---|---|---|
+| `refuse` | refused (`422 content_refused`), or the version of a public page is not served | public, and a report is opened |
+| `flag` | public, and a report is opened | public, and a report is opened |
+| `off` | nothing | nothing |
+
+The words are the server's own short list (English and Chinese) and those of
+`moderation.words`. In the server's list, what novels, history, court rulings or
+news quote is only flagged. Public pages, the public title and address, and the names of
+shared spaces follow the values of the space's organization; names of people and
+of organizations follow the site's.
+
+**Matching.** Entry and text are compared after the same normalising: NFKC,
+lower case, without format characters (zero-width ones among them) and variation
+selectors, traditional Chinese as simplified, runs of white space as one space.
+An entry that begins with a letter of an alphabet matches whole words only; Han,
+kana, Hangul, Thai, Lao, Khmer and Myanmar text matches anywhere. A match that
+lies wholly inside an `allow` entry does not count. Other altered spellings are
+not looked for.
+
+**What of a page is read:** its title, its address (the header's `slug`, else
+the one made from the title), its folder while the space shows folders, the
+header fields listed in `publish.fields` (names and values), and the text the
+public page shows of its body: headings, paragraphs, lists, quotes, tables,
+footnotes, link texts, alt texts and code. Not link targets and titles, bare web
+addresses, a link's text that is only its own address (a host with a dot, or a
+mail address at one), raw HTML and comments, formulas, fence languages or any other header
+field.
+
+#### `422 content_refused`
+
+```json
+{"error": "content_refused", "message": "This text cannot be made public. It contains: zzrefuse. Change it and try again.",
+ "field": "body", "words": ["zzrefuse"],
+ "places": [{"field": "body", "word": "zzrefuse", "text": "… before it zzrefuse and after …", "start": 12, "end": 20}]}
+```
+
+- `words`: at most 5, each once, as written in the text, at most 64 characters.
+  `field`: the field of the first. A field is `title`, `slug`, `folder`, `body`
+  or `field:<name>` for a page; `title` or `slug` for the public site; `name`,
+  `username`, `organizationName` or `organizationSlug` for a name.
+- `places`: for a page and for the public site, not for a name. At most 5, one a
+  word, in reading order (title, address, folder, header fields, body). `text` is
+  one line of at most 120 characters of the visible text; `start` and `end` count
+  UTF-16 units in `text`, so a client marks the word without searching.
+- `message` of a name is "This name cannot be used. Choose another one." The
+  contact address is not in the answer: a client has it from `GET /api/settings`
+  or `GET /api/auth/providers`.
+- Sent by `PUT …/pages/{id}/publish`, `PUT …/pages/{id}/sharing` (both with
+  `current`), `PUT …/publishing`, `POST /api/spaces`, `PATCH
+  /api/spaces/{space}`, `PATCH /api/account`, `POST /api/register`, `POST
+  /api/auth/email/signup`, `POST /api/invites/accept`, `POST /api/tenants` and
+  `PATCH /api/admin/tenants/{tenant}`. Nothing is written when it is.
+
+#### Public pages
+
+- **Making a page public** (`PUT …/publish`, `PUT …/sharing` with `site: true`)
+  is checked before anything is committed: `422 content_refused`, and the page,
+  its address and its general access stay as they were. `PUT …/publish` with
+  `publish: true` checks also a page that is public already; `PUT …/sharing` when
+  it puts the page on the site or changes its address. Turning a page off is never
+  refused.
+- **A new version of a public page**, however it was made (a save, a commit of a
+  draft, a restore, an import, a pull or a push, a merge, changes made offline,
+  an MCP client), is checked after its commit, when the server renders it. The
+  write succeeds. With a refused word the page is **withheld**: its address
+  answers `404`, as do its old addresses and the attachments only it uses; it is
+  in no list, sitemap or link of the site; as the home page it gives way to the
+  list; and GitHub Pages removes its files with the next push. Its row and its
+  address are kept, `public` of the page and of the page list stays, and no
+  earlier version is shown in its place.
+- **One verdict for one version.** The verdict is kept with the page's revision
+  and what of it is shown (the listed fields, and the folder when shown), and
+  reused while those are the same. A change of the word list therefore never
+  takes down a page that has not changed. A withheld page is also checked again,
+  at the next rendering of its space, when the words or `moderation.filter`
+  changed since; publishing it again always checks it. Showing another field or
+  the folders checks every public page again, in the background.
+- **The public title and address** are checked by `PUT …/publishing` when the
+  value changes and the section has `site` or `githubPages` on: `422`, nothing
+  saved. A public title that arrived another way (a pull of `space.yml`) and is
+  refused is not shown: the site's `slug` stands for it, and `titleWithheld` says
+  why.
+- **`GET …/publishing` and the answer of its `PUT`** have three more fields:
+  `withheld`, `[{"id", "title", "words"}]` in the order the pages were made
+  public, at most 100 (`[]` for none; `words` at most 5); `withheldCount`, how
+  many there are; and `titleWithheld`, the words of a public title that is not
+  shown (`[]` otherwise). A withheld page is not in `pages`, and `notPublished`
+  does not count it. Whoever reads the space sees them.
+- **`GET` and `PUT …/pages/{id}/sharing`:** `site` has `withheld`, the words that
+  keep the page from being served (`[]` for none). `on`, `url` and `slug` stay.
+- **`GET …/publishing/name`** can answer `{"available": false, "reason":
+  "refused"}`.
+
+#### Names
+
+A name is checked only when a person chooses it and it differs from the one
+stored, after the check of its form and before anything is counted, used up or
+written.
+
+| Name | Checked at | Not refused |
+|---|---|---|
+| A person's name | `POST /api/register`, `POST /api/auth/email/signup` (the ticket stays usable), `POST /api/invites/accept` unless it is the name the invitation filled in, `PATCH /api/account` | from single sign-on, a social provider or SCIM, given by an administrator, the command line or the first-run setup, approval of a join request |
+| Username | `PATCH /api/account` (before the change in 30 days is used up) | a username the server makes from a refused name is made without the name (`user-…`), never an error |
+| An organization's name and slug | `POST /api/register` with `org`, `POST /api/tenants` | made by a site administrator, or by a merge |
+| An organization's name | `PATCH /api/admin/tenants/{tenant}` by its own administrator | by a site administrator |
+| A shared space's name | `POST /api/spaces`, `PATCH /api/spaces/{space}` | personal spaces; a name that arrives by a pull, a rebuild, a restore, a transfer or a move |
+
+Groups, roles, tags, types, templates, devices and tokens are not checked.
+
+#### A report by the filter
+
+Where the table above says so, what matched is published and a report without a
+person is opened, or joins the open one of the same target: `public_page` for a
+page, `publisher` for the public title or address, `person` for a name or
+username, `space` for a space's name. There is no report kind for an
+organization, so a `flag` word in an organization's name does nothing.
+
+- It goes to the site's administrators, except when every word that matched is
+  the organization's own: then to the organization's, and to the site's when
+  nobody in the organization can handle it. This is also so for `public_page` and
+  `publisher`, which people's reports always send to the site. Whatever is of the
+  personal home goes to the site.
+- Its one entry has `filter: true`, `user: null`, the category `other` and the
+  words in `text`, one a line. A copy of a page is `markdown`: the text the
+  filter read (title, shown fields, body), with the page's revision and no files.
+- No report is opened when every word of the version is in the filter's entry of
+  a report of this target with the same administrators (the site's, or those of
+  one organization) that is open, or was closed without action: an organization
+  settles nothing for the site, nor the site for it. So "no action" clears these words for later versions; another word opens a report or
+  joins the open one; and after a report closed with an action, a later version
+  with the same word is reported again.
+- A report that could not be written (the server stopped, the database was busy)
+  is written after the next rendering of the space.
+- It counts in nobody's daily limit. The handlers are told and mailed as of any
+  report.
+
+#### The administrators' words
+
+`moderation.words` is a document `{"refuse": [], "flag": [], "allow": []}`
+(site and tenant, the site's `lower` `allow`, empty by default). An
+organization's words are added to the site's and the built-in list. `allow`
+exists for the site only and lifts any entry, wherever it came from. It has
+routes of its own and is left out of `GET /api/admin/settings` and `GET
+…/tenants/{tenant}/settings`; the generic writes of a setting, and of a plan,
+answer `400 invalid` for it.
+
+| Route | Access | |
+|---|---|---|
+| `GET /api/admin/moderation/words` | `tenant.settings.read` in the site's scope | the site's words |
+| `PATCH /api/admin/moderation/words` | `tenant.settings.write` in the site's scope | changes them |
+| `GET /api/admin/tenants/{tenant}/moderation/words` | `tenant.settings.read` | the organization's words |
+| `PATCH /api/admin/tenants/{tenant}/moderation/words` | `tenant.settings.write` | changes them |
+
+```json
+{"refuse": ["zzrefuse"], "flag": ["zzflag"], "allow": [], "limit": 1000, "builtin": 120}
+```
+
+- The lists are whole, sorted by the normalised word, each at most `limit`.
+  `builtin` counts the server's own words, which are never listed. An
+  organization's answer has no `allow`, and has `site: {"refuse": 3, "flag": 1}`,
+  how many words of the site apply too; the words themselves are not given to it.
+- `PATCH` takes `{"list": "refuse" | "flag" | "allow", "add": […], "remove": […]}`,
+  at most 1,000 in each, in a body of at most 256 KiB. `400 invalid` for another
+  `list`, or `allow` of an organization. It answers the document and `"changed":
+  {"added": 2, "present": 1, "moved": 0, "removed": 1, "skipped": [{"word": "x",
+  "reason": "short"}], "skippedCount": 1}`.
+- An entry is stored as typed, trimmed and with single inner spaces, and compared
+  normalised. One that is in another list of the same layer moves there
+  (`moved`). `reason` of a skipped one: `short` (under 2 characters), `long` (over
+  64), `characters` (no letter or digit, or a control character); `skipped` lists
+  at most 20.
+- A list that would pass 1,000 is `409 words_full` with `limit`, and nothing is
+  written. Two changes at once both count.
+- The default organization has none of its own (`409 default_follows_site` for a
+  `PATCH`).
+- Audited as `moderation_words_changed`: `{"list", "added", "removed", "words"}`,
+  the counts and at most the first 20 words.
+
+#### Telling the owners
+
+`publishing_withheld` goes to each owner of the space, with an audit row of the
+same name (no actor: `{"space", "page", "words"}`), when a page **stops** being
+served, not again for later versions that are withheld too. Its payload is
+`{"space", "page", "title", "words", "count"}` (`space` its name, `ref` the
+space, `words` at most 5). One rendering sends one notice: `count` is how many
+pages it withheld, and the page named is the first.
+
+#### Errors
+
+| Code | Status | When |
+|---|---|---|
+| `content_refused` | 422 | a refused word in what is being made public, or in a name |
+| `words_full` | 409 | more than 1,000 words in a list; `{"limit": 1000}` |
+
 ### Settings, keys and audit
 
+- `moderation.filter` and `moderation.words`: see "The filter".
 - `moderation.respondHours` (Limit, 1 to 720, S, T, 72) and `moderation.keepDays`
   (Limit, 30 to 3,650, S, T, 180), rule below `allow`: the value of whoever handles
   the report. There is no switch for reporting itself: the app stores ask for it in
@@ -12778,6 +13005,8 @@ attachments by relative path).
   the space's publishing off, deleting or moving the page out of the space, or
   an administrator's takedown makes it unreachable at once (`404`, the same
   answer as a page that never existed).
+- **A word the filter refuses** in a new version of a public page withholds that
+  page: it answers `404` until a version passes ("The filter").
 - **A conflict copy is never public by itself**, whichever way it was made (a
   sync with a repository of one's own, or changes a device made offline), also
   when the page it is a copy of is public. It is written without `publish` and
@@ -13125,11 +13354,14 @@ Counting only: nothing is limited or refused because of it.
   has no target on (a layer above, an administrator's takedown, or its own
   switch); `409 slug_taken` when `slug` is another public page's or a name of
   the space's own routes (`assets`, `sitemap.xml`, `_static`); `409
-  publish_too_large` (the server's own store). Audited `page_published` / `page_unpublished`.
+  publish_too_large` (the server's own store); `422 content_refused` for a page
+  that may not be made public ("The filter"), also when it is public already,
+  which is how a withheld page is checked again. Audited `page_published` / `page_unpublished`.
 - `GET /api/spaces/{space}/publishing` (needs `read`): `{"publish": {section},
   "targets": {"site", "githubPages"}, "serving": bool, "url": "https://…/p/slug/"
   | "", "takenDown": {"at", "reason", "by": "organisation" | "site"} | null, "notPublished": n, "pages": [{"id", "title", "slug",
-  "url"}], "next": "", "githubPages": null}`: the section (the defaults for a
+  "url"}], "next": "", "githubPages": null, "withheld": [], "withheldCount": 0,
+  "titleWithheld": []}` (the last three: "The filter"): the section (the defaults for a
   space with none), the targets the layers above offer (a target locked off or
   restricted to off is `false`), whether the pages are served now, how many
   public pages could not be stored (`notPublished`: one that would take the
@@ -13145,13 +13377,15 @@ Counting only: nothing is limited or refused because of it.
   is not null or `{repository, branch, via, domain}`); `409 target_unreachable` for a new GitHub
   Pages target the saver's credential cannot push to; `409 setting_locked` / `setting_restricted` for turning the site
   target on where a layer above locks it off or restricts it to off; `409
-  slug_taken` for a name another space has. A space with no `slug` is held
+  slug_taken` for a name another space has; `422 content_refused` for a new
+  public title or `slug` ("The filter"). A space with no `slug` is held
   nowhere on the site.
 - `GET /api/spaces/{space}/publishing/name?name=` (needs `manage`): whether the
   space may be public under that name, by the rules of the save, so the panel can
   say so while the name is typed: `{"available": true}`, or `{"available":
-  false, "reason": "invalid" | "taken"}` (`invalid`: not 1 to 63 characters of
-  `a-z`, `0-9` and `-`, or empty; `taken`: another space holds it, also one that is not serving at the moment).
+  false, "reason": "invalid" | "taken" | "refused"}` (`invalid`: not 1 to 63 characters of
+  `a-z`, `0-9` and `-`, or empty; `taken`: another space holds it, also one that is not serving at the moment;
+  `refused`: the filter refuses it).
   The space's own current name is available. Surrounding blanks are ignored, as
   in a save. Limited per person (`429 rate_limited`, `Retry-After`); the answer
   is advice, not a reservation: the `PUT` is the judge and still answers `409
@@ -13179,8 +13413,9 @@ Counting only: nothing is limited or refused because of it.
   `/report` is a page of the web app: signed in, the dialog of "Reports and content
   rules" for the page or its publisher; signed out, the contact address and signing
   in.
-- Notification kinds `publishing_taken_down` (`{"space", "reason"}`) and
-  `publishing_failed` (`{"space", "target", "error"}`), to the space's owners.
+- Notification kinds `publishing_taken_down` (`{"space", "reason"}`),
+  `publishing_failed` (`{"space", "target", "error"}`) and `publishing_withheld`
+  ("The filter"), to the space's owners.
 
 ### Cost
 
@@ -15156,7 +15391,9 @@ tenant administrator may send `name` only (`403 forbidden` for the rest). From
 3.6 the totals are the settings `quota.people`, `quota.spaces`, `quota.bytes`
 and `quota.pages`, which a site administrator sets for the tenant with
 `PUT /api/admin/tenants/{tenant}/settings/{key}` (a rule; they have no tenant
-layer); this endpoint no longer takes `quota` (`400 invalid`), and the tenant's
+layer); a new `name` from the organization's own administrator is checked by the
+filter (`422 content_refused`, "The filter"; a site administrator's is not);
+this endpoint no longer takes `quota` (`400 invalid`), and the tenant's
 `quota` shows the values in force, read only.
 `200` with the tenant. `409 default_tenant` for disabling the default tenant;
 `409 exists` for a slug taken; `409 conflict` when disabling the tenant of the
@@ -18637,6 +18874,8 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.ownGithub`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
 | `features.passkeys`, `features.tenancy` | boolean | S! |
 | `feedback.publicUrl` | text: an `https` address, or empty (default) | S! |
+| `moderation.filter` | choice `off` < `flag` < `refuse`, default `refuse`; default rule `tighten` | S, T |
+| `moderation.words` | document `{"refuse", "flag", "allow"}`, `allow` for the site only; default rule `allow`; written by its own routes (see "The filter") | S, T |
 | `moderation.respondHours`, `moderation.keepDays` | limits: 1 to 720 (default 72), 30 to 3,650 (default 180) | S, T |
 | `signin.social` | list: provider slugs, or `["*"]` (default) | S, T (3.6 d3) |
 | `domains.joinRole` | choice: `member` or `viewer` (the account roles that are not administrator's) | S, T (3.6 d5) |
