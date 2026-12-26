@@ -18,6 +18,10 @@ let browser: ReturnType<typeof fakeWindows>
 let offline: boolean
 // The engine's process is gone: something else answers for it.
 let dead: boolean
+// What the engine does not answer although it is there.
+let refused: RegExp | null
+// How long it takes to say what it keeps.
+let slow: number
 let space: string
 let me: string
 let open: { close: () => void }[]
@@ -37,14 +41,20 @@ const settles = () => engine.asked.filter((a) => a.path.endsWith('/settle')).len
 beforeEach(() => {
   localStorage.clear()
   offline = dead = false
+  refused = null
+  slow = 0
   open = []
   fx = createFixtureServer({ now: () => Date.now(), mode: 'accounts' })
   space = fx.data.spaces[0].info.id
   net = badWire(fixtureFetch(fx))
   engine = fakeEngine(fx, { online: () => !offline, shell: { platform: 'desktop' } })
   const wire = engine.wire(net.wire)
-  globalThis.fetch = async (input, init) =>
-    dead && String(input).startsWith('/device/api') ? new Response('', { status: 503 }) : wire(input, init)
+  globalThis.fetch = async (input, init) => {
+    const asked = `${init?.method ?? 'GET'} ${String(input)}`
+    if (/ \/device\/api/.test(asked) && (dead || refused?.test(asked))) return new Response('', { status: 503 })
+    if (slow && asked === 'GET /device/api/copies') await nap(slow)
+    return wire(input, init)
+  }
   browser = fakeWindows()
 })
 afterEach(async () => {
@@ -89,6 +99,8 @@ async function openWindow(name: string, begin = true) {
     connection,
     client: client.spaceApi(space),
     freeze: own.freeze,
+    // Nobody is signed in any more.
+    stop: () => stop(),
     kill: () => {
       own.kill()
       stop()
@@ -274,6 +286,45 @@ describe('two windows', () => {
     await until(() => !a.isHere(), 'handed back')
   })
 
+  it('ask the engine for nothing more once nobody is signed in', async () => {
+    engine.keep(space)
+    const a = await openWindow('a')
+    const b = await openWindow('b')
+    await cut(a, b)
+    await until(() => a.isHere() && b.isHere(), 'both on the device')
+    b.freeze()
+    comesBack(a)
+    // It waits for the other one's answer.
+    await nap(200)
+    a.stop()
+    b.stop()
+    await nap(100)
+    expect(settles()).toBe(0)
+  })
+
+  it('keep what is typed after a window said yes on its page, also when it is minimized right then', async () => {
+    const id = makePage('页')
+    engine.keep(space)
+    const a = await openWindow('a')
+    const b = await openWindow('b')
+    await cut(a, b)
+    await until(() => a.isHere() && b.isHere(), 'both on the device')
+    const page = await b.edit(id)
+    page.type('一')
+    await until(() => page.c.state === 'drafted', 'the draft')
+    browser.slow(100)
+    comesBack(a, b)
+    await until(() => b.sides.whenTurned(`/spaces/${space}/pages`) !== undefined, 'the second yes')
+    page.type('二')
+    page.c.flushKeepalive()
+    await until(() => !a.isHere() && !b.isHere(), 'handed back')
+    await until(() => page.c.state === 'drafted', 'the draft on the server')
+    expect(engine.device.data.spaces.find((s) => s.info.id === space)!.drafts[id]).toBeUndefined()
+    await page.leave()
+    expect(onServer(id)).toMatchObject({ body: '原文一二\n' })
+    expect(onServer(id).draft ?? null).toBeNull()
+  })
+
   it('hand back what a window that nobody looks at leads', async () => {
     engine.keep(space)
     const a = await openWindow('a')
@@ -321,7 +372,108 @@ describe('a window that opens', () => {
   })
 })
 
+describe('a window that opens while the device has text the server lacks', () => {
+  // Written offline and left; the connection is there again.
+  async function written(id: string) {
+    engine.keep(space)
+    const a = await openWindow('a')
+    await cut(a)
+    await until(() => a.isHere(), 'on the device')
+    const page = await a.edit(id)
+    page.type('一')
+    await until(() => page.c.state === 'drafted', 'the draft')
+    await page.leave()
+    return a
+  }
+  const online = () => {
+    offline = false
+    net.clear()
+  }
+  const oneText = async (w: Win, id: string) => {
+    const page = await w.edit(id)
+    expect(page.text).toBe('原文一\n')
+    page.type('乙')
+    await until(() => !w.isHere(), 'handed back')
+    await page.leave()
+    expect(onServer(id)).toMatchObject({ body: '原文一乙\n' })
+    expect(onServer(id).draft ?? null).toBeNull()
+    expect(pages().filter((p) => p.meta.title === '页')).toHaveLength(1)
+  }
+  const askedOfServer = (id: string) => net.asked.filter((x) => x.path.includes(`/pages/${id}`))
+
+  it.each(['beside another', 'alone'])('%s, without the engine: it reads nothing until that is back', async (how) => {
+    const id = makePage('页')
+    const a = await written(id)
+    dead = true
+    if (how === 'alone') a.close()
+    online()
+    if (how !== 'alone') a.connection.check()
+    const before = askedOfServer(id).length
+    const b = await openWindow('b')
+    await expect(b.edit(id)).rejects.toMatchObject({ lost: 'read' })
+    expect(askedOfServer(id)).toHaveLength(before)
+    b.moved.length = 0
+    dead = false
+    engine.changed()
+    // The page is read again.
+    await until(() => b.moved.includes(space), 'the word that it is back')
+    await oneText(b, id)
+  })
+
+  it('without an answer in the time a start waits', async () => {
+    const id = makePage('页')
+    const a = await written(id)
+    a.close()
+    online()
+    slow = 2_300
+    const b = await openWindow('b', false)
+    b.start()
+    const before = askedOfServer(id).length
+    const read = await b.client.getPage(id)
+    expect(b.knows()).toBe(true)
+    expect(read.draft?.body ?? read.body).toBe('原文一\n')
+    expect(askedOfServer(id)).toHaveLength(before)
+    slow = 0
+    await oneText(b, id)
+  })
+
+  it('goes by what the others say, not by what was noted of an earlier time', async () => {
+    const id = makePage('页')
+    engine.keep(space)
+    const a = await openWindow('a')
+    const b = await openWindow('b', false)
+    // The note of a hand-back that crossed its opening.
+    localStorage.setItem(`pb.device-side.${encodeURIComponent(me)}/${encodeURIComponent(space)}`, '1')
+    dead = true
+    b.start()
+    await until(b.knows, 'the sides')
+    expect([a.isHere(), b.isHere()]).toEqual([false, false])
+    expect((await b.edit(id)).side()).toBe('server')
+  })
+})
+
 describe('the engine was away', () => {
+  it('is not said of one that refuses what is written and answers the rest: the tries slow down', async () => {
+    const id = makePage('页')
+    engine.keep(space)
+    const a = await openWindow('a')
+    await cut(a)
+    await until(() => a.isHere(), 'on the device')
+    const page = await a.edit(id)
+    refused = /^PUT /
+    a.moved.length = 0
+    page.type('一')
+    await until(() => page.c.state === 'error', 'the failed save')
+    for (let i = 0; i < 10; i++) {
+      engine.changed()
+      await a.client.getPage(id)
+      await nap(20)
+    }
+    expect(a.moved).toEqual([])
+    expect((page.c as unknown as { failures: number }).failures).toBeGreaterThan(0)
+    refused = null
+  })
+
   it('for a while in which somebody typed: the text is saved without another key', async () => {
     const id = makePage('页')
     engine.keep(space)

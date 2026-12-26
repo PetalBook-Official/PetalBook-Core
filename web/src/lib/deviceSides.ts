@@ -14,8 +14,10 @@ export type Side = 'server' | 'device'
 
 // Whose the copies are; null: there is no engine, or nobody is signed in.
 let person: string | null = null
-// The spaces that are asked of the device now.
+// The spaces that are asked of the device now. This is noted in the storage too, until they are handed back: the engine may
+// be away as a window opens, and a page read from the server then would be without what was written here.
 const here = new Set<string>()
+const HERE = 'pb.device-side.'
 // The spaces this window has said may be handed back, until it is told what became of that (`turnSpace`).
 const turning = new Map<string, { done: Promise<void>; end: () => void }>()
 // The side of each open page. A page can be open twice for a moment: what is left still saves.
@@ -35,6 +37,7 @@ export function copiesOf(who: string | null): void {
   if (person === who) return
   person = who
   here.clear()
+  if (who !== null) notedHere(who).forEach((space) => here.add(space))
   for (const space of [...turning.keys()]) turned(space)
   open.clear()
   writes.clear()
@@ -59,8 +62,28 @@ export function noteSidesKnown(): void {
 
 export const isHere = (space: string): boolean => here.has(space)
 export const spacesHere = (): string[] => [...here]
+function notedHere(who: string): string[] {
+  const mine = `${HERE}${encodeURIComponent(who)}/`
+  try {
+    const storage = browserStorage()
+    const keys = Array.from({ length: storage?.length ?? 0 }, (_, i) => storage!.key(i) ?? '')
+    return keys.filter((k) => k.startsWith(mine)).map((k) => decodeURIComponent(k.slice(mine.length)))
+  } catch {
+    return []
+  }
+}
+function noteHere(space: string, there: boolean): void {
+  const key = `${HERE}${encodeURIComponent(person!)}/${encodeURIComponent(space)}`
+  try {
+    if (there) browserStorage()?.setItem(key, '1')
+    else browserStorage()?.removeItem(key)
+  } catch {
+    // The engine and the other windows say it as well.
+  }
+}
 export function moveSpace(space: string, to: Side): void {
   if (person === null || here.has(space) === (to === 'device')) return
+  noteHere(space, to === 'device')
   if (to === 'device') here.add(space)
   else {
     here.delete(space)

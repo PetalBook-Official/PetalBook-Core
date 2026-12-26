@@ -854,16 +854,23 @@ apps.md §9.6.
   window leads, and only that one hands a space back; when it closes, the next one leads.
   - It asks the others first: nobody has typed for 3 seconds, and the device has their
     drafts. After `settle` it asks again whether that is so yet, and what is written in
-    the space from the second answer on waits until it is told which side it is.
+    the space from the second answer on waits until it is told which side it is, also in
+    a window that is minimized or closed right then: its storage has the text.
   - A window that does not answer counts as one in which somebody types, unless the lock
     it holds while it is there shows that it is gone.
-  - A window that opens asks for the sides before it reads anything of a space.
+  - A window that opens asks for the sides before it reads anything of a space. The
+    window's storage notes which spaces are with the device, from the move until the
+    hand-back. If the engine does not answer as a window opens, these are not read from
+    the server, which lacks what was written here: they are read once the engine answers.
   - A window that is alone leads at once, as on a phone. So does each window of a web view
     without `navigator.locks` or `BroadcastChannel`.
 - **An engine that was away is no loss of connection.** On a computer it is a process of its
   own, which is started again. The text stays in the window's storage meanwhile, and once
   the engine answers again it is saved without a key being pressed, also in a window that
-  is minimized. The app sends `copies.changed` when the engine is there again.
+  is minimized. The app sends `copies.changed` when the engine is there again. One request
+  without an answer does not mean that it is away: the page then asks for the list of
+  copies, and only if that is not answered either does it count as away. A write that
+  fails again and again is therefore tried less and less often.
 - If the server refuses the changes, the space stays on its copy and says why.
 - The last answers for session, settings, preferences and the space list are kept on
   the device, so the app starts without a connection.

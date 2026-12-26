@@ -24,9 +24,18 @@ export interface ToDevice {
   patient?: boolean
 }
 
-// It is a process of its own on a computer, which can end and is started again: whether it was silent when it was last
-// asked, and who is told once it answers.
-let silent = false
+// It is a process of its own on a computer, which can end and is started again: whether it is away, and who is told once it
+// answers. One request without an answer does not say so, as it may be about that one (too long for the bridge, or a slow
+// disk): the engine is asked for its list then, which it answers from memory.
+let away = false
+let looking = false
+const LIST = { method: 'GET', path: '/copies', headers: { Accept: 'application/json' } } as const
+async function look(): Promise<void> {
+  if (away || looking) return
+  looking = true
+  await once(LIST).catch(() => (away = true))
+  looking = false
+}
 const back = new Set<() => void>()
 export const onEngineBack = (fn: () => void): (() => void) => {
   back.add(fn)
@@ -47,6 +56,20 @@ async function overFetch({ method, path, headers, body, keepalive }: ToDevice, s
 
 /** Its answer, or throws: a `Lost`, or what `signal` was called off with. */
 export async function toDevice(o: ToDevice): Promise<Answer> {
+  try {
+    const answer = await once(o)
+    if (away) {
+      away = false
+      back.forEach((fn) => fn())
+    }
+    return answer
+  } catch (e) {
+    if (!o.signal?.aborted) void look()
+    throw e
+  }
+}
+
+async function once(o: ToDevice): Promise<Answer> {
   const ctl = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   let off = () => {}
@@ -65,15 +88,9 @@ export async function toDevice(o: ToDevice): Promise<Answer> {
   try {
     const sent = o.method !== 'GET' && asksEngine() ? overBridge(o) : overFetch(o, ctl.signal)
     sent.catch(() => undefined)
-    const answer = await Promise.race([sent, over])
-    if (silent) {
-      silent = false
-      back.forEach((fn) => fn())
-    }
-    return answer
+    return await Promise.race([sent, over])
   } catch (e) {
     if (o.signal?.aborted) throw e
-    silent = true
     throw e instanceof Lost ? e : new Lost('broken')
   } finally {
     clearTimeout(timer)

@@ -6,6 +6,7 @@
 //     and the engine says that the server has everything (`settle`). Until then it stays with the device, and says why.
 //   - The windows of an app are on the same side. Any of them moves a space to the device, and one leads and hands it back
 //     (lib/otherWindows): all of them have to be ready, and again once the server has everything. Alone, a window leads.
+//   - An engine that does not answer changes no side. What is with the device stays there, in a window that opens then too.
 //   - Without the engine, or with one that does not write yet, nothing here does anything.
 
 import { onEngineBack, toDevice, type ToDevice } from '@/api/engine'
@@ -167,6 +168,8 @@ export function watchCopies(
   if (!keepsSpaces()) return () => undefined
   let over = false
   copiesOf(person)
+  // With the device by what an earlier time noted, or another window: until somebody who knows has said so.
+  const noted = new Set(spacesHere())
   // The numbers its list of changes was read for.
   const readFor = new Map<string, string>()
   // Goes up when the lists are to be read again whatever the numbers are.
@@ -218,7 +221,7 @@ export function watchCopies(
         set({ on: true, copies, changes })
         for (const c of copies) {
           // Changes of an earlier start: the space is the device's until the server has them.
-          if (!syncedAt.has(c.space) && opens(c) && (c.unsent > 0 || pagesOf(c.space).length > 0))
+          if (!syncedAt.has(c.space) && !isHere(c.space) && opens(c) && (c.unsent > 0 || pagesOf(c.space).length > 0))
             move(c.space, 'device')
           if (syncedAt.has(c.space) && syncedAt.get(c.space) !== c.synced && isHere(c.space)) on.renewed(c.space)
           syncedAt.set(c.space, c.synced)
@@ -233,6 +236,8 @@ export function watchCopies(
   }
 
   function decide() {
+    // Nothing is known of the copies yet.
+    if (!state.on) return
     const away = connection.state() === 'away'
     for (const space of spacesHere()) {
       const c = copyOf(space)
@@ -311,16 +316,19 @@ export function watchCopies(
         if (!learning) return
         learning = false
         said.here.forEach((space) => theirs.add(space))
+        // Handed back just as this window opened.
+        for (const space of noted) if (!theirs.has(space) && isHere(space)) returned(space)
         join()
         said.stays.forEach(([space, why]) => stay(space, why))
         know()
     }
   }
-  // The spaces of the others whose copy this window knows by now are with the device here too. Whoever leads says it
+  // The spaces of the others are with the device here too: those whose copy this window knows by now, and all of them while
+  // the engine has not said what it has. Whoever leads says it
   // again, so that all of them end with the same whatever crossed it.
   function join() {
     for (const space of theirs) {
-      if (isHere(space) || !opens(copyOf(space) ?? NOT_YET)) continue
+      if (isHere(space) || (state.on && !opens(copyOf(space) ?? NOT_YET))) continue
       if (windows.leads()) move(space, 'device')
       else place(space, 'device')
     }
@@ -402,8 +410,10 @@ export function watchCopies(
     const no = firstOf(await Promise.all([ready(space), others('ready', space).then(firstOf)]))
     if (no) return no
     // (Only now: a text of another window's is on its way until that one is ready.)
-    const left = await handOver(space)
+    // Nobody is signed in any more by then, or somebody else: nothing is asked of the engine for the one who was.
+    const left = over ? 'offline' : await handOver(space)
     if (left) return left
+    if (over) return 'offline'
     prepare(space)
     const said = await ask<{ settled?: boolean; reason?: string }>({
       method: 'POST',
