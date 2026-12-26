@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react'
 import { CopyButton } from '@/components/ui/copy-button'
-import { Ban, Plus, UserPlus } from 'lucide-react'
+import { Ban, Eye, Plus, ShieldCheck, UserPlus, UserRound } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
@@ -16,7 +16,8 @@ import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
+import { RoleField } from '@/components/people/RoleField'
+import type { RoleOption } from '@/components/people/csvImport'
 import { Reveal } from '@/components/ui/motion'
 import { useTold } from '@/lib/kept'
 import { useServerOrigin } from '@/lib/publicAddress'
@@ -140,6 +141,13 @@ export function InvitesPanel() {
   )
 }
 
+// The roles of an organization, with their marks.
+const ORG_ROLES: RoleOption[] = [
+  { value: 'member', label: t.roles.member, icon: UserRound },
+  { value: 'viewer', label: t.roles.viewer, icon: Eye },
+  { value: 'admin', label: t.roles.admin, icon: ShieldCheck },
+]
+
 // Adding people to the organization: a file of addresses (existing people go into their groups, new addresses are
 // invited), or one invitation link made by hand.
 function AddMembersDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -152,11 +160,7 @@ function AddMembersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       onOpenChange={onOpenChange}
       title={t.users.invites}
       kind="people"
-      roles={[
-        { value: 'member', label: t.roles.member },
-        { value: 'viewer', label: t.roles.viewer },
-        { value: 'admin', label: t.roles.admin },
-      ]}
+      roles={ORG_ROLES}
       defaultRole="member"
       csvRun={(rows, dryRun) => peopleApi.tenantBatch(rows, dryRun)}
       csvHelp={tp.csv.helpTenant}
@@ -208,11 +212,13 @@ function InviteLinkForm({ holdsRef, makingRef }: { holdsRef: RefObject<boolean>;
         <div className="grid gap-1.5">
           <Label htmlFor="invite-role">{t.users.inviteRole}</Label>
           <div className="w-32">
-            <NativeSelect id="invite-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-              <option value="member">{t.roles.member}</option>
-              <option value="viewer">{t.roles.viewer}</option>
-              <option value="admin">{t.roles.admin}</option>
-            </NativeSelect>
+            <RoleField
+              id="invite-role"
+              label={t.users.inviteRole}
+              value={role}
+              options={ORG_ROLES}
+              onChange={(v) => setRole(v as Role)}
+            />
           </div>
         </div>
         <div className="grid gap-1.5">

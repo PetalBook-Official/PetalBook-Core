@@ -34,7 +34,7 @@ export interface AccountData {
   // The addresses beyond the one on the account (the account's own address is always listed first).
   emails: AccountEmail[]
   tokens: ApiToken[]
-  // The address a PATCH /api/account waits on because another account holds it unverified (GET's emailPending).
+  // The address a PATCH /api/account waits on until its link is followed (GET's emailPending).
   emailPending?: string
   // null: the server has no authorization server, and the grants answer 404.
   grants: Grant[] | null
@@ -106,6 +106,19 @@ export interface AreaData {
   // Who blocked whom (user ids), and the invitations to spaces that wait; `name` is the space's (data/blocks.ts).
   blocks: { by: string; user: string; at: string }[]
   spaceInvites: { space: string; name: string; userId: string; role: SpaceRole; by: string; at: string }[]
+  // The invitations to addresses: `sent` and `last` count the mails of one, `declined` ones look as if they waited.
+  addressInvites: {
+    id: string
+    space: string
+    email: string
+    role: 'editor' | 'viewer'
+    by: string
+    at: string
+    expires: number
+    sent: number
+    last: number
+    declined?: boolean
+  }[]
 }
 
 export function createArea(): AreaData {
@@ -139,6 +152,7 @@ export function createArea(): AreaData {
     spaceGroups: {},
     blocks: [],
     spaceInvites: [],
+    addressInvites: [],
   }
 }
 

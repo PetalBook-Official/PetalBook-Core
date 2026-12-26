@@ -30,8 +30,8 @@ export const stillOwns = (d: FixtureData, space: string, by: string) =>
 
 const WHOLE = /^@([^@\s]{2,32})$/
 
-// The people search of the personal home: A who blocked the caller is left out; "@name" and a whole address find one
-// account; anything else matches, under `known`, only people the caller shares a space with.
+// The people search of the personal home: A who blocked the caller is left out; "@name" finds one account and a whole
+// address nobody; anything else matches, under `known`, only people the caller shares a space with.
 export function homeSearch(d: FixtureData, me: string, q: string): UserRec[] {
   const text = q.trim().toLowerCase()
   const visible = d.auth.users.filter((u) => !u.disabled && !blockedBy(d, u.id, me))
@@ -39,7 +39,7 @@ export function homeSearch(d: FixtureData, me: string, q: string): UserRec[] {
     const name = WHOLE.exec(text)?.[1]
     return visible.filter((u) => u.username === name)
   }
-  if (/^[^@\s]+@[^@\s]+$/.test(text)) return visible.filter((u) => u.emailVerified && u.email.toLowerCase() === text)
+  if (/^[^@\s]+@[^@\s]+$/.test(text)) return []
   if (text.length < 2) return []
   const all = d.admin.settings.find((s) => s.key === 'people.homeSearch')?.site.value === 'all'
   return visible.filter(

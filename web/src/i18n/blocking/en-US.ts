@@ -18,10 +18,10 @@ export const blockingEn: BlockingMessages = {
   },
   dialog: {
     title: 'Block someone',
-    field: 'Username or email address',
+    field: 'Username',
     placeholder: '@username',
-    help: 'Enter the whole username, starting with @, or the whole email address.',
-    required: 'Enter a whole username or email address.',
+    help: 'Enter the whole username, starting with @. You can also block people from a list or an invitation.',
+    required: 'Enter a whole username, starting with @.',
     nobody: 'No one was found.',
     question: (name) => `Block ${name}?`,
     home: (name) =>
@@ -73,11 +73,19 @@ export const blockingEn: BlockingMessages = {
     declined: 'Invitation declined',
     gone: 'This invitation is no longer open.',
     answerFailed: 'Could not do that',
+    nothing:
+      'There is no open invitation for your addresses. If it was sent to another one, add and verify it in your account settings.',
+    toAccount: 'Account settings',
     showAll: (n) => `Show all ${n}`,
     more: (name) => `More actions about ${name}`,
   },
   members: {
-    invited: 'Invited',
+    invited: 'Invited, waiting for an answer',
+    ended: 'The invitation has ended',
+    sides: 'Members or invited',
+    side: (n) => `Members ${n}`,
+    sideInvited: (n) => `Invited ${n}`,
+    searchInvited: 'Search by name, email, or username',
     by: (name) => `Invited by ${name}`,
     withdraw: 'Withdraw invitation…',
     withdrawTitle: (name) => `Withdraw the invitation of ${name}?`,
@@ -88,11 +96,41 @@ export const blockingEn: BlockingMessages = {
     inviteTitle: 'Invite people',
     inviteSelected: (n) => `Invite ${n}`,
     inviteHelp: 'They join the space when they accept the invitation.',
+    field: 'Invite by name, email, or username',
+    wholeAddress: 'Enter the whole email address.',
+    inviteThis: 'Invite this address',
+    alreadyInvited: 'Invited',
+    noteMail:
+      'They get an email. What you see here is the same whether or not the address has an account. If they hear nothing, send it again tomorrow.',
+    noteNoMail: 'This server sends no mail. Inviting by username works better here.',
+    noteNotOpen: 'This server does not take registrations. Only people with an account can accept.',
+    ownerLater: 'They can become an owner after they join.',
+    hourAllows: (n) =>
+      n === 1 ? 'The hourly limit allows 1 of these now.' : `The hourly limit allows ${n} of these now.`,
+    hourLimit: 'The hourly limit is reached. Import these rows again later.',
+    invitesFull: 'This space has too many open invitations.',
+    hourLimitNow: 'The hourly limit is reached. Try again later.',
+    notInvited: (n, why) => `${n} not invited: ${why}`,
+    acceptNote: (name, email) =>
+      `${name} and the others who manage this will see that ${email} is your account, with your name and username.`,
     sent: (n) => (n === 1 ? 'Invitation sent' : `${n} invitations sent`),
   },
   picker: {
     known:
-      'People you share a space with are listed. To find anyone else, enter the whole username, starting with @, or the whole email address.',
+      'People you share a space with are listed. To find anyone else, enter their whole username, starting with @.',
     all: 'People on this server are listed.',
+    knownInvite:
+      'People you share a space with are listed. For anyone else, enter the whole email address or @username.',
+    allInvite: 'People on this server are listed. You can also enter a whole email address.',
+    placeholderInvite: 'Name, email, or @username',
+  },
+  mailStop: {
+    title: 'Invitation emails',
+    intro: 'This concerns the address that received the invitation.',
+    stop: 'Stop invitation emails to this address',
+    stopped: 'Stopped',
+    allow: 'Allow again',
+    allowed: 'Invitation emails are allowed again.',
+    noToken: 'This link is incomplete. Open it again from the email.',
   },
 }

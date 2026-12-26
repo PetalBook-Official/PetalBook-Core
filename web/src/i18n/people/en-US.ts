@@ -32,6 +32,13 @@ export const peopleEn: PeopleMessages = {
   selected: (n: number) => `${n} selected`,
   clearSelected: 'Clear selection',
   unpick: (name: string) => `Deselect ${name}`,
+  viewAll: (n) => `View all ${n}`,
+  showFewer: 'Show fewer',
+  searchChosen: 'Search the selected…',
+  pasted: (n) => (n === 1 ? 'Selected 1 pasted address.' : `Selected ${n} pasted addresses.`),
+  pastedInvited: (n) => ` Left out ${n} already invited.`,
+  notAdded: (n, why) => `${n} not added: ${why}`,
+  stillChosen: ' They are still selected.',
   addSelected: (n: number) => `Add ${n}`,
   adding: 'Adding…',
   addedN: (n: number) => `Added ${n}`,
@@ -134,15 +141,14 @@ export const peopleEn: PeopleMessages = {
     save: 'Save',
     saving: 'Saving…',
     saved: 'Saved',
-    changeEmailHelp: 'A verification email goes to the new address; the old address gets a note with no link in it.',
-    emailSent: (email: string) =>
-      `A verification email was sent to ${email}. The address counts as verified once its link is opened.`,
+    changeEmailHelp:
+      'The address changes once you follow the link sent to the new one. Your current address gets a note with no link in it.',
+    emailNoMail:
+      'This server sends no mail, so the address cannot be changed here. Ask a site administrator to set it.',
     emailWithdraw: 'Cancel',
     emailWaiting: (email: string) => `Waiting for the link sent to ${email}.`,
     emailPending: (email: string) =>
-      `We sent a link to ${email}. The address changes when you follow it; until then your address stays as it is.`,
-    emailNotSent:
-      'The address was changed, but the verification email was not sent (mail is not set up, or sending is capped).',
+      `We sent a message to ${email}. The address changes when you follow the link in it; until then your address stays as it is. If it already belongs to another account, the message says so and has no link.`,
   },
   picture: {
     menu: 'Picture options',

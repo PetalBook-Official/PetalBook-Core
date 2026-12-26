@@ -595,7 +595,7 @@ function probes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/account/passkeys/pk1'],
     ['POST', '/api/account/emails', { email: 'second@example.test' }],
     ['POST', '/api/account/emails/verify', { email: 'second@example.test' }],
-    ['POST', '/api/account/emails/primary', { email: 'second@example.test' }],
+    ['POST', '/api/account/emails/primary', { email: 'third@example.test' }],
     ['DELETE', '/api/account/emails/second%40example.test'],
     ['POST', '/api/account/email/verify', {}],
     ['GET', '/api/account/usage'],
@@ -641,6 +641,24 @@ function probes(fx: FixtureServer): Call[] {
       '/api/spaces/default/members/batch',
       { rows: [{ user: 'pam' }, { user: 'pam' }, { user: 'admin' }, { user: 'nobody' }, { user: '' }], dryRun: true },
     ],
+    [
+      'POST',
+      '/api/spaces/default/invited/01FAI1/resend',
+      () =>
+        void fx.data.area.addressInvites.push({
+          id: '01FAI1',
+          space: 'default',
+          email: 'sam@example.org',
+          role: 'viewer',
+          by: fx.data.auth.users[0].id,
+          at: '2026-12-01T00:00:00Z',
+          expires: Date.now() + 86_400_000,
+          sent: 1,
+          last: 0,
+        }),
+    ],
+    ['DELETE', '/api/spaces/default/invited/01FAI1'],
+    ['POST', '/api/mail/stop', { token: 't', stop: true }],
     ['GET', '/api/spaces/default/members/effective'],
     ['PATCH', `/api/spaces/default/members/${olive.id}`, { role: 'editor' }],
     ['DELETE', `/api/spaces/default/members/${olive.id}`],
@@ -726,6 +744,7 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/session/reverify/signin/start 200': 'needs a linked provider',
   'POST /api/session/emergency/begin 200': 'needs a passkey',
   'POST /api/account/passkeys/finish 200': 'needs a passkey',
+  'POST /api/spaces/default/invited/{}/resend 200': 'needs mail',
   'POST /api/register 202': 'needs mail',
   'POST /api/register/confirm 200': 'needs mail',
   'POST /api/register/request 200': 'needs mail and a domain verified by DNS',
@@ -797,6 +816,15 @@ describe('the fixtures against the recorded shapes', () => {
     signedIn: true,
     data: (d) => {
       d.auth.invite = { token: 'inv', role: 'member' }
+      // Adding an address takes a server that sends mail.
+      d.auth.forgot = true
+      // Only a verified address can be made the primary one.
+      d.area.account.emails.push({
+        email: 'third@example.test',
+        primary: false,
+        verified: true,
+        created: '2026-01-01T00:00:00Z',
+      })
       d.auth.consents.r1 = {
         client: { name: 'c', id: 'https://c.example/', host: 'c.example' },
         redirectHost: 'c.example',

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { useState } from 'react'
 import { Route, Routes } from 'react-router'
@@ -9,6 +10,7 @@ import { TenantProvider } from '@/components/layout/TenantProvider'
 import { tfl } from '@/i18n/filter'
 import { tsh } from '@/i18n/sharing'
 import { tps } from '@/i18n/pageSharing'
+import { tp } from '@/i18n/people'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { PageShareDialog } from './PageShareDialog'
 
@@ -173,6 +175,24 @@ describe('the Share dialog of a page', () => {
     await says(tps.people.waiting)
     expect(rec().people).toMatchObject([{ access: 'read' }])
     expect(rec().invited).toMatchObject([{ email: 'new@example.org', access: 'read' }])
+  })
+
+  it('chooses several pasted addresses at once on that step', async () => {
+    await open('members')
+    await click(document.querySelector('[data-return="add"]'))
+    await settle(() => !!find(), 'the field')
+    const e = new Event('paste', { bubbles: true, cancelable: true })
+    Object.assign(e, { clipboardData: { getData: () => 'a@example.org, b@example.org' } })
+    await act(async () => void find()!.dispatchEvent(e))
+    await says(tp.pasted(2))
+    expect(find()!.value).toBe('')
+    await click(button(tps.people.share))
+    await says(tps.people.waiting)
+    expect(
+      rec()
+        .invited!.map((x) => x.email)
+        .sort(),
+    ).toEqual(['a@example.org', 'b@example.org'])
   })
 
   it('changes at once what a person may do, and asks before their access is removed', async () => {

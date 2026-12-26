@@ -1955,6 +1955,16 @@ export function useRemoveMember(space: string) {
   return useMutation({ mutationFn: (user: string) => spaceApi(space).removeMember(user), onSuccess: changed })
 }
 
+// The invitation of an address: taken back, or mailed once more.
+export function useWithdrawAddress(space: string) {
+  const changed = useMembersChanged(space)
+  return useMutation({ mutationFn: (id: string) => spaceApi(space).withdrawAddress(id), onSuccess: changed })
+}
+export function useResendAddress(space: string) {
+  const changed = useMembersChanged(space)
+  return useMutation({ mutationFn: (id: string) => spaceApi(space).resendAddress(id), onSettled: changed })
+}
+
 // Updates one member in the cached list (a role change), without asking again.
 export function putMember(qc: QueryClient, space: string, member: Member) {
   qc.setQueryData<MembersResponse>(

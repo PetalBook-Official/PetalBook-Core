@@ -12,7 +12,7 @@ export interface SegmentedOption {
 }
 
 // One highlight under the chosen of `count` choices, moved by transform from choice to choice: they are equal in width
-// (flex-1, gap-0.5 in a p-0.5 track), so its place is the index. Nothing but the transform moves; it stays still for
+// (one fraction each, gap-0.5 in a p-0.5 track), so its place is the index. Nothing but the transform moves; it stays still for
 // reduced motion. The choices are `relative`, to lie over it.
 export function SegmentedIndicator({ at, count }: { at: number; count: number }) {
   return (
@@ -31,7 +31,8 @@ export function SegmentedIndicator({ at, count }: { at: number; count: number })
 
 // A few exclusive choices side by side, as one radio group: one stop for Tab, the arrow keys move the choice (and the
 // focus with it), Home and End jump to the ends. The labels wrap inside their button, so on a phone four of them still
-// fit the width; a button is 32px tall, and 44px to touch by an invisible box above and below it.
+// fit the width. Where the group is only as wide as it needs, every choice is as wide as the longest label asks (a grid;
+// equal shares of a flex row would give a long label less than its own width). A button is 32px tall, and 44px to touch by an invisible box above and below it.
 export function Segmented({
   value,
   options,
@@ -92,7 +93,7 @@ export function Segmented({
       aria-disabled={disabled || undefined}
       data-slot="segmented"
       onKeyDown={onKey}
-      className={`relative flex min-w-0 gap-0.5 rounded-lg bg-muted p-0.5 ${className}`}
+      className={`relative grid min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col gap-0.5 rounded-lg bg-muted p-0.5 ${className}`}
     >
       <SegmentedIndicator at={chosen} count={n} />
       {options.map((o, i) => {
@@ -112,7 +113,7 @@ export function Segmented({
               aria-describedby={o.description ? `${id}-${o.value}` : undefined}
               data-value={o.value}
               onClick={() => onChange(o.value)}
-              className={`relative min-h-8 min-w-0 flex-1 rounded-md px-2 py-1 text-center text-xs leading-tight ${o.icon ? 'flex items-center justify-center gap-1.5' : ''} font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 touch-hit-y ${on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              className={`relative min-h-8 min-w-0 rounded-md px-2 py-1 text-center text-xs leading-tight ${o.icon ? 'flex items-center justify-center gap-1.5' : ''} font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 touch-hit-y ${on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
               {o.icon}
               {o.label}

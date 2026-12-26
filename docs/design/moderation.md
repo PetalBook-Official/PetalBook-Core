@@ -7,7 +7,7 @@ and content is checked before it is made public. Both app stores ask for these.
 They are built after to-dos (Core #205, Server #330). This is the design. When a
 slice is built, its contract moves into `docs/api.md` and that file is then the
 authority. The contract of slices 1 and 2 is there ("Reports and content rules"),
-and that of slice 3 ("Blocking, and invitations to a space"); sections 16 and 17
+and that of slice 3 ("Blocking, and invitations to a space"); sections 16 to 19
 list what changed on the way.
 
 Paths under `internal/` and `cmd/` are the server's repository; `web/`,
@@ -343,11 +343,12 @@ When A has blocked B:
 
 | | |
 |---|---|
-| B searches for people, in either search | A is not found, also by `@name` or address |
-| B invites A to a space, singly or by batch | `404 user_not_found` / `not_found`: the same answer as for a name nobody has. If A is a member already, the answer is that, as for anyone |
-| B's open invitations to A | Removed |
+| B searches for people, in either search | A is not found, also by `@name` |
+| B invites A to a space by username, singly or by batch | `404 user_not_found` / `not_found`: the same answer as for a name nobody has. If A is a member already, the answer is that, as for anyone |
+| B invites an address of A's to a space | The answer and the waiting row of any address, with no mail and no notice, and A cannot see or accept it |
+| B's open invitations to A | By username removed. One to an address stays in B's list, where its going would say whose the address is, and is not shown to A |
 | B shares a page with A, from a space where A is not an active member of the organization | By id or username the same answer as for nobody; by address the same answer and waiting row, with no mail and no notice, and A cannot see or accept it |
-| A invites B | `409 blocked_person`: "You blocked this person. Unblock them first." |
+| A invites B | By username `409 blocked_person`: "You blocked this person. Unblock them first." By address B is invited, and nothing is said |
 | Spaces they already share | Nothing changes by itself. After blocking, A is shown those of the personal home, with "Leave", or "Remove from space" where A may do that, and the pages B shared with A by name, with "Remove" |
 | B's pages in a shared space | Stay visible: a shared space is one document set, and hiding parts would mislead |
 | B's public pages | Stay visible: anyone can read them signed out (section 2) |
@@ -366,7 +367,8 @@ administration is not stopped by it.
 **Where a block starts:** a member's row menu, for every member whatever one's
 own role; the notification `invite`; an invitation to a page and the notification
 `page_shared`; the confirmation after reporting a person; and "Block someone" in
-Settings, by whole username (`@name`) or whole e-mail address. As for a report,
+Settings, by whole username (`@name`). Not by e-mail address: a block has to show
+whom it is about, and so whose the address is (section 15, item 4). As for a report,
 having the person's id is enough, so someone who has left the space can still be
 blocked.
 
@@ -420,18 +422,28 @@ they see the space's name, the role and who invites them, and nothing of its
 pages. The notification offers "Accept", "Decline", "Block" and "Report". The
 inviter sees "Invited" in the member list and can withdraw it. Accepting uses
 today's `AddMember` with its checks. There is one open invitation for a person and
-space, at most 1,000 open ones for a space, and no mail. An administrator acting through the
+space, at most 1,000 for a space, and no mail for one by username. An administrator acting through the
 administration still adds at once.
+
+**An address is invited unseen.** Whoever types a whole e-mail address gets one
+answer, "invited", whether or not an account has it. The invitation is to the
+address, as page sharing has it: nobody looks up the holder before the answer, and
+nothing found afterwards (an account, a block, a member) goes back to the inviter.
+The address gets a mail; whoever proves that they hold it finds the invitation, also
+after registering. The mail has no words of the inviter's but their name, a day has
+few of them for one address, and the address can refuse them all. Section 19 has the
+reasons.
 
 **The people search shows less.** The setting `people.homeSearch`:
 
 - `all`: everyone, as today.
 - `known`: the direct members of the spaces one is a direct member of (not those
   reached through a group, which would list the server again), and anyone whose
-  **whole** username, typed as `@name`, or whole verified address is typed. The
-  default.
+  **whole** username is typed, as `@name`. The default.
 
-Looking up or adding a person one does not know counts against a budget for each
+With either, a whole address finds nobody; it can be invited.
+
+Looking up or adding a person one does not know, and inviting an address, counts against a budget for each
 person and hour, the one of page sharing (`sharing.newPeoplePerHour`): without it
 `known` could be walked through with a dictionary.
 
@@ -572,11 +584,14 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
 | `POST /api/reports` | signed in | `{"to"?, "target": {"kind", "space"?, "page"?, "user"?, "url"?}, "category", "text"?}` → `201 {"to", "respondHours"}`; `200` with `"reviewed": true` as well when it was counted on a closed report. `url` is the public address, for `public_page` and `publisher` |
 | `POST /api/public/reports` | public, captcha `report` | `{"url": "/p/handbook/intro", "category", "text"?, "captcha"}` → `202 {"received": true, "respondHours"}` |
 | `GET /api/account/blocks` | signed in | `{"blocks": [{"user": {"id", "username", "name"}, "created"}]}` |
-| `POST /api/account/blocks` | signed in | `{"user": "@name" or an address}`; answers as `PUT` |
+| `POST /api/account/blocks` | signed in | `{"user": "@name"}`; answers as `PUT` |
 | `PUT /api/account/blocks/{user}` | signed in | `200 {"block", "shared": [{"id", "name", "canLeave", "canRemove"}], "pages": [{"space", "page", "title"}]}`; again is `200` |
 | `DELETE /api/account/blocks/{user}` | signed in | `204` |
-| `GET /api/account/space-invites` | signed in | `{"invites": [{"space": {"id", "name"}, "role", "by": {"id", "username", "name"}, "created"}]}` |
+| `GET /api/account/space-invites` | signed in | `{"invites": [{"space": {"id", "name"}, "role", "by": {"id", "username", "name"}, "created", "email"?}]}`, `email` for one to an address of theirs |
 | `POST`, `DELETE /api/account/space-invites/{space}` | signed in | Accept; decline. `204` |
+| `DELETE /api/spaces/{space}/invited/{id}` | `members` | Withdraws the invitation of an address. `204` |
+| `POST /api/spaces/{space}/invited/{id}/resend` | `members` | The mail again. `200` with the row |
+| `POST /api/mail/stop` | public, by the token of a message | `{"token", "stop": bool}`: no more invitations by mail to an address, or again. `204` |
 | `GET /api/admin/reports?state=&space=&person=&cursor=` | either reports key | `{"items": [Report], "next", "overdue": n}`, 50 a page, by `due`: open ones the earliest first, closed ones the latest first |
 | `GET /api/admin/reports/{id}` | the same | The report with `entries`, `copies`, `owners`, `members`, `earlier`, `actions` |
 | `GET /api/admin/reports/{id}/copies/{n}` and `…/copies/{n}/files/{m}` | the same | The copy; an image |
@@ -604,9 +619,10 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
   and its pages `takenDown: {"at", "reason", "by": "organisation" | "site"} |
   null`, as the space's takedown does. The notification `invite` gains `byId`,
   from single and batch adding.
-- In a space of the personal home, `POST …/members` answers
+- In a space of the personal home, `POST …/members` takes `username` or `email` and answers
   `202 {"invited": true}`, a batch row `invited` instead of `ok`, also in a dry
-  run; `GET …/members` gains `invited`, and `DELETE …/members/{user}` withdraws.
+  run; `GET …/members` gains `invited`, with two shapes, a person and an address, and
+  `adding`; `DELETE …/members/{user}` withdraws the invitation of a person.
 - An invitation to a page and the notification `page_shared` gain `byId`.
 
 ### 9.2 Errors
@@ -621,8 +637,8 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
 | `page_taken_down` | 409 | Publishing a page that was taken down; `{"reason"}` |
 | `blocked_person` | 409 | Adding or sharing with someone the caller has blocked; `index` on a page |
 | `already_invited` | 409 | An open invitation is there already |
-| `invites_full` | 409 | `{"limit": 1000}` open invitations of a space |
-| `too_many_new_people` | 400 | A batch with more unknown people than an hour allows; `{"limit"}` |
+| `address_cannot_own` | 409 | Inviting an address as owner |
+| `invites_full` | 409 | `{"limit": 1000}` invitations of a space, none of them ended |
 | `blocks_full` | 409 | `{"limit": 1000}` |
 | `site_decision` | 409 | An organization lifting a takedown, or enabling a space, when the site did it |
 | `conflict` | 409 | The report is closed already |
@@ -672,7 +688,8 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
   `unpublish_space` through a report sends `moderation_notice` in place of
   `publishing_taken_down` (section 16).
 - **Mail:** `report_received`, `moderation_notice`. Fixed texts through the
-  outbox, within the limits per address that exist.
+  outbox, within the limits per address that exist. `space_invite`, to an address
+  that is invited to a space, has limits of its own (section 19).
 
 ## 10. Tables
 
@@ -764,7 +781,7 @@ CREATE TABLE person_blocks (
 );
 CREATE INDEX person_blocks_blocked ON person_blocks(blocked);
 
--- An invitation to a space of the personal home, until it is answered.
+-- An invitation by username to a space of the personal home, until it is answered.
 CREATE TABLE space_invites (
   space_id   TEXT COLLATE "C" NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
   user_id    TEXT COLLATE "C" NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -775,6 +792,20 @@ CREATE TABLE space_invites (
 );
 CREATE INDEX space_invites_user ON space_invites(user_id, created);
 CREATE INDEX space_invites_by ON space_invites(invited_by, user_id);
+
+-- share_invites, page sharing's table of invited addresses, also has those invited
+-- to a whole space: page_id is ''. It gains an index for the purge of an inviter.
+CREATE INDEX share_invites_by ON share_invites(invited_by);
+
+-- The invitation mails of an address, and whether it refused them. key_hash is a MAC of
+-- the address's key, so the table alone does not tell an address, not even by guessing.
+CREATE TABLE invited_addresses (
+  key_hash TEXT COLLATE "C" PRIMARY KEY,
+  day      BIGINT NOT NULL,
+  sent     BIGINT NOT NULL,
+  refused  BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX invited_addresses_day ON invited_addresses(day) WHERE refused = 0;
 ```
 
 - `publish_takedowns` gains `layer` (`organisation` or `site`) and `page_id`
@@ -797,7 +828,9 @@ file read for the copy. The list is one range of one index. A block is one
 primary-key lookup when a member is added or invited, one for each row a people
 search returns, and one query for 200 rows of a batch. No other request does
 anything new (slice 3 adds two statements for each 200 rows of a batch, and `known`
-reads the members of the caller's own spaces). The daily cleanup reads `reports_expires` and the open reports of
+reads the members of the caller's own spaces). Inviting addresses is one insert for
+200 of them and no lookup; each mail is one upsert by the key of `invited_addresses`,
+whose rows go after two days unless the address refused. The daily cleanup reads `reports_expires` and the open reports of
 organizations. Files are written before the row, and files no row names are
 swept, as feedback does.
 
@@ -892,6 +925,8 @@ becomes "To object, use Feedback." (「如有异议，请通过「反馈」提�
 | Blaming a page on whoever saved it last, or on a forged name | A page report names no account; the name from the history is marked unverified |
 | Publishing again after a takedown | Refused: the takedown is stored apart. A copy as a new page is possible; the answer is the takedown of the space |
 | Finding out whether one is blocked | Batch rows, dry runs and duplicates answer as for an unknown name. Inference stays possible in the personal home. Accepted |
+| Finding out whether an address has an account, by inviting it | It is not looked up before the answer; the list, the limits, a block and withdrawing are the same for every address (section 19) |
+| Invitations used to send words to strangers, or many mails to one address | The mail has only the inviter's name, without links; 2 a day from one inviter, 5 from everybody; the address can refuse them |
 | Finding out who publishes a page | Reporting the publisher reveals no name, and blocking from a public page is not offered |
 | An organization's administrator switches the filter off for their own pages | `moderation.filter` can only be tightened, and only the site has `allow` |
 | A block used against an organization | Has no effect there |
@@ -930,13 +965,19 @@ Each starts as a failing test. Store tests run on SQLite and PostgreSQL.
   unpublishing and publishing again does not bring them back; other pages stay,
   and a second page of the same title keeps its address and still renders.
 - **Blocks:** single and batch adding, dry runs, both searches; the JSON of a
-  blocked row equals that of an unknown name, also as a duplicate by address; a
+  blocked row equals that of an unknown name, also as a duplicate; a
   block made during an add; in an organization only the notification is missing;
   no effect through the administration; purging either person; the account
   export; each place a block starts.
 - **Invitations:** no page, member or search result before accepting; accept,
   decline, withdraw; accepting after the space is disabled or the role removed;
   organizations still add at once.
+- **Invited addresses:** for nobody, an account, a member, a disabled or deleted
+  account, an address held but not verified, and a block either way: status, body, headers, list,
+  what is left of the budget, audit rows and the tenant's mail count are equal, for a
+  single add, a batch, a dry run, sending again, withdrawing and inviting again.
+  Registering in another browser finds the invitation. The limits of mail, refusing
+  and allowing it again.
 - **Filter:** a table of texts that must pass (medical, legal and place names,
   both languages) as long as the list of those that must not; full-width and
   zero-width forms; a save of a public page succeeds while its version is
@@ -1031,6 +1072,12 @@ count, statistics, and reports of organizations.
    reading of Apple's filter rule for shared spaces rests on the invitation. It
    costs one table and one more step for families and clubs that use the
    personal home; they can set the search to `all`.
+4. **Decided (2026-12-25): whoever types a whole address never learns whether it
+   has an account.** It is invited, and the search finds nobody by it (this
+   replaces "or address" in item 3). An invitation lets nobody register on a server
+   that is not open for registration: any member could otherwise get around the
+   administrators' setting. Blocking by e-mail address goes away; by username, from
+   a list and from an invitation it stays.
 
 ## 16. Changed when the contract of slices 1 and 2 was written
 
@@ -1094,18 +1141,18 @@ What the design left open or had otherwise:
 - **A block works in full wherever the blocked person is an outsider** (6.2): page
   sharing came after this design, and reaches people outside an organization.
 - **`page_shared` is silenced like `invite`.** By address nothing is said to either
-  side, since page sharing never tells who holds an address.
+  side, since sharing never tells who holds an address.
 - **A whole username is typed as `@name`**, as page sharing has it: otherwise every
   pause in typing would look up a stranger.
 - **"Already shares a space" means direct members only.**
 - **Unknown people count against a budget**, the existing setting of page sharing.
-- **A whole e-mail address blocks too** (`POST /api/account/blocks`), and `by`
+- **A whole username blocks too** (`POST /api/account/blocks`), and `by`
   carries the username. `page_shared` and a page's invitation carry `byId`.
 - **The list after a block** also has the pages shared by name, and only spaces of
   the personal home: an organization's cannot be left because of a person.
-- **Added:** `already_invited`, at most 1,000 open invitations of a space, and
-  invitations hidden while the inviter's account is disabled or deleted. They do
-  not expire, and no mail is sent for them.
+- **Added:** `already_invited`, at most 1,000 invitations of a space, and
+  invitations hidden while the inviter's account is disabled or deleted. Those by
+  username do not expire, and no mail is sent for them.
 - **An invitation lasts as long as its sender's right to send it.** Otherwise an
   owner who was removed could come back as an owner through a second account that
   they had invited before.
@@ -1164,3 +1211,37 @@ What the design left open or had otherwise:
   history, court rulings, police warnings and news, so only what nobody quotes is
   refused. Texts of each kind are in the tests (`testdata/pass`,
   `testdata/quoted`). Both lists are read by a person before they ship.
+
+## 19. Changed when the contract of inviting an address was written
+
+2026-12-25, against the code with blocking and page sharing. The contract is in
+`docs/api.md`, "Inviting an address to a space" and "Invitations by mail", which are
+now the authority.
+
+- **The address is stored, not looked up.** Page sharing works this way, and its
+  table was made for whole spaces too. An answer that is made without a lookup has
+  nothing to tell, in its words or in its time.
+- **It holds for people the caller knows.** Otherwise a member could test which of
+  the others has an address. The caller's own address is the only one that is read.
+- **Usernames keep their answers.** They are public ids.
+- **An address and a username of one person are two rows**, and nothing compares them
+  for the inviter. When the person joins, only the invitation they accepted goes;
+  those to their other addresses wait on for the inviter until they end.
+- **Not as owner.** A mistyped address must not get a space.
+- **They end after 30 days**, unlike those by username: an address may be nobody's.
+- **Limits are for each row of a batch**, not for the file. Every address costs one,
+  so a list of 60 would otherwise be refused whole. A dry run spends nothing on
+  addresses. `too_many_new_people` is gone.
+- **The mail has no words of the inviter's** but their name: not the space's name, and
+  for pages no longer the title. It goes by the site's sender, for pages too.
+- **Its limits are its own**, so that no invitation holds back a password reset. They
+  are silent for the inviter, so the help says to send it again the next day.
+- **Refusing is for the address, by a button** in the page behind the message's link,
+  and can be undone there. Only a keyed hash of the address is kept.
+- **The registration's link carries no mark of an invitation**, since it may open in
+  another browser. The server makes the notifications when the address is proved.
+- **Known dead ends:** an address whose account is in the recycle bin gets no mail
+  until the purge, and a declined invitation is not revived by "send again". The
+  inviter sees an invitation that waits in both.
+- **In an organization** a batch by address finds the colleague who is shown with it,
+  and nobody while the organization hides addresses.

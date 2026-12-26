@@ -35,7 +35,7 @@ export interface BlockAnswer {
   pages: BlockedSharedPage[]
 }
 
-// POST /api/account/blocks: a whole username, starting with @, or a whole email address.
+// POST /api/account/blocks: a whole username, starting with @.
 export interface BlockByText {
   user: string
 }

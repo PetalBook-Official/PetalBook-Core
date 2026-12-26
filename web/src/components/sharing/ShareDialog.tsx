@@ -6,13 +6,16 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Link } from 'react-router'
 import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
-import { useRemoveGroup, useRemoveMember } from '@/api/hooks'
-import { peopleApi, usePickRunner } from '@/api/people'
-import { useInvitesTo } from '@/api/spaceInvites'
+import { useRemoveGroup, useRemoveMember, useWithdrawAddress } from '@/api/hooks'
+import { peopleApi, PickRefusal, usePickRunner } from '@/api/people'
+import { invitedIds, useInvitesTo } from '@/api/spaceInvites'
 import { tbl } from '@/i18n/blocking'
 import type { SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
+import { InviteNotes } from '@/components/people/InviteNotes'
+import { inviteRole } from '@/components/people/inviteRules'
 import { PickBody, type Pick } from '@/components/people/PickBody'
+import { RoleField } from '@/components/people/RoleField'
 import { groupMemberError, memberError } from '@/components/settings/memberErrors'
 import { settingsPath } from '@/components/settings/sections'
 import { startRole, useSpaceRoleChoices } from '@/components/settings/SpaceRolePicker'
@@ -21,7 +24,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Steps } from '@/components/ui/motion'
-import { NativeSelect } from '@/components/ui/native-select'
 import { can } from '@/lib/permissions'
 import { settingsPreload } from '@/lib/preload'
 import { usePublicOrigin } from '@/lib/publicAddress'
@@ -135,6 +137,7 @@ function Body({
 function useRemoval(space: SpaceInfo, notice: Notice) {
   const member = useRemoveMember(space.id)
   const group = useRemoveGroup(space.id)
+  const address = useWithdrawAddress(space.id)
   const [asking, setAsking] = useState<Holder | null>(null)
   const [leaving, setLeaving] = useState<string | null>(null)
   const remove = async (h: Holder) => {
@@ -143,11 +146,12 @@ function useRemoval(space: SpaceInfo, notice: Notice) {
     try {
       // Withdrawing an invitation is the same request as removing a member.
       if (h.kind === 'group') await group.mutateAsync(h.id)
+      else if (h.kind === 'address') await address.mutateAsync(h.id)
       else await member.mutateAsync(h.id)
       toast.success(
         h.kind === 'group'
           ? tg.space.removed(h.name)
-          : h.kind === 'invited'
+          : h.kind === 'invited' || h.kind === 'address'
             ? tbl.members.withdrawn
             : t.members.removed(h.name),
       )
@@ -171,7 +175,7 @@ function useRemoval(space: SpaceInfo, notice: Notice) {
 
 // `org`: the space is open to it, so who is removed can go on opening the space. So can someone in a group that stays.
 function removalQuestion(h: Holder, org?: string, space = ''): Question {
-  if (h.kind === 'invited')
+  if (h.kind === 'invited' || h.kind === 'address')
     return {
       title: tbl.members.withdrawTitle(h.name),
       text: tbl.members.withdrawText(space),
@@ -237,6 +241,8 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
   const [busy, setBusy] = useState(false)
   const notice = useLastingNotice()
   const invites = useInvitesTo(space)
+  const invite = invites ? (members.data?.adding ?? { mail: true, registration: true }) : undefined
+  const picked = inviteRole(options, role, selected.keys())
   const add = usePickRunner(
     (rows, dryRun) => peopleApi.spaceBatch(space.id, rows, dryRun),
     // Back in the list before it is read again: the new rows come in there.
@@ -244,13 +250,16 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
       toast.success(invites ? tbl.members.sent(selected.size) : tp.addedN(selected.size))
       onBack()
     },
+    invites,
   )
   const submit = async () => {
     setBusy(true)
     notice.hold()
     try {
-      await add([...selected.values()], role)
+      await add([...selected.values()], picked.role)
     } catch (e) {
+      // What went in is not chosen any more.
+      if (e instanceof PickRefusal) setSelected((now) => new Map([...now].filter(([, x]) => !e.done.has(x.key))))
       notice.say(e instanceof Error ? e.message : tp.failed)
     }
     setBusy(false)
@@ -266,23 +275,16 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
         selected={selected}
         setSelected={setSelected}
         excluded={
-          new Set([
-            ...(members.data?.members.map((m) => m.userId) ?? []),
-            ...(members.data?.invited?.map((i) => i.user.id) ?? []),
-          ])
+          new Set([...(members.data?.members.map((m) => m.userId) ?? []), ...invitedIds(members.data?.invited)])
         }
         scope={{ space: space.id }}
+        invite={invite}
       />
       <div className="grid gap-1.5 sm:max-w-56">
         <Label htmlFor="share-people-role">{tp.role}</Label>
-        <NativeSelect id="share-people-role" value={role} onChange={(e) => setRole(e.target.value)}>
-          {options.map((o) => (
-            <option key={o.value} value={o.value} disabled={o.disabled} title={o.title}>
-              {o.label}
-            </option>
-          ))}
-        </NativeSelect>
+        <RoleField id="share-people-role" value={picked.role} options={picked.options} onChange={setRole} />
       </div>
+      <InviteNotes address={picked.address} adding={invite} />
       {/* It names everyone who was refused: many scroll. */}
       <FormNotice attempt={notice.attempt} stale={notice.stale} className="max-h-24 overflow-y-auto">
         {notice.text}

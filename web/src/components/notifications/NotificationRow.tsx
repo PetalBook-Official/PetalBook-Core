@@ -91,7 +91,8 @@ export function NotificationRow({
   // An invitation to a space: the answers while it waits, and no way in before it is accepted.
   const invited = item.kind === 'invite' && item.payload.invited === true
   const invites = useSpaceInvites(invited).data?.invites
-  const waiting = invited && invites?.some((i) => i.space.id === item.ref)
+  const open = invited ? invites?.find((i) => i.space.id === item.ref) : undefined
+  const waiting = !!open
   const spaces = useSpaces().data?.spaces
   const to = invited && (waiting || !spaces?.some((s) => s.id === item.ref)) ? '' : d.to
   const answer = useAnswerInvite()
@@ -138,7 +139,7 @@ export function NotificationRow({
       {person.dialogs}
     </>
   )
-  if (waiting)
+  if (open)
     return withDialogs(
       <div
         data-slot="notification"
@@ -149,6 +150,11 @@ export function NotificationRow({
           {inner(true)}
           {menu && <span className="-my-1.5 shrink-0">{menu}</span>}
         </div>
+        {open.email && (
+          <p className="pl-10 text-xs break-words text-muted-foreground">
+            {tbl.members.acceptNote(open.by.name, open.email)}
+          </p>
+        )}
         <NoticeAnswers
           when={when}
           accept={tbl.invites.accept}

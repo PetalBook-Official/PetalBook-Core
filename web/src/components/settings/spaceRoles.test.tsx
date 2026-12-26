@@ -140,11 +140,15 @@ describe("a space's role picker", () => {
     const add = [...dialog().querySelectorAll('button')].find((b) => b.textContent?.trim() === tbl.members.invite)!
     await click(add)
     await settle(() => document.querySelector('#add-people-role') !== null, 'the add dialog')
-    const role = document.querySelector<HTMLSelectElement>('#add-people-role')!
-    await settle(() => [...role.options].some((o) => o.textContent === 'Site keeper'), 'the roles in the dialog')
-    expect([...role.options].find((o) => o.textContent === 'Site keeper')!.disabled).toBe(true)
+    const role = document.querySelector<HTMLElement>('#add-people-role')!
     // It starts on the editor.
-    expect(role.value).toBe('editor')
+    expect(role.textContent).toBe(t.roles.editor)
+    await click(role)
+    const items = () => [...document.querySelectorAll('[role="menuitemradio"]')]
+    const keeper = () => items().find((o) => o.textContent?.startsWith('Site keeper'))
+    await settle(() => !!keeper(), 'the roles in the dialog')
+    expect(keeper()!.getAttribute('aria-disabled')).toBe('true')
+    expect(keeper()!.textContent).toContain(tr.space.notAssignable)
   })
 
   it('says what a refusal for giving more than one holds means, without the origin notice', async () => {

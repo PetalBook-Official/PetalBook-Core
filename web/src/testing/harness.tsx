@@ -330,6 +330,16 @@ export async function pickRole(label: string, role: string) {
   await click(el)
 }
 
+// Opens the role field of a form (people/RoleField) and picks the role whose words begin with `role`.
+export async function chooseRole(field: Element | null | undefined, role: string) {
+  await click(field)
+  const items = () => [...document.querySelectorAll('[role="menuitemradio"]')]
+  await settle(() => items().length > 0, 'the roles')
+  const el = items().find((i) => i.textContent?.startsWith(role))
+  if (!el) throw new Error(`no "${role}" among the roles`)
+  await click(el)
+}
+
 // Opens a row's "⋯" menu and picks the action written `item`.
 export async function pickFromMenu(row: Element | null | undefined, item: string) {
   const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]:not([data-slot="role-menu"])')

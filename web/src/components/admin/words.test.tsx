@@ -75,7 +75,7 @@ describe('the words of the filter', () => {
     expect(JSON.parse(patches()[0].body!)).toEqual({ list: 'refuse', add: ['zzone', 'zz two', 'x'] })
     expect(field().value).toBe('x')
     expect(document.body.textContent).toContain(w.reason.short)
-    expect(row('zzone')).toBeDefined()
+    await settle(() => row('zzone') !== undefined, 'the word in the list')
   })
 
   it('moves a word to another list, removes it, and puts it back with Undo', async () => {

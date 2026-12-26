@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Reveal } from '@/components/ui/motion'
 import { failureText } from '@/lib/failure'
+import { addressesIn } from '@/lib/addresses'
 import { useDebounced } from '@/lib/useDebounced'
 import { useLastingNotice, type Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
@@ -242,7 +243,6 @@ function AccessMenu({
   )
 }
 
-const ADDRESS = /^[^\s@,;，；]+@[^\s@,;，；]+\.[^\s@,;，；]+$/
 const MAIL = 'mail:'
 const MOST = 20
 // How long the typing rests before it is looked for. A username is looked for whole, and each time counts.
@@ -254,9 +254,17 @@ export interface Candidate extends Pick {
   outside: boolean
 }
 
+const addressCandidate = (a: string): Candidate => ({
+  id: MAIL + a.toLowerCase(),
+  key: a,
+  label: a,
+  sub: words.inviteAbout,
+  outside: true,
+})
+
 function useCandidates(space: string, page: string, typed: string, v: PageSharing): Found & { items: Candidate[] } {
   const rested = useDebounced(typed.trim(), typed.trim().startsWith('@') ? REST_NAME : REST)
-  const addresses = [...new Set(rested.split(/[\s,;，；]+/).filter((x) => ADDRESS.test(x)))]
+  const addresses = addressesIn(rested)
   const several = addresses.length > 1
   const enough = rested.length >= (rested.startsWith('@') ? 3 : 2)
   const find = useFindPagePeople(space, page, enough && !several ? rested.slice(0, 100) : '')
@@ -271,9 +279,7 @@ function useCandidates(space: string, page: string, typed: string, v: PageSharin
     mail: p.email.toLowerCase(),
   }))
   const invited = v.adding.outside.length
-    ? addresses
-        .filter((a) => !people.some((p) => p.mail === a.toLowerCase()))
-        .map((a) => ({ id: MAIL + a.toLowerCase(), key: a, label: a, sub: words.inviteAbout, outside: true }))
+    ? addresses.filter((a) => !people.some((p) => p.mail === a.toLowerCase())).map(addressCandidate)
     : []
   const items = [...people, ...invited]
   const pending = enough && !several && find.isFetching && items.length === 0
@@ -349,6 +355,7 @@ export function AddPagePeople({
         found={found}
         selected={selected}
         setSelected={setSelected}
+        fromAddress={v.adding.outside.length ? addressCandidate : undefined}
         excluded={new Set([...v.people.map((p) => p.id), ...v.invited.map((x) => MAIL + x.email.toLowerCase())])}
       />
       <Reveal open={picked.length > 0}>

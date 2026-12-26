@@ -804,8 +804,8 @@ mark. See "When a passkey is required".
 #### Usernames
 
 A username is a public, unique id: what tells two people of the same name apart.
-People are found and invited by their address, and nobody is asked for a
-username when they sign up.
+People are invited by their address, and nobody is asked for a username when
+they sign up.
 
 **It is made by the server**, for everybody who comes in themselves (set-up,
 registration, a mailed code, an invite, single sign-on, SCIM, an approved
@@ -1254,8 +1254,9 @@ answer tells nothing either:
   (below): a sign-up code goes to it.
 - Otherwise nothing is sent.
 
-Each message is held to the address's allowance of three an hour and the
-caller's of five (see "Abuse basics"), and to ten codes a day for the address
+Asking is held to the address's allowance of three an hour and the caller's of
+five (see "Abuse basics"): both are charged for the address that was typed, before
+anything is looked up, whether or not a message goes out. An address gets at most ten codes a day
 (so at most fifty tries at its codes a day), goes by the site's sender, and is never
 kept in the database while it waits. It names the account (sign-in), says the
 code works once and for ten minutes, and says from which network address and
@@ -1717,7 +1718,8 @@ For `intent: login`, in this order:
    `name` claim, or for SAML the attribute the provider maps; the username is
    made from it, see "Usernames"). Its `email` is the provider's address, verified (by
    `provider:<slug>`) when the sign-in vouches for it, and then taken from an
-   account that holds it unverified; left out when another account keeps it,
+   account that holds it unverified; left out when the sign-in does not vouch for it
+   (whether or not an account holds it), when another account keeps it,
    or when it is outside ASCII while `users.emailNonAscii` is off. Never the
    first account: that is made with the setup token (`no_account`). The tenant
    it would land in is, in this order: the tenant of a verified address on a
@@ -2018,8 +2020,8 @@ page can say why; the password is never removed, only changed. `canUnlink` is
 whether at least two ways work now. `passkeys` stays as above.
 
 `emailPending` is there only while an address waits for its link: the one the
-person asked to make their primary address through `PATCH /api/account`, which
-another account holds unverified (see there).
+person asked to make their primary address through `PATCH /api/account` (see
+there).
 
 `emails` are the account's addresses, the primary first (see "More than one
 email address"): its primary alone while the tenant's
@@ -2037,49 +2039,55 @@ that the user has no linked account at.
 `{"name": "…", "username": "…", "email": "…", "lang": "zh-CN"}`, each optional. `200` with
 `{"user": {…}}`. `lang` is the account's language (see "Languages"): read
 loosely, stored as a registry tag, `400 invalid` when it reads as no language;
-it is not audited and sends no message. A changed `email` makes `emailVerified` `false` (ask for the
-link with `POST /api/account/email/verify`); the old address is sent a note, and
-stays on the account as another address when it was verified (see "More than one
-email address"). A changed `username` is `409 exists` when taken, `400 username_reserved`, and at most
+it is not audited and sends no message. A new `email` waits for its link (below).
+`""` removes the address, and another spelling of the primary one, or an address
+the account already holds verified, takes effect at once; the old address is then
+sent a note, and stays on the account as another address when it was verified
+(see "More than one email address"). A changed `username` is `409 exists` when taken, `400 username_reserved`, and at most
 once in 30 days (`409 username_change_limit` with `nextAt`; see "Usernames"); the
 old one signs in no more. Each change is audited as `user_changed` with `old`.
 A new name or username the filter refuses is `422 content_refused` with `field`
 `name` or `username` ("The filter").
 
-An `email` that **another account holds unverified** is not refused (whoever proves
-an address owns it). The account keeps its address, a link goes to the new one
-(its own message, `email_claim_primary`: it names the account, says the address
-becomes its primary one, and with `accounts.multipleEmails` off that it replaces
-the current one; 24 hours, once), and the answer is `200` with the account as it
-is and `"emailPending": "<the address>"` (also in `GET /api/account` until it is
-followed or withdrawn); the other fields of the request apply at once. Following
-the link (`POST /api/email/confirm`) makes the address the account's primary
-one, verified, taken from the account that held it (told, `email_released`):
-with `accounts.multipleEmails` off the old address is removed, as in an
-ordinary change (and told, as above); on, it stays as another address, as after
-`POST /api/account/emails/primary` (both are told).
+**Any other `email` is pending until its link is followed**, whether it is
+free, held by another account (verified or not) or kept by a deleted one. The
+account keeps its address, a link goes to the new one, and the answer is `200`
+with the account as it is and `"emailPending": "<the address>"` (also in
+`GET /api/account` until it is followed, withdrawn or expired); the other fields
+of the request apply at once. **The answer is the same for every address: it
+does not tell whether anybody has an account with it.** Only the mail differs:
 
-What this tells the caller, plainly: **the answer tells an address held
-verified (`409 email_taken`) from one held unverified (`200` with
-`emailPending`)**, and from a free one (the change applies at once, no
-`emailPending`). Each such request **mails the address** the caller typed, so
-it is held to the mail caps (3 messages an hour to an address, 5 from one
-caller): over them it is `429 rate_limited` and no link is sent or waited for.
-The cap is taken after the rest of the request was stored, so a request that
-fails on another field (`409 exists` for a username) spends none, and one over
-the cap keeps the other fields it changed.
+- an address nobody holds verified gets `email_claim_primary` (it names the
+  account and says the address becomes its primary one, and with
+  `accounts.multipleEmails` off that it replaces a verified current one);
+- an address another account holds verified, or a deleted account keeps, gets
+  `email_held`: it says that the address already belongs to an account, names
+  nobody, and has no link. Another spelling of the mailbox another account
+  holds unverified is answered this way too.
 
-There is one such claim at a time: another `email` (a claim or a change that
-applies at once), the current one again (`PATCH` with it withdraws the claim), a
-primary changed another way (`POST /api/account/emails/primary`, an
-administrator), or a link the queue refused (`503 unavailable`) leaves none
-waiting, and the earlier link stops working. A holder that proves the address
-first keeps it: the link is `409 email_taken`. An address held verified, or by
-a deleted account, is `409 email_taken` as before, and so is any address held
-by another account while mail is off (nothing could prove it). Audit:
-`email_added` with `primary: true` when the link is sent; when it is followed
-`email_verified` and `email_released`, and with `accounts.multipleEmails` off
-`user_changed` (with `old`), on `email_primary_changed` (with `old`).
+The current primary address is told of the request (`email_added`). Following
+the link (`POST /api/email/confirm`, 24 hours, once) makes the address the
+account's primary one, verified, taken from an account that held it unverified
+(told, `email_released`). The old primary stays as another address when the
+person holds it verified and `accounts.multipleEmails` is on; otherwise it is
+removed (and told when it was verified).
+
+There is one pending primary address at a time: another `email`, the current one
+again (`PATCH` with it withdraws the pending one), a primary changed another way
+(`POST /api/account/emails/primary`, an administrator), or a link the queue
+refused (`503 unavailable`) leaves none waiting, and the earlier link stops
+working. When another account proves the address first, it stays listed until
+its own expiry and nobody is told; its link then answers `409 email_taken`.
+
+`400 invalid`, `400 email_not_ascii`, `409 email_limit` (10 addresses, the
+pending ones counted). While mail is off nothing can prove an address: every new
+address is `409 mail_not_configured`, and a site administrator sets it. The
+limits of "Mail caps" apply (`429 rate_limited`). A request that fails on another
+field (`409 exists` for a username) spends none of them, and one over them
+changes nothing: neither its other fields nor what was pending before. Only at
+`503 unavailable` are the other fields stored. Audit: `email_added` with
+`primary: true` when the request is accepted; when the link is followed `email_verified`, `email_released` where an account
+lost it, and `user_changed` or `email_primary_changed` (with `old`).
 
 ### `POST /api/account/password`
 
@@ -3329,7 +3337,7 @@ Needs `read`; also answered to an administrator who is not a member and has no v
 | `choices` | the steps the settings leave, narrowest first; `members` is always one |
 | `reason` | the setting that leaves out a step, as in a space's sharing (`key` is `sharing.maxOpen`, or `sharing.maxEdit` when that leaves out an "edit"; `mode` `tighten`), or `null` |
 | `people` | the people added by name, the last one first. `email` is the address the page's people know the person by ("Which address is shown"), left out when there is none. `inEffect` is `""` while the settings let the name open nothing, or the person cannot sign in. `outside`: not in the space's organization |
-| `invited` | the addresses that wait ("Inviting an address"), the last one first; `[]` for who has not `can.people`. `state` is `waiting` or `ended`. `resend` is when the mail can be sent again, `null` when it cannot any more |
+| `invited` | the addresses that wait ("Inviting an address"), the last one first, at most 1,000; `[]` for who has not `can.people`. `state` is `waiting` or `ended`. `resend` is when the mail can be sent again, `null` when it cannot any more |
 | `adding` | what a client offers when people are added: the access for a person of the organization, and for everybody else (`[]`: nobody else can be added). `mail`: the server sends mail. `registration`: a person without an account can make one here. `max`: `sharing.peoplePerPage` |
 | `takenDown` | an administrator took the space's publishing down: the link steps count as `organization` (`members` without one) until it is lifted |
 | `link` | `null` when there is none. `url` is `""` for who may not change the link. `ends` as above; the link can be past it. `opened`: how many people with an account opened the page by it, at most 1,000 |
@@ -3392,7 +3400,8 @@ All need `members` and a session; an administrator who is not a member can only 
   someone the caller blocked who is not on the page and is outside the organization, or whose account is disabled or
   suspended there; `409
   page_people_limit` with `current: {"max"}` when people and invitations would be more than `sharing.peoplePerPage`; `429
-  rate_limited` past `sharing.newPeoplePerHour` new people and invitations by the caller in an hour.
+  rate_limited` past `sharing.newPeoplePerHour` new people and invitations by the caller in an hour, or four times as
+  many in a day ("The lookup budget").
 - An address is a person's only when it is the one **shown** for an active member of the organization; every other one is
   invited, and the answer never says whether it has an account.
 - Whoever is added gets the notification `page_shared`, and no mail; none when they blocked the caller.
@@ -3412,10 +3421,10 @@ organization nobody's address is shown, and nobody from outside sees one.
 
 ### Inviting an address
 
-An address that is not the shown one of a colleague waits as an invitation, for 30 days. It is the same, answer and mail,
-whether the address has an account or not. The mail says who shares what and has the page's address with `?invited=1`; it
-has no secret. If an account holds the address verified, its person also gets the notification `page_shared`, with
-`invited: true`.
+An address that is not the shown one of a colleague waits as an invitation, for 30 days. The answer is the same whether
+the address has an account or not. The mail says who shares a page, not which one, and has the page's address with
+`?invited=1`; it has no secret (see "Invitations by mail"). If an account holds the address verified, or proves it while
+the invitation waits, its person also gets the notification `page_shared`, with `invited: true`.
 
 - **A holder who blocked the inviter.** The inviter gets the same answer, the same waiting row and the same counts. A
   holder outside the organization gets no mail and no notice, the row is not in their `invited`, and
@@ -3428,7 +3437,10 @@ has no secret. If an account holds the address verified, its person also gets th
   and no text. `byId` is the inviter's account, `""` when it is gone: a block can start from it.
 - `POST /api/shared/{space}/{id}/accept`: they are on the page by name, `204`. The one who shares now sees their name and
   username and not the address any more. The settings, the page and the number of people are asked again: `404
-  not_found` when it would not open. A person who is on the page already gets the access of the invitation.
+  not_found` when it would not open. Only the invitation that was accepted goes; those to other addresses of the same
+  person are not shown to them any more, and go on waiting for the one who shares.
+- A person who is on the page by name keeps the access they have: the page is not offered to them, and an invitation to
+  an address of theirs goes on waiting.
 - `DELETE /api/shared/{space}/{id}/accept`: "not wanted". The invitation is not shown to them any more, `204`; for the
   one who shares it goes on waiting.
 - An ended invitation stays in the list as `ended` for 30 days more; inviting the address again starts anew.
@@ -3531,7 +3543,7 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 | `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter"}`: whether the page changed, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
 | `GET /api/shared/{space}/{id}/files/{path}` | a file that the text or the cover of the last commit uses, with the headers of "Files". Every other path is `404`, also that of a file that exists |
 | `DELETE /api/shared/{space}/{id}/me` | takes the page out of the caller's "Shared with me": their name comes off the page, and what the link gave them ends; the link opens it again. Needs a session. `204`; `404` when there was nothing, and for a blocked person |
-| `GET /api/shared?cursor=` | needs a session: the pages the caller was added to by name or opened by a link and has now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access", "by"}], "next": "", "invited": [{"space", "page", "by", "byId", "email", "access", "at"}]}`. `at` is when they were added or opened it, `title` the last known one, `by` the name of who added them, `""` for a link, and `byId` of an invitation the inviter's account, `""` when it is gone. `invited`, on the first page only: the invitations that wait for an address the caller holds verified, without a title. A page of the list can have fewer than 50 items, or none, and still have a `next` |
+| `GET /api/shared?cursor=` | needs a session: the pages the caller was added to by name or opened by a link and has now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access", "by"}], "next": "", "invited": [{"space", "page", "by", "byId", "email", "access", "at"}]}`. `at` is when they were added or opened it, `title` the last known one, `by` the name of who added them, `""` for a link, and `byId` of an invitation the inviter's account, `""` when it is gone. `invited`, on the first page only: the invitations that wait for an address the caller holds verified, without a title, for pages they are not on by name. A page of the list can have fewer than 50 items, or none, and still have a `next` |
 
 ### Editing a page that is shared
 
@@ -3719,16 +3731,30 @@ caller holds every permission of it (an administrator who is not a member is nev
 ### `GET /api/spaces/{space}/members`
 
 Needs `read`. `{"members": [{…}], "invited": [{…}]}`: the members, owners first, then by name. `invited`,
-always there, is the open invitations of a space of the personal home, newest first:
-`{"user": {"id", "username", "name"}, "role", "by": {"id", "username", "name"} | null, "created"}` (`by` is null
-when that account is gone). It is `[]` for a caller without `members`, and in an organization's or a
-personal space. `general` beside them is
+always there, is the invitations of a space of the personal home: those that wait first, then the newest first.
+A person invited by username and an address that was invited have two shapes:
+
+```json
+{"user": {"id": "01JC8N4X2M", "username": "bob", "name": "Bob"}, "role": "editor",
+ "by": {"id": "01JD3K8Q7Z", "username": "olive", "name": "Olive"}, "created": "2026-12-25T08:00:00Z"}
+{"id": "01JF7T3K9P", "email": "sam@example.org", "role": "viewer",
+ "by": {"id": "01JD3K8Q7Z", "username": "olive", "name": "Olive"}, "created": "2026-12-25T08:00:00Z",
+ "state": "waiting", "expires": "2027-01-24T08:00:00Z", "resend": "2026-12-25T08:10:00Z"}
+```
+
+`by` is null when that account is gone. `state` is `waiting` or `ended`; `resend` is when the mail can be sent again,
+`null` when it cannot any more. No row says that the two are one person, or that an address is a member's. The list is
+`[]` for a caller without `members`, and in an organization's or a personal space. `adding` beside them is
+`{"mail": true, "registration": false}`, as a page's sharing has it: whether the server sends mail, and whether a person
+without an account can make one here. `general` is
 the general access in effect, `{"who": "organization", "access": "read"}`, or `null` while only members have the space (see "Sharing: a
 space open to its organization").
 
 ### `POST /api/spaces/{space}/members`
 
 Needs `members`. `{"username": "tang", "role": "editor"}`. `201` with the member.
+In a space of the personal home `{"email": "sam@example.org", "role": "editor"}` invites an address instead; a
+body has exactly one of the two (`400 invalid`).
 `404 user_not_found` when no enabled user has that username; `409 exists` when
 they are a member already; `409 personal_space` for a personal space;
 `400 invalid` for a role that is neither one of the three nor a space role of the space's
@@ -3739,12 +3765,28 @@ answer says nothing of that.
 **A space of the personal home** invites instead, when a member adds someone else (not through the
 administration): `202 {"invited": true}`, and the person is a member only once they accept (see "Blocking,
 and invitations to a space"). Oneself, and an administrator acting through the administration, are `201` as
-above. The refusals of an invitation come in this order: `409 personal_space` and the role as above;
+above. The refusals of an invitation by username come in this order: `409 personal_space` and the role as above;
 `429 rate_limited` ("The lookup budget"), before anything is said of the person: once the budget is spent,
 every name the caller does not know is answered alike; `409 already_member` (in place of `exists`); `409
 already_invited`; `409 blocked_person` (the caller blocked them, whatever became of the account); `404
 user_not_found` (nobody, and a person who blocked the caller: byte for byte the same); `409 invites_full`
-with `limit` (a space has at most 1,000 open invitations). Another role for an invited person: withdraw and invite again. No mail is sent.
+with `limit` (a space has at most 1,000 invitations, by username and by address together, the ended ones included; a new one first
+takes the place of the oldest that have ended). Another role for an invited person or address: withdraw and invite
+again. An invitation by username sends no mail.
+
+**With `email`** the answer is the same whoever holds the address, also when the caller knows them: it is not looked up
+before the answer ("Inviting an address to a space"). In this order:
+
+1. `400 invalid` in every space that does not invite: an organization's, a personal one, and through the administration.
+2. `400 invalid` for an address that is none or that this server does not take, and for an unknown role; `409
+   address_cannot_own` for `owner`: a mistyped address must not get a space. They can be made an owner once they are a
+   member.
+3. An address the caller holds verified themselves: the answer of their own username.
+4. `409 already_invited` when the list shows this address as waiting. That the same person is invited by username is
+   not said.
+5. `409 invites_full`, as above.
+6. `429 rate_limited` ("The lookup budget").
+7. `202 {"invited": true}`.
 
 ### `PATCH /api/spaces/{space}/members/{user}`
 
@@ -3767,12 +3809,24 @@ Removing someone else whose role holds permissions the caller lacks is `403 forb
 
 For a person who is invited and not a member, it withdraws the invitation: `204`, needs `members`, and
 `outranked` as for a member with that role. Their own way is declining it. Nobody is told; the notice
-they got stays, without its buttons.
+they got stays, without its buttons. An address that was invited has routes of its own:
+
+### `DELETE /api/spaces/{space}/invited/{id}`
+
+Needs `members`. Withdraws the invitation of an address, `{id}` being the `id` of its row. `204`, also when it is gone.
+An invitation of the same person by username stays.
+
+### `POST /api/spaces/{space}/invited/{id}/resend`
+
+Needs `members`; body `{}`. The mail again: at most once in 10 minutes and five times in all, `429 rate_limited`. `200` with the row
+as `invited` has it. `404 not_found` for an invitation that is not of the space, was withdrawn or has ended; `409
+mail_not_configured` on a server without mail. The mail is queued after the answer, which does not say what becomes of it.
 
 ### Direct members of a space: audit
 
 Inviting a person to a space of the personal home and withdrawing the invitation are audited as
-`space_member_invited` and `space_invite_withdrawn` (`space`, `role`); accepting it is
+`space_member_invited` and `space_invite_withdrawn` (`space`, `role`, and for an address `invitation`, the id of its row,
+never the address); accepting it is
 `space_member_added` with `via` `invite` and the inviter. Declining is not.
 Adding a person to a space, changing their role and removing them (or their
 leaving) are audited, in the organization the space belongs to, as
@@ -3819,15 +3873,14 @@ administration, which list as above), `q` is read like this, under the setting `
 | `q` | `all` | `known` |
 |---|---|---|
 | `@name` | the person of the personal home with exactly this username | the same |
-| has `@` inside and is a valid address | the person who holds that address verified | the same |
+| has `@` inside and is a valid address | nobody: an empty list, without a query. A client offers to invite the address | the same |
 | anything else, 2 to 80 characters | the match above, over all people | the same match, over the direct members of the spaces the caller is a direct member of |
 
 The answer keeps its shape. `@` followed by something no username can be (they have 2 to 32 characters)
-answers an empty list and costs nothing. An address finds nobody when it is unverified or was confirmed
-only by an organization's administrator, when its account is disabled, or when its person is in an
-organization. "Direct" means not through a group, and only spaces of the personal home count. A person
-who blocked the caller is never listed, by any of the three; the caller's own blocks do not hide anyone
-here (adding then says `blocked_person`). `@name` and an address count against "The lookup budget".
+answers an empty list and costs nothing. "Direct" means not through a group, and only spaces of the personal
+home count. A person who blocked the caller is never listed; the caller's own blocks do not hide anyone
+here (adding then says `blocked_person`). `@name` counts against "The lookup budget"; an address does not
+here, only when it is invited.
 
 | Setting | Values | Layers | Default |
 |---|---|---|---|
@@ -3858,43 +3911,49 @@ Three endpoints take rows and answer for each of them:
 The body is `{"dryRun": bool, "rows": [...], "tenant": "..."}` (`tenant` only on
 the last, default the caller's). `rows` holds 1 to 1000 rows (`400 invalid`),
 the body at most 1 MiB. A row's `user` is a username or an email address (any
-address the account holds, compared as addresses are). With `dryRun: true`
+address the account holds, compared as addresses are; in the batch of a space
+see "Addresses in the batch of a space"). With `dryRun: true`
 nothing is written and the answer is the one the same request would give.
 The three together take at most 5,000 rows in 10 minutes per person, dry runs
 included: past that, `429 rate_limited` with `Retry-After`.
 
 The answer is `{"dryRun", "results": [...], "summary": {status: count}}`, one
 result per row, in order: `{"row" (from 1), "user" (as sent), "role", "status",
-"userId", "username", "name", "detail"}`. A refused row never stops the others.
+"userId", "username", "name", "detail", "code"}`. A refused row never stops the others.
+`code`, in the batch of a space of the personal home, is the error code of a row that is `failed`, or
+`forbidden` for the role of an address, so that a client can say it in the person's language.
 `status`:
 
 | `status` | Meaning |
 |---|---|
 | `ok` | space or group batch: the person is (would be) added |
-| `blocked_person` | space batch of the personal home: the caller blocked this person, whatever became of the account. By an address only while it finds them |
+| `blocked_person` | space batch of the personal home: the caller blocked this person, whatever became of the account. Never for an address |
 | `already_member` | already in the space or group (tenant batch: an account that exists, with no group to add) |
 | `not_found` | nobody has this username or address; in a space or group batch also an account of another tenant or a disabled one (as the single add tells them, so that a batch cannot ask the site which accounts exist) |
 | `other_tenant` | no longer answered (3.7): a person who is not in the organization is told no differently from nobody, so an address is invited and a username is `invalid` |
 | `disabled` | tenant batch: a disabled account of the tenant; it is not invited (it still holds its address) |
 | `email_taken` | tenant batch: a deleted account not yet purged holds the address; it is not invited (an address a live account holds is invited like any other: 3.7) |
-| `already_invited` | tenant batch: the address has an open, unexpired invite of the tenant; no new one is made or mailed. Space batch of the personal home: the person has an open invitation to the space |
+| `already_invited` | tenant batch: the address has an open, unexpired invite of the tenant; no new one is made or mailed. Space batch of the personal home: the person has an open invitation to the space, or the address is shown as waiting |
 | `invalid` | an empty or malformed `user`, an unknown `role`, an unknown group name, a username in a tenant batch for someone with no account |
 | `duplicate` | the same person (or address) as an earlier row |
-| `forbidden` | the caller's own row in a group batch (use the single add, which asks a reason); an owner added by an administrator who is not a member of the space (a takeover); a tenant batch row that names groups, for a caller without `tenant.groups.manage` in the tenant |
+| `forbidden` | the caller's own row in a group batch (use the single add, which asks a reason); an owner added by an administrator who is not a member of the space (a takeover); in a space of the personal home, an address with the role `owner` (`address_cannot_own`); a tenant batch row that names groups, for a caller without `tenant.groups.manage` in the tenant |
 | `added` | tenant batch: an existing person put into the groups of the row |
-| `invited` | tenant batch: a new address; an invite is (would be) made. Space batch of the personal home, in place of `ok`: the person is (would be) invited |
-| `failed` | tenant batch: the group could not take the person. Space batch of the personal home: the space has 1,000 open invitations (`detail` says why) |
+| `invited` | tenant batch: a new address; an invite is (would be) made. Space batch of the personal home, in place of `ok`: the person or the address is (would be) invited |
+| `failed` | tenant batch: the group could not take the person. Space batch of the personal home: the space has 1,000 invitations (`invites_full`), or the caller's limit of new people is reached (`rate_limited`); `detail` says why |
 
 **A space batch of the personal home** (by a member, not through the administration) invites as the single
-add does, by the same rule for each row: `already_member`, `already_invited`, `blocked_person`,
+add does, by the same rule for each row: a username is `already_member`, `already_invited`, `blocked_person`,
 `not_found`, else `invited`; the caller's own row is as before. A `not_found` row has only `row`, `user`,
-`role` and `status`: a person who blocked the caller is answered as a name nobody has, also when named by
-address (there also when the caller blocked them too), and a second row for them is `not_found`, not `duplicate`. This is settled before duplicates are
+`role` and `status`: a person who blocked the caller is answered as a name nobody has (there also when the
+caller blocked them too), and a second row for them is `not_found`, not `duplicate`. This is settled before duplicates are
 looked for and before any `userId`, `username` or `name` is filled in. In an organization's space a person
-who blocked the caller is added as anyone, without a notice. Rows naming people the caller does not know
-count against "The lookup budget": over it the whole request is `429 rate_limited`, and a request with more
-new ones than the whole limit could never pass, so it is `400 too_many_new_people` with `limit`; either way
-nothing is written and no row is answered, in a dry run too.
+who blocked the caller is added as anyone, without a notice.
+
+The limits of "The lookup budget" are counted **for each row**, in the order of the file. A row that costs and is
+past what is left is `failed` with `rate_limited`, before anything is said of the person; the rows that cost nothing and those before it go
+through, and the caller sends the others again later. A dry run says the same of each row. It spends
+nothing on addresses, and only looks at what is left; for usernames it pays as the batch does, since it looks them up
+(applying the same rows within the hour then costs nothing more).
 
 Tenant batch rows. `role` is `member` (default), `viewer` or `admin`; `name` is the name
 the invite starts with; `groups` are names of local groups of the tenant (an
@@ -3908,16 +3967,18 @@ invite (7 days) that names the groups, which the account joins when it is made.
 The invitation goes by mail when mail is configured: `mail` on the result is
 `sent` (queued; the answer carries no token), `none` (no mail is configured
 anywhere: `token` is given, once, for the administrator to hand over as
-`/invite#{token}`), or `limited` (the cap below is spent: `token` is given). The
+`/invite#{token}`), or `limited` (a cap below is spent, or the address takes no
+invitations by mail: `token` is given, and which of these it was is not said). The
 answer's `mail` is `{"configured": bool, "sender": "tenant" | "site" | ""}`. The
 sender is the organization's own SMTP when it has one in force, else the
 server's mail while `mail.useSite` is in effect for it, else none (see "Mail:
-`GET/PUT /api/admin/tenants/{tenant}/mail`"). Sending is capped: three messages
-per address per hour (as every account mail) and 300 invitations per
+`GET/PUT /api/admin/tenants/{tenant}/mail`"). Sending is capped by the limits of
+"Invitations by mail" for each address, and at 300 invitations per
 administrator per hour.
 
 Cost. One lookup per 200 rows for the people by username and one for the people
-by address (unique indexes, no scan), one for who is a member already, one for
+by address (unique indexes, no scan; none for the addresses of a space of the
+personal home, which are written with one statement per 200 rows), one for who is a member already, one for
 the group names; for a tenant batch's new addresses one lookup by key each for
 an account holding the address (as a single invite does) and one per 200 for
 open invites (the `invites_email` index); the writes are one transaction per 200 rows, under the space
@@ -3930,6 +3991,16 @@ applied one): `members_batch` (`space`, `name`), `group_members_batch`
 (`group`) or `invites_batch` (`tenant`, `sender`), each with `dryRun`, `rows`,
 `counts` (status to number) and `results` (`row`, `user`, `status`, `role`). No
 token is ever written.
+
+#### Addresses in the batch of a space
+
+- **In the personal home** an address is invited unseen, as `email` of the single add. Its row is, in this order,
+  `invalid`, `duplicate` (the same address in an earlier row), `forbidden` (the role `owner`), `already_invited`,
+  `failed`, else `invited`; the caller's own address is as their own username. It never has `userId`, `username` or
+  `name`, and an address and a username of one person are both `invited`.
+- **In an organization's space** an address finds the colleague who is shown with it ("Which address is shown"). While
+  `people.showEmails` is off it finds nobody: the row is `not_found`, and nothing is looked up.
+- **Through the administration**, in a space of the personal home, it finds the person who holds it verified.
 
 ## Groups
 
@@ -7621,7 +7692,7 @@ the file is named `petalbook-account-data.zip`.
 | File | Holds |
 |---|---|
 | `account.json` | `profile` (id, username, name, primary email and whether it is verified, language, whether there is a picture, passkey required, site administrator, disabled), `emails` (address, primary, verified, added), `preferences` (language), `linkedAccounts` (provider name and kind, the subject id (how the provider names the person) and login there, whether it is used to sign in, dates), `passkeys` (name, synced, created, last used), `apiTokens` (name, access, organization slug, spaces, created, expires, last used, revoked), and `created` |
-| `memberships.json` | `personalHome` (the role and the groups there), `organizations` (slug, `included`, name, role, state, how they joined, when, and the groups of the person in each; only slug, `included: false` and `reason` for one that was not entered), and `spaces` (id, name, organization slug, personal, the role, whether it comes through a group, `owner`, and for the spaces the person owns `exportLink`: the app address of the space's export section, `/settings/general?space={id}#space-export-title`, to put after the address the person uses for PetalBook; the app opens the settings of that space on its export section), and `invitations` (the open invitations to spaces the person has: `[{"space", "name", "role", "by", "created"}]`) |
+| `memberships.json` | `personalHome` (the role and the groups there), `organizations` (slug, `included`, name, role, state, how they joined, when, and the groups of the person in each; only slug, `included: false` and `reason` for one that was not entered), and `spaces` (id, name, organization slug, personal, the role, whether it comes through a group, `owner`, and for the spaces the person owns `exportLink`: the app address of the space's export section, `/settings/general?space={id}#space-export-title`, to put after the address the person uses for PetalBook; the app opens the settings of that space on its export section), and `invitations` (the open invitations to spaces the person has, as "Invitations of the caller" lists them: `[{"space", "name", "role", "by", "created", "email"?}]`, `email` for one to an address of theirs) |
 | `blocks.json` | `{"blocks": [{"username", "name", "created"}]}`: the people the person blocked, without ids. Nothing says who blocked the person |
 | `notifications.json` | `notifications`: id, time, kind, `ref`, `payload`, read and when, newest first (at most 5,000; `truncated` says more were left) |
 | `sign-ins.json` | `events`: the person's own rows of the audit log of the last 90 days in the `security` and `signins` categories, those they made and those about their account: time, `event` (the audit kind), category, `method`, `outcome` (`ok`, `failed` or `blocked`), `by` (`you`; `no one signed in` for a row with no actor, such as a request about the account made by whoever typed its name; `someone else (an administrator)`; or `another account`), `ip` and `userAgent` only on the rows the person made themself (never for the others, so a stranger's address is not given), and the few fields of the row's detail that say how and why; at most 20,000 (`truncated`). The rows of an organization that was not entered are left out. `openSessions`: the sessions open now (started, last used, method, client, user agent; no id; not the held ones nor those past their lifetimes that the sweep has not deleted yet). The server stores no approximate location, so none is given |
@@ -9814,7 +9885,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | kind | made by | payload |
 |---|---|---|
 | `problems` | derived: the problems in the index of each space the person can write in; no row | `{"space": name, "total": n, "counts": {"no_id": 1, …}, "sig": "…"}` |
-| `invite` | adding the person to a space (single or batch), unless they added themselves or they blocked who added them; in a space of the personal home, inviting them; a change of role is not one; `ref` is the space | `{"space", "role", "by", "byId", "invited"?: true}` (`byId` is who did it; `invited` in the personal home: the notice asks, and offers "Accept" and "Decline" while the invitation is in `GET /api/account/space-invites`) |
+| `invite` | adding the person to a space (single or batch), unless they added themselves or they blocked who added them; in a space of the personal home, inviting them, or an address they hold verified or prove while the invitation waits; a change of role is not one; `ref` is the space | `{"space", "role", "by", "byId", "invited"?: true}` (`byId` is who did it; `invited` in the personal home: the notice asks, and offers "Accept" and "Decline" while the invitation is in `GET /api/account/space-invites`) |
 | `sync` | the remote of a space the person owns needs attention (`error`, `rewritten`), and works again after it did; "offline" comes back by itself and is not told, and a state is compared with the last one that was not "offline" (error, offline, error is told once; error, offline, ok is told "ok") | `{"space", "event": "failed" \| "ok", "state", "kind"}` (`kind` is the error's kind: `auth`, `hostkey`, `clone`, a connection code) |
 | `mention` | reserved: there are no mentions yet | |
 | `todo` | the to-do scheduler (see "To-dos"): a to-do's reminder fired; `ref` is the space (`""` for a to-do with no page); written in the firing's transaction, for a person who could read the space then, and for none whose account is disabled | `{"todo": id, "title", "space": name \| "", "page": id \| "", "at": remindAt, "late"?: true, "pageGone"?: true}` (`title` is the to-do's own or the page's title) |
@@ -11350,7 +11421,8 @@ All of them (at most 1,000), newest first, with the names as they are now. A del
 #### `PUT /api/account/blocks/{user}`
 
 Body `{}`. `200`, also when the person was blocked before (`created` stays). It removes B's open
-invitations of A to spaces.
+invitations of A to spaces by username. One to an address of A's stays among B's, who would see it go; it is
+not shown to A, and cannot be accepted, while the block lasts.
 
 ```json
 {"block": {"user": {"id": "01JC8N4X2M", "username": "bob", "name": "Bob"}, "created": "2026-12-25T08:00:00Z"},
@@ -11370,12 +11442,11 @@ invitations of A to spaces.
 
 #### `POST /api/account/blocks`
 
-`{"user": "@bob"}` or `{"user": "bob@example.org"}`: blocks by the whole username or address, and answers
-as `PUT`. A username finds any account that is not disabled or deleted, and whom the caller has blocked
-already whatever became of the account; an address only a person of the personal home, as their search does.
-`404 user_not_found` for nobody and for a person who blocked the caller (by username not when the caller
-blocked them already); `400 invalid` for anything without `@`, and for oneself; `429 rate_limited` ("The lookup budget",
-also under `people.homeSearch` `all`); `409 blocks_full`.
+`{"user": "@bob"}`: blocks by the whole username, and answers as `PUT`. It finds any account that is not disabled or
+deleted, and whom the caller has blocked already whatever became of the account. `404 user_not_found` for nobody and for
+a person who blocked the caller (not when the caller blocked them already); `400 invalid` for anything that does not
+start with `@`, an email address included (the answer would have to say whose it is), and for oneself; `429
+rate_limited` ("The lookup budget", also under `people.homeSearch` `all`); `409 blocks_full`.
 
 #### `DELETE /api/account/blocks/{user}`
 
@@ -11390,31 +11461,81 @@ also under `people.homeSearch` `all`); `409 blocks_full`.
   "by": {"id": "01JC8N4X2M", "username": "olive", "name": "Olive"}, "created": "2026-12-25T08:00:00Z"}]}
 ```
 
-Newest first, at most 200. Only those that can be accepted now: the space is there and not disabled, the
+Newest first, at most 200, one for each space. An invitation to an address the caller holds verified (not one that only
+an organization's administrator marked) is among them, with that address as `"email"`; where they are invited to a space
+by username too, that one is given. Spaces they are a direct member of are left out. Only those that can be accepted now: the space is there and not disabled, the
 caller is a person the space may take, the inviter's account is neither disabled nor deleted, the inviter
 could still send it, and the caller has not blocked them. An inviter who left the space, was removed or no
 longer manages its members takes their open invitations with them, whatever the role: the invitation has
 lapsed, is not among the `invited` of the space, and the person can be invited again. It does not come back
-with the role. Invitations do not expire by themselves.
+with the role. An invitation by username does not expire by itself; one to an address ends after 30 days.
 
 #### `POST /api/account/space-invites/{space}`
 
-Body `{}`. Accepts: `204`, also when the caller is a member already. `404 not_found` for no invitation, or
+Body `{}`. Accepts the invitation the list gives for the space: `204`, also when the caller is a member already, who
+keeps their role. `404 not_found` for no invitation, or
 one the list would not show. `403 session_scoped`, and the refusals of a quota or of the space, as adding a
-member has them.
+member has them. By accepting an invitation to an address the person shows those who manage the space that the address
+is theirs, with their name and username; a client says so before.
 
 #### `DELETE /api/account/space-invites/{space}`
 
 Declines: `204`, also when there is none. Nobody is told.
 
 - Nobody is in a space before accepting: every route of the space answers the invited person as a stranger.
-- Inviting again after an invitation was declined or withdrawn is allowed, and the notice it writes replaces
+- Inviting a person again after an invitation by username was declined, or any was withdrawn, is allowed, and the notice it writes replaces
   the earlier notices `invite` of the same space. Of one inviter a person keeps the last 20 of them, so that
   other notices are not pushed out.
 - An invitation goes when the space is deleted, put in the recycle bin (a restored space invites again) or
-  moved to another organization, when the person is added or given the space another way, and when the
-  person blocks the inviter. It also goes with the inviter's role (above). A person of the home who joins an organization keeps the row, but it is not
+  moved to another organization, and with the inviter's role (above) or account. One by username also goes when the
+  person is added or given the space another way, and when they block the inviter; one to an address then stays for the
+  inviter (below). A person of the home who joins an organization keeps the row, but it is not
   listed and cannot be accepted while they are not one the space may take.
+
+### Inviting an address to a space
+
+`email` in `POST /api/spaces/{space}/members`, and an address in a batch of a space of the personal home, make an
+invitation to the **address**, as a page has it ("Inviting an address"). Who holds it is not looked up before the answer,
+and the inviter is not told afterwards. This holds for people the caller knows too: a member could otherwise test which
+of the others has an address. The one address that is read is the caller's own.
+
+It waits for 30 days and is then listed as `ended` for 30 days more; inviting the address again after that starts anew. An invitation makes
+no account: where registration is not open, only people with an account can accept.
+
+**What the inviter sees**
+
+| The address | Answer | In `invited` |
+|---|---|---|
+| nobody's, an account's, a disabled one's, one in the recycle bin, held but not verified, of a person who is in an organization only | `202` | the address, waiting |
+| a member's | `202` | the address, waiting; the person is among the members, and nothing joins the two |
+| of a person who is invited by username | `202` | two rows, and nothing joins them |
+| of a person who blocked the inviter, or whom the inviter blocked | `202` | the address, waiting |
+| one that takes no invitations by mail, or had as many as a day allows | `202` | the address, waiting; `resend` moves as ever |
+| declined | | the address, waiting, and `ended` after 30 days |
+| accepted | | the row goes, and there is a new member |
+| withdrawn, and invited again | `204`, `202` | a new row |
+
+**After the answer** the mail is counted, for every address alike: on the invitation, for the address, and in the day of
+the tenant. Only then is the holder looked up. The mail is not sent, and nobody is notified, when the invitation was
+declined, or when the address is that of a member, of a person who blocked the inviter, or of an account that is disabled or
+in the recycle bin. Any other person who holds the address verified and could accept gets the notification `invite` too, also
+where no mail is sent.
+
+- **Accepting** ends each invitation by itself. The invitation by username goes. Of those to
+  addresses only the one that was accepted goes; the others to the same person are no longer shown to them, get no
+  more mail, and go on waiting for the inviter. The same holds when the person comes into the space another way: by
+  username, or by being given the space. A row that vanished would say whose the address is.
+- **Declining** removes the invitation by username, and hides those to addresses in the same way.
+- **"Send again" does not bring back a declined invitation**: it is counted, and no mail goes out. Withdrawing it and
+  inviting again makes a new one.
+- **An address of an account in the recycle bin** cannot be registered until the account is purged, so it gets no mail.
+  The inviter sees an invitation that waits.
+
+**A person without an account** who registers with the address, or adds it to their account, finds the invitation: whenever
+an address is proved (a registration, a mailed code, a link that was followed, a sign-in that vouches for it), the
+invitations to spaces and pages that wait for it become the notifications `invite` and `page_shared`, after the answer.
+The registration's link says nothing of an invitation, since it may be opened in another browser: a client that has
+just registered a person asks `GET /api/account/space-invites`.
 
 ### What a block does
 
@@ -11424,18 +11545,19 @@ what is left of the lookup budget.
 | B, after A blocked B | Answer |
 |---|---|
 | searches the people of the personal home (`GET /api/people`, `GET /api/spaces/{space}/people`) | A is not listed |
-| adds A to a space of the home, singly or in a batch | as nobody (`404 user_not_found`; a row `not_found`). If A is a member already, or has another owner's open invitation, the answer says that, as for anyone |
+| adds A to a space of the home by username, singly or in a batch | as nobody (`404 user_not_found`; a row `not_found`). If A is a member already, or has another owner's open invitation, the answer says that, as for anyone |
+| invites an address of A's to a space of the home | the answer, the waiting row and the counts are those of any address. No mail, no notice, and A cannot see or accept it; after unblocking a row that still waits is shown |
 | adds A to an organization's space | A is added; no `invite` notice; B's answer is unchanged |
 | looks up `@name`, or adds A by id or username, on a page | outside: as nobody, unless A is on the page already. Inside: as anyone, without the `page_shared` notice |
 | shares a page with an address of A's | the answer, the waiting row and the counts are those of any address. Outside: no mail, no notice, and A cannot see or accept it. Inside: no mail and no notice, the invitation is listed |
 
-The other direction, A adding B: a space of the home (single and batch) and a page shared by id or username
-with a B outside answer `blocked_person`; by address the page is shared and nothing is said.
+The other direction, A adding B: a space of the home (single and batch, by username) and a page shared by id or username
+with a B outside answer `blocked_person`; by address B is invited, to the space or the page, and nothing is said.
 
 `blocked_person` says what the caller's own list says and nothing more. It is the answer for whoever is on
 that list, also when they blocked the caller, when their account is disabled and when it is not of the
 personal home any more: otherwise blocking back would tell the blocked person which of these it was. The
-search and an address say nothing of a person who blocked the caller, whomever the caller blocked. The budget
+search says nothing of a person who blocked the caller, whomever the caller blocked. The budget
 counts all of them alike.
 
 A block changes nothing else by itself. Spaces both are in stay, and so do pages, public pages and a page
@@ -11444,36 +11566,40 @@ gives A the space. B is not told. Unblocking restores nothing that was removed.
 
 ### The lookup budget
 
-One key (`@name`, an address, or a username in a row) that names a person the caller does **not** know,
+One username (`@name`, or a username in a row) that names a person the caller does **not** know,
 found or not, costs one of `sharing.newPeoplePerHour` in an hour: the budget a page's people are counted in.
 In the personal home the site's value holds. A person the caller knows (a direct member of a space the
 caller is a direct member of) costs nothing; one who blocked the caller counts as unknown, like nobody.
+**An address that is invited always costs one**, whoever holds it.
 
-- The same key again within an hour is free, whatever the first answer was. A search and then adding cost
-  one. The memory of it is lost at a restart.
+- The same username again within an hour is free, whatever the first answer was. A search and then adding cost
+  one. The memory of it is lost at a restart. An address costs each time an invitation is made, also when it was
+  withdrawn before; one that is refused (`already_invited`, `invites_full`) costs nothing.
 - Under `people.homeSearch` `all` a username of a person of the home costs nothing in the search, the single
   add and the batch, and an unknown username neither; an address always costs, and so does
   `POST /api/account/blocks`.
-- Counted: `@name` and an address in both people searches, adding one member, the rows of a batch of a space
+- Counted: `@name` in both people searches, adding or inviting one, the rows of a batch of a space
   of the home, and `POST /api/account/blocks`. Sharing a page counts from the same budget by its own rules, which
   are unchanged ("People added by name").
-- Over it: `429 rate_limited` with `Retry-After`, nothing written and no row answered.
+- **In a day** a person has four times the value of an hour, spaces and pages together. The counts are in memory.
+- Over it: `429 rate_limited` with `Retry-After`, and nothing written. A batch answers it for each row
+  ("Batch requests").
 
 ### Errors, privacy and audit
 
 | Code | Status | When |
 |---|---|---|
 | `blocked_person` | 409 | adding or inviting someone the caller has blocked, whatever became of the account; `index` on a page, the entry concerned |
-| `already_invited` | 409 | the person has an open invitation to the space |
+| `already_invited` | 409 | the person has an open invitation to the space by username, or the address is shown as waiting |
+| `address_cannot_own` | 409 | inviting an address as `owner` |
 | `already_member` | 409 | inviting a member |
 | `blocks_full` | 409 | `limit` (1000) people are blocked |
-| `invites_full` | 409 | `limit` (1000) invitations of the space are open |
-| `too_many_new_people` | 400 | a batch with more unknown people than the whole budget of an hour; `limit` |
+| `invites_full` | 409 | the space has `limit` (1000) invitations, by username and by address, and none that has ended to make room |
 
 Blocks are private: they are not audited, no key of an administrator reads them, no log line names who
 blocked whom, and only the person's own account data has them (`blocks.json`, see "Download my account
 data"). A refused add names nobody in the audit log beyond what the request typed: a `members_batch` row
-says `not_found`. Inviting, withdrawing and seeing `invited` need `members` in the space.
+says `not_found`, and for an address what every address gets. Inviting, withdrawing, sending again and seeing `invited` need `members` in the space.
 
 ## Welcome pages
 
@@ -12571,9 +12697,8 @@ whole organizations, and the safeguards of administrators' views.
     by its domain rule, keeps the identity in the request: no account, no link,
     no session, and the callback redirects to `/register/waiting#<token>`
     (`?sso_error=join_pending` or `join_limit` as for a request by domain). The
-    request keeps whether the provider vouched for the address (or gave none);
-    approving makes the account linked to that identity with the address
-    verified only if the provider vouched for it;
+    request keeps the address only if the provider vouched for it; approving makes
+    the account linked to that identity, with that address verified, or with none;
   - an organization's single sign-on that would put an **existing** account in by
     its domain rule keeps no identity: the request is the account's own, no link
     is made and nobody is signed in (the redirect is the same waiting page); once
@@ -12597,8 +12722,7 @@ whole organizations, and the safeguards of administrators' views.
   waiting across tenants (`join_limit`), and a tenant holds at most 1,000 waiting
   requests, 10,000 while it holds its new members for approval.
 - A request held this way for a person whose address the provider did not vouch
-  for, or gave none, shows the address as it was given (`""` for none) in the
-  list of requests.
+  for, or gave none, has no address (`""`) in the list of requests.
 
 ### Agreeing again to changed terms
 
@@ -15731,6 +15855,7 @@ they asked for) or an administrator's test.
   not heard is not sent again, also after a restart. A restart loses a message with a link or a code (the
   person asks for it again), so no token sits in the database in readable
   form. A notice with none (an address was changed, added or removed, an
+  invitation to a space or a page, whose one token only stops such mail, an
   account notice, an answer to a request to join, the storage alerts, the
   emergency-account notices) is also kept in the state database until it is
   sent, given up or dropped; after a restart the ones queued less than 24
@@ -15757,6 +15882,47 @@ to the address the administrator typed, and answers `200` with
 answer, never the password) or `{"ok": true}`, and updates `status`. Works also
 while `enabled` is `false`, so the settings can be tried before anyone gets
 mail. At most 10 an hour (`429 rate_limited`). Audit `mail_test`.
+
+#### Invitations by mail
+
+An address that is invited to a space (`space_invite`, "Inviting an address to a space") or to a page (`page_invite`,
+"Inviting an address") gets a message:
+
+- **Nothing the inviter wrote freely is in it**, so that it cannot carry a message to a stranger. The subject has their
+  `@username`. The text has their name too, left out when it holds a link or a domain. Neither the space's name nor
+  the page's title is in it, only that it is a space or a page.
+- It names the address, and says that the invitation is found by signing in with an account that has it, or, only while
+  registration is open here, by making one with it. That depends on the setting alone.
+- It is in the language of the inviter, never of the holder. An address of an account and one of nobody's get the same.
+- It is not sent when it would not help or is not wanted, and is counted all the same: the invitation was declined, or
+  the address is that of a person who has the space or the page already or blocked the inviter, or of an account that is
+  disabled or in the recycle bin. The inviter is told nothing of it.
+- The link is `<public url>/spaces?invited=1`, or the page's address with `?invited=1`: no secret, no address. At the
+  end is the link that stops such mail, `<public url>/mail/stop#<token>`.
+- It goes by the site's sender always ("Which sender a message uses"), and is held to the tenant's allowance
+  (`rate.mailPerDay`). While the site sends no mail, there is none.
+
+The invitation to an organization (`POST /api/admin/members/batch`) goes as before, by the organization's sender. All
+three have these limits, which are apart from the three an hour that other mail to an address has ("Abuse basics"), so
+that no invitation holds back a password reset:
+
+| Limit | Value |
+|---|---|
+| by one inviter to one address | 2 a day |
+| to one address, from everybody | 5 a day, also after a restart |
+| of one invitation to a space or a page | 10 minutes apart, five in all |
+
+Past the first two the inviter of a space or a page is told nothing: the message is counted, and not sent. A client's
+help says to send it again the next day when the person hears nothing. For an organization the row says `limited`, and the link is handed over.
+
+##### `POST /api/mail/stop`
+
+Public, for the page behind the link in the message, which does it by a button and not by being opened.
+`{"token": "…", "stop": true}`: no invitation to a space, a page or an organization is mailed to this address any more;
+`"stop": false` allows it again. `204`, also for a token that is not good. `400 invalid` without `stop`. Counts
+against the address's requests this minute (`429 rate_limited`). The token does not end. Codes, links a person asked for and
+notices of an account are still sent, and notifications in the app are not concerned. Nobody who invites the address is
+told.
 
 ### Registration
 
@@ -15863,7 +16029,8 @@ The server checks, in this order, and stops at the first refusal:
    1,000 pending: `429 rate_limited`.
 
 Then `202` with `{"sent": true}`, **always the same** whether or not a message
-goes out, so the answer never tells whether an address has an account:
+goes out, so the answer never tells whether an address has an account. What depends
+on who holds the address is done after the answer, so its time does not tell either:
 
 - if an enabled account of the tenant already has this verified address (not
   verified by a tenant administrator alone, see "Password reset"), no account
@@ -16021,7 +16188,8 @@ Signed in. `{"lang": "zh-CN"}`. Sends a link
 the account has no email; `400 email_not_ascii` (from 3.6) for one stored with characters outside ASCII while
 `users.emailNonAscii` is off; `409 email_verified` when it is verified already
 (not when only a tenant administrator marked it: the person may confirm it,
-which clears the mark); `429 rate_limited` after 3 in an hour.
+which clears the mark); `429 rate_limited` by the limits of one's own addresses
+("Mail caps").
 
 #### `POST /api/email/confirm`
 
@@ -16029,10 +16197,6 @@ Public, so the link works on another device. `{"token": "…"}`. `204`: the
 account's `emailVerified` becomes `true` if its `email` is still the one the
 link was sent to. `404 not_found` for a token unknown, used, expired, or made
 for an address the account no longer has. Audit `email_verified`.
-
-`PATCH /api/account` with a new `email` (which clears `emailVerified`, as
-before) also sends a note to the old address when that one was verified ("the
-address of your account was changed"), with no link in it.
 
 Any change of an account's `email` (the person's `PATCH /api/account`, an
 administrator's `PATCH /api/users/{id}`) makes every verification and reset
@@ -16049,52 +16213,51 @@ Every address is unique on the server (the key of "Signing in by email
 address"), and the rule of who holds an address applies to each.
 
 - **Add, then confirm.** `POST /api/account/emails` with
-  `{"email": "…", "lang": "zh-CN"}` sends the address a verification link
-  (`/verify-email#<token>`, 24 hours) and the primary a note with no link.
-  `202 {"sent": true}`. An address nobody has becomes an unverified address of
-  the account at once; it counts (signs in, resets, meets a domain
-  requirement) only once its link is followed (`POST /api/email/confirm`). An
-  address another account holds unverified (or only a tenant administrator
-  marked) has no row until it is proved: it shows in `emails` as
-  `"pending": true` (not verified, never primary), and its link, a message of
-  its own that names the account and says that confirming moves the address
-  away from any other account that has it unconfirmed, moves it to this
-  account (that account is told, as `email_released`). Whoever proves an
-  address first has it; a later link is `409 email_taken`. `409 email_taken`
-  for an address another account holds verified, or a deleted account keeps;
-  `409 exists` for one already on the account; `409 email_limit` at 10
-  addresses; `400 invalid`, `400 email_not_ascii`, `409 mail_not_configured`;
-  `429 rate_limited` by the mail caps (3 messages an hour to an address, 5 an
-  hour from one caller).
+  `{"email": "…", "lang": "zh-CN"}` keeps the address as pending and sends it a
+  verification link (`/verify-email#<token>`, 24 hours); the primary gets a note
+  with no link. `202 {"sent": true}`. **The answer is the same whether the
+  address is free, held by another account or kept by a deleted one**: nothing
+  is stored on the account until the link is followed (`POST /api/email/confirm`),
+  and only then does the address count (signs in, resets, meets a domain
+  requirement). It shows in `emails` as `"pending": true` (not verified, never
+  primary) until then, or until it expires. An address another account holds
+  unverified (or only a tenant administrator marked) gets a message of its own
+  that says confirming moves the address away from that account (which is told,
+  as `email_released`); one held verified, or by a deleted account, gets
+  `email_held`, which says the address already belongs to an account, names
+  nobody and has no link. Whoever proves an address first has it; a later link
+  is `409 email_taken`, and the pending entry stays listed until its own expiry.
+  `409 exists` for one already on the account or pending; `409 email_limit` at
+  10 addresses, the pending ones counted; `400 invalid`, `400 email_not_ascii`,
+  `409 mail_not_configured`; `429 rate_limited` by the limits of one's own
+  addresses ("Mail caps").
 - **The first address.** On an account without any address (the first
   administrator, an account made with a username alone), the first one whose
-  link is followed becomes the primary one, whether it was a row or a claim. An account that
+  link is followed becomes the primary one. An account that
   loses an unverified primary to whoever proved it has its oldest verified
   address as the primary again.
 - **Linking a sign-in provider** adds the provider's address, verified, when the
   sign-in vouches for it (see "Linked accounts"): the primary of an account that
   has none, else a further one.
 - **A new primary typed in the profile** (`PATCH /api/account` with an `email`):
-  it is the primary at once, unverified until its link is followed. The old
-  primary, when the person holds it verified, stays as another address and
-  goes on signing in; one that was not verified is replaced. Typing an address
-  the account already holds verified, or another spelling of the same mailbox,
-  makes it the primary, verified as it was. `409 email_limit` when the account
-  has 10 addresses already; `409 primary_email` for `""` while it has others;
-  `409 last_method` when a verified address would go and nothing else signs the
-  person in.
+  pending like an added one (see there). An address the account already holds
+  verified, or another spelling of the primary one, is set at once. `409
+  primary_email` for `""` while it has others; `409 last_method` when a verified
+  address would go and nothing else signs the person in.
 - **Verify again.** `POST /api/account/emails/verify` with `{"email", "lang"}`
-  sends a new link (the earlier link of that address stops working; links of
-  the account's other addresses keep working). `202`. The primary is
-  `POST /api/account/email/verify`'s. `409 email_verified` when the person
-  holds the address already; `404 not_found` for an address the account does
-  not have; the same caps.
+  sends a new link to an address of the account or a pending one, the pending
+  primary included (the earlier link of that address stops working; links of the
+  account's other addresses keep working). `202`. The primary is
+  `POST /api/account/email/verify`'s. `409 email_verified` when the person holds
+  the address already; `404 not_found` for an address the account neither has
+  nor waits for; the same limits.
 - **Make primary.** `POST /api/account/emails/primary` with `{"email"}`:
   `200 {"user": {…}}`. Only an address the person holds verified (not one only
-  a tenant administrator marked): `409 email_unverified` otherwise. The old
+  a tenant administrator marked): `409 email_unverified` otherwise, and for a
+  pending one. The old
   primary stays as another address. The new and the old primary are told.
 - **Remove.** `DELETE /api/account/emails/{email}`: `204`, with the links sent
-  to it; for a pending claim it withdraws the claim (its link stops working). Never the primary: `409 primary_email` (make another primary first).
+  to it; for a pending one it withdraws the request (its link stops working). Never the primary: `409 primary_email` (make another primary first).
   `409 last_method` for the last address the person holds verified when nothing
   else signs them in (no password, passkey or linked sign-in that works).
   The primary is told, and the removed address when it was verified.
@@ -16107,11 +16270,11 @@ address"), and the rule of who holds an address applies to each.
   the primary or another (`POST /api/login`'s `username` may be an address;
   `POST /api/password/forgot`'s `login`). A reset link sent to an address
   stops working once the account no longer signs in by it.
-- **Giving something to an address** (`POST /api/spaces/{space}/members/batch`,
-  `POST /api/admin/groups/{group}/members/batch`, `POST /api/admin/members/batch`)
-  finds only the person who holds it verified (not one only a tenant
+- **Giving something to an address.** `POST /api/admin/groups/{group}/members/batch` and `POST /api/admin/members/batch`
+  find only the person who holds it verified (not one only a tenant
   administrator marked). An address somebody only typed is as one nobody has:
-  `not_found`, or invited by the last of the three.
+  `not_found`, or invited by the second of them. For the batch of a space see
+  "Addresses in the batch of a space".
 - **An Apple relay address** (`@privaterelay.appleid.com`) is an address like
   any other and may be the primary; the client suggests adding another.
 - **An organization's domain requirement** (with the organization part of
@@ -16155,8 +16318,9 @@ same, and answered before anything is looked up: finding the account, making
 the link, the audit row and queueing the message happen after the answer, in
 the order the requests came, so the time to answer does not tell an address
 or a username that has an account from one that has none. A message goes out only to an enabled account of the tenant (any tenant
-for a username) with a verified address, at most 3 an hour per account and 5
-per caller's address. An address only a tenant administrator marked verified
+for a username) with a verified address. The allowance of mail ("Abuse basics") is charged
+before the lookup, whether or not a message goes out: for the caller's
+address (5 an hour), and for the email address or the username as it was typed (3 an hour). An address only a tenant administrator marked verified
 (`email_verified_by` is `tenant_admin`) does not count here, as it does not for
 2.8's merge: a tenant administrator could give a member their own address and
 reset the password. The person verifies it with the link, or a site
@@ -16426,18 +16590,33 @@ the user, whose `quota` is the person's own limits as they are now.
 - **Per-address allowance** (2.8's `limits.perMinute`, 10 by default): shared
   with sign-in by `GET /api/register`, `POST /api/register`,
   `POST /api/register/confirm`, `POST /api/password/forgot`,
-  `POST /api/password/reset/check`, `POST /api/password/reset` and
-  `POST /api/email/confirm`.
+  `POST /api/password/reset/check`, `POST /api/password/reset`,
+  `POST /api/email/confirm` and `POST /api/mail/stop`.
 - **Failures**: a wrong token on the four token endpoints counts as a failure of
   the address (2.8's caps and lockout).
 - **Captcha**: the `register` and `forgot` contexts of 2.8 are real: they appear
   in `GET /api/admin/security`'s `captcha.contexts` and in `GET /api/captcha`,
   each off by default, `always` or `after_failures` like the others (counted by
   the address).
-- **Mail caps**: at most 3 messages an hour to one address, 5 caused by one
-  caller's address, `registration.perHour` registrations a tenant an hour, 1,000
+- **Mail caps**: at most 3 messages an hour to one address (invitations are
+  counted apart: "Invitations by mail"), 5 caused by one caller's address, `registration.perHour` registrations a tenant an hour, 1,000
   pending registrations a tenant, 1,000 messages waiting on the server. Counts
   are in memory, like 2.8's.
+- **One's own addresses** (`POST /api/account/email/verify`,
+  `POST /api/account/emails`, `…/emails/verify` and a new `email` of
+  `PATCH /api/account`) have limits of their own: in an hour 3 messages for one
+  account and address, 10 for one account and the 5 of the caller's address,
+  over them `429 rate_limited`. One address also gets at most 6 such messages an
+  hour over all accounts, more than one account or one caller's address may ask
+  for, so that neither can use them up; past that the request is answered as
+  usual, nothing is sent and the link this account sent there before keeps
+  working (where it waited to be added and is now typed as the primary one, it
+  makes it the primary one). They spend nothing of the 3 an hour that a
+  registration or another request to the address counts.
+- **A full table of counts** (10,000 addresses or callers) refuses nobody: new
+  ones are counted approximately, in a fixed 1 MiB, erring only toward refusing
+  early. The messages only the holder of an account can cause are counted in a
+  table of their own, which strangers cannot fill.
 - **Domains**: `registration.domains` limits who may register by address.
 - Tokens are 32 random bytes, sent only in the link's fragment (never a query:
   not in logs or `Referer`), stored only as a SHA-256 hash, single use.
@@ -16486,7 +16665,7 @@ not fill the log).
 | `site_admin_explicit` | 400 | an administrator of the default tenant made by hand without saying whether it is a site administrator (`siteAdmin`) |
 | `people_limit` | 409 | an account that would take its tenant over `quota.people`: accepting an invite, confirming a registration, approving a join request, restoring a person from the recycle bin (the item stays in the bin); `?sso_error=people_limit` for a sign-in |
 | `password_reset_off` | 403 | asking for a reset while mail is not enabled |
-| `mail_not_configured` | 409 | opening registration, asking for a verification, or sending a reset while mail is not enabled |
+| `mail_not_configured` | 409 | opening registration, asking for a verification, a person's own new email address, or sending a reset while mail is not enabled |
 | `mail_needs_public_url` | 400 | enabling mail without `--public-url` |
 | `mail_insecure` | 400 | `security: "none"` to a host that is not loopback (for an organization's own sender, `none` at all) |
 | `mail_host_not_public` | 400 | an organization's own mail server named by an address that is not public (loopback, private, link-local) or by a name of this machine (`localhost`, `.local`, `.internal`) |
@@ -18647,7 +18826,7 @@ day's limit is not queued, and what asked for it answers `429 rate_limited` with
 rows it did not send say `mail: "limited"` and carry the link to hand over, as for
 a full queue. The flows that never say whether an address exists keep saying the
 same, and log it. **Security mail is counted but never held to the limit**:
-a verification (`verify`, `email_claim`, `email_claim_primary`), a reset (`reset`, `reset_sso`) and a
+a verification (`verify`, `email_claim`, `email_claim_primary`, `email_held`), a reset (`reset`, `reset_sso`) and a
 registration's messages (`register_*`), so that anonymous requests cannot use up
 a tenant's allowance and lock its people out of their passwords. The slot is
 taken in memory in one step on top of the day's written count (read outside any
@@ -19469,8 +19648,8 @@ way to sign in), and an account without a password adds one with
   - **The address** is trusted only when the path in `fields.emailVerified`
     resolves to JSON `true` (or the string `"true"`) **and** the provider's
     `mergeVerifiedEmail` is on, as for OpenID Connect (see "Which sign-ins vouch
-    for an address"). Without the path, or without the switch, it is kept as
-    given, unverified: it never finds, takes or merges into another account.
+    for an address"). Without the path, or without the switch, it is not
+    recorded: the account has no address until the person adds one.
   - `oauth2` is site-owned and `social` only: a tenant's own provider route,
     `class: "sso"`, `tenants` and a template are `400 invalid`, and a tenant's
     SSO stays OpenID Connect or SAML. `groups` is `400 invalid` for it (the
@@ -19802,12 +19981,12 @@ tenant with a rule, as for any key.
 #### Mail: `GET/PUT /api/admin/tenants/{tenant}/mail`, `POST …/mail/test`
 
 The shape of `/api/admin/mail` (3.3), without `security: "none"`, under the
-outgoing rules above. Only a tenant's ordinary mail (invitations, notices) may
+outgoing rules above. Only a tenant's ordinary mail (invitations to the organization, notices) may
 go by its own SMTP, or by the site's while `mail.useSite` is in effect (the
 site's `from` address, `<tenant name> via <site name>` as the display name);
 mail that proves an address or lets someone in (verification, claim, reset,
-registration, a welcome link) always goes by the site's sender (see "Which
-sender a message uses" below). The 3.3 caps stay (3 an hour to one address); each
+registration, a welcome link), and an invitation to a space or a page, always goes by the site's sender (see "Which
+sender a message uses" below). The 3.3 caps stay (3 an hour to one address, invitations apart); each
 tenant has at most 200 waiting.
 
 Built (3.6). The routes need `tenant.mail.manage` and the feature
@@ -19868,6 +20047,12 @@ may manage (`404 not_found` otherwise).
   never refused for `mail.useSite`. Its flows need the site's mail on
   (`409 mail_not_configured` or a closed registration otherwise), whatever a
   tenant has of its own.
+- **An invitation to a space or a page** goes by the site's sender too: an
+  organization's own server never sees which invitations were not sent. Unlike security mail it is held to
+  `rate.mailPerDay`, and an invitation that is not sent for what its holder is counts as one that was. On a server
+  whose site sends no mail, an organization with a sender of its own sends none of these.
+  In the site's queue it is ordinary mail: it has none of the places kept for security mail, and counts against the 200 a
+  tenant may have waiting ("Queues"). One that finds no place is not sent, and is counted like the others.
 - **Ordinary mail** (an invitation into the tenant that sends it, a test) goes by the first of: the tenant's own
   sender, when it is enabled, its password can be opened, and the site allows it
   (`mail.ownSender`; asked again at each delivery, and a message of a tenant that
@@ -20821,13 +21006,14 @@ From 3.6 the email address is the main way in; the username stays.
   verified address is gone. An identity nobody has, whose address another
   account holds verified, ends in `sso_error=email_in_use` when the sign-in
   vouches for the address (the person signs in to that account and links the
-  provider from their account settings); when it does not vouch for it, a new
-  account (made by the registration mode) is made without the address. One held unverified moves
-  to the new account when the sign-in vouches for it (above), and is left out
-  otherwise.
+  provider from their account settings). One held unverified moves
+  to the new account when the sign-in vouches for it (above). An address the sign-in
+  does not vouch for is not looked up: the new account (made by the registration
+  mode) is made without it, whoever holds it, and the person adds it themselves.
 - **Which sign-ins vouch for an address** (one rule in the server,
   `trustsEmail`). An address a sign-in vouches for is verified at once, with
-  `verified_by` `provider:<slug>`; any other is unverified.
+  `verified_by` `provider:<slug>`; any other is not recorded, neither on an account
+  nor in a request to join.
   - The built-in social providers (3.6's templates): Google and Apple only when
     the token says `email_verified: true`; GitHub only an address its API lists
     as verified (today's `github` kind), and only github.com itself: a GitHub
@@ -21634,7 +21820,7 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `join_limit` | 429 | a tenant holds 1,000 requests to join waiting already |
 | `tenant_disabled` | 409 | approving a request to join a disabled tenant |
 | `join_decided` | 409 | approving, denying or withdrawing a request to join that is no longer waiting (decided, withdrawn, canceled or expired) |
-| `email_taken` | 409 | setting an address another account holds, verified or not (also a deleted account until its purge) |
+| `email_taken` | 409 | setting an address another account holds, verified or not (also a deleted account until its purge), by an administrator or by following a link; a person's own request to add or change an address never says so |
 | `email_not_ascii` | 400 | an address with characters outside ASCII while `users.emailNonAscii` is off; also asking to verify such a stored address then |
 | `feature_off` | 403 | the tenant does not have the feature (`features.*`) what was asked needs; with `feature` (and `permission`, the key, when a route's key needs it); the message is a capitalized sentence naming it ("The API tokens feature is turned off for this organization.") |
 | `takeover_required` | 403 | an administrator who is not a member of the space asked for what only taking it over gives (see "Taking over a space") |

@@ -67,6 +67,23 @@ function block(c: Ctx, me: string, other: string): BlockAnswer {
   return { block: { user: ref(u), created: row.at }, ...left(c, me, other) }
 }
 
+// The invitations to an address the caller has verified.
+function byAddress(c: Ctx, me: string) {
+  const u = userOf(c, me)
+  if (!u?.emailVerified) return []
+  return c.data.area.addressInvites.filter(
+    (i) =>
+      i.email === u.email.toLowerCase() &&
+      i.expires > c.now() &&
+      !i.declined &&
+      !blockedBy(c.data, me, i.by) &&
+      userOf(c, i.by)?.disabled === false &&
+      stillOwns(c.data, i.space, i.by),
+  )
+}
+
+const spaceNamed = (c: Ctx, id: string) => c.data.spaces.concat(c.data.admin.otherSpaces).find((s) => s.info.id === id)
+
 // The invitations that can be accepted now.
 function open(c: Ctx, me: string) {
   return c.data.area.spaceInvites
@@ -82,6 +99,8 @@ function open(c: Ctx, me: string) {
 }
 
 export const blockRoutes: Route[] = [
+  // Stopping invitation mail: no sign-in, and `204` for any token.
+  ['POST', '/api/mail/stop', () => reply(204)],
   [
     'GET',
     '/api/account/blocks',
@@ -107,14 +126,12 @@ export const blockRoutes: Route[] = [
       const text = String(c.body.user ?? '')
         .trim()
         .toLowerCase()
-      if (!text.includes('@')) throw new Refusal(400, 'invalid', 'A whole username or address is needed.')
-      const u = c.data.auth.users.find((x) =>
-        text.startsWith('@')
-          ? x.username === text.slice(1) && (!x.disabled || blockedBy(c.data, me, x.id))
-          : x.emailVerified && x.email.toLowerCase() === text,
+      if (!text.startsWith('@')) throw new Refusal(400, 'invalid', 'A whole username is needed.')
+      const u = c.data.auth.users.find(
+        (x) => x.username === text.slice(1) && (!x.disabled || blockedBy(c.data, me, x.id)),
       )
-      // By username whoever is on the caller's own list is answered as that, whatever became of the account.
-      const own = !!u && text.startsWith('@') && blockedBy(c.data, me, u.id)
+      // Whoever is on the caller's own list is answered as that, whatever became of the account.
+      const own = !!u && blockedBy(c.data, me, u.id)
       if (!u || (!own && blockedBy(c.data, u.id, me)))
         throw new Refusal(404, 'user_not_found', 'There is no such person.')
       return block(c, me, u.id)
@@ -132,14 +149,26 @@ export const blockRoutes: Route[] = [
   [
     'GET',
     '/api/account/space-invites',
-    (c): SpaceInviteList => ({
-      invites: open(c, mine(c)).map((i) => ({
-        space: { id: i.space, name: i.name },
-        role: i.role,
-        by: ref(userOf(c, i.by)!),
-        created: i.at,
-      })),
-    }),
+    (c): SpaceInviteList => {
+      const me = mine(c)
+      return {
+        invites: [
+          ...open(c, me).map((i) => ({
+            space: { id: i.space, name: i.name },
+            role: i.role,
+            by: ref(userOf(c, i.by)!),
+            created: i.at,
+          })),
+          ...byAddress(c, me).map((i) => ({
+            space: { id: i.space, name: spaceNamed(c, i.space)?.info.name ?? '' },
+            role: i.role,
+            by: ref(userOf(c, i.by)!),
+            created: i.at,
+            email: i.email,
+          })),
+        ],
+      }
+    },
   ],
   [
     'POST',
@@ -149,7 +178,9 @@ export const blockRoutes: Route[] = [
       const d = c.data
       const space = c.params.space
       if (d.area.members[space]?.some((m) => m.userId === me)) return reply(204)
-      const row = open(c, me).find((i) => i.space === space)
+      const sent = byAddress(c, me).find((i) => i.space === space)
+      const row =
+        open(c, me).find((i) => i.space === space) ?? (sent && { ...sent, name: spaceNamed(c, space)?.info.name ?? '' })
       if (!row) throw new Refusal(404, 'not_found', 'There is no such invitation.')
       let s = d.spaces.find((x) => x.info.id === space)
       if (!s) {
@@ -158,7 +189,10 @@ export const blockRoutes: Route[] = [
         d.area.members[space] = [{ userId: row.by, role: 'owner' }]
       } else Object.assign(s.info, { role: row.role, directRole: row.role })
       ;(d.area.members[space] ??= []).push({ userId: me, role: row.role })
+      // Only the address that was accepted goes; the others stay the inviter's, and are not shown again.
       d.area.spaceInvites = d.area.spaceInvites.filter((i) => i !== row)
+      for (const other of byAddress(c, me).filter((i) => i.space === space && i !== sent)) other.declined = true
+      d.area.addressInvites = d.area.addressInvites.filter((i) => i !== sent)
       return reply(204)
     },
   ],
@@ -168,6 +202,7 @@ export const blockRoutes: Route[] = [
     (c) => {
       const me = mine(c)
       c.data.area.spaceInvites = c.data.area.spaceInvites.filter((i) => i.userId !== me || i.space !== c.params.space)
+      for (const i of byAddress(c, me)) if (i.space === c.params.space) i.declined = true
       return reply(204)
     },
   ],

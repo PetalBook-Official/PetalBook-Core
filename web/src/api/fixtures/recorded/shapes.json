@@ -6275,6 +6275,10 @@
   "request?": "string"
  },
  "GET /api/spaces/{}/members 200": {
+  "adding?": {
+   "mail": "boolean",
+   "registration": "boolean"
+  },
   "general": {
    "$or": [
     "null",
@@ -8633,7 +8637,8 @@
     "slug": "string"
    },
    "username": "string"
-  }
+  },
+  "verification?": "string"
  },
  "PATCH /api/users/{} 400": {
   "error": "string",

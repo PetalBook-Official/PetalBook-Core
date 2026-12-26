@@ -13,7 +13,7 @@ export const blocksKey = ['account', 'blocks'] as const
 export const blocksApi = {
   list: (signal?: AbortSignal) => request<BlockList>('/account/blocks', { signal }),
   block: (user: string) => request<BlockAnswer>(`/account/blocks/${enc(user)}`, { method: 'PUT', body: {} }),
-  // A whole username, starting with @, or a whole email address.
+  // A whole username, starting with @.
   blockByText: (user: string) => request<BlockAnswer>('/account/blocks', { method: 'POST', body: { user } }),
   unblock: (user: string) => request<void>(`/account/blocks/${enc(user)}`, { method: 'DELETE' }),
 }

@@ -1916,7 +1916,7 @@ export type ErrorCode =
   | 'blocked_person'
   | 'blocks_full'
   | 'invites_full'
-  | 'too_many_new_people'
+  | 'address_cannot_own'
   | 'invite_new_account'
   | 'invite_other_address'
   | 'sign_in_required'
@@ -2284,8 +2284,8 @@ export interface AccountInfo {
   // The organizations of which the person is the only ready emergency account while they require single sign-on:
   // deleting the last passkey that presents leaves them without a usable one (the person is their administrator).
   lastEmergency?: { id: string; slug: string; name: string }[]
-  // An address the person asked to make their primary one that another account holds unverified: a link was sent to
-  // it, and the account keeps its own address until it is followed (docs/api.md, "PATCH /api/account").
+  // The address the person asked to make their primary one, while it waits for its link: any address they type, whoever
+  // holds it. The account keeps its own until then (docs/api.md, "PATCH /api/account").
   emailPending?: string
 }
 
@@ -2296,8 +2296,8 @@ export interface AccountEmail {
   primary: boolean
   verified: boolean
   markedByAdmin?: boolean
-  // A claim of an address another account holds unverified: it has no row until its link is followed, and can be
-  // removed (withdrawn).
+  // An address the person asked to add, waiting for its link whoever holds it: it is not on the account yet, can be
+  // sent its message again and can be removed (withdrawn).
   pending?: boolean
   created: string
 }
@@ -2766,21 +2766,37 @@ export interface GroupMember {
   // The caller is in the group.
   yours: boolean
 }
-// One who is invited to a space of the personal home and has not answered; `by` is null when that account is gone.
-export interface MemberInvite {
+// An invitation to a space of the personal home that was not accepted: of a person, invited by username, or of an
+// address. Nothing says whether an address has an account. `by` is null when that account is gone.
+export interface PersonInvite {
   user: { id: string; username: string; name: string }
   role: SpaceRole
   by: { id: string; username: string; name: string } | null
   created: string
 }
+export interface AddressInvite {
+  id: string
+  email: string
+  role: Exclude<SpaceRole, 'owner'>
+  by: { id: string; username: string; name: string } | null
+  created: string
+  state: 'waiting' | 'ended'
+  expires: string
+  // When the mail can be sent again; null: not any more.
+  resend: string | null
+}
+export type MemberInvite = PersonInvite | AddressInvite
 export interface MembersResponse {
   members: Member[]
   groups: GroupMember[]
   // Absent from a server that does not say.
   general?: OpenTo
-  // The open invitations of a space of the personal home; [] for whoever may not manage members, and elsewhere.
-  // Absent from a server that does not say.
+  // The invitations of a space of the personal home, those that wait first; [] for whoever may not manage members, and
+  // elsewhere. Absent from a server that does not say.
   invited?: MemberInvite[]
+  // Whether the server sends mail, and whether a person without an account can make one here. Absent from a server that
+  // does not say.
+  adding?: { mail: boolean; registration: boolean }
 }
 
 // --- custom roles (docs/api.md, "Custom roles of an organization" and "Space roles") ----------------------------------

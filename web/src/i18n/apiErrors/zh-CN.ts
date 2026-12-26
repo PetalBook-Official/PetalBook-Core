@@ -20,12 +20,12 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   no_text: '对方的响应中没有可显示的文字。',
   already_done: '此操作已经完成，请重新打开此页查看结果。',
   timeout: '请求未能及时送达，请检查网络连接后重试。',
+  address_cannot_own: '不能把邮箱地址设为所有者。对方加入后才能设为所有者。',
   already_invited: '已有一个待接受的邀请。',
   blocked_person: '你已屏蔽此用户，请先取消屏蔽。',
   blocks_full: (p) => (p.limit ? `最多可屏蔽 ${p.limit} 人。` : '无法屏蔽更多用户。'),
   invites_full: (p) =>
     p.limit ? `此空间已有 ${p.limit} 个待接受的邀请，请先撤回部分邀请。` : '此空间待接受的邀请过多，请先撤回部分邀请。',
-  too_many_new_people: (p) => (p.limit ? `一次最多可添加 ${p.limit} 位新用户。` : '一次添加的新用户过多，请减少人数。'),
   content_refused: (p) =>
     ['name', 'username', 'organizationName', 'organizationSlug'].includes(p.field ?? '')
       ? '此名称无法使用，请更换。'

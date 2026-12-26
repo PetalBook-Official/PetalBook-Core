@@ -44,6 +44,8 @@ describe('my profile', () => {
         fixtures: { mode: 'accounts' },
         entries: (fx) => {
           addPerson(fx.data, 'olive')
+          // The server sends mail: an address can be changed here.
+          fx.data.auth.forgot = true
           return ['/settings/profile']
         },
       },
@@ -107,7 +109,7 @@ describe('my profile', () => {
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'me@example.test')
     await click(button(tp.profile.save, lastDialog()))
-    await settle(() => lastDialog().textContent!.includes(tp.profile.emailNotSent), 'the result')
+    await settle(() => lastDialog().textContent!.includes(tp.profile.emailPending('me@example.test')), 'the result')
     expect(
       sent()
         .filter((r) => r.method === 'PATCH')
@@ -135,7 +137,7 @@ describe('my profile', () => {
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="name"]')!, 'Two')
     await type(email(), 'two@example.test')
     await click(button(tp.profile.save, lastDialog()))
-    await settle(() => lastDialog().textContent!.includes(tp.profile.emailNotSent), 'the result')
+    await settle(() => lastDialog().textContent!.includes(tp.profile.emailPending('two@example.test')), 'the result')
     expect(patches()).toEqual([{ name: 'Only Name' }, { name: 'Two', email: 'two@example.test' }])
   })
 
@@ -170,7 +172,7 @@ describe('my profile', () => {
     await type(select, content === 'en-US' ? 'zh-CN' : 'en-US')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'lang@example.test')
     await click(button(tp.profile.save, lastDialog()))
-    await settle(() => lastDialog().textContent!.includes(tp.profile.emailNotSent), 'the result')
+    await settle(() => lastDialog().textContent!.includes(tp.profile.emailPending('lang@example.test')), 'the result')
     expect(localStorage.getItem(LANG_KEY)).toBeNull()
     // Closed by the X and not by Done.
     await click(lastDialog().querySelector('[data-slot="dialog-close"]'))
@@ -223,8 +225,8 @@ describe('my profile, a name the word filter refuses', () => {
   })
 })
 
-describe('my profile, an address another account holds unverified', () => {
-  it('says the link was sent and keeps showing the current address', async () => {
+describe('my profile, a new address', () => {
+  it('waits for its link whoever holds it, with the same words, and the current address stays', async () => {
     m = await mount(
       <Routes>
         <Route path="/settings/:section?" element={<SettingsRoute />} />
@@ -235,7 +237,7 @@ describe('my profile, an address another account holds unverified', () => {
         entries: (fx) => {
           addPerson(fx.data, 'olive', { email: 'held@example.test', emailVerified: false })
           addPerson(fx.data, 'vera', { email: 'Vera@example.test', emailVerified: true })
-          fx.data.admin.mail.enabled = true
+          fx.data.auth.forgot = true
           return ['/settings/profile']
         },
       },
@@ -248,7 +250,6 @@ describe('my profile, an address another account holds unverified', () => {
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'held@example.test')
     await click(button(tp.profile.save, lastDialog()))
     await settle(() => lastDialog().textContent!.includes(tp.profile.emailPending('held@example.test')), 'the notice')
-    expect(lastDialog().textContent).not.toContain(tp.profile.emailNotSent)
     await click(button(tp.done, lastDialog()))
     await settle(() => document.querySelector('[data-slot="email-pending"]') !== null, 'the line under the address')
     expect(document.querySelector('[data-slot="email-pending"]')!.textContent).toContain(
@@ -268,12 +269,32 @@ describe('my profile, an address another account holds unverified', () => {
         .filter((r) => r.method === 'PATCH')
         .map((r) => JSON.parse(r.body!)),
     ).toEqual([{ email: 'held@example.test' }, { email: 'admin@example.test' }])
-    // An address held verified is refused, in any case.
+    // One held verified is answered alike; only the message to it differs.
     await click(button(tp.profile.editProfile))
     await settle(() => document.querySelector('#edit-profile-form') !== null, 'the dialog')
     await type(document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')!, 'VERA@example.test')
     await click(button(tp.profile.save, lastDialog()))
-    await settle(() => lastDialog().querySelector('p[role="alert"]') != null, 'the refusal')
+    await settle(
+      () => lastDialog().textContent!.includes(tp.profile.emailPending('VERA@example.test')),
+      'the same words',
+    )
+    expect(m.fx.sent.mail.map((x) => x.kind)).toEqual(['email_claim_primary', 'email_held'])
+  })
+})
+
+describe('my profile on a server without mail', () => {
+  it('does not let the address be typed, and says who can set it', async () => {
+    m = await mount(
+      <Routes>
+        <Route path="/settings/:section?" element={<SettingsRoute />} />
+      </Routes>,
+      { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/settings/profile'] },
+    )
+    await settle(() => document.querySelector('[data-slot="profile-values"]') !== null, 'the profile')
+    await click(button(tp.profile.editProfile))
+    const email = () => document.querySelector<HTMLInputElement>('#edit-profile-form input[type="email"]')
+    await settle(() => email()?.disabled === true, 'the field')
+    expect(document.querySelector('#edit-profile-form')!.textContent).toContain(tp.profile.emailNoMail)
   })
 })
 

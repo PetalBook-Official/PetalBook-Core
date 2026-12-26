@@ -1,10 +1,12 @@
 // The invitations to spaces that wait for the person (docs/api.md, "Invitations of the caller").
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { addressPickId } from '@/components/people/inviteRules'
 import { useHomeSearch } from '@/lib/features'
 import { enc, request } from './client'
 import { keys, useSession } from './hooks'
 import type { SpaceInviteList } from './spaceInvitesTypes'
+import type { MemberInvite, PersonInvite } from './types'
 
 export type { SpaceInvite } from './spaceInvitesTypes'
 
@@ -26,6 +28,13 @@ export function useSpaceInvites(enabled = true) {
     staleTime: 10_000,
   })
 }
+
+// Of the invitations of a space, those of people; the others are of addresses.
+export const invitedPeople = (invited: MemberInvite[] = []) => invited.filter((i): i is PersonInvite => 'user' in i)
+
+// Who the picker does not offer again: the people invited, and the addresses that still wait.
+export const invitedIds = (invited: MemberInvite[] = []) =>
+  invited.flatMap((i) => ('user' in i ? [i.user.id] : i.state === 'ended' ? [] : [addressPickId(i.email)]))
 
 // Whether adding someone to this space sends them an invitation: a space of the personal home that the person is in.
 // (An administrator who is not a member adds at once, as in an organization.)
