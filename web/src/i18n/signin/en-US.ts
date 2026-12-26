@@ -175,14 +175,12 @@ export const signinEn: SigninMessages = {
   },
   // An invitation that was sent to an address (docs/api.md, "An invitation that names an address").
   inviteAddress: {
-    confirm: (email: string) =>
-      `This invitation was sent to ${email}. Confirm that the address is yours: a code will be sent to it.`,
+    confirm: (email: string) => `Confirm with a code that ${email} is your address.`,
     send: 'Send code',
     haveCode: 'I already have a code',
     enter: (email: string) => `Enter the code that was sent to ${email}.`,
     expired: 'The confirmation of the address has expired. Confirm it again.',
-    off: (email: string) =>
-      `This invitation was sent to ${email}. The address cannot be confirmed at present, so a new account gets no email address.`,
+    off: (email: string) => `${email} cannot be confirmed at present. A new account gets no email address.`,
     haveAccount: 'If you already have an account, sign in.',
     exists: (email: string) =>
       `An account already uses ${email}. Sign in to it, then open the invitation link again to accept.`,

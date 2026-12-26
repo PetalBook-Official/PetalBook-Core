@@ -163,12 +163,12 @@ export const signinZhCN = {
   },
   // An invitation that was sent to an address (docs/api.md, "An invitation that names an address").
   inviteAddress: {
-    confirm: (email: string) => `此邀请发送至 ${email}。请先确认该邮箱属于你：系统会向它发送一个验证码。`,
+    confirm: (email: string) => `请先用验证码确认 ${email} 是你的邮箱。`,
     send: '发送验证码',
     haveCode: '已有验证码',
     enter: (email: string) => `请输入发送到${named(email)}的验证码。`,
     expired: '邮箱确认已过期，请重新确认。',
-    off: (email: string) => `此邀请发送至 ${email}。目前无法确认该邮箱，因此新建的账号不带邮箱地址。`,
+    off: (email: string) => `目前无法确认 ${email}，新账号将不带邮箱地址。`,
     haveAccount: '如果你已有账号，请直接登录。',
     exists: (email: string) => `已有账号使用 ${email}。请登录该账号，然后再次打开邀请链接以接受邀请。`,
     existsOnly: (email: string) => `已有账号使用 ${email}。请直接登录该账号，无需其他操作。`,
