@@ -381,7 +381,7 @@ export default function SettingsRoute() {
               key="nav"
               className={`flex shrink-0 flex-col ${SETTINGS_NAV_WIDTH} border-r bg-sidebar text-sidebar-foreground`}
             >
-              <div className="flex items-center gap-1 px-5 pt-5 pr-14 pb-3">
+              <div className="flex h-12 shrink-0 items-center gap-1 px-5">
                 <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
               </div>
               <nav
@@ -431,7 +431,7 @@ export default function SettingsRoute() {
               {narrow ? (
                 <SettingsBar title={pageName} onBack={back} />
               ) : (
-                <header className="flex h-14 shrink-0 items-center border-b px-8 pr-14">
+                <header className="flex h-12 shrink-0 items-center border-b px-8 pr-14">
                   <h2 className="truncate text-sm font-semibold">{pageName}</h2>
                 </header>
               )}
@@ -451,7 +451,7 @@ export default function SettingsRoute() {
                   variant="ghost"
                   size="icon"
                   data-slot="settings-close"
-                  className="absolute top-3 right-3 z-10"
+                  className="absolute top-2 right-2 z-10"
                 />
               }
             >
