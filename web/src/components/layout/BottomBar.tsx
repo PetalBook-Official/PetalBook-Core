@@ -26,7 +26,7 @@ import { canWrite as canWriteIn } from '@/lib/permissions'
 import { has, onNavSelect, setNavBar } from '@/lib/shell'
 import { useTitleBar } from '@/lib/titleBar'
 import { viewAsId } from '@/lib/viewAs'
-import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
+import { isSettingsPath, outOfSettings, type SettingsState } from '@/components/settings/useSettings'
 import { useTheme } from '@/providers/theme'
 import { tnav } from '@/i18n/nav'
 import { tn } from '@/i18n/notify'
@@ -140,8 +140,8 @@ function useBar(mobile: boolean) {
   const leaveSettings = (id: NavId) => {
     if (!isSettingsPath(pathname)) return false
     later.current = { id, at: performance.now() }
-    const { from, list } = (state as SettingsState | null) ?? {}
-    if (from) void navigate(list ? -2 : -1)
+    const opened = state as SettingsState | null
+    if (opened?.from) void navigate(outOfSettings(opened))
     else void navigate('/', { replace: true })
     return true
   }

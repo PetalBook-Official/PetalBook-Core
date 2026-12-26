@@ -3,12 +3,9 @@ import { Fingerprint, KeyRound, MoreHorizontal, Pencil, Trash2 } from 'lucide-re
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
-import { useOutside } from '@/components/settings/useSettings'
-import type { AccountInfo, AccountMethod, Passkey, PublicProvider } from '@/api/types'
+import type { AccountInfo, AccountMethod, Passkey } from '@/api/types'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { FormMessage } from '@/components/auth/Field'
-import { signInFailure } from '@/components/auth/signInFailure'
-import { externalSignIn } from '@/lib/shell'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,13 +23,12 @@ import { absoluteTime } from '@/lib/time'
 import { toast } from 'sonner'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
-import { useAddPasskey, usePasskeyActions } from './PasskeysSection'
+import { usePasskeyActions } from './PasskeysSection'
+import { useOpenBelow } from './useSettings'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { AddButton } from '@/components/people/FormDialog'
-import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
-import { ChoiceRow, ChoiceRows } from '@/components/ui/choice-row'
 
 // One row's action: an item of the row's menu (an icon and its words).
 interface Action {
@@ -69,12 +65,11 @@ interface Row {
 
 // The account's one list of sign-in methods (docs/api.md, "GET /api/account"): the password, each linked sign-in
 // and each passkey, with when each was added and last used and what can be done with it. From 560px it is a table;
-// under that each method is a card; either way its actions are in one "…" menu. One button at the heading adds one: its
-// dialog has what can be added, a provider to link, a passkey, a password.
+// under that each method is a card; either way its actions are in one "…" menu. One button at the heading adds one: it
+// opens a page below this one with what can be added (AddSignInMethod).
 export function SignInMethods({ account, onPassword }: { account: AccountInfo; onPassword: () => void }) {
   const qc = useQueryClient()
   const providers = useAuthProviders()
-  const outside = useOutside('security')
   const passkeyActions = usePasskeyActions(account)
   const [removing, setRemoving] = useState<AccountMethod | null>(null)
   const [busy, setBusy] = useState(false)
@@ -82,33 +77,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
   const methods = account.methods ?? []
   const passkeys = new Map((account.passkeys ?? []).map((p) => [p.id, p]))
   const publicProviders = providers.data?.providers ?? []
-  // A row of the dialog for each enabled provider the person has no linked sign-in at: one per provider.
-  const linked = new Set(methods.filter((m) => m.type === 'identity').map((m) => m.providerSlug))
-  const linkable = publicProviders.filter((p) => !linked.has(p.slug))
-
-  const [adding, setAdding] = useState(false)
-  const [addError, setAddError] = useState('')
-  const addButton = useRef<HTMLButtonElement>(null)
-  const passkey = useAddPasskey(account, { finalFocus: addButton })
-  // The one the person is on the way to.
-  const [linking, setLinking] = useState('')
-  const link = async (p: PublicProvider) => {
-    setAddError('')
-    try {
-      const start = await api.startLink(p.slug, '/settings')
-      if (!('link' in start)) return outside.leave(start.url)
-      setLinking(p.slug)
-      const answer = await externalSignIn({ provider: start.provider, link: start.link })
-      if (answer.result === 'signedIn') {
-        setAdding(false)
-        void qc.invalidateQueries({ queryKey: keys.account })
-        void qc.invalidateQueries({ queryKey: keys.accountLinks })
-      } else if (answer.result === 'failed') setAddError(signInFailure(answer.code))
-    } catch (err) {
-      setAddError(err instanceof ApiError ? err.message : t.auth.failed)
-    }
-    setLinking('')
-  }
+  const add = useOpenBelow('security', 'add')
 
   const unlink = async () => {
     if (!removing?.id) return
@@ -225,14 +194,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
       id="methods-heading"
       description={ts.methods.help}
       actions={
-        <AddButton
-          ref={addButton}
-          disabled={passkey.asking}
-          onClick={() => {
-            setAddError('')
-            setAdding(true)
-          }}
-        >
+        <AddButton data-opens="add" onClick={add}>
           {ts.methods.addTitle}
         </AddButton>
       }
@@ -320,56 +282,9 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
           </table>
         </div>
       </div>
-      <Reveal open={!!(error || passkey.error || passkeyActions.error)}>
-        <FormMessage>{error || passkey.error || passkeyActions.error}</FormMessage>
+      <Reveal open={!!(error || passkeyActions.error)}>
+        <FormMessage>{error || passkeyActions.error}</FormMessage>
       </Reveal>
-      <ResponsiveDialog
-        open={adding}
-        // While the person is with the provider, in the app's own sheet, the answer has a place to be said.
-        busy={linking !== ''}
-        onOpenChange={setAdding}
-        finalFocus={() => addButton.current ?? true}
-        title={ts.methods.addTitle}
-      >
-        <ChoiceRows className="py-1" data-slot="methods-add">
-          {linkable.map((p) => (
-            <ChoiceRow
-              key={`${p.kind}/${p.slug}`}
-              icon={<ProviderIcon icon={p.icon} />}
-              name={p.name}
-              busy={linking === p.slug}
-              disabled={linking !== ''}
-              onClick={() => void link(p)}
-            />
-          ))}
-          <ChoiceRow
-            icon={<Fingerprint aria-hidden="true" />}
-            name={ts.methods.passkey}
-            note={passkey.cannot}
-            disabled={linking !== '' || !!passkey.cannot}
-            onClick={() => {
-              setAdding(false)
-              void passkey.start()
-            }}
-          />
-          {!account.hasPassword && (
-            <ChoiceRow
-              icon={<KeyRound aria-hidden="true" />}
-              name={ts.methods.password}
-              note={t.settings.setHelp}
-              disabled={linking !== ''}
-              onClick={() => {
-                setAdding(false)
-                onPassword()
-              }}
-            />
-          )}
-        </ChoiceRows>
-        <Reveal open={!!addError}>
-          <FormMessage>{addError}</FormMessage>
-        </Reveal>
-      </ResponsiveDialog>
-      {passkey.dialog}
       {passkeyActions.dialogs}
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>

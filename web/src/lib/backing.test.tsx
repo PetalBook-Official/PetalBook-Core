@@ -236,7 +236,7 @@ async function boot({ calls = ['nav.layers'], events = EVENTS } = {}) {
     { path: '/two', element: <Other /> },
     { path: '/three', element: <main data-three /> },
     { path: '/ask', element: <Asking /> },
-    { path: '/settings/:section', element: <Settings /> },
+    { path: '/settings/*', element: <Settings /> },
   ])
   away = (to) => void router.navigate(to as string)
   await act(async () => root!.render(<RouterProvider router={router} />))
@@ -1010,6 +1010,9 @@ describe('what back would do, told to a shell that goes back from page to page',
     shell!.calls.length = 0
     await goTo('/settings/profile')
     expect(told()).toEqual([{ does: 'web', asks: false }])
+    // A page below a section is one more step in the page.
+    await goTo('/settings/security/add')
+    expect(last()).toEqual({ does: 'web', asks: false })
     // Loaded again: the entry has a page before it.
     await act(async () => root!.unmount())
     shell!.calls.length = 0
