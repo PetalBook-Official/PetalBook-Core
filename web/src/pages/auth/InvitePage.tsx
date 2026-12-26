@@ -343,7 +343,9 @@ function InviteForm() {
       )}
       {view === 'confirm' && (
         <div className="flex flex-col gap-4" data-slot="invite-confirm">
-          <p className="text-center text-sm text-balance break-words text-muted-foreground">{ts.inviteAddress.confirm(email)}</p>
+          <p className="text-center text-sm text-balance break-words text-muted-foreground">
+            {ts.inviteAddress.confirm(email)}
+          </p>
           <FormNotice attempt={code.notice.attempt} stale={code.notice.stale}>
             {code.notice.text}
           </FormNotice>
