@@ -85,6 +85,16 @@ describe('pasting addresses', () => {
     expect(note()).toBe('')
   })
 
+  it('shows no empty box of answers once somebody is chosen, until something is typed', async () => {
+    await open()
+    const answers = () => adder().querySelector('[data-slot="pick-answers"]')
+    expect(answers()).not.toBeNull()
+    await paste('ann@example.org, bo@example.org')
+    await settle(() => answers() === null, 'the box is gone')
+    await type(search(), 'ta')
+    await settle(() => answers() !== null, 'the box is back')
+  })
+
   it('leaves what is no address in the field', async () => {
     await open()
     await paste('Li Na <li@example.org>, Wang <wang@example.org>')

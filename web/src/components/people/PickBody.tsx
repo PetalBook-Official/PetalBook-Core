@@ -218,55 +218,62 @@ export function PickList({
         </div>
         {help && <p className="text-xs break-words text-muted-foreground">{help}</p>}
       </div>
-      <div className="min-h-24 rounded-lg border" aria-live="polite">
-        <Arrive
-          waiting={
-            found.enough &&
-            !found.error &&
-            found.pending && (
-              <div className="p-3">
-                <Spinner />
-              </div>
-            )
-          }
-        >
-          {!found.enough ? (
-            <p className="p-3 text-sm text-muted-foreground">{start}</p>
-          ) : found.error ? (
-            <p className="p-3 text-sm text-destructive">{failed}</p>
-          ) : found.items.length === 0 ? (
-            <p className="p-3 text-sm text-muted-foreground">{none}</p>
-          ) : (
-            <ul className="max-h-[min(14rem,40dvh)] divide-y divide-border/60 overflow-y-auto">
-              {found.items.map((p) => {
-                const already = excluded.has(p.id)
-                return (
-                  <li key={p.id}>
-                    <label
-                      className={`flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm ${already ? 'opacity-60' : 'hover:bg-muted/50'}`}
-                    >
-                      <Checkbox checked={already || selected.has(p.id)} disabled={already} onChange={() => toggle(p)} />
-                      <span className="min-w-0 flex-1">
-                        {p.address ? (
-                          <Address value={p.label} />
-                        ) : (
-                          <span className="block truncate font-medium">{p.label}</span>
-                        )}
-                        {p.sub && <span className="block truncate text-xs text-muted-foreground">{p.sub}</span>}
-                      </span>
-                      {already && (
-                        <span className="shrink-0 text-xs text-muted-foreground">
-                          {p.address ? tbl.members.alreadyInvited : tp.alreadyIn}
+      {/* Once somebody is chosen an empty box of answers only takes the room. */}
+      <Reveal open={q.trim() !== '' || selected.size === 0}>
+        <div className="min-h-24 rounded-lg border" aria-live="polite" data-slot="pick-answers">
+          <Arrive
+            waiting={
+              found.enough &&
+              !found.error &&
+              found.pending && (
+                <div className="p-3">
+                  <Spinner />
+                </div>
+              )
+            }
+          >
+            {!found.enough ? (
+              <p className="p-3 text-sm text-muted-foreground">{start}</p>
+            ) : found.error ? (
+              <p className="p-3 text-sm text-destructive">{failed}</p>
+            ) : found.items.length === 0 ? (
+              <p className="p-3 text-sm text-muted-foreground">{none}</p>
+            ) : (
+              <ul className="max-h-[min(14rem,40dvh)] divide-y divide-border/60 overflow-y-auto">
+                {found.items.map((p) => {
+                  const already = excluded.has(p.id)
+                  return (
+                    <li key={p.id}>
+                      <label
+                        className={`flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm ${already ? 'opacity-60' : 'hover:bg-muted/50'}`}
+                      >
+                        <Checkbox
+                          checked={already || selected.has(p.id)}
+                          disabled={already}
+                          onChange={() => toggle(p)}
+                        />
+                        <span className="min-w-0 flex-1">
+                          {p.address ? (
+                            <Address value={p.label} />
+                          ) : (
+                            <span className="block truncate font-medium">{p.label}</span>
+                          )}
+                          {p.sub && <span className="block truncate text-xs text-muted-foreground">{p.sub}</span>}
                         </span>
-                      )}
-                    </label>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </Arrive>
-      </div>
+                        {already && (
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {p.address ? tbl.members.alreadyInvited : tp.alreadyIn}
+                          </span>
+                        )}
+                      </label>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </Arrive>
+        </div>
+      </Reveal>
       <Reveal open={selected.size > 0}>
         <Chosen selected={selected} onRemove={toggle} onClear={() => setSelected(new Map())} />
       </Reveal>
