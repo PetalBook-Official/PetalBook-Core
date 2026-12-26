@@ -52,6 +52,9 @@ function Trigger({ className, row }: { className: string; row: boolean }) {
       aria-haspopup="menu"
       aria-expanded={open}
       {...{ [MENU_ATTR]: '' }}
+      // A press leaves the focus and what is selected where they are, as Alt does: the menu's Edit is for that text, and
+      // the keyboard is there again once the menu closes.
+      onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => void show(e.currentTarget)}
     >
       <Menu />
