@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   FilePlus2,
+  Monitor,
   PenLine,
   Search,
   ShieldCheck,
@@ -20,6 +21,7 @@ import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { shortcutText } from '@/components/editor/shortcuts'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { tourSteps, type TourStep } from '@/lib/onboarding'
+import { inPhoneApp } from '@/lib/shell'
 import { adminPath } from '@/lib/urls'
 import { to } from '@/i18n/onboard'
 import { tk } from '@/i18n/kept'
@@ -75,7 +77,7 @@ export function Tour({
   const capture = useQuickCapture()
   const search = useSearchDialog()
   const id = steps[i]
-  const Icon = ICONS[id]
+  const Icon = id === 'device' && !inPhoneApp() ? Monitor : ICONS[id]
   const last = i === steps.length - 1
   const text = id === 'device' ? tk.offer : to.tour.steps[id]
   // An action leaves the tour (it shows the thing itself): the tour counts as seen, and the help menu opens it again.

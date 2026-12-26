@@ -161,10 +161,15 @@ export const noteOfDevice = (answer: unknown): void => {
 }
 export const isOfDevice = (answer: object): boolean => fromDevice.has(answer)
 
-/** An editor opens `read`: its page keeps the side that was read from, until the returned function is called. */
-export function holdPage(space: string, page: string, read: Page): () => void {
+/**
+ * An editor opens `read`: its page keeps the side that was read from, until the returned function is called. `unread`: it
+ * could not be read, and opens on the text this device keeps, which goes where it was typed.
+ */
+export function holdPage(space: string, page: string, read: Page, unread = false): () => void {
   if (person === null) return () => undefined
-  const hold = { side: isOfDevice(read) && here.has(space) ? ('device' as const) : ('server' as const) }
+  const hold = {
+    side: unread ? sideOf(space, page) : isOfDevice(read) && here.has(space) ? 'device' : 'server',
+  } as const
   const key = pageKey(space, page)
   open.set(key, [...(open.get(key) ?? []), hold])
   return () => {

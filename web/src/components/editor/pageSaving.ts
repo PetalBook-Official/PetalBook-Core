@@ -3,14 +3,16 @@
 
 import { useEffect, useRef, type RefObject } from 'react'
 import { toast } from 'sonner'
-import { isUnauthenticated } from '@/api/client'
+import { ApiError, isUnauthenticated } from '@/api/client'
 import { connection } from '@/api/exchange'
 import type { RestorePlan, UnreadPlan } from '@/editor/draftRestore'
 import type { DraftStore, StoredDraft } from '@/editor/draftStore'
 import { markLetGo } from '@/editor/letGo'
 import type { LiveDraft } from '@/editor/liveDraft'
 import type { SaveController, SaveSnapshot } from '@/editor/saveController'
+import { failureText } from '@/lib/failure'
 import { inPlace } from '@/lib/place'
+import { inShell } from '@/lib/shell'
 import { t } from '@/i18n'
 
 // Leaving the editor commits what was typed, which can take a moment. A slow
@@ -18,7 +20,7 @@ import { t } from '@/i18n'
 // when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
 // text, shows it to the person: the editor that had it is gone. What it says is over when the page is opened again.
 const leftToast = (id: string) => `left-${id}`
-function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
+function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null, onDevice = false) {
   // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too, and so is
   // another try for text whose save had failed.
   if (c.state !== 'storing' && c.state !== 'committing' && !c.held && !(c.state === 'error' && c.hasUnsaved())) {
@@ -36,6 +38,11 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: 
     const err = c.getSnapshot().error
     if (rescue && c.hasUnsaved()) return rescue()
     if (c.state === 'error') {
+      // The row above an app says that there is no connection, or no engine, and its lists mark the page: neither is said
+      // here. A page of the device's is not the server's to save, and what refused it says why.
+      const lost = err instanceof ApiError && err.lost !== undefined
+      if (inShell() && lost && (onDevice || connection.state() === 'away')) return
+      if (onDevice && !isUnauthenticated(err)) return void toast.error(failureText(err), said)
       // Text that never reached the server is in this browser; a draft that did
       // is the server's to write to the file.
       if (c.hasUnsaved())
@@ -58,6 +65,7 @@ export function useSaveEvents(
     agreed: RefObject<boolean>
     maySave: () => boolean
     rescue: () => (() => void) | null
+    onDevice?: boolean
   },
 ) {
   const { id, text, agreed } = opts
@@ -122,7 +130,7 @@ export function useSaveEvents(
       // is kept.
       if (markLetGo(text, controller.textMark)) controller.discard()
       const done = controller.detach()
-      watchLeave(done, controller, id, controller.keptHere ? null : now.current.rescue())
+      watchLeave(done, controller, id, controller.keptHere ? null : now.current.rescue(), now.current.onDevice)
     }
   }, [controller, id, text, agreed])
 }

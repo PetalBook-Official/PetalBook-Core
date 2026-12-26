@@ -60,12 +60,16 @@ async function start({ kept = false, tour = false, readOnly, online, shell, befo
 }
 
 describe('the personal space in the introduction', () => {
-  it('is a step of the tour, on, and is kept once the step is left', async () => {
-    await start({ tour: true })
+  it.each([
+    ['ios', 'smartphone'],
+    ['desktop', 'monitor'],
+  ] as const)('is a step of the tour on %s, on, and is kept once the step is left', async (platform, icon) => {
+    await start({ tour: true, shell: { platform } })
     await settle(() => $('[data-slot="tour"]') !== null, 'the tour')
     await settle(() => $('[data-slot="tour-progress"]')!.textContent!.includes('8'), 'the step more', 750)
     await click(button(to.tour.next)!)
     await settle(() => $('[data-slot="keep-switch"]') !== null, 'the switch')
+    expect($(`[data-slot="tour"] .lucide-${icon}`)).not.toBeNull()
     expect($('[data-slot="keep-switch"] [role="switch"]')!.getAttribute('aria-checked')).toBe('true')
     expect(sets()).toEqual([])
     await click(button(to.tour.next)!)

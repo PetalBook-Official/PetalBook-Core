@@ -434,9 +434,9 @@ export function EditorSession({
   // The page is asked of whom it was read from (the server, or the device of an app that keeps the space) until all of it is
   // saved. Declared before what attaches the controller, which may save at once.
   useLayoutEffect(() => {
-    const release = holdPage(space, initial.id, initial)
+    const release = holdPage(space, initial.id, initial, !!unread)
     return () => void setTimeout(() => void waitForSaves(space, initial.id).finally(release))
-  }, [space, initial])
+  }, [space, initial, unread])
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   const onDevice = useSyncExternalStore(onSides, () => sideOf(space, initial.id) === 'device')
   // Left, what was kept of the page is older than what was written here: kept is what the file has, once it has it all.
@@ -464,6 +464,7 @@ export function EditorSession({
   // Declared before useEditor on purpose: React runs cleanups in declaration
   // order, so the unsaved content is captured while the editor still exists.
   useSaveEvents(controller, {
+    onDevice,
     id: initial.id,
     text: ref,
     agreed,
