@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Send } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { adminApi, useMail, usePutMail } from '@/api/admin'
+import { keys } from '@/api/hooks'
 import { ApiError } from '@/api/client'
 import type { MailPatch, MailSecurity, MailSettings } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
@@ -305,6 +307,7 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
 function TestMessage() {
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState(false)
+  const qc = useQueryClient()
   const [result, setResult] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const send = async (e: FormEvent) => {
     e.preventDefault()
@@ -319,6 +322,8 @@ function TestMessage() {
     } catch (err) {
       setResult({ tone: 'error', text: errorText(err) })
     }
+    // The test changed the last result shown above.
+    void qc.invalidateQueries({ queryKey: keys.adminMail })
     setBusy(false)
   }
   return (
