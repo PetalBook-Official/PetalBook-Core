@@ -451,6 +451,16 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/setup', { token: 't', name: 'First', password: 'a-long-password' }],
     ['POST', '/api/invites/check', { token: 'inv' }],
     ['POST', '/api/invites/accept', { token: 'inv', name: 'Dave', password: 'a-long-password' }],
+    [
+      'POST',
+      '/api/invites/code/begin',
+      () => {
+        fx.data.auth.invite!.fill = { name: '', email: 'wu@acme.example' }
+        fx.data.auth.invite!.proof = 'code'
+        return { token: 'inv' }
+      },
+    ],
+    ['POST', '/api/invites/code/finish', { token: 'inv', code: EMAIL_CODE }],
     ['POST', '/api/auth/oidc/company/start', { intent: 'login' }],
     ['POST', '/api/auth/passkey/begin', {}],
     ['POST', '/api/auth/passkey/finish?ceremony=c&return=%2F', { id: 'cred' }],
@@ -751,6 +761,8 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/register/request/withdraw 200': 'needs mail and a domain verified by DNS',
   'POST /api/password/forgot 202': 'needs mail',
   'POST /api/auth/email/begin 202': 'needs mail',
+  'POST /api/invites/code/begin 202': 'needs mail',
+  'POST /api/invites/code/finish 200': 'needs mail',
   'POST /api/auth/email/finish 200': 'needs mail',
   'POST /api/auth/email/signup 201': 'needs mail',
   'POST /api/password/reset/check 200': 'needs mail',

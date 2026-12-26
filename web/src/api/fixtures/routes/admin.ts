@@ -1180,12 +1180,22 @@ export const adminRoutes: Route[] = [
     '/api/admin/users',
     (c) => {
       const { name, email = '', role = 'member' } = c.body
+      const acting = /^tenant:(.+)$/.exec(c.fx.requests.at(-1)?.scope ?? '')?.[1]
+      // An organization's administrator gives only an address of its verified domains, said before anybody is looked
+      // up (docs/api.md, "Creating an account", "Which address").
+      if (email && (acting || !signedIn(c.data).siteAdmin)) {
+        const own = c.body.tenant ?? acting ?? signedIn(c.data).tenant?.id ?? ''
+        const domain = String(email)
+          .slice(String(email).lastIndexOf('@') + 1)
+          .toLowerCase()
+        if (!(A(c).domains[own] ?? []).some((d) => d.verifiedAt && d.domain === domain))
+          throw new Refusal(403, 'address_needs_invite', 'Only addresses of the organization can be set.')
+      }
       const username = c.body.username || madeUsername(c.data.auth.users, name)
       if (c.data.auth.users.some((u) => u.username === username))
         throw new Refusal(409, 'exists', 'That username is taken.')
       if (email && c.data.auth.users.some((u) => u.email === email))
         throw new Refusal(409, 'email_taken', 'That address belongs to an account.')
-      const acting = /^tenant:(.+)$/.exec(c.fx.requests.at(-1)?.scope ?? '')?.[1]
       const tenant = A(c).tenants.find((t) => t.id === (c.body.tenant ?? acting ?? DEFAULT_TENANT))
       if (!tenant) throw new Refusal(404, 'not_found', 'No such tenant.')
       if (role === 'admin' && tenant.default && signedIn(c.data).siteAdmin && c.body.siteAdmin === undefined)

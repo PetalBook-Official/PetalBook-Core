@@ -359,6 +359,7 @@ export const consoleZhCN = {
       cancel: '取消',
       done: '关闭',
       failed: '无法创建账号。',
+      invite: '邀请此人',
       created: (name: string) => `已创建 ${name} 的账号。`,
       linkTitle: '设置密码的链接',
       linkHelp: (days: number) =>

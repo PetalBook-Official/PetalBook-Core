@@ -151,6 +151,7 @@ import type {
   HistoryList,
   ImportReport,
   InviteCheck,
+  InviteCodeAnswer,
   ListParams,
   Member,
   MetaResponse,
@@ -740,7 +741,7 @@ export function watchAccount(): () => void {
 // Paths where a 401 is an answer to the request itself (wrong password, a
 // passkey not accepted at an organization's verification), not a lost session.
 const SIGN_IN_PATHS =
-  /^\/(login|logout|setup|session|session\/verify\/passkey\/(begin|finish)|meta|captcha|invites\/(check|accept)|register(\/(confirm|request(\/withdraw)?))?|password\/(forgot|reset(\/check)?)|email\/confirm|auth\/(discover|providers|passkey\/(begin|finish)|email\/(begin|finish|signup)|oidc\/start|(oidc|saml|github)\/[^/]+\/start))$/
+  /^\/(login|logout|setup|session|session\/verify\/passkey\/(begin|finish)|meta|captcha|invites\/(check|accept|code\/(begin|finish))|register(\/(confirm|request(\/withdraw)?))?|password\/(forgot|reset(\/check)?)|email\/confirm|auth\/(discover|providers|passkey\/(begin|finish)|email\/(begin|finish|signup)|oidc\/start|(oidc|saml|github)\/[^/]+\/start))$/
 // Paths where 403 is an answer about the request itself (a wrong setup token,
 // a wrong current password, a member asking for admin things), not a refused
 // origin. Page and space endpoints have no such 403: a space of someone else
@@ -2152,6 +2153,10 @@ export const api = {
       body: { token, ...(captcha ? { captcha } : {}) },
       signal,
     }),
+  beginInviteCode: (token: string, lang?: string) =>
+    request<EmailCodeSent>('/invites/code/begin', { method: 'POST', body: { token, ...(lang ? { lang } : {}) } }),
+  finishInviteCode: (token: string, code: string) =>
+    request<InviteCodeAnswer>('/invites/code/finish', { method: 'POST', body: { token, code } }),
   acceptInvite: async (input: { token: string; name?: string; password: string; captcha?: CaptchaAnswer }) => {
     const r = await request<SignInAnswer>('/invites/accept', { method: 'POST', body: input })
     markSignedIn()

@@ -124,6 +124,8 @@ export const signinEn: SigninMessages = {
       'This account is connected for repositories only. Sign in another way, then choose “link to sign in” in your account settings.',
     email_in_use:
       'Another account already has this email address. Sign in to that account, then link this sign-in method from your account settings.',
+    invite_code_required:
+      'The address of this invitation must be confirmed with a code first. Open the invitation link again and enter the code sent to that address.',
     invite_invalid: 'The invite is invalid, expired or already used.',
     setup_invalid: 'The setup token is wrong, or there is an administrator already.',
     rate_limited: 'Too many requests. Wait a moment and try again.',
@@ -170,6 +172,21 @@ export const signinEn: SigninMessages = {
   setupSso: {
     help: 'You can also create the administrator through single sign-on: enter the setup token above, then pick a method.',
     withProvider: (name: string) => `Create the administrator with ${name}`,
+  },
+  // An invitation that was sent to an address (docs/api.md, "An invitation that names an address").
+  inviteAddress: {
+    confirm: (email: string) => `Confirm with a code that ${email} is your address.`,
+    send: 'Send code',
+    haveCode: 'I already have a code',
+    enter: (email: string) => `Enter the code that was sent to ${email}.`,
+    expired: 'The confirmation of the address has expired. Confirm it again.',
+    off: (email: string) => `${email} cannot be confirmed at present. A new account gets no email address.`,
+    haveAccount: 'If you already have an account, sign in.',
+    exists: (email: string) =>
+      `An account already uses ${email}. Sign in to it, then open the invitation link again to accept.`,
+    existsOnly: (email: string) => `An account already uses ${email}. Sign in to it; nothing else is needed.`,
+    deleted: (email: string) => `The account that uses ${email} is in the recycle bin. Contact the site administrator.`,
+    open: 'Open the app',
   },
   inviteSso: {
     withProvider: (name: string) => `Create an account with ${name}`,

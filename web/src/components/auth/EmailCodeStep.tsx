@@ -20,6 +20,7 @@ const LINK =
 // at once.
 export function EmailCodeStep({
   address,
+  lead = ts.emailCode.sent(address),
   onSubmit,
   onOther,
   onResend,
@@ -35,9 +36,11 @@ export function EmailCodeStep({
   others,
 }: {
   address: string
+  // What the step says first, when it is not that a code was just sent.
+  lead?: string
   onSubmit: (code: string) => void
-  // Back to the first step, to give another address.
-  onOther: () => void
+  // Back to the first step, to give another address; left out where the address is fixed (an invitation).
+  onOther?: () => void
   // Send another code; offered once `resendIn` (seconds) is 0.
   onResend?: () => void
   resendIn?: number
@@ -93,7 +96,7 @@ export function EmailCodeStep({
   return (
     <>
       <form className="flex flex-col gap-4" onSubmit={submit} data-slot="email-code-step">
-        <p className="text-center text-sm text-muted-foreground">{ts.emailCode.sent(address)}</p>
+        <p className="text-center text-sm text-balance break-words text-muted-foreground">{lead}</p>
         <FormNotice attempt={attempt} stale={stale}>
           {error}
         </FormNotice>
@@ -146,9 +149,11 @@ export function EmailCodeStep({
               {ts.emailCode.usePassword}
             </button>
           )}
-          <button type="button" className={QUIET} onClick={onOther}>
-            {ts.emailCode.other}
-          </button>
+          {onOther && (
+            <button type="button" className={QUIET} onClick={onOther}>
+              {ts.emailCode.other}
+            </button>
+          )}
           {others && (
             <button
               type="button"

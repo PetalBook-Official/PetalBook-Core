@@ -41,6 +41,8 @@ interface AddPeopleProps {
   pick?: (picks: Pick[], role: string) => Promise<void>
   csvRun?: BatchRunner
   csvHelp?: string
+  // What the CSV box starts with.
+  csvText?: string
   mailPage?: string
   // What heads a refusal that comes after the dialog is gone (what was being done, without it).
   lost?: string
@@ -68,6 +70,7 @@ function AddPeopleInner({
   pick,
   csvRun,
   csvHelp,
+  csvText,
   mailPage,
   extra,
   startOn,
@@ -87,6 +90,7 @@ function AddPeopleInner({
     roles,
     defaultRole,
     lost,
+    csvText,
   )
 
   const tabBody = useOpening<HTMLDivElement>(tab)

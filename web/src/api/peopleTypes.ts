@@ -15,7 +15,6 @@ export type BatchStatus =
   | 'not_found'
   | 'other_tenant'
   | 'disabled'
-  | 'email_taken'
   | 'already_invited'
   | 'invalid'
   | 'duplicate'

@@ -7,7 +7,7 @@ import type { MembershipRemovalPlan } from '../../types.ts'
 import type { Ctx, Route } from '../kit.ts'
 import { Refusal, add, find, newId, remove, reply, rfc3339 } from '../kit.ts'
 import { HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
-import { current } from './auth.ts'
+import { current, inviteBy } from './auth.ts'
 import { refuseName } from '../data/words.ts'
 
 const me = (c: Ctx) => {
@@ -160,8 +160,7 @@ export const orgRoutes: Route[] = [
     '/api/account/invites/accept',
     (c) => {
       const u = me(c)
-      const inv = c.data.auth.invite
-      if (!inv || inv.token !== c.body?.token) throw new Refusal(404, 'not_found', 'That invite is not valid.')
+      const { inv } = inviteBy(c, c.body?.token)
       if (!inv.tenant) throw new Refusal(403, 'invite_new_account', 'This invitation makes a new account.')
       if (membershipsOf(c.data, u.id).some((m) => m.id === inv.tenant!.id))
         throw new Refusal(409, 'already_member', 'You are in this organization already.')

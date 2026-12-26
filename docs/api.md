@@ -1541,7 +1541,8 @@ The body, for every kind:
 
 - `intent`: `login` (default); `setup` (create the first administrator;
   `token` is the setup token); `invite` (create an account; `token` is the
-  invite token); `link` (attach the identity to the signed-in user; needs a
+  invite's token, or the one a right code gave: see "An invitation that names
+  an address"); `link` (attach the identity to the signed-in user; needs a
   session).
 - `return`: a path inside the app to end up on. Anything that is not a plain
   absolute path (`/…`, not `//…`, no backslash) is replaced by `/`.
@@ -1677,13 +1678,14 @@ own.
 | `invite_required` | nobody has this identity, and the registration mode of the tenant the account would land in is `invite`: the sign-in carries no invitation (see "Registration") |
 | `registration_closed` | the mode is `closed`: no sign-in makes an account, an invitation's included |
 | `people_limit` | the tenant the account would land in is at its `quota.people` |
-| `email_in_use` | from 3.6: nobody has this identity, the sign-in vouches for its address, and another account holds that address verified; sign in to that account and link the provider from its settings |
+| `email_in_use` | from 3.6: nobody has this identity, the sign-in vouches for its address, and another account holds that address verified; sign in to that account and link the provider from its settings. With `invite`: an account has the address the invitation is for |
 | `not_allowed` | the account or the tenant may not use this provider (a tenant's provider for another tenant's account, a social provider the tenant does not allow, a site SSO provider not offered to it) or the sign-in is not in `groups.allow` |
 | `disabled` | the account is disabled and `accounts.disabledData` is off (with it on, the identity provider's answer is the proof of a restricted session: see "A disabled account's data") |
 | `identity_in_use` | `link`: another person has linked this account at this provider |
 | `already_linked` | `link`: the person has an account linked at this provider already (one per provider per person; unlink it first to link another) |
 | `saml_no_email` | SAML: the assertion has no address, neither in the attribute the provider names for it (`mail` by default) nor, with a `NameID` in the `emailAddress` format, as the `NameID`; the administrator maps an email attribute |
 | `invite_invalid` | `invite`: the invite is unknown, used or expired |
+| `invite_code_required` | `invite`: the invitation names an address that is not proved, and the provider does not vouch for that address (see "An invitation that names an address") |
 | `setup_invalid` | `setup`: setup is done, or the token is wrong |
 | `rate_limited` | the address made too many requests (SAML ACS, starts) |
 | `sso_required` | from 3.6 d4: the site's social sign-in, for a person whose tenant requires its own single sign-on (`signin.ssoOnly`) |
@@ -1751,7 +1753,7 @@ switched on by itself:
 | Context | Form | Counted failures |
 |---|---|---|
 | `login` | `POST /api/login` | wrong passwords, by address and by the identifier as typed |
-| `invite` | `POST /api/invites/check`, `POST /api/invites/accept` | the address's failures |
+| `invite` | `POST /api/invites/check`, `POST /api/invites/accept` (never `…/code/begin` and `…/code/finish`, which need a good link) | the address's failures |
 | `setup` | `POST /api/setup` | the address's failures |
 | `forgot` | `POST /api/password/forgot` (from 3.3; see "Password reset") | the address's failures |
 | `register` | `POST /api/register` (from 3.3; see "Registration") | the address's failures |
@@ -1809,7 +1811,8 @@ those of "Conventions" (`--trusted-proxy`; an IPv6 address counts by its /64).
 
 **Requests per minute, per address** (`limits.perMinute`, 10 by default). One
 allowance per address shared by `POST /api/login`, `POST /api/setup`,
-`POST /api/invites/check`, `POST /api/invites/accept`, `GET /api/captcha`,
+`POST /api/invites/check`, `POST /api/invites/code/begin`, `POST /api/invites/code/finish`,
+`POST /api/invites/accept`, `GET /api/captcha`,
 `POST /api/auth/passkey/begin`, `POST /api/auth/passkey/finish` and
 `POST /api/auth/saml/{slug}/acs`. Over it: `429 rate_limited` with
 `Retry-After` (for the ACS, a redirect to `/login?sso_error=rate_limited`). The
@@ -1920,10 +1923,10 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `connection_provider_changed` | a provider was configured, changed or removed (administrators; secrets as `"changed"`) | `provider`, `type` |
 | `account_connected`, `account_disconnected` | a person connected or disconnected an account of a provider | `provider`, `login` |
 | `login` | a session was started. The row's `actor` and `user` are both the person who signed in (a refused sign-in, `login_failed`, has no `actor`) | `method` (`password`, `passkey`, `email_code`, `oidc`, `saml`, `github`), `provider` (slug), `created` (an account was made), `client` (such as `desktop.windows` or `web.chrome`, when the request said it), `clientVersion` (apps only) |
-| `email_code_sent` | a sign-in code was mailed (`POST /api/auth/email/begin`; written after the answer) | `email` (as stored), `purpose` (`signin`, with the account as `user`; `signup`) |
+| `email_code_sent` | a sign-in code was mailed (`POST /api/auth/email/begin`; written after the answer) | `email` (as stored), `purpose` (`signin`, with the account as `user`; `signup`; `invite`, for `POST /api/invites/code/begin`, with `invite`, the invitation's id, and never a `user`) |
 | `saml_logout` | a SAML identity provider's logout request ended sessions (category `signins`; one row per person, and one with no person when it found none) | `provider` (slug), `sessions` (how many), `by` (`identity_provider`) |
 | `provider_saml_key`, `tenant_provider_saml_key` | the rotation of a SAML provider's signing key moved | `slug`, `step` (`started`, `finished`, `cancelled`) |
-| `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `bad_code` (a mailed code; written at most once a minute per address), `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has; no `actor`. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written; `client` and `clientVersion` as for `login` |
+| `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `bad_code` (a mailed code; written at most once a minute per address; with `method` `invite_code` for the code of an invitation, which has no username), `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has; no `actor`. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written; `client` and `clientVersion` as for `login` |
 | `rate_limited` | a key first went over the per-minute limit or a failure cap in a window (once per key and window, not per request) | `limit` (`per_minute`, `ip`, `username`, `pair`) |
 | `lockout` | a key was locked | `scope`, `minutes` |
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
@@ -1972,6 +1975,8 @@ The codes of this section, besides those of "Conventions":
 | `username_change_limit` | 409 | the person changed their username within 30 days (`PATCH /api/account`); `nextAt` says when they may again |
 | `username_reserved` | 400 | a username that cannot be chosen (see "Usernames") |
 | `local_login_refused` | 403 | `ssoOnly` is in effect and a non-administrator signed in with a password or a passkey, or accepted an invite with a password |
+| `invite_code_required` | 403 | `POST /api/invites/accept` for an invitation whose address is to be proved by a code first (`proof` `code`) |
+| `account_in_recycle_bin` | 409 | `POST /api/invites/accept`, once the address is proved: the account that has it is in the recycle bin |
 | `passkey_required` | 403 | the password was right but this person must use a passkey; or the session is held until a passkey is registered |
 | `passkey_failed` | 401 (sign-in), 400 (registration) | the ceremony is unknown or expired, or the credential did not verify |
 | `reverify_required` | 403 | the action is high-risk and the session is not fresh; `methods` says how to verify again, and `purpose`, where there is one, what the verification has to be made for (see "Re-verification for high-risk actions") |
@@ -2426,7 +2431,7 @@ other notes.
 ## Users and invites
 
 Accounts mode. Everything here needs the `admin` role (`403 forbidden`
-otherwise) except the two invite endpoints marked public.
+otherwise) except the invite endpoints marked public.
 
 ### `GET /api/users`
 
@@ -2638,6 +2643,19 @@ is `409 exists` when taken and `400 username_reserved` when it is; the address i
 as in "Email as the unique UPN" (`409 email_taken` when any account holds it,
 verified or not).
 
+**Which address.** An organization's administrator gives only an address the organization can vouch for: one on a domain
+it verified, or on one routed to it. Every other address is `403 address_needs_invite`, whoever has it and whether or
+not anybody does: the person is invited instead ("Adding people in batches"). It is decided from the address and the
+organization's domains alone, before any account is looked up, the `username`'s included, and nothing is written. An
+account without an address can still be made. Who holds `tenant.users.manage` across the site is not limited; a site
+administrator who acts in an organization's scope (`PetalBook-Scope`) holds no site key there and is limited as its
+administrators are. The personal home has no domains, so an administrator of it alone can give no address.
+
+The other ways an address is set for somebody are closed to an organization's administrators or have this rule already:
+`PATCH /api/users/{id}` is `403 account_not_held` for them, whatever is in it; a batch only invites addresses; SCIM takes
+only addresses on the organization's verified domains, and says so before it looks anybody up; the first administrator of
+a new organization is named by a site administrator.
+
 `tenant` is the tenant the account belongs to; left out it is the acting one: the
 administrator's own, or the one the `PetalBook-Scope` header names (see "Acting
 scope"). A **site administrator** may make accounts in the default tenant (personal
@@ -2677,7 +2695,8 @@ The administrator never learns a password. The account starts with none and an
   password). No password link is made, since a password is refused there. The address
   is required (`400 invalid` without one) and must be one the organization's SSO can
   vouch for: on a domain the tenant verified, or one routed to it (`400
-  email_domain_not_verified` otherwise: any other address could never be claimed, and
+  email_domain_not_verified` otherwise, for a site administrator; an organization's
+  gets `403 address_needs_invite`: any other address could never be claimed, and
   would only be kept from every other sign-in). In the default tenant no such account
   is made (`400 sso_default_tenant`): with the site's own `ssoOnly`, personal accounts
   sign in through the SSO themselves, as the registration mode allows. The account is marked as
@@ -2703,8 +2722,10 @@ for (or to none) is `400 email_domain_not_verified`.
 
 Audit: `user_created` (the actor, the person, the tenant; `role`, `siteAdmin`, `email`,
 `signIn`, `mail`), and `password_reset` with `by: "welcome"` when the person sets the
-password. Errors: `400 invalid` (username, address, role), `403 forbidden`, `404
-not_found` (the tenant), `400 email_domain_not_verified`, `400 sso_default_tenant`, `400 site_admin_explicit`, `409 exists`, `409 email_taken`, `409 people_limit`.
+password. Errors: `400 invalid` (username, address, role), `403 forbidden`, `403
+address_needs_invite`, `404 not_found` (the tenant), `400
+email_domain_not_verified`, `400 sso_default_tenant`, `400 site_admin_explicit`,
+`409 exists`, `409 email_taken`, `409 people_limit`.
 
 ### `POST /api/invites`
 
@@ -2715,7 +2736,8 @@ not_found` (the tenant), `400 email_domain_not_verified`, `400 sso_default_tenan
 ```
 
 `token` is shown this once; the server keeps only a hash. The link to send is
-`<public url>/invite#<token>`. An invite works once.
+`<public url>/invite#<token>`. An invite works once. It carries no address: whoever
+holds the link uses it.
 
 ### `GET /api/invites`
 
@@ -2726,15 +2748,111 @@ neither used nor expired.
 
 `204`.
 
+### An invitation that names an address
+
+An invitation made by a batch ("Adding people in batches") or with an organization (`POST /api/admin/tenants`) carries
+the address it is for. One made with `POST /api/invites` carries none: whoever holds its link uses it.
+
+**Whoever makes an invitation never learns from it whether the address has an account**: not by making it, and not by
+opening its link. So the address is proved first, and only then is anybody looked up. `proof` in the answer of
+`POST /api/invites/check` says how it stands:
+
+| `proof` | When | What the page does |
+|---|---|---|
+| `""` | the invitation carries no address | the form, or accepting as the person who is signed in |
+| `done` | **the link itself proves the address**: the site's own sender mailed it and it was not handed to its maker; or `token` is the one a right code gave | by `account`, below |
+| `code` | any other link with an address: one that was handed over to be copied, or that an organization's own mail server sent | mails a code to the address and asks for it (`POST /api/invites/code/begin`, `…/finish`) |
+| `off` | any other link with an address, while the site sends no mail; and **every** link, a proving one and the `token` of a code included, whose address the site no longer takes (`users.emailNonAscii` was switched off) | offers to sign in, and the form. An account made here gets no address |
+
+- **A link proves the address** when it was mailed by the site's sender. The server records that (`invites.proves`) only
+  after the message was taken by that sender's queue. A link whose `token` is in an answer never proves anything, nor
+  does one sent by an organization's own server, which its administrators may read.
+  Such a link is always on the app's own address (`--public-url`), never on an organization's host, whose name its
+  administrators can point elsewhere.
+- **A proving link that is forwarded** proves the address for whoever follows it, as a reset link does. It works once.
+  The mailbox's owner can take the account back with a password reset.
+- **While `proof` is `code` or `off`, no account is looked up**, by any route here. Every answer, status and limit is the
+  same for an address of an account, of nobody, and of an account in the recycle bin.
+- **A right code does not change the invitation.** It gives the page that asked a `token` of its own, which works for 30
+  minutes wherever an invitation's token is taken (`check`, `accept`, `POST /api/account/invites/accept`, and a provider's
+  `start` with `intent: "invite"`). The link itself goes on asking for a code, because its maker may have it too:
+  somebody who opens it again asks for another code.
+- **A code that was mailed can be entered without asking for another**: the page offers it beside the button that sends
+  one, because a page that was opened again (a phone that went to the mail app and back) may meet the limits of `begin`
+  while the code still works.
+- **An invitation is used once**, whichever token used it.
+
 ### `POST /api/invites/check` (public)
 
 `{"token": "…", "captcha": {…}}`. `200` with
-`{"role": "member", "expires": "…", "name": "", "email": ""}`
-(the last two are what the invite fills in: see `POST /api/admin/tenants`; an
-ordinary invite has them empty), or `404 not_found` for a token that is
-unknown, used or expired (a failure of the address). `captcha` as for the
-`invite` context. The answer also has `tenant` (`{"id", "slug", "name"}`, or
-`null` for the personal home): the organization the invitation is for.
+
+```json
+{"role": "member", "expires": "…", "name": "", "email": "ann@example.org",
+ "tenant": {"id": "01JD3M9RTE", "slug": "acme", "name": "Acme"}, "proof": "code", "account": null}
+```
+
+- `name` is what the form starts with, `email` the address the invitation is for (each `""` when it has none); `tenant`
+  is the organization it is for, `null` for the personal home.
+- `proof` is as above.
+- `account` is `null` unless `proof` is `done`. Then it is `none` (no account holds the address verified: the form makes
+  one), `exists` (one does: the person signs in to it) or `deleted` (the account that has it is in the recycle bin).
+  `exists` is also said of a disabled account.
+
+`404 not_found` for a token that is unknown, used or expired (a failure of the caller's address). `403
+registration_closed` while the organization's `registration.mode` is `closed`. `captcha` as for the `invite` context.
+The answer does not depend on who is signed in.
+
+### `POST /api/invites/code/begin` (public)
+
+`{"token": "…", "lang": "en-US"}`: mails a six-digit code to the invitation's address. `lang` (optional) is the language
+of the message, else `Accept-Language`. `202 {"sent": true, "expires": "…", "resendAfter": 60}`, the same for every
+address: nobody is looked up, before the answer or after it, and the message (`invite_code`) is the same too. A client
+asks for it by a button, not when the page opens.
+
+Checked in this order:
+
+1. The caller's requests this minute, and the failures of the caller's address: `429 rate_limited`.
+2. The token: `404 not_found` (a failure of the caller's address).
+3. `403 registration_closed`.
+4. `400 invalid` when `proof` is `""` or `done`: there is nothing to prove. `409 mail_not_configured` when it is `off`.
+5. The limits below that are said: `429 rate_limited` with `Retry-After`.
+
+| Limit | Value | Over it |
+|---|---|---|
+| codes of one invitation | one a minute, 3 an hour | `429 rate_limited` |
+| messages one caller's address causes | the 5 an hour of "Abuse basics" | `429 rate_limited` |
+| codes to one address, over all invitations | 6 an hour, 10 a day | the usual `202`; nothing is sent, and the invitation's earlier code goes on working |
+
+The last is not said, since it would tell one organization that another has invited the address. It is above what one
+invitation may ask for, so that one does not use up another's. These counts are of invitation codes alone: they take
+nothing from sign-in codes, resets, registrations or invitation mail, and nothing of those shows in them. There is no
+captcha: only the holder of a good link can ask, and only for the address in it.
+
+The message goes by the site's sender always, as security mail, and is in no organization's day. It has the code, the
+name of the server, and the network address and time (UTC) of the request. It names neither the inviter nor the
+organization, whose names could carry a message to a stranger. It says not to give the code to anyone. An address that
+refused invitations (`POST /api/mail/stop`) still gets it.
+
+A code works once, for 10 minutes and five tries. An invitation has one at a time: a new one replaces the one before.
+Codes are kept as those of "Signing in with a mailed code" are: in memory, as a keyed hash, never in the database or a
+log. A restart forgets them and the tokens they gave, and the person asks for another. Each code sent is audited as
+`email_code_sent` with `purpose` `invite`.
+
+### `POST /api/invites/code/finish` (public)
+
+`{"token": "…", "code": "123456"}`, with the token the code was asked for. Spaces in `code` are ignored. `200` with
+
+```json
+{"token": "…", "expires": "…", "account": "none"}
+```
+
+`token` is the page's own, for 30 minutes (`expires`); `account` is as in `check`, and is read only after the code was
+right. No session is made and the invitation is not used.
+
+Steps 1 to 4 are those of `begin`. Then a wrong code, an expired or used one, and one for an invitation that was sent none
+are one answer, `401 email_code_failed`. A wrong code is a failure of the caller's address and a try of the code; the
+fifth ends it. It never counts against the address of the invitation, so that nobody can lock its owner out of signing
+in. With the limits of `begin` an address meets at most 50 tries a day.
 
 ### `POST /api/invites/accept` (public)
 
@@ -2742,19 +2860,42 @@ unknown, used or expired (a failure of the address). `captcha` as for the
 {"token": "…", "name": "Tang", "password": "…", "captcha": {…}}
 ```
 
-`201` with `{"user": {…}}` and a session cookie; the user gets a personal
-space. `409 sign_in_required` when the invite was sent to an address a live
-account holds verified: it is for that person, who signs in to the account and
-accepts it there (`POST /api/account/invites/accept`, "Joining as an account"
-below); it is told to the holder of the link only. A `name` left empty (or out) takes what the invite fills
-in; the username is made from it, and is in the answer: with no address on the
-account it is what the person signs in with. The invite's `email`, if it has one, becomes the account's (not verified).
-A name the filter refuses is `422 content_refused` ("The filter"), unless it is
-the one the invitation filled in.
-`404 not_found` for a bad token. While `ssoOnly` is in effect, an invite for
-the `member` role cannot be accepted with a password: `403 local_login_refused`
-(the page offers the providers instead, which accept it with
-`intent: "invite"`); an account made that way could never sign in.
+Makes an account and signs it in: `201` with `{"user": {…}, "hold": null}` and a session cookie; the user gets a personal
+space. With `proof` `done` the account has the invitation's address, **verified**: it is taken from an account that held it
+unverified, as a registration does (`email_released`). With `off` it has no address. A `name` left empty (or out) takes
+what the invitation fills in; the username is made from it, and is in the answer: with no address on the account it is
+what the person signs in with.
+
+Refused, in this order:
+
+1. `429 rate_limited`, `400 captcha_failed`, `404 not_found`, `403 registration_closed`, as `check`.
+2. `403 local_login_refused` while single sign-on is required of who would be made (`ssoOnly`): an account made with a
+   password could never sign in. The page offers the providers instead, which accept with `intent: "invite"`.
+3. `403 invite_code_required` when `proof` is `code`: before the name and the password are looked at, and the same for
+   every address.
+4. With `proof` `done` only: `409 sign_in_required` when an account holds the address verified, whose person signs in and
+   accepts there (`POST /api/account/invites/accept`, "Joining and leaving, as built"); `409 account_in_recycle_bin` when
+   the account that has it is in the recycle bin, where a site administrator can restore it.
+5. `400 invalid` (the name, the password), `422 content_refused` for a name the filter refuses ("The filter"), unless it is
+   the one the invitation filled in; `409 people_limit`.
+6. `409 email_taken` when somebody else came to have the address in the meantime, or holds it in a spelling that may be
+   another mailbox.
+
+**Through a provider** (`intent: "invite"`), after the checks of the provider and the organization:
+
+- An invitation without an address: as before, the account gets the address the provider vouches for, if it is free.
+- `proof` `done`: the account gets the invitation's address, verified. The provider's own address stays with the linked
+  account alone. `?sso_error=email_in_use` when an account has the address, the recycle bin included.
+- `proof` `code`: accepted, like `done`, only when the provider vouches for this very address, which is proof as well.
+  Else `?sso_error=invite_code_required`, before anybody is looked up.
+- `proof` `off`: as `code` when the provider vouches for this very address and the site takes it; else as an invitation
+  without an address.
+
+**A person who is signed in** accepts with `POST /api/account/invites/accept` and needs no code: the account must hold the
+address verified already. Only the caller's own addresses are read, so `403 invite_other_address` says nothing of others.
+
+**An invitation that only makes accounts** (into the personal home, or of a site administrator) follows the same rules. A
+person with `account` `exists` has nothing to accept there: they sign in as ever.
 
 ## Spaces
 
@@ -3931,14 +4072,13 @@ result per row, in order: `{"row" (from 1), "user" (as sent), "role", "status",
 | `already_member` | already in the space or group (tenant batch: an account that exists, with no group to add) |
 | `not_found` | nobody has this username or address; in a space or group batch also an account of another tenant or a disabled one (as the single add tells them, so that a batch cannot ask the site which accounts exist) |
 | `other_tenant` | no longer answered (3.7): a person who is not in the organization is told no differently from nobody, so an address is invited and a username is `invalid` |
-| `disabled` | tenant batch: a disabled account of the tenant; it is not invited (it still holds its address) |
-| `email_taken` | tenant batch: a deleted account not yet purged holds the address; it is not invited (an address a live account holds is invited like any other: 3.7) |
+| `disabled` | tenant batch: a disabled account of the tenant, found by its username or an address the caller is shown; it is not invited (it still holds its address) |
 | `already_invited` | tenant batch: the address has an open, unexpired invite of the tenant; no new one is made or mailed. Space batch of the personal home: the person has an open invitation to the space, or the address is shown as waiting |
 | `invalid` | an empty or malformed `user`, an unknown `role`, an unknown group name, a username in a tenant batch for someone with no account |
 | `duplicate` | the same person (or address) as an earlier row |
 | `forbidden` | the caller's own row in a group batch (use the single add, which asks a reason); an owner added by an administrator who is not a member of the space (a takeover); in a space of the personal home, an address with the role `owner` (`address_cannot_own`); a tenant batch row that names groups, for a caller without `tenant.groups.manage` in the tenant |
 | `added` | tenant batch: an existing person put into the groups of the row |
-| `invited` | tenant batch: a new address; an invite is (would be) made. Space batch of the personal home, in place of `ok`: the person or the address is (would be) invited |
+| `invited` | tenant batch: an address of nobody the caller is shown among the people of the tenant; an invite is (would be) made, whoever has the address, an account in the recycle bin included. Space batch of the personal home, in place of `ok`: the person or the address is (would be) invited |
 | `failed` | tenant batch: the group could not take the person. Space batch of the personal home: the space has 1,000 invitations (`invites_full`), or the caller's limit of new people is reached (`rate_limited`); `detail` says why |
 
 **A space batch of the personal home** (by a member, not through the administration) invites as the single
@@ -3962,13 +4102,20 @@ tenant as well (a row with groups is `forbidden` without it, and no group is
 looked up). An existing person of the tenant is put into the
 groups, as `POST /api/admin/groups/{group}/members` would; their role is not
 changed by `role` (that is managing people, on their page), and a row whose
-`role` differs from theirs says so in `detail`. A new address gets an
+`role` differs from theirs says so in `detail`. An address finds such a person
+only when it is one the caller is shown for them (`GET /api/users/{id}`): the
+primary one, or one in the tenant's verified domains. Any other is a new address,
+also when a member has it, so that no row tells whose it is. A new address gets an
 invite (7 days) that names the groups, which the account joins when it is made.
+No account outside the tenant is looked up for it.
 The invitation goes by mail when mail is configured: `mail` on the result is
 `sent` (queued; the answer carries no token), `none` (no mail is configured
 anywhere: `token` is given, once, for the administrator to hand over as
 `/invite#{token}`), or `limited` (a cap below is spent, or the address takes no
-invitations by mail: `token` is given, and which of these it was is not said). The
+invitations by mail: `token` is given, and which of these it was is not said).
+A link the site's sender mailed proves the address; one that is handed over (any
+row with a `token`), or that the organization's own server sent, asks for a code
+first ("An invitation that names an address"). The
 answer's `mail` is `{"configured": bool, "sender": "tenant" | "site" | ""}`. The
 sender is the organization's own SMTP when it has one in force, else the
 server's mail while `mail.useSite` is in effect for it, else none (see "Mail:
@@ -3979,10 +4126,10 @@ administrator per hour.
 Cost. One lookup per 200 rows for the people by username and one for the people
 by address (unique indexes, no scan; none for the addresses of a space of the
 personal home, which are written with one statement per 200 rows), one for who is a member already, one for
-the group names; for a tenant batch's new addresses one lookup by key each for
-an account holding the address (as a single invite does) and one per 200 for
+the group names; for a tenant batch's new addresses one per 200 for
 open invites (the `invites_email` index); the writes are one transaction per 200 rows, under the space
-lock for a space (one insert by key per person) or one insert per invite, and
+lock for a space (one insert by key per person) or one insert per invite (and one
+update by key for each the site's sender mailed), and
 two calls of at most 500 for a group. Notifications of a space batch are one
 insert each.
 
@@ -12617,7 +12764,8 @@ whole organizations, and the safeguards of administrators' views.
   address the server builds for an organization uses its host, the first
   verified own host before the slug host: the links of the mail of its people
   that carry a token for the organization's own flows (invitations, "confirm your
-  registration"; a set-password or reset link is always the app's), the callback
+  registration"; a set-password or reset link is always the app's, and so is an
+  invitation the site's sender mails, whose link proves the address), the callback
   and ACS addresses of the providers it owns (a provider of the site's keeps the
   app's), the address a forge posts a space's webhook to, and the addresses of
   public pages. The site's own integrations (the GitHub App, the connections of
@@ -15498,10 +15646,12 @@ Site administrators; `403 feature_off` while `features.tenancy` is `false`.
 
 `201` with the tenant. `admin` is optional: when given, the answer also has an
 `invite` (as `POST /api/invites` answers, role `admin`, 7 days) for the first
-administrator of the tenant; the link is shown once, and nothing is mailed.
+administrator of the tenant; the link is shown once, and nothing is mailed. So
+with an `email` the link asks for a code first ("An invitation that names an
+address"), and an address of an account in the recycle bin is taken like any other.
 The invite **fills in** the form that accepts it: it has `name` and `email`
-(each `""` when not given), `POST /api/invites/check` answers them (below), and
-the account the invite makes gets the `email` (not verified). Either may be left
+(each `""` when not given), `POST /api/invites/check` answers them, and
+the account the invite makes gets the `email`, verified, once it is proved. Either may be left
 out. They are checked as `POST /api/invites` checks them (an ASCII
 address with something on both sides of the `@`, a name of 1 to 100 characters
 with no control characters), before the tenant is made: `400 invalid` for one
@@ -15902,7 +16052,8 @@ An address that is invited to a space (`space_invite`, "Inviting an address to a
 - It goes by the site's sender always ("Which sender a message uses"), and is held to the tenant's allowance
   (`rate.mailPerDay`). While the site sends no mail, there is none.
 
-The invitation to an organization (`POST /api/admin/members/batch`) goes as before, by the organization's sender. All
+The invitation to an organization (`POST /api/admin/members/batch`) goes by the organization's sender, and has its link.
+The text is the same for every address and fits both, signing in and making an account. All
 three have these limits, which are apart from the three an hour that other mail to an address has ("Abuse basics"), so
 that no invitation holds back a password reset:
 
@@ -16598,8 +16749,8 @@ the user, whose `quota` is the person's own limits as they are now.
   in `GET /api/admin/security`'s `captcha.contexts` and in `GET /api/captcha`,
   each off by default, `always` or `after_failures` like the others (counted by
   the address).
-- **Mail caps**: at most 3 messages an hour to one address (invitations are
-  counted apart: "Invitations by mail"), 5 caused by one caller's address, `registration.perHour` registrations a tenant an hour, 1,000
+- **Mail caps**: at most 3 messages an hour to one address (invitations and
+  their codes are counted apart: "Invitations by mail", `POST /api/invites/code/begin`), 5 caused by one caller's address, `registration.perHour` registrations a tenant an hour, 1,000
   pending registrations a tenant, 1,000 messages waiting on the server. Counts
   are in memory, like 2.8's.
 - **One's own addresses** (`POST /api/account/email/verify`,
@@ -16637,7 +16788,7 @@ the site's own kinds):
 | `registered` | a registration was confirmed | `email` |
 | `terms_accepted` | a person agreed to the terms of the site or of an organization at a version (5.14); `Tenant` is the organization, the site's in the personal home | `layer`, `version` |
 | `user_created` | an administrator made an account by hand (`POST /api/admin/users`) | `role`, `siteAdmin`, `email`, `signIn` (`link`, `sso`), `mail` (`sent`, `none`, `limited`) |
-| `email_verified` | an address was verified | `email` |
+| `email_verified` | an address was verified | `email`; `via` `invite` for the address of an account made by accepting an invitation |
 | `password_set_by_admin` | an administrator gave a person a temporary password | `temporary` |
 | `password_reset_requested`, `password_reset` | a reset link was sent; a password was reset | `by` (`user`, `admin`; `welcome` for the first password of an account an administrator made) |
 | `quota_exceeded` | a person or a tenant went over a quota (once per crossing), or a tenant went over a per-minute or per-day limit (once a day for the tenant and key) | `quota` (`spaces`, `bytes`, `pages`, `people`; for a limit, its key: `rate.apiPerMinute`, `rate.mcpPerMinute`, `rate.mailPerDay`), `limit`, `used` (not for a limit), `scope` (`person`, `tenant`); the row's `user` is the person, and for a tenant's total or limit the `tenant` is the one |
@@ -16660,7 +16811,8 @@ not fill the log).
 | `setting_rule_needs_max` | 400 | a plan's or billing's rule with a value but no maximum or lock, for a limit the tenant also sets (`quota.*PerPerson`, `files.maxBytes`, `registration.perHour`): it would not cap the tenant |
 | `registration_closed` | 403 | making an account while the tenant's `registration.mode` is `closed` (password registration or its confirmation, accepting an invite, an organization's creation while it is off), or while password registration needs mail and mail is not enabled |
 | `invite_required` | 403 | registering (or confirming a registration) while the tenant's mode is `invite` and no invitation or domain join applies; the same word is the `?sso_error=` of a sign-in |
-| `email_domain_not_verified` | 400 | an account made by hand for an SSO-only tenant with an address no verified or routed domain of the tenant covers |
+| `email_domain_not_verified` | 400 | an account made by hand by a site administrator for an SSO-only tenant with an address no verified or routed domain of the tenant covers |
+| `address_needs_invite` | 403 | an organization's administrator making an account by hand with an address the organization cannot vouch for; the same whether or not an account has it |
 | `sso_default_tenant` | 400 | an account made by hand in the default tenant while single sign-on is required of it |
 | `site_admin_explicit` | 400 | an administrator of the default tenant made by hand without saying whether it is a site administrator (`siteAdmin`) |
 | `people_limit` | 409 | an account that would take its tenant over `quota.people`: accepting an invite, confirming a registration, approving a join request, restoring a person from the recycle bin (the item stays in the bin); `?sso_error=people_limit` for a sign-in |
@@ -19985,7 +20137,7 @@ outgoing rules above. Only a tenant's ordinary mail (invitations to the organiza
 go by its own SMTP, or by the site's while `mail.useSite` is in effect (the
 site's `from` address, `<tenant name> via <site name>` as the display name);
 mail that proves an address or lets someone in (verification, claim, reset,
-registration, a welcome link), and an invitation to a space or a page, always goes by the site's sender (see "Which
+registration, a welcome link, the code of an invitation), and an invitation to a space or a page, always goes by the site's sender (see "Which
 sender a message uses" below). The 3.3 caps stay (3 an hour to one address, invitations apart); each
 tenant has at most 200 waiting.
 
@@ -20062,8 +20214,9 @@ may manage (`404 not_found` otherwise).
   invitation hands its link over, `mail: "none"`), nothing is counted, and
   `mail_not_sent` is written, at most once a day for the tenant. `mail.useSite`
   governs only these, and an off forces this only while it is locked (the site's
-  lock or a rule for the tenant). An invitation's link only makes a new account
-  (an address any account holds cannot be invited), which is why it is ordinary.
+  lock or a rule for the tenant). An invitation is ordinary because the link that
+  goes by a tenant's own sender proves nothing: it asks for a code, which goes by
+  the site's ("An invitation that names an address").
   A message that goes by the tenant's own sender is counted in the tenant's day
   but not held to `rate.mailPerDay`, which holds the site's mailer for the tenant.
 
@@ -20966,11 +21119,11 @@ From 3.6 the email address is the main way in; the username stays.
   and the placeholder), then `POST /api/auth/discover` decides whether it goes
   to SSO (above), then it asks for the password or offers a passkey.
 - **Setting an address** that another account holds, verified or not, through
-  `PATCH /api/account`, an administrator's `PATCH /api/users/{id}`, or any
-  invite whose prefilled address is taken (`POST /api/invites` with an
-  `email`, and a new tenant's first administrator, before anything is made):
-  `409 email_taken` (signed in or administrator only, so this tells a
-  signed-in person no more than the invite and member pages do). Setting one's
+  an administrator's `PATCH /api/users/{id}` or `POST /api/admin/users`:
+  `409 email_taken`. Only a site administrator can set any address; an
+  organization's gives one to an account it makes, on its own domains only
+  ("Making an account by hand"). A person's own request (`PATCH /api/account`)
+  and an invitation never say it of an address that is not proved. Setting one's
   own address in another case is not a change of holder. Registration keeps
   3.3's rule of answering the same `202` either way; what was "an enabled
   account of the tenant with this verified address" is now any account on the
@@ -22235,11 +22388,12 @@ which checks the registration mode of that organization, `quota.people` (inside
 the transaction, with the usage row locked) and `restrictOrgs`, is idempotent,
 writes `member_added`, and drops the person's permission cache.
 
-- **Invites** (`POST /api/invites`): when the address belongs to an account,
+- **Invites**: when the address belongs to an account,
   accepting the invite (signed in as that account) adds the membership with the
   invite's role; otherwise it makes a personal account with the membership.
-  `POST /api/invites` answers the same either way (3.6's `409 email_taken` for
-  invites is gone).
+  Making one answers the same either way (3.6's `409 email_taken` for
+  invites is gone), and so does its link until the address is proved ("An
+  invitation that names an address").
 - **By domain, automatic** (`join.domain: "auto"`): an account whose verified
   address is on the domain gets the membership at its next sign-in, or when it
   verifies such an address, with `defaultRole`, and a notice. It may leave.
@@ -22317,9 +22471,10 @@ changes the account.
   it. `403 invite_new_account` for one that makes an account, `409
   already_member`, `404 not_found` for a token that is not good (counted as a
   failure of the address, as for a new account), and the organization's own
-  refusals (`409` disabled, `403 registration_closed`). Inviting an address that
-  has an account is no longer `409 email_taken` (that stays for an account in the
-  recycle bin): the answer is the same whether or not an account holds it, and
+  refusals (`409` disabled, `403 registration_closed`). `token` is the link's or
+  the one a right code gave; no code is needed. Inviting an address that
+  has an account, in the recycle bin or not, is no longer `409 email_taken`:
+  the answer is the same whether or not an account holds it, and
   the batch no longer says `other_tenant`.
 - **`GET /api/account/joinable`**: `{"organizations": [{"tenant", "domain",
   "join": "auto"|"request"|"sso", "request": {id, state, created, expires} | null}],
@@ -22674,7 +22829,7 @@ suspension is lifted.
 | `already_member` | 409 | accepting an invitation, or asking to join, for an organization the person is in (any state: a suspended member is not let round the suspension) |
 | `invite_other_address` | 403 | accepting an invitation sent to an address this account does not hold verified |
 | `invite_new_account` | 403 | accepting, as an account, an invitation that makes an account (a site administrator's, or one into the personal home) |
-| `sign_in_required` | 409 | `POST /api/invites/accept` for an invitation sent to an address a live account holds verified |
+| `sign_in_required` | 409 | `POST /api/invites/accept` for an invitation whose address is proved and that a live account holds verified |
 | `join_not_allowed` | 403 | asking to join an organization no verified address of the person's lets them join (the same answer whether the organization exists) |
 | `join_address_changed`, `join_person_gone` | 409 | approving a request whose address is no longer a verified address of its account, or whose account is gone or disabled |
 | `session_scoped` | 403 | a session made by an organization's single sign-on by the domain rule, for anything but that organization |

@@ -121,6 +121,7 @@ export const signinZhCN = {
     already_linked: '你在这个提供方已关联了一个账号；请先取消关联，再关联另一个。',
     not_for_signin: '这个账号只连接了仓库，没有开启登录。请先用别的方式登录，再在账号设置里选择「关联用于登录」。',
     email_in_use: '另一个账号已经在用这个邮箱。请先登录那个账号，再在账号设置里关联这个登录方式。',
+    invite_code_required: '这份邀请的邮箱需要先用验证码确认。请再次打开邀请链接，输入发送到该邮箱的验证码。',
     invite_invalid: '邀请无效、已过期或已被用过。',
     setup_invalid: '设置令牌不对，或者已经有管理员了。',
     rate_limited: '请求过于频繁，请稍后再试。',
@@ -159,6 +160,20 @@ export const signinZhCN = {
   setupSso: {
     help: '也可以用单点登录创建管理员：先填上面的设置令牌，再选一个方式。',
     withProvider: (name: string) => `使用${named(name)}创建管理员`,
+  },
+  // An invitation that was sent to an address (docs/api.md, "An invitation that names an address").
+  inviteAddress: {
+    confirm: (email: string) => `请先用验证码确认 ${email} 是你的邮箱。`,
+    send: '发送验证码',
+    haveCode: '已有验证码',
+    enter: (email: string) => `请输入发送到${named(email)}的验证码。`,
+    expired: '邮箱确认已过期，请重新确认。',
+    off: (email: string) => `目前无法确认 ${email}，新账号将不带邮箱地址。`,
+    haveAccount: '如果你已有账号，请直接登录。',
+    exists: (email: string) => `已有账号使用 ${email}。请登录该账号，然后再次打开邀请链接以接受邀请。`,
+    existsOnly: (email: string) => `已有账号使用 ${email}。请直接登录该账号，无需其他操作。`,
+    deleted: (email: string) => `使用 ${email} 的账号在回收站中，请联系站点管理员。`,
+    open: '打开应用',
   },
   inviteSso: {
     withProvider: (name: string) => `使用${named(name)}创建账号`,
