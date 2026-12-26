@@ -86,6 +86,8 @@ AHEAD.push(
 AHEAD.push(/\/sharing[\w/{}]* 200: \$\.invited\[\d+\]\.resend: string, recorded null$/)
 // Where a job is, when its last run began, and why it failed (docs/api.md, "Jobs").
 AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|retryable): a new key$/)
+// The places of addresses (docs/api.md), until the server's own contract run records them.
+AHEAD.push(/^GET \/api\/admin\/audit 200: \$\.(items\[\d+\]\.place|places): a new key$/)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'

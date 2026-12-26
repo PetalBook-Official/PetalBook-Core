@@ -3,6 +3,7 @@
 // records, declared here; routes/admin.ts lists, reads and writes them and checks nothing.
 
 import registries from '../../generated/registries.json' with { type: 'json' }
+import { newIpPlaces, type IpPlacesRec } from '../ipPlaces.ts'
 import type {
   Role,
   JoinRequest,
@@ -182,6 +183,9 @@ export interface AdminData {
   security: { passkeysAvailable: boolean; notices: SecurityNotice[] }
   providers: AuthProvider[]
   audit: AuditItem[]
+  // The database of places, and the addresses whose details were asked (an answer is kept).
+  ipPlaces: IpPlacesRec
+  ipAsked: string[]
   recycle: RecycleItem[]
   exports: ExportRec[]
   jobs: Job[]
@@ -272,6 +276,8 @@ export function createAdminData(now: number, admin: { id: string; username: stri
           'mail.password',
           'captcha.secret',
           'signin.appleKey',
+          'maxmind.licenseKey',
+          'ipinfo.token',
         ].map((n) => [n, { name: n, set: false }]),
       ),
       tenants: {},
@@ -347,6 +353,8 @@ export function createAdminData(now: number, admin: { id: string; username: stri
         detail: {},
       })),
     ],
+    ipPlaces: newIpPlaces(),
+    ipAsked: [],
     recycle: [],
     exports: [],
     jobs: [],

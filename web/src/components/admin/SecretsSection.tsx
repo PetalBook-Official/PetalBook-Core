@@ -42,6 +42,8 @@ const MANAGED: Record<string, string> = {
   'github.clientSecret': ts.managedBy,
   'github.webhookSecret': ts.managedBy,
   'signin.appleKey': ts.managedByApple,
+  'maxmind.licenseKey': ts.managedByPlaces,
+  'ipinfo.token': ts.managedByPlaces,
 }
 // A secret of a tenant that belongs to a feature, and the feature: the site has to allow it the tenant.
 const FEATURE_OF: Record<string, string> = { 'mail.password': 'mail.ownSender' }

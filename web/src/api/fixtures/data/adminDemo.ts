@@ -231,6 +231,30 @@ export function seedAdminDemo(d: FixtureData) {
       sensitive: kind === 'space_viewed' || kind === 'view_as_started',
       detail: {},
     })
+  // Rows with an address of each sort: places with long names, the private network, an address not known.
+  const addresses = [
+    '198.51.100.20',
+    '198.51.100.45',
+    '192.0.2.10',
+    '2001:db8::17',
+    '203.0.113.80',
+    '192.168.1.20',
+    '203.0.113.201',
+  ]
+  for (let i = 0; i < 28; i++)
+    d.admin.audit.push({
+      id: `A0DEMOIP${i}`,
+      at,
+      kind: i % 3 === 0 ? 'login_failed' : 'login',
+      category: i % 3 === 0 ? 'security' : 'signins',
+      capacity: null,
+      actor: null,
+      user: carol.id,
+      username: carol.username,
+      ip: addresses[i % addresses.length],
+      sensitive: false,
+      detail: { method: 'password' },
+    })
   // The default tenant's email domains, one in each state; acme.example's record is published, so "Check now" finds it.
   const day = 86_400_000
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')

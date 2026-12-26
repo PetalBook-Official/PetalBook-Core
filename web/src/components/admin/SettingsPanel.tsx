@@ -101,7 +101,13 @@ function forTenant(key: string, value: unknown): unknown {
 }
 
 // Settings with a page of their own (the welcome pages' space is picked there, not typed as an id).
-const OWN_PAGE = new Set(['welcome.space'])
+const OWN_PAGE = new Set([
+  'welcome.space',
+  'audit.places.source',
+  'audit.places.update',
+  'audit.places.maxmindAccount',
+  'audit.places.online',
+])
 
 // The most characters of a rule's note.
 export const NOTE_MAX = 200

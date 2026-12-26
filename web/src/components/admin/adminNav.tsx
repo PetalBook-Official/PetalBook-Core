@@ -74,6 +74,7 @@ const SecurityPanel = named(() => import('./AdminSecurityPanel'), 'AdminSecurity
 const ProvidersSection = named(() => import('./ProvidersSection'), 'ProvidersSection')
 const PlansPanel = named(() => import('./PlansPanel'), 'PlansPanel')
 const AuditSection = named(() => import('./AuditSection'), 'AuditSection')
+const IpPlacesPanel = named(() => import('./IpPlacesPanel'), 'IpPlacesPanel')
 const OrgDomains = named(() => import('./OrgDomains'), 'OrgDomains')
 const OrgHosts = named(() => import('./OrgHosts'), 'OrgHosts')
 const OrgScim = named(() => import('./OrgScim'), 'OrgScim')
@@ -495,10 +496,19 @@ export const NAV: readonly NavSection[] = [
     tabs: [
       {
         key: 'audit',
-        label: tc.sections.audit,
+        label: tc.tabs.audit.log,
         wide: true,
         render: () => later(AuditSection),
         preload: AuditSection.ahead,
+      },
+      // Where the places of the addresses in the log come from, and the details online: the server's own.
+      {
+        key: 'places',
+        label: tc.tabs.audit.places,
+        siteOnly: true,
+        needs: 'site.settings.manage',
+        render: () => later(IpPlacesPanel),
+        preload: IpPlacesPanel.ahead,
       },
     ],
   },

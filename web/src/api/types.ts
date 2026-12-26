@@ -1662,6 +1662,12 @@ export interface ReasonCode {
 }
 
 export type ErrorCode =
+  | 'ip_places_off'
+  | 'ip_details_off'
+  | 'ip_not_public'
+  | 'ip_details_token'
+  | 'ip_details_limit'
+  | 'ip_details_unreachable'
   | 'temporarily_unavailable'
   | 'tag_changed'
   | 'views_full'
@@ -3711,6 +3717,9 @@ export interface AuditItem {
   user: string | null
   username: string | null
   ip: string
+  // Where the address is, worked out as the log is read (docs/api.md, "Places of addresses"); absent where the row has no
+  // address, there is no database or it does not know the address.
+  place?: AuditPlace
   // Flagged when the server wrote the row (always-sensitive kinds, or by the row's detail); never worked out here.
   sensitive: boolean
   detail: Record<string, unknown>
@@ -3747,6 +3756,66 @@ export interface AuditKinds {
 export interface AuditList {
   items: AuditItem[]
   next: string
+  places: AuditPlaces
+}
+
+// --- the places of addresses (docs/api.md, "Places of addresses") ---
+
+// A public address's country (ISO 3166-1, two letters), region and city, any of them; or `private` alone.
+export type AuditPlace = { private: true } | { private?: false; country?: string; region?: string; city?: string }
+export type PlaceSource = 'dbip-city' | 'dbip-country' | 'maxmind-city' | 'ipinfo-lite' | 'own'
+// `source`: of the database in use (what the attribution names). `details`: whether this reader may ask ipinfo.io.
+export interface AuditPlaces {
+  source: PlaceSource | null
+  details: boolean
+}
+export type IpPlacesError =
+  | 'unreachable'
+  | 'refused'
+  | 'limited'
+  | 'not_found'
+  | 'missing_key'
+  | 'missing_file'
+  | 'too_large'
+  | 'not_a_database'
+  | 'no_space'
+  | 'failed'
+export interface IpPlacesDatabase {
+  source: PlaceSource
+  granularity: 'city' | 'country'
+  built: string
+  fetched: string
+  bytes: number
+}
+// GET /api/admin/ip-places: the state of the database and of the online details.
+export interface IpPlacesState {
+  source: PlaceSource | 'off'
+  database: IpPlacesDatabase | null
+  automatic: 'on' | 'off' | 'local'
+  running: boolean
+  lastTry: { at: string; error: IpPlacesError | null } | null
+  nextTry: string | null
+  online: { on: boolean; provider: 'ipinfo'; token: boolean }
+}
+export type IpMark = 'hosting' | 'vpn' | 'proxy' | 'tor' | 'relay' | 'mobile' | 'satellite' | 'anycast'
+// POST /api/admin/audit/{id}/ip-details: what the provider said, the rest absent.
+export interface IpDetails {
+  ip: string
+  provider: string
+  asked: string
+  place?: {
+    country?: string
+    region?: string
+    city?: string
+    postalCode?: string
+    latitude?: number
+    longitude?: number
+    timezone?: string
+  }
+  network?: { asn?: string; name?: string; domain?: string; type?: string }
+  hostname?: string
+  marks?: IpMark[]
+  service?: string
 }
 // POST /api/admin/audit/purge (site administrators): `category` is a category or "all", `before` a time or a day, both
 // optional. With dry_run it only counts (`AuditPurgeCount`); otherwise it starts a job of kind `audit.purge` (202 `{job}`)

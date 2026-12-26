@@ -10390,6 +10390,14 @@ function suite(target: Target) {
       }
     })
 
+    it('the places of addresses: the state, and no details while they are off', async () => {
+      const state = await adminApi.ipPlaces()
+      expect(state.online).toMatchObject({ on: false, provider: 'ipinfo' })
+      const [row] = (await adminApi.audit({ limit: 1 })).items
+      const e = await failure(adminApi.ipDetails(row.id))
+      expect([e.status, e.code]).toEqual([409, 'ip_details_off'])
+    })
+
     it('the registry: categories with their kinds, the optional ones with their switches', async () => {
       const k = await adminApi.auditKinds()
       expect(k.categories.length).toBeGreaterThan(1)
