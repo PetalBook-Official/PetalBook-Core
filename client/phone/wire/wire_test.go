@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"slices"
+	"syscall"
 	"testing"
 
 	"petalbook.app/core/client/copies"
@@ -32,15 +34,18 @@ func TestEveryErrorHasItsWord(t *testing.T) {
 		{err: io.ErrClosedPipe, word: "closed"},
 		{err: context.Canceled, word: "closed"}, // the engine under a call that goes on
 		{err: copies.ErrPaused, word: "paused"},
-		{err: fmt.Errorf("%w: %w", wire.ErrLeft, copies.ErrDiskFull), word: "left"},
+		{err: fmt.Errorf("%w: %w", phone.ErrLeft, copies.ErrDiskFull), word: "left"},
 		{err: fmt.Errorf("x: %w", copies.ErrUnsent), word: "unsent"},
 		{err: copies.ErrNoCopy, word: "no_copy"},
 		{err: copies.ErrDiskFull, word: "disk_full"},
+		{err: fmt.Errorf("x: %w", &fs.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC}), word: "disk_full"},
 		{err: &copies.Ended{Code: "account_disabled"}, word: "ended", server: "account_disabled"},
 		{err: &copies.Refusal{Code: "no_permission"}, word: "refused", server: "no_permission"},
 		{err: &copies.Unavailable{Offline: true, Err: io.EOF}, word: "offline"},
+		{err: &copies.Unavailable{Offline: true, Err: context.DeadlineExceeded}, word: "offline"}, // a dead network
 		{err: &copies.Unavailable{Err: io.EOF}, ctx: cancelled, word: "cancelled"},
-		{err: context.DeadlineExceeded, word: "cancelled"},
+		{err: context.DeadlineExceeded, ctx: cancelled, word: "cancelled"},
+		{err: context.DeadlineExceeded, word: "failed"}, // a wait of the engine's own, as for a space in use
 		{err: wire.ErrCancelled, word: "cancelled"},
 		{err: errors.New("anything else"), word: "failed"},
 	} {

@@ -31,19 +31,24 @@ import (
 // Then come three steps, each of which may be cut off:
 //
 //	a mark in the folder       from now on it is only deleted, whoever opens it
-//	another name for it        whatever is left of it is no account's any more
+//	another name for it        whatever is left of it is no account's any more, and
+//	                           in nobody's way
 //	all its files go
 //
 // Open and Forget finish what they find begun.
 
 const (
 	markName = "signed-out"
-	// removedPrefix begins the name of a folder that is being deleted. The id of
-	// an account has no such character.
+	// removedPrefix begins the name of a folder that is being deleted; the id of
+	// the account follows, which has no "-", and a number when something is left of
+	// an earlier one.
 	removedPrefix = "removed-"
 	// farewell bounds what the server is told at a sign-out.
 	farewell = 3 * time.Second
 )
+
+// removeTree is spaces.RemoveAll, but for a test.
+var removeTree = spaces.RemoveAll
 
 // inUse are the folders that this process has open.
 var (
@@ -77,8 +82,9 @@ func release(root string) {
 //
 // The server is told if it answers within a few seconds, so Host still gives a
 // token until SignOut returns. But for copies.SendFirst it needs no network. Once
-// the deleting has begun an error only delays it: the rest is deleted by the next
-// Open of any account, or by Forget. Until it returns the account cannot be opened
+// the deleting has begun an error only delays it, and is ErrLeft: the rest is
+// deleted by the next Open of any account, or by Forget. An end of ctx before that
+// ends the sign-out, and nothing is deleted. Until it returns the account cannot be opened
 // (ErrOpen), and a second SignOut is ErrClosed.
 func (e *Engine) SignOut(ctx context.Context, how copies.Leaving, exportTo string) error {
 	e.mu.Lock()
@@ -110,7 +116,7 @@ func (e *Engine) SignOut(ctx context.Context, how copies.Leaving, exportTo strin
 		e.opt.Logger.Warn("an account that is signed out did not close in order", "error", err)
 	}
 	step("closed")
-	return removeAccount(e.root)
+	return left(removeAccount(e.root))
 }
 
 // leave settles what is not sent and marks the folder. After an error all is as
@@ -140,6 +146,10 @@ func (e *Engine) leave(ctx context.Context, how copies.Leaving, exportTo string)
 		return err
 	}
 	step("settled")
+	if err := ctx.Err(); err != nil {
+		stay()
+		return err
+	}
 	if err := mark(e.root); err != nil {
 		os.Remove(filepath.Join(e.root, markName)) // or the next start would delete it
 		stay()
@@ -205,7 +215,8 @@ func (e *Engine) unlisted() error {
 
 // Forget is SignOut for an account that is not open. The server is not told, and
 // nothing can be sent: copies.SendFirst is as no choice. What cannot be looked at
-// counts as unsent, so that only copies.DiscardThem deletes a damaged account.
+// counts as unsent, so that only copies.DiscardThem deletes a damaged account. It
+// is ErrLeft while anything of a signed-out account of this person remains.
 func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving, exportTo string) error {
 	origin, err := copies.ParseOrigin(origin, false)
 	if err != nil {
@@ -226,11 +237,12 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 			release(root)
 		}
 	}()
-	if err := finishRemovals(dir, root); err != nil {
+	rest, err := finishRemovals(dir, root, slog.New(slog.DiscardHandler))
+	if err != nil {
 		return err
 	}
 	if _, err := os.Lstat(root); errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return left(rest)
 	} else if err != nil {
 		return err
 	}
@@ -239,7 +251,7 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 		if err := mark(root); err != nil {
 			return err
 		}
-		return removeAccount(root)
+		return left(errors.Join(rest, removeAccount(root)))
 	case copies.SendFirst:
 		how = copies.NotAsked
 	}
@@ -253,7 +265,15 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 		defer stop()
 		return errors.Join(err, e.Close(last))
 	}
-	return nil
+	return left(rest)
+}
+
+// left is ErrLeft with what kept the files, nil for nothing.
+func left(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w", ErrLeft, err)
 }
 
 // nobody is the Host of an account that is only looked at.
@@ -272,9 +292,15 @@ func mark(root string) error {
 
 func removeAccount(root string) error {
 	dir := filepath.Dir(root)
-	away := filepath.Join(dir, removedPrefix+filepath.Base(root))
-	if err := spaces.RemoveAll(away); err != nil {
-		return err
+	name := removedPrefix + filepath.Base(root)
+	away := filepath.Join(dir, name)
+	for n := 2; ; n++ { // a name that nothing is left of
+		if _, err := os.Lstat(away); errors.Is(err, fs.ErrNotExist) {
+			break
+		} else if err != nil {
+			return err
+		}
+		away = filepath.Join(dir, fmt.Sprintf("%s-%d", name, n))
 	}
 	if err := osfile.Rename(root, away); err != nil {
 		return err
@@ -283,46 +309,58 @@ func removeAccount(root string) error {
 		return err
 	}
 	step("renamed")
-	return spaces.RemoveAll(away)
+	return removeTree(away)
 }
 
 // finishRemovals ends the sign-outs that were cut short, but for those of
-// accounts this process has open. mine is the one that the caller holds.
-func finishRemovals(dir, mine string) error {
+// accounts this process has open. mine is the one that the caller holds. rest is
+// why something of a signed-out account of mine remains; what remains of others is
+// only logged. err is that mine is signed out itself and could not even be renamed,
+// so that it cannot be opened (ErrLeft), or that it cannot be known.
+func finishRemovals(dir, mine string, log *slog.Logger) (rest, err error) {
 	list, err := os.ReadDir(dir)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var failed error
 	for _, d := range list {
-		p := filepath.Join(dir, d.Name())
 		if !d.IsDir() {
 			continue
 		}
+		p := filepath.Join(dir, d.Name())
+		owner, remove := p, removeAccount
 		if name, ok := strings.CutPrefix(d.Name(), removedPrefix); ok {
-			if owner := filepath.Join(dir, name); owner != mine && !claim(owner) {
-				continue // its sign-out is under way
-			} else if owner != mine {
-				defer release(owner)
-			}
-			failed = errors.Join(failed, spaces.RemoveAll(p))
-			continue
-		}
-		if _, err := os.Lstat(filepath.Join(p, markName)); errors.Is(err, fs.ErrNotExist) {
+			name, _, _ = strings.Cut(name, "-")
+			owner, remove = filepath.Join(dir, name), removeTree
+		} else if _, err := os.Lstat(filepath.Join(p, markName)); errors.Is(err, fs.ErrNotExist) {
 			continue
 		} else if err != nil {
-			failed = errors.Join(failed, err)
+			if p == mine {
+				return nil, err
+			}
+			log.Warn("it cannot be seen whether an account is signed out", "error", err)
 			continue
 		}
-		if p != mine {
-			if !claim(p) {
-				continue
-			}
-			defer release(p)
+		if owner != mine && !claim(owner) {
+			continue // it is open, or its sign-out is under way
 		}
-		failed = errors.Join(failed, removeAccount(p))
+		failed := remove(p)
+		if owner != mine {
+			release(owner)
+		}
+		if failed == nil {
+			continue
+		}
+		log.Warn("not all files of an account that is signed out could be deleted; the next start tries again", "error", failed)
+		if owner == mine {
+			rest = errors.Join(rest, failed)
+		}
 	}
-	return failed
+	if _, err := os.Lstat(filepath.Join(mine, markName)); err == nil {
+		return nil, fmt.Errorf("%w: %w", ErrLeft, rest)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return rest, nil
 }
 
 // step, a test's, is told where a sign-out is.

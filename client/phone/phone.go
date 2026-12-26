@@ -15,6 +15,7 @@ package phone
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -62,6 +63,10 @@ var (
 	ErrOpen = errors.New("the account is open already")
 	// ErrClosed: the engine was closed, or the account signed out.
 	ErrClosed = errors.New("the engine is closed")
+	// ErrLeft: the account is signed out, but not all of its files could be
+	// deleted, as when another program holds one. The next Open of any account and
+	// the next Forget try again.
+	ErrLeft = errors.New("not all files of the account are deleted yet")
 )
 
 // Options configure Open.
@@ -125,9 +130,15 @@ type Engine struct {
 	err    error          // of Close
 }
 
+// openRoom is the free space below which an account that does not open is taken
+// for one that has no room to: the database needs some to be read.
+const openRoom = 1 << 20
+
 // Open opens the folder of an account, or makes it. It asks no server, and goes
 // on with what the last run left. Accounts whose sign-out was cut short are
-// deleted first.
+// deleted first; what of them cannot be deleted stops nobody, but for ErrLeft: this
+// account was signed out itself, and its folder cannot be moved away yet. Without
+// room on the disk it is copies.ErrDiskFull.
 func Open(ctx context.Context, o Options) (*Engine, error) {
 	origin, err := copies.ParseOrigin(o.Origin, false)
 	if err != nil {
@@ -157,9 +168,12 @@ func Open(ctx context.Context, o Options) (*Engine, error) {
 		return nil, ErrOpen
 	}
 	var e *Engine
-	if err = finishRemovals(dir, root); err == nil {
+	if _, err = finishRemovals(dir, root, o.Logger); err == nil {
 		if err = os.MkdirAll(root, 0o700); err == nil {
 			e, err = open(ctx, o, root, true)
+		}
+		if err != nil && noRoom(o) {
+			err = fmt.Errorf("%w: %w", copies.ErrDiskFull, err)
 		}
 	}
 	if err != nil {
@@ -167,6 +181,14 @@ func Open(ctx context.Context, o Options) (*Engine, error) {
 		return nil, err
 	}
 	return e, nil
+}
+
+func noRoom(o Options) bool {
+	free, err := copies.FreeDisk(o.Dir)
+	if o.FreeDisk != nil {
+		free, err = o.FreeDisk()
+	}
+	return err == nil && free < openRoom
 }
 
 // open opens the folder root, which the caller has claimed and the engine gives

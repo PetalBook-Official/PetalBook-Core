@@ -5,10 +5,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -119,9 +122,14 @@ func (d *desk) launch(t *testing.T, extra ...string) (*shell, <-chan string) {
 		cancel()
 	})
 	go io.WriteString(inW, testSecret+"\n")
+	return s, s.listen(outR)
+}
+
+// listen reads the engine's stdout, and returns the channel of the ready line.
+func (s *shell) listen(out io.Reader) <-chan string {
 	ready := make(chan string, 1)
 	go func() {
-		br := bufio.NewReader(outR)
+		br := bufio.NewReader(out)
 		line, err := br.ReadString('\n')
 		var r readyLine
 		if err != nil || json.Unmarshal([]byte(line), &r) != nil || r.API != 1 {
@@ -139,7 +147,7 @@ func (d *desk) launch(t *testing.T, extra ...string) (*shell, <-chan string) {
 			s.line(line)
 		}
 	}()
-	return s, ready
+	return ready
 }
 
 func (d *desk) start(t *testing.T) *shell {
@@ -676,5 +684,208 @@ func TestAccountStopsDuringASignOut(t *testing.T) {
 	s.open()
 	if body, _ := s.read(); body != "not yet sent\n" {
 		t.Errorf("%q", body)
+	}
+}
+
+// holdApply lets no change be answered until release. reached has one for each
+// that arrived.
+func (d *desk) holdApply(t *testing.T) (reached chan struct{}, release func()) {
+	reached, gate := make(chan struct{}, 100), make(chan struct{})
+	d.srv.Always(copiestest.Apply, copiestest.Fault{Before: func() {
+		reached <- struct{}{}
+		<-gate
+	}})
+	release = sync.OnceFunc(func() { close(gate) })
+	t.Cleanup(release)
+	return reached, release
+}
+
+// begin is a control call that the shell may give up on. The answer is nil then.
+func (s *shell) begin(ctx context.Context, name, body string) <-chan map[string]any {
+	out := make(chan map[string]any, 1)
+	go func() {
+		var got map[string]any
+		defer func() { out <- got }()
+		r, err := http.NewRequestWithContext(ctx, "POST", s.base+"/account/"+name, strings.NewReader(body))
+		if err != nil {
+			return
+		}
+		r.Header.Set("Authorization", "Bearer "+testSecret)
+		if a, err := http.DefaultClient.Do(r); err == nil {
+			json.NewDecoder(a.Body).Decode(&got)
+			a.Body.Close()
+		}
+	}()
+	return out
+}
+
+func within[T any](t *testing.T, what string, c <-chan T) (v T) {
+	t.Helper()
+	select {
+	case v = <-c:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s takes too long", what)
+	}
+	return v
+}
+
+// A sign-out that sends over a connection that stands still ends when the shell
+// says so, or gives up on it, and deletes nothing. A second one meanwhile does
+// nothing, then or later: its caller may be gone by then.
+func TestAccountASignOutIsGivenUp(t *testing.T) {
+	for _, way := range []string{"cancel", "the caller is gone"} {
+		t.Run(way, func(t *testing.T) {
+			d := newDesk(t)
+			s := d.start(t)
+			s.open()
+			s.keep()
+			_, rev := s.read()
+			reached, _ := d.holdApply(t)
+			rev, ok := s.write(rev, "only here\n")
+			if !ok {
+				t.Fatal("not written")
+			}
+			ctx, giveUp := context.WithCancel(t.Context())
+			defer giveUp()
+			sending := s.begin(ctx, "signOut", `{"how":"send"}`)
+			within(t, "sending", reached)
+			waitFor(t, "the sign-out", func() bool { _, ok := s.write(rev, "only here\n"); return !ok })
+			for _, name := range []string{"signOut", "forget"} { // neither is kept for later
+				if got := within(t, name, s.begin(t.Context(), name, `{"how":"discard"}`)); got["code"] != "cancelled" {
+					t.Fatalf("%s: %v", name, got)
+				}
+			}
+			if way == "cancel" {
+				s.call("cancel", nil)
+				if got := within(t, "the end of the sign-out", sending); got["code"] != "cancelled" {
+					t.Errorf("%v", got)
+				}
+			} else {
+				giveUp()
+			}
+			// The next call has its turn soon, and all is as it was.
+			if got := within(t, "open", s.begin(t.Context(), "open", `{}`)); got["code"] != "open" {
+				t.Fatalf("%v", got)
+			}
+			if _, ok := s.write(rev, "and more\n"); !ok {
+				t.Error("nothing can be written any more")
+			}
+			if body, _ := s.read(); body != "and more\n" {
+				t.Errorf("%q", body)
+			}
+		})
+	}
+}
+
+// A proxy that the engine cannot use takes away the network, and never what is on
+// the device. The server is not asked past it either.
+func TestAccountWithAnUnknownProxy(t *testing.T) {
+	d := newDesk(t)
+	s := d.start(t)
+	for _, proxy := range []string{"socks4://127.0.0.1:1080", "PROXY a:1", "http://"} {
+		o := s.account()
+		o["proxy"] = proxy
+		s.call("open", o)
+		s.call("event", map[string]any{"event": "proxy", "proxy": proxy})
+		s.call("close", nil)
+	}
+	far, err := http.NewRequest("GET", "https://pages.example/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	near, err := http.NewRequest("GET", d.srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := &locked{}
+	a := newAccountServer(t.Context(), accountConfig{logger: slog.New(slog.NewTextHandler(log, nil))}, testSecret)
+	for proxy, want := range map[string]string{"direct": "", "http://a:1": "http://a:1", "https://a:1": "https://a:1", "socks5://a:1": "socks5://a:1", "socks5h://a:1": "socks5h://a:1",
+		"socks4://bo:hidden@a:1": "refused", "PROXY a:1": "refused"} {
+		a.setProxy(proxy)
+		u, err := a.transport.Proxy(far)
+		got := ""
+		if err != nil {
+			got = "refused"
+		} else if u != nil {
+			got = u.String()
+		}
+		if got != want {
+			t.Errorf("%s: %q", proxy, got)
+		}
+		if u, err := a.transport.Proxy(near); u != nil || err != nil {
+			t.Errorf("%s: this computer through %v %v", proxy, u, err)
+		}
+	}
+	if got := log.String(); !strings.Contains(got, "proxy") || strings.Contains(got, "hidden") {
+		t.Errorf("the log: %s", got)
+	}
+}
+
+// asEngine in the environment makes this program the command.
+const asEngine = "PETALBOOK_TEST_ENGINE"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(asEngine) != "" {
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+// A shell that was killed leaves nobody at the other end of any pipe. The engine
+// closes in order all the same.
+func TestTheShellIsKilled(t *testing.T) {
+	d := newDesk(t)
+	for name, args := range map[string][]string{
+		"account": {"account", "--dir", d.dir},
+		"serve":   {"serve", "--space", filepath.Join(t.TempDir(), "space"), "--state-dir", filepath.Join(t.TempDir(), "state")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0], append(args, "--listen", "127.0.0.1:0", "--app-launch")...)
+			cmd.Env = append(os.Environ(), asEngine+"=1")
+			in, err1 := cmd.StdinPipe()
+			out, outW, err2 := os.Pipe()
+			errs, errsW, err3 := os.Pipe()
+			if err := errors.Join(err1, err2, err3); err != nil {
+				t.Fatal(err)
+			}
+			cmd.Stdout, cmd.Stderr = outW, errsW
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			outW.Close()
+			errsW.Close()
+			ended := make(chan error, 1)
+			go func() { ended <- cmd.Wait() }()
+			t.Cleanup(func() { cmd.Process.Kill() })
+			s := &shell{t: t, d: d, errs: &locked{}}
+			go io.Copy(s.errs, errs)
+			io.WriteString(in, testSecret+"\n")
+			if within(t, "the start", s.listen(out)) == "" {
+				t.Fatalf("no ready line\n%s", s.errs)
+			}
+			if name == "account" {
+				s.open()
+				s.keep()
+				_, rev := s.read()
+				reached, _ := d.holdApply(t)
+				if _, ok := s.write(rev, "saved\n"); !ok {
+					t.Fatal("not written")
+				}
+				s.begin(t.Context(), "signOut", `{"how":"send"}`)
+				within(t, "sending", reached)
+			}
+			for _, c := range []io.Closer{out, errs, in} {
+				c.Close()
+			}
+			select {
+			case err := <-ended:
+				if err != nil {
+					t.Errorf("it ended with %v", err)
+				}
+			case <-time.After(30 * time.Second):
+				t.Error("it does not end")
+			}
+		})
 	}
 }

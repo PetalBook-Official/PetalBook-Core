@@ -717,12 +717,19 @@ listed). A refusal is `409 {"code", "message", "server"}`: `code` is one of the
 words below, `message` is for a log only, and `server` is the server's own code
 with `refused` and `ended`. A body that cannot be read is `400`.
 
+`open`, `close`, `signOut` and `forget` run one at a time. `open` and `close` wait for
+their turn; `signOut` and `forget` never do, and are `cancelled` at once while another
+of the four runs, so that nothing is deleted later than it was asked for. A call ends
+when the shell gives up on its request, but what had begun to delete goes on. `cancel`
+is for a sign-out of which the shell wants to hear the end.
+
 | Call | Body | Answer and notes |
 |---|---|---|
-| `open` | `origin`, `person`, `name`, `device`, `version`, `bridge`, `writes`, `metered`?, `proxy`?, `cacheLimit`? | Asks no server. `open` while an account is open. `cacheLimit` 0 is 1 GiB |
+| `open` | `origin`, `person`, `name`, `device`, `version`, `bridge`, `writes`, `metered`?, `proxy`?, `cacheLimit`? | Asks no server. `open` while an account is open. `disk_full` without room for the database, also to read. `left` when this account was signed out and its folder is still held by another program; no other account is stopped by that. `cacheLimit` 0 is 1 GiB |
 | `close` | none | Also when none is open |
-| `signOut` | `how`: `""`, `send`, `export` or `discard`; `exportTo` for `export`, a new folder outside DIR | Deletes what is kept. `unsent` for `""` with something unsent. After `left` the account is gone too; after any other word nothing was deleted and it stays open. The engine asks for a token during the call |
-| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short |
+| `signOut` | `how`: `""`, `send`, `export` or `discard`; `exportTo` for `export`, a new folder outside DIR | Deletes what is kept. `unsent` for `""` with something unsent. After `left` the account is gone too; after any other word nothing was deleted and it stays open. The engine asks for a token during the call. While it runs, pages can be read and saves are refused. With `send` it takes as long as the connection does, up to 5 minutes in which nothing moves |
+| `cancel` | none | Ends every `signOut` and `forget` that has deleted nothing yet: its own answer is then `cancelled`, and all is as it was. One that is past that ends as it would have. Answers at once |
+| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. `left` while files of this person's signed-out account remain |
 | `keep` | `space` | `{"id"}`, the space's |
 | `drop` | `space`, `sure`? | Also when there is no copy. `unsent` unless `sure`, when it may be the last copy of a change |
 | `export` | `space`, `dir`, a new folder outside DIR | Deletes nothing |
@@ -731,12 +738,17 @@ with `refused` and `ended`. A body that cannot be read is `400`.
 | `token` | `ask`, and `token`, `notNow`, `ended` (`code`, `message`, `copies`, `remove`) or none of them | The answer to a line below. Also for an ask nobody waits for |
 
 `proxy` is what the system names for the server: `""` for the environment's,
-`direct` for none, or an `http`, `https` or `socks5` address. A loopback server
-is never reached through one.
+`direct` for none, or an `http`, `https`, `socks5` or `socks5h` address. With any
+other the account works as without a network, until an `event` names one that can be
+used. A loopback server is never reached through one.
 
 **The words**: `not_now`, `other_person`, `open`, `closed`, `paused`, `left`,
 `unsent`, `no_copy`, `disk_full`, `ended`, `refused`, `offline`, `cancelled`,
 `failed`. The bindings of the phones have the same (`client/phone/wire`).
+`cancelled` is only for a call that the shell or the end of the process ended, or
+that found another one under way; a network that does not answer in time is
+`offline`. After `left` the files that remain are in nobody's way: every later `open`
+and `forget` tries to delete them.
 
 **Lines on standard output** after the ready line, one JSON object each:
 
@@ -749,7 +761,8 @@ A shell ignores a line of another type, and reads all the time.
 
 **Ends.** At the end of stdin or at `SIGINT` or `SIGTERM` the engine takes no more
 requests, cancels a sign-out that has deleted nothing yet, and closes the account,
-which sends what it can for a few seconds. The `token` call is answered until the
+which sends what it can for a few seconds. So it does when the shell was killed and
+nobody reads its output any more. The `token` call is answered until the
 process exits, so the shell goes on answering asks. After a kill every write that
 was answered is on the disk, and a sign-out that had begun to delete is finished
 by the next `open` or `forget`.

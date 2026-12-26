@@ -1798,8 +1798,9 @@ PetalBook-Desktop (DS2, B1), in TypeScript:
   §6.9);
 - sign-out with the server stopped after typing: nothing is lost without an answer;
 - the `basic_text` fallback writes nothing;
-- the engine protocol lines (`token`, `need_token`, `signed_out`, `ended`,
-  `removed`).
+- the account's engine (§12.5): the lines `token` and `changed`, and the answers
+  `token`, `notNow` and `ended`; sign-out with each choice, and one that is
+  cancelled while it sends.
 
 The end-to-end run against a real server and a real browser is a written
 checklist per system in the reports of DS2 and B1, as the kill tests of the desktop's

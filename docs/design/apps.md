@@ -350,7 +350,7 @@ directly (the window's requests go to the server itself).
 | Local spaces, no sign-in | No | Yes | Yes | Yes |
 | Own Git repository | No | Yes (with E2) | Yes (same) | Yes (same) |
 | Server account online | Yes | Only if the engine speaks to the server | Yes | Yes, once the engine proxies the whole API |
-| Server spaces offline | No | Later, by a local clone | Later, by a local clone (§9.3) | Later, same |
+| Server spaces offline | No | Later, by copies on the device | Later, by copies on the device (§9.3) | Later, same |
 | New server and web features reach the app | At once, with the server | Only with an app release | With an update of the interface (§10) | Only with an app release |
 | Work before the first release | Smallest | Medium | Medium | Largest: a client of the whole API, versioned against every server |
 

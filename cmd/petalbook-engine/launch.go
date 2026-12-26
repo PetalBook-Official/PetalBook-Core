@@ -9,8 +9,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"petalbook.app/core/client/localapi"
@@ -55,6 +58,15 @@ func readLaunchSecret(in io.Reader) (secret string, rest io.Reader, err error) {
 		return "", nil, errLaunchSecret
 	}
 	return s, br, nil
+}
+
+// outliveShell lets this process close in order when the shell was killed: what it
+// says to a pipe that nobody reads any more fails, as any other write does. Go would
+// end it there (SIGPIPE on stdout and stderr). A program it starts is not changed.
+func outliveShell() (stop func()) {
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, syscall.SIGPIPE)
+	return func() { signal.Stop(c) }
 }
 
 // readyLine is what the engine writes to stdout when it accepts requests.

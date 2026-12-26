@@ -1003,7 +1003,7 @@ PetalBook-Desktop（DS2、B1），TypeScript：
 - 传送请求的部分不跟随重定向：使用一个重定向到别处的提供方（apps.md §6.9）；
 - 停止服务器、输入文字、退出登录：未经回答不丢失任何内容；
 - `basic_text` 回退时不写入；
-- 引擎协议行（`token`、`need_token`、`signed_out`、`ended`、`removed`）。
+- 账户的引擎（§12.5）：`token` 和 `changed` 两种行，以及 `token`、`notNow`、`ended` 三种回答；按每种选择退出登录，以及在发送途中取消退出登录。
 
 针对真实服务器和真实浏览器的端到端运行，作为每个系统的书面检查清单写入 DS2 和 B1 的报告，与桌面 S1 的强制终止测试相同。
 

@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -101,6 +102,7 @@ func runAccount(ctx context.Context, c accountConfig) error {
 	if !cmdenv.IsLoopback(c.listen) {
 		return fmt.Errorf("refusing to listen on %s; listen on 127.0.0.1", c.listen)
 	}
+	defer outliveShell()()
 	secret, rest, err := readLaunchSecret(c.stdin)
 	if err != nil {
 		return err
@@ -149,21 +151,23 @@ func runAccount(ctx context.Context, c accountConfig) error {
 
 // accountServer is the engine of an account over HTTP, and the engine's Host.
 type accountServer struct {
-	// ctx ends when the process is to stop. Calls of the shell's run under it,
-	// so that none is half done and nobody waits for its answer.
+	// ctx ends when the process is to stop, and every call of the shell's with it.
+	// A call ends too when the shell gives up on it.
 	ctx       context.Context
 	dir       string
 	secret    string
 	log       *slog.Logger
 	transport *http.Transport
-	proxy     atomic.Pointer[url.URL]
-	direct    atomic.Bool
+	proxy     atomic.Pointer[proxyOf]
 
 	// turn is held by every call that opens, closes or deletes an account.
-	turn     sync.Mutex
+	turn     chan struct{}
 	mu       sync.Mutex
 	e        *phone.Engine
 	stopping bool
+	// leaving ends the sign-outs under way, by number.
+	leaving map[int64]context.CancelFunc
+	leaves  int64
 
 	outMu sync.Mutex
 	out   io.Writer
@@ -174,34 +178,43 @@ type accountServer struct {
 }
 
 func newAccountServer(ctx context.Context, c accountConfig, secret string) *accountServer {
-	a := &accountServer{ctx: ctx, dir: c.dir, secret: secret, log: c.logger, out: c.stdout, asks: map[int64]chan wire.TokenAnswer{}}
+	a := &accountServer{ctx: ctx, dir: c.dir, secret: secret, log: c.logger, out: c.stdout,
+		turn: make(chan struct{}, 1), leaving: map[int64]context.CancelFunc{}, asks: map[int64]chan wire.TokenAnswer{}}
 	a.transport = http.DefaultTransport.(*http.Transport).Clone()
 	a.transport.Proxy = func(r *http.Request) (*url.URL, error) {
-		switch {
-		case localapi.LoopbackHost(r.URL.Host) || a.direct.Load():
+		if localapi.LoopbackHost(r.URL.Host) {
 			return nil, nil
-		case a.proxy.Load() != nil:
-			return a.proxy.Load(), nil
 		}
-		return http.ProxyFromEnvironment(r)
+		return (*a.proxy.Load())(r)
 	}
+	a.setProxy("")
 	return a
 }
 
+// proxyOf says which proxy a request goes through, nil for none.
+type proxyOf func(*http.Request) (*url.URL, error)
+
+var errProxy = errors.New("the proxy that the system names is of no kind that can be used")
+
 // setProxy takes what the system names for the server: "" for the
-// environment's, "direct" for none, or an address of a proxy.
-func (a *accountServer) setProxy(s string) error {
-	var u *url.URL
-	if s != "" && s != "direct" {
-		var err error
-		if u, err = url.Parse(s); err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "socks5" {
-			return errors.New("that is not the address of a proxy")
-		}
+// environment's, "direct" for none, or an address of a proxy. With one of another
+// kind the server is not reached, as without a network: what is on the device needs
+// none, and nothing goes past a proxy that the system asks for.
+func (a *accountServer) setProxy(s string) {
+	var p proxyOf
+	switch u, err := url.Parse(s); {
+	case s == "":
+		p = http.ProxyFromEnvironment
+	case s == "direct":
+		p = func(*http.Request) (*url.URL, error) { return nil, nil }
+	case err == nil && u.Host != "" && slices.Contains([]string{"http", "https", "socks5", "socks5h"}, u.Scheme):
+		p = http.ProxyURL(u)
+	default:
+		a.log.Warn("the server is not reached", "error", errProxy) // the address may have a password in it
+		p = func(*http.Request) (*url.URL, error) { return nil, errProxy }
 	}
-	a.proxy.Store(u)
-	a.direct.Store(s == "direct")
+	a.proxy.Store(&p)
 	a.transport.CloseIdleConnections()
-	return nil
 }
 
 func (a *accountServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -296,14 +309,19 @@ func (a *accountServer) call(w http.ResponseWriter, r *http.Request, name string
 	}
 	var b callBody
 	if method == http.MethodPost {
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxControlBody)).Decode(&b); err != nil && !errors.Is(err, io.EOF) {
+		// To its end, or it would not be noticed that the shell is gone.
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxControlBody))
+		if err == nil && len(body) > 0 {
+			err = json.Unmarshal(body, &b)
+		}
+		if err != nil {
 			localapi.WriteJSON(w, http.StatusBadRequest, wire.Fault{Code: "failed", Message: "the body cannot be read"})
 			return
 		}
 	}
-	do, ok := map[string]func(callBody) (any, error){
+	do, ok := map[string]func(context.Context, callBody) (any, error){
 		"open": a.open, "close": a.closeAccount, "signOut": a.signOut, "forget": a.forget, "keep": a.keep, "drop": a.drop,
-		"export": a.export, "state": a.state, "event": a.event, "token": a.token,
+		"export": a.export, "state": a.state, "event": a.event, "token": a.token, "cancel": a.cancel,
 	}[name]
 	if !ok {
 		localapi.WriteError(w, http.StatusNotFound, "not_found", "No such endpoint.")
@@ -311,11 +329,17 @@ func (a *accountServer) call(w http.ResponseWriter, r *http.Request, name string
 	}
 	// A token is answered to the end: the closing of the account needs it.
 	if name != "token" && a.ctx.Err() != nil {
-		do = func(callBody) (any, error) { return nil, phone.ErrClosed }
+		do = func(context.Context, callBody) (any, error) { return nil, phone.ErrClosed }
 	}
-	answer, err := do(b)
+	ctx, end := context.WithCancel(r.Context())
+	defer end()
+	defer context.AfterFunc(a.ctx, end)()
+	if name == "signOut" || name == "forget" {
+		defer a.isLeaving(end)()
+	}
+	answer, err := do(ctx, b)
 	if err != nil {
-		f := wire.FaultOf(a.ctx, err)
+		f := wire.FaultOf(ctx, err)
 		a.log.Info("a call of the app's was refused", "call", name, "word", f.Code, "error", err)
 		localapi.WriteJSON(w, http.StatusConflict, f)
 		return
@@ -341,18 +365,71 @@ func (a *accountServer) set(e *phone.Engine) {
 	a.e = e
 }
 
-func (a *accountServer) open(b callBody) (any, error) {
-	a.turn.Lock()
-	defer a.turn.Unlock()
+// takeTurn waits for the turn. A call that ends before it has it does nothing.
+func (a *accountServer) takeTurn(ctx context.Context) (done func(), err error) {
+	select {
+	case a.turn <- struct{}{}:
+		done = func() { <-a.turn }
+		if ctx.Err() == nil {
+			return done, nil
+		}
+		done()
+	case <-ctx.Done():
+	}
 	if a.ctx.Err() != nil {
 		return nil, phone.ErrClosed
 	}
+	return nil, wire.ErrCancelled
+}
+
+var errBusy = fmt.Errorf("%w: the account is being opened, closed or signed out", wire.ErrCancelled)
+
+// turnNow is takeTurn for what deletes. It never waits: the shell may give up on a
+// call without this being noticed in time, and nothing is deleted for nobody.
+func (a *accountServer) turnNow() (done func(), err error) {
+	select {
+	case a.turn <- struct{}{}:
+		return func() { <-a.turn }, nil
+	default:
+		return nil, errBusy
+	}
+}
+
+// isLeaving notes how a sign-out is ended (cancel), until it is over.
+func (a *accountServer) isLeaving(end func()) (over func()) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.leaves++
+	n := a.leaves
+	a.leaving[n] = end
+	return func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		delete(a.leaving, n)
+	}
+}
+
+// cancel ends every sign-out that has not begun to delete. Each says by its own
+// answer what became of it.
+func (a *accountServer) cancel(context.Context, callBody) (any, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, end := range a.leaving {
+		end()
+	}
+	return nil, nil
+}
+
+func (a *accountServer) open(ctx context.Context, b callBody) (any, error) {
+	done, err := a.takeTurn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	if a.engine() != nil {
 		return nil, phone.ErrOpen
 	}
-	if err := a.setProxy(b.Proxy); err != nil {
-		return nil, err
-	}
+	a.setProxy(b.Proxy)
 	o := b.Options
 	o.Dir, o.OS, o.Engine = a.dir, copies.ClientOS(runtime.GOOS), version
 	if o.CacheLimit <= 0 {
@@ -360,8 +437,12 @@ func (a *accountServer) open(b callBody) (any, error) {
 	}
 	opt := o.Phone("desktop")
 	opt.Host, opt.Transport, opt.Logger = a, a.transport, a.log
-	opt.Changed = func() { a.say(map[string]any{"type": "changed"}) }
-	e, err := phone.Open(context.WithoutCancel(a.ctx), opt)
+	opt.Changed = func() {
+		if err := a.say(map[string]any{"type": "changed"}); err != nil {
+			a.log.Warn("the shell is gone", "error", err)
+		}
+	}
+	e, err := phone.Open(context.WithoutCancel(ctx), opt)
 	if err != nil {
 		return nil, err
 	}
@@ -369,9 +450,12 @@ func (a *accountServer) open(b callBody) (any, error) {
 	return nil, nil
 }
 
-func (a *accountServer) closeAccount(callBody) (any, error) {
-	a.turn.Lock()
-	defer a.turn.Unlock()
+func (a *accountServer) closeAccount(ctx context.Context, _ callBody) (any, error) {
+	done, err := a.takeTurn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	return nil, a.shut()
 }
 
@@ -395,16 +479,19 @@ func (a *accountServer) close() error {
 	a.mu.Lock()
 	a.stopping = true
 	a.mu.Unlock()
-	a.turn.Lock()
-	defer a.turn.Unlock()
+	a.turn <- struct{}{} // whoever has it ends with a.ctx
+	defer func() { <-a.turn }()
 	return a.shut()
 }
 
-func (a *accountServer) signOut(b callBody) (any, error) {
-	a.turn.Lock()
-	defer a.turn.Unlock()
+func (a *accountServer) signOut(ctx context.Context, b callBody) (any, error) {
+	done, err := a.turnNow()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	return a.with(func(e *phone.Engine) (any, error) {
-		err := wire.SignOut(a.ctx, e, b.How, b.ExportTo)
+		err := wire.SignOut(ctx, e, b.How, b.ExportTo)
 		if e.Closed() {
 			a.set(nil)
 		}
@@ -412,40 +499,43 @@ func (a *accountServer) signOut(b callBody) (any, error) {
 	})
 }
 
-func (a *accountServer) forget(b callBody) (any, error) {
-	a.turn.Lock()
-	defer a.turn.Unlock()
-	return nil, wire.Forget(a.ctx, a.dir, b.Origin, b.Person, b.How, b.ExportTo)
+func (a *accountServer) forget(ctx context.Context, b callBody) (any, error) {
+	done, err := a.turnNow()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	return nil, wire.Forget(ctx, a.dir, b.Origin, b.Person, b.How, b.ExportTo)
 }
 
-func (a *accountServer) keep(b callBody) (any, error) {
+func (a *accountServer) keep(ctx context.Context, b callBody) (any, error) {
 	return a.with(func(e *phone.Engine) (any, error) {
-		id, err := e.Keep(a.ctx, b.Space)
+		id, err := e.Keep(ctx, b.Space)
 		return map[string]string{"id": id}, err
 	})
 }
 
-func (a *accountServer) drop(b callBody) (any, error) {
+func (a *accountServer) drop(ctx context.Context, b callBody) (any, error) {
 	return a.with(func(e *phone.Engine) (any, error) {
-		if err := e.Drop(a.ctx, b.Space, b.Sure); err != nil && !errors.Is(err, copies.ErrNoCopy) {
+		if err := e.Drop(ctx, b.Space, b.Sure); err != nil && !errors.Is(err, copies.ErrNoCopy) {
 			return nil, err
 		}
 		return nil, nil
 	})
 }
 
-func (a *accountServer) export(b callBody) (any, error) {
+func (a *accountServer) export(ctx context.Context, b callBody) (any, error) {
 	// The folder of an export is "dir", as that of the accounts is in Options.
-	return a.with(func(e *phone.Engine) (any, error) { return nil, e.Export(a.ctx, b.Space, b.Dir) })
+	return a.with(func(e *phone.Engine) (any, error) { return nil, e.Export(ctx, b.Space, b.Dir) })
 }
 
-func (a *accountServer) state(callBody) (any, error) {
+func (a *accountServer) state(context.Context, callBody) (any, error) {
 	return a.with(func(e *phone.Engine) (any, error) { return wire.StateOf(e), nil })
 }
 
 var events = map[string]phone.Event{"inFront": phone.InFront, "networkBack": phone.NetworkBack, "unlocked": phone.Unlocked, "signedInAgain": phone.SignedInAgain}
 
-func (a *accountServer) event(b callBody) (any, error) {
+func (a *accountServer) event(_ context.Context, b callBody) (any, error) {
 	return a.with(func(e *phone.Engine) (any, error) {
 		ev, known := events[b.Event]
 		switch {
@@ -454,7 +544,7 @@ func (a *accountServer) event(b callBody) (any, error) {
 		case b.Event == "metered":
 			e.Metered(b.On)
 		case b.Event == "proxy":
-			return nil, a.setProxy(b.Proxy)
+			a.setProxy(b.Proxy)
 		default:
 			return nil, fmt.Errorf("%q is no event", b.Event)
 		}
@@ -462,7 +552,7 @@ func (a *accountServer) event(b callBody) (any, error) {
 	})
 }
 
-func (a *accountServer) token(b callBody) (any, error) {
+func (a *accountServer) token(_ context.Context, b callBody) (any, error) {
 	a.askMu.Lock()
 	wants := a.asks[b.Ask]
 	delete(a.asks, b.Ask)
@@ -486,7 +576,9 @@ func (a *accountServer) Token(ctx context.Context, fresh bool) (string, error) {
 		delete(a.asks, n)
 		a.askMu.Unlock()
 	}()
-	a.say(map[string]any{"type": "token", "ask": n, "fresh": fresh})
+	if err := a.say(map[string]any{"type": "token", "ask": n, "fresh": fresh}); err != nil {
+		return "", err // nobody is there to answer
+	}
 	select {
 	case got := <-answer:
 		return got.Result()
@@ -498,7 +590,7 @@ func (a *accountServer) Token(ctx context.Context, fresh bool) (string, error) {
 }
 
 // say writes a line to the shell.
-func (a *accountServer) say(line map[string]any) {
+func (a *accountServer) say(line map[string]any) error {
 	b, err := json.Marshal(line)
 	if err != nil {
 		panic(err) // words and numbers
@@ -506,6 +598,7 @@ func (a *accountServer) say(line map[string]any) {
 	a.outMu.Lock()
 	defer a.outMu.Unlock()
 	if _, err := a.out.Write(append(b, '\n')); err != nil {
-		a.log.Warn("the app cannot be told", "error", err)
+		return fmt.Errorf("the app cannot be told: %w", err)
 	}
+	return nil
 }

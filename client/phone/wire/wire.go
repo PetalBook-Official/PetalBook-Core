@@ -15,6 +15,7 @@ import (
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/phone"
+	"petalbook.app/core/engine/filestore"
 )
 
 // Options are the options of an open. Where the folder is, and so Dir, is the
@@ -48,13 +49,8 @@ func (o Options) Phone(platform string) phone.Options {
 		Client: copies.Client{Platform: platform, Version: o.Version, OS: o.OS, Bridge: o.Bridge, Engine: o.Engine}}
 }
 
-var (
-	// ErrLeft: the account is signed out, and the last of its files go with the
-	// next open of any account, or with a forget.
-	ErrLeft = errors.New("not all files of the account are deleted yet")
-	// ErrCancelled: the shell ended the call.
-	ErrCancelled = errors.New("the call was cancelled")
-)
+// ErrCancelled: the shell ended the call.
+var ErrCancelled = errors.New("the call was cancelled")
 
 // Words are all the words that FaultOf has.
 var Words = []string{"not_now", "other_person", "open", "closed", "paused", "left", "unsent", "no_copy", "disk_full", "ended", "refused", "offline", "cancelled", "failed"}
@@ -75,7 +71,7 @@ func FaultOf(ctx context.Context, err error) Fault {
 	var refused *copies.Refusal
 	switch {
 	// First: whatever delayed the deleting, the account is gone.
-	case errors.Is(err, ErrLeft):
+	case errors.Is(err, phone.ErrLeft):
 		f.Code = "left"
 	case errors.Is(err, phone.ErrNotNow):
 		f.Code = "not_now"
@@ -91,11 +87,13 @@ func FaultOf(ctx context.Context, err error) Fault {
 		f.Code = "unsent"
 	case errors.Is(err, copies.ErrNoCopy):
 		f.Code = "no_copy"
-	case errors.Is(err, copies.ErrDiskFull):
+	case errors.Is(err, copies.ErrDiskFull), filestore.NoRoom(err):
 		f.Code = "disk_full"
 	case errors.As(err, &ended):
 		f.Code, f.Server = "ended", ended.Code
-	case ctx.Err() != nil, errors.Is(err, ErrCancelled), errors.Is(err, context.DeadlineExceeded):
+	// Only what ended the call itself: a time that ran out below it is of the
+	// network ("offline"), or of a wait of the engine's own ("failed").
+	case ctx.Err() != nil, errors.Is(err, ErrCancelled):
 		f.Code = "cancelled"
 	case errors.As(err, &refused):
 		f.Code, f.Server = "refused", refused.Code
@@ -166,18 +164,14 @@ func Leaving(how string) (copies.Leaving, error) {
 }
 
 // SignOut signs an open account out (phone.Engine.SignOut), with exportTo a new
-// folder for "export". After ErrLeft the account is gone too, and the engine is
-// closed; after any other error nothing was deleted, and it goes on.
+// folder for "export". After phone.ErrLeft the account is gone too, and the engine
+// is closed; after any other error nothing was deleted, and it goes on.
 func SignOut(ctx context.Context, e *phone.Engine, how, exportTo string) error {
 	way, err := Leaving(how)
 	if err != nil {
 		return err
 	}
-	err = e.SignOut(ctx, way, exportTo)
-	if err != nil && !errors.Is(err, phone.ErrClosed) && e.Closed() {
-		err = fmt.Errorf("%w: %w", ErrLeft, err)
-	}
-	return err
+	return e.SignOut(ctx, way, exportTo)
 }
 
 // Forget is SignOut for an account that is not open (phone.Forget).
