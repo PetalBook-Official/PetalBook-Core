@@ -58,7 +58,7 @@ func (s *Store) rebuild(ctx context.Context, open []gitstore.Noted) error {
 	}
 	s.db = db
 	err = s.fillFromFolder(ctx, db, open)
-	if noRoom(err) {
+	if NoRoom(err) {
 		if err := dropOld(s.dbPath()); err != nil {
 			return err
 		}
@@ -120,8 +120,8 @@ func unusable(err error) bool {
 	return code == sqlite3.SQLITE_CORRUPT || code == sqlite3.SQLITE_NOTADB || code == sqlite3.SQLITE_ERROR
 }
 
-// noRoom says whether an error is that the disk is full.
-func noRoom(err error) bool {
+// NoRoom says whether an error is that the disk is full.
+func NoRoom(err error) bool {
 	var se *sqlite.Error
 	return errors.Is(err, syscall.ENOSPC) || errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_FULL
 }

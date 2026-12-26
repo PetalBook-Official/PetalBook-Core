@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useQueryClient } from '@tanstack/react-query'
 import { adminApi, useDeleteTenantMail, usePutTenantMail, useTenantMail, useTenantSettings } from '@/api/admin'
 import { ApiError } from '@/api/client'
-import { useSession } from '@/api/hooks'
+import { keys, useSession } from '@/api/hooks'
 import type { TenantMail as TenantMailSettings, TenantMailPatch, TenantMailSecurity } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
@@ -411,6 +412,7 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
 function TestMessage({ tenant }: { tenant: string }) {
   const [address, setAddress] = useState('')
   const [busy, setBusy] = useState(false)
+  const qc = useQueryClient()
   const [result, setResult] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const send = async (e: FormEvent) => {
     e.preventDefault()
@@ -423,6 +425,8 @@ function TestMessage({ tenant }: { tenant: string }) {
     } catch (err) {
       setResult({ tone: 'error', text: errorText(err) })
     }
+    // The test changed the last result shown above.
+    void qc.invalidateQueries({ queryKey: keys.tenantMail(tenant) })
     setBusy(false)
   }
   return (

@@ -50,6 +50,7 @@ export const apiErrorsEn: ApiErrorTexts = {
       ? `This space is not on the server yet. Try again in ${p.wait}.`
       : 'This space is not on the server yet. Try again in a moment.',
   online_only: 'Available when you are online.',
+  device_full: 'This device has no room left. Free up space, then try again.',
   no_move: 'This space has not been moved.',
   restoring: (p) =>
     p.eta

@@ -1831,6 +1831,8 @@ export type ErrorCode =
   | 'not_cached'
   // A space that is asked of the device (docs/api.md, "Kept spaces on a phone"): only the server does this.
   | 'online_only'
+  // Of the engine in an app: its device has no room left (507).
+  | 'device_full'
   | 'restoring'
   | 'archive_needs_remote'
   | 'space_full'

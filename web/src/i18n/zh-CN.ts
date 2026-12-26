@@ -357,6 +357,8 @@ export const zhCN = {
       // Tried again by itself after a failure.
       waiting: '暂时无法保存到服务器。最新的更改已保留在此设备上，会自动重试。',
       waitingDrafted: '版本暂时未能保存，会自动重试。草稿已在服务器上。',
+      deviceFull: '此设备的存储空间已满。最新的更改保留在打开的页面中，请勿关闭。腾出空间后重试。',
+      deviceFullDrafted: '此设备的存储空间已满，版本未能保存。草稿仍保留。',
       trying: '正在重试。最新的更改仍保留在此设备上。',
       tryingDrafted: '正在重试保存版本。草稿已在服务器上。',
       retryNow: '立即重试',

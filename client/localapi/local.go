@@ -15,6 +15,7 @@ import (
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/export"
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/space"
 )
@@ -663,8 +664,17 @@ func (h localHost) PermanentPrefsError(error) bool { return false }
 // Room is always there: the engine has no quotas.
 func (h localHost) Room(*Call, int64) error { return nil }
 
-// Fail: the engine has no error types of its own.
-func (h localHost) Fail(http.ResponseWriter, error) bool { return false }
+// Fail: the engine has one answer of its own, for a device with no room left.
+func (h localHost) Fail(w http.ResponseWriter, err error) bool {
+	if !filestore.NoRoom(err) {
+		return false
+	}
+	if h.l != nil {
+		h.l.opt.Logger.Error("request failed", "error", err)
+	}
+	WriteError(w, http.StatusInsufficientStorage, CodeDeviceFull, "This device has no room left.")
+	return true
+}
 
 // localSession is the body of GET /api/session in the engine: the
 // single-user server's, field for field.

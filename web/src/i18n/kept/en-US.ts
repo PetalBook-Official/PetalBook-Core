@@ -118,5 +118,12 @@ export const keptEn = {
     cannotSend: 'These texts cannot be sent.',
     export: 'Save as files',
     unsent: 'This device could not be cleared, because changes were not sent. Try again.',
+    // The app could not sign out.
+    broken: {
+      title: 'Delete the data on this device and sign out?',
+      help: 'Signing out did not complete on this device. Deleting its data signs you out. Changes that were not sent are lost.',
+      delete: 'Delete and sign out',
+      stay: 'Stay signed in',
+    },
   },
 }
