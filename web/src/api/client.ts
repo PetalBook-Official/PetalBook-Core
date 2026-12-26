@@ -20,6 +20,7 @@ import {
   noteServerDraft,
   isOfDevice,
   sidesKnown,
+  whenTurned,
   sideOf,
   spacesHere,
   whenSidesKnown,
@@ -958,6 +959,9 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   // (An app that keeps spaces says at once which of them have changes here.)
   if (!write && !sidesKnown() && barePath.startsWith('/spaces/') && keepsSpaces() && viewAsId() === null)
     await Promise.race([whenSidesKnown(), new Promise((r) => setTimeout(r, SIDES_MS))]).then(noteSidesKnown)
+  // (Also as the window is hidden or closed: its storage has the text, and another window is there to send it.)
+  const turn = write ? whenTurned(barePath) : undefined
+  if (turn) await turn
   // Of a space that is with the engine in the app. (Not a write that the server may have made already.)
   const copy = opts.id?.before ? null : askedOfDevice(barePath, who)
   if (copy !== null || (barePath === '/search' && connection.state() === 'away' && spacesHere().length > 0))

@@ -1,4 +1,4 @@
-// One request to the engine in a phone's app (docs/api.md, "Kept spaces on a phone: `/device/api`"). Nothing of it says
+// One request to the engine in an app (docs/api.md, "Kept spaces on a phone: `/device/api`"). Nothing of it says
 // anything of the connection to the server, so it goes beside api/exchange.
 //
 // What the engine says of the copies themselves is lib/deviceCopies.
@@ -24,6 +24,24 @@ export interface ToDevice {
   patient?: boolean
 }
 
+// It is a process of its own on a computer, which can end and is started again: whether it is away, and who is told once it
+// answers. One request without an answer does not say so, as it may be about that one (too long for the bridge, or a slow
+// disk): the engine is asked for its list then, which it answers from memory.
+let away = false
+let looking = false
+const LIST = { method: 'GET', path: '/copies', headers: { Accept: 'application/json' } } as const
+async function look(): Promise<void> {
+  if (away || looking) return
+  looking = true
+  await once(LIST).catch(() => (away = true))
+  looking = false
+}
+const back = new Set<() => void>()
+export const onEngineBack = (fn: () => void): (() => void) => {
+  back.add(fn)
+  return () => void back.delete(fn)
+}
+
 async function overBridge({ method, path, headers, body }: ToDevice): Promise<Answer> {
   const a = await engineRequest({ method, path: DEVICE_BASE + path, headers, body: body ?? '' })
   if (typeof a?.status !== 'number') throw new Lost('broken')
@@ -38,6 +56,20 @@ async function overFetch({ method, path, headers, body, keepalive }: ToDevice, s
 
 /** Its answer, or throws: a `Lost`, or what `signal` was called off with. */
 export async function toDevice(o: ToDevice): Promise<Answer> {
+  try {
+    const answer = await once(o)
+    if (away) {
+      away = false
+      back.forEach((fn) => fn())
+    }
+    return answer
+  } catch (e) {
+    if (!o.signal?.aborted) void look()
+    throw e
+  }
+}
+
+async function once(o: ToDevice): Promise<Answer> {
   const ctl = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   let off = () => {}
@@ -58,8 +90,8 @@ export async function toDevice(o: ToDevice): Promise<Answer> {
     sent.catch(() => undefined)
     return await Promise.race([sent, over])
   } catch (e) {
-    if (o.signal?.aborted || e instanceof Lost) throw e
-    throw new Lost('broken')
+    if (o.signal?.aborted) throw e
+    throw e instanceof Lost ? e : new Lost('broken')
   } finally {
     clearTimeout(timer)
     off()
