@@ -8,7 +8,7 @@ import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRemoveGroup, useRemoveMember } from '@/api/hooks'
 import { peopleApi, usePickRunner } from '@/api/people'
-import { useInvitesTo } from '@/api/spaceInvites'
+import { invitedPeople, useInvitesTo } from '@/api/spaceInvites'
 import { tbl } from '@/i18n/blocking'
 import type { SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
@@ -268,7 +268,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
         excluded={
           new Set([
             ...(members.data?.members.map((m) => m.userId) ?? []),
-            ...(members.data?.invited?.map((i) => i.user.id) ?? []),
+            ...invitedPeople(members.data?.invited).map((i) => i.user.id),
           ])
         }
         scope={{ space: space.id }}

@@ -9,6 +9,8 @@ export interface SpaceInvite {
   role: SpaceRole
   by: PersonRef
   created: string
+  // The address of the caller's that was invited; absent when they were invited by username.
+  email?: string
 }
 
 // GET /api/account/space-invites: newest first.

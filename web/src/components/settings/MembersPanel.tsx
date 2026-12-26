@@ -11,8 +11,8 @@ import {
   useSetMemberRole,
 } from '@/api/hooks'
 import { Avatar } from '@/components/people/Avatar'
-import type { Member, MemberInvite, RoleRef, SpaceInfo } from '@/api/types'
-import { useInvitesTo } from '@/api/spaceInvites'
+import type { Member, PersonInvite, RoleRef, SpaceInfo } from '@/api/types'
+import { invitedPeople, useInvitesTo } from '@/api/spaceInvites'
 import { BlockDialog, type Blockee } from '@/components/people/BlockDialog'
 import { tbl } from '@/i18n/blocking'
 import { peopleApi, usePickRunner } from '@/api/people'
@@ -80,7 +80,12 @@ export function MembersPanel({ space }: { space: string }) {
   return (
     <div className={SECTION_STACK_Y}>
       <MembersAccess space={current} />
-      <MemberList space={current} members={members.data.members} invited={members.data.invited ?? []} manage={manage} />
+      <MemberList
+        space={current}
+        members={members.data.members}
+        invited={invitedPeople(members.data.invited)}
+        manage={manage}
+      />
       {current.personal ? (
         <SettingsNote>{t.members.personalNote}</SettingsNote>
       ) : (
@@ -155,7 +160,7 @@ function MemberList({
 }: {
   space: SpaceInfo
   members: Member[]
-  invited: MemberInvite[]
+  invited: PersonInvite[]
   manage: boolean
 }) {
   const qc = useQueryClient()
@@ -356,15 +361,15 @@ function Invited({
   onBlock,
 }: {
   space: SpaceInfo
-  invited: MemberInvite[]
+  invited: PersonInvite[]
   manage: boolean
   onBlock?: (who: Blockee) => void
 }) {
   const words = tbl.members
   const remove = useRemoveMember(space.id)
-  const [asking, setAsking] = useState<MemberInvite | null>(null)
+  const [asking, setAsking] = useState<PersonInvite | null>(null)
   const list = useLongList(invited, (i) => `${i.user.name} ${i.user.username}`, { first: 6, step: 50 })
-  const withdraw = async (i: MemberInvite) => {
+  const withdraw = async (i: PersonInvite) => {
     try {
       await remove.mutateAsync(i.user.id)
       toast.success(words.withdrawn)
@@ -447,7 +452,7 @@ function AddMemberDialog({
 }: {
   space: string
   members: Member[]
-  invited: MemberInvite[]
+  invited: PersonInvite[]
   invites: boolean
   options: RoleOption[]
   open: boolean

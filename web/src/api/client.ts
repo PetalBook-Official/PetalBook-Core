@@ -79,6 +79,7 @@ import type {
   EffectiveMemberList,
   GroupMember,
   GroupRef,
+  AddressInvite,
   MembersResponse,
   AccountInfo,
   AccountSession,
@@ -230,6 +231,7 @@ import type {
   UploadedAsset,
   User,
 } from './types'
+import type { InvitedAnswer } from './peopleTypes'
 import { inPlace, notePlace } from '@/lib/place'
 
 export const API_BASE = '/api'
@@ -1729,6 +1731,12 @@ export function spaceApi(space: string, tenant?: string) {
     removeGroup: (groupId: string) => request<void>(base(`/groups/${enc(groupId)}`), { method: 'DELETE' }),
     addMember: (username: string, role: RoleRef) =>
       request<Member>(base('/members'), { method: 'POST', body: { username, role } }),
+    // Invites an address to a space of the personal home; the answer never says whether it has an account.
+    inviteAddress: (email: string, role: AddressInvite['role']) =>
+      request<InvitedAnswer>(base('/members'), { method: 'POST', body: { email, role } }),
+    withdrawAddress: (id: string) => request<void>(base(`/invited/${enc(id)}`), { method: 'DELETE' }),
+    resendAddress: (id: string) =>
+      request<AddressInvite>(base(`/invited/${enc(id)}/resend`), { method: 'POST', body: {} }),
     // What may be chosen as a role here: the built-in roles, then the organization's space roles (needs `members`).
     roles: (signal?: AbortSignal) => request<{ roles: SpaceRoleChoice[] }>(base('/roles'), { signal }),
     setMemberRole: (user: string, role: RoleRef) =>
@@ -2124,6 +2132,9 @@ export const api = {
   removeEmail: (email: string) => request<void>(`/account/emails/${enc(email)}`, { method: 'DELETE' }),
   requestEmailVerify: (lang?: string) =>
     request<{ sent: boolean }>('/account/email/verify', { method: 'POST', body: lang ? { lang } : {} }),
+  // By the token in the link of an invitation's mail: no more of them to that address, or again.
+  stopInvitationMail: (token: string, stop: boolean) =>
+    request<void>('/mail/stop', { method: 'POST', body: { token, stop } }),
   confirmEmail: (token: string) => request<void>('/email/confirm', { method: 'POST', body: { token } }),
   forgotPassword: (input: { tenant?: string; login: string; captcha?: CaptchaAnswer; lang?: string }) =>
     request<{ sent: boolean }>('/password/forgot', { method: 'POST', body: input }),

@@ -8,6 +8,7 @@ import { Users } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { putMember, useMembers, useSession, useSetGroupRole, useSetMemberRole } from '@/api/hooks'
+import { invitedPeople } from '@/api/spaceInvites'
 import type { RoleRef, SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { Avatar } from '@/components/people/Avatar'
@@ -159,7 +160,7 @@ export function PeopleList({
     roleName: g.roleName,
     permissions: g.permissions,
   }))
-  const invited = (members.data.invited ?? []).map((i) => ({
+  const invited = invitedPeople(members.data.invited).map((i) => ({
     key: i.user.id,
     words: [i.user.name, i.user.username],
     leaving: leaving === i.user.id,
