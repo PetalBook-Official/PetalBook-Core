@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tw } from '@/i18n/welcome'
 import { defaultLanguage } from '@/i18n'
@@ -37,7 +37,6 @@ import { useAcrossSite, useScope } from './TenantScope'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { CARD_EDGE } from '@/lib/density'
-import { CHECK_LABEL } from '@/lib/listRow'
 
 // The welcome pages (docs/api.md, "Welcome pages"), in the site's console and in an organization's: the space whose pages
 // a new person is given a copy of, how it measures against the caps, whether the site locks it, and a link to look at it.
@@ -179,22 +178,14 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
           {!tenant && <Builtin status={status} />}
           {!tenant && (
             <Changed on={form.changed.includes('lock')}>
-              <label className={`${CHECK_LABEL} min-h-11 cursor-pointer gap-x-3 py-1`} htmlFor={ids.lock}>
-                <Switch
-                  disabled={saving}
-                  id={ids.lock}
-                  checked={lock}
-                  onCheckedChange={(on) => form.set({ lock: on })}
-                  aria-describedby={`${ids.lock}-help`}
-                  className="mt-0.5"
-                />
-                <span className="grid gap-0.5">
-                  <span className="text-sm leading-snug font-medium">{tw.lock.label}</span>
-                  <span id={`${ids.lock}-help`} className="text-xs text-muted-foreground">
-                    {tw.lock.help}
-                  </span>
-                </span>
-              </label>
+              <SwitchField
+                label={tw.lock.label}
+                help={tw.lock.help}
+                id={ids.lock}
+                disabled={saving}
+                checked={lock}
+                onCheckedChange={(on) => form.set({ lock: on })}
+              />
             </Changed>
           )}
           <BlockError id={PART} />

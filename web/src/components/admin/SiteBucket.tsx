@@ -22,7 +22,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
@@ -246,18 +246,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
         {field('bucket', tb.bucket, name, setName, { placeholder: 'petalbook' })}
       </div>
       {field('prefix', tb.prefix, prefix, setPrefix, { help: tb.prefixHelp, placeholder: 'pb/' })}
-      <div className="flex min-w-0 items-start gap-3">
-        <Switch
-          id={`${id}-path`}
-          className="mt-0.5 min-h-6 min-w-11"
-          checked={pathStyle}
-          onCheckedChange={setPathStyle}
-        />
-        <div className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 break-words">
-          <Label htmlFor={`${id}-path`}>{tb.pathStyle}</Label>
-          <p className="text-xs text-muted-foreground">{tb.pathStyleHelp}</p>
-        </div>
-      </div>
+      <SwitchField label={tb.pathStyle} help={tb.pathStyleHelp} checked={pathStyle} onCheckedChange={setPathStyle} />
       <div className="grid min-w-0 gap-3" data-slot="bucket-keys">
         {keysShown ? (
           <>

@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Reveal, Swap } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { formatBytes } from '@/lib/bytes'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { absoluteTime } from '@/lib/time'
@@ -262,13 +262,13 @@ function Form({
             {v.source !== 'off' && (
               <BlockPart id={idOf('automatic')}>
                 <Changed on={changed('automatic')}>
-                  <SwitchRow
+                  <SwitchField
                     id={`${id}-auto`}
                     label={tp.automatic}
                     help={tp.automaticHelp}
                     checked={v.automatic}
                     disabled={saving}
-                    onChange={(automatic) => form.set({ automatic })}
+                    onCheckedChange={(automatic) => form.set({ automatic })}
                   />
                 </Changed>
                 <BlockError id={idOf('automatic')} />
@@ -282,13 +282,13 @@ function Form({
         <div className="grid min-w-0 gap-4">
           <BlockPart id={idOf('online')}>
             <Changed on={changed('online')}>
-              <SwitchRow
+              <SwitchField
                 id={`${id}-online`}
                 label={tp.onlineSwitch}
                 help={tp.onlineHelp}
                 checked={v.online}
                 disabled={saving}
-                onChange={(online) => form.set({ online })}
+                onCheckedChange={(online) => form.set({ online })}
               />
             </Changed>
             <BlockError id={idOf('online')} />
@@ -303,40 +303,6 @@ function Form({
         </div>
       </SettingsSection>
     </>
-  )
-}
-
-function SwitchRow({
-  id,
-  label,
-  help,
-  checked,
-  disabled,
-  onChange,
-}: {
-  id: string
-  label: string
-  help: string
-  checked: boolean
-  disabled: boolean
-  onChange: (on: boolean) => void
-}) {
-  return (
-    <div className="flex min-w-0 items-start gap-3">
-      <Switch
-        id={id}
-        className="mt-0.5 min-h-6 min-w-11"
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={onChange}
-      />
-      <div className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 break-words">
-        <Label htmlFor={id} className="leading-6">
-          {label}
-        </Label>
-        <p className="text-xs text-muted-foreground">{help}</p>
-      </div>
-    </div>
   )
 }
 

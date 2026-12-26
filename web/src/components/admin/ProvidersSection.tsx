@@ -64,6 +64,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { Textarea } from '@/components/ui/textarea'
 import { absoluteTime } from '@/lib/time'
 import { adminPath } from '@/lib/urls'
@@ -79,7 +80,7 @@ import { RequiredMark } from '@/components/ui/field-mark'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { RowActionsMenu } from './RowActionsMenu'
 import { CARD_EDGE } from '@/lib/density'
-import { CHECK_LABEL, ROW_SECOND } from '@/lib/listRow'
+import { ROW_SECOND } from '@/lib/listRow'
 import { useIsMobile } from '@/hooks/use-mobile'
 
 const tp = tsec.providers
@@ -1063,7 +1064,7 @@ function ProviderForm({ initial, onDone, onCancel, dirtyRef, busyRef }: FormProp
           value={f.order}
           onChange={(e) => set({ order: e.target.value })}
         />
-        <Check label={tp.enabledLabel} checked={f.enabled} onChange={(on) => set({ enabled: on })} />
+        <SwitchField label={tp.enabledLabel} checked={f.enabled} onCheckedChange={(on) => set({ enabled: on })} />
         <p className="text-xs text-muted-foreground" data-slot="registration-note">
           {tp.registrationNote}{' '}
           <Link to={adminPath('settings', undefined, api.tenant)} className="text-brand underline underline-offset-4">
@@ -1075,11 +1076,11 @@ function ProviderForm({ initial, onDone, onCancel, dirtyRef, busyRef }: FormProp
             {tp.org.trust}
           </p>
         ) : (
-          <Check
+          <SwitchField
             label={tp.mergeVerifiedEmail}
             help={tp.mergeVerifiedEmailHelp}
             checked={f.mergeVerifiedEmail}
-            onChange={(on) => set({ mergeVerifiedEmail: on })}
+            onCheckedChange={(on) => set({ mergeVerifiedEmail: on })}
           />
         )}
       </fieldset>
@@ -1236,7 +1237,7 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
     <fieldset className="grid min-w-0 grid-cols-1 gap-4" data-slot="groups-fields">
       <legend className="pb-1 text-sm font-semibold">{tgp.title}</legend>
       <p className="text-xs text-muted-foreground">{tgp.help}</p>
-      <Check label={tgp.enabled} checked={g.enabled} onChange={(on) => up({ enabled: on })} />
+      <SwitchField label={tgp.enabled} checked={g.enabled} onCheckedChange={(on) => up({ enabled: on })} />
       {f.kind !== 'github' ? (
         <Field
           label={tgp.claim}
@@ -1264,7 +1265,12 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
         <p className="text-xs text-muted-foreground">{tgp.missingHelp}</p>
       </div>
       {f.kind === 'oidc' && (g.overage || isEntraIssuer(f.oidc.issuer)) && (
-        <Check label={tgp.overage} help={tgp.overageHelp} checked={g.overage} onChange={(on) => up({ overage: on })} />
+        <SwitchField
+          label={tgp.overage}
+          help={tgp.overageHelp}
+          checked={g.overage}
+          onCheckedChange={(on) => up({ overage: on })}
+        />
       )}
       <div className="grid gap-1.5">
         <Label htmlFor="groups-allow">{tgp.allow}</Label>
@@ -1425,28 +1431,6 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
 // overage read from Microsoft Graph.
 function isEntraIssuer(issuer: string): boolean {
   return /^https:\/\/login\.(microsoftonline\.(com|us)|partner\.microsoftonline\.cn)(\/|$)/i.test(issuer.trim())
-}
-
-function Check({
-  label,
-  help,
-  checked,
-  onChange,
-}: {
-  label: string
-  help?: string
-  checked: boolean
-  onChange: (on: boolean) => void
-}) {
-  return (
-    <label className={`${CHECK_LABEL} min-w-0 gap-x-3 text-sm`}>
-      <Switch checked={checked} onCheckedChange={onChange} aria-label={label} className="mt-0.5" />
-      <span className="min-w-0">
-        {label}
-        {help && <span className="block text-xs break-words text-muted-foreground">{help}</span>}
-      </span>
-    </label>
-  )
 }
 
 // A value the server made, to be copied to the identity provider.
@@ -1695,19 +1679,23 @@ function SamlFields({ f, set, initial }: Sub) {
         spellCheck={false}
         className="break-all"
       />
-      <Check label={tp.saml.signRequests} checked={s.signRequests} onChange={(on) => up({ signRequests: on })} />
-      <Check
+      <SwitchField
+        label={tp.saml.signRequests}
+        checked={s.signRequests}
+        onCheckedChange={(on) => up({ signRequests: on })}
+      />
+      <SwitchField
         label={tp.saml.allowIdpInitiated}
         help={tp.saml.allowIdpInitiatedHelp}
         checked={s.allowIdpInitiated}
-        onChange={(on) => up({ allowIdpInitiated: on })}
+        onCheckedChange={(on) => up({ allowIdpInitiated: on })}
       />
       {saved && (
-        <Check
+        <SwitchField
           label={tp.saml.singleLogout}
           help={tp.saml.singleLogoutHelp}
           checked={s.singleLogout}
-          onChange={(on) => up({ singleLogout: on })}
+          onCheckedChange={(on) => up({ singleLogout: on })}
         />
       )}
       {saved && (
