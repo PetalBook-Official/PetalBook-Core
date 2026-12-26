@@ -215,6 +215,7 @@ export default function SharedEditor({
   })
   useSaveEvents(controller, {
     id,
+    text: ref,
     agreed,
     maySave: () => !readOnlyRef.current,
     rescue: () => rescue.current(),

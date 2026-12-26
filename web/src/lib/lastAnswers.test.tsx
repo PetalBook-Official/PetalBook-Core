@@ -207,6 +207,27 @@ describe('whose it is', () => {
     }
   }, 40_000)
 
+  // The app was ended in a sign-out, after the shell had cleared this and before the page could empty the mark.
+  it('nothing is shown for a mark that a sign-out left, once what was kept is gone', async () => {
+    const id = await visited()
+    const draft = `pb.draft.${[me().id, 'elsewhere', '01FZ'].join('/')}`
+    localStorage.setItem(draft, '{"kept":true}')
+    fx.data.auth.signedIn = null
+    await shelf.clear()
+    expect(localStorage.getItem('pb.signedIn')).toBe(me().id)
+    for (const path of ['/', pageAt(id)]) {
+      net.fault(/./, { kind: 'reset' })
+      await start(path)
+      await nap(100)
+      expect(text()).not.toContain(TITLE)
+      expect(text()).not.toContain(fx.data.spaces[0].info.name)
+      expect(text()).not.toContain('最后一段')
+      expect(localStorage.getItem(draft)).toBe('{"kept":true}')
+      await stop()
+      net.clear()
+    }
+  }, 40_000)
+
   it('signing out takes it away', async () => {
     await visited()
     await start('/')
@@ -268,6 +289,24 @@ describe('a page opened before', () => {
     expect(keptPage()).toBeNull()
     expect(text()).not.toContain(tcn.kept.asking)
     globalThis.fetch = wire
+  }, 40_000)
+
+  it('its line stands under the bar of the page, and the editor takes it over', async () => {
+    const id = await visited()
+    net.fault(/./, { kind: 'reset' })
+    await start(pageAt(id))
+    await settle(() => text().includes(tcn.kept.later), 'the line', 750)
+    const line = () => document.querySelector('[data-slot="under-bar"]')
+    const bar = () => document.querySelector('header')!
+    expect(line()!.textContent).toContain(tcn.kept.later)
+    expect(bar().compareDocumentPosition(line()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const before = line()
+    net.clear()
+    const { connection } = await import('@/api/exchange')
+    await act(async () => connection.check(true))
+    await settle(() => editor() !== null, 'the editor', 750)
+    expect(line()).toBe(before)
+    await settle(() => !text().includes(tcn.kept.later), 'the line gone', 200)
   }, 40_000)
 
   it('one never opened says that it is not on this device', async () => {

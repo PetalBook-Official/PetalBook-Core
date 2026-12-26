@@ -981,7 +981,7 @@ Calls (web to shell):
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
 | `account.reauthenticate` | `{provider, tenant?}`: slugs | As `signin.external` | The page goes to the provider, as today |
-| `account.signOut` | none; `{keep}` for a shell that lists `account.signOut.keep` as well | none, once this device holds nothing of the person any more (with `keep: true`: but the window's storage), without a network too; rejects when that failed | `POST /api/logout` as today |
+| `account.signOut` | none; `{keep}` for a shell that lists `account.signOut.keep` as well | none, once this device holds nothing of the person any more (with `keep: true`: but the texts in the window's localStorage), without a network too; rejects when that failed | `POST /api/logout` as today |
 | `app.readyToQuit` | none | none | Not needed |
 | `app.facts` (not built; `app.state` is the event) | none | The facts for `firstView` (§6.8) | Not needed |
 | `app.ready` | none, after the first screen (§10) | none | Not needed |
@@ -1048,8 +1048,10 @@ an app". A shell that lists `signin.finish` does all of this:
   asked to verify for.
 - Before `account.signOut` the page has asked what is to become of texts that were not sent, so the
   shell asks nothing itself. `keep: true` says that some stay on this device, of this person or of another who
-  signed in here before: the shell then leaves the storage of the window as it is, for their next sign-in
-  here. A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
+  signed in here before: the shell then leaves the window's localStorage as it is, for their next sign-in
+  here, and clears its cookies, caches and databases itself: the last answers of the server (§9.5) are there, and an app
+  that ends before the page has emptied `pb.signedIn` would show them at its next start.
+  A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
   gets no payload and takes everything away; the page then does not offer to keep
   them, and calls only once nothing is left or the person chose to delete.
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
@@ -1057,6 +1059,11 @@ an app". A shell that lists `signin.finish` does all of this:
   else, until the server has heard of it (`native-sign-in.md` §12.6). While the page is in
   a sign-in that is not finished it ends that alone, and a device that was signed in before stays so.
   `keep` holds then too; a shell that does not list it is not called while texts are there.
+- A desktop shell without a sign-in of its own (no `account.signIn`) lists `account.signOut` and `account.signOut.keep` in
+  the account's windows. What it ends is the page's session: it removes the cookies, answers without waiting for the
+  server, and sends `POST /api/logout` with the old session once there is a connection. The page does not send it.
+  When the shell can neither note that session on the disk nor tell the server, it rejects, and the person stays signed in. The
+  account's other windows see `pb.signedIn` emptied and go to the sign-in page, also when the session cannot be asked for.
 - A page that uses the engine on a phone adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
   spaces kept there, which go with the sign-out (server-spaces-offline.md §7).
 - A rejection has a `code`. `unsent`: there is something that was not sent, and the page asks what becomes of it.
@@ -2131,7 +2138,8 @@ less detail about causes.
 - **Not connected** when two pings, 2 s apart, fail. It is also so when three
   requests in a minute fail and none succeeds although pings do. This takes under
   3 s in clear cases and 17 s at most; content seen before is on screen meanwhile.
-- **Trying again:** after 5, 10, 20, 40, then every 60 s, and at once on a network
+- **Trying again:** after 5, 10, 20, 40, then every 60 s (15 s at most while somebody
+  looks and the server has not said that it is down), and at once on a network
   change, waking, returning to the window, or Try Again.
 - **Coming back** needs a ping *and* a real read, twice, 3 s apart.
 - **No flapping.** If the connection is lost within 2 minutes of coming back, the

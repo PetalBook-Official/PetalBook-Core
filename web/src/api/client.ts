@@ -463,7 +463,12 @@ function checkPerson(): Promise<void> {
       asked = false
       // Read for no organization: the next person may be none of the one this tab is in, which is a 404.
       const before = learned
-      const s = await api.session(undefined, { tenant: null })
+      const s = await api.session(undefined, { tenant: null }).catch((e: unknown) => {
+        // An app whose shell signs out does so without a connection too (docs/design/apps.md, section 7.2): another window
+        // did, and nobody is left to ask the server for.
+        if (signsOutByShell() && readMarker() === '') return { user: null }
+        throw e
+      })
       if (!s.user && learned === before) markSignedOut(undefined)
     } while (asked && !signedOut && (readMarker() === undefined || namesAnother()))
   })().finally(() => {

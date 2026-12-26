@@ -99,6 +99,7 @@ import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
 import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
 import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
+import { UnderBar } from '@/components/editor/UnderBar'
 import { TopBar } from '@/components/layout/TopBar'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
 import { FOLD, hideFrom } from '@/components/layout/topBarFold'
@@ -464,6 +465,7 @@ export function EditorSession({
   // order, so the unsaved content is captured while the editor still exists.
   useSaveEvents(controller, {
     id: initial.id,
+    text: ref,
     agreed,
     maySave: () => !readOnlyRef.current && versionsRef.current,
     rescue: () => rescueWhole.current(),
@@ -1430,6 +1432,7 @@ export function EditorSession({
             </>
           )}
         </TopBar>
+        <UnderBar />
         <Reveal edge open={lost} className="shrink-0">
           {lost && <LostBar text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />}
         </Reveal>

@@ -35,7 +35,8 @@ export const onboardEn: OnboardMessages = {
       },
       search: {
         title: 'Search',
-        body: 'Press Ctrl+K (⌘K on a Mac), the search box at the top of the sidebar, or Search at the bottom of a phone’s screen. Search by title, text, tag and source, and narrow by date.',
+        body: (keys) =>
+          `Press ${keys}, the search box at the top of the sidebar, or Search at the bottom of a phone’s screen. Search by title, text, tag and source, and narrow by date.`,
         action: 'Open search',
       },
       repo: {

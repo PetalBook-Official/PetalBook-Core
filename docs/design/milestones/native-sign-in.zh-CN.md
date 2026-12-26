@@ -893,7 +893,7 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 
 1. 用刷新令牌调用 `POST /oauth/revoke`。如果没有网络，下次启动时重试；在此之前令牌继续加密保存并标记为待撤销，不作他用。
 2. 在该分区中调用 `POST /api/logout`，结束窗口的会话。
-3. 对该分区调用 `session.clearStorageData()`；`keep: true` 时只清除 Cookie 和缓存，存储中的文字保留给同一使用者下次登录。
+3. 对该分区调用 `session.clearStorageData()`；`keep: true` 时只清除 Cookie、缓存和数据库（服务器最近的回答），localStorage 中的文字保留给同一使用者下次登录。应用在退出登录途中被结束时，下次启动时完成退出，但仅限于此后没有其他人登录的情况。
 4. 通知引擎 `signed_out`，引擎删除该账户的副本。
 5. 删除 `account.json` 中该账户的条目，待撤销的（`revoking`）除外。
 

@@ -56,12 +56,13 @@ const open = async (path: (space: string) => string) => {
 }
 
 // Someone who administers nothing.
-const openPlain = async (at?: (fx: PhoneApp['fx']) => string) => {
+const openPlain = async (at?: (fx: PhoneApp['fx']) => string, more?: (d: PhoneApp['fx']['data']) => void) => {
   app = await openApp(at ?? ((fx) => `/s/${fx.data.spaces[0]!.info.id}/`), {
     width: 1280,
     data: (d) => {
       Object.assign(d.auth.users[0]!, { role: 'user', siteAdmin: false, permissions: [] })
       addPerson(d, 'boss', { role: 'admin', siteAdmin: true })
+      more?.(d)
     },
   })
   await settle(() => surfaces().length === 1, 'the sidebar')
@@ -173,10 +174,26 @@ describe('a list of scopes that cannot be read', () => {
   })
 
   it('says so to someone who has a console only by a role elsewhere, instead of a page that does not exist', async () => {
-    await openPlain((fx) => {
-      fx.fail('GET', '/api/admin/scopes', 500, { code: 'internal' })
-      return '/admin/users'
-    })
+    // In two organizations: the session has said the keys of the first alone.
+    await openPlain(
+      (fx) => {
+        fx.fail('GET', '/api/admin/scopes', 500, { code: 'internal' })
+        return '/admin/users'
+      },
+      (d) => {
+        for (const slug of ['acme', 'beta'])
+          d.admin.members[addTenant(d, slug, slug).id] = [
+            {
+              userId: d.auth.users[0]!.id,
+              role: 'member',
+              via: 'invite',
+              state: 'active',
+              emergency: false,
+              joined: '2026-01-01T00:00:00Z',
+            },
+          ]
+      },
+    )
     await settle(() => failed() !== null, 'the error', 1000)
     expect(document.body.textContent).not.toContain(t.notFound)
     expect(appSide()).not.toBeNull()

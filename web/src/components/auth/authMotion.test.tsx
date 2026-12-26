@@ -73,6 +73,15 @@ describe('the cover from the sign-in to the app', () => {
     expect(cover()!.firstElementChild!.tagName).toBe('FORM')
   })
 
+  it('has the menu button of the title row on it, which stands beside the screen', async () => {
+    const strip = document.body.appendChild(document.createElement('div'))
+    strip.dataset.slot = 'title-strip'
+    strip.innerHTML = '<button data-titlebar-menu>menu</button>'
+    await raise()
+    strip.remove()
+    expect(cover()!.querySelector('[data-slot="title-strip"] button')!.textContent).toBe('menu')
+  })
+
   it('fades when the app is there, and is gone at the end', async () => {
     await raise()
     expect(fading()).toBe(false)

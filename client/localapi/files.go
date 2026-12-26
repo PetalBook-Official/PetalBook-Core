@@ -128,13 +128,15 @@ func streamFile(w http.ResponseWriter, r *http.Request, sp *space.Space, rel str
 	}
 	defer f.Close()
 	opened()
-	fileHeaders(w.Header(), rel, etag)
 	modTime := st.ModTime()
 	if etag != "" {
 		// A file of the attachment repository has no modification time
 		// (finding one would walk the history).
 		modTime = time.Time{}
+	} else {
+		etag = fileTag(st)
 	}
+	fileHeaders(w.Header(), rel, etag)
 	http.ServeContent(w, r, "", modTime, f)
 	return nil
 }
@@ -143,7 +145,7 @@ func fileInline(rel string) bool { return inlineTypes[strings.ToLower(path.Ext(r
 
 // fileHeaders are the headers of a file that is sent. All of them are made
 // here, from our own lists and the file's path: nothing of where the file came
-// from. etag is its content id, "" for a file of the space's own folder.
+// from. etag is its content id, or fileTag of a file of the space's own folder.
 func fileHeaders(hdr http.Header, rel, etag string) {
 	ct, disposition := inlineTypes[strings.ToLower(path.Ext(rel))], "inline"
 	if ct == "" {

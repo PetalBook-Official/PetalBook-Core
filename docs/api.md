@@ -6301,7 +6301,7 @@ that is not in it is fetched by its id first (as for an old version), and
 later readers share that fetch; files
 not in the cache that are asked for together (the images of a page) are
 fetched in one request. The answer
-is the same as now except that it carries `ETag` (the content id) instead of
+is the same as now except that its `ETag` is the content id and it has no
 `Last-Modified`, so a browser revalidates with `If-None-Match` and gets `304`
 (finding a file's last commit would cost a walk of the history); the other
 headers are as now, and `Range` works on both (see "`GET
@@ -9559,8 +9559,11 @@ through the page endpoints.
 
 The answer carries `X-Content-Type-Options: nosniff`, a
 `Content-Security-Policy` that forbids scripts and sandboxes the document,
-and `Cache-Control: private, no-cache` with `Last-Modified`, so a browser
-revalidates with `If-Modified-Since` and gets `304`. `Range` requests work.
+and `Cache-Control: private, no-cache` with `ETag` and `Last-Modified`, so a
+browser revalidates and gets `304`. `Range` requests work, and `If-Range` with
+the `ETag` goes on with a download that was cut, also of a file made a moment
+ago. The tag of a file of the space's own folder is made from its size, the
+time of its last write and which file it is, without reading it.
 The content type comes from the extension, for a fixed list of image, audio,
 video, PDF and plain-text types; those are sent `Content-Disposition:
 inline`. A PDF is sent without the policy header, because browsers' PDF
