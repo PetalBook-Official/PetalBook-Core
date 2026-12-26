@@ -7,7 +7,17 @@ import { tmo } from '@/i18n/moderation'
 import { tp } from '@/i18n/people'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { addGroup, addPerson, shareSpace } from '@/api/fixtures/data/scenes'
-import { click, installDomShims, mount, pickRole, roleMenu, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  chooseRole,
+  click,
+  installDomShims,
+  mount,
+  pickRole,
+  roleMenu,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // The groups of a space's members, the view of everyone who can reach it, and "My groups", against the fixture server.
@@ -72,7 +82,7 @@ describe('the groups of a space: an owner', () => {
     // Anyone may find a group by name: it is the ordinary search endpoint, not the administration's.
     expect(m!.requests.some((r) => r.url.startsWith('/api/groups?q=eng'))).toBe(true)
     await click(adder()!.querySelector('input[type="checkbox"]'))
-    await type(adder()!.querySelector<HTMLSelectElement>('#add-people-role')!, 'editor')
+    await chooseRole(adder()!.querySelector('#add-people-role'), t.roles.editor)
     await click(button(tp.addSelected(1), adder()!))
     await settle(() => groupRows().length === 1, 'the group in the list')
     const post = m!.requests.find((r) => r.method === 'POST' && r.url.endsWith('/groups'))!

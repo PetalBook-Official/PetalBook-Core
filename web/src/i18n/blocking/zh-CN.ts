@@ -103,6 +103,8 @@ export const blockingZhCN = {
     hourAllows: (n: number) => `按每小时的邀请上限，现在可以邀请其中 ${n} 个。`,
     hourLimit: '已达到每小时邀请上限，请稍后重新导入这些行。',
     invitesFull: '此空间中待处理的邀请过多。',
+    hourLimitNow: '已达到每小时邀请上限，请稍后再试。',
+    notInvited: (n: number, why: string) => `${n} 个未邀请：${why}`,
     acceptNote: (name: string, email: string) =>
       `接受后，${name} 和其他管理者将看到 ${email} 属于你的账号，以及你的姓名和用户名。`,
     sent: (n: number) => (n === 1 ? '已发送邀请' : `已发送 ${n} 个邀请`),

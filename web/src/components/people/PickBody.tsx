@@ -1,21 +1,20 @@
 // Finding people or groups by name and ticking several, as the dialogs that add them do.
 
-import { useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { useState, type ClipboardEvent } from 'react'
 import { useGroupSearch } from '@/api/hooks'
 import { usePeopleSearch, type PeopleScope, type PersonRef } from '@/api/people'
 import { Spinner } from '@/components/common'
-import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Arrive, Reveal, Rows } from '@/components/ui/motion'
+import { Arrive, Reveal } from '@/components/ui/motion'
 import { useDebounced } from '@/lib/useDebounced'
 import { useHomeSearch } from '@/lib/features'
 import { tbl } from '@/i18n/blocking'
 import { tp } from '@/i18n/people'
-import { addressesIn } from '@/lib/addresses'
+import { addressesIn, splitAddresses } from '@/lib/addresses'
 import { Address } from './Address'
+import { Chosen } from './Chosen'
 import { addressPickId, type Adding } from './inviteRules'
 
 // Something to pick: a person (by username, which is what a batch names) or a group (by id).
@@ -27,6 +26,7 @@ export interface Pick {
   key: string
   // The label is an e-mail address, cut so that its domain stays.
   address?: boolean
+  group?: boolean
 }
 
 export interface Found {
@@ -40,6 +40,14 @@ export interface Found {
 // A whole "@name" or address is one account, and each time it is looked for counts: the typing rests longer first.
 const REST = 250
 const REST_WHOLE = 800
+
+const addressPick = (a: string): Pick => ({
+  id: addressPickId(a),
+  key: a,
+  label: a,
+  sub: tbl.members.inviteThis,
+  address: true,
+})
 
 // Where an address is invited, a whole one is offered at once and nothing is asked about it, also not about the part of
 // one while it is typed.
@@ -69,16 +77,10 @@ function usePicks(
           label: p.name,
           sub: p.username,
         }))
-      : (groups.data?.groups ?? []).map((g) => ({ id: g.id, key: g.id, label: g.name }))
+      : (groups.data?.groups ?? []).map((g) => ({ id: g.id, key: g.id, label: g.name, group: true }))
   if (local)
     return {
-      items: addresses.map((a) => ({
-        id: addressPickId(a),
-        key: a,
-        label: a,
-        sub: tbl.members.inviteThis,
-        address: true,
-      })),
+      items: addresses.map(addressPick),
       enough: addresses.length > 0,
       pending: false,
       error: false,
@@ -119,6 +121,7 @@ export function PickBody({
   return (
     <PickList
       {...{ q, setQ, found, selected, setSelected, excluded, help }}
+      fromAddress={invites ? addressPick : undefined}
       label={invites ? tbl.members.field : label}
       placeholder={
         invites ? picker.placeholderInvite : people ? tp.searchPeoplePlaceholder : tp.searchGroupsPlaceholder
@@ -142,6 +145,7 @@ export function PickList({
   selected,
   setSelected,
   excluded,
+  fromAddress,
 }: {
   label: string
   placeholder?: string
@@ -156,19 +160,32 @@ export function PickList({
   selected: Map<string, Pick>
   setSelected: (m: Map<string, Pick>) => void
   excluded: ReadonlySet<string>
+  // Set where addresses can be invited: what a pasted one is chosen as.
+  fromAddress?: (address: string) => Pick
 }) {
+  // What the last paste chose and left out.
+  const [pasted, setPasted] = useState<{ chosen: number; left: number } | null>(null)
+  if (pasted && selected.size === 0 && pasted.chosen > 0) setPasted(null)
+  // Several addresses pasted at once are chosen at once. What is no address stays in the field.
+  const paste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text')
+    if (!fromAddress || addressesIn(text).length < 2) return
+    e.preventDefault()
+    const { selectionStart, selectionEnd, value } = e.currentTarget
+    const from = selectionStart ?? value.length
+    const to = selectionEnd ?? value.length
+    const { addresses, rest } = splitAddresses(`${value.slice(0, from)} ${text} ${value.slice(to)}`)
+    const picks = addresses.map(fromAddress)
+    const taken = picks.filter((p) => !excluded.has(p.id))
+    setSelected(new Map([...selected, ...taken.map((p) => [p.id, p] as const)]))
+    setPasted({ chosen: taken.length, left: picks.length - taken.length })
+    setQ(rest)
+  }
   const toggle = (p: Pick) => {
     const next = new Map(selected)
     if (next.has(p.id)) next.delete(p.id)
     else next.set(p.id, p)
     setSelected(next)
-  }
-  const chosen = useRef<HTMLDivElement>(null)
-  // The button of the one taken back goes: the focus is on the next, else on the search.
-  const unpick = (p: Pick, at: number) => {
-    const buttons = [...(chosen.current?.querySelectorAll<HTMLElement>('button[data-pick]') ?? [])]
-    ;(buttons[at + 1] ?? buttons[at - 1] ?? document.getElementById('add-people-search'))?.focus()
-    toggle(p)
   }
   return (
     <div className="flex flex-col gap-3">
@@ -183,8 +200,22 @@ export function PickList({
           spellCheck={false}
           placeholder={placeholder}
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setPasted(null)
+            setQ(e.target.value)
+          }}
+          onPaste={paste}
         />
+        <div aria-live="polite">
+          <Reveal open={!!pasted}>
+            {pasted && (
+              <p className="text-xs break-words" data-slot="pasted">
+                {tp.pasted(pasted.chosen)}
+                {pasted.left > 0 && tp.pastedInvited(pasted.left)}
+              </p>
+            )}
+          </Reveal>
+        </div>
         {help && <p className="text-xs break-words text-muted-foreground">{help}</p>}
       </div>
       <div className="min-h-24 rounded-lg border" aria-live="polite">
@@ -237,43 +268,7 @@ export function PickList({
         </Arrive>
       </div>
       <Reveal open={selected.size > 0}>
-        <div ref={chosen} className="grid min-w-0 gap-1.5 text-sm">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium">{tp.selected(selected.size)}</span>
-            <Button type="button" variant="ghost" size="xs" onClick={() => setSelected(new Map())}>
-              {tp.clearSelected}
-            </Button>
-          </div>
-          <div className="max-h-24 overflow-y-auto overscroll-contain" data-slot="picked">
-            <Rows aria-label={tp.selected(selected.size)} className="flex flex-wrap gap-1.5">
-              {[...selected.values()].map((p, i) => (
-                <li
-                  key={p.id}
-                  className="flex h-7 max-w-full min-w-0 items-center gap-1 rounded-full border bg-secondary/60 pr-1 pl-2.5 text-xs"
-                >
-                  {p.address ? (
-                    <span className="w-52 max-w-full min-w-0">
-                      <Address value={p.label} />
-                    </span>
-                  ) : (
-                    <span className="truncate" title={p.label}>
-                      {p.label}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    data-pick=""
-                    aria-label={tp.unpick(p.label)}
-                    onClick={() => unpick(p, i)}
-                    className="flex size-5 shrink-0 touch-hit-y items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-                  >
-                    <X aria-hidden="true" className="size-3.5" />
-                  </button>
-                </li>
-              ))}
-            </Rows>
-          </div>
-        </div>
+        <Chosen selected={selected} onRemove={toggle} onClear={() => setSelected(new Map())} />
       </Reveal>
     </div>
   )

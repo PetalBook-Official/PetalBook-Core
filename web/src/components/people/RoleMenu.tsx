@@ -21,7 +21,7 @@ import { tsh } from '@/i18n/sharing'
 
 // The same marks as in the access of a page (sharing/general); a role the organization made has one of its own.
 const MARKS: Record<SpaceRole, LucideIcon> = { owner: Crown, editor: PencilLine, viewer: Eye }
-const markOf = (role: string) => (Object.hasOwn(MARKS, role) ? MARKS[role as SpaceRole] : UserCog)
+export const markOf = (role: string): LucideIcon => (Object.hasOwn(MARKS, role) ? MARKS[role as SpaceRole] : UserCog)
 
 export function RoleMenu({
   label,

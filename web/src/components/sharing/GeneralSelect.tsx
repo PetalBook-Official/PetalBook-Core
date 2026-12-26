@@ -37,6 +37,8 @@ export function ChoiceMenu({
   describedBy,
   align,
   marked = false,
+  field = false,
+  id,
   text,
   textClass = '',
   onChange,
@@ -52,6 +54,9 @@ export function ChoiceMenu({
   align: 'start' | 'end'
   // The field shows the icon of the choice, as its list does.
   marked?: boolean
+  // In a form: the look and the heights of a select (ui/native-select).
+  field?: boolean
+  id?: string
   // What the field says where that is none of the choices.
   text?: string
   textClass?: string
@@ -64,12 +69,13 @@ export function ChoiceMenu({
     // It is not disabled while a change is on its way: a disabled field would lose the focus.
     <DropdownMenu open={open && !busy} onOpenChange={(o) => setOpen(o && !busy)}>
       <DropdownMenuTrigger
+        id={id}
         data-slot={slot}
         data-return={slot}
         aria-label={t.fmt.labeled(label, text ?? now?.name ?? '')}
         aria-describedby={describedBy}
         aria-busy={busy || undefined}
-        className={`flex min-h-9 touch-hit-y w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-2.5 py-1.5 text-left text-sm outline-none transition-[color,background-color,border-color,opacity] hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted/50 dark:bg-input/30 ${busy ? 'opacity-70' : ''}`}
+        className={`flex touch-hit-y w-full min-w-0 items-center gap-2 rounded-lg border border-input px-2.5 text-left outline-none transition-[color,background-color,border-color,opacity] hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted/50 dark:bg-input/30 ${field ? 'min-h-8 bg-transparent py-1 pr-2 text-base pointer-coarse:min-h-9 md:text-sm' : 'min-h-9 bg-background py-1.5 text-sm'} ${busy ? 'opacity-70' : ''}`}
       >
         {Icon && (
           <Icon key={`${value}-icon`} aria-hidden="true" className="pb-fade size-4 shrink-0 text-muted-foreground" />

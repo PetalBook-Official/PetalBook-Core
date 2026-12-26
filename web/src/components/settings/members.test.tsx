@@ -10,6 +10,7 @@ import { tbl } from '@/i18n/blocking'
 import { tps } from '@/i18n/pageSharing'
 import { onButton } from '@/i18n/menuWords'
 import {
+  chooseRole,
   click,
   installDomShims,
   mount,
@@ -60,7 +61,7 @@ async function addViaPicker(query: string, role?: string) {
   await type(adder()!.querySelector<HTMLInputElement>('#add-people-search')!, query)
   await settle(() => adder()!.querySelector('input[type="checkbox"]') !== null, 'a result')
   await click(adder()!.querySelector('input[type="checkbox"]'))
-  if (role) await type(adder()!.querySelector<HTMLSelectElement>('#add-people-role')!, role)
+  if (role) await chooseRole(adder()!.querySelector('#add-people-role'), role)
   await click(adderButton(tbl.members.inviteSelected(1)))
   await settle(() => adder() === null, 'the dialog closed')
 }
@@ -138,7 +139,7 @@ describe('the members section: an owner', () => {
 
   it('invites from the picker with a role, and the list shows them as invited', async () => {
     await openAsOwner()
-    await addViaPicker('tang', 'viewer')
+    await addViaPicker('tang', t.roles.viewer)
     await showInvited()
     await settle(() => invitedRows().length === 1, 'the invitation')
     const sent = m!.requests.find((r) => r.method === 'POST' && r.url.endsWith('/members/batch'))!
@@ -370,8 +371,8 @@ const openAdder = async () => {
 const search = () => adder()!.querySelector<HTMLInputElement>('#add-people-search')!
 const candidates = () => [...adder()!.querySelectorAll('ul li label')]
 const asked = () => m!.requests.filter((r) => /\/people\?q=/.test(r.url))
-const option = (value: string) =>
-  adder()!.querySelector<HTMLOptionElement>(`#add-people-role option[value="${value}"]`)!
+const roleField = () => adder()!.querySelector('#add-people-role')!
+const choices = () => [...document.querySelectorAll('[role="menuitemradio"]')]
 
 describe('the members section: inviting an address', () => {
   it('offers a whole address at once, and asks the server nothing about it', async () => {
@@ -409,12 +410,15 @@ describe('the members section: inviting an address', () => {
     await openAsOwner()
     await openAdder()
     await type(search(), 'sam@example.org')
-    await type(adder()!.querySelector<HTMLSelectElement>('#add-people-role')!, 'owner')
+    await chooseRole(roleField(), t.roles.owner)
     expect(adder()!.textContent).not.toContain(tbl.members.ownerLater)
     await click(candidates()[0].querySelector('input'))
-    expect(option('owner').disabled).toBe(true)
-    expect(adder()!.querySelector<HTMLSelectElement>('#add-people-role')!.value).not.toBe('owner')
+    expect(roleField().textContent).not.toBe(t.roles.owner)
     expect(adder()!.textContent).toContain(tbl.members.ownerLater)
+    await click(roleField())
+    await settle(() => choices().length > 0, 'the roles')
+    const owner = choices().find((c) => c.textContent?.startsWith(t.roles.owner))!
+    expect(owner.getAttribute('aria-disabled')).toBe('true')
   })
 
   it('marks an address that waits already', async () => {

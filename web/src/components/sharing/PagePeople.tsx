@@ -254,6 +254,14 @@ export interface Candidate extends Pick {
   outside: boolean
 }
 
+const addressCandidate = (a: string): Candidate => ({
+  id: MAIL + a.toLowerCase(),
+  key: a,
+  label: a,
+  sub: words.inviteAbout,
+  outside: true,
+})
+
 function useCandidates(space: string, page: string, typed: string, v: PageSharing): Found & { items: Candidate[] } {
   const rested = useDebounced(typed.trim(), typed.trim().startsWith('@') ? REST_NAME : REST)
   const addresses = addressesIn(rested)
@@ -271,9 +279,7 @@ function useCandidates(space: string, page: string, typed: string, v: PageSharin
     mail: p.email.toLowerCase(),
   }))
   const invited = v.adding.outside.length
-    ? addresses
-        .filter((a) => !people.some((p) => p.mail === a.toLowerCase()))
-        .map((a) => ({ id: MAIL + a.toLowerCase(), key: a, label: a, sub: words.inviteAbout, outside: true }))
+    ? addresses.filter((a) => !people.some((p) => p.mail === a.toLowerCase())).map(addressCandidate)
     : []
   const items = [...people, ...invited]
   const pending = enough && !several && find.isFetching && items.length === 0
@@ -349,6 +355,7 @@ export function AddPagePeople({
         found={found}
         selected={selected}
         setSelected={setSelected}
+        fromAddress={v.adding.outside.length ? addressCandidate : undefined}
         excluded={new Set([...v.people.map((p) => p.id), ...v.invited.map((x) => MAIL + x.email.toLowerCase())])}
       />
       <Reveal open={picked.length > 0}>

@@ -7,7 +7,7 @@ import { Link } from 'react-router'
 import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRemoveGroup, useRemoveMember, useWithdrawAddress } from '@/api/hooks'
-import { peopleApi, usePickRunner } from '@/api/people'
+import { peopleApi, PickRefusal, usePickRunner } from '@/api/people'
 import { invitedIds, useInvitesTo } from '@/api/spaceInvites'
 import { tbl } from '@/i18n/blocking'
 import type { SpaceInfo } from '@/api/types'
@@ -15,6 +15,7 @@ import { FormNotice } from '@/components/auth/Field'
 import { InviteNotes } from '@/components/people/InviteNotes'
 import { inviteRole } from '@/components/people/inviteRules'
 import { PickBody, type Pick } from '@/components/people/PickBody'
+import { RoleField } from '@/components/people/RoleField'
 import { groupMemberError, memberError } from '@/components/settings/memberErrors'
 import { settingsPath } from '@/components/settings/sections'
 import { startRole, useSpaceRoleChoices } from '@/components/settings/SpaceRolePicker'
@@ -23,7 +24,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Steps } from '@/components/ui/motion'
-import { NativeSelect } from '@/components/ui/native-select'
 import { can } from '@/lib/permissions'
 import { settingsPreload } from '@/lib/preload'
 import { usePublicOrigin } from '@/lib/publicAddress'
@@ -250,6 +250,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
       toast.success(invites ? tbl.members.sent(selected.size) : tp.addedN(selected.size))
       onBack()
     },
+    invites,
   )
   const submit = async () => {
     setBusy(true)
@@ -257,6 +258,8 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
     try {
       await add([...selected.values()], picked.role)
     } catch (e) {
+      // What went in is not chosen any more.
+      if (e instanceof PickRefusal) setSelected((now) => new Map([...now].filter(([, x]) => !e.done.has(x.key))))
       notice.say(e instanceof Error ? e.message : tp.failed)
     }
     setBusy(false)
@@ -279,13 +282,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
       />
       <div className="grid gap-1.5 sm:max-w-56">
         <Label htmlFor="share-people-role">{tp.role}</Label>
-        <NativeSelect id="share-people-role" value={picked.role} onChange={(e) => setRole(e.target.value)}>
-          {picked.options.map((o) => (
-            <option key={o.value} value={o.value} disabled={o.disabled} title={o.title}>
-              {o.label}
-            </option>
-          ))}
-        </NativeSelect>
+        <RoleField id="share-people-role" value={picked.role} options={picked.options} onChange={setRole} />
       </div>
       <InviteNotes address={picked.address} adding={invite} />
       {/* It names everyone who was refused: many scroll. */}

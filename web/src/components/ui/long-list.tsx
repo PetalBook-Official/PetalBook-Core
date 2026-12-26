@@ -8,11 +8,11 @@ import { fold } from '@/lib/spaceList'
 const SEARCH_FROM = 10
 
 // Search and rows in steps for a list that is all on the client: `first` entries are drawn (all of them when left out),
-// `step` more at each press. A new query starts from the first ones again.
+// `step` more at each press. A new query starts from the first ones again. `from`: how many it takes to be searched.
 export function useLongList<T>(
   items: readonly T[],
   textOf: (item: T) => string,
-  { first = Infinity, step = first }: { first?: number; step?: number } = {},
+  { first = Infinity, step = first, from = SEARCH_FROM }: { first?: number; step?: number; from?: number } = {},
 ) {
   const [query, setQueryText] = useState('')
   const [count, setCount] = useState(first)
@@ -20,7 +20,7 @@ export function useLongList<T>(
     setQueryText(q)
     setCount(first)
   }
-  const search = items.length >= SEARCH_FROM
+  const search = items.length >= from
   const q = search ? fold(query.trim()) : ''
   const found = q === '' ? items : items.filter((x) => fold(textOf(x)).includes(q))
   return {

@@ -1,12 +1,11 @@
 import { useRef, useState } from 'react'
-import { Copy, FileUp } from 'lucide-react'
+import { Copy, FileUp, type LucideIcon } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { MAX_BATCH_ROWS, type BatchAnswer, type BatchRowIn, type BatchRowOut, type BatchRunner } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useToldByToast } from '@/components/layout/useSpaceState'
 import { readPeopleCsv } from '@/lib/csv'
@@ -15,6 +14,7 @@ import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
 import { tbl } from '@/i18n/blocking'
 import { rowReason } from './inviteRules'
+import { RoleField } from './RoleField'
 import { CARD_EDGE } from '@/lib/density'
 import { usePrivate } from '@/lib/privateEntry'
 import { Reveal } from '@/components/ui/motion'
@@ -25,6 +25,8 @@ export interface RoleOption {
   // A role the caller may not give (it holds permissions they lack): listed, not chosen.
   disabled?: boolean
   title?: string
+  // Its mark, where it is not the one of a space's role (RoleMenu).
+  icon?: LucideIcon
 }
 
 // The statuses of rows that a request would act on.
@@ -240,13 +242,13 @@ export function CsvBody({
           {roles && (
             <div className="grid gap-1.5 sm:max-w-56">
               <Label htmlFor="csv-default-role">{tp.csv.defaultRole}</Label>
-              <NativeSelect id="csv-default-role" value={csv.role} onChange={(e) => csv.setRole(e.target.value)}>
-                {roles.map((r) => (
-                  <option key={r.value} value={r.value} disabled={r.disabled} title={r.title}>
-                    {r.label}
-                  </option>
-                ))}
-              </NativeSelect>
+              <RoleField
+                id="csv-default-role"
+                label={tp.csv.defaultRole}
+                value={csv.role}
+                options={roles}
+                onChange={csv.setRole}
+              />
             </div>
           )}
         </div>

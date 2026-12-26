@@ -1,11 +1,10 @@
 import { useState, type ReactNode, type RefObject } from 'react'
 import { toast } from 'sonner'
-import { useBatchRunner, type BatchAnswer, type BatchRunner, type PeopleScope } from '@/api/people'
+import { PickRefusal, useBatchRunner, type BatchAnswer, type BatchRunner, type PeopleScope } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import { useQuestion } from '@/components/ui/question'
 import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
 import { tp } from '@/i18n/people'
 import { tbl } from '@/i18n/blocking'
 import { CsvBody, useCsvImport, type RoleOption } from './csvImport'
@@ -13,6 +12,7 @@ import { InviteNotes } from './InviteNotes'
 import { inviteRole, type Adding } from './inviteRules'
 import { PickBody, type Pick } from './PickBody'
 import { DialogTabs, ResponsiveDialog } from './ResponsiveDialog'
+import { RoleField } from './RoleField'
 import { useToldByToast } from '@/components/layout/useSpaceState'
 import { Reveal, useOpening } from '@/components/ui/motion'
 
@@ -108,6 +108,8 @@ function AddPeopleInner({
       onOpenChange(false)
     } catch (e) {
       if (told(e, lost ?? title)) return
+      // What went in is not chosen any more.
+      if (e instanceof PickRefusal) setSelected((now) => new Map([...now].filter(([, p]) => !e.done.has(p.key))))
       setError(e instanceof Error ? e.message : tp.failed)
     }
     setBusy(false)
@@ -214,13 +216,7 @@ function AddPeopleInner({
               {roles && (
                 <div className="grid gap-1.5 sm:max-w-56">
                   <Label htmlFor="add-people-role">{tp.role}</Label>
-                  <NativeSelect id="add-people-role" value={chosen.role} onChange={(e) => setRole(e.target.value)}>
-                    {chosen.options.map((r) => (
-                      <option key={r.value} value={r.value} disabled={r.disabled} title={r.title}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <RoleField id="add-people-role" value={chosen.role} options={chosen.options} onChange={setRole} />
                 </div>
               )}
               <InviteNotes address={chosen.address} adding={invite} />

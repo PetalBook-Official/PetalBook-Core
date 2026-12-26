@@ -109,6 +109,8 @@ export const blockingEn: BlockingMessages = {
       n === 1 ? 'The hourly limit allows 1 of these now.' : `The hourly limit allows ${n} of these now.`,
     hourLimit: 'The hourly limit is reached. Import these rows again later.',
     invitesFull: 'This space has too many open invitations.',
+    hourLimitNow: 'The hourly limit is reached. Try again later.',
+    notInvited: (n, why) => `${n} not invited: ${why}`,
     acceptNote: (name, email) =>
       `${name} and the others who manage this will see that ${email} is your account, with your name and username.`,
     sent: (n) => (n === 1 ? 'Invitation sent' : `${n} invitations sent`),

@@ -440,7 +440,7 @@ function AddMemberDialog({
 }) {
   const run = (rows: Parameters<typeof peopleApi.spaceBatch>[1], dryRun: boolean) =>
     peopleApi.spaceBatch(space, rows, dryRun)
-  const pick = usePickRunner(run)
+  const pick = usePickRunner(run, undefined, invites)
   const lost = useNotSaved()
   return (
     <AddPeopleDialog
