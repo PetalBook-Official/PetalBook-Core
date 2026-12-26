@@ -2080,11 +2080,11 @@ its own expiry and nobody is told; its link then answers `409 email_taken`.
 `400 invalid`, `400 email_not_ascii`, `409 email_limit` (10 addresses, the
 pending ones counted). While mail is off nothing can prove an address: every new
 address is `409 mail_not_configured`, and a site administrator sets it. The
-limits of "Mail caps" apply (`429 rate_limited`); they are taken after the rest
-of the request was stored, so a request that fails on another field (`409 exists`
-for a username) spends none, and one over them keeps the other fields it
-changed. Audit: `email_added` with `primary: true` when the request is accepted;
-when the link is followed `email_verified`, `email_released` where an account
+limits of "Mail caps" apply (`429 rate_limited`). A request that fails on another
+field (`409 exists` for a username) spends none of them, and one over them
+changes nothing: neither its other fields nor what was pending before. Only at
+`503 unavailable` are the other fields stored. Audit: `email_added` with
+`primary: true` when the request is accepted; when the link is followed `email_verified`, `email_released` where an account
 lost it, and `user_changed` or `email_primary_changed` (with `old`).
 
 ### `POST /api/account/password`
@@ -16444,10 +16444,13 @@ the user, whose `quota` is the person's own limits as they are now.
   `POST /api/account/emails`, `…/emails/verify` and a new `email` of
   `PATCH /api/account`) have limits of their own: in an hour 3 messages for one
   account and address, 10 for one account and the 5 of the caller's address,
-  over them `429 rate_limited`. One address also gets at most 3 such messages an
-  hour over all accounts; past that the request is answered as usual, nothing is
-  sent and the link sent before keeps working. They spend nothing of the 3 an
-  hour that a registration or another request to the address counts.
+  over them `429 rate_limited`. One address also gets at most 6 such messages an
+  hour over all accounts, more than one account or one caller's address may ask
+  for, so that neither can use them up; past that the request is answered as
+  usual, nothing is sent and the link this account sent there before keeps
+  working (where it waited to be added and is now typed as the primary one, it
+  makes it the primary one). They spend nothing of the 3 an hour that a
+  registration or another request to the address counts.
 - **A full table of counts** (10,000 addresses or callers) refuses nobody: new
   ones are counted approximately, in a fixed 1 MiB, erring only toward refusing
   early. The messages only the holder of an account can cause are counted in a
