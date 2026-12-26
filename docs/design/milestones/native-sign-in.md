@@ -1578,8 +1578,9 @@ keeps them, read-only.
    retried at the next start; the token is kept encrypted until then, marked
    for revocation, and not otherwise used.
 2. `POST /api/logout` in the partition, which ends the window's session.
-3. `session.clearStorageData()` on the partition; with `keep: true` its cookies and caches
-   only, and the texts in its storage stay for the same person's next sign-in.
+3. `session.clearStorageData()` on the partition; with `keep: true` its cookies, caches
+   and databases (the last answers of the server) only, and the texts in its localStorage stay for the same person's next
+   sign-in. A sign-out the app was ended in is finished at the next start, and only while nobody else has signed in.
 4. The engine gets `signed_out` and removes the account's copies.
 5. The account's entry in `account.json` is deleted, except for a pending
    revocation (`revoking`).

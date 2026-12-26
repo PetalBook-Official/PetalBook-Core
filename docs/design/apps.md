@@ -981,7 +981,7 @@ Calls (web to shell):
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
 | `account.reauthenticate` | `{provider, tenant?}`: slugs | As `signin.external` | The page goes to the provider, as today |
-| `account.signOut` | none; `{keep}` for a shell that lists `account.signOut.keep` as well | none, once this device holds nothing of the person any more (with `keep: true`: but the window's storage), without a network too; rejects when that failed | `POST /api/logout` as today |
+| `account.signOut` | none; `{keep}` for a shell that lists `account.signOut.keep` as well | none, once this device holds nothing of the person any more (with `keep: true`: but the texts in the window's localStorage), without a network too; rejects when that failed | `POST /api/logout` as today |
 | `app.readyToQuit` | none | none | Not needed |
 | `app.facts` (not built; `app.state` is the event) | none | The facts for `firstView` (§6.8) | Not needed |
 | `app.ready` | none, after the first screen (§10) | none | Not needed |
@@ -1048,8 +1048,10 @@ an app". A shell that lists `signin.finish` does all of this:
   asked to verify for.
 - Before `account.signOut` the page has asked what is to become of texts that were not sent, so the
   shell asks nothing itself. `keep: true` says that some stay on this device, of this person or of another who
-  signed in here before: the shell then leaves the storage of the window as it is, for their next sign-in
-  here. A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
+  signed in here before: the shell then leaves the window's localStorage as it is, for their next sign-in
+  here, and clears its cookies, caches and databases itself: the last answers of the server (§9.5) are there, and an app
+  that ends before the page has emptied `pb.signedIn` would show them at its next start.
+  A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
   gets no payload and takes everything away; the page then does not offer to keep
   them, and calls only once nothing is left or the person chose to delete.
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
@@ -1059,7 +1061,8 @@ an app". A shell that lists `signin.finish` does all of this:
   `keep` holds then too; a shell that does not list it is not called while texts are there.
 - A desktop shell without a sign-in of its own (no `account.signIn`) lists `account.signOut` and `account.signOut.keep` in
   the account's windows. What it ends is the page's session: it removes the cookies, answers without waiting for the
-  server, and sends `POST /api/logout` with the old session once there is a connection. The page does not send it. The
+  server, and sends `POST /api/logout` with the old session once there is a connection. The page does not send it.
+  When the shell can neither note that session on the disk nor tell the server, it rejects, and the person stays signed in. The
   account's other windows see `pb.signedIn` emptied and go to the sign-in page, also when the session cannot be asked for.
 - A page that uses the engine on a phone adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
   spaces kept there, which go with the sign-out (server-spaces-offline.md §7).

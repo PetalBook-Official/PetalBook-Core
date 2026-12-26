@@ -207,6 +207,27 @@ describe('whose it is', () => {
     }
   }, 40_000)
 
+  // The app was ended in a sign-out, after the shell had cleared this and before the page could empty the mark.
+  it('nothing is shown for a mark that a sign-out left, once what was kept is gone', async () => {
+    const id = await visited()
+    const draft = `pb.draft.${[me().id, 'elsewhere', '01FZ'].join('/')}`
+    localStorage.setItem(draft, '{"kept":true}')
+    fx.data.auth.signedIn = null
+    await shelf.clear()
+    expect(localStorage.getItem('pb.signedIn')).toBe(me().id)
+    for (const path of ['/', pageAt(id)]) {
+      net.fault(/./, { kind: 'reset' })
+      await start(path)
+      await nap(100)
+      expect(text()).not.toContain(TITLE)
+      expect(text()).not.toContain(fx.data.spaces[0].info.name)
+      expect(text()).not.toContain('最后一段')
+      expect(localStorage.getItem(draft)).toBe('{"kept":true}')
+      await stop()
+      net.clear()
+    }
+  }, 40_000)
+
   it('signing out takes it away', async () => {
     await visited()
     await start('/')
