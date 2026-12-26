@@ -43,10 +43,10 @@ func TestEveryErrorHasItsWord(t *testing.T) {
 		{err: &copies.Refusal{Code: "no_permission"}, word: "refused", server: "no_permission"},
 		{err: &copies.Unavailable{Offline: true, Err: io.EOF}, word: "offline"},
 		{err: &copies.Unavailable{Offline: true, Err: context.DeadlineExceeded}, word: "offline"}, // a dead network
-		{err: &copies.Unavailable{Err: io.EOF}, ctx: cancelled, word: "cancelled"},
-		{err: context.DeadlineExceeded, ctx: cancelled, word: "cancelled"},
+		{err: &copies.Unavailable{Err: io.EOF}, ctx: cancelled, word: "canceled"},
+		{err: context.DeadlineExceeded, ctx: cancelled, word: "canceled"},
 		{err: context.DeadlineExceeded, word: "failed"}, // a wait of the engine's own, as for a space in use
-		{err: wire.ErrCancelled, word: "cancelled"},
+		{err: wire.ErrCanceled, word: "canceled"},
 		{err: errors.New("anything else"), word: "failed"},
 	} {
 		ctx := tc.ctx
@@ -54,10 +54,10 @@ func TestEveryErrorHasItsWord(t *testing.T) {
 			ctx = context.Background()
 		}
 		f := wire.FaultOf(ctx, tc.err)
-		if f.Code != tc.word || f.Server != tc.server || f.Message == "" {
+		if f.Word != tc.word || f.Server != tc.server || f.Message == "" {
 			t.Errorf("%v: %+v, not %q %q", tc.err, f, tc.word, tc.server)
 		}
-		seen = append(seen, f.Code)
+		seen = append(seen, f.Word)
 	}
 	slices.Sort(seen)
 	all := slices.Sorted(slices.Values(wire.Words))

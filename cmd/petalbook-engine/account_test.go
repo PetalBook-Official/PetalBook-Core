@@ -751,13 +751,13 @@ func TestAccountASignOutIsGivenUp(t *testing.T) {
 			within(t, "sending", reached)
 			waitFor(t, "the sign-out", func() bool { _, ok := s.write(rev, "only here\n"); return !ok })
 			for _, name := range []string{"signOut", "forget"} { // neither is kept for later
-				if got := within(t, name, s.begin(t.Context(), name, `{"how":"discard"}`)); got["code"] != "cancelled" {
+				if got := within(t, name, s.begin(t.Context(), name, `{"how":"discard"}`)); got["code"] != "canceled" {
 					t.Fatalf("%s: %v", name, got)
 				}
 			}
 			if way == "cancel" {
 				s.call("cancel", nil)
-				if got := within(t, "the end of the sign-out", sending); got["code"] != "cancelled" {
+				if got := within(t, "the end of the sign-out", sending); got["code"] != "canceled" {
 					t.Errorf("%v", got)
 				}
 			} else {

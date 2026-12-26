@@ -247,21 +247,21 @@ func (a *accountServer) engine() *phone.Engine {
 // noAnswer is for a request of the page's that the engine did not answer. It has
 // not the mark of the engine's answers, so the page takes it for no answer.
 func noAnswer(w http.ResponseWriter, f wire.Fault) {
-	localapi.WriteError(w, http.StatusServiceUnavailable, f.Code, "The device's copy does not answer now.")
+	localapi.WriteError(w, http.StatusServiceUnavailable, f.Word, "The device's copy does not answer now.")
 }
 
 // page answers a request of the web app (phone.Engine.Handle).
 func (a *accountServer) page(w http.ResponseWriter, r *http.Request) {
 	e := a.engine()
 	if e == nil {
-		noAnswer(w, wire.Fault{Code: "closed"})
+		noAnswer(w, wire.Fault{Word: "closed"})
 		return
 	}
 	// One byte more than a route takes, so that a longer body is refused by the
 	// route, in its words. A body that did not come whole is never handed over.
 	body, err := io.ReadAll(io.LimitReader(r.Body, localapi.DefaultMaxBody+1))
 	if err != nil {
-		noAnswer(w, wire.Fault{Code: "failed"})
+		noAnswer(w, wire.Fault{Word: "failed"})
 		return
 	}
 	header := map[string]string{}
@@ -315,7 +315,7 @@ func (a *accountServer) call(w http.ResponseWriter, r *http.Request, name string
 			err = json.Unmarshal(body, &b)
 		}
 		if err != nil {
-			localapi.WriteJSON(w, http.StatusBadRequest, wire.Fault{Code: "failed", Message: "the body cannot be read"})
+			localapi.WriteJSON(w, http.StatusBadRequest, wire.Fault{Word: "failed", Message: "the body cannot be read"})
 			return
 		}
 	}
@@ -340,7 +340,7 @@ func (a *accountServer) call(w http.ResponseWriter, r *http.Request, name string
 	answer, err := do(ctx, b)
 	if err != nil {
 		f := wire.FaultOf(ctx, err)
-		a.log.Info("a call of the app's was refused", "call", name, "word", f.Code, "error", err)
+		a.log.Info("a call of the app's was refused", "call", name, "word", f.Word, "error", err)
 		localapi.WriteJSON(w, http.StatusConflict, f)
 		return
 	}
@@ -379,10 +379,10 @@ func (a *accountServer) takeTurn(ctx context.Context) (done func(), err error) {
 	if a.ctx.Err() != nil {
 		return nil, phone.ErrClosed
 	}
-	return nil, wire.ErrCancelled
+	return nil, wire.ErrCanceled
 }
 
-var errBusy = fmt.Errorf("%w: the account is being opened, closed or signed out", wire.ErrCancelled)
+var errBusy = fmt.Errorf("%w: the account is being opened, closed or signed out", wire.ErrCanceled)
 
 // turnNow is takeTurn for what deletes. It never waits: the shell may give up on a
 // call without this being noticed in time, and nothing is deleted for nobody.

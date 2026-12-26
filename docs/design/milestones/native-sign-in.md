@@ -1800,7 +1800,7 @@ PetalBook-Desktop (DS2, B1), in TypeScript:
 - the `basic_text` fallback writes nothing;
 - the account's engine (§12.5): the lines `token` and `changed`, and the answers
   `token`, `notNow` and `ended`; sign-out with each choice, and one that is
-  cancelled while it sends.
+  canceled while it sends.
 
 The end-to-end run against a real server and a real browser is a written
 checklist per system in the reports of DS2 and B1, as the kill tests of the desktop's

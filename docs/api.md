@@ -718,7 +718,7 @@ words below, `message` is for a log only, and `server` is the server's own code
 with `refused` and `ended`. A body that cannot be read is `400`.
 
 `open`, `close`, `signOut` and `forget` run one at a time. `open` and `close` wait for
-their turn; `signOut` and `forget` never do, and are `cancelled` at once while another
+their turn; `signOut` and `forget` never do, and are `canceled` at once while another
 of the four runs, so that nothing is deleted later than it was asked for. A call ends
 when the shell gives up on its request, but what had begun to delete goes on. `cancel`
 is for a sign-out of which the shell wants to hear the end.
@@ -728,7 +728,7 @@ is for a sign-out of which the shell wants to hear the end.
 | `open` | `origin`, `person`, `name`, `device`, `version`, `bridge`, `writes`, `metered`?, `proxy`?, `cacheLimit`? | Asks no server. `open` while an account is open. `disk_full` without room for the database, also to read. `left` when this account was signed out and its folder is still held by another program; no other account is stopped by that. `cacheLimit` 0 is 1 GiB |
 | `close` | none | Also when none is open |
 | `signOut` | `how`: `""`, `send`, `export` or `discard`; `exportTo` for `export`, a new folder outside DIR | Deletes what is kept. `unsent` for `""` with something unsent. After `left` the account is gone too; after any other word nothing was deleted and it stays open. The engine asks for a token during the call. While it runs, pages can be read and saves are refused. With `send` it takes as long as the connection does, up to 5 minutes in which nothing moves |
-| `cancel` | none | Ends every `signOut` and `forget` that has deleted nothing yet: its own answer is then `cancelled`, and all is as it was. One that is past that ends as it would have. Answers at once |
+| `cancel` | none | Ends every `signOut` and `forget` that has deleted nothing yet: its own answer is then `canceled`, and all is as it was. One that is past that ends as it would have. Answers at once |
 | `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. `left` while files of this person's signed-out account remain |
 | `keep` | `space` | `{"id"}`, the space's |
 | `drop` | `space`, `sure`? | Also when there is no copy. `unsent` unless `sure`, when it may be the last copy of a change |
@@ -743,9 +743,9 @@ other the account works as without a network, until an `event` names one that ca
 used. A loopback server is never reached through one.
 
 **The words**: `not_now`, `other_person`, `open`, `closed`, `paused`, `left`,
-`unsent`, `no_copy`, `disk_full`, `ended`, `refused`, `offline`, `cancelled`,
+`unsent`, `no_copy`, `disk_full`, `ended`, `refused`, `offline`, `canceled`,
 `failed`. The bindings of the phones have the same (`client/phone/wire`).
-`cancelled` is only for a call that the shell or the end of the process ended, or
+`canceled` is only for a call that the shell or the end of the process ended, or
 that found another one under way; a network that does not answer in time is
 `offline`. After `left` the files that remain are in nobody's way: every later `open`
 and `forget` tries to delete them.
