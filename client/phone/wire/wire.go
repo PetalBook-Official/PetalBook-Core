@@ -1,0 +1,190 @@
+// Package wire is what the shell of every app and the engine of an account
+// (petalbook.app/core/client/phone) say to each other, written down once: the
+// options of an open, the words for errors, the answer to a request for a token,
+// the state of the copies and the choices at a sign-out. The bindings of the
+// phones and "petalbook-engine account" on a computer each add only how it
+// crosses over.
+package wire
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+
+	"petalbook.app/core/client/copies"
+	"petalbook.app/core/client/phone"
+)
+
+// Options are the options of an open. Where the folder is, and so Dir, is the
+// shell's own to say; a command may take it from a flag.
+type Options struct {
+	Dir    string `json:"dir"`
+	Origin string `json:"origin"`
+	Person string `json:"person"`
+	Name   string `json:"name"`
+	// Device is the name the server shows for this device.
+	Device string `json:"device"`
+	// Version is the app's, OS the system's name and version, and Engine
+	// Core's: its release or commit.
+	Version string `json:"version"`
+	OS      string `json:"os"`
+	Engine  string `json:"engine"`
+	Bridge  int    `json:"bridge"`
+	// CacheLimit, Writes and Metered are those of phone.Options.
+	CacheLimit int64 `json:"cacheLimit"`
+	Writes     bool  `json:"writes"`
+	Metered    bool  `json:"metered"`
+	// Temp is a folder for temporary files, where the system gives Go none that
+	// it may write to (Android).
+	Temp string `json:"temp"`
+}
+
+// Phone are the options of phone.Open. The caller adds its Host, Transport,
+// Changed and Logger. platform is "android", "ios" or "desktop".
+func (o Options) Phone(platform string) phone.Options {
+	return phone.Options{Dir: o.Dir, Origin: o.Origin, Person: o.Person, Name: o.Name, Device: o.Device, CacheLimit: o.CacheLimit, Writes: o.Writes, Metered: o.Metered,
+		Client: copies.Client{Platform: platform, Version: o.Version, OS: o.OS, Bridge: o.Bridge, Engine: o.Engine}}
+}
+
+var (
+	// ErrLeft: the account is signed out, and the last of its files go with the
+	// next open of any account, or with a forget.
+	ErrLeft = errors.New("not all files of the account are deleted yet")
+	// ErrCancelled: the shell ended the call.
+	ErrCancelled = errors.New("the call was cancelled")
+)
+
+// Words are all the words that FaultOf has.
+var Words = []string{"not_now", "other_person", "open", "closed", "paused", "left", "unsent", "no_copy", "disk_full", "ended", "refused", "offline", "cancelled", "failed"}
+
+// Fault is an error as a shell gets it. Message is for a log, never for a
+// person: it may name files and addresses.
+type Fault struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	// Server is the server's own code, of "refused" and "ended".
+	Server string `json:"server,omitempty"`
+}
+
+// FaultOf says which word err is. ctx is the call's.
+func FaultOf(ctx context.Context, err error) Fault {
+	f := Fault{Code: "failed", Message: err.Error()}
+	var ended *copies.Ended
+	var refused *copies.Refusal
+	switch {
+	// First: whatever delayed the deleting, the account is gone.
+	case errors.Is(err, ErrLeft):
+		f.Code = "left"
+	case errors.Is(err, phone.ErrNotNow):
+		f.Code = "not_now"
+	case errors.Is(err, phone.ErrOtherPerson):
+		f.Code = "other_person"
+	case errors.Is(err, phone.ErrOpen):
+		f.Code = "open"
+	case errors.Is(err, phone.ErrClosed), errors.Is(err, copies.ErrClosed):
+		f.Code = "closed"
+	case errors.Is(err, copies.ErrPaused):
+		f.Code = "paused"
+	case errors.Is(err, copies.ErrUnsent):
+		f.Code = "unsent"
+	case errors.Is(err, copies.ErrNoCopy):
+		f.Code = "no_copy"
+	case errors.Is(err, copies.ErrDiskFull):
+		f.Code = "disk_full"
+	case errors.As(err, &ended):
+		f.Code, f.Server = "ended", ended.Code
+	case ctx.Err() != nil, errors.Is(err, ErrCancelled), errors.Is(err, context.DeadlineExceeded):
+		f.Code = "cancelled"
+	case errors.As(err, &refused):
+		f.Code, f.Server = "refused", refused.Code
+	case errors.As(err, new(*copies.Unavailable)):
+		f.Code = "offline"
+	case errors.Is(err, context.Canceled), errors.Is(err, io.ErrClosedPipe):
+		f.Code = "closed" // the engine, or the body, under a call that goes on
+	}
+	return f
+}
+
+// TokenAnswer is what a shell says when it is asked for a token: the token, or
+// NotNow (the sign-in cannot be read yet), or Ended (the server refused it for
+// good, in these words). None of them is no token now.
+type TokenAnswer struct {
+	Token  string `json:"token,omitempty"`
+	NotNow bool   `json:"notNow,omitempty"`
+	Ended  *Ended `json:"ended,omitempty"`
+}
+
+// Ended is phone.Ended as it crosses over.
+type Ended struct {
+	Code    string   `json:"code"`
+	Message string   `json:"message"`
+	Copies  string   `json:"copies"`
+	Remove  []string `json:"remove"`
+}
+
+// ParseTokenAnswer reads one. What cannot be read is no token now.
+func ParseTokenAnswer(b []byte) TokenAnswer {
+	var a TokenAnswer
+	if json.Unmarshal(b, &a) != nil {
+		return TokenAnswer{}
+	}
+	return a
+}
+
+// Result is what phone.Host.Token answers with.
+func (a TokenAnswer) Result() (string, error) {
+	switch {
+	case a.Ended != nil:
+		return "", &phone.Ended{Code: a.Ended.Code, Msg: a.Ended.Message, Copies: a.Ended.Copies, Remove: a.Ended.Remove}
+	case a.NotNow:
+		return "", phone.ErrNotNow
+	case a.Token == "":
+		return "", errors.New("the app has no token now")
+	}
+	return a.Token, nil
+}
+
+// State is what there is to say of the copies, in the form that the web app gets
+// too, at GET /device/api/copies. A space has the id it has on the server.
+type State = phone.Copies
+
+// StateOf is the State of an engine.
+func StateOf(e *phone.Engine) State { return e.State().View() }
+
+var ways = map[string]copies.Leaving{"": copies.NotAsked, "send": copies.SendFirst, "export": copies.ExportFirst, "discard": copies.DiscardThem}
+
+// Leaving is what the person chose at a sign-out for what is not sent: "" (not
+// asked), "send", "export" or "discard".
+func Leaving(how string) (copies.Leaving, error) {
+	way, ok := ways[how]
+	if !ok {
+		return 0, fmt.Errorf("%q says nothing about what is not sent", how)
+	}
+	return way, nil
+}
+
+// SignOut signs an open account out (phone.Engine.SignOut), with exportTo a new
+// folder for "export". After ErrLeft the account is gone too, and the engine is
+// closed; after any other error nothing was deleted, and it goes on.
+func SignOut(ctx context.Context, e *phone.Engine, how, exportTo string) error {
+	way, err := Leaving(how)
+	if err != nil {
+		return err
+	}
+	err = e.SignOut(ctx, way, exportTo)
+	if err != nil && !errors.Is(err, phone.ErrClosed) && e.Closed() {
+		err = fmt.Errorf("%w: %w", ErrLeft, err)
+	}
+	return err
+}
+
+// Forget is SignOut for an account that is not open (phone.Forget).
+func Forget(ctx context.Context, dir, origin, person, how, exportTo string) error {
+	way, err := Leaving(how)
+	if err != nil {
+		return err
+	}
+	return phone.Forget(ctx, dir, origin, person, way, exportTo)
+}

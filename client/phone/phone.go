@@ -1,8 +1,9 @@
-// Package phone is the engine as an app on a phone has it: one signed-in person
-// of one server, whose chosen spaces are kept on the device and can be read
-// without a network. What crosses to the app are strings, bytes, whole numbers
-// and a few small interfaces, so that a binding for each system adds nothing but
-// itself.
+// Package phone is the engine of an account as an app has it: one signed-in
+// person of one server, whose chosen spaces are kept on the device and can be
+// read without a network. An app on a phone has it built in; on a computer it
+// runs as "petalbook-engine account". What crosses to the app are strings,
+// bytes, whole numbers and a few small interfaces, so that each system adds
+// nothing but how they cross over (package wire).
 //
 // Everything of an account is in one folder of its own (account.go). Nothing on
 // the device is asked in the name of another person, and signing out is deleting
@@ -574,6 +575,14 @@ func (e *Engine) letGo() {
 	if e.claims--; e.claims == 0 {
 		release(e.root)
 	}
+}
+
+// Closed says whether Close has begun, whatever called it: a sign-out that got
+// as far as deleting does.
+func (e *Engine) Closed() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.closed
 }
 
 // Close ends all work and closes the files. The next Open goes on.

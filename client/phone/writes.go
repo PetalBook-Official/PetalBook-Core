@@ -49,7 +49,7 @@ func (e *Engine) routes() http.Handler {
 		mux.HandleFunc(p, e.onlineOnly)
 	}
 	mux.HandleFunc("GET /api/copies", func(w http.ResponseWriter, _ *http.Request) {
-		localapi.WriteJSON(w, http.StatusOK, e.State().view())
+		localapi.WriteJSON(w, http.StatusOK, e.State().View())
 	})
 	mux.HandleFunc("GET /api/copies/{space}/unsent", e.unsent)
 	mux.HandleFunc("POST /api/copies/{space}/settle", e.settle)
