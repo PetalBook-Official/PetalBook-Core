@@ -693,6 +693,80 @@ A desktop shell runs the engine as its child with the hidden flag
   than 30 seconds: `403`, no cookie. So the secret is never in a URL, and a
   ticket found later in a history is dead.
 
+### The engine of an account (`account`)
+
+`petalbook-engine account --dir DIR --app-launch [--listen 127.0.0.1:0]
+[--lock-wait 60s]` keeps the spaces of one signed-in person of one server for a
+desktop app: the engine of "Kept spaces on a phone" over loopback. Only a shell
+runs it (contract version 1, the `api` of the ready line). The secret, `--listen`,
+the ready line and the end of stdin are those of `--app-launch` above. Before it
+listens it takes the lock of DIR, waiting up to `--lock-wait` for an older
+process. No account is open at the start. Logs go to standard error.
+
+**Every request** carries `Authorization: Bearer <secret>` and a loopback `Host`;
+otherwise `403 forbidden`. There is no cookie and no ticket.
+
+**The page's requests**, `/device/api/…`, are answered as "Kept spaces on a phone"
+says, with `PetalBook-API: 1`. `503` without that header, with `closed` or another
+word as `error`, is no answer: no account is open, the process is stopping, or a
+write may or may not have been made.
+
+**The shell's calls** are `POST /account/<name>` with a JSON body, and
+`GET /account/state`. Success is `200` with the answer (`{}` where none is
+listed). A refusal is `409 {"code", "message", "server"}`: `code` is one of the
+words below, `message` is for a log only, and `server` is the server's own code
+with `refused` and `ended`. A body that cannot be read is `400`.
+
+`open`, `close`, `signOut` and `forget` run one at a time. `open` and `close` wait for
+their turn; `signOut` and `forget` never do, and are `cancelled` at once while another
+of the four runs, so that nothing is deleted later than it was asked for. A call ends
+when the shell gives up on its request, but what had begun to delete goes on. `cancel`
+is for a sign-out of which the shell wants to hear the end.
+
+| Call | Body | Answer and notes |
+|---|---|---|
+| `open` | `origin`, `person`, `name`, `device`, `version`, `bridge`, `writes`, `metered`?, `proxy`?, `cacheLimit`? | Asks no server. `open` while an account is open. `disk_full` without room for the database, also to read. `left` when this account was signed out and its folder is still held by another program; no other account is stopped by that. `cacheLimit` 0 is 1 GiB |
+| `close` | none | Also when none is open |
+| `signOut` | `how`: `""`, `send`, `export` or `discard`; `exportTo` for `export`, a new folder outside DIR | Deletes what is kept. `unsent` for `""` with something unsent. After `left` the account is gone too; after any other word nothing was deleted and it stays open. The engine asks for a token during the call. While it runs, pages can be read and saves are refused. With `send` it takes as long as the connection does, up to 5 minutes in which nothing moves |
+| `cancel` | none | Ends every `signOut` and `forget` that has deleted nothing yet: its own answer is then `cancelled`, and all is as it was. One that is past that ends as it would have. Answers at once |
+| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. `left` while files of this person's signed-out account remain |
+| `keep` | `space` | `{"id"}`, the space's |
+| `drop` | `space`, `sure`? | Also when there is no copy. `unsent` unless `sure`, when it may be the last copy of a change |
+| `export` | `space`, `dir`, a new folder outside DIR | Deletes nothing |
+| `state` | | The body of `GET /device/api/copies` |
+| `event` | `event`: `inFront`, `networkBack`, `signedInAgain`, `unlocked`, `metered` with `on`, `proxy` with `proxy` | `inFront` asks the server now; `networkBack` after being offline. There is no pause |
+| `token` | `ask`, and `token`, `notNow`, `ended` (`code`, `message`, `copies`, `remove`) or none of them | The answer to a line below. Also for an ask nobody waits for |
+
+`proxy` is what the system names for the server: `""` for the environment's,
+`direct` for none, or an `http`, `https`, `socks5` or `socks5h` address. With any
+other the account works as without a network, until an `event` names one that can be
+used. A loopback server is never reached through one.
+
+**The words**: `not_now`, `other_person`, `open`, `closed`, `paused`, `left`,
+`unsent`, `no_copy`, `disk_full`, `ended`, `refused`, `offline`, `cancelled`,
+`failed`. The bindings of the phones have the same (`client/phone/wire`).
+`cancelled` is only for a call that the shell or the end of the process ended, or
+that found another one under way; a network that does not answer in time is
+`offline`. After `left` the files that remain are in nobody's way: every later `open`
+and `forget` tries to delete them.
+
+**Lines on standard output** after the ready line, one JSON object each:
+
+- `{"type": "token", "ask": 7, "fresh": false}`: answer with the `token` call.
+  `fresh` says that the last token was refused. It is asked before every request
+  to the server; unanswered after 30 seconds is no token.
+- `{"type": "changed"}`, at most twice a second: `state` is another now.
+
+A shell ignores a line of another type, and reads all the time.
+
+**Ends.** At the end of stdin or at `SIGINT` or `SIGTERM` the engine takes no more
+requests, cancels a sign-out that has deleted nothing yet, and closes the account,
+which sends what it can for a few seconds. So it does when the shell was killed and
+nobody reads its output any more. The `token` call is answered until the
+process exits, so the shell goes on answering asks. After a kill every write that
+was answered is on the disk, and a sign-out that had begun to delete is finished
+by the next `open` or `forget`.
+
 `petalbook-engine version` prints `petalbook-engine <version>`, the version of
 the server built from the same commit. At `SIGINT` or `SIGTERM` the engine stops
 taking requests, waits for those in flight, writes the preferences kept in
@@ -14253,8 +14327,9 @@ yet that the copy is gone) or `removed`. `seen` is exact to the day. `lastFetch`
 
 A phone app has the engine in it (`client/phone`), which keeps spaces of one person of
 one server on the device. The app hands it each request of the web app whose address
-begins with `/device/api/` (`docs/design/apps.md` §6.9). Nothing listens on the network,
-and no cookie, credential or `Authorization` reaches it. The page chooses by the address
+begins with `/device/api/` (`docs/design/apps.md` §6.9). On a phone nothing listens on
+the network; a desktop app runs the engine as a process of its own ("The engine of an
+account"). No cookie, credential or `Authorization` of the page's reaches it. The page chooses by the address
 whom it asks, a server (`/api`) or the device.
 
 **The routes are the server's.** `/device/api/<route>` is asked and answers as

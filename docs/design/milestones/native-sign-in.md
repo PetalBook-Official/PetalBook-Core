@@ -112,7 +112,7 @@ never configured on its own:
 | Phone redirect | `<origin>/app/callback/ios`, `<origin>/app/callback/android` (claimed links) |
 | Sign-in and the window's session | `<origin>/api/app/signin`, `<origin>/api/app/session`, the window's allowed origin (apps.md §7.3) |
 | Interface updates | `<origin>/app/ui/` (apps.md §10) |
-| Engine sync | The shell passes the origin to the engine in the `--app-launch` handshake line. The engine syncs with no other origin and has no flag of its own for it. Today the engine accepts only a bare 43-character secret line; the JSON handshake with the origin is part of the desktop step (§12.5). |
+| Engine sync | The shell names the origin when it opens the account in `petalbook-engine account`. The engine syncs with no other origin and has no flag of its own for it (§12.5). |
 
 **Before the official server is online**, official builds show no sign-in and open
 this computer's pages. **A development build** is a separate package with its own
@@ -1540,28 +1540,26 @@ the request.
 
 ### 12.5 The engine's use of the token
 
-None of this exists in the engine yet. Today it accepts only a bare
-43-character secret line on stdin. The JSON handshake, the origin and the lines
-below are part of the desktop step.
+The kept spaces of the signed-in account are served by a process of its own,
+`petalbook-engine account`, the phones' engine behind loopback. It is started
+with the launch secret on stdin and the ready line on stdout, as the local engine
+is, and every request carries that secret as a bearer token. The calls and lines
+are in docs/api.md, "The engine of an account".
 
-- **The pinned origin.** The engine learns the origin once, in the
-  `--app-launch` handshake line on stdin
-  (`{"secret": "…", "origin": "https://app.petalbook.app"}`). It syncs with no
-  other host, and it follows no redirect to another host.
-- **Getting a token.** The shell writes the access token to the engine's stdin
-  as a line, `{"type": "token", "access": "…", "expiresIn": 590}`, after
-  each refresh. When the engine has none, or gets `401` from the server, it
-  writes `{"type": "need_token"}` to stdout. The shell refreshes
-  (single-flight) and answers.
+- **The pinned origin.** The shell names it when it opens the account (`open`).
+  The engine syncs with no other host, and follows no redirect.
+- **Getting a token.** The engine asks by a line on stdout,
+  `{"type": "token", "ask": 7, "fresh": false}`, and the shell answers with the
+  `token` call. It asks before every request to the server; after a `401` it asks
+  with `fresh`, and the shell refreshes (single-flight) before it answers.
 - **The engine never holds the refresh token**, never writes a token to disk,
   and never logs one (the log filter of apps.md §11 includes `Bearer`).
-- **Sign-out and removal.** On sign-out in the app the shell sends `{"type":
-  "signed_out"}`, and the engine stops syncing the account's spaces and removes
-  their copies (§12.6). On a refused refresh the
-  shell passes on what the server said, `{"type": "ended", "copies": "…",
-  "remove": […]}`. The engine applies it (server-spaces-offline.md §3.6). When
-  something was to be removed, it answers `{"type": "removed"}` once it is gone,
-  and the shell posts the receipt.
+- **An ended sign-in.** On a refused refresh the shell answers the next ask with
+  what the server said, `{"ended": {"code": "…", "copies": "…", "remove": […]}}`.
+  The engine applies it (server-spaces-offline.md §3.6), and sends the server the
+  receipt itself.
+- **Before the sign-in can be read** (a locked keychain) the shell answers
+  `notNow`, and nothing is concluded from that.
 
 ### 12.6 Sign-out in the app
 
@@ -1574,14 +1572,19 @@ the app asks about that. Only then are the steps below taken. Signing out here
 removes the copies. That is the difference from a sign-out made elsewhere, which
 keeps them, read-only.
 
-1. `POST /oauth/revoke` with the refresh token. If the network is down it is
+The engine goes first (the `signOut` call, or `forget` when no account is open):
+it may refuse, with `unsent` for example, and then all is as it was, the sign-in
+included.
+
+1. The engine removes the account's copies. It asks for a token once more, to tell
+   the server.
+2. `POST /oauth/revoke` with the refresh token. If the network is down it is
    retried at the next start; the token is kept encrypted until then, marked
    for revocation, and not otherwise used.
-2. `POST /api/logout` in the partition, which ends the window's session.
-3. `session.clearStorageData()` on the partition; with `keep: true` its cookies, caches
+3. `POST /api/logout` in the partition, which ends the window's session.
+4. `session.clearStorageData()` on the partition; with `keep: true` its cookies, caches
    and databases (the last answers of the server) only, and the texts in its localStorage stay for the same person's next
    sign-in. A sign-out the app was ended in is finished at the next start, and only while nobody else has signed in.
-4. The engine gets `signed_out` and removes the account's copies.
 5. The account's entry in `account.json` is deleted, except for a pending
    revocation (`revoking`).
 
@@ -1795,8 +1798,9 @@ PetalBook-Desktop (DS2, B1), in TypeScript:
   §6.9);
 - sign-out with the server stopped after typing: nothing is lost without an answer;
 - the `basic_text` fallback writes nothing;
-- the engine protocol lines (`token`, `need_token`, `signed_out`, `ended`,
-  `removed`).
+- the account's engine (§12.5): the lines `token` and `changed`, and the answers
+  `token`, `notNow` and `ended`; sign-out with each choice, and one that is
+  cancelled while it sends.
 
 The end-to-end run against a real server and a real browser is a written
 checklist per system in the reports of DS2 and B1, as the kill tests of the desktop's

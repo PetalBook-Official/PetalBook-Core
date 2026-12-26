@@ -562,7 +562,7 @@ func TestWhatIsKeptBesideASpaceIsTold(t *testing.T) {
 		if u := w.unsent(t); u.Aside != n {
 			t.Errorf("%d are told of, not %d", u.Aside, n)
 		}
-		for _, c := range w.e.State().view().Copies {
+		for _, c := range w.e.State().View().Copies {
 			if c.Space == w.bo.ID && c.Aside != n {
 				t.Errorf("%+v", c)
 			}

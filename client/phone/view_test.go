@@ -25,14 +25,14 @@ func TestASpaceHasTheServersID(t *testing.T) {
 		if code, b := get(t, e, "/api/spaces/"+w.bo.ID+"/pages/"+w.page); code != 200 || !strings.Contains(b, word) {
 			t.Fatalf("%d %s", code, b)
 		}
-		if s := e.State().view(); len(s.Copies) != 1 || s.Copies[0].Space != w.bo.ID || s.Copies[0].State != copies.StateOK || s.Copies[0].Synced == 0 {
+		if s := e.State().View(); len(s.Copies) != 1 || s.Copies[0].Space != w.bo.ID || s.Copies[0].State != copies.StateOK || s.Copies[0].Synced == 0 {
 			t.Fatalf("%+v", s)
 		}
 		if err := e.Drop(t.Context(), w.bo.ID, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if b, err := json.Marshal(e.State().view()); err != nil || string(b) != `{"copies":[]}` {
+	if b, err := json.Marshal(e.State().View()); err != nil || string(b) != `{"copies":[]}` {
 		t.Fatalf("%s %v", b, err)
 	}
 }

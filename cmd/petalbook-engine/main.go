@@ -2,7 +2,9 @@
 // local space to the web app on this machine, as "petalbook serve --space"
 // does, without any of the server's accounts, organizations, administration,
 // sign-in, mail or tokens. It is what the app clients ship
-// (docs/design/apps.md).
+// (docs/design/apps.md). Its "account" command keeps a signed-in account's
+// spaces on a computer for a desktop app, as the phones' apps do on a phone
+// (account.go).
 package main
 
 import (

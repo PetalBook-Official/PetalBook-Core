@@ -2,8 +2,8 @@ package copies
 
 import "golang.org/x/sys/windows"
 
-// freeDisk is how many bytes this account may still write where dir is.
-func freeDisk(dir string) (int64, error) {
+// FreeDisk is how many bytes this account may still write where dir is.
+func FreeDisk(dir string) (int64, error) {
 	p, err := windows.UTF16PtrFromString(dir)
 	if err != nil {
 		return 0, err
