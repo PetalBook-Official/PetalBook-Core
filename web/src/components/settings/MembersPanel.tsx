@@ -12,7 +12,8 @@ import {
 } from '@/api/hooks'
 import { Avatar } from '@/components/people/Avatar'
 import type { Member, MemberInvite, RoleRef, SpaceInfo } from '@/api/types'
-import { invitedPeople, useInvitesTo } from '@/api/spaceInvites'
+import { invitedIds, useInvitesTo } from '@/api/spaceInvites'
+import type { Adding } from '@/components/people/inviteRules'
 import { BlockDialog, type Blockee } from '@/components/people/BlockDialog'
 import { tbl } from '@/i18n/blocking'
 import { peopleApi, usePickRunner } from '@/api/people'
@@ -82,7 +83,13 @@ export function MembersPanel({ space }: { space: string }) {
   return (
     <div className={SECTION_STACK_Y}>
       <MembersAccess space={current} />
-      <MemberList space={current} members={members.data.members} invited={members.data.invited ?? []} manage={manage} />
+      <MemberList
+        space={current}
+        members={members.data.members}
+        invited={members.data.invited ?? []}
+        adding={members.data.adding}
+        manage={manage}
+      />
       {current.personal ? (
         <SettingsNote>{t.members.personalNote}</SettingsNote>
       ) : (
@@ -153,11 +160,13 @@ function MemberList({
   space,
   members,
   invited,
+  adding: inviting,
   manage,
 }: {
   space: SpaceInfo
   members: Member[]
   invited: MemberInvite[]
+  adding?: Adding
   manage: boolean
 }) {
   const qc = useQueryClient()
@@ -304,6 +313,7 @@ function MemberList({
             invited={invited}
             view={invitedView}
             manage={manage}
+            mail={inviting?.mail !== false}
             onBlock={acting ? setBlocking : undefined}
           />
         ) : (
@@ -379,6 +389,7 @@ function MemberList({
           members={members}
           invited={invited}
           invites={invites}
+          adding={inviting}
           options={picker.options}
           open={adding}
           onOpenChange={setAdding}
@@ -413,6 +424,7 @@ function AddMemberDialog({
   members,
   invited,
   invites,
+  adding,
   options,
   open,
   onOpenChange,
@@ -421,6 +433,7 @@ function AddMemberDialog({
   members: Member[]
   invited: MemberInvite[]
   invites: boolean
+  adding?: Adding
   options: RoleOption[]
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -437,10 +450,11 @@ function AddMemberDialog({
       lost={lost}
       description={invites ? tbl.members.inviteHelp : tp.addHelp}
       invites={invites}
+      adding={adding}
       kind="people"
       roles={options}
       defaultRole={startRole(options, 'editor')}
-      excluded={new Set([...members.map((m) => m.userId), ...invitedPeople(invited).map((i) => i.user.id)])}
+      excluded={new Set([...members.map((m) => m.userId), ...invitedIds(invited)])}
       scope={{ space }}
       pick={pick}
       csvRun={run}

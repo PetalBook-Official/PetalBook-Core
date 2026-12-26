@@ -37,12 +37,15 @@ export function InvitedList({
   invited,
   view,
   manage,
+  mail,
   onBlock,
 }: {
   space: SpaceInfo
   invited: MemberInvite[]
   view: ListView
   manage: boolean
+  // The server sends mail: without it there is nothing to send again.
+  mail: boolean
   onBlock?: (who: Blockee) => void
 }) {
   const words = tbl.members
@@ -101,7 +104,7 @@ export function InvitedList({
           <RowMenu
             label={t.fmt.labeled(tp.list.more, name)}
             actions={[
-              ...(manage && 'id' in i && i.resend !== null
+              ...(manage && mail && 'id' in i && i.resend !== null
                 ? [{ label: tps.people.resend, icon: <Send />, onSelect: () => void sendAgain(i.id) }]
                 : []),
               ...(onBlock && person

@@ -256,7 +256,7 @@ describe('MOCK_BLOCKING', () => {
     const fx = mock({ MOCK_BLOCKING: '1' })
     fx.data.auth.signedIn = fx.data.auth.users[0]!.id
     expect((get(fx, '/api/account/blocks').body as { blocks: [] }).blocks).toHaveLength(3)
-    expect((get(fx, '/api/account/space-invites').body as { invites: [] }).invites).toHaveLength(2)
+    expect((get(fx, '/api/account/space-invites').body as { invites: [] }).invites).toHaveLength(3)
     const mine = fx.data.spaces.find((s) => s.info.name === '家庭账本')!
     expect((get(fx, `/api/spaces/${mine.info.id}/members`).body as { invited: [] }).invited).toHaveLength(4)
   })

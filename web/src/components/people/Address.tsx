@@ -60,7 +60,11 @@ export function Address({ value, className = '' }: { value: string; className?: 
   }, [value])
   const shown = cut.of === value ? cut.shown : value
   return (
-    <span ref={box} className={`relative block min-w-0 overflow-hidden whitespace-nowrap ${className}`} title={value}>
+    <span
+      ref={box}
+      className={`relative block min-w-0 overflow-hidden whitespace-nowrap contain-inline-size ${className}`}
+      title={value}
+    >
       {shown === value ? (
         value
       ) : (

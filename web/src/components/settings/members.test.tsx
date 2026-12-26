@@ -170,7 +170,7 @@ describe('the members section: an owner', () => {
     await openAsOwner()
     await click(button(tbl.members.invite))
     await settle(() => adder() !== null, 'the add dialog')
-    expect(adder()!.textContent).toContain(tbl.picker.all)
+    expect(adder()!.textContent).toContain(tbl.picker.allInvite)
     await type(adder()!.querySelector<HTMLInputElement>('#add-people-search')!, 'a')
     expect(adder()!.textContent).toContain(tp.minChars)
     await type(adder()!.querySelector<HTMLInputElement>('#add-people-search')!, MOCK_ADMIN.username)
@@ -360,6 +360,81 @@ describe('the members section: invited addresses', () => {
     expect(sentToServer().filter((r) => /^DELETE .*\/invited\/[^/]+$/.test(r))).toHaveLength(2)
     await settle(() => sides() === null, 'no switch')
     expect(rows()).toHaveLength(1)
+  })
+})
+
+const openAdder = async () => {
+  await click(button(tbl.members.invite))
+  await settle(() => adder() !== null, 'the add dialog')
+}
+const search = () => adder()!.querySelector<HTMLInputElement>('#add-people-search')!
+const candidates = () => [...adder()!.querySelectorAll('ul li label')]
+const asked = () => m!.requests.filter((r) => /\/people\?q=/.test(r.url))
+const option = (value: string) =>
+  adder()!.querySelector<HTMLOptionElement>(`#add-people-role option[value="${value}"]`)!
+
+describe('the members section: inviting an address', () => {
+  it('offers a whole address at once, and asks the server nothing about it', async () => {
+    await openAsOwner()
+    await openAdder()
+    // An address that a person holds is offered like any other.
+    await type(search(), 'sam@example.org')
+    expect(candidates()).toHaveLength(1)
+    expect(candidates()[0].textContent).toContain('sam@example.org')
+    expect(candidates()[0].textContent).toContain(tbl.members.inviteThis)
+    await new Promise((r) => setTimeout(r, 900))
+    expect(asked()).toHaveLength(0)
+    await click(candidates()[0].querySelector('input'))
+    expect(adder()!.textContent).toContain(tbl.members.noteMail)
+    await click(adderButton(tbl.members.inviteSelected(1)))
+    await settle(() => adder() === null, 'the dialog closed')
+    const sent = m!.requests.find((r) => r.method === 'POST' && r.url.endsWith('/members/batch'))!
+    expect(JSON.parse(sent.body!)).toEqual({ rows: [{ user: 'sam@example.org', role: 'editor' }], dryRun: false })
+    await showInvited()
+    expect(invitedRows()[0]).toContain('sam@example.org')
+  })
+
+  it('takes several pasted addresses, each a choice of its own', async () => {
+    await openAsOwner()
+    await openAdder()
+    await type(search(), 'a@example.org, B@example.org；c@example.org a@example.org')
+    expect(candidates().map((c) => c.querySelector('[title]')?.getAttribute('title'))).toEqual([
+      'a@example.org',
+      'B@example.org',
+      'c@example.org',
+    ])
+  })
+
+  it('cannot make an address an owner, and says when they can be', async () => {
+    await openAsOwner()
+    await openAdder()
+    await type(search(), 'sam@example.org')
+    await type(adder()!.querySelector<HTMLSelectElement>('#add-people-role')!, 'owner')
+    expect(adder()!.textContent).not.toContain(tbl.members.ownerLater)
+    await click(candidates()[0].querySelector('input'))
+    expect(option('owner').disabled).toBe(true)
+    expect(adder()!.querySelector<HTMLSelectElement>('#add-people-role')!.value).not.toBe('owner')
+    expect(adder()!.textContent).toContain(tbl.members.ownerLater)
+  })
+
+  it('marks an address that waits already', async () => {
+    await openWithAddresses()
+    await openAdder()
+    await type(search(), 'sam@example.org')
+    expect(candidates()[0].querySelector('input')!.disabled).toBe(true)
+    // One that has ended can be invited again.
+    await type(search(), 'old@example.org')
+    expect(candidates()[0].querySelector('input')!.disabled).toBe(false)
+  })
+
+  it('says in the file check that owners cannot be invited by address', async () => {
+    await openAsOwner()
+    await openAdder()
+    await click([...adder()!.querySelectorAll('[role="tab"]')].find((b) => b.textContent === tp.tabCsv))
+    await type(adder()!.querySelector<HTMLTextAreaElement>('textarea')!, 'user,role\nsam@example.org,owner')
+    await click(adderButton(tp.csv.check))
+    await settle(() => adder()!.textContent!.includes(tp.status.forbidden), 'the check')
+    expect(adder()!.textContent).toContain(tbl.members.ownerLater)
   })
 })
 

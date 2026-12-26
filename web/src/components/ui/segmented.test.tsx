@@ -110,3 +110,17 @@ describe('the selected highlight', () => {
     expect(onChange).toHaveBeenCalledWith('a')
   })
 })
+
+// jsdom lays nothing out: these are the classes that keep the highlight under its choice and the words inside their
+// share, also where the group is only as wide as it needs ("Invited 1234").
+describe('equal shares', () => {
+  it('gives every choice one column of the same width, as wide as the longest words ask', () => {
+    const { radios } = draw('b', [...options])
+    const group = host!.querySelector('[data-slot="segmented"]')!
+    expect(group.className.split(' ')).toEqual(
+      expect.arrayContaining(['grid', 'grid-flow-col', 'auto-cols-[minmax(0,1fr)]']),
+    )
+    expect(group.className.split(' ')).not.toContain('flex')
+    for (const r of radios) expect(r.className.split(' ')).not.toContain('flex-1')
+  })
+})

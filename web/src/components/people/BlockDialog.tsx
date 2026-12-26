@@ -1,6 +1,6 @@
 // Blocking a person (docs/design/moderation.md, section 6): one dialog that asks, and, when the two still have spaces
-// or pages in common, goes on to list them with what can be done about each. Without `person` it takes a whole username
-// or address instead of asking.
+// or pages in common, goes on to list them with what can be done about each. Without `person` it takes a whole @username
+// instead of asking.
 
 import { useId, useState, type FormEvent } from 'react'
 import { CircleMinus, LogOut, UserMinus } from 'lucide-react'
@@ -44,7 +44,8 @@ export function BlockDialog({ person, onClose }: { person?: Blockee; onClose: ()
     e?.preventDefault()
     e?.stopPropagation()
     if (block.isPending) return
-    if (!person && !text.trim()) return setError(words.required)
+    // A block has to show whom it blocked, and so whose an address is: by name only.
+    if (!person && !/^@[^\s@]+$/.test(text.trim())) return setError(words.required)
     setError('')
     try {
       const got = await block.mutateAsync(person ? { id: person.id } : { text: text.trim() })

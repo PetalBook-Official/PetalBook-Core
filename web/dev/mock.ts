@@ -341,7 +341,8 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    the notice; `many`: a thousand refused words and sixty pages. Without it, too, text and names with
 //                    "zzrefuse" or "违禁示例" are refused
 //   MOCK_BLOCKING=1|many  blocked people, and invitations to spaces: three that wait for the administrator (with their
-//                    notices), two people and two addresses invited to "家庭账本" (which the administrator owns), and olive shares "团队" and
+//                    notices), two people and two addresses invited to "家庭账本" (which the administrator owns),
+//                    one more invitation to the administrator's address (the stop page of its mail is /mail/stop#x), and olive shares "团队" and
 //                    a page, so blocking her lists them; `many`: a hundred blocked people and twelve invitations
 //   MOCK_GITHUB=connected  the administrator has connected their GitHub account (Settings, Profile offers its picture)
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
@@ -827,6 +828,13 @@ function seedBlocking(d: FixtureData, many: boolean) {
   ]
   inviteTo(d, mine.info.id, 'alexandra.konstantinopolous-vanderbilt@department-of-comparative-literature.example.edu')
   inviteTo(d, mine.info.id, 'zhang.wei@example.com', 'viewer', { at: '2026-11-01T09:00:00Z', days: -3 })
+  // One to the administrator's own address, to answer on the list of spaces.
+  const theirs = sharedSpace(d, 'viewer', '读书会资料')
+  d.spaces = d.spaces.filter((s) => s !== theirs)
+  d.admin.otherSpaces.push(theirs)
+  d.area.members[theirs.info.id] = [{ userId: olive.id, role: 'owner' }]
+  d.auth.users[0]!.emailVerified = true
+  inviteTo(d, theirs.info.id, d.auth.users[0]!.email.toLowerCase(), 'viewer', { by: olive.id })
   const waiting = [addPerson(d, 'tang', { name: '唐果' }), addPerson(d, 'chen', { name: long })]
   waiting.forEach((u, i) =>
     d.area.spaceInvites.push({

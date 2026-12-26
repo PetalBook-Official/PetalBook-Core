@@ -7,15 +7,17 @@ import { flushSync } from 'react-dom'
 import { Users } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { putMember, useMembers, useSession, useSetGroupRole, useSetMemberRole } from '@/api/hooks'
+import { ApiError } from '@/api/client'
+import { putMember, useMembers, useResendAddress, useSession, useSetGroupRole, useSetMemberRole } from '@/api/hooks'
 import { invitedPeople } from '@/api/spaceInvites'
 import type { RoleRef, SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Address } from '@/components/people/Address'
+import { Address, AddressMark } from '@/components/people/Address'
 import { Avatar } from '@/components/people/Avatar'
 import { RoleMenu } from '@/components/people/RoleMenu'
 import { RowMenu } from '@/components/people/RowMenu'
 import { tbl } from '@/i18n/blocking'
+import { tps } from '@/i18n/pageSharing'
 import { tp } from '@/i18n/people'
 import { groupMemberError, memberError } from '@/components/settings/memberErrors'
 import { useSpaceRoleChoices } from '@/components/settings/SpaceRolePicker'
@@ -34,7 +36,8 @@ import { tsh } from '@/i18n/sharing'
 
 // Someone in the list, or a group.
 export interface Holder {
-  kind: 'person' | 'group' | 'invited'
+  // 'address' is an invitation to an address, by the invitation's id.
+  kind: 'person' | 'group' | 'invited' | 'address'
   id: string
   name: string
   // Someone who is in one of the groups too.
@@ -111,6 +114,16 @@ export function PeopleList({
   const setGroup = useSetGroupRole(space.id)
   // The row whose role is on its way.
   const [busy, setBusy] = useState<string | null>(null)
+  const resend = useResendAddress(space.id)
+  const sendAgain = async (id: string) => {
+    notice.say('')
+    try {
+      await resend.mutateAsync(id)
+      toast.success(tps.people.resent)
+    } catch (e) {
+      notice.say(e instanceof ApiError && e.code === 'rate_limited' ? tps.people.resendLater : memberError(e))
+    }
+  }
   if (members.isPending) return <Waiting rows={2} />
   if (members.isError) return <Failed onRetry={() => void members.refetch()} />
   const change = async (h: Holder, role: RoleRef) => {
@@ -187,6 +200,45 @@ export function PeopleList({
       </>
     ),
   }))
+  // The addresses last: nothing joins one to a person, also where the person is a member.
+  const addresses = (members.data.invited ?? []).flatMap((i) =>
+    'user' in i
+      ? []
+      : [
+          {
+            key: i.id,
+            words: [i.email],
+            leaving: leaving === i.id,
+            node: (
+              <>
+                <AddressMark />
+                <div className="min-w-0 flex-1 text-sm">
+                  <Address value={i.email} />
+                  <div className="truncate text-xs text-muted-foreground">
+                    {i.state === 'ended' ? tbl.members.ended : tbl.members.invited}
+                  </div>
+                </div>
+                <RoleWords>{spaceRoleName(i.role, [], picker.names)}</RoleWords>
+                {manage && (
+                  <RowMenu
+                    label={t.fmt.labeled(tp.list.more, i.email)}
+                    actions={[
+                      ...(i.resend !== null && members.data.adding?.mail !== false
+                        ? [{ label: tps.people.resend, onSelect: () => void sendAgain(i.id) }]
+                        : []),
+                      {
+                        label: tbl.members.withdraw,
+                        onSelect: () => onRemove({ kind: 'address', id: i.id, name: i.email }),
+                        destructive: true,
+                      },
+                    ]}
+                  />
+                )}
+              </>
+            ),
+          },
+        ],
+  )
   const rows = [...people, ...groups].map((r) => ({
     key: r.holder.id,
     words: [r.holder.name, r.username],
@@ -215,7 +267,7 @@ export function PeopleList({
   }))
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <LongList rows={[...rows, ...invited]} view={view} />
+      <LongList rows={[...rows, ...invited, ...addresses]} view={view} />
       <FormNotice attempt={notice.attempt} stale={notice.stale}>
         {notice.text}
       </FormNotice>

@@ -9,6 +9,8 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { tp } from '@/i18n/people'
 import { tbl } from '@/i18n/blocking'
 import { CsvBody, useCsvImport, type RoleOption } from './csvImport'
+import { InviteNotes } from './InviteNotes'
+import { inviteRole, type Adding } from './inviteRules'
 import { PickBody, type Pick } from './PickBody'
 import { DialogTabs, ResponsiveDialog } from './ResponsiveDialog'
 import { useToldByToast } from '@/components/layout/useSpaceState'
@@ -44,6 +46,8 @@ interface AddPeopleProps {
   lost?: string
   // What is picked is invited, not added at once (a space of the personal home).
   invites?: boolean
+  // Then what is said about an address that is chosen.
+  adding?: Adding
   // A tab of its own after the others (the invitation link of a tenant).
   // `holds` is set while it shows something that cannot be shown again, `busy` while that is being made.
   extra?: { label: string; body: ReactNode; holds?: RefObject<boolean>; busy?: RefObject<boolean> }
@@ -69,6 +73,7 @@ function AddPeopleInner({
   startOn,
   lost,
   invites = false,
+  adding,
 }: AddPeopleProps) {
   const [tab, setTab] = useState<Tab>(startOn ?? (pick ? 'pick' : csvRun ? 'csv' : 'extra'))
   const [selected, setSelected] = useState<Map<string, Pick>>(new Map())
@@ -85,6 +90,8 @@ function AddPeopleInner({
   )
 
   const tabBody = useOpening<HTMLDivElement>(tab)
+  const invite = invites ? (adding ?? { mail: true, registration: true }) : undefined
+  const chosen = inviteRole(roles ?? [], role, selected.keys())
 
   const tabs: { id: Tab; label: string }[] = []
   if (pick) tabs.push({ id: 'pick', label: tp.tabPick })
@@ -96,7 +103,7 @@ function AddPeopleInner({
     setBusy(true)
     setError('')
     try {
-      await pick([...selected.values()], role)
+      await pick([...selected.values()], chosen.role)
       toast.success(invites ? tbl.members.sent(selected.size) : tp.addedN(selected.size))
       onOpenChange(false)
     } catch (e) {
@@ -203,12 +210,12 @@ function AddPeopleInner({
         <div ref={tabBody} className="flex flex-col gap-4">
           {tab === 'pick' && (
             <>
-              <PickBody kind={kind} selected={selected} setSelected={setSelected} excluded={excluded} scope={scope} />
+              <PickBody {...{ kind, selected, setSelected, excluded, scope, invite }} />
               {roles && (
                 <div className="grid gap-1.5 sm:max-w-56">
                   <Label htmlFor="add-people-role">{tp.role}</Label>
-                  <NativeSelect id="add-people-role" value={role} onChange={(e) => setRole(e.target.value)}>
-                    {roles.map((r) => (
+                  <NativeSelect id="add-people-role" value={chosen.role} onChange={(e) => setRole(e.target.value)}>
+                    {chosen.options.map((r) => (
                       <option key={r.value} value={r.value} disabled={r.disabled} title={r.title}>
                         {r.label}
                       </option>
@@ -216,6 +223,7 @@ function AddPeopleInner({
                   </NativeSelect>
                 </div>
               )}
+              <InviteNotes address={chosen.address} adding={invite} />
               <Reveal open={!!error}>
                 <FormMessage>{error}</FormMessage>
               </Reveal>

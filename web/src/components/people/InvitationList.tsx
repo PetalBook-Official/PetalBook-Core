@@ -19,6 +19,8 @@ export interface InvitationRow {
   key: string
   title: string
   under: string
+  // What accepting tells the other side.
+  note?: string
   // Who invites, to block or report them from the row.
   by: { id?: string; name: string }
   busy: boolean
@@ -61,7 +63,10 @@ export function InvitationList({
               {/* In a narrow window the answers stand at the end of the second line, beside who asks and when: the
                   words above have the whole width. In a wide one they are beside both lines. */}
               <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2.5 py-2 md:py-1.5">
-                <span className="text-sm [overflow-wrap:anywhere] max-md:col-span-2">{x.title}</span>
+                <span className="text-sm [overflow-wrap:anywhere] max-md:col-span-2">
+                  {x.title}
+                  {x.note && <span className="block text-xs text-muted-foreground">{x.note}</span>}
+                </span>
                 <span className="col-start-1 row-start-2 text-xs [overflow-wrap:anywhere] text-muted-foreground max-md:pt-1.5">
                   {x.under}
                 </span>

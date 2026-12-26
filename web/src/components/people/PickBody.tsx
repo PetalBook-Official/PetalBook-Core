@@ -14,6 +14,9 @@ import { useDebounced } from '@/lib/useDebounced'
 import { useHomeSearch } from '@/lib/features'
 import { tbl } from '@/i18n/blocking'
 import { tp } from '@/i18n/people'
+import { addressesIn } from '@/lib/addresses'
+import { Address } from './Address'
+import { addressPickId, type Adding } from './inviteRules'
 
 // Something to pick: a person (by username, which is what a batch names) or a group (by id).
 export interface Pick {
@@ -22,6 +25,8 @@ export interface Pick {
   sub?: string
   // What the add action is given for it.
   key: string
+  // The label is an e-mail address, cut so that its domain stays.
+  address?: boolean
 }
 
 export interface Found {
@@ -36,10 +41,22 @@ export interface Found {
 const REST = 250
 const REST_WHOLE = 800
 
-function usePicks(kind: 'people' | 'groups', q: string, scope?: PeopleScope, home = false): Found {
+// Where an address is invited, a whole one is offered at once and nothing is asked about it, also not about the part of
+// one while it is typed.
+function usePicks(
+  kind: 'people' | 'groups',
+  q: string,
+  scope?: PeopleScope,
+  home = false,
+  invites = false,
+): Found & { partial: boolean } {
+  const addresses = invites ? addressesIn(q) : []
+  const addressing = (text: string) => invites && text.indexOf('@') > 0
+  const local = addresses.length > 0 || addressing(q.trim())
   const whole = home && q.includes('@')
   const text = useDebounced(q.trim(), whole ? REST_WHOLE : REST)
-  const people = usePeopleSearch(text, kind === 'people' && !(home && text === '@'), scope)
+  const asks = kind === 'people' && !(home && text === '@') && !local && !addressing(text)
+  const people = usePeopleSearch(text, asks, scope)
   const groups = useGroupSearch(text, kind === 'groups')
   const enough = [...text].length >= (kind === 'people' ? (home && text.startsWith('@') ? 3 : 2) : 1)
   const query = kind === 'people' ? people : groups
@@ -53,7 +70,22 @@ function usePicks(kind: 'people' | 'groups', q: string, scope?: PeopleScope, hom
           sub: p.username,
         }))
       : (groups.data?.groups ?? []).map((g) => ({ id: g.id, key: g.id, label: g.name }))
-  return { items, enough, pending: enough && query.isFetching && items.length === 0, error: enough && query.isError }
+  if (local)
+    return {
+      items: addresses.map((a) => ({
+        id: addressPickId(a),
+        key: a,
+        label: a,
+        sub: tbl.members.inviteThis,
+        address: true,
+      })),
+      enough: addresses.length > 0,
+      pending: false,
+      error: false,
+      partial: addresses.length === 0,
+    }
+  const pending = enough && query.isFetching && items.length === 0
+  return { items, enough, pending, error: enough && query.isError, partial: false }
 }
 
 // The search and its answers, with a box to tick at each.
@@ -64,6 +96,7 @@ export function PickBody({
   excluded,
   scope,
   label = kind === 'people' ? tp.searchPeople : tp.searchGroups,
+  invite,
 }: {
   kind: 'people' | 'groups'
   selected: Map<string, Pick>
@@ -71,19 +104,26 @@ export function PickBody({
   excluded: ReadonlySet<string>
   scope?: PeopleScope
   label?: string
+  // Set where addresses are invited too.
+  invite?: Adding
 }) {
   const [q, setQ] = useState('')
   const people = kind === 'people'
   // In the personal home who is listed follows a setting, which is told there only.
   const setting = useHomeSearch()
   const home = people && !scope?.group ? setting : undefined
-  const found = usePicks(kind, q, scope, !!home)
+  const invites = people && !!invite
+  const found = usePicks(kind, q, scope, !!home, invites)
+  const picker = tbl.picker
+  const help = !home ? (people ? tp.tenantOnly : '') : invites ? picker[`${home}Invite`] : picker[home]
   return (
     <PickList
-      {...{ label, q, setQ, found, selected, setSelected, excluded }}
-      placeholder={people ? tp.searchPeoplePlaceholder : tp.searchGroupsPlaceholder}
-      help={home ? tbl.picker[home] : people ? tp.tenantOnly : ''}
-      start={people ? tp.minChars : tp.typeToSearch}
+      {...{ q, setQ, found, selected, setSelected, excluded, help }}
+      label={invites ? tbl.members.field : label}
+      placeholder={
+        invites ? picker.placeholderInvite : people ? tp.searchPeoplePlaceholder : tp.searchGroupsPlaceholder
+      }
+      start={found.partial ? tbl.members.wholeAddress : people ? tp.minChars : tp.typeToSearch}
     />
   )
 }
@@ -176,10 +216,18 @@ export function PickList({
                     >
                       <Checkbox checked={already || selected.has(p.id)} disabled={already} onChange={() => toggle(p)} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{p.label}</span>
+                        {p.address ? (
+                          <Address value={p.label} />
+                        ) : (
+                          <span className="block truncate font-medium">{p.label}</span>
+                        )}
                         {p.sub && <span className="block truncate text-xs text-muted-foreground">{p.sub}</span>}
                       </span>
-                      {already && <span className="text-xs text-muted-foreground">{tp.alreadyIn}</span>}
+                      {already && (
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {p.address ? tbl.members.alreadyInvited : tp.alreadyIn}
+                        </span>
+                      )}
                     </label>
                   </li>
                 )
@@ -203,9 +251,15 @@ export function PickList({
                   key={p.id}
                   className="flex h-7 max-w-full min-w-0 items-center gap-1 rounded-full border bg-secondary/60 pr-1 pl-2.5 text-xs"
                 >
-                  <span className="truncate" title={p.label}>
-                    {p.label}
-                  </span>
+                  {p.address ? (
+                    <span className="w-52 max-w-full min-w-0">
+                      <Address value={p.label} />
+                    </span>
+                  ) : (
+                    <span className="truncate" title={p.label}>
+                      {p.label}
+                    </span>
+                  )}
                   <button
                     type="button"
                     data-pick=""

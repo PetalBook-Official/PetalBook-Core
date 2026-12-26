@@ -37,6 +37,7 @@ import { shortDate } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
+import { tbl } from '@/i18n/blocking'
 import { tps } from '@/i18n/pageSharing'
 import { tsh } from '@/i18n/sharing'
 
@@ -207,6 +208,7 @@ function Invitations({
         key: `${x.space}/${x.page}`,
         title: words.invitedBy(x.by),
         under: `${x.access === 'edit' ? words.canEdit : words.canRead} · ${words.sentTo(x.email)}`,
+        note: tbl.members.acceptNote(x.by, x.email),
         by: { id: x.byId, name: x.by },
         busy: answer.isPending && answer.variables.space === x.space && answer.variables.page === x.page,
         onAnswer: (yes) => void say(x, yes),
