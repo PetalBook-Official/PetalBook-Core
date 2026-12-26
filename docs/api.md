@@ -15888,6 +15888,9 @@ An address that is invited to a space (`space_invite`, "Inviting an address to a
 - It names the address, and says that the invitation is found by signing in with an account that has it, or, only while
   registration is open here, by making one with it. That depends on the setting alone.
 - It is in the language of the inviter, never of the holder. An address of an account and one of nobody's get the same.
+- It is not sent when it would not help or is not wanted, and is counted all the same: the invitation was declined, or
+  the address is that of a person who has the space or the page already or blocked the inviter, or of an account that is
+  disabled or in the recycle bin. The inviter is told nothing of it.
 - The link is `<public url>/spaces?invited=1`, or the page's address with `?invited=1`: no secret, no address. At the
   end is the link that stops such mail, `<public url>/mail/stop#<token>`.
 - It goes by the site's sender always ("Which sender a message uses"), and is held to the tenant's allowance
