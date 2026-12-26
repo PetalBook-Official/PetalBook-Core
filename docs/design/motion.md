@@ -115,7 +115,7 @@ A change of theme or palette touches every element. A transition on each of them
 | Tools of the editing bar, as it widens or narrows (`Rows`) | 200 ms | 150 ms |
 | Top bar and format bar, while a phone held sideways is typed on | with the keyboard, in its time and curve | with the keyboard, in its time and curve |
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
-| The settings, and a page of them over their list (narrower than 768 px) | as [a page](#from-page-to-page) | as a page |
+| The settings, a page of them over their list, and a page below that one (narrower than 768 px) | as [a page](#from-page-to-page) | as a page |
 
 A drawer or a panel at a side (the sidebar, the administration's and its records' drawers, the history's list, backlinks, a peek) goes its whole width on a window narrower than 768 px, in one piece and never see-through; only the ground fades. On a wider window it slides a little and fades. A peek closed beside its listing goes on as a copy; nothing waits for it.
 
@@ -133,7 +133,7 @@ The suggestions of a field, and the entries of a menu that is typed in, change a
 
 A dialog that goes from one state to another (a plan, then its job) does it as [Steps](#steps). What the answer has said already is shown with the new state, so that nothing stands empty between the two.
 
-The list of the settings stays under the page that covers it, so it is where it was when the page goes; the row of that page has the focus and is marked for a second. A step back or forward that the browser has drawn itself (a swipe, `lib/swiped`) has no motion of the app's, and neither has one of a browser that does not say whether it did.
+The list of the settings stays under the page that covers it, so it is where it was when the page goes; the row of that page has the focus and is marked for a second. A step back or forward that the browser has drawn itself (a swipe, `lib/swiped`) has no motion of the app's, and neither has one of a browser that does not say whether it did. A page below a section (`/settings/security/add`) lies over that section in the same way, and the button that opened it has the focus again. In a wide window it takes the section's place as another section does, with a fade.
 
 ### Sheets
 

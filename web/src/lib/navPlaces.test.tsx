@@ -778,6 +778,7 @@ describe('a shell that keeps pictures of pages', () => {
       '/s/a/f/Work',
       '/s/a/p/1',
       '/settings/security',
+      '/settings/security/add',
       '/admin',
       '/s/a/search',
     ])

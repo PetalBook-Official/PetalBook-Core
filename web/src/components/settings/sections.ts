@@ -191,10 +191,27 @@ export function resolveSection(requested: string | undefined, v: Visibility): Se
   return defaultSection(v)
 }
 
-// `/settings/<section>` -> the section; `/settings` -> null (no section named);
+// The pages below a section, each at an address under the section's: `/settings/security/add`.
+export type BelowId = 'add'
+const BELOW: Partial<Record<SectionId, readonly BelowId[]>> = { security: ['add'] }
+
+export const belowPath = (section: SectionId, below: BelowId) => `/settings/${section}/${below}`
+
+// What an address of the settings names: a section, by any name, and a page below it. null: not an address of the
+// settings, which nothing deeper than these is.
+export function settingsPlace(pathname: string): { section?: string; below?: BelowId } | null {
+  const m = /^\/settings(?:\/([^/]+)(?:\/([^/]+))?)?\/?$/.exec(pathname)
+  if (!m) return null
+  const [, section, deeper] = m
+  if (deeper === undefined) return { section }
+  const below = isSectionId(section) ? BELOW[section]?.find((b) => b === deeper) : undefined
+  return below ? { section, below } : null
+}
+
+// `/settings/<section>` (or a page below it) -> the section; `/settings` -> null (no section named);
 // anything else is not a settings address.
 export function sectionFromPath(pathname: string): SectionId | null | undefined {
-  const m = /^\/settings(?:\/([^/]*))?\/?$/.exec(pathname)
-  if (!m) return undefined
-  return isSectionId(m[1]) ? m[1] : null
+  const place = settingsPlace(pathname)
+  if (!place) return undefined
+  return isSectionId(place.section) ? place.section : null
 }
