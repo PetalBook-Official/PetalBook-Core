@@ -24,7 +24,7 @@ import { groupTodos, whenText } from '@/lib/todoTime'
 import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
 import { TodoRow, type RowActions } from './TodoRow'
 import { useTodosAvailable } from './useTodosAvailable'
-import { ROW_LIST, ROW_LIST_OUT } from '@/lib/listRow'
+import { ROW_LIST, ROW_LIST_OUT, ROW_ONE } from '@/lib/listRow'
 import { Reveal, Rows } from '@/components/ui/motion'
 
 const MAX_TITLE = 200
@@ -272,7 +272,7 @@ export default function TodosPage() {
                   type="button"
                   aria-expanded={doneOpen}
                   onClick={() => setDoneOpen((o) => !o)}
-                  className="flex min-h-9 w-full items-center gap-1 rounded-lg bg-muted pl-0.5 text-left text-sm font-medium outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_5%)] focus-visible:ring-2 focus-visible:ring-ring/50 active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_10%)] pointer-coarse:min-h-row pointer-coarse:text-[0.9375rem]"
+                  className={`${ROW_ONE} flex w-full items-center gap-1 rounded-lg bg-muted pl-0.5 text-left text-sm font-medium outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_5%)] focus-visible:ring-2 focus-visible:ring-ring/50 active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_10%)] pointer-coarse:text-[0.9375rem]`}
                 >
                   <span className="flex size-9 shrink-0 items-center justify-center">
                     <CircleCheck
