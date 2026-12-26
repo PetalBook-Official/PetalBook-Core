@@ -2,6 +2,7 @@
 // may change what or about the last owner: a test that needs a refusal says so with `fx.fail`.
 
 import type {
+  AddressInvite,
   EffectiveMember,
   GroupMember,
   Member,
@@ -18,7 +19,7 @@ import type { FixtureData, SpaceData } from '../data/model.ts'
 import type { UserRec } from '../data/people.ts'
 import { blockedBy, homeSearch, invitesTo, stillOwns } from '../data/blocks.ts'
 import { openToOf } from '../data/sharing.ts'
-import { Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { newId, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { actingTenant, HOME_ID } from '../places.ts'
 import { spaceOf } from './files.ts'
 import { permissionsOfKeys } from './roles.ts'
@@ -149,16 +150,44 @@ function invite(c: Ctx, s: SpaceData, userId: string, role: RoleRef) {
   })
 }
 
-// The open invitations as GET members says them: newest first, only for who manages members.
-function invitedList(d: FixtureData, s: SpaceData): MemberInvite[] {
+const DAY = 86_400_000
+// Between the mails of one invitation, and how many there are in all.
+const RESEND_MS = 600_000
+const SENDS = 5
+
+function addressRow(d: FixtureData, x: AreaData['addressInvites'][number], now: number): AddressInvite {
+  const by = userOf(d, x.by)
+  const ended = x.expires <= now
+  return {
+    id: x.id,
+    email: x.email,
+    role: x.role,
+    by: by ? personRef(by) : null,
+    created: x.at,
+    state: ended ? 'ended' : 'waiting',
+    expires: rfc3339(x.expires),
+    resend: ended || x.sent >= SENDS ? null : rfc3339(x.last + RESEND_MS),
+  }
+}
+
+// An invitation that ended stays in the list for 30 days more.
+const listed = (d: FixtureData, s: SpaceData, now: number) =>
+  d.area.addressInvites.filter((x) => x.space === s.info.id && x.expires + 30 * DAY > now)
+
+// The open invitations as GET members says them: those that wait first, then newest first; only for who manages members.
+function invitedList(d: FixtureData, s: SpaceData, now: number): MemberInvite[] {
   if (!invitesTo(d, s) || !s.info.permissions.includes('members')) return []
-  return d.area.spaceInvites
+  const people = d.area.spaceInvites
     .filter((i) => i.space === s.info.id && stillOwns(d, i.space, i.by))
     .flatMap((i) => {
       const u = userOf(d, i.userId)
       const by = userOf(d, i.by)
       return u ? [{ user: personRef(u), role: i.role, by: by ? personRef(by) : null, created: i.at }] : []
     })
+  const ended = (i: MemberInvite) => ('state' in i && i.state === 'ended' ? 1 : 0)
+  return [...people, ...listed(d, s, now).map((x) => addressRow(d, x, now))].sort(
+    (a, b) => ended(a) - ended(b) || b.created.localeCompare(a.created),
+  )
 }
 const matches = (u: { username?: string; name?: string }, q: string) =>
   (u.username ?? '').toLowerCase().includes(q.toLowerCase()) || (u.name ?? '').toLowerCase().includes(q.toLowerCase())
@@ -180,6 +209,8 @@ function batchRow(
     ...(u ? { userId: u.id, username: u.username, name: u.name } : {}),
   })
   if (!name) return out('invalid')
+  if (invitesTo(c.data, s) && !name.startsWith('@') && name.includes('@'))
+    return addressBatchRow(c, s, name, role, i, seen)
   const u = c.data.auth.users.find(
     (x) => (x.username === name || (name.includes('@') && x.email === name)) && sameTenant(c.data, x),
   )
@@ -198,6 +229,73 @@ function batchRow(
   if (invitedTo(c.data, s, u.id)) return out('already_invited', u)
   if (blockedBy(c.data, me, u.id)) return out('blocked_person', u)
   return out('invited', u)
+}
+
+const addressOf = (text: string) => {
+  const email = text.trim().toLowerCase()
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null
+}
+
+// The caller's own verified address is as their own username; every other one is invited unseen.
+const ownAddress = (c: Ctx, email: string) => {
+  const me = meOf(c.data)
+  return !!me?.emailVerified && me.email.toLowerCase() === email
+}
+
+const waits = (c: Ctx, s: SpaceData, email: string) =>
+  c.data.area.addressInvites.some((x) => x.space === s.info.id && x.email === email && x.expires > c.now())
+
+function addAddress(c: Ctx, s: SpaceData, email: string, role: 'editor' | 'viewer') {
+  c.data.area.addressInvites = c.data.area.addressInvites.filter((x) => x.space !== s.info.id || x.email !== email)
+  const now = c.now()
+  c.data.area.addressInvites.unshift({
+    id: newId(c.data, '01FAI'),
+    space: s.info.id,
+    email,
+    role,
+    by: meOf(c.data)?.id ?? '',
+    at: rfc3339(now),
+    expires: now + 30 * DAY,
+    sent: 1,
+    last: now,
+  })
+}
+
+function inviteByAddress(c: Ctx, s: SpaceData, text: string) {
+  if (!invitesTo(c.data, s) || s.info.role === '') throw new Refusal(400, 'invalid', 'This space does not invite.')
+  const email = addressOf(text)
+  if (!email) throw new Refusal(400, 'invalid', 'That is no email address.')
+  if (c.body.role === 'owner') throw new Refusal(409, 'address_cannot_own', 'An address cannot be an owner.')
+  if (ownAddress(c, email)) throw new Refusal(409, 'already_member', 'Already a member.')
+  if (waits(c, s, email)) throw new Refusal(409, 'already_invited', 'There is an open invitation.')
+  addAddress(c, s, email, c.body.role as 'editor' | 'viewer')
+  return reply(202, { invited: true } satisfies InvitedAnswer)
+}
+
+// A row of a batch of a space of the home whose text is an address.
+function addressBatchRow(c: Ctx, s: SpaceData, text: string, role: string, i: number, seen: Set<string>): BatchRowOut {
+  const out = (status: BatchRowOut['status'], more: Partial<BatchRowOut> = {}): BatchRowOut => ({
+    row: i + 1,
+    user: text,
+    role,
+    status,
+    ...more,
+  })
+  const email = addressOf(text)
+  if (!email) return out('invalid')
+  if (seen.has(email)) return out('duplicate')
+  seen.add(email)
+  if (role === 'owner')
+    return out('forbidden', { code: 'address_cannot_own', detail: 'An address cannot be an owner.' })
+  if (ownAddress(c, email)) return out('already_member')
+  if (waits(c, s, email)) return out('already_invited')
+  return out('invited')
+}
+
+function ofAddress(c: Ctx, s: SpaceData) {
+  if (!s.info.permissions.includes('members'))
+    throw new Refusal(403, 'no_permission', 'You need the members permission for this.')
+  return listed(c.data, s, c.now()).find((x) => x.id === c.params.id)
 }
 
 // The people search: by the rules of the personal home there, and by name in an organization.
@@ -222,7 +320,8 @@ export const memberRoutes: Route[] = [
         members: rows.map((r) => memberOf(c.data, s, r)),
         groups: groupsIn(c.data, s).map((g) => groupMember(c.data, g)),
         general: openToOf(c.data, s),
-        invited: invitedList(c.data, s),
+        invited: invitedList(c.data, s, c.now()),
+        adding: { mail: true, registration: true },
       }
     },
   ],
@@ -231,8 +330,9 @@ export const memberRoutes: Route[] = [
     '/api/spaces/:space/members',
     (c): Member | ReturnType<typeof reply> => {
       const s = spaceOf(c)
-      const u = c.data.auth.users.find((x) => x.username === c.body.username)
       const me = meOf(c.data)?.id ?? ''
+      if (c.body.email !== undefined) return inviteByAddress(c, s, String(c.body.email))
+      const u = c.data.auth.users.find((x) => x.username === c.body.username)
       if (invitesTo(c.data, s) && s.info.role !== '') {
         if (u && direct(c.data, s).some((m) => m.userId === u.id))
           throw new Refusal(409, 'already_member', 'Already a member.')
@@ -261,7 +361,9 @@ export const memberRoutes: Route[] = [
       if (!c.body.dryRun)
         for (const r of results)
           if (r.status === 'ok') direct(c.data, s).push({ userId: r.userId!, role: r.role || 'editor' })
-          else if (r.status === 'invited') invite(c, s, r.userId!, r.role || 'editor')
+          else if (r.status === 'invited' && r.userId) invite(c, s, r.userId, r.role || 'editor')
+          else if (r.status === 'invited')
+            addAddress(c, s, r.user.trim().toLowerCase(), r.role === 'viewer' ? 'viewer' : 'editor')
       return { dryRun: !!c.body.dryRun, results, summary }
     },
   ],
@@ -329,6 +431,28 @@ export const memberRoutes: Route[] = [
       }
       // Leaving: the space is no longer the person's.
       if (c.params.user === meOf(c.data)?.id) c.data.spaces = c.data.spaces.filter((x) => x !== s)
+    },
+  ],
+
+  [
+    'DELETE',
+    '/api/spaces/:space/invited/:id',
+    (c) => {
+      const x = ofAddress(c, spaceOf(c))
+      if (x) remove(c.data.area.addressInvites, x)
+      return reply(204)
+    },
+  ],
+  [
+    'POST',
+    '/api/spaces/:space/invited/:id/resend',
+    (c): AddressInvite => {
+      const x = ofAddress(c, spaceOf(c))
+      if (!x || x.expires <= c.now()) throw new Refusal(404, 'not_found', 'There is no such invitation.')
+      if (x.sent >= SENDS || x.last + RESEND_MS > c.now())
+        throw new Refusal(429, 'rate_limited', 'The invitation was sent a moment ago.')
+      Object.assign(x, { sent: x.sent + 1, last: c.now() })
+      return addressRow(c.data, x, c.now())
     },
   ],
 

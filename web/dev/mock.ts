@@ -38,7 +38,15 @@ import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
 import { openWithSite } from '../src/api/fixtures/data/pageSharing.ts'
 import type { SharingAccess } from '../src/api/fixtures/data/sharing.ts'
 import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
-import { addFolders, addGroup, addPerson, addSpaces, blockPeople, inviteMe } from '../src/api/fixtures/data/scenes.ts'
+import {
+  addFolders,
+  addGroup,
+  addPerson,
+  addSpaces,
+  blockPeople,
+  inviteMe,
+  inviteTo,
+} from '../src/api/fixtures/data/scenes.ts'
 import { revOf } from '../src/api/fixtures/routes/files.ts'
 import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { exportLimits } from '../src/api/fixtures/routes/exports.ts'
@@ -333,7 +341,7 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    the notice; `many`: a thousand refused words and sixty pages. Without it, too, text and names with
 //                    "zzrefuse" or "违禁示例" are refused
 //   MOCK_BLOCKING=1|many  blocked people, and invitations to spaces: three that wait for the administrator (with their
-//                    notices), two people invited to "团队" (which the administrator owns), and olive shares "团队" and
+//                    notices), two people and two addresses invited to "家庭账本" (which the administrator owns), and olive shares "团队" and
 //                    a page, so blocking her lists them; `many`: a hundred blocked people and twelve invitations
 //   MOCK_GITHUB=connected  the administrator has connected their GitHub account (Settings, Profile offers its picture)
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
@@ -817,6 +825,8 @@ function seedBlocking(d: FixtureData, many: boolean) {
     { userId: me, role: 'owner' },
     { userId: olive.id, role: 'editor' },
   ]
+  inviteTo(d, mine.info.id, 'alexandra.konstantinopolous-vanderbilt@department-of-comparative-literature.example.edu')
+  inviteTo(d, mine.info.id, 'zhang.wei@example.com', 'viewer', { at: '2026-11-01T09:00:00Z', days: -3 })
   const waiting = [addPerson(d, 'tang', { name: '唐果' }), addPerson(d, 'chen', { name: long })]
   waiting.forEach((u, i) =>
     d.area.spaceInvites.push({

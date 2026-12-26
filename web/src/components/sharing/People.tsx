@@ -11,6 +11,7 @@ import { putMember, useMembers, useSession, useSetGroupRole, useSetMemberRole } 
 import { invitedPeople } from '@/api/spaceInvites'
 import type { RoleRef, SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
+import { Address } from '@/components/people/Address'
 import { Avatar } from '@/components/people/Avatar'
 import { RoleMenu } from '@/components/people/RoleMenu'
 import { RowMenu } from '@/components/people/RowMenu'
@@ -239,6 +240,7 @@ export function LongList({
   none = tsh.noPeopleMatch,
   all: allWords = tsh.showAll,
   labelledBy = 'share-people-title',
+  rowClass = '',
 }: {
   rows: readonly ListRow[]
   view: ListView
@@ -248,6 +250,8 @@ export function LongList({
   all?: (n: number) => string
   // The id of what names the list.
   labelledBy?: string
+  // More classes of every row.
+  rowClass?: string
 }) {
   const { all, setAll, q, setQ, topRef } = view
   const box = useRef<HTMLDivElement>(null)
@@ -312,7 +316,7 @@ export function LongList({
               key={r.key}
               data-holder={r.key}
               aria-busy={r.leaving || undefined}
-              className={`${ROW} transition-opacity duration-fast ${r.leaving ? 'opacity-50' : ''}`}
+              className={`${ROW} ${rowClass} transition-opacity duration-fast ${r.leaving ? 'opacity-50' : ''}`}
             >
               {r.node}
             </li>
@@ -341,11 +345,14 @@ export function LongList({
 
 export function Names({
   name,
+  address = false,
   under,
   note = '',
   you = false,
 }: {
   name: string
+  // The name is an e-mail address: it is cut in the middle.
+  address?: boolean
   under: string
   // Beside what is under the name, or on a line of its own where there is no room.
   note?: string
@@ -354,9 +361,13 @@ export function Names({
   return (
     <div className="min-w-0 flex-1 text-sm">
       <div className="flex min-w-0 items-center gap-1">
-        <span className="truncate" title={name}>
-          {name}
-        </span>
+        {address ? (
+          <Address value={name} className="flex-1" />
+        ) : (
+          <span className="truncate" title={name}>
+            {name}
+          </span>
+        )}
         {you && <span className="shrink-0 text-xs text-muted-foreground">{t.members.you}</span>}
       </div>
       <div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground">
@@ -374,9 +385,14 @@ export function Names({
 }
 
 // The role in a row where it is not changed.
-export function RoleWords({ children }: { children: string }) {
+// `inColumn`: other rows of the page have a menu of roles here; the words end where theirs do, before its arrow. In a
+// narrow box (a `@container`) they take their own width only: what stands beside them needs the room.
+export function RoleWords({ children, inColumn = false }: { children: string; inColumn?: boolean }) {
   return (
-    <span className="max-w-[45%] shrink-0 truncate text-sm text-muted-foreground" title={children}>
+    <span
+      className={`max-w-[45%] shrink-0 truncate text-sm text-muted-foreground ${inColumn ? 'pr-7 @max-md:pr-0' : ''}`}
+      title={children}
+    >
       {children}
     </span>
   )

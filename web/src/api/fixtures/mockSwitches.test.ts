@@ -258,7 +258,7 @@ describe('MOCK_BLOCKING', () => {
     expect((get(fx, '/api/account/blocks').body as { blocks: [] }).blocks).toHaveLength(3)
     expect((get(fx, '/api/account/space-invites').body as { invites: [] }).invites).toHaveLength(2)
     const mine = fx.data.spaces.find((s) => s.info.name === '家庭账本')!
-    expect((get(fx, `/api/spaces/${mine.info.id}/members`).body as { invited: [] }).invited).toHaveLength(2)
+    expect((get(fx, `/api/spaces/${mine.info.id}/members`).body as { invited: [] }).invited).toHaveLength(4)
   })
 })
 

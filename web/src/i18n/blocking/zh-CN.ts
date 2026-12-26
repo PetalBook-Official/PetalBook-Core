@@ -74,7 +74,12 @@ export const blockingZhCN = {
     more: (name: string) => `关于 ${name} 的更多操作`,
   },
   members: {
-    invited: '已邀请',
+    invited: '已邀请，等待接受',
+    ended: '邀请已过期',
+    sides: '成员或已邀请',
+    side: (n: number) => `成员 ${n}`,
+    sideInvited: (n: number) => `已邀请 ${n}`,
+    searchInvited: '搜索邮箱、姓名或用户名',
     by: (name: string) => `由 ${name} 邀请`,
     withdraw: '撤回邀请…',
     withdrawTitle: (name: string) => `撤回对 ${name} 的邀请？`,

@@ -77,7 +77,12 @@ export const blockingEn: BlockingMessages = {
     more: (name) => `More actions about ${name}`,
   },
   members: {
-    invited: 'Invited',
+    invited: 'Invited, waiting for an answer',
+    ended: 'The invitation has ended',
+    sides: 'Members or invited',
+    side: (n) => `Members ${n}`,
+    sideInvited: (n) => `Invited ${n}`,
+    searchInvited: 'Search by name, email, or username',
     by: (name) => `Invited by ${name}`,
     withdraw: 'Withdraw invitation…',
     withdrawTitle: (name) => `Withdraw the invitation of ${name}?`,
