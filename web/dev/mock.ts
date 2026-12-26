@@ -1346,7 +1346,7 @@ function seedAccounts(d: FixtureData) {
       methods,
       again: true,
       signin: methods.includes('signin')
-        ? [{ slug: 'company', name: '示例单点登录', start: '/api/auth/oidc/company/start' }]
+        ? [{ slug: 'company', name: 'Google', icon: 'preset:google', start: '/api/auth/oidc/company/start' }]
         : [],
     })
   }

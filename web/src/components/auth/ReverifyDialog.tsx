@@ -34,6 +34,7 @@ import {
   type SheetAnswer,
 } from '@/lib/shell'
 import { signInFailure } from '@/components/auth/signInFailure'
+import { ProviderIcon } from '@/components/auth/ProviderIcon'
 
 // The step that asks a signed-in person to verify themselves again before a high-risk action (docs/api.md,
 // "Re-verification for high-risk actions"). One dialog for every such action: the app registers it as the host of the
@@ -269,6 +270,7 @@ export function ReverifyDialog({
           disabled={busy !== null}
           onClick={() => void signInAgain(p.start, p.slug)}
         >
+          <ProviderIcon icon={p.icon} plain={atFoot === 'signin'} />
           {tr.signInWith(p.name)}
         </Button>
       ))
@@ -277,6 +279,7 @@ export function ReverifyDialog({
         type="button"
         variant={atFoot === 'signin' ? 'default' : 'outline'}
         disabled={busy !== null}
+        busy={busy === 'leave' && tr.signInAgain}
         onClick={() => void signInAgain()}
       >
         {tr.signInAgain}

@@ -111,13 +111,25 @@ describe('verifying again before a high-risk action', () => {
     await open({ methods: ['email'] })
     expect(foot()).toEqual([tr.cancel, tr.emailMe])
     await m!.unmount()
-    const signin = ['a', 'b'].map((slug) => ({ slug, name: slug, start: `/api/auth/oidc/${slug}/start` }))
+    const signin = ['a', 'b'].map((slug) => ({
+      slug,
+      name: slug,
+      icon: 'preset:google',
+      start: `/api/auth/oidc/${slug}/start`,
+    }))
     await open({ methods: ['signin'], signin: signin.slice(0, 1) })
     expect(foot()).toEqual([tr.cancel, tr.signInWith('a')])
     await m!.unmount()
     // Of several providers none comes first.
     await open({ methods: ['signin'], signin })
     expect(foot()).toEqual([tr.cancel])
+  })
+
+  it('a provider has its mark before its words, in its own colors beside another way', async () => {
+    const company = { slug: 'company', name: 'Google', icon: 'preset:google', start: '/api/auth/oidc/company/start' }
+    await open({ methods: ['password', 'signin'], signin: [company] })
+    const mark = button(tr.signInWith('Google'))!.querySelector('svg')!
+    expect(new Set([...mark.querySelectorAll('path')].map((p) => p.getAttribute('fill'))).size).toBeGreaterThan(1)
   })
 
   it('Enter in the field goes on', async () => {
@@ -251,7 +263,7 @@ describe('verifying again before a high-risk action', () => {
     const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
     await open({
       methods: ['signin'],
-      signin: [{ slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }],
+      signin: [{ slug: 'company', name: 'Company SSO', icon: 'preset:google', start: '/api/auth/oidc/company/start' }],
     })
     expect(dialog()!.textContent).toContain(tr.signInOnly)
     await click(button(tr.signInWith('Company SSO')))
@@ -328,7 +340,7 @@ describe('a passkey in a phone app', () => {
 })
 
 describe('signing in again in an app that opens the system’s sheet', () => {
-  const company = { slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }
+  const company = { slug: 'company', name: 'Company SSO', icon: 'preset:google', start: '/api/auth/oidc/company/start' }
   let shell: ReturnType<typeof installFakeShell>
   let answer: () => unknown
   beforeEach(

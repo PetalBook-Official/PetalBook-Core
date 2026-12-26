@@ -19,6 +19,7 @@ import {
   locationText,
   mount,
   pickFromMenu,
+  press,
   settle,
   type,
   type FxMounted,
@@ -48,9 +49,6 @@ const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-d
 const panelText = () => dialog()?.textContent ?? ''
 const buttonWith = (label: string, within: ParentNode = document) =>
   [...within.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === label)
-// A button whose label contains `text` (a provider's button also holds its drawn icon).
-const buttonHolding = (text: string) =>
-  [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.includes(text))
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-passkey]')]
 const calls = (method: string, url: string) => m!.requests.filter((r) => r.method === method && r.url.startsWith(url))
 
@@ -74,11 +72,22 @@ async function open(path = '/settings/security', server: FixtureOptions = {}) {
   await settle(() => panelText().includes(ts.methods.title), 'the security page')
 }
 
-// Adding a passkey: the one button of the page, then the name and "Continue" in its dialog.
+// Adding a sign-in method: the one button of the page, whose dialog has a row for each that can be added.
+const addButton = () => buttonWith(ts.methods.addTitle) as HTMLButtonElement
+const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot="methods-add"] button')]
+const choice = (name: string) => choices().find((b) => b.textContent?.includes(name))
+async function choose(name: string) {
+  await settle(() => addButton() !== undefined, 'the button that adds')
+  await click(addButton())
+  await settle(() => choice(name) !== undefined, `${name} in the dialog`)
+  await click(choice(name)!)
+}
+
+// A passkey: the name and "Continue" in the dialog after that one.
 const nameField = () => document.querySelector<HTMLInputElement>('#add-passkey-form input')
 const proceed = () => document.querySelector<HTMLElement>('button[form="add-passkey-form"]')
 async function addPasskey(name = '') {
-  await click(buttonWith(ts.passkeys.add))
+  await choose(ts.methods.passkey)
   await settle(() => nameField() !== null, 'the dialog for the name')
   if (name) await type(nameField()!, name)
   await click(proceed()!)
@@ -117,8 +126,8 @@ describe('the passkeys of the account', () => {
   it('gives focus back to the button that opened the dialog, for adding and for renaming', async () => {
     stubCreate()
     await open()
-    const add = buttonWith(ts.passkeys.add)! as HTMLButtonElement
-    await click(add)
+    const add = addButton()
+    await choose(ts.methods.passkey)
     await settle(() => nameField() !== null, 'the dialog')
     await settle(() => document.activeElement === nameField(), 'focus in the field')
     await click(buttonWith(ts.passkeys.cancel, nameField()!.closest('[role="dialog"]')!))
@@ -211,7 +220,7 @@ describe('the passkeys of the account', () => {
   it('a session that is not fresh verifies again in the dialog, and the passkey goes on without a reload', async () => {
     await open('/settings/security', { data: (d) => void (d.auth.reverify = reverifyData({ methods: ['password'] })) })
     stubCreate()
-    await click(buttonWith(ts.passkeys.add))
+    await choose(ts.methods.passkey)
     await settle(() => document.querySelector('[data-testid="reverify-dialog"]') !== null, 'the dialog')
     // First the person, then the name: the browser's prompt has to follow a click.
     expect(nameField()).toBeNull()
@@ -274,15 +283,16 @@ describe('the passkeys of the account', () => {
     expect(calls('POST', '/api/account/passkeys/finish')).toHaveLength(0)
     expect(rows()).toHaveLength(0)
     // Opened again it says nothing of the prompt that was taken away.
-    await click(buttonWith(ts.passkeys.add))
+    await choose(ts.methods.passkey)
     await settle(() => nameField() !== null, 'the dialog again')
     expect(document.body.textContent).not.toContain(ts.passkeys.canceled)
   })
 
   it('says they cannot be used when the server has no address for them', async () => {
     await open('/settings/security', { passkeys: false })
-    await settle(() => panelText().includes(ts.passkeys.unavailable), 'the note')
-    expect(buttonWith(ts.passkeys.add)).toBeUndefined()
+    await click(addButton())
+    await settle(() => choice(ts.passkeys.unavailable) !== undefined, 'the note')
+    expect(choice(ts.methods.passkey)!.disabled).toBe(true)
   })
 })
 
@@ -301,11 +311,14 @@ const linkOf = (extra: Partial<Link> = {}): Link => ({
 describe('the linked sign-ins', () => {
   it('offers to link each enabled provider, and starts the link on the account route', async () => {
     await open('/settings/security', { providers: [company, github] })
-    await settle(() => panelText().includes(ts.identities.link('Company SSO')), 'the link buttons')
-    expect(panelText()).toContain(ts.identities.link('GitHub'))
+    // The page has the one button; the providers are in its dialog, then the passkey.
+    expect(document.querySelector('[data-slot="methods-add"]')).toBeNull()
+    await click(addButton())
+    await settle(() => choices().length === 3, 'what can be added')
+    expect(choices().map((b) => b.textContent)).toEqual(['Company SSO', 'GitHub', ts.methods.passkey])
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign })
-    await click(buttonHolding(ts.identities.link('Company SSO')))
+    await click(choice('Company SSO')!)
     await settle(() => assign.mock.calls.length > 0, 'the redirect')
     expect(JSON.parse(calls('POST', '/api/account/links/company/start')[0].body!)).toEqual({
       purpose: 'signin',
@@ -329,9 +342,9 @@ describe('the linked sign-ins', () => {
     try {
       await open('/settings/security', { providers: [company], data: (d) => void (d.auth.client = 'app') })
       vi.stubGlobal('location', { ...window.location, assign })
-      await settle(() => panelText().includes(ts.identities.link('Company SSO')), 'the link button')
-      await click(buttonHolding(ts.identities.link('Company SSO')))
+      await choose('Company SSO')
       await settle(() => panelText().includes('mock@example.com'), 'the link')
+      await settle(() => choices().length === 0, 'the dialog closed')
       expect(shell.calls).toEqual([{ name: 'signin.external', payload: { provider: 'company', link: 'ticket-1' } }])
       expect(assign).not.toHaveBeenCalled()
     } finally {
@@ -344,28 +357,30 @@ describe('the linked sign-ins', () => {
       providers: [company, github],
       data: (d) => d.area.account.links.push(linkOf()),
     })
-    await settle(
-      () => panelText().includes('mock@example.com') && panelText().includes(ts.identities.link('GitHub')),
-      'the link',
-    )
+    await settle(() => panelText().includes('mock@example.com'), 'the link')
     expect(panelText()).toContain('Company SSO')
-    expect(panelText()).not.toContain(ts.identities.link('Company SSO'))
-    expect(panelText()).toContain(ts.identities.link('GitHub'))
+    await click(addButton())
+    await settle(() => choice('GitHub') !== undefined, 'the other provider')
+    expect(choice('Company SSO')).toBeUndefined()
+    await press(document.activeElement!, 'Escape')
+    await settle(() => choices().length === 0, 'the dialog closed')
     await pickFromMenu(rowOf('identity:id1'), t.settings.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonWith(t.settings.removeConfirm, document.querySelector('[role="alertdialog"]')!))
     await settle(() => !panelText().includes('mock@example.com'), 'removed')
     expect(calls('DELETE', '/api/account/links/')).toHaveLength(1)
-    expect(panelText()).toContain(ts.identities.link('Company SSO'))
+    await click(addButton())
+    await settle(() => choice('Company SSO') !== undefined, 'offered again')
   })
 
   it('the server refusing a second link at a provider says so', async () => {
     await open('/settings/security', { providers: [company] })
-    await settle(() => panelText().includes(ts.identities.link('Company SSO')), 'the link button')
     // Linked elsewhere since the page was loaded: the server answers 409.
     m!.fx.fail('POST', '/api/account/links/company/start', 409, { code: 'already_linked' })
-    await click(buttonHolding(ts.identities.link('Company SSO')))
-    await settle(() => panelText().includes(apiErrorText('already_linked', {})!), 'the refusal')
+    await choose('Company SSO')
+    // Said in the dialog, where the person is.
+    const said = () => choice('Company SSO')?.closest('[role="dialog"]')?.textContent ?? ''
+    await settle(() => said().includes(apiErrorText('already_linked', {})!), 'the refusal')
   })
 
   it('unlinking the last way to sign in says it is the only way, and keeps the link', async () => {
@@ -487,7 +502,10 @@ describe('the list of sign-in methods', () => {
     await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
     expect(document.querySelector('[role="menuitem"]')!.hasAttribute('data-disabled')).toBe(true)
     // No password: one is offered to be set.
-    expect(buttonHolding(t.settings.setPassword) === undefined).toBe(false)
+    await press(document.activeElement!, 'Escape')
+    await settle(() => document.querySelector('[role="menuitem"]') === null, 'the menu closed')
+    await choose(ts.methods.password)
+    await settle(() => buttonWith(t.settings.setPassword) !== undefined, 'the form')
   })
 
   it('each row of the table has one "…" menu and no lone icon button', async () => {
@@ -596,7 +614,9 @@ describe('changing the password', () => {
 
   it('at a provider, this session is verified there: the browser is sent to it', async () => {
     const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
-    const signin = [{ slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }]
+    const signin = [
+      { slug: 'company', name: 'Company SSO', icon: 'preset:google', start: '/api/auth/oidc/company/start' },
+    ]
     await open('/settings/security', {
       data: (d) => void (d.auth.reverify = reverifyData({ methods: ['signin'], signin })),
     })
@@ -609,7 +629,9 @@ describe('changing the password', () => {
   })
 
   it('no provider stands in for a password that the account has', async () => {
-    const signin = [{ slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }]
+    const signin = [
+      { slug: 'company', name: 'Company SSO', icon: 'preset:google', start: '/api/auth/oidc/company/start' },
+    ]
     await open('/settings/security', {
       data: (d) => void (d.auth.reverify = reverifyData({ methods: ['password', 'signin'], signin })),
     })
@@ -621,7 +643,9 @@ describe('changing the password', () => {
   })
 
   it('in an app the provider is asked in the sheet, with a ticket, and the change goes on', async () => {
-    const signin = [{ slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }]
+    const signin = [
+      { slug: 'company', name: 'Company SSO', icon: 'preset:google', start: '/api/auth/oidc/company/start' },
+    ]
     const shell = installFakeShell({
       platform: 'ios',
       calls: ['signin.external'],
