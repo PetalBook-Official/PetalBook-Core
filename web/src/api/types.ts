@@ -1920,6 +1920,9 @@ export type ErrorCode =
   | 'invite_new_account'
   | 'invite_other_address'
   | 'sign_in_required'
+  | 'invite_code_required'
+  | 'account_in_recycle_bin'
+  | 'address_needs_invite'
   | 'join_not_allowed'
   | 'join_address_changed'
   | 'join_person_gone'
@@ -2575,11 +2578,26 @@ export interface CreatedAccount {
 export interface InviteCheck {
   role: Role
   expires: string
-  // What the invite starts the form with ("" when it says nothing); the address becomes the account's, not verified.
+  // What the invite starts the form with ("" when it says nothing); `email` is the address the invitation is for.
   name?: string
   email?: string
   // The organization the invitation is for (null: none, the personal home).
   tenant?: TenantRef | null
+  // How the invitation's address stands (docs/api.md, "An invitation that names an address"): "" it names none;
+  // "done" it is proved; "code" a mailed code has to prove it; "off" it cannot be proved, and an account made here
+  // gets no address.
+  proof: InviteProof
+  // Who holds the address, said only once it is proved (else null).
+  account: InviteAccount | null
+}
+export type InviteProof = '' | 'done' | 'code' | 'off'
+export type InviteAccount = 'none' | 'exists' | 'deleted'
+// A right code for an invitation (POST /api/invites/code/finish): a token of the page's own, for 30 minutes, wherever
+// the invitation's token is taken.
+export interface InviteCodeAnswer {
+  token: string
+  expires: string
+  account: InviteAccount
 }
 
 // --- joining and leaving organizations as an account that exists (3.7, docs/api.md "Joining, leaving, and creating organizations") ---

@@ -1,11 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { focusStep } from '@/lib/focusStep'
 import { CopyButton } from '@/components/ui/copy-button'
-import { UserPlus } from 'lucide-react'
+import { Mail, UserPlus } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
 import { adminApi, useTenants } from '@/api/admin'
-import { keys } from '@/api/hooks'
+import { keys, useSession } from '@/api/hooks'
 import type { CreatedAccount, Role } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { isAdminAccount } from '@/lib/access'
+import { can, isAdminAccount } from '@/lib/access'
+import { AddMembersDialog } from './InvitesPanel'
 import { useInScope } from '@/lib/scopedClient'
 import { tc } from '@/i18n/console'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -45,6 +46,11 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
   const [tenant, setTenant] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The address is not one an organization's administrator may give: the person is invited instead.
+  const [needsInvite, setNeedsInvite] = useState(false)
+  const [inviting, setInviting] = useState(false)
+  const me = useSession().data?.user
+  const canInvite = can(me, 'tenant.invites.manage')
   const [made, setMade] = useState<CreatedAccount | null>(null)
   const list = tenants.data ?? []
   // The default tenant is the first, and is where the person lands until another is picked.
@@ -59,6 +65,7 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
     if (busy) return
     setBusy(true)
     setError('')
+    setNeedsInvite(false)
     try {
       const res = await inScope(() =>
         adminApi.createAccount({
@@ -73,6 +80,7 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
       setMade(res)
       void qc.invalidateQueries({ queryKey: keys.users })
     } catch (err) {
+      setNeedsInvite(err instanceof ApiError && err.code === 'address_needs_invite')
       setError(err instanceof ApiError ? err.message : tc.users.createDialog.failed)
     } finally {
       setBusy(false)
@@ -80,6 +88,8 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
   }
 
   const d = tc.users.createDialog
+  // The invitation dialog takes this one's place, with the address that was typed.
+  if (inviting) return <AddMembersDialog open address={email.trim()} onOpenChange={(open) => !open && onClose()} />
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent sheet className="sm:max-w-md" data-slot="create-account-dialog">
@@ -160,6 +170,12 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
                 )}
               </Reveal>
               <FormNotice>{error}</FormNotice>
+              <Reveal open={needsInvite && canInvite}>
+                <Button type="button" variant="outline" className="w-full" onClick={() => setInviting(true)}>
+                  <Mail aria-hidden="true" />
+                  {d.invite}
+                </Button>
+              </Reveal>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={onClose}>
                   {d.cancel}

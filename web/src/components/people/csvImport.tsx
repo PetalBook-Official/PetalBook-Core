@@ -56,8 +56,10 @@ export function useCsvImport(
   roles: RoleOption[] | undefined,
   defaultRole: string,
   lost?: string,
+  // What the box starts with: an address another dialog was given.
+  initial = '',
 ): CsvImport {
-  const [text, setText] = useState('')
+  const [text, setText] = useState(initial)
   const [fileName, setFileName] = useState('')
   const [role, setRole] = useState(defaultRole)
   const [rows, setRows] = useState<BatchRowIn[]>([])

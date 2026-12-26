@@ -395,6 +395,10 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //   MOCK_REPORTS=empty  no report waits for the site's administrators (nor, with MOCK_ORGS, for Acme's); otherwise there are a few of every kind
 //   MOCK_CONTACT=<address>  where people reach the administrators, an email address or an https page; `none` for none, which
 //                    the status page warns of
+//   MOCK_INVITE=mailed|mailed-held|copied|held|recycled|off  with MOCK_MODE=accounts: the invitation (/invite#invite-token)
+//                    is Acme's and names an address. mailed: a link that proves it; mailed-held: the same, an account has the
+//                    address; copied: a code proves it first (123456), then the form; held, recycled: a code, then "an account
+//                    exists" or "in the recycle bin"; off: the address cannot be proved
 //   MOCK_TENANT_ADMIN=1  the administrator is a tenant administrator, not a site administrator
 //   MOCK_NARROW_ROLE=1   with MOCK_MEMBER_ADMIN: the role in Acme only reads
 //   MOCK_MEMBER_ADMIN=1  with MOCK_ORGS: a plain member who administers only Acme (the console opens in its scope)
@@ -489,7 +493,7 @@ export function optionsFromEnv(): FixtureOptions {
           { slug: 'company', kind: 'oidc', name: '示例单点登录', order: 0 },
           { slug: 'campus', kind: 'saml', name: 'Campus login', order: 1 },
         ],
-    invite: { token: INVITE_TOKEN, role: 'member' },
+    invite: { token: INVITE_TOKEN, role: 'member', ...addressedInvite() },
     ...(process.env.MOCK_SSO_DOMAINS === '1' ? { ssoDomains: SSO_DOMAINS } : {}),
     // The administration console has people, a group, a plan and a space to show; the settings have a shared space.
     data:
@@ -502,6 +506,26 @@ export function optionsFromEnv(): FixtureOptions {
               d.auth.register = true
             }
           : seedAccounts,
+  }
+}
+
+// MOCK_INVITE (see above): how the invitation's address stands.
+function addressedInvite() {
+  const as = process.env.MOCK_INVITE
+  if (!as) return {}
+  const scenes = {
+    mailed: { proof: 'done', account: 'none' },
+    'mailed-held': { proof: 'done', account: 'exists' },
+    copied: { proof: 'code', account: 'none' },
+    held: { proof: 'code', account: 'exists' },
+    recycled: { proof: 'code', account: 'deleted' },
+    off: { proof: 'off', account: 'none' },
+  } as const
+  if (!Object.hasOwn(scenes, as)) throw new Error(`MOCK_INVITE must be one of ${Object.keys(scenes).join(', ')}`)
+  return {
+    tenant: { id: '01TNACME01', slug: 'acme', name: 'Acme' },
+    fill: { name: '', email: 'lin.xiaoyu@example.com' },
+    ...scenes[as as keyof typeof scenes],
   }
 }
 

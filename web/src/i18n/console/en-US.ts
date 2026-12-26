@@ -363,6 +363,7 @@ export const consoleEn: ConsoleMessages = {
       cancel: 'Cancel',
       done: 'Close',
       failed: 'Could not create the account.',
+      invite: 'Invite this person',
       created: (name) => `The account of ${name} was created.`,
       linkTitle: 'Set-password link',
       linkHelp: (days) =>

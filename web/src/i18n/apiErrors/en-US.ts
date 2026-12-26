@@ -273,6 +273,10 @@ export const apiErrorsEn: ApiErrorTexts = {
   invite_new_account: 'This invitation creates a new account, so an account that exists cannot accept it.',
   invite_other_address:
     'This invitation was sent to another address. Sign in as the account that has that address, or verify the address on this one first.',
+  account_in_recycle_bin: 'The account that has this address is in the recycle bin. Contact the site administrator.',
+  address_needs_invite:
+    'Only addresses on the verified domains of the organization can be set. Invite this person instead.',
+  invite_code_required: 'Confirm the address of the invitation with a code first.',
   sign_in_required: 'An account already has the address this invitation was sent to. Sign in to it to accept.',
   join_not_allowed: 'Your verified addresses do not let you join this organization this way.',
   join_address_changed:

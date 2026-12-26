@@ -149,8 +149,16 @@ const ORG_ROLES: RoleOption[] = [
 ]
 
 // Adding people to the organization: a file of addresses (existing people go into their groups, new addresses are
-// invited), or one invitation link made by hand.
-function AddMembersDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+// invited), or one invitation link made by hand. Given an address, it opens on the list of addresses with that one.
+export function AddMembersDialog({
+  open,
+  onOpenChange,
+  address,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  address?: string
+}) {
   // Set by the link's form: a link not copied yet is on screen, or one is being made.
   const holdsLink = useRef(false)
   const making = useRef(false)
@@ -171,7 +179,8 @@ function AddMembersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
         holds: holdsLink,
         busy: making,
       }}
-      startOn="extra"
+      csvText={address}
+      startOn={address === undefined ? 'extra' : 'csv'}
     />
   )
 }

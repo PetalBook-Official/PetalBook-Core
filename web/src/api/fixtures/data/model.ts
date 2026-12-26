@@ -3,29 +3,31 @@
 
 import { createAnnouncing, type AnnouncementRec, type AnnouncingData } from './announcements.ts'
 import type {
-  JoinableOrg,
-  JoinStatus,
-  RegistrationMode,
   CaptchaProvider,
   ConsentInfo,
   DiscoveredSSO,
   EndedReason,
+  Favorite,
   FolderBinding,
   HandledBy,
-  Favorite,
-  PageMeta,
-  PageType,
-  PageTemplate,
-  Problem,
-  Permission,
-  PublishSection,
+  InviteAccount,
+  InviteProof,
+  JoinStatus,
+  JoinableOrg,
   KeptReason,
+  PageMeta,
+  PageTemplate,
+  PageType,
+  Permission,
+  Problem,
+  PublishSection,
+  RegistrationMode,
   RemovedAttachment,
-  SpaceRole,
   SavedView,
   SessionHost,
   SettingsNotice,
   SpaceInfo,
+  SpaceRole,
   TemplateDefaults,
   TenantVerify,
 } from '../../types.ts'
@@ -222,7 +224,14 @@ export interface AuthData {
     tenant?: { id: string; slug: string; name: string }
     role: 'member' | 'viewer' | 'admin'
     fill?: { name: string; email: string }
+    // How the address of `fill` stands: "done" (a mailed link that proves it) when left out, and "" without one.
+    proof?: InviteProof
+    // Who holds that address, said once it is proved: "none" when left out.
+    account?: InviteAccount
   } | null
+  // The code mailed for the invitation (its tries), and the tokens right codes gave.
+  inviteCode: { tries: number; expires: number } | null
+  inviteProved: string[]
   // The challenge a captcha request answers with, or none.
   captcha: { provider?: CaptchaProvider; siteKey?: string; id?: string; image?: string } | null
   // Verified domains routed to a single sign-on (3.6 d4), by domain (lower case): what POST /api/auth/discover answers.
@@ -512,6 +521,8 @@ export function createData(options: FixtureOptions = {}): FixtureData {
       emailFirst: options.emailFirst ?? true,
       usernameChanged: {},
       emailCodes: {},
+      inviteCode: null,
+      inviteProved: [],
       emailSignups: {},
       registerMode: 'invite',
       forgot: false,

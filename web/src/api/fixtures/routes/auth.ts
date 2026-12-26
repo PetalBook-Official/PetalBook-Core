@@ -3,7 +3,7 @@
 
 import { settleAvatars } from '../data/avatars.ts'
 import { madeUsername } from '../usernames.ts'
-import type { ConsentInfo, JoinStatus, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
+import type { ConsentInfo, InviteProof, JoinStatus, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
 import type { AuthData, FixtureData } from '../data/model.ts'
 import { memberInfo } from '../data/archive.ts'
 import { actingTenant, contactOf, currentTenantOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
@@ -95,6 +95,24 @@ function accountFrom(c: Ctx, role: keyof typeof BASE): UserRec {
   }
 }
 
+// The invitation a token stands for, its own or one a right code gave, and how its address stands with that token.
+export function inviteBy(c: Ctx, token: unknown) {
+  const inv = c.data.auth.invite
+  const proved = c.data.auth.inviteProved.includes(String(token))
+  if (!inv || (inv.token !== token && !proved)) throw new Refusal(404, 'not_found', 'That invite is not valid.')
+  const email = inv.fill?.email ?? ''
+  const proof: InviteProof = !email ? '' : proved ? 'done' : (inv.proof ?? 'done')
+  return { inv, email, proof, account: proof === 'done' ? (inv.account ?? 'none') : null }
+}
+
+// The invitation of a code request: a link's own, whose address a code has to prove.
+function codeInvite(c: Ctx) {
+  const found = inviteBy(c, c.body.token)
+  if (found.proof === 'off') throw new Refusal(409, 'mail_not_configured', 'Mail is off.')
+  if (found.proof !== 'code') throw new Refusal(400, 'invalid', 'There is nothing to prove.')
+  return found
+}
+
 // Making an account always needs the agreement, to the terms or, without them, to the content rules (docs/api.md,
 // "Reports and content rules").
 function requireAgreement(c: Ctx) {
@@ -166,8 +184,7 @@ export const authRoutes: Route[] = [
     'POST',
     '/api/invites/check',
     (c) => {
-      const inv = c.data.auth.invite
-      if (!inv || inv.token !== c.body.token) throw new Refusal(404, 'not_found', 'the invite is not valid')
+      const { inv, proof, account } = inviteBy(c, c.body.token)
       return {
         role: inv.role,
         expires: '2099-01-01T00:00:00Z',
@@ -175,7 +192,38 @@ export const authRoutes: Route[] = [
         email: '',
         tenant: inv.tenant ?? null,
         ...inv.fill,
+        proof,
+        account,
       }
+    },
+  ],
+  [
+    'POST',
+    '/api/invites/code/begin',
+    (c) => {
+      const { email } = codeInvite(c)
+      const expires = c.now() + 10 * 60_000
+      c.data.auth.inviteCode = { tries: 0, expires }
+      c.data.sent.mail.push({ to: email, kind: 'invite_code', code: EMAIL_CODE })
+      return reply(202, { sent: true, expires: rfc3339(expires), resendAfter: 60 })
+    },
+  ],
+  [
+    'POST',
+    '/api/invites/code/finish',
+    (c) => {
+      const { inv } = codeInvite(c)
+      const a = c.data.auth
+      const rec = a.inviteCode
+      const code = String(c.body.code ?? '').replace(/\s/g, '')
+      if (!rec || rec.expires < c.now() || code !== EMAIL_CODE) {
+        if (rec && ++rec.tries >= 5) a.inviteCode = null
+        throw new Refusal(401, 'email_code_failed', 'That code is not correct, or it has expired.')
+      }
+      a.inviteCode = null
+      const token = newId(c.data, 'ivp')
+      a.inviteProved.push(token)
+      return { token, expires: rfc3339(c.now() + 30 * 60_000), account: inv.account ?? 'none' }
     },
   ],
   [
@@ -183,9 +231,16 @@ export const authRoutes: Route[] = [
     '/api/invites/accept',
     (c) => {
       const a = c.data.auth
+      const { inv, email, proof, account } = inviteBy(c, c.body.token)
+      if (proof === 'code') throw new Refusal(403, 'invite_code_required', 'Confirm the address with a code first.')
+      if (account === 'exists') throw new Refusal(409, 'sign_in_required', 'Sign in to the account to accept.')
+      if (account === 'deleted') throw new Refusal(409, 'account_in_recycle_bin', 'The account is in the recycle bin.')
       // The name the invitation filled in is not asked about again.
-      if (c.body.name !== a.invite?.fill?.name) refuseName(c.data, HOME_ID, 'name', c.body.name)
-      const u = add(a.users, accountFrom(c, c.data.auth.invite?.role ?? 'member'))
+      if (c.body.name !== inv.fill?.name) refuseName(c.data, HOME_ID, 'name', c.body.name)
+      const u = add(a.users, {
+        ...accountFrom(c, inv.role),
+        ...(proof === 'done' ? { email, emailVerified: true } : {}),
+      })
       settleAvatars(c.data) // the new account's default avatar, in this very answer
       return reply(201, signIn(c.data, u, c.headers))
     },

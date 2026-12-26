@@ -116,6 +116,6 @@ export const usageEn: UsageMessages = {
   },
   invite: {
     prefilled: 'An administrator filled in the fields below for you. You can change them.',
-    email: (address) => `Account email: ${address} (not verified yet)`,
+    email: (address) => `Account email: ${address}`,
   },
 }

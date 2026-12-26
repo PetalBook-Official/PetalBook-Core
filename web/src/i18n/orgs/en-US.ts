@@ -81,7 +81,6 @@ export const orgsEn: OrgsMessages = {
     joining: 'Joining…',
     done: (org: string) => `You joined ${org}.`,
     open: 'Open the app',
-    signInFirst: 'This invitation was sent to an address that has an account: sign in to that account to accept it.',
     signIn: 'Sign in',
     other: 'Use another account',
   },

@@ -4,11 +4,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { applySignIn, useAuthProviders, useSession } from '@/api/hooks'
 import { useAcceptInviteAsAccount } from '@/api/organizations'
-import type { InviteCheck, PublicProvider, SignInAnswer } from '@/api/types'
+import type { InviteAccount, InviteCheck, PublicProvider, SignInAnswer } from '@/api/types'
 import { AccountMade } from '@/components/auth/AccountMade'
 import { AuthBars, AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
+import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
+import { useInviteCode } from '@/components/auth/useInviteCode'
 import { ProviderActions } from '@/components/auth/ProviderButtons'
 import { goingFrame, useGoing } from '@/components/auth/going'
 import { GoingCancel } from '@/components/auth/GoingTo'
@@ -61,14 +63,14 @@ function InviteForm() {
   const captcha = useCaptcha('invite')
   // The server refused a password because only single sign-on may create accounts.
   const [ssoOnly, setSsoOnly] = useState(false)
-  // An account already has the address the invitation was sent to: it is accepted by signing in to that account.
-  const [signInFirst, setSignInFirst] = useState(false)
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [fromLink] = useState(() => fragmentToken('invite'))
   const [pasted, setPasted] = useState('')
   const [checkedToken, setCheckedToken] = useState(fromLink)
-  const token = checkedToken
+  // The token a right code gave: it stands for the link's own wherever that is sent, for 30 minutes.
+  const [proved, setProved] = useState('')
+  const token = proved || checkedToken
   // Bumped when a token is pasted again, so the same one is checked again.
   const [attempt, setAttempt] = useState(0)
   const [check, setCheck] = useState<Check>(fromLink ? { state: 'checking' } : { state: 'none' })
@@ -87,7 +89,7 @@ function InviteForm() {
   const ready = captcha.asked
   const runCheck = (signal?: AbortSignal) => {
     const sent = captcha.value()
-    return api.checkInvite(token, sent, signal).then(
+    return api.checkInvite(checkedToken, sent, signal).then(
       (invite) => {
         setCheck({ state: 'ok', invite })
         // What the invite starts the form with: an administrator's own words win, so only what is still empty is filled.
@@ -114,17 +116,39 @@ function InviteForm() {
   }
   useEffect(() => {
     // Waiting for the person to solve the captcha (the screen below says so) is not a check.
-    if (!token || !ready || captcha.missing) return
+    if (!checkedToken || !ready || captcha.missing) return
     const ctl = new AbortController()
     void runCheck(ctl.signal)
     return () => ctl.abort()
     // Once per token (or a pasted one again), when the captcha is known; not at every key of an answer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, attempt, ready])
+  }, [checkedToken, attempt, ready])
   useEffect(() => {
     if (error) messageRef.current?.focus()
   }, [error, notice.attempt])
   useEffect(() => () => forgetFragmentToken('invite'), [])
+
+  // Reads the link's own token again: the one a code gave ran out, or the invitation is not as it was read.
+  const recheck = (why = '') => {
+    setProved('')
+    code.reset()
+    setError(why)
+    setCheck({ state: 'checking' })
+    setAttempt((n) => n + 1)
+  }
+  // "Not found" after the code step may be the page's own token running out, not the invitation.
+  const gone = () => (proved ? recheck(ts.inviteAddress.expired) : setCheck({ state: 'invalid' }))
+  const code = useInviteCode({
+    token: checkedToken,
+    onStale: () => recheck(),
+    onProved: (answer) => {
+      setError('')
+      setProved(answer.token)
+      setCheck((c) =>
+        c.state === 'ok' ? { state: 'ok', invite: { ...c.invite, proof: 'done', account: answer.account } } : c,
+      )
+    },
+  })
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -154,14 +178,22 @@ function InviteForm() {
         setError(sent ? ts.captcha.failed : ts.captcha.required)
         void captcha.refresh()
       } else if (err instanceof ApiError && err.code === 'local_login_refused') setSsoOnly(true)
-      else if (err instanceof ApiError && err.code === 'sign_in_required') setSignInFirst(true)
+      else if (err instanceof ApiError && err.code === 'sign_in_required') holder('exists')
+      else if (err instanceof ApiError && err.code === 'account_in_recycle_bin') holder('deleted')
+      else if (err instanceof ApiError && err.code === 'invite_code_required') recheck()
       else if (err instanceof ApiError && err.code === 'rate_limited') setError(ts.login.rateLimited)
-      else if (err instanceof ApiError && err.code === 'not_found') setCheck({ state: 'invalid' })
+      else if (err instanceof ApiError && err.code === 'not_found') gone()
       else if (err instanceof ApiError && (err.code === 'invalid' || err.code === 'content_refused'))
         setFieldError({ name: err.message })
       else setError(err instanceof ApiError ? err.message : t.auth.failed)
       settle()
     }
+  }
+
+  // The server said who holds the address while the form was open.
+  const holder = (account: InviteAccount) => {
+    setError('')
+    setCheck((c) => (c.state === 'ok' ? { state: 'ok', invite: { ...c.invite, account } } : c))
   }
 
   const going = useGoing(undefined, setError, () => navigate('/', { replace: true }))
@@ -177,7 +209,9 @@ function InviteForm() {
       clearPendingMethod()
       window.location.assign(url)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t.auth.failed)
+      if (err instanceof ApiError && err.code === 'not_found') gone()
+      else if (err instanceof ApiError && err.code === 'invite_code_required') recheck()
+      else setError(err instanceof ApiError ? err.message : t.auth.failed)
     }
   }
 
@@ -196,6 +230,8 @@ function InviteForm() {
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault()
+            setProved('')
+            code.reset()
             setCheckedToken(pasted.trim())
             setCheck({ state: 'checking' })
             setAttempt((n) => n + 1)
@@ -260,84 +296,160 @@ function InviteForm() {
     )
   }
 
+  const { invite } = check
+  const email = invite.email ?? ''
+  // A person who is signed in is offered the account they have, first.
+  const asMe = !!(me && invite.tenant && !other)
+  const view = asMe
+    ? 'account'
+    : invite.proof === 'code'
+      ? code.sent
+        ? 'code'
+        : 'confirm'
+      : invite.proof === 'done' && (invite.account === 'exists' || invite.account === 'deleted')
+        ? invite.account
+        : 'form'
+  const providerButtons = (divider: boolean) =>
+    list.length > 0 && (
+      <>
+        {divider && <OrDivider />}
+        <ProviderActions providers={list} label={ts.inviteSso.withProvider} onPick={(p) => void sso(p)} />
+      </>
+    )
+  const signIn = (
+    <Button type="button" variant="outline" className="min-h-10" render={<Link to="/login" />} nativeButton={false}>
+      {torg.accept.signIn}
+    </Button>
+  )
+
   return (
     <AuthLayout
-      step={me && check.invite.tenant && !other ? 'account' : 'form'}
-      depth={1}
+      step={view}
+      depth={view === 'form' || view === 'account' || view === 'confirm' ? 1 : 2}
       title={t.invite.title}
-      intro={t.fmt.sentences(
-        t.invite.role(t.roles[check.invite.role]),
-        t.invite.expires(absoluteTime(check.invite.expires)),
-      )}
+      intro={t.fmt.sentences(t.invite.role(t.roles[invite.role]), t.invite.expires(absoluteTime(invite.expires)))}
     >
       <FormNotice focusRef={messageRef} attempt={notice.attempt} stale={notice.stale}>
         {error}
       </FormNotice>
-      {(check.invite.name || check.invite.email) && (
-        <div
-          className="grid gap-1 rounded-lg border bg-muted/40 px-3 py-2 text-sm"
-          role="note"
-          data-slot="invite-prefill"
-        >
-          <p>{tu.invite.prefilled}</p>
-          {check.invite.email && (
-            <p className="text-xs break-words text-muted-foreground">{tu.invite.email(check.invite.email)}</p>
-          )}
-        </div>
-      )}
-      <FormNotice>{signInFirst ? torg.accept.signInFirst : ''}</FormNotice>
-      {signInFirst && !me && (
-        <Button type="button" render={<Link to="/login" />}>
-          {torg.accept.signIn}
-        </Button>
-      )}
-      {me && check.invite.tenant && !other && (
+      {view === 'account' && (
         <AcceptAsAccount
           token={token}
-          org={check.invite.tenant.name}
-          username={me.username}
+          org={invite.tenant!.name}
+          username={me!.username}
+          onGone={proved ? gone : undefined}
           onOther={() => setOther(true)}
         />
       )}
-      <FormNotice>{ssoOnly ? ts.inviteSso.ssoOnly : ''}</FormNotice>
-      {!ssoOnly && !signInFirst && !(me && check.invite.tenant && !other) && (
-        <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
-          <Field
-            label={t.auth.nameOptional}
-            error={fieldError.name}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoComplete="name"
-            autoFocus
-          />
-          <Field
-            label={t.auth.password}
-            help={t.auth.passwordHelp}
-            error={fieldError.password}
-            type="password"
-            value={pass}
-            onChange={(e) => setPass(e.target.value)}
-            autoComplete="new-password"
-            required
-          />
-          <Field
-            label={t.auth.confirmPassword}
-            type="password"
-            value={again}
-            onChange={(e) => setAgain(e.target.value)}
-            autoComplete="new-password"
-            required
-          />
-          <CaptchaField captcha={captcha} disabled={busy} />
-          <Button type="submit" busy={busy} disabled={captcha.missing}>
-            {busy ? t.invite.submitting : t.invite.submit}
+      {view === 'confirm' && (
+        <div className="flex flex-col gap-4" data-slot="invite-confirm">
+          <p className="text-center text-sm break-words text-muted-foreground">{ts.inviteAddress.confirm(email)}</p>
+          <FormNotice attempt={code.notice.attempt} stale={code.notice.stale}>
+            {code.notice.text}
+          </FormNotice>
+          <Button type="button" className="min-h-10" busy={code.sending} onClick={() => void code.send()}>
+            {code.sending ? ts.emailCode.sending : ts.inviteAddress.send}
           </Button>
-        </form>
+          {providerButtons(true)}
+        </div>
       )}
-      {list.length > 0 && !signInFirst && !(me && check.invite.tenant && !other) && (
+      {view === 'code' && (
+        <EmailCodeStep
+          address={email}
+          onSubmit={(c) => void code.finish(c)}
+          onResend={() => void code.send()}
+          resendIn={code.resendIn}
+          busy={code.checking}
+          error={code.notice.text}
+          attempt={code.notice.attempt}
+          stale={code.notice.stale}
+          info={code.info}
+          others={
+            list.length > 0 ? (
+              <ProviderActions providers={list} label={ts.inviteSso.withProvider} onPick={(p) => void sso(p)} />
+            ) : undefined
+          }
+        />
+      )}
+      {(view === 'exists' || view === 'deleted') && (
+        <div className="flex flex-col gap-4" data-slot={`invite-${view}`}>
+          <p role="status" className="text-center text-sm break-words">
+            {view === 'deleted'
+              ? ts.inviteAddress.deleted(email)
+              : invite.tenant
+                ? ts.inviteAddress.exists(email)
+                : ts.inviteAddress.existsOnly(email)}
+          </p>
+          {view === 'exists' &&
+            (me ? (
+              <Button type="button" className="min-h-10" render={<Link to="/" />} nativeButton={false}>
+                {ts.inviteAddress.open}
+              </Button>
+            ) : (
+              <Button type="button" className="min-h-10" render={<Link to="/login" />} nativeButton={false}>
+                {torg.accept.signIn}
+              </Button>
+            ))}
+        </div>
+      )}
+      {view === 'form' && (
         <>
-          {!ssoOnly && <OrDivider />}
-          <ProviderActions providers={list} label={ts.inviteSso.withProvider} onPick={(p) => void sso(p)} />
+          {(invite.name || email) && (
+            <div
+              className="grid gap-1 rounded-lg border bg-muted/40 px-3 py-2 text-sm"
+              role="note"
+              data-slot="invite-prefill"
+            >
+              {invite.name && <p>{tu.invite.prefilled}</p>}
+              {email && (
+                <p className="text-xs break-words text-muted-foreground">
+                  {invite.proof === 'off' ? ts.inviteAddress.off(email) : tu.invite.email(email)}
+                </p>
+              )}
+            </div>
+          )}
+          {invite.proof === 'off' && !me && (
+            <div className="grid gap-2" data-slot="invite-have-account">
+              <p className="text-center text-sm text-muted-foreground">{ts.inviteAddress.haveAccount}</p>
+              {signIn}
+            </div>
+          )}
+          <FormNotice>{ssoOnly ? ts.inviteSso.ssoOnly : ''}</FormNotice>
+          {!ssoOnly && (
+            <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
+              <Field
+                label={t.auth.nameOptional}
+                error={fieldError.name}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoComplete="name"
+                autoFocus
+              />
+              <Field
+                label={t.auth.password}
+                help={t.auth.passwordHelp}
+                error={fieldError.password}
+                type="password"
+                value={pass}
+                onChange={(e) => setPass(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+              <Field
+                label={t.auth.confirmPassword}
+                type="password"
+                value={again}
+                onChange={(e) => setAgain(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+              <CaptchaField captcha={captcha} disabled={busy} />
+              <Button type="submit" busy={busy} disabled={captcha.missing}>
+                {busy ? t.invite.submitting : t.invite.submit}
+              </Button>
+            </form>
+          )}
+          {providerButtons(!ssoOnly)}
         </>
       )}
     </AuthLayout>
@@ -350,11 +462,14 @@ function AcceptAsAccount({
   token,
   org,
   username,
+  onGone,
   onOther,
 }: {
   token: string
   org: string
   username: string
+  // Set while `token` is the one a code gave: "not found" then asks for the link to be read again.
+  onGone?: () => void
   onOther: () => void
 }) {
   const accept = useAcceptInviteAsAccount()
@@ -383,7 +498,12 @@ function AcceptAsAccount({
         busy={accept.isPending}
         onClick={() => {
           hold()
-          accept.mutate(token, { onError: (e) => setError(e instanceof ApiError ? e.message : t.auth.failed) })
+          accept.mutate(token, {
+            onError: (e) => {
+              if (onGone && e instanceof ApiError && e.code === 'not_found') return onGone()
+              setError(e instanceof ApiError ? e.message : t.auth.failed)
+            },
+          })
         }}
       >
         {accept.isPending ? torg.accept.joining : torg.accept.button(org)}

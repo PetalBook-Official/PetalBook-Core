@@ -26,6 +26,7 @@ const KEYS = [
   'MOCK_BLOCKING',
   'MOCK_FILTER',
   'MOCK_PUBLISH',
+  'MOCK_INVITE',
 ]
 afterEach(() => {
   for (const k of KEYS) delete env[k]
@@ -316,5 +317,19 @@ describe('MOCK_FILTER', () => {
     expect(change('/api/admin/tenants/0000000000/moderation/words', { list: 'refuse', add: ['zz'] }).status).toBe(409)
     const acme = fx.data.admin.tenants.find((t) => t.slug === 'acme')!
     expect(change(`/api/admin/tenants/${acme.id}/moderation/words`, { list: 'allow', add: ['zz'] }).status).toBe(400)
+  })
+})
+
+describe('MOCK_INVITE', () => {
+  const check = (value: string) =>
+    mock({ MOCK_INVITE: value }).handle('POST', '/api/invites/check', JSON.stringify({ token: 'invite-token' })).body
+
+  it('plays an invitation that names an address, as each way it stands', () => {
+    expect(check('mailed')).toMatchObject({ proof: 'done', account: 'none' })
+    expect(check('mailed-held')).toMatchObject({ proof: 'done', account: 'exists' })
+    expect(check('copied')).toMatchObject({ proof: 'code', account: null })
+    expect(check('held')).toMatchObject({ proof: 'code', account: null })
+    expect(check('off')).toMatchObject({ proof: 'off', account: null })
+    expect(() => mock({ MOCK_INVITE: 'other' })).toThrow(/MOCK_INVITE/)
   })
 })

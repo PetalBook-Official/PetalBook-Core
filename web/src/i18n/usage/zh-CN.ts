@@ -113,6 +113,6 @@ export const usageZhCN = {
   },
   invite: {
     prefilled: '管理员已为你填好下列内容，你可以修改。',
-    email: (address: string) => `账号的邮箱：${address}（尚未验证）`,
+    email: (address: string) => `账号的邮箱：${address}`,
   },
 }
