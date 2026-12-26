@@ -105,11 +105,7 @@ export function ProviderLinks({
           onClick={(e) => onPick?.(p, e, `${p.kind}/${p.slug}`)}
           className={cn(TILE, brandOf(p.icon) === 'apple' && BRAND_BUTTON.apple)}
         >
-          {pressed === `${p.kind}/${p.slug}` ? (
-            <TileSpinner />
-          ) : (
-            <ProviderIcon icon={p.icon} color className={TILE_MARK} />
-          )}
+          {pressed === `${p.kind}/${p.slug}` ? <TileSpinner /> : <ProviderIcon icon={p.icon} className={TILE_MARK} />}
           <span className={TILE_TEXT}>{signInText(p)}</span>
         </a>
       ))}
@@ -196,7 +192,7 @@ export function ProviderActions({
           disabled={disabled}
           onClick={() => onPick(p)}
         >
-          <ProviderIcon icon={p.icon} color />
+          <ProviderIcon icon={p.icon} />
           <span className={TILE_TEXT}>{label(p.name)}</span>
         </Button>
       ))}
