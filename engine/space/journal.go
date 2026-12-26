@@ -1287,13 +1287,14 @@ func replay(root string, r jrec, write bool, log *slog.Logger) bool {
 	return false
 }
 
-// revOf is the blob id of the file at abs, "" when there is none.
+// revOf is the blob id of the file at abs, "" when there is none. It may be a film:
+// it is not read into memory.
 func revOf(abs string) string {
-	data, err := osfile.ReadFile(abs)
+	id, err := gitstore.BlobIDOf(abs)
 	if err != nil {
 		return ""
 	}
-	return page.Rev(data)
+	return id
 }
 
 // dropOldName removes from, the old name of a page moved to to, if it is

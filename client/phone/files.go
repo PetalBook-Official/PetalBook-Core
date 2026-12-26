@@ -3,6 +3,7 @@ package phone
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"petalbook.app/core/client/copies"
@@ -21,7 +23,9 @@ import (
 // A file comes from the web app in parts: a request has its body in one piece, in
 // memory and on Android as text, and a film would not fit. The parts are put
 // together in a folder of the account; then the file is added to its page as a
-// server does it. A file whose parts stop coming is let go.
+// server does it. A file whose parts stop coming is let go. The answer is noted beside
+// them for as long, and given again to who did not get it: by then the file waits to be
+// sent, and there may be no room for it a second time.
 
 const (
 	// MaxPart is the most bytes of a file in one request.
@@ -40,6 +44,15 @@ func (e *Engine) upload(space, id string) string {
 		return ""
 	}
 	return filepath.Join(e.uploads(), space+"-"+id)
+}
+
+// addedExt ends the name of the file that has the answer to an upload that was added.
+const addedExt = ".added"
+
+// addedFile is that answer, and what it was to.
+type addedFile struct {
+	For    string          `json:"for"`
+	Answer json.RawMessage `json:"answer"`
 }
 
 // mayAdd is copies.MayAdd for a space that is here, or answers the request.
@@ -91,6 +104,9 @@ func (e *Engine) takePart(w http.ResponseWriter, r *http.Request) {
 		os.Remove(name)
 		return
 	}
+	if in.At == 0 {
+		os.Remove(name + addedExt)
+	}
 	have, err := e.keepPart(name, in.At, in.Data)
 	switch {
 	case errors.Is(err, errOtherPart):
@@ -111,13 +127,7 @@ func (e *Engine) keepPart(name string, at int64, data []byte) (int64, error) {
 		if err := os.MkdirAll(e.uploads(), 0o700); err != nil {
 			return 0, err
 		}
-		if list, err := os.ReadDir(e.uploads()); err == nil {
-			for _, f := range list {
-				if fi, err := f.Info(); err == nil && time.Since(fi.ModTime()) > uploadAge {
-					os.Remove(filepath.Join(e.uploads(), f.Name()))
-				}
-			}
-		}
+		e.dropUploads(false)
 	}
 	flags := os.O_RDWR
 	if at == 0 {
@@ -153,6 +163,20 @@ func (e *Engine) keepPart(name string, at int64, data []byte) (int64, error) {
 	return 0, errOtherPart
 }
 
+// dropUploads deletes the uploads that nobody goes on with. After a start that is all of
+// them, but for the answers.
+func (e *Engine) dropUploads(start bool) {
+	list, err := os.ReadDir(e.uploads())
+	if err != nil {
+		return // there are none
+	}
+	for _, f := range list {
+		if fi, err := f.Info(); err == nil && (time.Since(fi.ModTime()) > uploadAge || start && !strings.HasSuffix(f.Name(), addedExt)) {
+			os.Remove(filepath.Join(e.uploads(), f.Name()))
+		}
+	}
+}
+
 // addFile answers POST /api/spaces/{space}/pages/{id}/assets?name=, whose body
 // names the upload and says how long the file is.
 func (e *Engine) addFile(w http.ResponseWriter, r *http.Request) {
@@ -172,6 +196,12 @@ func (e *Engine) addFile(w http.ResponseWriter, r *http.Request) {
 	e.files.Lock()
 	defer e.files.Unlock()
 	defer os.Remove(name)
+	what := r.PathValue("id") + "?" + r.URL.Query().Get("name")
+	var was addedFile
+	if data, err := os.ReadFile(name + addedExt); err == nil && json.Unmarshal(data, &was) == nil && was.For == what {
+		localapi.WriteJSON(w, http.StatusOK, was.Answer)
+		return
+	}
 	if !e.mayAdd(r.Context(), w, id, in.Size, in.Size) {
 		return
 	}
@@ -193,8 +223,28 @@ func (e *Engine) addFile(w http.ResponseWriter, r *http.Request) {
 	whole := r.Clone(r.Context())
 	whole.Body, whole.ContentLength = f, in.Size
 	whole.Header.Set("Content-Type", "application/octet-stream")
-	// Asked again, it is added again, which changes nothing.
 	whole.Header.Del(localapi.RequestHeader)
-	e.api.ServeHTTP(w, whole)
+	said := &heard{ResponseWriter: w, status: http.StatusOK}
+	e.api.ServeHTTP(said, whole)
+	if said.status == http.StatusOK || said.status == http.StatusCreated {
+		if data, err := json.Marshal(addedFile{For: what, Answer: said.body.Bytes()}); err == nil {
+			err = os.WriteFile(name+addedExt, data, 0o600)
+			if err != nil {
+				e.opt.Logger.Warn("the answer to an upload could not be noted", "space", id, "error", err)
+			}
+		}
+	}
 	e.copies.Recount(id)
+	w.WriteHeader(said.status)
+	w.Write(said.body.Bytes())
 }
+
+// heard keeps an answer back.
+type heard struct {
+	http.ResponseWriter
+	status int
+	body   bytes.Buffer
+}
+
+func (h *heard) WriteHeader(status int)      { h.status = status }
+func (h *heard) Write(b []byte) (int, error) { return h.body.Write(b) }

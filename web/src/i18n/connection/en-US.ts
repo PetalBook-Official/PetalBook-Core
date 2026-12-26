@@ -66,6 +66,8 @@ export const connectionEn: ConnectionMessages = {
     unknown: 'It could not be confirmed that the change was made. Try again.',
     unknownCheck: 'It could not be confirmed that the change was made. Check the result before you try again.',
   },
+  fileHeld:
+    'A file on this page was not accepted, so the page cannot be saved. The text is kept on this device. Remove the file to save the page.',
   signIn: {
     again: 'Sign-in was not completed. Try again.',
     code: 'Sign-in was not completed. Request a new code.',

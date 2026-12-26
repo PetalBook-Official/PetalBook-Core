@@ -5,8 +5,11 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
+	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/space"
 )
 
@@ -69,6 +72,80 @@ func (s *Service) MayAdd(ctx context.Context, id, name string, size, toWrite int
 		return ErrFilesFull
 	}
 	return nil
+}
+
+// LetRefusedGo takes the attachments out of a copy without Git that were added here,
+// that the server does not take, or that are lost, and that no page and no draft shows
+// any more, nor a text that is not here (shown, their paths). They could never be sent,
+// and the copy would never have everything at the server. Their files are kept beside
+// the copy (kept.go).
+func (s *Service) LetRefusedGo(ctx context.Context, id string, shown ...string) error {
+	r, ok := s.row(id)
+	if !ok || s.opt.Stores == nil {
+		return ErrNoCopy
+	}
+	if len(r.Held) == 0 {
+		return nil
+	}
+	sp, release, err := s.opt.Manager.AcquireQuiet(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer release()
+	st, ok := sp.Taker().(receiver)
+	if !ok {
+		return errNoReceiver
+	}
+	files, err := st.UnsentFiles(ctx)
+	if err != nil {
+		return err
+	}
+	var held []string
+	for _, f := range files {
+		if f.From == "" && strings.HasPrefix(f.Path, space.AssetsDir+"/") && slices.ContainsFunc(r.Held, func(h Held) bool {
+			return h.Path == f.Path && h.Blob == f.Blob && (h.Reason == HeldRefused || h.Reason == HeldTooLarge || h.Reason == HeldMissing)
+		}) {
+			held = append(held, f.Path)
+		}
+	}
+	if len(held) == 0 {
+		return nil
+	}
+	drafts, err := s.draftTexts(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := sp.WhileUnused(ctx, held, append(drafts, shown...), func(rels []string) error {
+		for _, p := range rels {
+			s.log.Info("an attachment that the server does not take, and that nothing shows, was moved beside its space", "space", id)
+			if err := st.SetAside(context.WithoutCancel(ctx), p); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	return errors.Join(s.count(ctx, id, st, func(*row) {}), s.lookAside(ctx, id, nil, false))
+}
+
+// draftTexts are all the drafts of a copy.
+func (s *Service) draftTexts(ctx context.Context, id string) (out []string, err error) {
+	const atOnce = 200
+	page, person := "", ""
+	for {
+		some, err := userstate.SpaceDraftTexts(ctx, s.opt.DB.Q(), id, page, person, atOnce)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range some {
+			out = append(out, d.Meta+"\n"+d.Body)
+			page, person = d.PageID, d.UserID
+		}
+		if len(some) < atOnce {
+			return out, nil
+		}
+	}
 }
 
 // limitNow asks the server for its limit on a file, which may be another since it

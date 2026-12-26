@@ -54,6 +54,7 @@ type receiver interface {
 	ReadBlobsByID(ctx context.Context, ids []string) (map[string][]byte, error)
 	Beside(ctx context.Context) ([]gitstore.TreeEntry, error)
 	LetGo(ctx context.Context, path string) error
+	SetAside(ctx context.Context, path string) error
 }
 
 // errNoReceiver: the app has given a store that nothing can be put into.

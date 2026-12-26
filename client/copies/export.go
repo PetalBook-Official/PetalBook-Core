@@ -419,6 +419,20 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 		return err
 	}
 	for _, f := range kept {
+		if !strings.EqualFold(path.Ext(f.path), ".md") { // it may be a film
+			if err := write(exportKept+"/"+f.path, func(to io.Writer) error {
+				from, err := osfile.Open(f.file)
+				if err != nil {
+					return err
+				}
+				defer from.Close()
+				_, err = io.Copy(to, from)
+				return err
+			}); err != nil {
+				return err
+			}
+			continue
+		}
 		data, err := osfile.ReadFile(f.file)
 		if err != nil {
 			return err

@@ -3,6 +3,9 @@ package filestore
 import (
 	"bytes"
 	"context"
+	"io"
+	"math/rand/v2"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -80,5 +83,82 @@ func TestALargeFileIsTakenAwayAgain(t *testing.T) {
 	}
 	if files, err := d.st.UnsentFiles(t.Context()); err != nil || len(files) != 0 {
 		t.Errorf("%+v, %v", files, err)
+	}
+}
+
+// A start with a film that waits reads it, and does not have it in memory: neither to
+// compare it with its record nor to end a change that a stop cut short.
+func TestAStartWithALargeFileNeedsNoMemory(t *testing.T) {
+	d := newDevice(t)
+	d.put("Page.md", pageText(idA, "Page", "text\n"))
+	d.open()
+	const size = 64 << 20
+	var stopped *device
+	d.step = func(name string) {
+		if name == "files written" && stopped == nil {
+			stopped = d.copyTo(t.TempDir())
+		}
+	}
+	a, err := d.s.PutAssetFrom(space.Author{}, idA, "film.mp4", io.LimitReader(rand.NewChaCha8([32]byte{1}), size), 0, nil)
+	if err != nil || a.Size != size || stopped == nil {
+		t.Fatal(err, a.Size)
+	}
+	d.step = nil
+	d.close()
+	for name, d := range map[string]*device{"at rest": d, "a change cut short": stopped} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		d.open()
+		runtime.ReadMemStats(&after)
+		if n := after.TotalAlloc - before.TotalAlloc; n > size/4 {
+			t.Errorf("%s: a start took %d MB of memory", name, n>>20)
+		}
+		if files, err := d.st.UnsentFiles(t.Context()); err != nil || len(files) != 1 || files[0].Size != size {
+			t.Errorf("%s: %+v, %v", name, files, err)
+		}
+	}
+}
+
+// The app ends at any step of taking a refused file out of the space: the file is in
+// the space or beside it, and what was begun can be done again.
+func TestAKillWhileAFileIsSetAside(t *testing.T) {
+	t.Parallel()
+	for _, size := range []int{100, 200_000} {
+		data := bytes.Repeat([]byte("\x89"), size)
+		d := newDevice(t)
+		d.put("Page.md", pageText(idA, "Page", "text\n"))
+		d.open()
+		a, err := d.s.PutAssetFrom(space.Author{}, idA, "film.mp4", bytes.NewReader(data), 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var kills []*device
+		d.step = func(string) { kills = append(kills, d.copyTo(t.TempDir())) }
+		if err := d.st.SetAside(t.Context(), a.Rel); err != nil {
+			t.Fatal(err)
+		}
+		d.step = nil
+		if len(kills) == 0 {
+			t.Fatal("no step")
+		}
+		for _, k := range append(kills, d.copyTo(t.TempDir())) {
+			k.open()
+			if err := k.st.SetAside(t.Context(), a.Rel); err != nil {
+				t.Fatal(err)
+			}
+			files, err := k.st.UnsentFiles(t.Context())
+			if err != nil || len(files) != 0 {
+				t.Errorf("%d bytes: %+v, %v", size, files, err)
+			}
+			kept := k.kept()
+			if _, in := k.files()[a.Rel]; in || len(kept) != 1 {
+				t.Errorf("%d bytes: in the space %v, kept %d", size, in, len(kept))
+			}
+			for _, got := range kept {
+				if got != string(data) {
+					t.Errorf("%d bytes kept of %d", len(got), size)
+				}
+			}
+		}
 	}
 }

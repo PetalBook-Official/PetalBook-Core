@@ -150,6 +150,13 @@ func (e *Engine) left(w http.ResponseWriter, r *http.Request) (copies.Unsent, bo
 // before decides it.
 func (e *Engine) settle(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), r.PathValue("space")
+	// Shown are the attachments that texts of the window show which are not here.
+	var in struct {
+		Shown []string `json:"shown"`
+	}
+	if !localapi.ReadJSON(w, r, &in, true, 1<<20) {
+		return
+	}
 	if _, ok := e.left(w, r); !ok {
 		return
 	}
@@ -159,7 +166,16 @@ func (e *Engine) settle(w http.ResponseWriter, r *http.Request) {
 		// found below.
 		e.commitDrafts(ctx, id)
 	}
+	// What the server refused, and nothing shows any more, would keep the space here
+	// for good: it goes before, not to be sent once more, and after, when it is refused now.
+	letGo := func() {
+		if err := e.copies.LetRefusedGo(ctx, id, in.Shown...); err != nil {
+			e.opt.Logger.Warn("the attachments the server refused could not be looked at", "space", id, "error", err)
+		}
+	}
+	letGo()
 	synced := e.copies.SyncNow(ctx, id)
+	letGo()
 	why, err := e.copies.WouldLose(ctx, id)
 	if errors.Is(err, copies.ErrNoCopy) {
 		// It went meanwhile, as nothing was unsent or its organization had it

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"petalbook.app/core/client/copies/copiestest"
 	"petalbook.app/core/client/localapi"
 )
 
@@ -38,7 +39,12 @@ func (w *writer) add(t *testing.T, page, name string, data []byte) string {
 func (w *writer) parts(t *testing.T) (n int) {
 	t.Helper()
 	list, _ := os.ReadDir(w.e.uploads())
-	return len(list)
+	for _, f := range list {
+		if !strings.HasSuffix(f.Name(), addedExt) {
+			n++
+		}
+	}
+	return n
 }
 
 var film = bytes.Repeat([]byte("\x00film\xff."), 700_000) // 4.9 MB: three parts
@@ -177,5 +183,72 @@ func TestAFileIsRefusedHere(t *testing.T) {
 	}
 	if code := w.do(t, "PUT", up, part(film, 0, len(film)), &out); code != 507 || out.Error != localapi.CodeDeviceFilesFull {
 		t.Errorf("%d %+v", code, out)
+	}
+}
+
+// The answer to the last request is lost, and there is no room for the file a second
+// time: it is there, and that is the answer again, also after a start.
+func TestAnAddedFileIsAskedForAgain(t *testing.T) {
+	t.Parallel()
+	w := &writer{world: newWorld(t)}
+	w.writes, w.cacheLimit = true, int64(len(film))+1000
+	w.start(t)
+	w.keep(t, w.e, w.bo.ID)
+	w.sent.off.Store(true)
+	at := w.add(t, w.page1(), "film.mp4", film)
+	again := func() {
+		t.Helper()
+		got := w.ok(t, "POST", w.at+"/pages/"+w.page1()+"/assets?name=film.mp4", obj{"upload": "one-1", "size": len(film)})
+		if got["path"] != at || got["size"] != float64(len(film)) {
+			t.Errorf("%v", got)
+		}
+	}
+	again()
+	w.restart(t)
+	again()
+	w.refused(t, "PUT", w.at+"/uploads/two", part(film, 0, len(film)), 507, localapi.CodeDeviceFilesFull)
+	if got := w.items(t); len(got) != 1 {
+		t.Errorf("not sent: %v", got)
+	}
+}
+
+// A file the server refuses keeps the space with the device while something shows it,
+// here or in a window, and not after that.
+func TestARefusedFileLetsTheSpaceGo(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"taken out", "page deleted"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			w := newWriter(t)
+			at := w.add(t, w.page1(), "film.mp4", film)
+			was := w.page(t, w.page1())["body"]
+			w.ok(t, "PUT", w.at+"/pages/"+w.page1(), w.with(t, w.page1(), "![]("+at+")\n"))
+			w.world.srv.RefuseApply(func(files []copiestest.Sent) *copiestest.Fault {
+				for _, f := range files {
+					if "/"+f.Path == at {
+						return &copiestest.Fault{Status: 400, Code: "invalid", Path: f.Path}
+					}
+				}
+				return nil
+			})
+			for range 2 {
+				if s := w.settle(t); s.Settled || s.Reason != ReasonHeld || s.Unsent != 2 {
+					t.Fatalf("%+v", s)
+				}
+			}
+			if how == "taken out" {
+				now := w.page(t, w.page1())
+				w.ok(t, "PUT", w.at+"/pages/"+w.page1(), obj{"baseRev": now["rev"], "meta": now["meta"], "body": was})
+			} else {
+				w.ok(t, "DELETE", w.at+"/pages/"+w.page1(), nil)
+			}
+			var s Settled
+			if w.do(t, "POST", "/api/copies/"+w.bo.ID+"/settle", obj{"shown": []string{at}}, &s); s.Settled || s.Reason != ReasonHeld || s.Unsent != 1 {
+				t.Errorf("a window shows it: %+v", s)
+			}
+			if s := w.settle(t); !s.Settled {
+				t.Errorf("%+v", s)
+			}
+		})
 	}
 }

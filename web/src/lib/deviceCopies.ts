@@ -25,6 +25,7 @@ import {
   turned,
   turnSpace,
 } from './deviceSides'
+import { settleCopy } from './filesShown'
 import { joinWindows, SILENT } from './otherWindows'
 import { keepsSpaces, onCopiesChanged } from './shell'
 
@@ -415,11 +416,7 @@ export function watchCopies(
     if (left) return left
     if (over) return 'offline'
     prepare(space)
-    const said = await ask<{ settled?: boolean; reason?: string }>({
-      method: 'POST',
-      path: at(space, 'settle'),
-      patient: true,
-    })
+    const said = await settleCopy(space)
     if (said.settled !== true) return said.reason ?? 'unsent'
     // What came in between was not in what the engine looked at.
     const since = performance.now()
@@ -523,11 +520,7 @@ export async function readCopies(): Promise<void> {
  */
 export async function sendCopy(space: string): Promise<string | null> {
   try {
-    const said = await ask<{ settled?: boolean; reason?: string }>({
-      method: 'POST',
-      path: at(space, 'settle'),
-      patient: true,
-    })
+    const said = await settleCopy(space)
     return said.settled === true ? null : (said.reason ?? 'unsent')
   } catch {
     return 'offline'

@@ -97,6 +97,7 @@ describe('a space with the engine', () => {
     // An engine that puts the parts together; `lose` has the answer to the nth request get lost.
     function engine(lose = -1) {
       const uploads = new Map<string, number[]>()
+      const done = new Set<string>()
       const added: { url: string; bytes: number[] }[] = []
       let n = 0
       const take = (method: string, url: string, body: string) => {
@@ -111,7 +112,9 @@ describe('a space with the engine', () => {
         } else {
           const bytes = uploads.get(`/device/api/spaces/S/uploads/${o.upload}`) ?? []
           expect(bytes).toHaveLength(o.size)
-          added.push({ url, bytes })
+          // (The same request again is answered the same.)
+          if (!done.has(o.upload)) added.push({ url, bytes })
+          done.add(o.upload)
           said = { path: '/assets/P/film.mp4', name: 'film.mp4', size: o.size }
         }
         return n++ === lose ? null : said
@@ -120,7 +123,7 @@ describe('a space with the engine', () => {
     }
     const isFilm = (bytes: number[]) => bytes.length === film.length && bytes.every((b, i) => b === film[i])
 
-    it.each([-1, 0, 1, 2])('goes in parts, and once more when an answer is lost (%i)', async (lose) => {
+    it.each([-1, 0, 1, 2])('goes in parts, and is there once when an answer is lost (%i)', async (lose) => {
       const e = engine(lose)
       globalThis.fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
         const said = init?.method === 'GET' ? {} : e.take(init!.method!, String(url), init!.body as string)
@@ -130,7 +133,7 @@ describe('a space with the engine', () => {
       const got = await spaceApi('S').uploadAsset('P', new Blob([film]), 'film 1.mp4')
       expect(got.path).toBe('/assets/P/film.mp4')
       expect(e.added.every((a) => a.url === '/device/api/spaces/S/pages/P/assets?name=film%201.mp4')).toBe(true)
-      expect(e.added).toHaveLength(lose === 2 ? 2 : 1)
+      expect(e.added).toHaveLength(1)
       expect(e.added.every((a) => isFilm(a.bytes))).toBe(true)
     })
 

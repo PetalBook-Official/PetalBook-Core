@@ -994,11 +994,8 @@ func (s *Store) asNoted(r row, whole bool) (bool, error) {
 	if !whole {
 		return true, nil
 	}
-	data, err := osfile.ReadFile(s.abs(r.side.Path))
-	if err != nil {
-		return false, err
-	}
-	return gitstore.BlobID(data) == r.side.Blob, nil
+	id, err := gitstore.BlobIDOf(s.abs(r.side.Path)) // a film is not read into memory
+	return id == r.side.Blob, err
 }
 
 // tempMark is in the name of every file that is being written, here and in

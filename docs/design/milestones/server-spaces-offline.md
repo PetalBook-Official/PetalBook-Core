@@ -509,7 +509,12 @@ apply (§1.3), which stores them where the space keeps attachments. In a copy
 without Git such a file is in the folder of the space until the server has it, and
 one over 64 KiB is nowhere else: the record of what is not sent has its id and
 size. It is sent from there, in the same change as the page that shows it, after
-the changes that have only text. Then it moves into the cache. The files that
+the changes that have only text. Then it moves into the cache. Its bytes are staged
+before that change is written down, so a file that does not get through has only its
+own page wait; it is tried again less and less often. A refused file that nothing shows
+any more is moved beside the space (`aside`) and does not keep the copy unsent. An open
+page that was read from the server gives its files to the device when the connection
+goes, and its text goes to the server only after them. The files that
 wait count within the limit of the cache, and a new one that would go over it is
 refused while the person still has it (api.md, "A picture or a file").
 

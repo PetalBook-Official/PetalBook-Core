@@ -254,9 +254,7 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 		return nil, err
 	}
 	e.web = e.routes()
-	if err := os.RemoveAll(e.uploads()); err != nil { // of an earlier run
-		o.Logger.Warn("parts of files that were not added cannot be deleted", "error", err)
-	}
+	e.dropUploads(true)
 	e.stop, e.end = context.WithCancel(context.Background())
 	go e.tell()
 	if start {

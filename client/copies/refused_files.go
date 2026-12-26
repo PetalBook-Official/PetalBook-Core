@@ -39,6 +39,9 @@ import (
 //	no file is named                held then
 //	the server does not have what   what is unsent begins from what the server has
 //	a file began from               now (filestore.Rebase), and goes
+//	the bytes of a file do not      its group waits, for longer each time, and the
+//	get through                     rest goes: they go ahead, and the change is
+//	                                written down when the server has them
 //	the server has no room          only deletions go, until something changes here
 //	                                or a day has passed: then the least there is goes
 //	                                first, and the rest when that was taken
@@ -70,9 +73,18 @@ type sending struct {
 	byHand bool
 	fetch  bool // the server may be asked what it has
 
-	// The most of one part.
-	files int
-	text  int64
+	// The most of one part. Its groups are divided only when divide is set, or one is
+	// more than any change can have.
+	files  int
+	text   int64
+	divide bool
+	// staged are the files of which the server has the bytes, by their Git ids, with
+	// their SHA-256; "" for one that goes as text.
+	staged map[string]string
+	// noFiles: the bytes of files are not sent now, late is why, nil when it is not
+	// time to try yet.
+	noFiles bool
+	late    error
 	// todo are the files to be sent, nil before the first part. What is written
 	// after that is left for the next sync, or one would never end.
 	todo map[string]bool
@@ -108,12 +120,28 @@ func (p *sending) run(ctx context.Context) (err error) {
 			return err
 		}
 	}
+	p.noFiles = p.noFiles || p.s.filesWait(p.r.ID, p.byHand)
 	if slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge }) {
 		p.refreshLimit(ctx)
 	}
 	if err := p.noRoomStill(ctx); err != nil {
 		return err
 	}
+	if err := p.parts(ctx); err != nil {
+		return err
+	}
+	if p.said && !p.freed {
+		mark, err := p.st.Mark(ctx)
+		if err != nil {
+			return err
+		}
+		p.quotaAt(mark)
+	}
+	return p.full
+}
+
+// parts sends what is not sent, part by part, until nothing more can go.
+func (p *sending) parts(ctx context.Context) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -121,10 +149,11 @@ func (p *sending) run(ctx context.Context) (err error) {
 		id := randomID()
 		var c []filestore.Change
 		var again []filestore.Name
+		var ahead []*unsentItem
 		// Under the space's lock: no change is half made then, which may be taken back.
 		if err := p.sp.WhileStill(ctx, func() error {
-			paths, unsure, err := p.part(ctx)
-			if again = unsure; err != nil || len(again) > 0 || len(paths) == 0 {
+			paths, bytes, unsure, err := p.part(ctx)
+			if again, ahead = unsure, bytes; err != nil || len(again)+len(ahead) > 0 || len(paths) == 0 {
 				return err
 			}
 			if err := p.st.Send(context.WithoutCancel(ctx), id, paths); err != nil {
@@ -141,8 +170,14 @@ func (p *sending) run(ctx context.Context) (err error) {
 			}
 			continue
 		}
+		if len(ahead) > 0 {
+			if err := p.sendAhead(ctx, ahead); err != nil {
+				return err
+			}
+			continue
+		}
 		if len(c) == 0 {
-			break
+			return nil
 		}
 		for _, c := range c {
 			p.s.setSending(p.r.ID, true)
@@ -152,14 +187,6 @@ func (p *sending) run(ctx context.Context) (err error) {
 			}
 		}
 	}
-	if p.said && !p.freed {
-		mark, err := p.st.Mark(ctx)
-		if err != nil {
-			return err
-		}
-		p.quotaAt(mark)
-	}
-	return p.full
 }
 
 func (p *sending) sent(ctx context.Context) (on []filestore.Change, err error) {
@@ -245,6 +272,18 @@ func (i *unsentItem) ahead() int64 {
 	return 0
 }
 
+// attached says that it is an attachment with a new content, whose bytes may have to
+// go ahead.
+func (i *unsentItem) attached() bool {
+	return i.Page == "" && !i.deleted() && !i.Listed && i.Blob != i.FromBlob && strings.HasPrefix(i.Path, space.AssetsDir+"/")
+}
+
+// needsBytes says that the server is not known to have its bytes.
+func (p *sending) needsBytes(i *unsentItem) bool {
+	_, has := p.staged[i.Blob]
+	return i.attached() && !has
+}
+
 // textSize is what of it counts for the limit on a change.
 func (i *unsentItem) textSize() (n int64) {
 	if !i.deleted() && !i.Listed && !i.InFolder {
@@ -281,13 +320,14 @@ func (j joined) join(a, b int) {
 	}
 }
 
-// part picks the paths of the next change, none when nothing more can go. unsure
+// part picks the paths of the next change, none when nothing more can go. ahead are
+// those of its files whose bytes have to go first; then it is asked again. unsure
 // are files of which it is not confirmed what the server has: they have to begin
 // again first, and nothing goes before that.
-func (p *sending) part(ctx context.Context) (paths []string, unsure []filestore.Name, err error) {
+func (p *sending) part(ctx context.Context) (paths []string, ahead []*unsentItem, unsure []filestore.Name, err error) {
 	files, err := p.st.UnsentFiles(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var items []*unsentItem
 	for _, f := range files {
@@ -307,7 +347,7 @@ func (p *sending) part(ctx context.Context) (paths []string, unsure []filestore.
 	}
 	groups, err := p.together(ctx, items)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	p.holdGroups(items, groups)
 	for _, i := range items {
@@ -316,9 +356,16 @@ func (p *sending) part(ctx context.Context) (paths []string, unsure []filestore.
 		}
 	}
 	if len(unsure) > 0 {
-		return nil, unsure, nil
+		return nil, nil, unsure, nil
 	}
-	return p.fit(items, groups), nil, nil
+	for _, i := range p.fit(items, groups) {
+		paths = append(paths, i.at)
+		if p.needsBytes(i) {
+			ahead = append(ahead, i)
+		}
+	}
+	slices.Sort(paths)
+	return slices.Compact(paths), ahead, nil, nil
 }
 
 // reasonFor finds out what can be known without the server about whether it takes
@@ -491,7 +538,7 @@ func movedRoot(from, to string) string {
 }
 
 // fit takes as many of the groups as go in one change, in the order of their paths.
-func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
+func (p *sending) fit(items []*unsentItem, g joined) (part []*unsentItem) {
 	// A folder is one too, when it is not too large.
 	folders := joined(slices.Clone(g))
 	moved := map[string]int{}
@@ -509,6 +556,7 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 		text  int64
 		ahead int64
 		goes  bool
+		bytes bool // of an attachment
 	}
 	measure := func(j joined) map[int]*size {
 		of := map[int]*size{}
@@ -524,7 +572,8 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 			s.files++
 			s.text += i.textSize()
 			s.ahead += i.ahead()
-			s.goes = s.goes && (p.full == nil || i.deleted())
+			s.goes = s.goes && (p.full == nil || i.deleted()) && !(p.noFiles && p.needsBytes(i))
+			s.bytes = s.bytes || i.attached()
 		}
 		return of
 	}
@@ -560,24 +609,44 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 			return cmp.Or(cmp.Compare(a.text+a.ahead, b.text+b.ahead), cmp.Compare(a.files, b.files))
 		})}
 	}
-	// Text does not wait for large files, and they go in changes of their own: what is
-	// staged has little room at the server until its change comes.
-	slices.SortStableFunc(sets, func(a, b *set) int { return cmp.Compare(min(a.ahead, 1), min(b.ahead, 1)) })
+	// Text does not wait for files, and large ones go in changes of their own, the
+	// smallest first: what is staged has little room at the server until its change
+	// comes, and one that does not get through holds back what comes after it.
+	slices.SortStableFunc(sets, func(a, b *set) int {
+		if a.bytes != b.bytes {
+			if b.bytes {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.ahead, b.ahead)
+	})
 	count, text, ahead := 0, int64(0), int64(0)
 	take := func(n int) {
-		paths = append(paths, items[n].at)
+		part = append(part, items[n])
 		count++
 		text += items[n].textSize()
 	}
 	first := -1
 	p.whole = true
 	for _, s := range sets {
-		if count > 0 && (count+s.files > p.files || text+s.text > p.text || s.ahead > 0 && (ahead == 0 || ahead+s.ahead > maxAhead)) {
+		if count > 0 && (count+s.files > p.files || text+s.text > p.text || s.bytes != sets[0].bytes || s.ahead > 0 && (ahead == 0 || ahead+s.ahead > maxAhead)) {
 			break
 		}
 		ahead += s.ahead
-		if s.files > p.files || s.text > p.text {
+		if (s.files > p.files || s.text > p.text) && (p.divide || s.files > p.s.partFiles || s.text > maxPartText) {
 			// It is more than a change can have: in pieces, a page may get another name.
+			// The new files go first, or a page would name one that is refused then.
+			slices.SortStableFunc(s.in, func(a, b int) int {
+				x, y := items[a].attached(), items[b].attached()
+				switch {
+				case x == y:
+					return 0
+				case x:
+					return -1
+				}
+				return 1
+			})
 			for _, n := range s.in {
 				if count > 0 && (count == p.files || text+items[n].textSize() > p.text) {
 					break
@@ -595,8 +664,7 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 			take(n)
 		}
 	}
-	slices.Sort(paths)
-	return slices.Compact(paths)
+	return part
 }
 
 // done notes that the files of a change are at the server. The next part may be
@@ -607,6 +675,7 @@ func (p *sending) done(c filestore.Change) {
 	for _, f := range c.Pages {
 		p.freed = p.freed || p.full != nil
 		delete(p.todo, nameOf(f.Page, cmp.Or(f.Path, f.From)))
+		delete(p.staged, f.Blob) // the server has used them up
 	}
 }
 
@@ -629,6 +698,24 @@ func (p *sending) made(ctx context.Context, change string) (commit string, err e
 	return commit, nil
 }
 
+// over ends a change without its answer: the server made commit of it, or never made
+// it when that is "".
+func (p *sending) over(ctx context.Context, c filestore.Change, commit string) error {
+	if commit == "" {
+		return p.settle(ctx, c.ID)
+	}
+	// The answer to it cannot be had: what the server has now says as much.
+	if err := p.takeAll(ctx); err != nil {
+		return err
+	}
+	if err := p.answered(ctx, c, filestore.Answer{Commit: commit, Old: true}); err != nil {
+		return err
+	}
+	p.s.setSending(p.r.ID, false)
+	p.done(c)
+	return nil
+}
+
 // refusedWith deals with a change that the server does not take. nil means that the
 // sending goes on.
 func (p *sending) refusedWith(ctx context.Context, c filestore.Change, re *Refusal) error {
@@ -645,23 +732,11 @@ func (p *sending) refusedWith(ctx context.Context, c filestore.Change, re *Refus
 		return err
 	}
 	reused := re.Code == SaysConflict && re.Path == ""
-	switch {
-	case commit != "" && reused:
+	if commit != "" && reused {
 		// The server has the change, and other files in it than there are here.
 		return p.beginAgain(ctx, namesOf(c.Pages), c.ID, re)
-	case commit != "":
-		// The answer to it cannot be had: what the server has now says as much.
-		if err := p.takeAll(ctx); err != nil {
-			return err
-		}
-		if err := p.answered(ctx, c, filestore.Answer{Commit: commit, Old: true}); err != nil {
-			return err
-		}
-		p.s.setSending(p.r.ID, false)
-		p.done(c)
-		return nil
 	}
-	if err := p.settle(ctx, c.ID); err != nil {
+	if err := p.over(ctx, c, commit); err != nil || commit != "" {
 		return err
 	}
 	switch {
@@ -697,6 +772,7 @@ func (p *sending) refusedWith(ctx context.Context, c filestore.Change, re *Refus
 	if len(c.Pages) == 1 || p.whole && re.Status != http.StatusRequestEntityTooLarge {
 		return p.hold(ctx, re, c.Pages...)
 	}
+	p.divide = p.divide || p.whole
 	p.halve(c)
 	return nil
 }

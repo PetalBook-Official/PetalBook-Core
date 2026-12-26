@@ -10,6 +10,7 @@ import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
+import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
 import { noteRestoring } from '@/lib/restoring'
 import {
   askedOfDevice,
@@ -965,6 +966,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   if (turn) await turn
   // Of a space that is with the engine in the app. (Not a write that the server may have made already.)
   const copy = opts.id?.before ? null : askedOfDevice(barePath, who)
+  if (copy === null && write) await afterItsFiles(barePath, method, opts)
   if (copy !== null || (barePath === '/search' && connection.state() === 'away' && spacesHere().length > 0))
     return askDevice<T>(path, method, kind, opts, copy)
   const body = opts.blob ?? (opts.body === undefined ? (write ? '{}' : undefined) : JSON.stringify(opts.body))
@@ -1123,6 +1125,21 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   } finally {
     release()
   }
+}
+
+// A page of the server's, or a new one, in a space that is with the device: its text may name a file that only the device
+// has yet (lib/filesShown).
+const OF_PAGE = /^\/spaces\/([^/]+)\/pages(?:\/([^/]+)(?:\/(?:draft|props))?)?$/
+async function afterItsFiles(path: string, method: Method, opts: RequestOptions): Promise<void> {
+  const [, part, page] = OF_PAGE.exec(path) ?? []
+  if (part === undefined || method === 'DELETE' || opts.body === undefined) return
+  const space = decodeURIComponent(part)
+  if (!isHere(space)) return
+  const text = JSON.stringify(opts.body)
+  const why = await filesFirst(space, text, connection.state() === 'away')
+  if (why === 'held') throw new ApiError(422, 'unknown', tcn.fileHeld)
+  if (why) throw Object.assign(new ApiError(0, 'network', tcn.write.notSent), { lost: 'notSent' as const })
+  if (page && method === 'PUT') filesGone(space, decodeURIComponent(page), text)
 }
 
 // How long the engine is waited for as the app starts. (It answers from memory.)
@@ -1529,8 +1546,34 @@ export function spaceApi(space: string, tenant?: string) {
     headings: (id: string, signal?: AbortSignal) => request<PageHeadingList>(pageBase(id, '/headings'), { signal }),
 
     // Stores a file for a page; the answer's `path` is what the page refers to.
-    uploadAsset: (id: string, file: Blob, name: string, signal?: AbortSignal) =>
-      request<UploadedAsset>(pageBase(id, `/assets?name=${enc(name)}`), { method: 'POST', blob: file, signal }),
+    // In an app a page of the server's stays with it when the connection goes, and its files go to the device then.
+    uploadAsset: async (id: string, file: Blob, name: string, signal?: AbortSignal): Promise<UploadedAsset> => {
+      const path = pageBase(id, `/assets?name=${enc(name)}`)
+      const opts: RequestOptions = { method: 'POST', blob: file, signal }
+      const besides = () => sideOf(space, id) === 'server' && isHere(space) && viewAsId() === null
+      const toItsDevice = async () => {
+        try {
+          const got = await askDevice<UploadedAsset>(path, 'POST', 'upload', opts, space)
+          noteFileOfPage(space, id, got.path)
+          return got
+        } catch (e) {
+          // The copy does not have the page yet.
+          if (!(e instanceof ApiError) || e.code !== 'not_found') throw e
+          throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? e.message)
+        }
+      }
+      if (besides()) return toItsDevice()
+      try {
+        return await request<UploadedAsset>(path, opts)
+      } catch (e) {
+        if (!(e instanceof ApiError) || !e.lost || signal?.aborted || !keepsSpaces()) throw e
+        // (A space goes to the device as soon as it is known that nothing answers. The server may have the file all the
+        // same: its name is made of what is in it, so it is one file.)
+        await connection.decided()
+        if (!besides()) throw e
+        return toItsDevice()
+      }
+    },
 
     // One Markdown file (`name` is required) or a .zip of them; the server tells
     // which from the bytes. Everything lands in `folder`, made if missing.

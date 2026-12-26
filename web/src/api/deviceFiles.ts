@@ -18,9 +18,10 @@ function base64(bytes: Uint8Array): string {
 type Ask = (path: string, method: Method, body: unknown, patient?: boolean) => Promise<unknown>
 
 /**
- * Hands `file` to the engine and adds it at `path` (`/spaces/…/pages/…/assets?name=`), whose answer it gives. After a lost
- * answer it begins once more: a file that is there already is not there twice. A web view may have asked again by itself,
- * for a file whose parts were used up by then (`conflict`).
+ * Hands `file` to the engine and adds it at `path` (`/spaces/…/pages/…/assets?name=`), whose answer it gives. When the
+ * answer to the last request is lost it is asked for again: the file may be there, and there may be no room for it a second
+ * time. When another is lost, or the engine has the parts no more (`conflict`), all begins once more: a file that is there
+ * already is not there twice.
  */
 export async function fileToDevice(ask: Ask, space: string, path: string, file: Blob): Promise<unknown> {
   const uploads = `/spaces/${encodeURIComponent(space)}/uploads`
@@ -31,7 +32,11 @@ export async function fileToDevice(ask: Ask, space: string, path: string, file: 
       await ask(`${uploads}/${upload}`, 'PUT', { at, size: file.size, data })
     }
     // The engine looks at the whole file and writes it: that takes as long as it is.
-    return ask(path, 'POST', { upload, size: file.size }, true)
+    const add = () => ask(path, 'POST', { upload, size: file.size }, true)
+    return add().catch((e: unknown) => {
+      if (e instanceof Lost) return add()
+      throw e
+    })
   }
   try {
     return await once()

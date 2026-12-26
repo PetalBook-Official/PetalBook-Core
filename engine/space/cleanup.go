@@ -552,6 +552,27 @@ func (s *Space) notReferenced(rels []string, extra map[string]bool) ([]string, e
 	return out, nil
 }
 
+// WhileUnused calls f with those of the attachments rels that nothing refers to: no
+// page, no draft (extra), no setting. As with WhileStill no change is being made
+// meanwhile, and f asks nothing of the space.
+func (s *Space) WhileUnused(ctx context.Context, rels, extra []string, f func(rels []string) error) error {
+	return s.WhileStill(ctx, func() error {
+		if s.evicted || s.idx.Syncing() || !s.resyncNow() {
+			return errIndexing()
+		}
+		release, ok := s.idx.HoldSyncs()
+		if !ok {
+			return errIndexing()
+		}
+		defer release()
+		un, err := s.notReferenced(rels, referenceSet(extra))
+		if err != nil || len(un) == 0 {
+			return err
+		}
+		return f(un)
+	})
+}
+
 // --- age ----------------------------------------------------------------------
 
 // committedAdds says, for the files (paths from the root of the space), when

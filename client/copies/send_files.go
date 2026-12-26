@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -28,7 +29,8 @@ import (
 //	settle   a change that was on its way goes again, exactly the same, and its
 //	         answer is taken in
 //	send     what is not sent is written down as one change, on the disk, and
-//	         goes; its answer is taken in
+//	         goes; its answer is taken in. The bytes of attachments go ahead of
+//	         that, after all changes that have none (late_files.go)
 //	take in  what the server has (take.go)
 //
 // The server merges page by page, so nothing is fetched before the sending. What
@@ -58,10 +60,12 @@ func (s *Service) syncFiles(ctx context.Context, r row, up Upstream, sp *space.S
 			s.log.Warn("what is kept beside a copy could not be looked through", "space", r.ID, "error", err)
 		}
 	}()
-	var refused error
+	var refused, late error
 	if v.Send && s.opt.Writes {
-		p := &sending{s: s, r: r, up: up, sp: sp, st: st, byHand: byHand, fetch: v.Fetch, files: s.partFiles, text: maxPartText}
+		p := &sending{s: s, r: r, up: up, sp: sp, st: st, byHand: byHand, fetch: v.Fetch, files: s.partFiles, text: maxPartText, staged: map[string]string{}}
 		refused = s.orFull(ctx, p.run(ctx))
+		late = p.late
+		s.filesTried(r.ID, late, p.noFiles)
 		// Before anything is taken in: what the server keeps apart is in no list of
 		// its, and would go from the folder.
 		if err := p.toCache(ctx); err != nil && ctx.Err() == nil {
@@ -71,7 +75,7 @@ func (s *Service) syncFiles(ctx context.Context, r row, up Upstream, sp *space.S
 	}
 	err := refused
 	if !endsSync(ctx, refused) {
-		err = cmp.Or(refused, s.takeInto(ctx, r, up, sp, st, v.Fetch, refused == nil))
+		err = cmp.Or(refused, s.takeInto(ctx, r, up, sp, st, v.Fetch, refused == nil && late == nil))
 	}
 	if err != nil && (refused != nil || !v.Send || !errors.Is(err, ErrDiskFull)) {
 		// There may be something to send still.
@@ -80,6 +84,9 @@ func (s *Service) syncFiles(ctx context.Context, r row, up Upstream, sp *space.S
 			c.dirty = c.dirty || s.opt.Writes
 		}
 		s.mu.Unlock()
+	}
+	if err == nil && late != nil && byHand {
+		return &lateFiles{late}
 	}
 	return err
 }
@@ -104,7 +111,7 @@ func (p *sending) deliver(ctx context.Context, c filestore.Change) error {
 		if re := refusalOf(err); re != nil && (re.Status == http.StatusRequestEntityTooLarge || re.Code == HeldMissing) {
 			return p.refusedWith(ctx, c, re)
 		}
-		return err
+		return p.withoutBytes(ctx, c, err)
 	}
 	p.s.at("send:staged")
 	got, err := p.up.Apply(ctx, p.r.Space, what)
@@ -150,48 +157,61 @@ func refusalOf(err error) *Refusal {
 	return nil
 }
 
-// stage sends ahead what is no text, as a change can only have its sum. A refusal
-// names the file.
+// stage sends ahead what is no text and did not go yet, as a change can only have its
+// sum. A refusal names the file.
 func (p *sending) stage(ctx context.Context, c Change) error {
 	for i := range c.Files {
 		f := &c.Files[i]
 		if f.File != "" {
-			if err := p.stageFile(ctx, f); err != nil {
-				return err
+			sum, ok := p.staged[f.Blob]
+			if !ok {
+				var err error
+				if sum, err = p.stageFile(ctx, f.Path, f.File, f.Blob); err != nil {
+					return err
+				}
 			}
+			f.SHA256 = sum
 			continue
 		}
 		if f.Page != "" || f.Data == nil || utf8.Valid(f.Data) {
 			continue
 		}
-		sum, data := sha256.Sum256(f.Data), f.Data
-		f.SHA256, f.Data = hex.EncodeToString(sum[:]), nil
-		if err := p.up.Stage(ctx, f.SHA256, int64(len(data)), func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }); err != nil {
-			if re := refusalOf(err); re != nil {
-				named := *re
-				named.Path = f.Path
-				return &named
-			}
+		sum, err := p.stageData(ctx, f.Path, f.Data)
+		if err != nil {
 			return err
 		}
+		f.SHA256, f.Data = sum, nil
 	}
 	return nil
 }
 
-// stageFile is stage for a file that is not in memory.
-func (p *sending) stageFile(ctx context.Context, f *ChangeFile) error {
-	sum, size, err := sumsOf(f.File, f.Blob)
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errOtherContent) {
-		return &Refusal{Status: http.StatusUnprocessableEntity, Code: HeldMissing, Msg: "the file is not on this device any more", Path: f.Path}
-	} else if err != nil {
-		return err
+// stageData sends the bytes of the file at path ahead, if they did not go yet.
+func (p *sending) stageData(ctx context.Context, path string, data []byte) (string, error) {
+	h := sha256.Sum256(data)
+	sum := hex.EncodeToString(h[:])
+	if slices.Contains(slices.Collect(maps.Values(p.staged)), sum) {
+		return sum, nil
 	}
-	f.SHA256 = sum
-	err = p.up.Stage(ctx, sum, size, func() (io.ReadCloser, error) { return osfile.Open(f.File) })
+	return sum, named(p.up.Stage(ctx, sum, int64(len(data)), func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }), path)
+}
+
+// stageFile is stageData for a file that is not in memory.
+func (p *sending) stageFile(ctx context.Context, path, file, blob string) (string, error) {
+	sum, size, err := sumsOf(file, blob)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errOtherContent) {
+		return "", &Refusal{Status: http.StatusUnprocessableEntity, Code: HeldMissing, Msg: "the file is not on this device any more", Path: path}
+	} else if err != nil {
+		return "", err
+	}
+	return sum, named(p.up.Stage(ctx, sum, size, func() (io.ReadCloser, error) { return osfile.Open(file) }), path)
+}
+
+// named has a refusal say which file it is about.
+func named(err error, path string) error {
 	if re := refusalOf(err); re != nil {
-		named := *re
-		named.Path = f.Path
-		return &named
+		about := *re
+		about.Path = path
+		return &about
 	}
 	return err
 }
