@@ -648,9 +648,12 @@ function suite(target: Target) {
           const a = await call(m.browser, 'PATCH', '/api/account', { name: '新名字' })
           expect(a.status).toBe(200)
           expect(a.json.user).toMatchObject({ name: '新名字', email: '' })
+          // No mail here: a new address cannot be proved, so a person cannot set one. Removing it needs none.
           const b = await call(m.browser, 'PATCH', '/api/account', { email: 'x@example.com' })
-          expect(b.json.user).toMatchObject({ name: '新名字', email: 'x@example.com' })
-          expect((await call(m.browser, 'GET', '/api/account')).json.user.email).toBe('x@example.com')
+          expect([b.status, b.json.error]).toEqual([409, 'mail_not_configured'])
+          const none = await call(m.browser, 'PATCH', '/api/account', { email: '' })
+          expect(none.json.user).toMatchObject({ name: '新名字', email: '' })
+          expect((await call(m.browser, 'GET', '/api/account')).json.user.email).toBe('')
         })
 
         it('a picture: PUT takes an image, the user names its address, DELETE goes back to the initials (3.9)', async () => {
@@ -690,40 +693,36 @@ function suite(target: Target) {
           const a = await newMember(uniq('ua'))
           const b = await newMember(uniq('ub'))
           const addr = `${uniq('upn')}@example.com`
-          expect((await call(a.browser, 'PATCH', '/api/account', { email: addr })).status).toBe(200)
-          const taken = await call(b.browser, 'PATCH', '/api/account', { email: addr.toUpperCase() })
+          expect((await call(admin, 'PATCH', `/api/users/${a.user.id}`, { email: addr })).status).toBe(200)
+          const taken = await call(admin, 'PATCH', `/api/users/${b.user.id}`, { email: addr.toUpperCase() })
           expect([taken.status, taken.json.error]).toEqual([409, 'email_taken'])
-          const wide = await call(b.browser, 'PATCH', '/api/account', { email: `${uniq('wü')}@example.com` })
+          const wide = await call(admin, 'PATCH', `/api/users/${b.user.id}`, { email: `${uniq('wü')}@example.com` })
           expect([wide.status, wide.json.error]).toEqual([400, 'email_not_ascii'])
-          // The holder may write its own address in another case.
+          // The holder may write its own address in another case: nothing is to be proved.
           expect((await call(a.browser, 'PATCH', '/api/account', { email: addr.toUpperCase() })).status).toBe(200)
         })
 
-        it('an address another account holds is 409 email_taken while no mail can prove it, and held verified with mail on too; the 200 with emailPending needs mail, which this server has not (covered by the server tests)', async () => {
+        it('with no mail a new address a person types is refused alike, whoever holds it; the 200 with emailPending needs mail, which this server has not (covered by the server tests)', async () => {
           const a = await newMember(uniq('ca'))
           const b = await newMember(uniq('cb'))
           const unverified = `${uniq('cu')}@example.com`
           const verified = `${uniq('cv')}@example.com`
-          expect((await call(a.browser, 'PATCH', '/api/account', { email: unverified })).status).toBe(200)
-          expect((await call(b.browser, 'PATCH', '/api/account', { email: verified })).status).toBe(200)
-          expect((await call(admin, 'PATCH', `/api/users/${b.user.id}`, { emailVerified: true })).status).toBe(200)
-          // This server has no mail (it needs --public-url, which the suite does not give it): the link that would
-          // move an address held unverified cannot be sent, so it stays refused; the 200 with emailPending is in
-          // the server's own tests and the fixture's.
-          const held = await call(b.browser, 'PATCH', '/api/account', { email: unverified })
-          expect([held.status, held.json.error]).toEqual([409, 'email_taken'])
-          const same = await call(b.browser, 'PATCH', '/api/account', { email: verified })
-          expect([same.status, same.json.emailPending, same.json.user.email]).toEqual([200, undefined, verified])
+          const c = await newMember(uniq('cc'))
+          expect((await call(admin, 'PATCH', `/api/users/${a.user.id}`, { email: unverified })).status).toBe(200)
+          expect((await call(admin, 'PATCH', `/api/users/${c.user.id}`, { email: verified })).status).toBe(200)
+          expect((await call(admin, 'PATCH', `/api/users/${c.user.id}`, { emailVerified: true })).status).toBe(200)
+          for (const email of [unverified, verified, `${uniq('cf')}@example.com`]) {
+            const refused = await call(b.browser, 'PATCH', '/api/account', { email })
+            expect([refused.status, refused.json.error]).toEqual([409, 'mail_not_configured'])
+          }
           const acc = await call(b.browser, 'GET', '/api/account')
           expect(acc.json.emailPending).toBeUndefined()
-          const mine = await call(a.browser, 'PATCH', '/api/account', { email: verified })
-          expect([mine.status, mine.json.error]).toEqual([409, 'email_taken'])
         })
 
         it('more than one address is on by default, and off it is 403 feature_off; the primary is never removed and a link needs mail', async () => {
           const m = await newMember(uniq('mx'))
           const addr = `${uniq('mxp')}@example.com`
-          expect((await call(m.browser, 'PATCH', '/api/account', { email: addr })).status).toBe(200)
+          expect((await call(admin, 'PATCH', `/api/users/${m.user.id}`, { email: addr })).status).toBe(200)
           const acc = await call(m.browser, 'GET', '/api/account')
           expect(acc.json.emails).toEqual([
             { email: addr, primary: true, verified: false, created: expect.any(String) },

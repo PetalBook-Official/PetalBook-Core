@@ -8633,7 +8633,8 @@
     "slug": "string"
    },
    "username": "string"
-  }
+  },
+  "verification?": "string"
  },
  "PATCH /api/users/{} 400": {
   "error": "string",

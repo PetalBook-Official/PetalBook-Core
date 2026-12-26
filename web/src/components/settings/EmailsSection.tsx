@@ -159,7 +159,9 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
         <Rows className={`${ROW_LIST} empty:hidden`} aria-label={tm.emails.title} data-slot="email-list">
           {emails.map((e) => {
             const pending = e.pending === true
-            const canVerify = mailOn && !pending && (!e.verified || e.markedByAdmin === true)
+            // A pending address is sent its message again.
+            const canVerify = mailOn && (!e.verified || e.markedByAdmin === true)
+            const verifyLabel = pending ? tm.emails.resend : tm.emails.verify
             const canPrimary = !pending && !e.primary && e.verified && e.markedByAdmin !== true
             const canRemove = !e.primary
             const any = canVerify || canPrimary || canRemove
@@ -186,7 +188,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                       {canVerify && (
                         <DropdownMenuItem className="min-h-10" onClick={() => void verify(e)}>
                           <MailCheck />
-                          {tm.emails.verify}
+                          {verifyLabel}
                         </DropdownMenuItem>
                       )}
                       {canPrimary && (
@@ -213,11 +215,11 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                         size="sm"
                         busy={busy === `verify:${e.email}` && tm.emails.sending}
                         disabled={busy !== ''}
-                        aria-label={t.fmt.labeled(tm.emails.verify, e.email)}
+                        aria-label={t.fmt.labeled(verifyLabel, e.email)}
                         onClick={() => void verify(e)}
                       >
                         <MailCheck aria-hidden="true" />
-                        {tm.emails.verify}
+                        {verifyLabel}
                       </Button>
                     )}
                     {canPrimary && (
@@ -311,8 +313,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
   )
 }
 
-// Adding an address: it is sent a link; it shows (unverified) in the list at once, or once proved when another account
-// held it unverified. Mounted only while open, so it starts empty.
+// Adding an address: it is sent a message, and shows in the list as waiting until the link in it is followed. Mounted only while open, so it starts empty.
 function AddEmailDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; onAdded: () => void }) {
   return props.open ? <AddEmailInner {...props} /> : null
 }

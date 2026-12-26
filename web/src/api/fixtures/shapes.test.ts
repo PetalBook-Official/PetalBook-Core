@@ -597,7 +597,7 @@ function probes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/account/passkeys/pk1'],
     ['POST', '/api/account/emails', { email: 'second@example.test' }],
     ['POST', '/api/account/emails/verify', { email: 'second@example.test' }],
-    ['POST', '/api/account/emails/primary', { email: 'second@example.test' }],
+    ['POST', '/api/account/emails/primary', { email: 'third@example.test' }],
     ['DELETE', '/api/account/emails/second%40example.test'],
     ['POST', '/api/account/email/verify', {}],
     ['GET', '/api/account/usage'],
@@ -818,6 +818,15 @@ describe('the fixtures against the recorded shapes', () => {
     signedIn: true,
     data: (d) => {
       d.auth.invite = { token: 'inv', role: 'member' }
+      // Adding an address takes a server that sends mail.
+      d.auth.forgot = true
+      // Only a verified address can be made the primary one.
+      d.area.account.emails.push({
+        email: 'third@example.test',
+        primary: false,
+        verified: true,
+        created: '2026-01-01T00:00:00Z',
+      })
       d.auth.consents.r1 = {
         client: { name: 'c', id: 'https://c.example/', host: 'c.example' },
         redirectHost: 'c.example',

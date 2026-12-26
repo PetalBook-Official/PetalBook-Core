@@ -2284,8 +2284,8 @@ export interface AccountInfo {
   // The organizations of which the person is the only ready emergency account while they require single sign-on:
   // deleting the last passkey that presents leaves them without a usable one (the person is their administrator).
   lastEmergency?: { id: string; slug: string; name: string }[]
-  // An address the person asked to make their primary one that another account holds unverified: a link was sent to
-  // it, and the account keeps its own address until it is followed (docs/api.md, "PATCH /api/account").
+  // The address the person asked to make their primary one, while it waits for its link: any address they type, whoever
+  // holds it. The account keeps its own until then (docs/api.md, "PATCH /api/account").
   emailPending?: string
 }
 
@@ -2296,8 +2296,8 @@ export interface AccountEmail {
   primary: boolean
   verified: boolean
   markedByAdmin?: boolean
-  // A claim of an address another account holds unverified: it has no row until its link is followed, and can be
-  // removed (withdrawn).
+  // An address the person asked to add, waiting for its link whoever holds it: it is not on the account yet, can be
+  // sent its message again and can be removed (withdrawn).
   pending?: boolean
   created: string
 }
