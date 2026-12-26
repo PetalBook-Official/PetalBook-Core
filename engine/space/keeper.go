@@ -54,6 +54,8 @@ func noted(recs []jrec, tx uint64, read func(r jrec) ([]byte, error)) []gitstore
 		n := gitstore.Noted{Path: r.Path, From: r.From, ID: r.Rev, Old: r.Old}
 		if !r.Ref && r.Rev != "" {
 			n.Data = func() ([]byte, error) { return read(r) }
+		} else if r.Ref {
+			n.Size = r.Size
 		}
 		out = append(out, n)
 	}
@@ -61,10 +63,14 @@ func noted(recs []jrec, tx uint64, read func(r jrec) ([]byte, error)) []gitstore
 }
 
 // contentGone is the first of the files whose content the journal had and has no
-// more: its staged file is not there, or holds something else.
-func contentGone(files []gitstore.Noted) (string, error) {
+// more, as its staged file is not there or holds something else, or that did not
+// get its name before the stop (Noted.Size).
+func contentGone(root string, files []gitstore.Noted) (string, error) {
 	for _, f := range files {
 		if f.Data == nil {
+			if f.Size > 0 && revOf(filepath.Join(root, filepath.FromSlash(f.Path))) != f.ID {
+				return f.Path, errors.New("the file had not got its name")
+			}
 			continue
 		}
 		data, err := f.Data()
@@ -270,9 +276,9 @@ func recoverKept(ctx context.Context, keep gitstore.Keeper, h *healer, root stri
 			continue
 		}
 		files := noted(recs, r.Tx, jrec.content)
-		if p, err := contentGone(files); err != nil {
-			// Damage of the disk. It was not answered, and trying again gives
-			// nothing: the space opens without it.
+		if p, err := contentGone(root, files); err != nil {
+			// Damage of the disk, or an upload that was cut short. It was not
+			// answered, and trying again gives nothing: the space opens without it.
 			log.Error("a change an earlier run journaled cannot be finished; it is given up", "path", p, "transaction", r.Tx, "error", err)
 			ends = append(ends, jrec{Op: "k", Tx: r.Tx})
 			continue

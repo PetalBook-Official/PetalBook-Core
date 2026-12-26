@@ -44,6 +44,8 @@ type cache struct {
 	// held are the spaces whose files stay and are not counted in the limit:
 	// the server may have them no more.
 	held func() map[string]bool
+	// waiting is how much of the limit files take that are not sent yet.
+	waiting func() int64
 	// remove deletes a file; one that is not there is no error.
 	remove func(path string) error
 
@@ -60,7 +62,7 @@ const touchBatch = 200
 func assetKey(space, path string) string { return space + "\x00" + path }
 
 func (s *Service) openCache(ctx context.Context, account string) (*cache, error) {
-	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, held: func() map[string]bool { return s.heldSpaces(account) }, entries: map[string]*cached{},
+	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, held: func() map[string]bool { return s.heldSpaces(account) }, waiting: func() int64 { return s.filesWaiting(account) }, entries: map[string]*cached{},
 		remove: func(p string) error { return s.disk.remove(p) }}
 	rows, err := s.opt.DB.Q().Query(ctx, `SELECT space, path, blob, size, used FROM copy_assets WHERE account = ?`, account)
 	if err != nil {
@@ -163,10 +165,18 @@ func (c *cache) flush(ctx context.Context) {
 	})
 }
 
-// put keeps a file, whose content has size bytes. When going, if not nil, says
+// put is add, and lets others go when that is more than there is room for.
+func (c *cache) put(ctx context.Context, space, path string, size int64, r io.Reader, going func() bool) error {
+	if err := c.add(ctx, space, path, size, r, going); err != nil {
+		return err
+	}
+	return c.evict(ctx, assetKey(space, path))
+}
+
+// add keeps a file, whose content has size bytes. When going, if not nil, says
 // at the end that its copy is on its way out, it is not kept: a removal notes
 // that before it calls forget, so one of the two sees the other.
-func (c *cache) put(ctx context.Context, space, path string, size int64, r io.Reader, going func() bool) error {
+func (c *cache) add(ctx context.Context, space, path string, size int64, r io.Reader, going func() bool) error {
 	if size > c.limit {
 		return errTooLargeToKeep
 	}
@@ -223,15 +233,18 @@ ON CONFLICT (account, space, path) DO UPDATE SET blob = excluded.blob, size = ex
 			c.unlinkLocked(was.blob)
 		}
 	}
-	return c.evictLocked(ctx, k)
+	return nil
 }
 
 var errTooLargeToKeep = errors.New("the file is larger than all that is kept")
 
-// evictLocked lets the least recently used files go until the rest fits, but
-// never keep.
-func (c *cache) evictLocked(ctx context.Context, keep string) error {
-	if c.total <= c.limit {
+// evict lets the least recently used files go until the rest fits beside those
+// that wait to be sent, but never keep.
+func (c *cache) evict(ctx context.Context, keep string) error {
+	limit := max(0, c.limit-c.waiting())
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.total <= limit {
 		return nil
 	}
 	held := c.held()
@@ -244,14 +257,14 @@ func (c *cache) evictLocked(ctx context.Context, keep string) error {
 			keys = append(keys, k)
 		}
 	}
-	if left <= c.limit {
+	if left <= limit {
 		return nil
 	}
 	slices.SortFunc(keys, func(a, b string) int { return c.entries[a].used.Compare(c.entries[b].used) })
 	// A tenth more than needed, so that not every new file does this.
 	var out []string
 	for _, k := range keys {
-		if left <= c.limit-c.limit/10 {
+		if left <= limit-limit/10 {
 			break
 		}
 		left -= c.entries[k].size

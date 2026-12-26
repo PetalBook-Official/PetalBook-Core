@@ -10,6 +10,7 @@ import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
+import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
 import { noteRestoring } from '@/lib/restoring'
 import {
   askedOfDevice,
@@ -50,6 +51,7 @@ import { tk } from '@/i18n/kept'
 
 import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, waitOf, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
+import { fileToDevice } from './deviceFiles'
 import { DEVICE_BASE, toDevice } from './engine'
 import { randomId, REQUEST_HEADER, writeIds, type WriteId } from './writeIds'
 
@@ -964,6 +966,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   if (turn) await turn
   // Of a space that is with the engine in the app. (Not a write that the server may have made already.)
   const copy = opts.id?.before ? null : askedOfDevice(barePath, who)
+  if (copy === null && write) await afterItsFiles(barePath, method, opts)
   if (copy !== null || (barePath === '/search' && connection.state() === 'away' && spacesHere().length > 0))
     return askDevice<T>(path, method, kind, opts, copy)
   const body = opts.blob ?? (opts.body === undefined ? (write ? '{}' : undefined) : JSON.stringify(opts.body))
@@ -1124,6 +1127,21 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   }
 }
 
+// A page of the server's, or a new one, in a space that is with the device: its text may name a file that only the device
+// has yet (lib/filesShown).
+const OF_PAGE = /^\/spaces\/([^/]+)\/pages(?:\/([^/]+)(?:\/(?:draft|props))?)?$/
+async function afterItsFiles(path: string, method: Method, opts: RequestOptions): Promise<void> {
+  const [, part, page] = OF_PAGE.exec(path) ?? []
+  if (part === undefined || method === 'DELETE' || opts.body === undefined) return
+  const space = decodeURIComponent(part)
+  if (!isHere(space)) return
+  const text = JSON.stringify(opts.body)
+  const why = await filesFirst(space, text, connection.state() === 'away')
+  if (why === 'held') throw new ApiError(422, 'unknown', tcn.fileHeld)
+  if (why) throw Object.assign(new ApiError(0, 'network', tcn.write.notSent), { lost: 'notSent' as const })
+  if (page && method === 'PUT') filesGone(space, decodeURIComponent(page), text)
+}
+
 // How long the engine is waited for as the app starts. (It answers from memory.)
 const SIDES_MS = 2_000
 // The same of the engine in the app (lib/deviceSides). It is on this device: the connection has no part in it, and what it
@@ -1135,16 +1153,18 @@ async function askDevice<T>(
   opts: RequestOptions,
   space: string | null,
 ): Promise<T> {
-  // A device sends no files.
-  if (opts.blob) throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? t.errors.unknown)
+  // A file is for a page. (An import is the server's.)
+  const file = opts.blob
+  if (file && !(space !== null && /^\/spaces\/[^/]+\/pages\/[^/]+\/assets(\?|$)/.test(path)))
+    throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? t.errors.unknown)
   const write = method !== 'GET'
   const headers = {
     Accept: 'application/json',
     'Accept-Language': lang,
     ...(write ? { 'Content-Type': 'application/json', [REQUEST_HEADER]: opts.id?.id ?? randomId() } : {}),
   }
-  const body = write ? JSON.stringify(opts.body ?? {}) : undefined
-  const ask = async (at: string, how: Method) => {
+  const written = write && !file ? JSON.stringify(opts.body ?? {}) : undefined
+  const ask = async (at: string, how: Method, body = written, patient = false) => {
     const {
       status,
       headers: said,
@@ -1156,6 +1176,7 @@ async function askDevice<T>(
       body: how === 'GET' ? undefined : body,
       signal: opts.signal,
       keepalive: opts.keepalive && byteLength(body ?? '') < KEEPALIVE_LIMIT,
+      patient,
     })
     if (status === 204) return undefined as T
     let json: unknown
@@ -1172,10 +1193,12 @@ async function askDevice<T>(
   const release = holdWork(path, { method, kind, background: opts.background })
   try {
     try {
+      if (file)
+        return (await fileToDevice((at, how, b, p) => ask(at, how, JSON.stringify(b), p), space!, path, file)) as T
       return await ask(path, method)
     } catch (e) {
       // Once more, a write with its id: the engine makes it once.
-      if (!(e instanceof Lost) || opts.signal?.aborted) throw e
+      if (!(e instanceof Lost) || file || opts.signal?.aborted) throw e
       return await ask(path, method)
     }
   } catch (e) {
@@ -1523,8 +1546,34 @@ export function spaceApi(space: string, tenant?: string) {
     headings: (id: string, signal?: AbortSignal) => request<PageHeadingList>(pageBase(id, '/headings'), { signal }),
 
     // Stores a file for a page; the answer's `path` is what the page refers to.
-    uploadAsset: (id: string, file: Blob, name: string, signal?: AbortSignal) =>
-      request<UploadedAsset>(pageBase(id, `/assets?name=${enc(name)}`), { method: 'POST', blob: file, signal }),
+    // In an app a page of the server's stays with it when the connection goes, and its files go to the device then.
+    uploadAsset: async (id: string, file: Blob, name: string, signal?: AbortSignal): Promise<UploadedAsset> => {
+      const path = pageBase(id, `/assets?name=${enc(name)}`)
+      const opts: RequestOptions = { method: 'POST', blob: file, signal }
+      const besides = () => sideOf(space, id) === 'server' && isHere(space) && viewAsId() === null
+      const toItsDevice = async () => {
+        try {
+          const got = await askDevice<UploadedAsset>(path, 'POST', 'upload', opts, space)
+          noteFileOfPage(space, id, got.path)
+          return got
+        } catch (e) {
+          // The copy does not have the page yet.
+          if (!(e instanceof ApiError) || e.code !== 'not_found') throw e
+          throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? e.message)
+        }
+      }
+      if (besides()) return toItsDevice()
+      try {
+        return await request<UploadedAsset>(path, opts)
+      } catch (e) {
+        if (!(e instanceof ApiError) || !e.lost || signal?.aborted || !keepsSpaces()) throw e
+        // (A space goes to the device as soon as it is known that nothing answers. The server may have the file all the
+        // same: its name is made of what is in it, so it is one file.)
+        await connection.decided()
+        if (!besides()) throw e
+        return toItsDevice()
+      }
+    },
 
     // One Markdown file (`name` is required) or a .zip of them; the server tells
     // which from the bytes. Everything lands in `folder`, made if missing.

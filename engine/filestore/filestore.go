@@ -641,6 +641,8 @@ type UnsentFile struct {
 	Commit, Change string
 	// Listed: the content is another one than at From, and is not on this device.
 	Listed bool
+	// InFolder: only the file at Path has the content.
+	InFolder bool
 }
 
 // UnsentFiles are what Unsent names, with what became of each, in the order of
@@ -654,7 +656,7 @@ func (s *Store) UnsentFiles(ctx context.Context) (out []UnsentFile, err error) {
 	for k, r := range s.recs {
 		if !s.ended(k, r) {
 			out = append(out, UnsentFile{Page: r.Page, Path: r.To.Path, From: r.From.Path, Blob: r.To.Blob, FromBlob: r.From.Blob, Size: r.To.Size, FromSize: r.From.Size,
-				Commit: r.From.Commit, Change: r.From.Change, Listed: !r.To.none() && !r.ToText && r.To.Blob != r.From.Blob})
+				Commit: r.From.Commit, Change: r.From.Change, Listed: !r.To.none() && !r.ToText && !r.InFolder && r.To.Blob != r.From.Blob, InFolder: r.InFolder})
 		}
 	}
 	for name := range s.held {

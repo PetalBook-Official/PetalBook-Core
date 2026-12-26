@@ -304,7 +304,7 @@ func (s *Space) putAssetFileLocked(tx *txn, id, name, tmp string, size int64, re
 		// whose content is the file itself (rev): a crash from here on
 		// leaves the file whole or not there, and the next start commits
 		// what is there.
-		w, err := tx.journalFiles(fileWrite{rel: rel, rev: rev, ref: true, create: true})
+		w, err := tx.journalFiles(fileWrite{rel: rel, rev: rev, ref: true, create: true, size: size})
 		if err != nil {
 			return Asset{}, err
 		}

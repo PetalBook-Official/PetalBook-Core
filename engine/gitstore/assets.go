@@ -21,6 +21,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"petalbook.app/core/internal/osfile"
 	"sort"
 	"strings"
 )
@@ -241,6 +242,20 @@ func BlobIDFrom(r io.Reader, size int64) (string, error) {
 		return "", io.ErrUnexpectedEOF
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// BlobIDOf is BlobIDFrom for the file named name, of whatever size.
+func BlobIDOf(name string) (string, error) {
+	f, err := osfile.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	return BlobIDFrom(f, fi.Size())
 }
 
 // CommitTree makes a commit of the tree on top of parent ("" for the first),

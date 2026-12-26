@@ -70,6 +70,7 @@ type OnItsWay struct {
 	Path       string // "" for one that is deleted
 	Blob       string // the content it has, also without Text
 	Text       []byte // nil for one that is deleted, one that only moved, and what is in the folder only
+	InFolder   bool   // the content is new, and the file at Path has it
 }
 
 // ErrOnItsWay: a page is part of a change that has no answer yet.
@@ -215,7 +216,7 @@ func (s *Store) Sent(ctx context.Context) (out []Change, err error) {
 		}
 		for _, r := range rs {
 			c.Pages = append(c.Pages, OnItsWay{Page: r.Page, Version: r.Version, From: r.From.Path, Base: r.From.Blob, Commit: r.From.Commit,
-				BaseChange: r.From.Change, BaseText: r.from, Path: r.To.Path, Blob: r.To.Blob, Text: r.to})
+				BaseChange: r.From.Change, BaseText: r.from, Path: r.To.Path, Blob: r.To.Blob, Text: r.to, InFolder: r.InFolder})
 		}
 		out = append(out, c)
 	}

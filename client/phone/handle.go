@@ -34,8 +34,8 @@ type Request struct {
 	Path   string
 	Header map[string]string
 	// Body is the whole body, nil for none. It is bytes and no stream: what may
-	// be written here is text of a bounded size, and an app has it in one piece
-	// before it hands it over. It is only read, and only until Handle returns.
+	// be written here is text of a bounded size, a file in parts (files.go), and an
+	// app has it in one piece before it hands it over. It is only read, and only until Handle returns.
 	Body []byte
 }
 

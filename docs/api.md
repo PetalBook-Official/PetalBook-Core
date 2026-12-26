@@ -53,7 +53,8 @@ The web app talks to the server only through this API.
   An engine on a phone adds `online_only` (409); see "Kept spaces on a device".
   The engine of an app (desktop or phone) answers `device_full` (507) when its
   device has no room left: what was to be written was not stored, and the page
-  keeps the text it sent.
+  keeps the text it sent. It answers `device_files_full` (507) to a file when
+  those that wait to be sent take all the room for attachments on the device.
 - **Cross-site requests.** These rules keep other web sites from using a
   browser to change pages, and in loopback-only mode from reading them. They
   apply to every request. With `--insecure-no-auth` a site that controls a DNS
@@ -14366,11 +14367,12 @@ up: the page says so, and a person starts it (`engine.restart`,
 | Properties | `PATCH /pages/{id}/props` |
 | New, moved and deleted pages | `POST /pages`, `POST /pages/{id}/move`, `DELETE /pages/{id}`, `POST /pages/batch` |
 | Folders | `POST /folders`, `POST /folders/move`, `DELETE /folders` |
+| Pictures and files | `PUT /uploads/{upload}`, then `POST /pages/{id}/assets`; see "A picture or a file" |
 
 - **`200` says that it is on the disk** of the device, in the file and in the record of
   what is not sent. It says nothing of the server.
 - **Everything else is `409 online_only`**: it is there when the space is asked of the
-  server. That is every other write (attachments, import, pins, favorites, views, tags,
+  server. That is every other write (import, pins, favorites, views, tags,
   types, templates, preferences and all that is kept under `.petalbook/`), and the
   history of a page with its earlier versions. Nothing was changed.
 - **A move or deletion of a folder that would change the settings of the space too**, as
@@ -14379,6 +14381,57 @@ up: the page says so, and a person starts it (`engine.restart`,
   device, which holds pages and lists the rest.
 - `403 no_permission` is a space that this person may only read, or may not write in now.
   A text that is refused stays in the page, and a draft stays where it is.
+
+### A picture or a file
+
+A request to the device has its body in one piece, on Android as text. So a file goes in
+parts, one after the other, and is then added to its page. A web view may send a request
+again by itself after a lost connection: after `409 conflict` the page begins once more,
+and a file that is there already is not there twice.
+
+1. `PUT /device/api/spaces/{space}/uploads/{upload}` with
+   `{"at": 0, "size": 4900000, "data": "…"}`: `size` is the length of the whole file, `at`
+   where the part begins, and `data` the part in Base64, at most 2 MiB of the file.
+   `upload` is a new name for each file, 1 to 64 of `a`-`z`, `0`-`9` and `-`. The answer is
+   `{"have": 2097152}`, how much of the file is there. The same part again changes nothing;
+   one that does not follow is `409 conflict`, and the file begins again under a new name.
+2. `POST /device/api/spaces/{space}/pages/{id}/assets?name=` with
+   `{"upload": "…", "size": 4900000}`. It answers as the server does to an upload:
+   `{"path", "name", "size"}`. The file is then on the disk, is read at `files/…` like
+   every other, and counts as not sent. `409 conflict` when it is not there whole. The
+   parts are gone after any answer. The same request again, with the same `upload`, is
+   answered the same for an hour, also after a start: who did not get the answer asks
+   again and does not send the file a second time, for which there may be no room.
+
+Parts that nobody goes on with are deleted after an hour, and at the next start of the
+app. Both requests are refused, and nothing is kept, with
+
+| Answer | When |
+|---|---|
+| `403 no_permission` | The space may not be written in now |
+| `413 file_too_large` | It is larger than the server lets a file be; `limit` is that size. The device asks the server again before it refuses, when it can |
+| `507 device_full` | Less than 64 MiB would be left free on the device |
+| `507 device_files_full` | The files that wait to be sent would take more than the room for attachments on this device (500 MiB on a phone, 1 GiB on a desktop) |
+
+A page that was read from the server and is still open when the connection goes stays the
+server's until it is opened again. **A file added to it then goes to the device, and to
+the server before the text that shows it**: before the web app sends the server a text
+that names a file in `unsent`, it asks for `settle`. While the file is still not sent the
+text waits like one without a connection. When the file is `held` the person is told that
+the page cannot be saved with it. `409 online_only` when the copy does not have the page.
+
+A file goes to the server once: its bytes first (`PUT /api/app/blobs/{sha256}`), then the
+change of the page that shows it. A page and its files are never in different changes,
+unless no change could hold them all; then the files go first. Text that has no new file
+goes before, and what is written while a large file is on its way goes meanwhile. **When
+the bytes do not get through, only that page waits**: they are tried again after 1 minute,
+then less often, up to every 30 minutes, and at once when the network is back or the
+person asks for a sync. A file begins at its start each time. What the server does not
+take is held with its page, and both stay on the device. A file that is held and that no
+page and no draft shows any more is taken out of the space and kept beside it, see
+`settle`. Once the server has the file it is an attachment like the others:
+in the cache, from which the least recently used go. Files that wait are never let go, and
+their size is taken off what the cache may have.
 
 ### `GET /device/api/copies`
 
@@ -14400,7 +14453,7 @@ and asks no server. The app says when to ask again, with the event `copies.chang
 | `unsent` | How many pages and files have something the server does not have. **Each counts once**, whatever was done to it: a page with a draft, one that was moved and changed, and a deleted one are 1 each. Those in `held` are among them |
 | `held` | How many of them the server does not take. They stay on the device, and the others are sent |
 | `conflicts` | Of how many pages both versions were kept, in the last change that had such a page, since the app started |
-| `aside` | How many texts are kept beside the space that the person was not told of yet, see `POST …/aside` below. Left out when it is 0 |
+| `aside` | How many texts and files are kept beside the space that the person was not told of yet, see `POST …/aside` below. Left out when it is 0 |
 | `synced`, `keptUntil`, `next` | Milliseconds since 1970: the last sync; until when a copy is held that the server does not give any more; the next try. Left out when there is none |
 
 ### `GET /device/api/copies/{space}/unsent`
@@ -14472,7 +14525,8 @@ there is none.
 When a server was put back to an older state, the device takes over what it has, and may
 have had the last copy of a newer text. That is not sent by itself. It is kept beside the
 space, and is in what `ExportUnsent` writes, in the folder for kept files. So is what
-was damaged, or had no place in the space.
+was damaged, or had no place in the space, and a file that was held and that nothing shows
+any more (see `settle`).
 
 The page says that there are `aside` such texts and how long they stay, and offers the
 export, where the app can export one space (`copies.export`, server-spaces-offline.md §7);
@@ -14491,8 +14545,14 @@ the time. `400 invalid` for a number below 0, `404 not_found` as above.
 Before a space is asked of the server again: writes the drafts of the space to its files,
 sends everything, takes in what the server has, and then looks on the disk whether
 anything is left that the server does not have. `unsent` alone would not do: it is the
-number of the last look. The body is `{}`. It takes as long as the sending; a request that
+number of the last look. It takes as long as the sending; a request that
 is given up ends it, and nothing is lost by that.
+
+An attachment that the server does not take, and that no page, draft or setting of the
+copy shows any more, would be in the way for good. It is moved out of the space and kept
+beside it, as under `aside`: the person is told, can save it, and it is deleted 30 days
+after that. The body names those that texts of the page show which the device does not
+have, `{"shown": ["assets/01JD3K8Q7Z/film.mp4"]}`, and they stay; `{}` when there are none.
 
 ```json
 {"settled": false, "reason": "held", "unsent": 1}

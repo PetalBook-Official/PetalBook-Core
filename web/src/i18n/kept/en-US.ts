@@ -39,11 +39,12 @@ export const keptEn = {
         : `${n} pages were changed here and elsewhere. Both versions of each were kept.`,
     notKept: (space: string, reason: string) => `“${space}” could not be kept on this device: ${reason}`,
     notCurrent: (space: string, reason: string) => `“${space}” on this device is not up to date: ${reason}`,
-    // Texts that a server put back to an older state does not have, or for which the space had no place.
+    // Texts that a server put back to an older state does not have, or for which the space had no place; files that were not
+    // accepted and that nothing shows any more.
     aside: (n: number, space: string, days: number) =>
       n === 1
-        ? `One text from “${space}” is only on this device and no longer in the space. It is deleted ${days} days after you dismiss this message or save it as a file.`
-        : `${n} texts from “${space}” are only on this device and no longer in the space. They are deleted ${days} days after you dismiss this message or save them as files.`,
+        ? `One text or file from “${space}” is only on this device and no longer in the space. It is deleted ${days} days after you dismiss this message or save it as a file.`
+        : `${n} texts or files from “${space}” are only on this device and no longer in the space. They are deleted ${days} days after you dismiss this message or save them as files.`,
     saveFailed: 'The files could not be saved. Try again later.',
     view: 'View changes',
     dismiss: 'Dismiss',
@@ -113,8 +114,8 @@ export const keptEn = {
     // A space kept here goes with the sign-out, so its changes cannot stay.
     removes:
       'Spaces kept on this device are removed when you sign out. Changes that were not sent cannot be recovered.',
-    // No changes: texts kept beside a space, and whatever else the app has that the page cannot name.
-    aside: (n: number, space: string) => `${n} ${n === 1 ? 'text' : 'texts'} no longer in “${space}”`,
+    // No changes: texts and files kept beside a space, and whatever else the app has that the page cannot name.
+    aside: (n: number, space: string) => `${n} ${n === 1 ? 'text or file' : 'texts or files'} no longer in “${space}”`,
     others: 'Other texts on this device',
     // Of these alone.
     cannotSend: 'These texts cannot be sent.',

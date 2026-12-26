@@ -154,6 +154,9 @@ type ChangeFile struct {
 	Delete     bool
 	Data       []byte
 	SHA256     string
+	// File, for a content that is not in Data, is the file on this device that has
+	// it, and Blob its Git id. It is staged, and goes by its SHA256.
+	File, Blob string
 	Base       *space.ApplyBase
 }
 

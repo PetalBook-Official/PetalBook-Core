@@ -79,6 +79,7 @@ export const connectionZhCN = {
     unknown: '无法确认更改是否已生效。请重试。',
     unknownCheck: '无法确认更改是否已生效。重试前请先查看结果。',
   },
+  fileHeld: '此页面中的一个文件未被接受，因此页面无法保存。文字已保留在此设备上。请移除该文件后再保存。',
   signIn: {
     again: '登录未完成，请重试。',
     code: '登录未完成，请重新获取验证码。',

@@ -1833,6 +1833,8 @@ export type ErrorCode =
   | 'online_only'
   // Of the engine in an app: its device has no room left (507).
   | 'device_full'
+  // The same, for a file: those that wait to be sent take all the room for attachments (507).
+  | 'device_files_full'
   | 'restoring'
   | 'archive_needs_remote'
   | 'space_full'
