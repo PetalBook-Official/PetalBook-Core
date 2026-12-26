@@ -86,6 +86,8 @@ AHEAD.push(
 AHEAD.push(/\/sharing[\w/{}]* 200: \$\.invited\[\d+\]\.resend: string, recorded null$/)
 // Where a job is, when its last run began, and why it failed (docs/api.md, "Jobs").
 AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|retryable): a new key$/)
+// What a space of the personal home says of inviting an address: recorded with the server that has it.
+AHEAD.push(/^GET \/api\/spaces\/default\/members 200: \$\.adding: a new key$/)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'
@@ -641,6 +643,24 @@ function probes(fx: FixtureServer): Call[] {
       '/api/spaces/default/members/batch',
       { rows: [{ user: 'pam' }, { user: 'pam' }, { user: 'admin' }, { user: 'nobody' }, { user: '' }], dryRun: true },
     ],
+    [
+      'POST',
+      '/api/spaces/default/invited/01FAI1/resend',
+      () =>
+        void fx.data.area.addressInvites.push({
+          id: '01FAI1',
+          space: 'default',
+          email: 'sam@example.org',
+          role: 'viewer',
+          by: fx.data.auth.users[0].id,
+          at: '2026-12-01T00:00:00Z',
+          expires: Date.now() + 86_400_000,
+          sent: 1,
+          last: 0,
+        }),
+    ],
+    ['DELETE', '/api/spaces/default/invited/01FAI1'],
+    ['POST', '/api/mail/stop', { token: 't', stop: true }],
     ['GET', '/api/spaces/default/members/effective'],
     ['PATCH', `/api/spaces/default/members/${olive.id}`, { role: 'editor' }],
     ['DELETE', `/api/spaces/default/members/${olive.id}`],
@@ -726,6 +746,7 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/session/reverify/signin/start 200': 'needs a linked provider',
   'POST /api/session/emergency/begin 200': 'needs a passkey',
   'POST /api/account/passkeys/finish 200': 'needs a passkey',
+  'POST /api/spaces/default/invited/{}/resend 200': 'needs mail',
   'POST /api/register 202': 'needs mail',
   'POST /api/register/confirm 200': 'needs mail',
   'POST /api/register/request 200': 'needs mail and a domain verified by DNS',

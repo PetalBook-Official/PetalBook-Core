@@ -63,6 +63,9 @@ export function Invited({
       <Button type="button" busy={answer.isPending && answer.variables?.yes} onClick={() => void say(true)}>
         {words.accept}
       </Button>
+      <p className="basis-full text-xs text-muted-foreground">
+        {tbl.members.acceptNote(invitation.by, invitation.email)}
+      </p>
       {actions.length > 0 && <RowMenu label={tbl.invites.more(invitation.by)} actions={actions} />}
       {person.dialogs}
       <FormNotice className="basis-full">{failed}</FormNotice>

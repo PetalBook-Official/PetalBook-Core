@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
-import { blockPeople, inviteMe, shareSpace } from '@/api/fixtures/data/scenes'
+import { addPerson, blockPeople, inviteMe, inviteTo, shareSpace } from '@/api/fixtures/data/scenes'
+import { sharedSpace } from '@/api/fixtures/data/model'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { pickFromMenu } from '@/testing/harness'
 import { tbl } from '@/i18n/blocking'
@@ -117,6 +118,64 @@ describe('an invitation to a space', () => {
     await click(button(tbl.invites.decline))
     await settle(() => !document.querySelector('[data-slot="space-invitations"] li'), 'gone')
     expect(m!.fx.data.area.spaceInvites).toHaveLength(0)
+  })
+})
+
+describe('an invitation that was sent to an address', () => {
+  const openSpaces = async (entry: string, seed: (fx: import('@/api/fixtures/server').FixtureServer) => void) => {
+    m = await mount(
+      <SidebarProvider>
+        <AllSpacesPage />
+      </SidebarProvider>,
+      {
+        signIn: true,
+        fixtures: { mode: 'accounts' },
+        entries: (fx) => {
+          seed(fx)
+          return [entry]
+        },
+      },
+    )
+  }
+
+  it('says before accepting who will see whose address it is, and accepting takes it', async () => {
+    let space = ''
+    await openSpaces('/spaces', (fx) => {
+      const owner = addPerson(fx.data, 'olive')
+      space = sharedSpace(fx.data, 'owner', 'Trip').info.id
+      fx.data.admin.otherSpaces.push(...fx.data.spaces.filter((s) => s.info.id === space))
+      fx.data.spaces = fx.data.spaces.filter((s) => s.info.id !== space)
+      fx.data.area.members[space] = [{ userId: owner.id, role: 'owner' }]
+      inviteTo(fx.data, space, fx.data.auth.users[0]!.email, 'viewer', { by: owner.id })
+    })
+    await settle(() => !!button(tbl.invites.accept), 'the invitation')
+    expect(text()).toContain(tbl.members.acceptNote('名 olive', m!.fx.data.auth.users[0]!.email))
+    await click(button(tbl.invites.accept))
+    await settle(() => !document.querySelector('[data-slot="space-invitations"] li'), 'gone')
+    expect(m!.fx.data.area.addressInvites).toHaveLength(0)
+  })
+
+  it('says, at the address its mail has, that nothing waits', async () => {
+    await openSpaces('/spaces?invited=1', () => {})
+    await settle(() => text().includes(tbl.invites.nothing), 'the words')
+  })
+
+  it('says nothing of it where one waits, or at the plain address', async () => {
+    await openSpaces('/spaces?invited=1', (fx) => void inviteMe(fx.data))
+    await settle(() => !!button(tbl.invites.accept), 'the invitation')
+    expect(text()).not.toContain(tbl.invites.nothing)
+  })
+})
+
+describe('blocking by name', () => {
+  it('takes a whole @username only, and says so for an address without asking', async () => {
+    await openBlocked(0)
+    await click(button(tbl.section.add))
+    await settle(() => !!block()?.querySelector('input'), 'the dialog')
+    await type(block().querySelector('input')!, 'someone@example.org')
+    await click(button(tbl.dialog.confirm, block()))
+    await settle(() => block().textContent!.includes(tbl.dialog.required), 'told')
+    expect(m!.requests.some((r) => r.method === 'POST' && r.url === '/api/account/blocks')).toBe(false)
   })
 })
 

@@ -11,6 +11,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { tra } from '@/i18n/reportsAdmin'
 import { tsec } from '@/i18n/security'
+import { tsh } from '@/i18n/sharing'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { AdminGate } from './admin/AdminGate'
 import SettingsRoute from './settings/SettingsRoute'
@@ -33,7 +34,7 @@ const button = (label: string) => all<HTMLButtonElement>('button').find((b) => b
 const search = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
 
 describe('a list of a hundred', () => {
-  it('draws the members a few at a time, and finds any of them by name', async () => {
+  it('draws a few members, all of them on request in a box that scrolls, and finds any of them by name', async () => {
     m = await mount(
       <Routes>
         <Route path="/settings/:section?" element={<SettingsRoute />} />
@@ -55,11 +56,13 @@ describe('a list of a hundred', () => {
         },
       },
     )
-    const rows = () => all('[data-slot="settings-dialog"] [data-slot="members-list"] > li')
+    const rows = () => all('[data-slot="settings-dialog"] [data-slot="members-list"] li')
     await settle(() => rows().length > 0, 'the members')
-    expect(rows()).toHaveLength(10)
-    await click(button(t.longList.showMore(50)))
-    expect(rows()).toHaveLength(60)
+    expect(rows()).toHaveLength(6)
+    await click(button(tsh.showAll(101)))
+    expect(rows()).toHaveLength(101)
+    // They scroll inside their box, not the page.
+    expect(document.querySelector('[data-slot="share-people-box"]')!.className).toContain('overflow-y-auto')
     await type(search(t.longList.members), '-099')
     expect(rows()).toHaveLength(1)
     expect(rows()[0].textContent).toContain(named(99))

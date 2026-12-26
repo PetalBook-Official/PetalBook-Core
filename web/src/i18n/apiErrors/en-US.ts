@@ -20,6 +20,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   no_text: 'The answer has no text to show.',
   already_done: 'This was done already. Open the page again to see the result.',
   timeout: 'The request took too long to arrive. Check your connection and try again.',
+  address_cannot_own: 'An address cannot be an owner. They can become one after they join.',
   already_invited: 'There is an open invitation already.',
   blocked_person: 'You blocked this person. Unblock them first.',
   blocks_full: (p) => (p.limit ? `You can block at most ${p.limit} people.` : 'You cannot block more people.'),
@@ -27,8 +28,6 @@ export const apiErrorsEn: ApiErrorTexts = {
     p.limit
       ? `This space has ${p.limit} open invitations. Withdraw some first.`
       : 'This space has too many open invitations. Withdraw some first.',
-  too_many_new_people: (p) =>
-    p.limit ? `At most ${p.limit} new people can be added at once.` : 'Too many new people at once. Add fewer.',
   content_refused: (p) =>
     ['name', 'username', 'organizationName', 'organizationSlug'].includes(p.field ?? '')
       ? 'This name cannot be used. Choose another one.'

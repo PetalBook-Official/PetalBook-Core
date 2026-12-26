@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Reveal } from '@/components/ui/motion'
 import { failureText } from '@/lib/failure'
+import { addressesIn } from '@/lib/addresses'
 import { useDebounced } from '@/lib/useDebounced'
 import { useLastingNotice, type Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
@@ -242,7 +243,6 @@ function AccessMenu({
   )
 }
 
-const ADDRESS = /^[^\s@,;，；]+@[^\s@,;，；]+\.[^\s@,;，；]+$/
 const MAIL = 'mail:'
 const MOST = 20
 // How long the typing rests before it is looked for. A username is looked for whole, and each time counts.
@@ -256,7 +256,7 @@ export interface Candidate extends Pick {
 
 function useCandidates(space: string, page: string, typed: string, v: PageSharing): Found & { items: Candidate[] } {
   const rested = useDebounced(typed.trim(), typed.trim().startsWith('@') ? REST_NAME : REST)
-  const addresses = [...new Set(rested.split(/[\s,;，；]+/).filter((x) => ADDRESS.test(x)))]
+  const addresses = addressesIn(rested)
   const several = addresses.length > 1
   const enough = rested.length >= (rested.startsWith('@') ? 3 : 2)
   const find = useFindPagePeople(space, page, enough && !several ? rested.slice(0, 100) : '')

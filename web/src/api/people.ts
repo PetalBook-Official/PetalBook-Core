@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { enc, request } from './client'
 import { keys } from './hooks'
 import { tp } from '@/i18n/people'
+import { rowReason } from '@/components/people/inviteRules'
 import { useInScope } from '@/lib/scopedClient'
 
 export type { BatchAnswer, BatchRowIn, BatchRowOut, BatchStatus, PersonRef } from './peopleTypes'
@@ -87,6 +88,8 @@ export function usePickRunner(run: BatchRunner, added?: () => void) {
     if (bad.length === 0) added?.()
     await changed()
     if (bad.length > 0)
-      throw new Error(bad.map((r) => `${r.name || r.user}: ${tp.status[r.status] ?? r.status}`).join('; '))
+      throw new Error(
+        bad.map((r) => `${r.name || r.user}: ${rowReason(r.code) ?? tp.status[r.status] ?? r.status}`).join('; '),
+      )
   }
 }

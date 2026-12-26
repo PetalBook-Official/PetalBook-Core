@@ -13,6 +13,8 @@ import { readPeopleCsv } from '@/lib/csv'
 import { useServerOrigin } from '@/lib/publicAddress'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
+import { tbl } from '@/i18n/blocking'
+import { rowReason } from './inviteRules'
 import { CARD_EDGE } from '@/lib/density'
 import { usePrivate } from '@/lib/privateEntry'
 import { Reveal } from '@/components/ui/motion'
@@ -273,6 +275,9 @@ export function CsvBody({
                 .join(' · ')}
             </span>
           </p>
+          {!done && csv.answer.results.some((r) => r.code === 'rate_limited') && (
+            <p className="text-sm text-muted-foreground">{tbl.members.hourAllows(csv.actionable)}</p>
+          )}
           <ul className="divide-y divide-border/60 rounded-lg border text-sm">
             {csv.answer.results.map((r) => (
               <li key={r.row} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${CARD_EDGE}`}>
@@ -280,7 +285,9 @@ export function CsvBody({
                 <span className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
                   {r.name || r.user}
                   {r.name && <span className="block text-xs text-muted-foreground">{r.username || r.user}</span>}
-                  {r.detail && <span className="block text-xs text-muted-foreground">{r.detail}</span>}
+                  {(r.code || r.detail) && (
+                    <span className="block text-xs text-muted-foreground">{rowReason(r.code) ?? r.detail}</span>
+                  )}
                 </span>
                 {r.role && roles && (
                   <span className="text-xs text-muted-foreground">

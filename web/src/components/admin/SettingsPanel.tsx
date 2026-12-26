@@ -551,7 +551,7 @@ const COLS = SETTING_COLS
 // In large text on a phone three choices side by side have no room for a word: they stand under one another, and the chosen
 // one has the highlight itself (the moving one goes sideways only).
 const STACKED =
-  '@max-[14rem]:flex-col @max-[14rem]:*:data-[slot=segmented-indicator]:hidden @max-[14rem]:*:aria-checked:bg-background @max-[14rem]:*:aria-checked:shadow-sm'
+  '@max-[14rem]:grid-flow-row @max-[14rem]:*:data-[slot=segmented-indicator]:hidden @max-[14rem]:*:aria-checked:bg-background @max-[14rem]:*:aria-checked:shadow-sm'
 
 const ROW = `relative grid scroll-mt-32 items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} ${SITE_SETTING_ROW} outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
 

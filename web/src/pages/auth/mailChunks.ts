@@ -8,7 +8,8 @@ const page = (
     | 'RegisterWaitingPage'
     | 'VerifyEmailPage'
     | 'ForgotPage'
-    | 'ResetPasswordPage',
+    | 'ResetPasswordPage'
+    | 'MailStopPage',
 ) => chunk<object>(() => import('@/pages/auth/MailPages').then((m) => ({ default: m[name] })))
 
 export const RegisterPage = page('RegisterPage')
@@ -17,3 +18,4 @@ export const RegisterWaitingPage = page('RegisterWaitingPage')
 export const VerifyEmailPage = page('VerifyEmailPage')
 export const ForgotPage = page('ForgotPage')
 export const ResetPasswordPage = page('ResetPasswordPage')
+export const MailStopPage = page('MailStopPage')

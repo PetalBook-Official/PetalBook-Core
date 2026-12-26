@@ -1,9 +1,10 @@
 import { TILE_TEXT } from '@/components/auth/ProviderButtons'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, providerStartUrl } from '@/api/client'
 import { applySignIn, useSession } from '@/api/hooks'
+import { spaceInvitesApi } from '@/api/spaceInvites'
 import { Agreement } from '@/components/auth/Agreement'
 import { AuthBars, AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
@@ -14,13 +15,16 @@ import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Reveal } from '@/components/ui/motion'
+import { Reveal, Swap } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { forgetFragmentToken, fragmentToken, passFragmentToken } from '@/lib/auth'
 import { setPendingMethod } from '@/lib/lastAccount'
 import type { DiscoveredSSO, RegisteredOrg, RegisterInfo, RegisterOrg } from '@/api/types'
 import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
+import { tbl } from '@/i18n/blocking'
+import { failureText } from '@/lib/failure'
+import { ALL_SPACES_PATH } from '@/lib/urls'
 import { tm } from '@/i18n/mail'
 import { ts } from '@/i18n/signin'
 import { refusalOf } from '@/components/moderation/refusal'
@@ -391,6 +395,15 @@ export function RegisterConfirmPage() {
     | { kind: 'joined'; org: RegisterOrg }
   >(token ? { kind: 'working' } : { kind: 'error', message: '' })
   const started = useRef(false)
+  // Into the app, at the invitations where one waits for the new address: the link in the mail says nothing of them.
+  const enter = useCallback(
+    () =>
+      void spaceInvitesApi.list().then(
+        (a) => navigate(a.invites.length > 0 ? ALL_SPACES_PATH : '/', { replace: true }),
+        () => navigate('/', { replace: true }),
+      ),
+    [navigate],
+  )
   useEffect(() => () => forgetFragmentToken('register-confirm'), [])
   useEffect(() => {
     if (gate !== null || !token || started.current) return
@@ -408,7 +421,7 @@ export function RegisterConfirmPage() {
         // A person who made an organization is told so, and what its address is; one who joined one, which.
         if (org) setState({ kind: 'org', org })
         else if (joined) setState({ kind: 'joined', org: joined })
-        else navigate('/', { replace: true })
+        else enter()
       },
       async (err: unknown) => {
         const code = err instanceof ApiError ? err.code : ''
@@ -445,7 +458,7 @@ export function RegisterConfirmPage() {
         })
       },
     )
-  }, [gate, token, qc, navigate])
+  }, [gate, token, qc, navigate, enter])
   if (gate) return gate
   if (!token)
     return (
@@ -467,7 +480,7 @@ export function RegisterConfirmPage() {
         intro={tm.confirm.orgBody(state.org.name, state.org.slug)}
       >
         {state.org.renamed && <FormMessage tone="info">{tm.confirm.orgRenamed(state.org.slug)}</FormMessage>}
-        <Button type="button" onClick={() => navigate('/', { replace: true })}>
+        <Button type="button" onClick={enter}>
           {tm.confirm.orgContinue}
         </Button>
       </AuthLayout>
@@ -479,7 +492,7 @@ export function RegisterConfirmPage() {
         intro={tm.confirm.joinedBody(state.org.name)}
         step="joined"
       >
-        <Button type="button" onClick={() => navigate('/', { replace: true })}>
+        <Button type="button" onClick={enter}>
           {tm.confirm.orgContinue}
         </Button>
       </AuthLayout>
@@ -843,6 +856,45 @@ export function ResetPasswordPage() {
           {busy ? tm.reset.submitting : tm.reset.submit}
         </Button>
       </form>
+    </AuthLayout>
+  )
+}
+
+// --- invitation mail --------------------------------------------------------------
+
+// The link at the end of a mail that invites (docs/api.md, "Stopping mail"). Nothing is done by opening it: mail
+// programs open links by themselves. No sign-in, and the answer says nothing of the address.
+export function MailStopPage() {
+  const [token] = useState(() => fragmentToken('mail-stop'))
+  const words = tbl.mailStop
+  const change = useMutation({ mutationFn: (stop: boolean) => api.stopInvitationMail(token, stop) })
+  useEffect(() => () => forgetFragmentToken('mail-stop'), [])
+  if (!token)
+    return (
+      <AuthLayout title={words.title}>
+        <FormMessage>{words.noToken}</FormMessage>
+      </AuthLayout>
+    )
+  // What holds now: the last change that went through.
+  const stopped = change.isPending ? !change.variables : change.isSuccess ? change.variables : null
+  return (
+    <AuthLayout title={words.title} intro={words.intro}>
+      <FormNotice>{change.isError ? failureText(change.error) : ''}</FormNotice>
+      <div role="status">
+        <Swap on={String(stopped)}>
+          {stopped !== null && (
+            <span className="block text-center text-sm font-medium">{stopped ? words.stopped : words.allowed}</span>
+          )}
+        </Swap>
+      </div>
+      <Button
+        type="button"
+        variant={stopped ? 'outline' : 'default'}
+        busy={change.isPending}
+        onClick={() => change.mutate(stopped !== true)}
+      >
+        {stopped ? words.allow : words.stop}
+      </Button>
     </AuthLayout>
   )
 }

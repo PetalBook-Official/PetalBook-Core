@@ -113,6 +113,7 @@ import { ToViewAs } from '@/components/viewas/ToViewAs'
 import { ME_PATH } from '@/lib/navEntries'
 import { SsoEntry } from '@/pages/auth/SsoEntry'
 import {
+  MailStopPage,
   ForgotPage,
   RegisterConfirmPage,
   RegisterPage,
@@ -443,6 +444,7 @@ const routes: RouteObject[] = [
   { path: 'verify-email', element: card(<VerifyEmailPage />) },
   { path: 'forgot', element: card(<ForgotPage />) },
   { path: 'reset-password', element: card(<ResetPasswordPage />) },
+  { path: 'mail/stop', element: card(<MailStopPage />) },
   { path: 'oauth/authorize', element: <ToTheServer /> },
   { path: 'as/:id', element: <ToViewAs /> },
   // The content rules and where a public page's "Report" link leads: signed in or not (docs/api.md, "Reports and

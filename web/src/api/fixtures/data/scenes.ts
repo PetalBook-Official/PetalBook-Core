@@ -127,6 +127,30 @@ export function inviteMe(
   return { space, by }
 }
 
+// An address invited to a space by `by` (the signed-in person), as GET members lists it. `days` from now until it
+// ends; a negative one has ended.
+export function inviteTo(
+  d: FixtureData,
+  space: string,
+  email: string,
+  role: 'editor' | 'viewer' = 'editor',
+  { by = d.auth.users[0].id, at = '2026-12-24T09:00:00Z', days = 30 } = {},
+) {
+  const row = {
+    id: newId(d, '01FAI'),
+    space,
+    email,
+    role,
+    by,
+    at,
+    expires: Date.now() + days * 86_400_000,
+    sent: 1,
+    last: Date.parse(at),
+  }
+  d.area.addressInvites.push(row)
+  return row
+}
+
 // `n` people the signed-in person has blocked, the latest first.
 export function blockPeople(d: FixtureData, n: number, names: string[] = []) {
   const me = d.auth.users[0].id

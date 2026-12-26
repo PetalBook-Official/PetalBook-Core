@@ -4,9 +4,10 @@ import { Route, Routes } from 'react-router'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
-import { addPerson, shareSpace } from '@/api/fixtures/data/scenes'
+import { addPerson, inviteTo, shareSpace } from '@/api/fixtures/data/scenes'
 import { tmo } from '@/i18n/moderation'
 import { tbl } from '@/i18n/blocking'
+import { tps } from '@/i18n/pageSharing'
 import { onButton } from '@/i18n/menuWords'
 import {
   click,
@@ -43,7 +44,7 @@ const button = (label: string) =>
   [...(dialog()?.querySelectorAll('button') ?? [])].find(
     (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
   )
-const rows = () => [...dialog()!.querySelectorAll('[data-slot="members-list"] > li')].map((li) => li.textContent ?? '')
+const rows = () => [...dialog()!.querySelectorAll('[data-slot="members-list"] li')].map((li) => li.textContent ?? '')
 const sentToServer = () =>
   m!.requests.filter((r) => r.method !== 'GET' && r.url !== '/api/login').map((r) => `${r.method} ${r.url}`)
 
@@ -78,6 +79,13 @@ const confirmDemotion = async () => {
       (b) => b.textContent === t.members.demoteConfirm,
     ),
   )
+}
+
+const sides = () => dialog()!.querySelector<HTMLElement>('[data-slot="members-sides"]')
+const side = (value: 'members' | 'invited') => sides()?.querySelector<HTMLButtonElement>(`[data-value="${value}"]`)
+const showInvited = async () => {
+  await settle(() => !!side('invited'), 'the switch')
+  await click(side('invited'))
 }
 
 const invitedRows = () =>
@@ -131,10 +139,11 @@ describe('the members section: an owner', () => {
   it('invites from the picker with a role, and the list shows them as invited', async () => {
     await openAsOwner()
     await addViaPicker('tang', 'viewer')
+    await showInvited()
     await settle(() => invitedRows().length === 1, 'the invitation')
     const sent = m!.requests.find((r) => r.method === 'POST' && r.url.endsWith('/members/batch'))!
     expect(JSON.parse(sent.body!)).toEqual({ rows: [{ user: 'tang', role: 'viewer' }], dryRun: false })
-    expect(rows()).toHaveLength(1)
+    expect(side('members')!.textContent).toBe(tbl.members.side(1))
     expect(invitedRows()[0]).toContain('名 tang')
     expect(invitedRows()[0]).toContain(tbl.members.invited)
     expect(invitedRows()[0]).toContain(t.roles.viewer)
@@ -143,6 +152,7 @@ describe('the members section: an owner', () => {
   it('withdraws an invitation after asking', async () => {
     await openAsOwner()
     await addViaPicker('tang')
+    await showInvited()
     await settle(() => invitedRows().length === 1, 'the invitation')
     await rowAction('名 tang', tbl.members.withdraw)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
@@ -160,7 +170,7 @@ describe('the members section: an owner', () => {
     await openAsOwner()
     await click(button(tbl.members.invite))
     await settle(() => adder() !== null, 'the add dialog')
-    expect(adder()!.textContent).toContain(tbl.picker.all)
+    expect(adder()!.textContent).toContain(tbl.picker.allInvite)
     await type(adder()!.querySelector<HTMLInputElement>('#add-people-search')!, 'a')
     expect(adder()!.textContent).toContain(tp.minChars)
     await type(adder()!.querySelector<HTMLInputElement>('#add-people-search')!, MOCK_ADMIN.username)
@@ -188,12 +198,14 @@ describe('the members section: an owner', () => {
     expect(text).toContain(tp.status.invalid)
     // A check writes nothing.
     expect(rows()).toHaveLength(1)
+    expect(sides()?.textContent ?? '').toBe('')
     expect(m!.requests.filter((r) => r.url.endsWith('/members/batch')).map((r) => JSON.parse(r.body!).dryRun)).toEqual([
       true,
     ])
     await click(adderButton(tp.csv.apply(1)))
     await settle(() => adder()!.textContent!.includes(tp.statusDone.invited), 'applied')
     await click(adderButton(tp.done))
+    await showInvited()
     await settle(() => invitedRows().length === 1, 'the invitation')
     expect(m!.requests.filter((r) => r.url.endsWith('/members/batch')).map((r) => JSON.parse(r.body!).dryRun)).toEqual([
       true,
@@ -279,12 +291,159 @@ describe('the members section: an owner', () => {
   })
 })
 
+// An owner of 'Team' with two addresses invited: one waits, one has ended.
+async function openWithAddresses() {
+  m = await mount(routes, {
+    signIn: true,
+    fixtures: { mode: 'accounts' },
+    entries: (fx) => {
+      const space = (fx.call('POST', '/api/spaces', { name: 'Team' }).body as { id: string }).id
+      inviteTo(fx.data, space, 'sam@example.org')
+      inviteTo(fx.data, space, 'old@example.org', 'viewer', { at: '2026-11-01T09:00:00Z', days: -3 })
+      localStorage.setItem('pb.space', space)
+      return ['/settings/members']
+    },
+  })
+  await settle(() => rows().length > 0, 'the members')
+}
+
+describe('the members section: invited addresses', () => {
+  it('has no switch while nobody is invited', async () => {
+    await openAsOwner()
+    expect(sides()).toBeNull()
+    expect(invitedRows()).toHaveLength(0)
+  })
+
+  it('switches between the members and the invited, each counted', async () => {
+    await openWithAddresses()
+    expect(side('members')!.textContent).toBe(tbl.members.side(1))
+    expect(side('invited')!.textContent).toBe(tbl.members.sideInvited(2))
+    expect(side('members')!.getAttribute('aria-checked')).toBe('true')
+    expect(invitedRows()).toHaveLength(0)
+    await showInvited()
+    expect(rows()).toHaveLength(0)
+    expect(invitedRows()).toHaveLength(2)
+    expect(invitedRows()[0]).toContain('sam@example.org')
+    expect(invitedRows()[0]).toContain(tbl.members.invited)
+    expect(invitedRows()[0]).toContain(t.roles.editor)
+    expect(invitedRows()[1]).toContain(tbl.members.ended)
+  })
+
+  it('offers an address to send again and withdraw, and nobody to block', async () => {
+    await openWithAddresses()
+    await showInvited()
+    await click(button(t.fmt.labeled(tp.list.more, 'sam@example.org')))
+    await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim())).toEqual([
+      tps.people.resend,
+      tbl.members.withdraw,
+    ])
+    await click([...document.querySelectorAll('[role="menuitem"]')][0])
+    await settle(() => sentToServer().some((r) => r.endsWith('/resend')), 'sent again')
+    expect(sentToServer().at(-1)).toMatch(/^POST \/api\/spaces\/[^/]+\/invited\/[^/]+\/resend$/)
+  })
+
+  it('withdraws an address after asking, and the switch goes with the last one', async () => {
+    await openWithAddresses()
+    await showInvited()
+    for (const email of ['sam@example.org', 'old@example.org']) {
+      await rowAction(email, tbl.members.withdraw)
+      await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
+      expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain(tbl.members.withdrawTitle(email))
+      await click(
+        [...document.querySelectorAll('[role="alertdialog"] button')].find(
+          (b) => b.textContent === tbl.members.withdrawConfirm,
+        ),
+      )
+      await settle(() => !panelText().includes(email) && !document.querySelector('[role="alertdialog"]'), 'withdrawn')
+    }
+    expect(sentToServer().filter((r) => /^DELETE .*\/invited\/[^/]+$/.test(r))).toHaveLength(2)
+    await settle(() => sides() === null, 'no switch')
+    expect(rows()).toHaveLength(1)
+  })
+})
+
+const openAdder = async () => {
+  await click(button(tbl.members.invite))
+  await settle(() => adder() !== null, 'the add dialog')
+}
+const search = () => adder()!.querySelector<HTMLInputElement>('#add-people-search')!
+const candidates = () => [...adder()!.querySelectorAll('ul li label')]
+const asked = () => m!.requests.filter((r) => /\/people\?q=/.test(r.url))
+const option = (value: string) =>
+  adder()!.querySelector<HTMLOptionElement>(`#add-people-role option[value="${value}"]`)!
+
+describe('the members section: inviting an address', () => {
+  it('offers a whole address at once, and asks the server nothing about it', async () => {
+    await openAsOwner()
+    await openAdder()
+    // An address that a person holds is offered like any other.
+    await type(search(), 'sam@example.org')
+    expect(candidates()).toHaveLength(1)
+    expect(candidates()[0].textContent).toContain('sam@example.org')
+    expect(candidates()[0].textContent).toContain(tbl.members.inviteThis)
+    await new Promise((r) => setTimeout(r, 900))
+    expect(asked()).toHaveLength(0)
+    await click(candidates()[0].querySelector('input'))
+    expect(adder()!.textContent).toContain(tbl.members.noteMail)
+    await click(adderButton(tbl.members.inviteSelected(1)))
+    await settle(() => adder() === null, 'the dialog closed')
+    const sent = m!.requests.find((r) => r.method === 'POST' && r.url.endsWith('/members/batch'))!
+    expect(JSON.parse(sent.body!)).toEqual({ rows: [{ user: 'sam@example.org', role: 'editor' }], dryRun: false })
+    await showInvited()
+    expect(invitedRows()[0]).toContain('sam@example.org')
+  })
+
+  it('takes several pasted addresses, each a choice of its own', async () => {
+    await openAsOwner()
+    await openAdder()
+    await type(search(), 'a@example.org, B@example.org；c@example.org a@example.org')
+    expect(candidates().map((c) => c.querySelector('[title]')?.getAttribute('title'))).toEqual([
+      'a@example.org',
+      'B@example.org',
+      'c@example.org',
+    ])
+  })
+
+  it('cannot make an address an owner, and says when they can be', async () => {
+    await openAsOwner()
+    await openAdder()
+    await type(search(), 'sam@example.org')
+    await type(adder()!.querySelector<HTMLSelectElement>('#add-people-role')!, 'owner')
+    expect(adder()!.textContent).not.toContain(tbl.members.ownerLater)
+    await click(candidates()[0].querySelector('input'))
+    expect(option('owner').disabled).toBe(true)
+    expect(adder()!.querySelector<HTMLSelectElement>('#add-people-role')!.value).not.toBe('owner')
+    expect(adder()!.textContent).toContain(tbl.members.ownerLater)
+  })
+
+  it('marks an address that waits already', async () => {
+    await openWithAddresses()
+    await openAdder()
+    await type(search(), 'sam@example.org')
+    expect(candidates()[0].querySelector('input')!.disabled).toBe(true)
+    // One that has ended can be invited again.
+    await type(search(), 'old@example.org')
+    expect(candidates()[0].querySelector('input')!.disabled).toBe(false)
+  })
+
+  it('says in the file check that owners cannot be invited by address', async () => {
+    await openAsOwner()
+    await openAdder()
+    await click([...adder()!.querySelectorAll('[role="tab"]')].find((b) => b.textContent === tp.tabCsv))
+    await type(adder()!.querySelector<HTMLTextAreaElement>('textarea')!, 'user,role\nsam@example.org,owner')
+    await click(adderButton(tp.csv.check))
+    await settle(() => adder()!.textContent!.includes(tp.status.forbidden), 'the check')
+    expect(adder()!.textContent).toContain(tbl.members.ownerLater)
+  })
+})
+
 describe('the members section: reporting', () => {
   it('offers every row but one’s own a report, sent from this space', async () => {
     await openAs('viewer')
     const other = rows().find((r) => !r.includes(MOCK_ADMIN.name))!
     expect(other).toBeTruthy()
-    const menu = [...dialog()!.querySelectorAll('[data-slot="members-list"] > li')].find(
+    const menu = [...dialog()!.querySelectorAll('[data-slot="members-list"] li')].find(
       (li) => li.textContent === other,
     )!
     await pickFromMenu(menu, tmo.report.person)
@@ -303,7 +462,7 @@ describe('the members section: without the members permission', () => {
     expect(panelText()).toContain(t.roles.viewer)
     expect(panelText()).toContain(t.roles.owner)
     // Nobody to remove: the viewer's own row only leaves; the other row only reports.
-    expect(dialog()!.querySelectorAll('[data-slot="members-list"] button')).toHaveLength(2)
+    expect(dialog()!.querySelectorAll('[data-slot="members-list"] li button')).toHaveLength(2)
     await rowAction(MOCK_ADMIN.name, t.members.leave)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(
