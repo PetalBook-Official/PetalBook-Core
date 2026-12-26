@@ -420,6 +420,16 @@ build that leaves the team.
 **When it runs.** When this computer's pages are opened, or a copy is kept or
 being made. The account window never waits for it.
 
+**The account's kept spaces are a second process** of the same binary,
+`petalbook-engine account --dir <data>/account --app-launch`: the engine of the
+phones' apps (`client/phone`) over loopback. It is separate so that a crash of one
+does not take the other, and because this computer's engine only starts for this
+computer's pages. It has the same launch secret and ready line and stops at the end
+of stdin, but every request carries the secret as a bearer token, which the page
+never sees: there is no ticket, cookie or fixed port. It holds the lock of its
+folder; no account is open until the shell's `open` call. docs/api.md, "The engine
+of an account", has the calls and the lines.
+
 **Start.** The main process spawns `petalbook-engine serve … --app-launch`
 (the app data directory in the multi-space form E2 decides) with stdin, stdout
 and stderr as pipes and `windowsHide`. `--app-launch` is a new hidden flag:
@@ -889,7 +899,9 @@ forwards every request it makes:
 
 1. `/api/…` goes to the server.
 2. `/device/api/…` goes to the engine. The page chooses by the address, so the
-   carrier holds no state and pictures follow the same way.
+   carrier holds no state and pictures follow the same way. On the desktop it is
+   the account's engine (§6.3), and the carrier adds the launch secret; a frame,
+   another initiator and a signed-out app are refused as for `/api`.
 3. Everything else is a file of the interface.
 
 **Safety, on every platform:**
@@ -1961,8 +1973,11 @@ sign-in (§4), and the app's own sign-in is accepted from the start.
 
 The app keeps the person's personal space, through a switch on the first view
 after sign-in that is on by default (§6.8), and the spaces they mark "Keep on this
-device", as clones inside its engine, shown in the account's window, with a sync
-state per space. Options for how it talks to the server:
+device", shown in the account's window, with a sync state per space. They are kept
+by the account's engine (§6.3), which is the phones' engine (§9.4): folders of
+files and no clones, so it reads with `changes` and not by Git, and an older
+version of a page needs a connection, as on phones. Options that were weighed for
+how to talk to the server:
 
 | | How | For | Against |
 |---|---|---|---|

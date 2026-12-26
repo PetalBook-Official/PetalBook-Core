@@ -114,6 +114,12 @@ func (g *launchGate) isSecret(v string) bool {
 	return subtle.ConstantTimeCompare([]byte(v), []byte(g.secret)) == 1
 }
 
+// bearer says whether the request shows the launch secret as a bearer token.
+func bearer(r *http.Request, secret string) bool {
+	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return ok && subtle.ConstantTimeCompare([]byte(got), []byte(secret)) == 1
+}
+
 func refuseLaunch(w http.ResponseWriter) {
 	localapi.WriteError(w, http.StatusForbidden, "forbidden", "This request does not come from the app.")
 }
@@ -130,8 +136,7 @@ func (g *launchGate) issue(w http.ResponseWriter, r *http.Request) {
 		localapi.WriteError(w, http.StatusMethodNotAllowed, "invalid", "Use POST.")
 		return
 	}
-	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || !g.isSecret(got) {
+	if !bearer(r, g.secret) {
 		refuseLaunch(w)
 		return
 	}
