@@ -51,6 +51,9 @@ The web app talks to the server only through this API.
   `signin_expired`, `signin_failed` and `signin_unfinished` (409); see "Offline copies: the routes of a device" and
   "The sign-in of an app, and the copies an organization sees".
   An engine on a phone adds `online_only` (409); see "Kept spaces on a phone".
+  The engine of an app (desktop or phone) answers `device_full` (507) when its
+  device has no room left: what was to be written was not stored, and the page
+  keeps the text it sent.
 - **Cross-site requests.** These rules keep other web sites from using a
   browser to change pages, and in loopback-only mode from reading them. They
   apply to every request. With `--insecure-no-auth` a site that controls a DNS

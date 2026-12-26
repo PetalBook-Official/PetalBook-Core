@@ -24,6 +24,7 @@ async function load(lang: 'zh-CN' | 'en-US') {
     big: error(413, 'file_too_large', 'x', { limit: 2048, size: 5120, name: 'a' }),
     other: error(400, 'invalid', 'boom'),
     fault: error(500, 'internal', 'boom'),
+    full: error(507, 'device_full', 'x'),
     // Something in between answered for the server (api/client): no refusal to read, only its status.
     gateway: Object.assign(error(0, 'network', 'network'), { answered: 502 }),
   }
@@ -266,5 +267,16 @@ describe('the name of the state, which does not age', () => {
       expect(l.name).not.toContain(t.time.justNow)
     }
     expect(look('dirty').name).toBeUndefined()
+  })
+})
+
+describe('a device with no room left', () => {
+  it.each(['en-US', 'zh-CN'] as const)('says so, and that the text is in the open page (%s)', async (lang) => {
+    const { look, t } = await load(lang)
+    const s = t.editor.save
+    expect(look('error', { e: 'full' })).toMatchObject({ text: s.deviceFull, tone: 'warning', action: 'retry' })
+    expect(look('error', { e: 'full', kept: false })).toMatchObject({ text: s.deviceFull, tone: 'destructive' })
+    expect(look('error', { e: 'full', local: true }).text).toBe(s.deviceFull)
+    expect(look('error', { e: 'full', draftSafe: true }).text).toBe(s.deviceFullDrafted)
   })
 })

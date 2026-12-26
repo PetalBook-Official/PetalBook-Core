@@ -86,6 +86,14 @@ export function saveLook({
   const off = (text: string) => look('cloud-off', 'triangle-alert', 'warning', text, 'retry')
 
   // What was typed is on the open page alone: more urgent than why it was refused, and no sentence may say otherwise.
+  // The engine in the app has no room on the device (507): another try by itself changes nothing.
+  if (snapshot.state === 'error' && snapshot.error instanceof ApiError && snapshot.error.code === 'device_full')
+    return failed(
+      textLost(snapshot, draftSafe, kept) ? 'destructive' : 'warning',
+      draftSafe ? s.deviceFullDrafted : s.deviceFull,
+      'retry',
+    )
+
   if (textLost(snapshot, draftSafe, kept))
     return look('triangle-alert', 'triangle-alert', 'destructive', t.fmt.labeled(s.notKept, s.notKeptHint), 'retry')
 
