@@ -1,6 +1,12 @@
 package localapi
 
-import "context"
+import (
+	"context"
+	"net/http"
+)
+
+// Fail answers a request that failed with err, as the routes do.
+func (l *Local) Fail(w http.ResponseWriter, err error) { l.h.fail(w, err) }
 
 // CommitDrafts writes the drafts of a space to its files now, also those that
 // wait for more typing or for an answer of their person. One that cannot be

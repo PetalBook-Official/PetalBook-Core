@@ -203,9 +203,13 @@ type copyState struct {
 	own, whole, waits bool
 	// quotaAt is the commit at which the server had no room for more; without Git
 	// it is the store's Mark then, and quotaDate and quotaRan say when that was.
-	quotaAt       string
-	quotaDate     time.Time
-	quotaRan      time.Duration
+	quotaAt   string
+	quotaDate time.Time
+	quotaRan  time.Duration
+	// filesDue is when the bytes of added files are sent again that did not get
+	// through, zero when there are none, and filesFails how often they did not.
+	filesDue      time.Time
+	filesFails    int
 	conflicts     int
 	conflictPages []Conflict // what these were, of a copy without Git
 	progress      Progress   // of what is being taken in, without Git
@@ -1312,6 +1316,9 @@ func (s *Service) Hint(h Hint) {
 		for _, c := range s.copies {
 			if c.Account == a.ID {
 				c.again = c.syncing
+				if !c.filesDue.IsZero() && h == NetworkBack {
+					c.filesDue, c.filesFails = now, 0
+				}
 			}
 		}
 		if h != WindowSwitched && !a.offline {
@@ -1503,7 +1510,7 @@ func (s *Service) finish(id string, err error) {
 	again := c.again
 	c.syncing, c.again = false, false
 	now := s.now()
-	if err == nil {
+	if err == nil || errors.As(err, new(*lateFiles)) {
 		c.fails, c.failed, c.why, c.due, c.notBefore, c.unanswered = 0, "", "", time.Time{}, time.Time{}, false
 		if a := s.accounts[c.Account]; a != nil {
 			a.offline = false
@@ -1786,7 +1793,7 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 	of, after := cred.signedIn, cred.after
 	for _, c := range s.copies {
 		kept[c.ID], asked[c.ID] = c.kept, c.askedOthers
-		if c.Account == a.ID && c.Credential == cred.ID && c.State != stateMaking && c.Removing == "" && (only == c.ID || only == "" && (c.ID > after || c.dirty || c.sending)) {
+		if c.Account == a.ID && c.Credential == cred.ID && c.State != stateMaking && c.Removing == "" && (only == c.ID || only == "" && (c.ID > after || c.toSend(s.now()))) {
 			rows = append(rows, c.row)
 		}
 	}
@@ -1898,7 +1905,7 @@ func (s *Service) situation(r row, byHand bool) situation {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.copies[r.ID]
-	return situation{Space: r.Space, Shared: r.Shared, Unsent: c != nil && (c.dirty || c.sending), ByHand: byHand,
+	return situation{Space: r.Space, Shared: r.Shared, Unsent: c != nil && c.toSend(s.now()), ByHand: byHand,
 		Gone: r.Reason == ReasonGone, Waited: r.Gone.over()}
 }
 

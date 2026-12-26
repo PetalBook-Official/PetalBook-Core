@@ -36,7 +36,7 @@ export const keptZhCN = {
     notKept: (space: string, reason: string) => `「${space}」未能保存在此设备上：${reason}`,
     notCurrent: (space: string, reason: string) => `此设备上的「${space}」不是最新内容：${reason}`,
     aside: (n: number, space: string, days: number) =>
-      `「${space}」有 ${n} 份文字仅保留在此设备上，已不在空间中。关闭此提示或保存为文件 ${days} 天后，这些文字将被删除。`,
+      `「${space}」有 ${n} 份文字或文件仅保留在此设备上，已不在空间中。关闭此提示或保存为文件 ${days} 天后，这些内容将被删除。`,
     saveFailed: '文件未能保存，请稍后重试。',
     view: '查看更改',
     dismiss: '关闭',
@@ -103,7 +103,7 @@ export const keptZhCN = {
       deleted: (name: string) => `已删除：${name}`,
     },
     removes: '退出登录会移除保存在此设备上的空间，未发出的更改无法恢复。',
-    aside: (n: number, space: string) => `「${space}」中已没有的 ${n} 份文字`,
+    aside: (n: number, space: string) => `「${space}」中已没有的 ${n} 份文字或文件`,
     others: '此设备上的其他文字',
     cannotSend: '这些文字无法发送。',
     export: '保存为文件',

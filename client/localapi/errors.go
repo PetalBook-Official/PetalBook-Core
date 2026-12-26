@@ -24,6 +24,10 @@ const CodeOnlineOnly = "online_only"
 // for (docs/api.md, "Errors").
 const CodeDeviceFull = "device_full"
 
+// CodeDeviceFilesFull refuses, with 507, a file on a device where those that wait
+// to be sent take all the room that attachments may have.
+const CodeDeviceFilesFull = "device_files_full"
+
 // BadQuery is a listing parameter that cannot be used: 400 invalid.
 type BadQuery string
 
