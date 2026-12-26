@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Copy, ExternalLink, Globe, Save, Upload } from 'lucide-react'
+import { Copy, ExternalLink, EyeOff, Globe, RefreshCw, Save, Upload } from 'lucide-react'
 import { Link } from 'react-router'
 import { useSettingsLink } from '@/components/settings/useSettings'
 import { toast } from 'sonner'
@@ -30,6 +30,7 @@ import { useOwnToast } from '@/lib/ownToast'
 import { useDebounced } from '@/lib/useDebounced'
 import { usePublicOrigin } from '@/lib/publicAddress'
 import { spaceUrls } from '@/lib/urls'
+import { t } from '@/i18n'
 import { tp } from '@/i18n/publish'
 import PublicTraffic from './PublicTraffic'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
@@ -776,7 +777,14 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
       {pages.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{a.pagesEmpty}</p>}
       <Rows className="empty:hidden">
         {pages.map((p) => (
-          <Row key={p.id} space={space} p={p} manage={manage} onGone={() => setGone((g) => new Set(g).add(p.id))} />
+          <Row
+            key={p.id}
+            space={space}
+            p={p}
+            site={v.serving ? v.url : ''}
+            manage={manage}
+            onGone={() => setGone((g) => new Set(g).add(p.id))}
+          />
         ))}
       </Rows>
       {next && (
@@ -849,8 +857,13 @@ function WithheldPages({ v, manage }: { v: Publishing; manage: boolean }) {
             <RowMenu
               label={words.actions(p.title)}
               actions={[
-                { label: words.checkAgain, onSelect: () => run(p.id, true), disabled: publish.isPending },
-                { label: words.stop, onSelect: () => run(p.id, false), disabled: publish.isPending },
+                {
+                  label: words.checkAgain,
+                  icon: <RefreshCw />,
+                  onSelect: () => run(p.id, true),
+                  disabled: publish.isPending,
+                },
+                { label: words.stop, icon: <EyeOff />, onSelect: () => run(p.id, false), disabled: publish.isPending },
               ]}
             />
           )}
@@ -882,7 +895,20 @@ function WithheldPages({ v, manage }: { v: Publishing; manage: boolean }) {
   )
 }
 
-function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; manage: boolean; onGone: () => void }) {
+function Row({
+  space,
+  p,
+  site,
+  manage,
+  onGone,
+}: {
+  space: string
+  p: PublishedPage
+  // The address of the space's public pages, which stands above the list.
+  site: string
+  manage: boolean
+  onGone: () => void
+}) {
   const toast = useOwnToast()
   const unpublish = usePublishPage()
   const copy = () =>
@@ -890,59 +916,51 @@ function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; ma
       () => toast.success(tp.menu.copied),
       () => toast.error(tp.menu.copyFailed),
     )
+  const stop = () =>
+    void unpublish.mutateAsync({ id: p.id, publish: false }).then(
+      () => {
+        toast.success(a.unpublished)
+        onGone()
+      },
+      (e) => toast.error(why(e, tp.menu.unpublishFailed)),
+    )
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
-      <div className="min-w-[min(5rem,100%)] flex-1">
+    <li className="flex min-h-12 items-center gap-2 py-1 pointer-coarse:min-h-14">
+      <div className="min-w-0 flex-1">
         <Link
           to={spaceUrls(space).page(p.id)}
-          // The two links stand close, each as high as its own line: a larger area would cover the other.
-          data-touch-free
-          className="flex min-w-0 items-center py-1 text-sm font-medium underline-offset-4 hover:underline"
+          className="block truncate text-sm font-medium underline-offset-4 touch-hit-y hover:underline"
+          title={p.title}
         >
-          <span className="truncate">{p.title}</span>
+          {p.title}
         </Link>
-        <a
-          href={p.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-touch-free
-          className="flex min-w-0 items-center py-1 text-xs text-muted-foreground underline-offset-4 hover:underline"
-        >
-          <span className="truncate">{p.url}</span>
-        </a>
+        {/* Only what sets this address apart: cut short, the whole one would look the same in every row. */}
+        <p className="truncate text-xs text-muted-foreground" title={p.url}>
+          {site && p.url.startsWith(site) ? `/${p.url.slice(site.length).replace(/^\/+/, '')}` : p.url}
+        </p>
       </div>
-      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-
-          onClick={() => void copy()}
-        >
-          <Copy aria-hidden="true" />
-          {a.copy}
-        </Button>
-        {manage && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-
-            disabled={unpublish.isPending}
-            onClick={() =>
-              void unpublish.mutateAsync({ id: p.id, publish: false }).then(
-                () => {
-                  toast.success(a.unpublished)
-                  onGone()
-                },
-                (e) => toast.error(why(e, tp.menu.unpublishFailed)),
-              )
-            }
-          >
-            {a.unpublish}
-          </Button>
-        )}
-      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        className="shrink-0"
+        aria-label={t.fmt.labeled(tp.menu.copy, p.title)}
+        title={tp.menu.copy}
+        onClick={() => void copy()}
+      >
+        <Copy aria-hidden="true" />
+      </Button>
+      <RowMenu
+        label={tfl.withheld.actions(p.title)}
+        actions={[
+          {
+            label: a.openPublic,
+            icon: <ExternalLink />,
+            onSelect: () => void window.open(p.url, '_blank', 'noopener,noreferrer'),
+          },
+          ...(manage ? [{ label: a.unpublish, icon: <EyeOff />, onSelect: stop, disabled: unpublish.isPending }] : []),
+        ]}
+      />
     </li>
   )
 }

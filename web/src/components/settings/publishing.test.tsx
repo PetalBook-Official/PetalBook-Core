@@ -101,12 +101,13 @@ describe('the publishing panel of a space', () => {
       s.publishing.order = ['01PAGEAAAA', '01PAGEBBBB']
     })
     await settle(() => dialog().textContent!.includes('Second'), 'the list')
-    expect(dialog().textContent).toContain('/p/handbook/welcome')
-    expect(dialog().textContent).toContain('/p/handbook/second')
-    const unpublish = [...dialog().querySelectorAll('button')].filter((b) => b.textContent?.trim() === a.unpublish)
-    expect(unpublish).toHaveLength(2)
-    await click(unpublish[0])
-    await settle(() => !dialog().textContent!.includes('/p/handbook/welcome'), 'one page less')
+    // The address of the site stands above the list; a row shows what sets its own apart, and copies the whole.
+    const row = (name: string) => [...dialog().querySelectorAll('li')].find((l) => l.textContent?.includes(name))
+    expect(row('Second')!.querySelector('p')!.textContent).toBe('/second')
+    expect(row('Second')!.querySelector('p')!.title).toMatch(/\/p\/handbook\/second$/)
+    expect(row('Second')!.querySelector(`button[aria-label="${t.fmt.labeled(tp.menu.copy, 'Second')}"]`)).not.toBeNull()
+    await pickFromMenu(row('Welcome'), a.unpublish)
+    await settle(() => row('Welcome') === undefined, 'one page less')
     expect(m!.fx.data.spaces[0].pages[0].meta.publish).toBeUndefined()
   })
 

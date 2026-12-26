@@ -55,7 +55,7 @@ export const publishEn: PublishMessages = {
     notPublished: (n: number) =>
       `${n === 1 ? '1 page is' : `${n} pages are`} not published: too large for the space’s public store.`,
     unpublished: 'No longer public',
-    copy: 'Copy',
+    openPublic: 'Open public page',
     more: 'Show more',
     github: {
       title: 'GitHub Pages',

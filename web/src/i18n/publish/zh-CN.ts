@@ -57,7 +57,7 @@ export const publishZhCN = {
     unpublish: '取消公开',
     notPublished: (n: number) => `有 ${n} 个页面无法公开：超出了公开存储的容量。`,
     unpublished: '已取消公开',
-    copy: '复制',
+    openPublic: '打开公开页面',
     more: '显示更多',
     github: {
       title: 'GitHub Pages',
