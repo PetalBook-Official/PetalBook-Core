@@ -5,12 +5,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { sharedSpace } from '@/api/fixtures/data/model'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { Page } from '@/api/types'
-import { draftRef, loadDraft, saveDraft } from '@/editor/draftStore'
+import { clearDraft, draftRef, loadDraft, saveDraft } from '@/editor/draftStore'
+import { letGo } from '@/editor/letGo'
 import { t } from '@/i18n'
 import { at, boot, closeApp } from '@/testing/appScene'
 import { badWire } from '@/testing/badWire'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { click, installDomShims, settle } from '@/testing/harness'
+import { click, installDomShims, settle, type } from '@/testing/harness'
 import { answerSignOut, signOutQuestion } from '@/testing/question'
 
 // Signing out in the desktop app without a network: the shell does it, on this device, and tells the server later
@@ -128,4 +129,45 @@ describe('signing out in the desktop app without a network', () => {
     await elsewhere()
     await isOut()
   }, 20_000)
+
+  // Typed on a page that is open here, and the other window says what became of it.
+  async function typedHere() {
+    await start()
+    const page = (
+      fx.on(space)('POST', '/pages', { folder: '', meta: { title: '甲' }, body: '原文\n' }) as unknown as { body: Page }
+    ).body
+    await act(async () => {
+      window.history.pushState(null, '', `/s/${space}/p/${page.id}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    const title = () => document.querySelector<HTMLTextAreaElement>('textarea.pb-title')
+    await settle(() => title() !== null, 'the page')
+    cut()
+    await type(title()!, '没有发送的')
+    const ref = draftRef(me, space, page.id)
+    await settle(() => loadDraft(ref) !== null, 'the text on this device', 400)
+    return ref
+  }
+  it.each([
+    ['kept', true],
+    ['deleted', false],
+  ] as const)(
+    'a text of another window that was %s there: what is said of it here is true',
+    async (_, kept) => {
+      const ref = await typedHere()
+      const said = vi.spyOn(toast, 'error')
+      if (!kept) {
+        letGo(ref, [loadDraft(ref)!.mark!], [])
+        clearDraft(ref)
+      }
+      await elsewhere()
+      await isOut()
+      const stays = () => said.mock.calls.some(([m]) => m === t.editor.leaveSignedOut)
+      if (kept) await settle(stays, 'where the text is', 400)
+      else await act(async () => void (await new Promise((r) => setTimeout(r, 300))))
+      expect(stays()).toBe(kept)
+      expect(loadDraft(ref) !== null).toBe(kept)
+    },
+    20_000,
+  )
 })

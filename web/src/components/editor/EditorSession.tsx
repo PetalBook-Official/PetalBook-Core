@@ -465,6 +465,7 @@ export function EditorSession({
   // order, so the unsaved content is captured while the editor still exists.
   useSaveEvents(controller, {
     id: initial.id,
+    text: ref,
     agreed,
     maySave: () => !readOnlyRef.current && versionsRef.current,
     rescue: () => rescueWhole.current(),

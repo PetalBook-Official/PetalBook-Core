@@ -7,6 +7,7 @@ import { isUnauthenticated } from '@/api/client'
 import { connection } from '@/api/exchange'
 import type { RestorePlan, UnreadPlan } from '@/editor/draftRestore'
 import type { DraftStore, StoredDraft } from '@/editor/draftStore'
+import { markLetGo } from '@/editor/letGo'
 import type { LiveDraft } from '@/editor/liveDraft'
 import type { SaveController, SaveSnapshot } from '@/editor/saveController'
 import { inPlace } from '@/lib/place'
@@ -47,12 +48,19 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: 
   })
 }
 
-// `agreed`: the app has asked, or found nothing to ask about, and the browser does not ask again. `rescue`: see watchLeave.
+// `text`: the page whose text this is, as this device keeps it (draftRef). `agreed`: the app has asked, or found nothing to
+// ask about, and the browser does not ask again. `rescue`: see watchLeave.
 export function useSaveEvents(
   controller: SaveController,
-  opts: { id: string; agreed: RefObject<boolean>; maySave: () => boolean; rescue: () => (() => void) | null },
+  opts: {
+    id: string
+    text: string
+    agreed: RefObject<boolean>
+    maySave: () => boolean
+    rescue: () => (() => void) | null
+  },
 ) {
-  const { id, agreed } = opts
+  const { id, text, agreed } = opts
   const now = useRef(opts)
   useEffect(() => {
     now.current = opts
@@ -110,10 +118,13 @@ export function useSaveEvents(
       offBack()
       offAway()
       window.removeEventListener('keydown', onKeyDown)
+      // The person deleted this very text as they signed out in another window: it is not sent, and no message says that it
+      // is kept.
+      if (markLetGo(text, controller.textMark)) controller.discard()
       const done = controller.detach()
       watchLeave(done, controller, id, controller.keptHere ? null : now.current.rescue())
     }
-  }, [controller, id, agreed])
+  }, [controller, id, text, agreed])
 }
 
 // What is lost, or could be, as messages of their own.
