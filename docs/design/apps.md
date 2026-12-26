@@ -1057,6 +1057,10 @@ an app". A shell that lists `signin.finish` does all of this:
   else, until the server has heard of it (`native-sign-in.md` §12.6). While the page is in
   a sign-in that is not finished it ends that alone, and a device that was signed in before stays so.
   `keep` holds then too; a shell that does not list it is not called while texts are there.
+- A desktop shell without a sign-in of its own (no `account.signIn`) lists `account.signOut` and `account.signOut.keep` in
+  the account's windows. What it ends is the page's session: it removes the cookies, answers without waiting for the
+  server, and sends `POST /api/logout` with the old session once there is a connection. The page does not send it. The
+  account's other windows see `pb.signedIn` emptied and go to the sign-in page, also when the session cannot be asked for.
 - A page that uses the engine on a phone adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
   spaces kept there, which go with the sign-out (server-spaces-offline.md §7).
 - A rejection has a `code`. `unsent`: there is something that was not sent, and the page asks what becomes of it.
@@ -2131,7 +2135,8 @@ less detail about causes.
 - **Not connected** when two pings, 2 s apart, fail. It is also so when three
   requests in a minute fail and none succeeds although pings do. This takes under
   3 s in clear cases and 17 s at most; content seen before is on screen meanwhile.
-- **Trying again:** after 5, 10, 20, 40, then every 60 s, and at once on a network
+- **Trying again:** after 5, 10, 20, 40, then every 60 s (15 s at most while somebody
+  looks and the server has not said that it is down), and at once on a network
   change, waking, returning to the window, or Try Again.
 - **Coming back** needs a ping *and* a real read, twice, 3 s apart.
 - **No flapping.** If the connection is lost within 2 minutes of coming back, the
