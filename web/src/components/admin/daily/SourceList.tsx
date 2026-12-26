@@ -394,7 +394,7 @@ function DeleteSource({
           <Button type="button" variant="outline" onClick={onClose}>
             {d.cancel}
           </Button>
-          <Button type="button" variant="destructive" disabled={pending} onClick={run}>
+          <Button type="button" variant="destructive" busy={pending && d.delete} onClick={run}>
             {d.delete}
           </Button>
         </DialogFooter>

@@ -4,7 +4,7 @@ import { useAdminStatus } from '@/api/admin'
 import type { LegalNotice, LegalStatus } from '@/api/types'
 import { adminPath } from '@/lib/urls'
 import { groupOfKey } from './settings/categories'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
@@ -127,10 +127,10 @@ export function StatusPanel() {
           type="button"
           variant="outline"
           size="sm"
-          disabled={status.isFetching}
+          busy={status.isFetching && st.refresh}
           onClick={() => void status.refetch()}
         >
-          {status.isFetching ? <Spinner /> : <RefreshCw />}
+          <RefreshCw />
           {st.refresh}
         </Button>
       </div>

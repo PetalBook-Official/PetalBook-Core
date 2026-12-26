@@ -262,6 +262,13 @@ export default function DropPage() {
 
   const actions: RowActions = {
     busy: pin.isPending || del.isPending || inbox.isPending,
+    running: pin.isPending
+      ? `pin:${pin.variables.id}`
+      : del.isPending
+        ? `remove:${del.variables}`
+        : inbox.isPending
+          ? `inbox:${inbox.variables}`
+          : '',
     pin: (id, pinned) => pin.mutate({ id, pinned }, { onError: (e) => toast.error(messageOf(e)) }),
     remove: (id) =>
       del.mutate(id, {
@@ -318,7 +325,7 @@ export default function DropPage() {
             className="min-h-24 text-base md:text-sm"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" disabled={add.isPending}>
+            <Button type="submit" busy={add.isPending && tdr.add.button}>
               <Plus aria-hidden="true" />
               {tdr.add.button}
             </Button>

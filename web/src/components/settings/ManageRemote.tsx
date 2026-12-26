@@ -198,7 +198,7 @@ function Details({ space, remote, onEdit }: { space: string; remote: Remote; onE
             <AlertDialogCancel>{t.remote.disconnectCancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={disconnect.isPending}
+              busy={disconnect.isPending && t.remote.disconnectConfirm}
               onClick={() => void doDisconnect()}
             >
               {t.remote.disconnectConfirm}

@@ -75,7 +75,11 @@ export function RenameFieldDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {tp.panel.cancel}
             </Button>
-            <Button type="submit" disabled={rename.isPending || key.trim() === '' || key.trim() === field}>
+            <Button
+              type="submit"
+              busy={rename.isPending && tp.panel.renameConfirm}
+              disabled={key.trim() === '' || key.trim() === field}
+            >
               {tp.panel.renameConfirm}
             </Button>
           </DialogFooter>

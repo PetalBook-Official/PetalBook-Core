@@ -1,6 +1,6 @@
 import { adminPreload } from '@/lib/preload'
 import { isAdminPath } from '@/lib/realm'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import type { NotificationItem } from '@/api/types'
@@ -213,6 +213,7 @@ function NoticeAnswers({
   onAnswer: (yes: boolean) => void
   slot?: string
 }) {
+  const [said, setSaid] = useState<boolean | null>(null)
   return (
     <div className="grid min-w-0 gap-2 pl-[1.125rem]" data-slot={slot ?? 'notice-answers'}>
       {about && <p className="text-xs text-muted-foreground">{about}</p>}
@@ -222,9 +223,13 @@ function NoticeAnswers({
           type="button"
           size="sm"
           className={ACCEPT}
+          busy={pending && said === true && accept}
           disabled={pending}
           aria-label={acceptLabel}
-          onClick={() => onAnswer(true)}
+          onClick={() => {
+            setSaid(true)
+            onAnswer(true)
+          }}
         >
           {accept}
         </Button>
@@ -232,9 +237,13 @@ function NoticeAnswers({
           type="button"
           variant="outline"
           size="sm"
+          busy={pending && said === false && decline}
           disabled={pending}
           aria-label={declineLabel}
-          onClick={() => onAnswer(false)}
+          onClick={() => {
+            setSaid(false)
+            onAnswer(false)
+          }}
         >
           {decline}
         </Button>

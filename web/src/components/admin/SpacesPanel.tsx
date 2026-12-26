@@ -39,7 +39,6 @@ import {
 } from '@/api/admin'
 import type { AdminSpace, CacheState, ConfirmAction, SpaceSort, User } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -702,8 +701,12 @@ function EvictDialog({ space, onClose }: { space: AdminSpace; onClose: () => voi
         <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{ta.spaces.cancel}</AlertDialogCancel>
-          <Button type="button" variant="destructive" disabled={evict.isPending} onClick={() => void confirm()}>
-            {evict.isPending && <Spinner />}
+          <Button
+            type="button"
+            variant="destructive"
+            busy={evict.isPending && c.evictConfirm}
+            onClick={() => void confirm()}
+          >
             {c.evictConfirm}
           </Button>
         </AlertDialogFooter>
@@ -741,8 +744,12 @@ function ArchiveDialog({ space, onClose }: { space: AdminSpace; onClose: () => v
         <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{ta.spaces.cancel}</AlertDialogCancel>
-          <Button type="button" variant="destructive" disabled={archive.isPending} onClick={() => void confirm()}>
-            {archive.isPending && <Spinner />}
+          <Button
+            type="button"
+            variant="destructive"
+            busy={archive.isPending && c.archiveConfirm}
+            onClick={() => void confirm()}
+          >
             {c.archiveConfirm}
           </Button>
         </AlertDialogFooter>
@@ -777,24 +784,24 @@ function SizeCell({ space: s }: { space: AdminSpace }) {
           type="button"
           variant="ghost"
           size="icon-xs"
-          disabled={resize.isPending}
+          busy={resize.isPending && sp.measure}
           onClick={() => void measure()}
           aria-label={t.fmt.labeled(sp.measure, s.name)}
           title={sp.measure}
         >
-          {resize.isPending ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
+          <RefreshCw className="size-3" />
         </Button>
       ) : (
         <Button
           type="button"
           variant="ghost"
           size="xs"
-          disabled={resize.isPending}
+          busy={resize.isPending && sp.measuring}
           onClick={() => void measure()}
           aria-label={t.fmt.labeled(sp.measure, s.name)}
         >
           <RefreshCw aria-hidden="true" />
-          {resize.isPending ? sp.measuring : sp.measure}
+          {sp.measure}
         </Button>
       )}
     </div>
@@ -884,8 +891,7 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
             <Button type="button" variant="outline" onClick={onClose}>
               {sp.cancel}
             </Button>
-            <Button type="submit" disabled={!userId || transfer.isPending}>
-              {transfer.isPending && <Spinner />}
+            <Button type="submit" busy={transfer.isPending && sp.transferConfirm} disabled={!userId}>
               {sp.transferConfirm}
             </Button>
           </DialogFooter>
@@ -920,8 +926,12 @@ function DisableDialog({ space, onClose }: { space: AdminSpace; onClose: () => v
         <AlertDialogFooter>
           <AlertDialogCancel>{sp.cancel}</AlertDialogCancel>
           {/* Not AlertDialogAction: the dialog stays open if the server refuses. */}
-          <Button type="button" variant="destructive" disabled={disable.isPending} onClick={() => void confirm()}>
-            {disable.isPending && <Spinner />}
+          <Button
+            type="button"
+            variant="destructive"
+            busy={disable.isPending && sp.disableConfirm}
+            onClick={() => void confirm()}
+          >
             {sp.disableConfirm}
           </Button>
         </AlertDialogFooter>

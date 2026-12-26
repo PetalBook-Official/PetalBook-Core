@@ -194,10 +194,11 @@ function CaptchaBody({ captcha, disabled }: { captcha: CaptchaState; disabled?: 
             type="button"
             variant="outline"
             className="min-h-10"
-            disabled={captcha.loading || disabled}
+            busy={captcha.loading && ts.captcha.refreshing}
+            disabled={disabled}
             onClick={() => void captcha.refresh()}
           >
-            {captcha.loading ? ts.captcha.refreshing : ts.captcha.refresh}
+            {ts.captcha.refresh}
           </Button>
         </div>
         {captcha.later && <Later />}

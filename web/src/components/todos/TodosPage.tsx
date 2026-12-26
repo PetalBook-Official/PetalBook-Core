@@ -94,6 +94,7 @@ export default function TodosPage() {
   }
   const actions: RowActions = {
     busy: change.isPending || del.isPending,
+    removing: del.isPending ? del.variables : '',
     toggle: (t) => change.mutate({ id: t.id, change: { done: t.done === null } }, { onError: fail }),
     edit: (t, el) => {
       chip.current = el
@@ -192,7 +193,7 @@ export default function TodosPage() {
           >
             <Bell aria-hidden="true" />
           </Button>
-          <Button type="submit" disabled={create.isPending || draft.trim() === ''}>
+          <Button type="submit" busy={create.isPending && ttd.add.button} disabled={draft.trim() === ''}>
             {ttd.add.button}
           </Button>
         </form>

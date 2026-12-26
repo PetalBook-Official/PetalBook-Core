@@ -399,8 +399,8 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
                 {preview}
               </div>
             )}
-            <Button className="mt-3" size="sm" disabled={busy} onClick={() => void recover()}>
-              {busy ? t.editor.recovering : t.editor.recover}
+            <Button className="mt-3" size="sm" busy={busy && t.editor.recovering} onClick={() => void recover()}>
+              {t.editor.recover}
             </Button>
           </section>
         )}

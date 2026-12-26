@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useBatchPages } from '@/api/hooks'
 import type { PageType, RefusedPage } from '@/api/types'
-import { Spinner } from '@/components/common'
 import { FieldControl } from '@/components/props/PropControls'
 import { Button } from '@/components/ui/button'
 import {
@@ -166,9 +165,8 @@ export default function SetFieldDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {tbk.cancel}
             </Button>
-            <Button type="submit" disabled={!ready || batch.isPending}>
-              {batch.isPending ? <Spinner /> : null}
-              {batch.isPending ? tbk.applying : tbk.apply}
+            <Button type="submit" busy={batch.isPending && tbk.applying} disabled={!ready}>
+              {tbk.apply}
             </Button>
           </DialogFooter>
         </form>

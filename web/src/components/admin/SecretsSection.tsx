@@ -5,7 +5,7 @@ import { useChangeSecret, useSecrets, useTenantSettings } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { SecretMeta } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -205,8 +205,7 @@ function ReplaceForm({ tenant, secret, onClose }: { tenant?: string; secret: Sec
         <Button type="button" variant="outline" onClick={onClose}>
           {ts.cancel}
         </Button>
-        <Button type="submit" disabled={value === '' || change.isPending}>
-          {change.isPending && <Spinner />}
+        <Button type="submit" busy={change.isPending && ts.save} disabled={value === ''}>
           {ts.save}
         </Button>
       </DialogFooter>
@@ -219,10 +218,15 @@ function ClearDialog({ tenant, secret, onClose }: { tenant?: string; secret: Sec
   const name = secret ? nameOf(secret.name) : ''
   const confirm = () => {
     if (!secret) return
-    // The dialog closes with the click, so a refusal is told as a message.
     change.mutate(
       { name: secret.name, value: null },
-      { onSuccess: () => toast.success(ts.cleared), onError: (e) => toast.error(explain(e)) },
+      {
+        onSuccess: () => {
+          toast.success(ts.cleared)
+          onClose()
+        },
+        onError: (e) => toast.error(explain(e)),
+      },
     )
   }
   return (
@@ -234,7 +238,7 @@ function ClearDialog({ tenant, secret, onClose }: { tenant?: string; secret: Sec
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{ts.cancel}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={change.isPending} onClick={confirm}>
+          <AlertDialogAction variant="destructive" busy={change.isPending && ts.confirmClear} onClick={confirm}>
             {ts.confirmClear}
           </AlertDialogAction>
         </AlertDialogFooter>

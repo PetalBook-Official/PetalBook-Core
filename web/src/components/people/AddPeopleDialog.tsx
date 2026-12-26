@@ -138,16 +138,14 @@ function AddPeopleInner({
     footer = (
       <>
         {cancel}
-        <Button type="button" disabled={busy || selected.size === 0} onClick={() => void doPick()}>
-          {busy
-            ? tp.adding
-            : invites
-              ? selected.size > 0
-                ? tbl.members.inviteSelected(selected.size)
-                : tbl.members.invite
-              : selected.size > 0
-                ? tp.addSelected(selected.size)
-                : tp.addPeople}
+        <Button type="button" busy={busy && tp.adding} disabled={selected.size === 0} onClick={() => void doPick()}>
+          {invites
+            ? selected.size > 0
+              ? tbl.members.inviteSelected(selected.size)
+              : tbl.members.invite
+            : selected.size > 0
+              ? tp.addSelected(selected.size)
+              : tp.addPeople}
         </Button>
       </>
     )
@@ -159,8 +157,13 @@ function AddPeopleInner({
     ) : csv.answer === null ? (
       <>
         {cancel}
-        <Button type="button" disabled={csv.busy || csv.text.trim() === ''} onClick={() => void csv.check()}>
-          {csv.busy ? tp.csv.checking : tp.csv.check}
+        <Button
+          type="button"
+          busy={csv.busy && tp.csv.checking}
+          disabled={csv.text.trim() === ''}
+          onClick={() => void csv.check()}
+        >
+          {tp.csv.check}
         </Button>
       </>
     ) : (
@@ -168,8 +171,13 @@ function AddPeopleInner({
         <Button type="button" variant="outline" onClick={csv.reset}>
           {tp.csv.again}
         </Button>
-        <Button type="button" disabled={csv.busy || csv.actionable === 0} onClick={() => void csv.apply()}>
-          {csv.busy ? tp.csv.applying : tp.csv.apply(csv.actionable)}
+        <Button
+          type="button"
+          busy={csv.busy && tp.csv.applying}
+          disabled={csv.actionable === 0}
+          onClick={() => void csv.apply()}
+        >
+          {tp.csv.apply(csv.actionable)}
         </Button>
       </>
     )

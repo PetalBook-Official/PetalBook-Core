@@ -43,7 +43,7 @@ export function CoverDialog({
   codec?: ImageCodec
 }) {
   const input = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState<'upload' | 'save' | null>(null)
+  const [busy, setBusy] = useState<'upload' | 'save' | 'remove' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const change = (next: boolean) => {
     if (busy && !next) return
@@ -52,7 +52,7 @@ export function CoverDialog({
   }
 
   const save = async (address: string) => {
-    setBusy('save')
+    setBusy(address === '' ? 'remove' : 'save')
     setError(null)
     try {
       await choose(address)
@@ -102,7 +102,12 @@ export function CoverDialog({
       footer={
         <>
           {hasCover && (
-            <Button variant="outline" disabled={busy !== null} onClick={() => void save('')}>
+            <Button
+              variant="outline"
+              busy={busy === 'remove' && t.cover.removeCover}
+              disabled={busy !== null}
+              onClick={() => void save('')}
+            >
               {t.cover.removeCover}
             </Button>
           )}
@@ -135,7 +140,7 @@ export function CoverDialog({
             {error}
           </p>
         </Reveal>
-        <Reveal open={busy === 'save'}>
+        <Reveal open={busy === 'save' || busy === 'remove'}>
           <p role="status" className="text-sm text-muted-foreground">
             {t.cover.saving}
           </p>

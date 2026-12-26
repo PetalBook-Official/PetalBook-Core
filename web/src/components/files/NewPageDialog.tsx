@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -73,9 +72,8 @@ export default function NewPageDialog({
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               {tt.cancel}
             </Button>
-            <Button type="submit" disabled={busy}>
-              {busy && <Spinner />}
-              {busy ? tt.pick.creating : tt.pick.confirm}
+            <Button type="submit" busy={busy && tt.pick.creating}>
+              {tt.pick.confirm}
             </Button>
           </DialogFooter>
         </form>

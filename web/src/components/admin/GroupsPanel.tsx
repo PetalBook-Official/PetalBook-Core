@@ -17,7 +17,7 @@ import type { Group, GroupSource } from '@/api/types'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import { RowMenu } from '@/components/people/RowMenu'
 import { Field, FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { AdminPageActions } from './AdminPageHeader'
 import { GroupRoles } from './roles/SubjectRoles'
@@ -284,9 +284,8 @@ function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
             <Button type="button" variant="outline" onClick={onClose}>
               {ta.cancel}
             </Button>
-            <Button type="submit" disabled={create.isPending}>
-              {create.isPending && <Spinner />}
-              {create.isPending ? ta.creating : ta.create}
+            <Button type="submit" busy={create.isPending && ta.creating}>
+              {ta.create}
             </Button>
           </DialogFooter>
         </form>
@@ -353,13 +352,8 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
             <Button type="button" variant="outline" onClick={() => void close()}>
               {ta.close}
             </Button>
-            <Button
-              type="submit"
-              form={DETAILS_FORM}
-              disabled={!dirty || update.isPending}
-              aria-busy={update.isPending || undefined}
-            >
-              {update.isPending ? ta.saving : ta.save}
+            <Button type="submit" form={DETAILS_FORM} busy={update.isPending && ta.saving} disabled={!dirty}>
+              {ta.save}
             </Button>
           </div>
         </DialogFooter>
@@ -664,8 +658,12 @@ function DeleteDialog({ group, onClose, onDeleted }: { group: Group; onClose: ()
           <Button type="button" variant="outline" onClick={onClose}>
             {ta.cancel}
           </Button>
-          <Button type="button" variant="destructive" disabled={del.isPending} onClick={() => void run(inUse !== null)}>
-            {del.isPending && <Spinner />}
+          <Button
+            type="button"
+            variant="destructive"
+            busy={del.isPending && (inUse ? ta.deleteForce : ta.deleteConfirm)}
+            onClick={() => void run(inUse !== null)}
+          >
             {inUse ? ta.deleteForce : ta.deleteConfirm}
           </Button>
         </DialogFooter>

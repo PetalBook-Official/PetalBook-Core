@@ -4,7 +4,6 @@ import { useTenantSettings } from '@/api/admin'
 import { useCreateRole, useRoleDetail, useUpdateRole } from '@/api/roles'
 import type { CustomRole, RoleLevel, RoleLimits } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { DialogTabs, ResponsiveDialog, dialogPanelId, dialogTabId } from '@/components/people/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { useQuestion } from '@/components/ui/question'
@@ -193,9 +192,8 @@ export function RoleEditor({
               <Button type="button" variant="outline" onClick={() => void close()}>
                 {tr.editor.cancel}
               </Button>
-              <Button type="submit" form={FORM} disabled={busy}>
-                {busy && <Spinner />}
-                {role ? (busy ? tr.editor.saving : tr.editor.save) : busy ? tr.editor.creating : tr.editor.create}
+              <Button type="submit" form={FORM} busy={busy && (role ? tr.editor.saving : tr.editor.creating)}>
+                {role ? tr.editor.save : tr.editor.create}
               </Button>
             </>
           )

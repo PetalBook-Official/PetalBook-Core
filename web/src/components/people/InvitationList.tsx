@@ -42,6 +42,8 @@ export function InvitationList({
   slot: string
 }) {
   const [all, setAll] = useState(false)
+  // The answer last given in each row: its button shows the wait.
+  const [said, setSaid] = useState<Record<string, boolean>>({})
   const id = useId()
   return (
     <section aria-labelledby={id} className="pb-6" data-slot={slot}>
@@ -64,7 +66,17 @@ export function InvitationList({
                   {x.under}
                 </span>
                 <span className="flex gap-2 max-md:col-span-2 max-md:col-start-2 max-md:row-start-2 max-md:justify-end max-md:pt-1.5 md:row-span-2 md:row-start-1">
-                  <Button type="button" size="sm" className={ACCEPT} disabled={x.busy} onClick={() => x.onAnswer(true)}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className={ACCEPT}
+                    busy={x.busy && said[x.key] === true && accept}
+                    disabled={x.busy}
+                    onClick={() => {
+                      setSaid((all) => ({ ...all, [x.key]: true }))
+                      x.onAnswer(true)
+                    }}
+                  >
                     {accept}
                   </Button>
                   <Button
@@ -72,8 +84,12 @@ export function InvitationList({
                     variant="outline"
                     size="sm"
                     className="touch-hit-y"
+                    busy={x.busy && said[x.key] === false && decline}
                     disabled={x.busy}
-                    onClick={() => x.onAnswer(false)}
+                    onClick={() => {
+                      setSaid((all) => ({ ...all, [x.key]: false }))
+                      x.onAnswer(false)
+                    }}
                   >
                     {decline}
                   </Button>

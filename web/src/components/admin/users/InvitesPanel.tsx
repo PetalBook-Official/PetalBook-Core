@@ -229,9 +229,9 @@ function InviteLinkForm({ holdsRef, makingRef }: { holdsRef: RefObject<boolean>;
             aria-describedby="invite-days-help"
           />
         </div>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" busy={busy && t.users.creating}>
           <UserPlus aria-hidden="true" />
-          {busy ? t.users.creating : t.users.createInvite}
+          {t.users.createInvite}
         </Button>
         <p id="invite-days-help" className="basis-full text-xs text-muted-foreground">
           {t.users.daysHelp}

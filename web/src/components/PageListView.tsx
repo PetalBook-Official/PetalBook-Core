@@ -45,7 +45,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Reveal, Rows, Sideways, useOpening } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageEntriesSkeleton } from '@/components/skeletons'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { isLost } from '@/lib/failure'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { topBarButton } from '@/components/layout/topBarStyles'
@@ -837,12 +837,12 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 <Button
                   size="lg"
                   onClick={() => void newPage()}
-                  disabled={creating}
+                  busy={creating && t.list.creating}
                   aria-label={t.list.newPage}
                   className="pointer-coarse:rounded-full fold-4:w-9 fold-4:px-0"
                 >
-                  {creating ? <Spinner /> : <FilePlus2 />}
-                  <span className={hideFrom[FOLD.secondary]}>{creating ? t.list.creating : t.list.newPage}</span>
+                  <FilePlus2 />
+                  <span className={hideFrom[FOLD.secondary]}>{t.list.newPage}</span>
                 </Button>
               )}
             </>

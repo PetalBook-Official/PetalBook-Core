@@ -143,8 +143,13 @@ function EditProfileInner({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {tp.cancel}
             </Button>
-            <Button type="submit" form="edit-profile-form" disabled={busy || name.trim() === ''}>
-              {busy ? tp.profile.saving : tp.profile.save}
+            <Button
+              type="submit"
+              form="edit-profile-form"
+              busy={busy && tp.profile.saving}
+              disabled={name.trim() === ''}
+            >
+              {tp.profile.save}
             </Button>
           </>
         )
@@ -235,7 +240,7 @@ export function PendingEmail({ user, pending }: { user: User; pending: string })
         variant="link"
         size="sm"
         className="h-auto min-h-0 p-0 text-xs"
-        disabled={busy}
+        busy={busy && tp.profile.emailWithdraw}
         onClick={() => void withdraw()}
       >
         {tp.profile.emailWithdraw}

@@ -103,6 +103,7 @@ describe('the secrets of the site', () => {
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(button(document.querySelector('[role="alertdialog"]'), ts.confirmClear))
     await settle(() => rowOf('mail.password')!.textContent!.includes(ts.notSet), 'cleared')
+    await settle(() => document.querySelector('[role="alertdialog"]') === null, 'the question closed')
     expect(writes()).toEqual(['PUT /api/admin/secrets/mail.password', 'DELETE /api/admin/secrets/mail.password'])
     // Nothing to clear when none is set.
     expect(button(rowOf('mail.password'), ts.clearFor(ts.names['mail.password']))).toBeNull()

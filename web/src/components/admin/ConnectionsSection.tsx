@@ -16,7 +16,7 @@ import {
 import { ApiError } from '@/api/client'
 import type { AdminGitHub } from '@/api/types'
 import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -176,9 +176,9 @@ export function AddGitHubProvider({ org = false, onDone }: { org?: boolean; onDo
       />
       <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={create.isPending}>
-          {create.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
-          {create.isPending ? pt.creating : pt.create}
+        <Button type="submit" busy={create.isPending && pt.creating}>
+          <Plus aria-hidden="true" />
+          {pt.create}
         </Button>
         <Button type="button" variant="outline" onClick={onDone}>
           {tg.admin.cancel}
@@ -277,9 +277,9 @@ function MadeButNotSaved({ id, org, slug, pending }: { id: string; org: boolean;
       </p>
       {pending && state !== 'gone' && (
         <div>
-          <Button type="button" size="sm" onClick={() => void go()} disabled={retry.isPending}>
-            {retry.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-            {retry.isPending ? tg.admin.pendingRetrying : tg.admin.pendingRetry}
+          <Button type="button" size="sm" onClick={() => void go()} busy={retry.isPending && tg.admin.pendingRetrying}>
+            <RefreshCw aria-hidden="true" />
+            {tg.admin.pendingRetry}
           </Button>
         </div>
       )}
@@ -433,9 +433,9 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
       {keyFields}
       <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
-          {save.isPending ? tg.admin.checking : tg.admin.save}
+        <Button type="submit" busy={save.isPending && tg.admin.checking}>
+          <Save aria-hidden="true" />
+          {tg.admin.save}
         </Button>
         {configured && (
           <Button type="button" variant="outline" onClick={() => setConfirmDelete(true)}>
@@ -593,7 +593,8 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
             <AlertDialogCancel>{tg.admin.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={remove.isPending || (app.configured && app.spaces > 0)}
+              busy={remove.isPending && tg.admin.deleteConfirm}
+              disabled={app.configured && app.spaces > 0}
               onClick={() => void doDelete()}
             >
               {tg.admin.deleteConfirm}
@@ -619,9 +620,15 @@ function Recheck({ checked, of }: { checked: string; of: GitHubOf }) {
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" size="sm" disabled={check.isPending} onClick={() => void run()}>
-        {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-        {check.isPending ? tg.admin.rechecking : tg.admin.recheck}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        busy={check.isPending && tg.admin.rechecking}
+        onClick={() => void run()}
+      >
+        <RefreshCw aria-hidden="true" />
+        {tg.admin.recheck}
       </Button>
       <span className="text-xs text-muted-foreground">{t.fmt.labeled(tg.admin.checkedAt, absoluteTime(checked))}</span>
     </div>
@@ -681,11 +688,12 @@ function CreateApp({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
         <Button
           type="button"
           className="max-w-[calc(100%+4px)]"
-          disabled={start.isPending || inUse}
+          busy={start.isPending && tg.admin.createStarting}
+          disabled={inUse}
           onClick={() => void go()}
         >
-          {start.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
-          {start.isPending ? tg.admin.createStarting : tg.admin.createButton}
+          <Plus aria-hidden="true" />
+          {tg.admin.createButton}
         </Button>
         <span className="text-xs text-muted-foreground">{tg.admin.createManual}</span>
       </div>

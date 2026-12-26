@@ -15,7 +15,7 @@ import {
   useTypes,
 } from '@/api/hooks'
 import type { PageMeta, PageTemplate, PutTemplateInput, TemplateDefaults } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -249,7 +249,7 @@ function DeleteTemplate({
             <AlertDialogCancel>{tt.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={del.isPending}
+              busy={del.isPending && tt.settings.deleteConfirm}
               onClick={() =>
                 void del.mutateAsync({ name: template.name, baseRev: template.rev }).then(
                   () => {
@@ -560,8 +560,12 @@ function TemplateEditor({
           <Button type="button" variant="outline" onClick={cancel}>
             {isNew || dirty ? tt.cancel : tt.close}
           </Button>
-          <Button type="submit" disabled={!dirty || invalid || save.isPending || conflict}>
-            {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+          <Button
+            type="submit"
+            busy={save.isPending && !conflict && (isNew ? tt.settings.create : tt.settings.save)}
+            disabled={!dirty || invalid || save.isPending || conflict}
+          >
+            <Save aria-hidden="true" />
             {isNew ? tt.settings.create : tt.settings.save}
           </Button>
         </div>
@@ -670,7 +674,8 @@ function ConflictPanel({
         <Button
           type="button"
           size="sm"
-          disabled={theirs === null || busy}
+          busy={busy && c.overwrite}
+          disabled={theirs === null}
           onClick={onOverwrite}
           title={c.overwriteHint}
         >
@@ -748,6 +753,12 @@ function DefaultsSection({
                 <Button
                   variant="ghost"
                   size="sm"
+                  busy={
+                    setFolder.isPending &&
+                    setFolder.variables.folder === path &&
+                    !setFolder.variables.template &&
+                    tt.defaults.remove
+                  }
                   disabled={setFolder.isPending}
                   aria-label={tt.defaults.removeOf(path)}
                   onClick={() => void setFolder.mutateAsync({ folder: path, template: '' }).catch(fail)}
@@ -802,6 +813,7 @@ function DefaultsSection({
             type="submit"
             variant="outline"
             className="justify-self-end"
+            busy={setFolder.isPending && !!setFolder.variables.template && tt.defaults.setFolder}
             disabled={folder === '' || template === '' || setFolder.isPending}
           >
             {tt.defaults.setFolder}

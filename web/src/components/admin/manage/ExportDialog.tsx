@@ -4,7 +4,6 @@ import { useCreateExport } from '@/api/manage'
 import { approvalOf } from '@/api/safeguards'
 import type { ExportRequest, Job } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -127,8 +126,11 @@ export function ExportDialog({
               <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
-              <Button type="button" disabled={make.isPending} onClick={go}>
-                {make.isPending && <Spinner />}
+              <Button
+                type="button"
+                busy={make.isPending && (held ? tsg.exportWaiting.again : tg.exports.start)}
+                onClick={go}
+              >
                 {held ? tsg.exportWaiting.again : tg.exports.start}
               </Button>
             </>

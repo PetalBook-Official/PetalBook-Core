@@ -157,7 +157,7 @@ function TokensBlock({ off = false }: { off?: boolean }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{tk.cancel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void revoke()}>
+            <AlertDialogAction variant="destructive" busy={busy && tk.revokeConfirm} onClick={() => void revoke()}>
               {tk.revokeConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>

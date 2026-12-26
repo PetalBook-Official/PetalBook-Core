@@ -390,11 +390,11 @@ export function BulkDialog({
               <Button
                 type="button"
                 variant={action.startsWith('delete') || action === 'purge' ? 'destructive' : 'default'}
-                disabled={!plan || !matches || blocked || start.isPending || stale}
+                busy={start.isPending && tg.bulk.starting}
+                disabled={!plan || !matches || blocked || stale}
                 onClick={go}
               >
-                {start.isPending && <Spinner />}
-                {start.isPending ? tg.bulk.starting : tg.bulk.confirm}
+                {tg.bulk.confirm}
               </Button>
             </>
           )}

@@ -156,9 +156,9 @@ export function OwnLimits({ userId, own, onSaved }: { userId: string; own: OwnQu
         />
       </div>
       <div>
-        <Button type="submit" size="sm" disabled={busy}>
+        <Button type="submit" size="sm" busy={busy && tu.own.saving}>
           <Save aria-hidden="true" />
-          {busy ? tu.own.saving : tu.own.save}
+          {tu.own.save}
         </Button>
       </div>
     </form>

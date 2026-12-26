@@ -50,6 +50,7 @@ export default function BlockedPanel() {
           size="sm"
           className="shrink-0 touch-hit-y"
           aria-label={words.unblockNamed(b.user.name)}
+          busy={unblock.isPending && unblock.variables === b.user.id && words.unblock}
           disabled={unblock.isPending}
           onClick={() => void lift(b)}
         >

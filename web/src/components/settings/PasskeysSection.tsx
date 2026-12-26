@@ -457,8 +457,8 @@ function RenameForm({
         <Button type="button" variant="outline" onClick={onClose}>
           {ts.passkeys.cancel}
         </Button>
-        <Button type="submit" form="rename-passkey-form" disabled={busy || !name.trim()}>
-          {busy ? ts.passkeys.saving : ts.passkeys.save}
+        <Button type="submit" form="rename-passkey-form" busy={busy && ts.passkeys.saving} disabled={!name.trim()}>
+          {ts.passkeys.save}
         </Button>
       </DialogFooter>
     </>

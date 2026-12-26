@@ -210,7 +210,8 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
                 variant="outline"
                 className={touchHit}
                 data-answer="stop"
-                disabled={phase.is === 'leaving' || phase.stopping}
+                busy={phase.is === 'sending' && phase.stopping && words.stop}
+                disabled={phase.is === 'leaving'}
                 onClick={() => phase.is === 'sending' && phase.stop()}
               >
                 {words.stop}

@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { errorMessage, useBindFolder, useDeleteType, useSaveType, useTypes } from '@/api/hooks'
 import type { FieldKind, FolderBinding, PageType, SettingsNotice, SettingsVersion, TypeInput } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -227,6 +227,7 @@ function BindingsSection({
               <Button
                 variant="ghost"
                 size="sm"
+                busy={bind.isPending && bind.variables.folder === b.folder && tp.bindings.unbind}
                 disabled={bind.isPending}
                 aria-label={tp.bindings.unbindOf(b.folder === '' ? tp.bindings.root : b.folder)}
                 onClick={() =>
@@ -292,7 +293,7 @@ function DeleteType({ type, bindings, onGone }: { type: PageType; bindings: Fold
             <AlertDialogCancel>{tp.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={del.isPending}
+              busy={del.isPending && tp.types.deleteConfirm}
               onClick={() =>
                 void del.mutateAsync({ name: type.name, baseRev: type.rev }).then(
                   () => {
@@ -639,8 +640,12 @@ function TypeEditor({
           <Button type="button" variant="outline" onClick={onClose}>
             {isNew || dirty ? tp.cancel : tp.close}
           </Button>
-          <Button type="submit" disabled={!dirty || invalid || save.isPending}>
-            {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+          <Button
+            type="submit"
+            busy={save.isPending && (isNew ? tp.types.create : tp.types.save)}
+            disabled={!dirty || invalid}
+          >
+            <Save aria-hidden="true" />
             {isNew ? tp.types.create : tp.types.save}
           </Button>
         </div>

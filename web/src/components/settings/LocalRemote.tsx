@@ -12,7 +12,7 @@ import { ApiError, spaceApi } from '@/api/client'
 import { useActiveSpace, useConnectRemote, useDisconnectRemote, useRemote, useSyncRemote } from '@/api/hooks'
 import type { ConnectRemoteInput, Remote, RemoteKey, SyncResult } from '@/api/types'
 import { FormMessage, Field } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -175,9 +175,9 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void syncNow()} disabled={sync.isPending}>
-          {sync.isPending ? <Spinner /> : <RefreshCw />}
-          {sync.isPending ? t.localSync.syncing : t.localSync.syncNow}
+        <Button onClick={() => void syncNow()} busy={sync.isPending && t.localSync.syncing}>
+          <RefreshCw />
+          {t.localSync.syncNow}
         </Button>
         <Button variant="outline" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
           {editing ? t.localSync.cancelEdit : t.localSync.editConnection}
@@ -206,7 +206,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
             <AlertDialogCancel>{t.localSync.disconnectCancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={disconnect.isPending}
+              busy={disconnect.isPending && t.localSync.disconnectConfirm}
               onClick={() => void doDisconnect()}
             >
               {t.localSync.disconnectConfirm}
@@ -475,9 +475,14 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
                 </>
               ) : (
                 <div>
-                  <Button type="button" variant="outline" onClick={() => void makeKey(false)} disabled={keyBusy}>
-                    {keyBusy ? <Spinner /> : <KeyRound />}
-                    {keyBusy ? t.localSync.makingKey : t.localSync.makeKey}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void makeKey(false)}
+                    busy={keyBusy && t.localSync.makingKey}
+                  >
+                    <KeyRound />
+                    {t.localSync.makeKey}
                   </Button>
                 </div>
               )}
@@ -528,9 +533,9 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
         <Problem error={error} />
       </Reveal>
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={connect.isPending}>
-          {connect.isPending ? <Spinner /> : <Save aria-hidden="true" />}
-          {connect.isPending ? t.localSync.connecting : existing ? t.localSync.saveChanges : t.localSync.connect}
+        <Button type="submit" busy={connect.isPending && t.localSync.connecting}>
+          <Save aria-hidden="true" />
+          {existing ? t.localSync.saveChanges : t.localSync.connect}
         </Button>
       </div>
     </form>

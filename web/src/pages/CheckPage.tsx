@@ -13,7 +13,7 @@ import { formatBytes } from '@/lib/bytes'
 import { linkOpening } from '@/lib/fileAddress'
 import { daysSince } from '@/lib/time'
 import type { Problem, ProblemKind } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { isLost } from '@/lib/failure'
 import { ListSkeleton } from '@/components/skeletons'
 import { PageHeading } from '@/components/layout/PageHeading'
@@ -210,19 +210,10 @@ export default function CheckPage() {
               {checks.isFetchNextPageError && <p className="pb-fade text-xs text-destructive">{ct.moreFailed}</p>}
               <Button
                 variant="outline"
-                disabled={checks.isFetchingNextPage}
+                busy={checks.isFetchingNextPage && ct.moreLoading}
                 onClick={() => void checks.fetchNextPage()}
               >
-                {checks.isFetchingNextPage ? (
-                  <>
-                    <Spinner />
-                    {ct.moreLoading}
-                  </>
-                ) : checks.isFetchNextPageError ? (
-                  ct.retry
-                ) : (
-                  ct.more(Math.max(1, Math.min(PAGE, shown - items.length)))
-                )}
+                {checks.isFetchNextPageError ? ct.retry : ct.more(Math.max(1, Math.min(PAGE, shown - items.length)))}
               </Button>
             </div>
           )}
@@ -400,9 +391,15 @@ function Row({
           </Link>
         )}
         {canFix && p.fix && (
-          <Button variant="outline" size="sm" disabled={disabled} data-fix={p.fix} onClick={() => onFix(p)}>
-            {working && <Spinner />}
-            {working ? ct.fix.working : p.fix === 'add_id' ? ct.fix.addId : ct.fix.removeFields}
+          <Button
+            variant="outline"
+            size="sm"
+            busy={working && ct.fix.working}
+            disabled={disabled}
+            data-fix={p.fix}
+            onClick={() => onFix(p)}
+          >
+            {p.fix === 'add_id' ? ct.fix.addId : ct.fix.removeFields}
           </Button>
         )}
       </div>

@@ -440,9 +440,9 @@ function TestMessage({ tenant }: { tenant: string }) {
             required
           />
         </div>
-        <Button type="submit" disabled={busy || !address.trim()}>
+        <Button type="submit" busy={busy && to.testSending} disabled={!address.trim()}>
           <Send aria-hidden="true" />
-          {busy ? to.testSending : to.testSend}
+          {to.testSend}
         </Button>
       </form>
       <FormNotice tone={result?.tone}>{result?.text}</FormNotice>

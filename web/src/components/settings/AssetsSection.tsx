@@ -26,7 +26,7 @@ import {
 import { useBucketAllowed } from '@/api/siteBucket'
 import type { AssetMove, AssetsRemote, RemoteState } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -342,9 +342,9 @@ function ConnectAssets({
         <FormMessage>{error}</FormMessage>
       </Reveal>
       <div>
-        <Button type="submit" disabled={connect.isPending}>
-          {connect.isPending ? <Spinner /> : <Link2 aria-hidden="true" />}
-          {connect.isPending ? a.connecting : a.connect}
+        <Button type="submit" busy={connect.isPending && a.connecting}>
+          <Link2 aria-hidden="true" />
+          {a.connect}
         </Button>
       </div>
     </form>
@@ -428,7 +428,7 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
             <AlertDialogCancel>{t.remote.disconnectCancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={disconnect.isPending}
+              busy={disconnect.isPending && a.disconnect}
               onClick={() => void doDisconnect()}
             >
               {a.disconnect}
@@ -503,9 +503,12 @@ function MoveButton({ space, running, failed }: { space: string; running: boolea
   }
   return (
     <div>
-      <Button variant="outline" disabled={running || move.isPending} onClick={() => void start()}>
+      <Button
+        variant="outline"
+        busy={(running || move.isPending) && (failed ? a.retry : a.moveStart)}
+        onClick={() => void start()}
+      >
         <RefreshCw aria-hidden="true" />
-        {(running || move.isPending) && <Spinner />}
         {failed ? a.retry : a.moveStart}
       </Button>
     </div>
@@ -530,9 +533,12 @@ function MoveToBucketButton({ space, running, failed }: { space: string; running
   const busy = running || move.isPending
   return (
     <div>
-      <Button variant="outline" disabled={busy} onClick={() => (failed ? void start() : setConfirm(true))}>
+      <Button
+        variant="outline"
+        busy={busy && (failed ? ts.assets.retry : b.moveStart)}
+        onClick={() => (failed ? void start() : setConfirm(true))}
+      >
         <RefreshCw aria-hidden="true" />
-        {busy && <Spinner />}
         {failed ? ts.assets.retry : b.moveStart}
       </Button>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
@@ -579,9 +585,12 @@ function MoveBackButton({
   const busy = running || move.isPending
   return (
     <div>
-      <Button variant="outline" disabled={busy} onClick={() => (failed ? void start() : setConfirm(true))}>
+      <Button
+        variant="outline"
+        busy={busy && (failed ? a.retry : a.moveBackStart)}
+        onClick={() => (failed ? void start() : setConfirm(true))}
+      >
         <Undo2 aria-hidden="true" />
-        {busy && <Spinner />}
         {failed ? a.retry : a.moveBackStart}
       </Button>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>

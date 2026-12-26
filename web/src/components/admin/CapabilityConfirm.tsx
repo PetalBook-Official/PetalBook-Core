@@ -174,7 +174,8 @@ function ConfirmBody({
         <Button
           type="button"
           variant="destructive"
-          disabled={!plan || sending || typed.trim() !== String(n)}
+          busy={sending && tc.confirm}
+          disabled={!plan || typed.trim() !== String(n)}
           onClick={go}
         >
           {tc.confirm}

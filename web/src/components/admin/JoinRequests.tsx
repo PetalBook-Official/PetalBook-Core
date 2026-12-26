@@ -186,7 +186,7 @@ export function JoinRequests({
               <Button
                 type="button"
                 variant="outline"
-                disabled={q.isFetchingNextPage}
+                busy={q.isFetchingNextPage && tr.more}
                 onClick={() => void q.fetchNextPage()}
               >
                 {tr.more}

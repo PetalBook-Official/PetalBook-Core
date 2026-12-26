@@ -125,6 +125,8 @@ function PickerBody({
   const zone = browserZone()
   const picks = quickPicks(now, dates ?? [], zone)
 
+  // The time was typed, not picked from the list: its button shows the wait.
+  const [byTyping, setByTyping] = useState(false)
   const choose = (at: number) => {
     // What the person chose last is what the next reminder starts with (only where the choice was shown).
     if (emailAllowed) setTodoEmail(email)
@@ -136,6 +138,7 @@ function PickerBody({
     if (at === null) return onDraft({ problem: ttd.picker.needTime })
     if (at < wallClock() - 60_000) return onDraft({ problem: ttd.picker.pastTime })
     onDraft({ problem: '' })
+    setByTyping(true)
     choose(at)
   }
   const label = (p: (typeof picks)[number]) =>
@@ -165,7 +168,10 @@ function PickerBody({
             disabled={busy}
             data-pick={p.kind}
             className={rowCls}
-            onClick={() => choose(p.at)}
+            onClick={() => {
+              setByTyping(false)
+              choose(p.at)
+            }}
           >
             <span className="min-w-0">{label(p)}</span>
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -207,7 +213,14 @@ function PickerBody({
               />
             </label>
           </div>
-          <Button type="button" disabled={busy} onClick={submitCustom} data-slot="reminder-set" className="touch-hit-y">
+          <Button
+            type="button"
+            busy={busy && byTyping && ttd.picker.set}
+            disabled={busy}
+            onClick={submitCustom}
+            data-slot="reminder-set"
+            className="touch-hit-y"
+          >
             {ttd.picker.set}
           </Button>
         </div>

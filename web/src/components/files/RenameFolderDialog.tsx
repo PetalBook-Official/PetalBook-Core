@@ -78,7 +78,7 @@ export function RenameFolderDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {t.manage.cancel}
             </Button>
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" busy={busy && t.manage.renameConfirm}>
               {t.manage.renameConfirm}
             </Button>
           </DialogFooter>

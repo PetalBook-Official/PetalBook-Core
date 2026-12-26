@@ -336,9 +336,9 @@ function TestMessage() {
             required
           />
         </div>
-        <Button type="submit" disabled={busy || !to.trim()}>
+        <Button type="submit" busy={busy && tm.admin.testSending} disabled={!to.trim()}>
           <Send aria-hidden="true" />
-          {busy ? tm.admin.testSending : tm.admin.testSend}
+          {tm.admin.testSend}
         </Button>
       </form>
       <FormNotice tone={result?.tone}>{result?.text}</FormNotice>

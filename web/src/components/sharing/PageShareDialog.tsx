@@ -686,7 +686,10 @@ function LinkRows({
   const change = v.can.link || v.narrowOnly
   const date = ends === null ? '' : shortDate(new Date(ends))
   const words = ends === null ? tps.endsNever : ended(ends) ? tps.endedOn(date) : tps.endsOn(date)
+  // The date typed was the last change asked for: its button shows the wait.
+  const [byDate, setByDate] = useState(false)
   const set = () => {
+    setByDate(true)
     const [y, m, d] = day.split('-').map(Number)
     if (!y || !m || !d) return
     setPicking(false)
@@ -719,6 +722,7 @@ function LinkRows({
               align="start"
               onChange={(c) => {
                 setPicking(c === 'pick')
+                setByDate(false)
                 if (c === 'never') onEnds(null)
                 else if (c === '7') onEnds(inDays(7))
                 else if (c === '30') onEnds(inDays(30))
@@ -751,7 +755,7 @@ function LinkRows({
             value={day}
             onChange={(e) => setDay(e.target.value)}
           />
-          <Button type="submit" variant="outline" disabled={busy || !day || past}>
+          <Button type="submit" variant="outline" busy={busy && byDate && tps.set} disabled={busy || !day || past}>
             {tps.set}
           </Button>
           <Reveal open={past} className="basis-full">
