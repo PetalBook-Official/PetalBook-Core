@@ -361,6 +361,45 @@ describe('the settings of the places', () => {
     expect(bodyOf().settings!.online.fields).toEqual({ country: 'geo.cc', vpn: 'risk.vpn' })
   })
 
+  it('keeps a field that is not to be looked for until it is edited', async () => {
+    const none = (d: FixtureData) => {
+      custom(d)
+      d.admin.ipPlaces.settings.online.fields = { mobile: '', country: 'geo.cc' }
+    }
+    await open('/admin/audit/places', none, ready)
+    const summary = () => q('[data-slot="fields-summary"]')!.textContent
+    const dialog = () => q('[data-slot="ip-field-paths"]')
+    const input = (name: string) => dialog()!.querySelector<HTMLInputElement>(`input[name="${name}"]`)!
+    const edit = async (change: () => Promise<unknown>) => {
+      await click(button(tip.panel.edit, panel())!)
+      await settle(() => dialog() !== null, 'the dialog')
+      await change()
+      await click(button(tip.panel.apply))
+      await settle(() => dialog() === null, 'applied')
+    }
+    expect(summary()).toBe(tip.panel.fieldsSet(2))
+    await edit(async () => {
+      expect(input('mobile').placeholder).toBe(tip.panel.fieldOff)
+      expect(input('vpn').placeholder).toBe('')
+    })
+    expect(summary()).toBe(tip.panel.fieldsSet(2))
+    expect(saveBar()).toBeNull()
+    // Emptied, a field is found automatically again; blanks are no path.
+    await edit(async () => {
+      await type(input('country'), '')
+      await type(input('vpn'), '  ')
+    })
+    expect(summary()).toBe(tip.panel.fieldsSet(1))
+    await savePage()
+    expect(bodyOf().settings!.online.fields).toEqual({ mobile: '' })
+    await edit(async () => {
+      await type(input('mobile'), 'x')
+      await type(input('mobile'), '')
+      expect(input('mobile').placeholder).toBe('')
+    })
+    expect(summary()).toBe(tip.panel.fieldsAuto)
+  })
+
   it('tests the draft, and takes the result away when the draft changes', async () => {
     await open('/admin/audit/places', () => {}, ready)
     await type(provider(), 'ipregistry')

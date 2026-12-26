@@ -19,10 +19,11 @@ const nameOf = (f: IpFieldName) =>
   (tp.fieldNames as Record<string, string>)[f] ?? (tip.marks as Record<string, string>)[f]
 
 // Where the values are in the JSON of a custom source: found by themselves, or given in a dialog, which puts them into
-// the draft of the page.
+// the draft of the page. A stored '' says not to look for a field; only the API sets one, and it stays until the field is
+// edited.
 export function FieldPaths({ c }: { c: Control }) {
   const [open, setOpen] = useState(false)
-  const count = Object.values(c.v.fields).filter(Boolean).length
+  const count = Object.keys(c.v.fields).length
   return (
     <BlockPart id={partId('online.fields')}>
       <SettingsRow title={tp.fields} changed={c.changed('online.fields')} inline>
@@ -70,8 +71,8 @@ function Paths({ open, onOpenChange, c }: { open: boolean; onOpenChange: (open: 
       onSubmit={() => {
         const fields = Object.fromEntries(
           Object.entries(typed)
-            .map(([k, v]) => [k, v.trim()])
-            .filter(([, v]) => v),
+            .filter(([, v]) => v === '' || v.trim())
+            .map(([k, v]) => [k, v.trim()]),
         )
         c.set({ fields })
         onOpenChange(false)
@@ -92,8 +93,14 @@ function Paths({ open, onOpenChange, c }: { open: boolean; onOpenChange: (open: 
                   autoCapitalize="off"
                   spellCheck={false}
                   maxLength={200}
+                  placeholder={typed[f] === '' ? tp.fieldOff : undefined}
                   value={typed[f] ?? ''}
-                  onChange={(e) => setTyped((t) => ({ ...t, [f]: e.target.value }))}
+                  onChange={(e) => {
+                    // Emptied by hand, the field is found automatically again.
+                    const next = { ...typed, [f]: e.target.value }
+                    if (!e.target.value) delete next[f]
+                    setTyped(next)
+                  }}
                 />
               </div>
             ))}

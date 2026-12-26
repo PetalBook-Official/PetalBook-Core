@@ -156,6 +156,7 @@ export const ipPlacesEn: IpPlacesMessages = {
     fields: 'Fields of the answer',
     fieldsAuto: 'Found automatically',
     fieldsSet: (n: number) => `${n} set`,
+    fieldOff: 'Not looked for',
     edit: 'Edit',
     fieldsHelp:
       'Enter where each field is in the JSON, such as location.country.code. Leave it empty to find it automatically.',

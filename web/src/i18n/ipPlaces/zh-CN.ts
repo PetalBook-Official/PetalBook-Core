@@ -147,6 +147,7 @@ export const ipPlacesZhCN = {
     fields: '返回内容的字段',
     fieldsAuto: '自动识别',
     fieldsSet: (n: number) => `已设置 ${n} 项`,
+    fieldOff: '不识别',
     edit: '编辑',
     fieldsHelp: '填写字段在 JSON 中的路径，例如 location.country.code。留空则自动识别。',
     fieldGroups: { place: '位置', network: '网络', marks: '标记' },

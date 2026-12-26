@@ -24049,7 +24049,9 @@ One file for the whole server, chosen with `database.source`:
   one, told by what is in it and not by its name. It is held to the limits of
   the others: 256 MiB as it arrives, 400 MiB unpacked, 30 minutes. At most
   three redirects are followed, to `https` only; neither the secret nor the
-  address it was in goes to another host.
+  address it was in goes to another host. A redirect to another host whose
+  address repeats the secret is not followed (`failed`): give the address it
+  leads to instead.
 - The files are in `ip-places/` of the data directory. All of it can be fetched
   again, so a backup leaves this directory out (keep your own `own.mmdb`
   elsewhere). No export contains it.
@@ -24186,9 +24188,12 @@ that repeats the secret is left out.
   `maxmindAccount`): `online.on` is true and the provider, or its address or
   header, needs a secret that would not be there; also for a `database.source`
   that needs one.
-- What belongs to a source that is not chosen is kept, and checked all the same.
-  An address may be empty then; for the source that is chosen it may not (`400
-  invalid`).
+- What belongs to a source that is not chosen is kept, and checked all the same,
+  except an address and header that are the ones stored: they stay, also when the
+  server would not take them any more (saved under `--remote-unsafe`, which is
+  now off). Choosing the source checks them, and so does each request. An address
+  may be empty while its source is not chosen; for the source that is chosen it
+  may not (`400 invalid`).
 - Audited as one `ip_places_changed`.
 
 #### `POST /api/admin/ip-places/test`

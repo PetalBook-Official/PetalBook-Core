@@ -1822,6 +1822,7 @@
   ],
   "next": "null|string",
   "places": {
+   "credit": "string",
    "details": "boolean",
    "source": "null|string"
   }
@@ -2350,6 +2351,7 @@
     {
      "built": "string",
      "bytes": "number",
+     "credit": "string",
      "fetched": "string",
      "granularity": "string",
      "source": "string"
@@ -2366,13 +2368,57 @@
    ]
   },
   "nextTry": "null|string",
-  "online": {
-   "on": "boolean",
-   "provider": "string",
-   "token": "boolean"
-  },
   "running": "boolean",
-  "source": "string"
+  "secrets": {
+   "custom": "boolean",
+   "database": "boolean",
+   "ip2location": "boolean",
+   "ipdata": "boolean",
+   "ipgeolocation": "boolean",
+   "ipinfo": "boolean",
+   "ipregistry": "boolean",
+   "maxmind": "boolean"
+  },
+  "settings": {
+   "database": {
+    "address": "string",
+    "automatic": "boolean",
+    "credit": "string",
+    "header": "string",
+    "source": "string"
+   },
+   "maxmindAccount": "string",
+   "online": {
+    "address": "string",
+    "credit": "string",
+    "fields": {
+     "anycast?": "string",
+     "asn?": "string",
+     "city?": "string",
+     "country?": "string",
+     "domain?": "string",
+     "hosting?": "string",
+     "hostname?": "string",
+     "latitude?": "string",
+     "longitude?": "string",
+     "mobile?": "string",
+     "name?": "string",
+     "postalCode?": "string",
+     "proxy?": "string",
+     "region?": "string",
+     "relay?": "string",
+     "satellite?": "string",
+     "service?": "string",
+     "timezone?": "string",
+     "tor?": "string",
+     "type?": "string",
+     "vpn?": "string"
+    },
+    "header": "string",
+    "on": "boolean",
+    "provider": "string"
+   }
+  }
  },
  "GET /api/admin/jobs 200": {
   "items": [
@@ -12283,6 +12329,90 @@
  "PUT /api/admin/daily/lines 404": {
   "error": "string",
   "message": "string",
+  "request?": "string"
+ },
+ "PUT /api/admin/ip-places 200": {
+  "automatic": "string",
+  "database": {
+   "$or": [
+    "null",
+    {
+     "built": "string",
+     "bytes": "number",
+     "credit": "string",
+     "fetched": "string",
+     "granularity": "string",
+     "source": "string"
+    }
+   ]
+  },
+  "lastTry": {
+   "$or": [
+    "null",
+    {
+     "at": "string",
+     "error": "null|string"
+    }
+   ]
+  },
+  "nextTry": "null|string",
+  "running": "boolean",
+  "secrets": {
+   "custom": "boolean",
+   "database": "boolean",
+   "ip2location": "boolean",
+   "ipdata": "boolean",
+   "ipgeolocation": "boolean",
+   "ipinfo": "boolean",
+   "ipregistry": "boolean",
+   "maxmind": "boolean"
+  },
+  "settings": {
+   "database": {
+    "address": "string",
+    "automatic": "boolean",
+    "credit": "string",
+    "header": "string",
+    "source": "string"
+   },
+   "maxmindAccount": "string",
+   "online": {
+    "address": "string",
+    "credit": "string",
+    "fields": {
+     "anycast?": "string",
+     "asn?": "string",
+     "city?": "string",
+     "country?": "string",
+     "domain?": "string",
+     "hosting?": "string",
+     "hostname?": "string",
+     "latitude?": "string",
+     "longitude?": "string",
+     "mobile?": "string",
+     "name?": "string",
+     "postalCode?": "string",
+     "proxy?": "string",
+     "region?": "string",
+     "relay?": "string",
+     "satellite?": "string",
+     "service?": "string",
+     "timezone?": "string",
+     "tor?": "string",
+     "type?": "string",
+     "vpn?": "string"
+    },
+    "header": "string",
+    "on": "boolean",
+    "provider": "string"
+   }
+  }
+ },
+ "PUT /api/admin/ip-places 400": {
+  "error": "string",
+  "field": "string",
+  "message": "string",
+  "reason?": "string",
   "request?": "string"
  },
  "PUT /api/admin/mail 400": {
