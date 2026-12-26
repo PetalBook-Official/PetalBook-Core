@@ -22,13 +22,22 @@ export function countryName(code: string, language: string = lang): string {
 }
 
 // English writes from the city outwards with commas, Chinese from the country inwards with spaces. A part that says what
-// the one before it says is left out (Tokyo, Tokyo).
-export function placeText(place: AuditPlace, language: string = lang): string {
-  if (place.private) return tip.privateNetwork
+// the one before it says is left out (Tokyo, Tokyo). `country` is the part at the end that a cut line must keep: empty
+// where the country comes first, or is all there is.
+export function placeParts(place: AuditPlace, language: string = lang): { head: string; country: string } {
+  if (place.private) return { head: tip.privateNetwork, country: '' }
+  const name = place.country ? countryName(place.country, language) : ''
   const parts: string[] = []
-  for (const p of [place.country && countryName(place.country, language), place.region, place.city])
-    if (p && p !== parts.at(-1)) parts.push(p)
-  return language.startsWith('zh') ? parts.join(' ') : parts.reverse().join(', ')
+  for (const p of [name, place.region, place.city]) if (p && p !== parts.at(-1)) parts.push(p)
+  if (language.startsWith('zh')) return { head: parts.join(' '), country: '' }
+  parts.reverse()
+  const country = name && parts.length > 1 ? parts.pop()! : ''
+  return { head: parts.join(', '), country }
+}
+
+export function placeText(place: AuditPlace, language: string = lang): string {
+  const { head, country } = placeParts(place, language)
+  return country ? `${head}, ${country}` : head
 }
 
 export interface Attribution {

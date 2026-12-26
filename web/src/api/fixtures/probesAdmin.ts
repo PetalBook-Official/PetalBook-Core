@@ -15,7 +15,6 @@ const NOT_YET_SAFEGUARDS =
 
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
-  'GET /api/admin/ip-places 200': "not recorded until the server's own contract run has it; the shape is docs/api.md's",
   'POST /api/admin/ip-places/update 202': 'the contract run downloads nothing (the Go API tests do)',
   'POST /api/admin/audit/{}/ip-details 200': 'the contract run asks no outside provider (the Go API tests do)',
   'GET /api/admin/github/providers 200':

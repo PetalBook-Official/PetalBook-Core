@@ -1809,12 +1809,22 @@
     "id": "string",
     "ip": "string",
     "kind": "string",
+    "place?": {
+     "city?": "string",
+     "country?": "string",
+     "private?": "boolean",
+     "region?": "string"
+    },
     "sensitive": "boolean",
     "user": "null|string",
     "username": "string"
    }
   ],
-  "next": "null|string"
+  "next": "null|string",
+  "places": {
+   "details": "boolean",
+   "source": "null|string"
+  }
  },
  "GET /api/admin/audit 400": {
   "error": "string",
@@ -2331,6 +2341,38 @@
    }
   ],
   "next": "string"
+ },
+ "GET /api/admin/ip-places 200": {
+  "automatic": "string",
+  "database": {
+   "$or": [
+    "null",
+    {
+     "built": "string",
+     "bytes": "number",
+     "fetched": "string",
+     "granularity": "string",
+     "source": "string"
+    }
+   ]
+  },
+  "lastTry": {
+   "$or": [
+    "null",
+    {
+     "at": "string",
+     "error": "null|string"
+    }
+   ]
+  },
+  "nextTry": "null|string",
+  "online": {
+   "on": "boolean",
+   "provider": "string",
+   "token": "boolean"
+  },
+  "running": "boolean",
+  "source": "string"
  },
  "GET /api/admin/jobs 200": {
   "items": [
@@ -9076,6 +9118,11 @@
   }
  },
  "POST /api/admin/audit/purge 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
+ "POST /api/admin/audit/{}/ip-details 409": {
   "error": "string",
   "message": "string",
   "request?": "string"

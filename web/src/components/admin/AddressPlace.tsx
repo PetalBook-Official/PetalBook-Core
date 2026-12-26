@@ -1,19 +1,24 @@
 import type { AuditPlace, PlaceSource as Source } from '@/api/types'
-import { attribution, placeText } from '@/lib/ipPlace'
+import { attribution, placeParts, placeText } from '@/lib/ipPlace'
 import { cn } from 'cn'
 
 // An address and where it is, on one line: the list stays calm, so the place is muted and cut where it is long (the whole
-// of it is in the title, and in the drawer).
+// of it is in the title, and in the drawer). The city and region are cut before the country. The outer line has the row's
+// text size, so that the small texts share the baseline of the other cells.
 export function AddressPlace({ ip, place }: { ip: string; place?: AuditPlace }) {
   const where = place ? placeText(place) : ''
+  const parts = place ? placeParts(place) : null
   return (
-    <span className="flex min-w-0 items-baseline gap-2 leading-5" data-slot="address-place">
-      <span className="font-mono text-xs whitespace-nowrap">{ip}</span>
-      {where && (
-        <span className="max-w-56 min-w-0 truncate text-xs text-muted-foreground" title={where} data-slot="place">
-          {where}
-        </span>
-      )}
+    <span className="block min-w-0 text-sm leading-5" data-slot="address-place">
+      <span className="inline-flex max-w-full items-baseline gap-2">
+        <span className="font-mono text-xs whitespace-nowrap">{ip}</span>
+        {parts && where && (
+          <span className="flex max-w-56 min-w-0 text-xs text-muted-foreground" title={where} data-slot="place">
+            <span className="min-w-0 truncate">{parts.head}</span>
+            {parts.country && <span className="max-w-full shrink-0 truncate">, {parts.country}</span>}
+          </span>
+        )}
+      </span>
     </span>
   )
 }

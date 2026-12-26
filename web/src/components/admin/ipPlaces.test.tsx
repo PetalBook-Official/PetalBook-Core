@@ -7,6 +7,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { tip } from '@/i18n/ipPlaces'
 import { tsec } from '@/i18n/security'
+import { placeParts } from '@/lib/ipPlace'
 import { addTenant, asOrgAdmin, setSite, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { saveBar, savePage } from '@/testing/settingsPage'
@@ -73,6 +74,17 @@ describe('the log', () => {
     expect(log().textContent).toContain('日本 东京 千代田')
     expect(log().textContent).toContain(tip.privateNetwork)
     expect(q('[data-slot="audit-log"] [data-slot="place-source"]')!.textContent).toBe('IP Geolocation by DB-IP')
+  })
+
+  it('keeps the country out of what is cut', async () => {
+    expect(placeParts({ country: 'GB', region: 'Northern Ireland', city: 'Newtownabbey' }, 'en-US')).toEqual({
+      head: 'Newtownabbey, Northern Ireland',
+      country: 'United Kingdom',
+    })
+    expect(placeParts({ country: 'JP', region: '东京', city: '千代田' }, 'zh-CN')).toEqual({
+      head: '日本 东京 千代田',
+      country: '',
+    })
   })
 
   it('shows neither, and no error, without a database', async () => {
@@ -183,6 +195,28 @@ describe('the settings of the places', () => {
     expect(field('licenseKey')).toBeNull()
     expect(panel().textContent).toContain(tip.panel.set)
     expect(panel().innerHTML).not.toContain('key-1')
+  })
+
+  it('saves nothing of a source that is not chosen any more', async () => {
+    await open('/admin/audit/places', () => {}, ready)
+    await type(select(), 'maxmind-city')
+    await type(field('maxmindAccount')!, 'abc')
+    await type(field('licenseKey')!, 'key-1')
+    await type(select(), 'dbip-city')
+    await click(q('[data-slot="ip-places"] [role="switch"]'))
+    await savePage()
+    expect(m!.requests.filter((r) => r.method === 'PUT').map((r) => r.url)).toEqual([
+      '/api/admin/settings/audit.places.update',
+    ])
+    expect(saveBar()).toBeNull()
+  })
+
+  it('says what a missing token means only while none is set', async () => {
+    await open('/admin/audit/places', () => {}, ready)
+    expect(panel().textContent).toContain(tip.panel.tokenOptional)
+    await type(field('token')!, 'token-1')
+    await savePage()
+    await settle(() => !panel().textContent!.includes(tip.panel.tokenOptional), 'the help gone')
   })
 
   it('stops at the first refusal, and says which one it was', async () => {

@@ -114,11 +114,15 @@ function Form({
   const v = form.values
 
   const secretChanged = (typed: string, mode: Mode) => typed !== '' || mode === 'clear'
-  const parts: Part[] = [
+  // Only what the form shows is saved and checked: what was typed for a source that is not chosen any more stays unsent.
+  const shown = (p: Part) =>
+    p === 'account' || p === 'license' ? v.source === 'maxmind-city' : p !== 'automatic' || v.source !== 'off'
+  const all: Part[] = [
     ...(secretChanged(v.license, v.licenseMode) ? (['license'] as const) : []),
     ...(secretChanged(v.token, v.tokenMode) ? (['token'] as const) : []),
     ...(['account', 'source', 'automatic', 'online'] as const).filter((k) => form.changed.includes(k)),
   ]
+  const parts = all.filter(shown)
 
   const { saving } = useDraftBlock(
     parts.map(idOf),
@@ -293,7 +297,7 @@ function Form({
             {v.source === 'ipinfo-lite' ? (
               <p className="text-xs text-muted-foreground">{tp.tokenShared}</p>
             ) : (
-              secretField('token', tp.token, tp.tokenOptional)
+              secretField('token', tp.token, hasToken ? '' : tp.tokenOptional)
             )}
           </Swap>
         </div>
@@ -436,7 +440,9 @@ function SecretField({
           </div>
         )}
       </Swap>
-      {help && <p className="text-xs text-muted-foreground">{help}</p>}
+      {help !== undefined && (
+        <Reveal open={!!help}>{help && <p className="text-xs text-muted-foreground">{help}</p>}</Reveal>
+      )}
     </div>
   )
 }
@@ -479,7 +485,6 @@ function Database({ state, saved, drafted }: { state: IpPlacesState; saved: Choi
         <p className="mt-1 text-sm break-words text-muted-foreground">{tp.none}</p>
       )}
       {next && <p className="mt-1 text-xs break-words text-muted-foreground">{next}</p>}
-      {state.automatic === 'local' && state.nextTry && <p className="mt-1 text-xs text-muted-foreground">{tp.local}</p>}
       <Reveal open={!!error && !state.running}>
         {error && state.lastTry && (
           <p className="mt-2 flex items-start gap-1.5 text-sm text-destructive" role="alert" data-slot="places-error">

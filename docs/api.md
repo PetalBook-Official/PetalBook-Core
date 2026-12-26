@@ -24029,8 +24029,10 @@ There is no setting for an address to fetch from.
   It does so only when it has a public URL that is not on a loopback host, and
   not in the first minutes after it started. A failure is tried again after an
   hour, then at longer intervals up to a day.
-- A new file is checked before it takes the place of the old one. After any
-  failure the database in use stays in use.
+- A new file is checked before it takes the place of the old one: it has to be
+  a MaxMind DB that says the country of addresses (a database of networks or
+  providers alone is `not_a_database`). After any failure the database in use
+  stays in use.
 - Changing the source, its account or its secret starts a fetch when automatic
   updates are on. The old source's database stays in use until the new one is
   there; `off` deletes it.
@@ -24059,7 +24061,8 @@ There is no setting for an address to fetch from.
   `off`); `local` (it is on, but the server has no public URL or one on a
   loopback host, so it fetches only when asked).
 - `running`: a fetch is going on. `lastTry` is `null` before the first;
-  `nextTry` is `null` when none is planned.
+  `nextTry` is `null` while one is going on and whenever `automatic` is not
+  `on`.
 - `lastTry.error` is `null` or one of: `unreachable`, `refused` (the source did
   not accept the account, license key or token), `limited` (too many downloads
   for the source), `not_found` (the source has no such file), `missing_key`
