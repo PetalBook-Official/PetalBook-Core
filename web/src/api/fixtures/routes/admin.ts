@@ -29,6 +29,7 @@ import type {
   GroupPerson,
   StorageMode,
   PermissionKey,
+  PlaceSource,
   ExportRec,
   Job,
   PersonUsage,
@@ -75,6 +76,7 @@ import { openToOf } from '../data/sharing.ts'
 import type { UserRec } from '../data/people.ts'
 import { add, find, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { actsAsSite, contactOf, HOME_ID, refuseSites } from '../places.ts'
+import { databaseOf, detailsOf, placeOf } from '../ipPlaces.ts'
 import { holdExport } from './safeguards.ts'
 import { serving } from './publish.ts'
 import {
@@ -95,6 +97,33 @@ import { refuseName } from '../data/words.ts'
 const now = (c: Ctx) => rfc3339(c.now())
 type ProviderInputLike = ProviderInput & { slug?: string }
 const A = (c: Ctx) => c.data.admin
+
+const siteValue = (c: Ctx, key: string) => A(c).settings.find((s) => s.key === key)?.site.value
+
+// What GET /api/admin/ip-places answers. A fetch that was asked for is done by the next reading.
+function ipPlacesState(c: Ctx, finish = true) {
+  const s = A(c).ipPlaces
+  const source = siteValue(c, 'audit.places.source') as PlaceSource | 'off'
+  if (s.running && finish) {
+    s.running = false
+    s.lastTry = { at: now(c), error: s.updateError }
+    if (!s.updateError && source !== 'off') s.database = databaseOf(source, now(c))
+  }
+  if (source === 'off') s.database = null
+  return {
+    source,
+    database: s.database,
+    automatic: source === 'off' || siteValue(c, 'audit.places.update') === false ? 'off' : s.automatic,
+    running: s.running,
+    lastTry: s.lastTry,
+    nextTry: s.nextTry,
+    online: {
+      on: siteValue(c, 'audit.places.online') === true,
+      provider: 'ipinfo',
+      token: !!A(c).secrets.site['ipinfo.token']?.set,
+    },
+  }
+}
 
 // PUT of storage.advanced keeps the fields left out and a null puts a field back to its preset (docs/api.md): one level
 // down for `bands` and `prefetch`, which are documents of their own.
@@ -3099,6 +3128,49 @@ export const adminRoutes: Route[] = [
     },
   ],
 
+  // --- the places of addresses ---
+  ['GET', '/api/admin/ip-places', (c) => ipPlacesState(c)],
+  [
+    'POST',
+    '/api/admin/ip-places/update',
+    (c) => {
+      const s = A(c).ipPlaces
+      if (s.running) throw new Refusal(409, 'busy', 'A fetch is going on.')
+      if (siteValue(c, 'audit.places.source') === 'off') throw new Refusal(409, 'ip_places_off', 'The source is off.')
+      s.running = true
+      return reply(202, { ...ipPlacesState(c, false), running: true })
+    },
+  ],
+  [
+    'POST',
+    '/api/admin/audit/:id/ip-details',
+    (c) => {
+      if (!actsAsSite(c)) throw new Refusal(403, 'forbidden', 'Only a site administrator may ask.')
+      const row = find(A(c).audit, (a) => a.id === c.params.id, 'the row')
+      if (siteValue(c, 'audit.places.online') !== true)
+        throw new Refusal(409, 'ip_details_off', 'Details online are off.')
+      if (row.ip === '' || placeOf(row.ip, false, null)?.private)
+        throw new Refusal(400, 'ip_not_public', 'The address is not a public one.')
+      if (!A(c).ipAsked.includes(row.ip)) {
+        A(c).ipAsked.push(row.ip)
+        A(c).audit.unshift({
+          id: newId(c.data, '01AU'),
+          at: now(c),
+          kind: 'ip_details_viewed',
+          category: 'security',
+          capacity: 'site_admin',
+          actor: c.data.auth.users[0].id,
+          user: null,
+          username: null,
+          ip: '203.0.113.7',
+          sensitive: false,
+          detail: { address: row.ip, entry: row.id, provider: 'ipinfo', ok: true },
+        })
+      }
+      return detailsOf(row.ip, now(c))
+    },
+  ],
+
   // --- the audit log ---
   [
     'GET',
@@ -3109,7 +3181,21 @@ export const adminRoutes: Route[] = [
         .audit.filter((a: AuditItem) => !cats.length || cats.includes(a.category))
         .filter((a) => !c.query.get('kind') || a.kind === c.query.get('kind'))
         .filter((a) => !c.query.get('user') || a.user === c.query.get('user'))
-      return page(c, rows)
+      const { database } = A(c).ipPlaces
+      // The account's language, else the request's; the mock's names are Chinese or English.
+      const chinese = !(c.headers?.get('Accept-Language') ?? 'zh').startsWith('en')
+      const found = page(c, rows)
+      return {
+        items: found.items.map((a) => {
+          const place = placeOf(a.ip, chinese, database)
+          return place ? { ...a, place } : a
+        }),
+        next: found.next,
+        places: {
+          source: database?.source ?? null,
+          details: siteValue(c, 'audit.places.online') === true && actsAsSite(c),
+        },
+      }
     },
   ],
   ['GET', '/api/admin/audit/kinds', () => ({ categories: AUDIT_CATEGORIES })],

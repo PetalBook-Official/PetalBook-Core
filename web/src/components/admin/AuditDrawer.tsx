@@ -1,7 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { Check, Copy } from 'lucide-react'
-import type { AuditItem } from '@/api/types'
+import type { AuditItem, AuditPlaces } from '@/api/types'
+import { AddressDetails } from './AddressDetails'
+import { PlaceSource } from './AddressPlace'
+import { AuditField } from './AuditField'
+import { placeText } from '@/lib/ipPlace'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { adminTenantPath } from '@/lib/urls'
@@ -92,15 +96,6 @@ function Copyable({ label, value }: { label: string; value: string }) {
   )
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid min-w-0 gap-0.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-3">
-      <dt className="text-xs text-muted-foreground sm:pt-0.5">{label}</dt>
-      <dd className="min-w-0 text-sm break-words">{children}</dd>
-    </div>
-  )
-}
-
 // A row of the log with everything it holds: the fields, the detail as formatted JSON, the identifiers with a copy
 // button, and the quick filters ("only this actor", "only this target") that narrow the log to it.
 export function AuditDrawer({
@@ -108,6 +103,7 @@ export function AuditDrawer({
   names,
   orgs = NO_ORGS,
   link = false,
+  places,
   onClose,
   onOnly,
 }: {
@@ -116,6 +112,8 @@ export function AuditDrawer({
   // The organizations' names by id, and whether one is linked to its page.
   orgs?: ReadonlyMap<string, string>
   link?: boolean
+  // What the list said of the places: the source of the database, and whether the details may be asked.
+  places?: AuditPlaces
   onClose: () => void
   onOnly: (f: { actor: string } | { user: string }) => void
 }) {
@@ -151,17 +149,17 @@ export function AuditDrawer({
             >
               <section aria-label={td.fields}>
                 <dl className="grid gap-3">
-                  <Field label={ta.columns.time}>
+                  <AuditField label={ta.columns.time}>
                     <time dateTime={r.at}>{zonedTime(r.at)}</time>
-                  </Field>
-                  <Field label={ta.columns.actor}>
+                  </AuditField>
+                  <AuditField label={ta.columns.actor}>
                     {actor.kind === 'id' && r.actor ? (
                       <ShortId label={td.actorId} value={r.actor} />
                     ) : (
                       <span title={actor.title}>{actor.text}</span>
                     )}
-                  </Field>
-                  <Field label={ta.columns.target}>
+                  </AuditField>
+                  <AuditField label={ta.columns.target}>
                     {org && target ? (
                       <OrgLink id={org} name={target} />
                     ) : target ? (
@@ -171,18 +169,29 @@ export function AuditDrawer({
                     ) : (
                       ta.noPerson
                     )}
-                  </Field>
-                  <Field label={ta.columns.category}>{categoryLabel(r.category)}</Field>
-                  {r.capacity && <Field label={ta.capacity}>{ta.capacities[r.capacity] ?? r.capacity}</Field>}
-                  {r.ip && <Field label={ta.columns.ip}>{r.ip}</Field>}
-                  {clientOfDetail(r.detail) && (
-                    <Field label={tcl.request.fields.client}>
-                      <span data-slot="audit-client">{clientOfDetail(r.detail)}</span>
-                    </Field>
+                  </AuditField>
+                  <AuditField label={ta.columns.category}>{categoryLabel(r.category)}</AuditField>
+                  {r.capacity && <AuditField label={ta.capacity}>{ta.capacities[r.capacity] ?? r.capacity}</AuditField>}
+                  {r.ip && (
+                    <AuditField label={ta.columns.ip}>
+                      {r.ip}
+                      {r.place && (
+                        <span className="block text-muted-foreground" data-slot="drawer-place">
+                          {placeText(r.place)}
+                        </span>
+                      )}
+                      {r.place && !r.place.private && <PlaceSource source={places?.source} className="pt-0.5" />}
+                      {places?.details && !r.place?.private && <AddressDetails key={r.id} id={r.id} />}
+                    </AuditField>
                   )}
-                  <Field label={td.key}>
+                  {clientOfDetail(r.detail) && (
+                    <AuditField label={tcl.request.fields.client}>
+                      <span data-slot="audit-client">{clientOfDetail(r.detail)}</span>
+                    </AuditField>
+                  )}
+                  <AuditField label={td.key}>
                     <code className="text-xs">{r.kind}</code>
-                  </Field>
+                  </AuditField>
                 </dl>
               </section>
               <section className="grid gap-2" aria-labelledby="audit-drawer-detail">

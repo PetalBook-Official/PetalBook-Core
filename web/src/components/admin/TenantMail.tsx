@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
@@ -36,7 +36,6 @@ import { UseSite } from './settings/UseSite'
 import { ownTenantOf } from '@/lib/access'
 import { SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
-import { CHECK_LABEL } from '@/lib/listRow'
 
 const to = tm.org
 const OWN_SENDER = 'mail.ownSender'
@@ -254,19 +253,13 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
       <BlockPart id={part}>
         <div className="grid gap-4" data-slot="org-mail-form">
           <Changed on={changed('enabled')}>
-            <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
-              <Switch
-                disabled={saving}
-                checked={enabled}
-                onCheckedChange={(on) => set({ enabled: on })}
-                aria-label={to.enabled}
-                className="mt-0.5"
-              />
-              <span>
-                {to.enabled}
-                <span className="block text-xs text-muted-foreground">{to.enabledHelp}</span>
-              </span>
-            </label>
+            <SwitchField
+              label={to.enabled}
+              help={to.enabledHelp}
+              disabled={saving}
+              checked={enabled}
+              onCheckedChange={(on) => set({ enabled: on })}
+            />
           </Changed>
           <div className="grid items-start gap-4 @xl:grid-cols-[1fr_8rem]">
             <Changed on={changed('host')}>

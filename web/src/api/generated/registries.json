@@ -578,6 +578,11 @@
           "sensitive": false
         },
         {
+          "name": "ip_details_viewed",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "lockout",
           "site": true,
           "sensitive": false
@@ -1747,6 +1752,10 @@
     "audit.keepRows",
     "audit.keepMode",
     "audit.optionalKeepDays",
+    "audit.places.source",
+    "audit.places.update",
+    "audit.places.maxmindAccount",
+    "audit.places.online",
     "audit.keepDays.security",
     "audit.keepDays.admin",
     "audit.keepDays.data",

@@ -23,6 +23,7 @@ import { Reveal } from '@/components/ui/motion'
 import { useAcrossSite } from './TenantScope'
 import { useConsoleScopes } from './ScopeSelector'
 import { AuditDrawer, OrgLink } from './AuditDrawer'
+import { AddressPlace, PlaceSource } from './AddressPlace'
 import { AuditHelpDialog } from './AuditHelp'
 import { AuditPurgeDialog } from './AuditPurge'
 import { TenantFilter } from './TenantFilter'
@@ -147,6 +148,9 @@ export function AuditSection() {
   const me = useSession().data?.user
   const count = activeCount(filters)
   const anyFilter = count + filters.category.length + (filters.sensitive ? 1 : 0) > 0
+  // What the newest page says of the places, and whether a row shown has one that a source is to be named for.
+  const places = log.data?.pages[0]?.places
+  const placed = rows.some((r) => r.place && !r.place.private)
   const names = useMemo(() => nameIndex(rows, me ? { id: me.id, name: me.name } : undefined), [rows, me])
   const days = useMemo(() => groupByDay(rows), [rows])
   const [open, setOpen] = useState<AuditItem | null>(null)
@@ -342,47 +346,51 @@ export function AuditSection() {
       ) : (
         // In large text its columns are wider than a phone (13rem is the time and the longest words of an action): it
         // scrolls sideways then.
-        <div className="overflow-x-auto rounded-lg border">
-          <table data-slot="audit-rows" className="w-full min-w-[13rem] table-auto border-collapse text-left text-sm">
-            <thead className="border-b bg-muted/40 text-xs font-medium text-muted-foreground">
-              <tr className="h-9 pointer-coarse:h-10">
-                <th scope="col" className="w-16 px-3 font-medium max-md:pl-4">
-                  {ta.columns.time}
-                </th>
-                <th scope="col" className="hidden px-3 font-medium sm:table-cell">
-                  {ta.columns.actor}
-                </th>
-                <th scope="col" className="px-3 font-medium">
-                  {ta.columns.action}
-                </th>
-                <th scope="col" className="hidden px-3 font-medium md:table-cell">
-                  {ta.columns.target}
-                </th>
-                <th scope="col" className="hidden px-3 font-medium lg:table-cell">
-                  {ta.columns.category}
-                </th>
-                <th scope="col" className="hidden px-3 font-medium xl:table-cell">
-                  {ta.columns.ip}
-                </th>
-              </tr>
-            </thead>
-            {days.map((d) => (
-              <tbody key={d.key || 'unknown'} data-day={d.key} className="divide-y divide-border/60 border-t">
-                <tr>
-                  <th
-                    scope="colgroup"
-                    colSpan={6}
-                    className="bg-muted/30 px-3 py-1.5 max-md:px-4 text-xs font-medium text-muted-foreground"
-                  >
-                    {d.label}
+        <div className="grid min-w-0 grid-cols-1 gap-2">
+          <div className="overflow-x-auto rounded-lg border">
+            <table data-slot="audit-rows" className="w-full min-w-[13rem] table-auto border-collapse text-left text-sm">
+              <thead className="border-b bg-muted/40 text-xs font-medium text-muted-foreground">
+                <tr className="h-9 pointer-coarse:h-10">
+                  <th scope="col" className="w-16 px-3 font-medium max-md:pl-4">
+                    {ta.columns.time}
+                  </th>
+                  <th scope="col" className="hidden px-3 font-medium sm:table-cell">
+                    {ta.columns.actor}
+                  </th>
+                  <th scope="col" className="px-3 font-medium">
+                    {ta.columns.action}
+                  </th>
+                  <th scope="col" className="hidden px-3 font-medium md:table-cell">
+                    {ta.columns.target}
+                  </th>
+                  <th scope="col" className="hidden px-3 font-medium lg:table-cell">
+                    {ta.columns.category}
+                  </th>
+                  <th scope="col" className="hidden px-3 font-medium xl:table-cell">
+                    {ta.columns.ip}
                   </th>
                 </tr>
-                {d.rows.map((r) => (
-                  <Row key={r.id} r={r} names={names} orgs={orgs} link={site} onOpen={() => setOpen(r)} />
-                ))}
-              </tbody>
-            ))}
-          </table>
+              </thead>
+              {days.map((d) => (
+                <tbody key={d.key || 'unknown'} data-day={d.key} className="divide-y divide-border/60 border-t">
+                  <tr>
+                    <th
+                      scope="colgroup"
+                      colSpan={6}
+                      className="bg-muted/30 px-3 py-1.5 max-md:px-4 text-xs font-medium text-muted-foreground"
+                    >
+                      {d.label}
+                    </th>
+                  </tr>
+                  {d.rows.map((r) => (
+                    <Row key={r.id} r={r} names={names} orgs={orgs} link={site} onOpen={() => setOpen(r)} />
+                  ))}
+                </tbody>
+              ))}
+            </table>
+          </div>
+          {/* Below xl the list shows no address, so no place. */}
+          {placed && <PlaceSource source={places?.source} className="hidden xl:block" />}
         </div>
       )}
       {log.hasNextPage && (
@@ -402,6 +410,7 @@ export function AuditSection() {
         names={names}
         orgs={orgs}
         link={site}
+        places={places}
         onClose={() => setOpen(null)}
         onOnly={(f) => {
           set(f)
@@ -544,21 +553,25 @@ function Custom({ filters, set }: { filters: AuditFilters; set: (p: Partial<Audi
 // A table of the shape the rows will have while they load: the header, and rows of the height a row has.
 function AuditSkeleton() {
   return (
-    <div data-slot="audit-skeleton" aria-busy="true" className="overflow-hidden rounded-lg border">
-      <span role="status" className="sr-only">
-        {ta.loading}
-      </span>
-      <div className="h-9 border-b bg-muted/40 pointer-coarse:h-10" />
-      <div className="divide-y divide-border/60">
-        {Array.from({ length: 8 }, (_, i) => (
-          <div key={i} className="flex h-11 items-center gap-4 px-3 max-md:px-4 sm:h-10">
-            <Skeleton className="h-3.5 w-12 shrink-0" />
-            <Skeleton className="hidden h-3.5 w-24 shrink-0 sm:block" />
-            <Skeleton className="h-3.5 w-40 max-w-full min-w-0 flex-1 sm:flex-none" />
-            <Skeleton className="hidden h-3.5 w-28 shrink-0 md:block" />
-          </div>
-        ))}
+    <div data-slot="audit-skeleton" aria-busy="true" className="grid min-w-0 grid-cols-1 gap-2">
+      <div className="overflow-hidden rounded-lg border">
+        <span role="status" className="sr-only">
+          {ta.loading}
+        </span>
+        <div className="h-9 border-b bg-muted/40 pointer-coarse:h-10" />
+        <div className="divide-y divide-border/60">
+          {Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="flex h-11 items-center gap-4 px-3 max-md:px-4 sm:h-10">
+              <Skeleton className="h-3.5 w-12 shrink-0" />
+              <Skeleton className="hidden h-3.5 w-24 shrink-0 sm:block" />
+              <Skeleton className="h-3.5 w-40 max-w-full min-w-0 flex-1 sm:flex-none" />
+              <Skeleton className="hidden h-3.5 w-28 shrink-0 md:block" />
+            </div>
+          ))}
+        </div>
       </div>
+      {/* The line of the places' source. */}
+      <div className="hidden h-4 xl:block" />
     </div>
   )
 }
@@ -645,8 +658,8 @@ function Row({
       <td className="hidden px-3 py-2.5 align-top whitespace-nowrap text-muted-foreground lg:table-cell">
         {categoryLabel(r.category)}
       </td>
-      <td className="hidden px-3 py-2.5 align-top font-mono text-xs break-all whitespace-nowrap text-muted-foreground xl:table-cell">
-        {r.ip}
+      <td className="hidden px-3 py-2.5 align-top whitespace-nowrap text-muted-foreground xl:table-cell">
+        <AddressPlace ip={r.ip} place={r.place} />
       </td>
     </tr>
   )

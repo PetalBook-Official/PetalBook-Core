@@ -2,10 +2,9 @@ import { useEffect } from 'react'
 import type { TenantSetting } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { SettingsSection } from '@/components/settings/SettingsParts'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { ChangedMark } from './Changed'
 import { useDraftRow, useRowEdit } from './draft'
-import { CHECK_LABEL } from '@/lib/listRow'
 
 // The words a switch for borrowing the site's feature is shown with.
 export interface UseSiteWords {
@@ -59,19 +58,13 @@ export function UseSite({
         data-changed={dirty ? '' : undefined}
         tabIndex={-1}
       >
-        <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
-          <Switch
-            checked={on}
-            onCheckedChange={(next) => update(() => (next === server ? {} : { value: next }))}
-            disabled={saving || locked || (onlyOff && !server)}
-            aria-label={words.label}
-            className="mt-0.5"
-          />
-          <span>
-            {words.label}
-            <span className="block text-xs text-muted-foreground">{words.help}</span>
-          </span>
-        </label>
+        <SwitchField
+          label={words.label}
+          help={words.help}
+          checked={on}
+          onCheckedChange={(next) => update(() => (next === server ? {} : { value: next }))}
+          disabled={saving || locked || (onlyOff && !server)}
+        />
         {dirty && <ChangedMark />}
         {why && (
           <p className="text-xs text-muted-foreground" data-slot={`${slot}-rule`}>

@@ -11,7 +11,7 @@ import { StepsCardSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
@@ -21,7 +21,6 @@ import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
-import { CHECK_LABEL } from '@/lib/listRow'
 
 // The server's outgoing mail (docs/api.md, "Mail"): the SMTP settings (saved with the page's bar), the state of the queue,
 // and a test message to an address typed here (an action, with a button of its own, not part of Save). Nothing is sent
@@ -162,19 +161,13 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
       <BlockPart id={PART}>
         <div className="grid gap-4" data-slot="mail-form">
           <Changed on={changed('enabled')}>
-            <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
-              <Switch
-                disabled={saving}
-                checked={enabled}
-                onCheckedChange={(on) => set({ enabled: on })}
-                aria-label={tm.admin.enabled}
-                className="mt-0.5"
-              />
-              <span>
-                {tm.admin.enabled}
-                <span className="block text-xs text-muted-foreground">{tm.admin.enabledHelp}</span>
-              </span>
-            </label>
+            <SwitchField
+              label={tm.admin.enabled}
+              help={tm.admin.enabledHelp}
+              disabled={saving}
+              checked={enabled}
+              onCheckedChange={(on) => set({ enabled: on })}
+            />
           </Changed>
           <div className="grid items-start gap-4 @xl:grid-cols-[1fr_8rem]">
             <Changed on={changed('host')}>

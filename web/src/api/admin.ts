@@ -110,6 +110,8 @@ import type {
   AuditFilters,
   AuditKinds,
   AuditList,
+  IpDetails,
+  IpPlacesState,
   AuditPurgeInput,
   AuditPurgeCount,
   AuditPurgeStarted,
@@ -780,6 +782,11 @@ export const adminApi = {
     const qs = q.toString()
     return request<AuditList>(`/admin/audit${qs ? `?${qs}` : ''}`, { signal })
   },
+  // The database of places and the online details (docs/api.md, "Places of addresses").
+  ipPlaces: (signal?: AbortSignal) => request<IpPlacesState>('/admin/ip-places', { signal }),
+  updateIpPlaces: () => request<IpPlacesState>('/admin/ip-places/update', { method: 'POST' }),
+  // By the row's id: only an address the asker can already read can be asked for.
+  ipDetails: (id: string) => request<IpDetails>(`/admin/audit/${enc(id)}/ip-details`, { method: 'POST' }),
   // The registry of kinds with their categories, and which optional categories are on in the caller's scope.
   auditKinds: (signal?: AbortSignal) => request<AuditKinds>('/admin/audit/kinds', { signal }),
   // Counts what a purge by hand would delete (site administrators), at most a million; deletes nothing.
@@ -2224,6 +2231,33 @@ export function useAuditKinds() {
     queryFn: ({ signal }) => adminApi.auditKinds(signal),
     staleTime: 30_000,
   })
+}
+
+export const ipPlacesKey = ['admin', 'ipPlaces'] as const
+
+// The state is read again while the server fetches, and not otherwise.
+export function useIpPlaces() {
+  return useQuery({
+    queryKey: ipPlacesKey,
+    queryFn: ({ signal }) => adminApi.ipPlaces(signal),
+    refetchInterval: (q) => (q.state.data?.running ? 2000 : false),
+    staleTime: 5_000,
+  })
+}
+
+export function useUpdateIpPlaces() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => adminApi.updateIpPlaces(),
+    onSuccess: (state) => qc.setQueryData(ipPlacesKey, state),
+    // Somebody else's fetch (409 busy): the state says so.
+    onError: () => void qc.invalidateQueries({ queryKey: ipPlacesKey }),
+  })
+}
+
+// A mutation, never a query: nothing asks the provider by itself (no retry, no reading again on focus).
+export function useIpDetails() {
+  return useMutation({ mutationFn: (id: string) => adminApi.ipDetails(id), retry: false })
 }
 
 // How many rows a purge of this category and date would delete: asked again when either changes, never cached.

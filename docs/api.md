@@ -1935,6 +1935,7 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
 | `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`) |
 | `sessions_ended` | a site administrator ended a person's session or all of them, or a person ended their own | `by` (`admin`, `self`), `count` |
+| `ip_details_viewed` | the server asked the online provider about the address of a row, because a site administrator pressed the button (see "Places of addresses"); written whether or not the provider answered, not for an answer kept from before; shown to the site's administrators only. The row's `ip` is the administrator's own | `address` (the one asked for), `entry` (the id of the row it is in), `provider` (`ipinfo`), `ok` |
 | `sessions_viewed` | a site administrator looked at another person's sessions; at most once an hour for the two; the audit log shows it to the site's administrators only, and the person's own account data has it too, saying only that an administrator looked | |
 | `passkey_added`, `passkey_removed` | a passkey was registered or deleted | `passkey`, `by` (`user`, `admin`) |
 | `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`, `signin`: at a linked provider) |
@@ -16288,6 +16289,8 @@ each tenant, sealed with the server's key (`secret.key`) and bound to its scope
 and name: the GitHub App's private key, client secret and webhook secret
 (`github.appKey`, `github.clientSecret`, `github.webhookSecret`), the mail
 password (`mail.password`), the captcha provider's secret (`captcha.secret`),
+the license key and the token for the places of addresses (`maxmind.licenseKey`,
+`ipinfo.token`, the site's alone, see "Places of addresses"),
 and what a tenant's own sender, sign-in and App will need. It is in the state
 database, so a backup or a move of it carries them. Settings hold policy only: no
 read of a setting can return a secret.
@@ -19224,6 +19227,10 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `audit.signins`, `.reads`, `.downloads`, `.api` | boolean | S, T |
 | `audit.keepDays`, `.keepRows`, `.optionalKeepDays`, `audit.keepMode` | limits (`keepDays` 0 for no age limit), choice `or`, `and` | S! |
 | `audit.keepDays.<category>` (eight) | limit, 0 (forever) to 3,650, or none | S! |
+| `audit.places.source` | choice `dbip-city` (default), `dbip-country`, `maxmind-city`, `ipinfo-lite`, `own`, `off`; no order | S! (the database is one file of the server; see "Places of addresses") |
+| `audit.places.update` | boolean, default on | S! (as above) |
+| `audit.places.maxmindAccount` | text: digits, at most 20, or empty (default) | S! (as above) |
+| `audit.places.online` | boolean, default off | S! (only site administrators may ask, see "Places of addresses") |
 | `quota.people`, `.spaces`, `.bytes`, `.pages` | limit or none | S + rule (no tenant layer) |
 | `quota.spacesPerPerson`, `.bytesPerPerson`, `.pagesPerPerson` | limit | S, T, P |
 | `rate.apiPerMinute`, `.mcpPerMinute`, `.mailPerDay`, `.outboundPerMinute` | limit or none | S + rule |
@@ -21482,6 +21489,7 @@ own organization**.
 | `POST /api/admin/spaces/{space}/view`, `/api/admin/exports…` (3.5) | their tenant's organization spaces, with `features.adminView` | every space |
 | `GET /api/admin/audit/download` | their tenant's rows, with `features.tenantAudit` and `features.auditDownload` | every row |
 | `POST /api/admin/audit/purge` (`site.audit.purge`) | `403 forbidden` | yes |
+| `POST /api/admin/audit/{id}/ip-details`, `GET /api/admin/ip-places`, `POST /api/admin/ip-places/update` | `403 forbidden` | yes |
 | `POST /api/spaces/{space}/storage/move` | their tenant's spaces (and owners their own) | every space |
 | `POST /api/admin/spaces/{space}/move-tenant` | their tenant's spaces, to an organization they administer too | every space, to any organization or the personal home |
 | `POST /api/admin/tenants/{id}/merge-into` | `403 forbidden` | yes |
@@ -21923,8 +21931,10 @@ streamed a page of 1,000 rows at a time, so the server holds one page and never
 the whole log. The columns are `id`, `time`, `category`, `kind`, `capacity`,
 `tenant`, `actor`, `user`, `username`, `ip`, `detail` (JSON). A cell that starts
 with `=`, `+`, `-`, `@`, a tab or a return gets a `'` in front, so a
-spreadsheet does not take it for a formula. At most 100,000 rows are sent; when
-there were more, the response's trailer `X-Audit-Truncated: true` says so.
+spreadsheet does not take it for a formula. The file has no places (see "Places
+of addresses"): they are worked out when the log is read on the page. At most
+100,000 rows are sent; when there were more, the response's trailer
+`X-Audit-Truncated: true` says so.
 Site administrators: every row (`?tenant=` to narrow). A tenant's
 administrators: their tenant's rows, never the kinds only the server's
 administrators see, while the tenant has `features.auditDownload` (`403
@@ -23900,6 +23910,9 @@ The audit log (see "Audit log" under "Signing in"), newest first:
  "next": "01JD3O..."}
 ```
 
+A row with an address can also have its `place`, and the answer has `places`
+beside `items` and `next` (see "Places of addresses").
+
 `sensitive` is the flag the row was written with (`audit_log.sensitive`, see
 "Audit log"): the server's own decision, by kind and by the row's detail, never
 worked out by a client.
@@ -23939,6 +23952,186 @@ administrators are not given those. `sensitive` is true for a kind that is
 always sensitive (the registry's flag, the list under "Audit log"); a kind that
 is `false` can still write a sensitive row, by its detail, which only the row's
 own `sensitive` says.
+
+### Places of addresses
+
+The log keeps addresses, and an administrator reads where they are. There are two
+separate things:
+
+- **The place** of every address shown: country, region and city, from a
+  database file on the server. Nothing leaves the server for it.
+- **The details** of one address, from the online provider ipinfo.io: only when
+  a site administrator asks for them with a button, one address at a time,
+  asked by the server. Off until a site administrator switches it on.
+
+A place is worked out when the log is read and never stored: `audit_log` and the
+data a person downloads hold none.
+
+#### The place in a row
+
+`GET /api/admin/audit` for everybody who may read it, administrators of an
+organization included:
+
+```json
+{"items": [{"id": "01JD3P...", "kind": "login_failed", "ip": "203.0.113.7",
+            "place": {"country": "JP", "region": "Tokyo", "city": "Chiyoda"}},
+           {"id": "01JD3N...", "kind": "login", "ip": "192.168.1.20",
+            "place": {"private": true}}],
+ "next": null,
+ "places": {"source": "dbip-city", "details": true}}
+```
+
+(the other fields of a row left out here).
+
+- `place` is absent when the row has no address, when there is no database, and
+  when the database does not know the address. That is never an error.
+- `private: true`, alone, is an address that is not a public one: private,
+  loopback, link-local, carrier-grade NAT, documentation or otherwise reserved.
+  It needs no database and is never looked up, here or online.
+- `country` is an ISO 3166-1 code of two letters. The client makes the name
+  from it, in the reader's language. `region` and `city` are names, in the
+  reader's language (the account's, else `Accept-Language`) where the database
+  has them, else in English. Any of the three may be absent, not all of them.
+- `places.source` is the source of the database in use, which is what the
+  attribution names; `null` when there is none. It can differ from the setting
+  while a new source is being fetched.
+- `places.details` says whether this reader may ask for the details of an
+  address: `audit.places.online` is on and the reader sees the whole server's
+  log. Never true for an organization's administrator, nor for a site
+  administrator in an organization's scope.
+
+An address that is in several rows of a page is looked up once.
+
+**Attribution.** Whoever shows places shows, near them, the line the source asks
+for: for `dbip-city` and `dbip-country` "IP Geolocation by DB-IP" as a link to
+`https://db-ip.com`; for `maxmind-city` "This product includes GeoLite Data
+created by MaxMind, available from https://www.maxmind.com" with that link; for
+`ipinfo-lite` "IP address data powered by IPinfo" as a link to
+`https://ipinfo.io`; for `own` none.
+
+#### The database
+
+One file for the whole server, chosen with the site setting
+`audit.places.source`:
+
+| Source | What it holds | Needs |
+|---|---|---|
+| `dbip-city` (default) | DB-IP City Lite: cities. About 60 MB to fetch, 125 MB on the disk; monthly | nothing |
+| `dbip-country` | DB-IP Country Lite: countries only. About 4 MB, 8 MB on the disk; monthly | nothing |
+| `maxmind-city` | MaxMind GeoLite2 City: cities, with names in several languages | `audit.places.maxmindAccount` and the secret `maxmind.licenseKey` |
+| `ipinfo-lite` | IPinfo Lite: countries only | the secret `ipinfo.token` |
+| `own` | a MaxMind DB file (`.mmdb`) an administrator puts at `ip-places/own.mmdb` in the data directory | the file |
+| `off` | no database | |
+
+There is no setting for an address to fetch from.
+
+- While `audit.places.update` is on, the server fetches the database by itself
+  in the background and renews it: DB-IP's when a new month is out (the month
+  before stands in while the new one is not there yet), the others weekly, and
+  the server's own copy of `own.mmdb` when that file changed (looked at daily).
+  It does so only when it has a public URL that is not on a loopback host, and
+  not in the first minutes after it started. A failure is tried again after an
+  hour, then at longer intervals up to a day.
+- A new file is checked before it takes the place of the old one: it has to be
+  a MaxMind DB that says the country of addresses (a database of networks or
+  providers alone is `not_a_database`). After any failure the database in use
+  stays in use.
+- Changing the source, its account or its secret starts a fetch when automatic
+  updates are on. The old source's database stays in use until the new one is
+  there; `off` deletes it.
+- The files are in `ip-places/` of the data directory. All of it can be fetched
+  again, so a backup leaves this directory out (keep your own `own.mmdb`
+  elsewhere). No export contains it.
+
+#### `GET /api/admin/ip-places`
+
+`site.settings.manage`. The state of both:
+
+```json
+{"source": "dbip-city",
+ "database": {"source": "dbip-city", "granularity": "city", "built": "2026-12-01T06:40:00Z",
+              "fetched": "2026-12-02T03:10:00Z", "bytes": 125263009},
+ "automatic": "on",
+ "running": false,
+ "lastTry": {"at": "2026-12-02T03:10:00Z", "error": null},
+ "nextTry": "2027-01-01T08:00:00Z",
+ "online": {"on": false, "provider": "ipinfo", "token": false}}
+```
+
+- `source` is the setting; `database` is the one in use, or `null`. `built` is
+  the date the file itself names, `granularity` is `city` or `country`.
+- `automatic`: `on`; `off` (`audit.places.update` is off, or the source is
+  `off`); `local` (it is on, but the server has no public URL or one on a
+  loopback host, so it fetches only when asked).
+- `running`: a fetch is going on. `lastTry` is `null` before the first;
+  `nextTry` is `null` while one is going on and whenever `automatic` is not
+  `on`.
+- `lastTry.error` is `null` or one of: `unreachable`, `refused` (the source did
+  not accept the account, license key or token), `limited` (too many downloads
+  for the source), `not_found` (the source has no such file), `missing_key`
+  (the account, key or token the source needs is not set), `missing_file`
+  (there is no `own.mmdb`), `too_large`, `not_a_database`, `no_space` (less
+  than 1 GiB would be left on the disk), `failed` (anything else; the server's
+  log says what). Never the source's own words or an address.
+- `online.token` says whether `ipinfo.token` is set. The token serves both the
+  source `ipinfo-lite` and the online details.
+
+The settings are written with `PUT /api/admin/settings/{key}`, the secrets with
+`PUT` and `DELETE /api/admin/secrets/{name}`.
+
+#### `POST /api/admin/ip-places/update`
+
+`site.settings.manage`. Fetches the database of the source now, whatever
+`audit.places.update` says, also when the one in use is the newest. No body.
+`202` with the state as `GET` gives it, `running: true`: it goes on in the
+background, and the client reads the state until `running` is `false`.
+`409 busy` when a fetch is already going on; `409 ip_places_off` when the source
+is `off`.
+
+#### `POST /api/admin/audit/{id}/ip-details`
+
+The details of the address of the row `{id}`, from the online provider. The
+address is never given by the caller, so only one the caller can already read
+can be asked for. Needs `tenant.audit.read` across the whole server (`403
+forbidden` otherwise, as in an organization's scope). No body. `200`:
+
+```json
+{"ip": "203.0.113.7", "provider": "ipinfo", "asked": "2026-12-26T09:00:00Z",
+ "place": {"country": "JP", "region": "Tokyo", "city": "Chiyoda", "postalCode": "100-0001",
+           "latitude": 35.69, "longitude": 139.75, "timezone": "Asia/Tokyo"},
+ "network": {"asn": "AS64500", "name": "Example Networks", "domain": "example.net", "type": "isp"},
+ "hostname": "host7.example.net",
+ "marks": ["hosting", "vpn"],
+ "service": "Example VPN"}
+```
+
+- `ip`, `provider` and `asked` (when the provider answered) are always there.
+  Everything else is there only when the provider said it, and how much that is
+  depends on the token: with none, or one of a free plan, there are no `marks`.
+  A client leaves out what is absent and does not call it unknown.
+- `marks` are what is true of the address, in this order: `hosting`, `vpn`,
+  `proxy`, `tor`, `relay`, `mobile`, `satellite`, `anycast`. Absent when none is
+  known to be true. `service` is the name of the anonymizing service.
+- The server sends the provider the address and its own token, nothing else:
+  no id, no person, no header of the caller. An answer is kept in memory for
+  24 hours; asking again within them sends nothing.
+- Each request to the provider is one `ip_details_viewed` row.
+
+One person can ask for 20 new addresses in a minute (`429 rate_limited`, with
+`Retry-After`).
+
+#### Errors of this section
+
+| Code | Status | When |
+|---|---|---|
+| `ip_places_off` | 409 | a fetch while the source is `off` |
+| `busy` | 409 | a fetch while one is going on |
+| `ip_details_off` | 409 | details while `audit.places.online` is off |
+| `ip_not_public` | 400 | the row has no address, or one that is not public: nothing is sent |
+| `ip_details_token` | 409 | the provider did not accept the token, or answers only with one |
+| `ip_details_limit` | 503 | the provider's limit for this server or token is reached |
+| `ip_details_unreachable` | 503 | the provider did not answer in time, or not in a way the server can read |
+| `not_found` | 404 | no such row |
 
 ### The sign-in policy of a tenant
 
