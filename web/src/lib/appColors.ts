@@ -1,4 +1,4 @@
-// The colors of the chosen palette for what an app draws itself: its bar at the bottom, its notices, its start screen
+// The colors of the chosen palette for what an app draws itself: its bar at the bottom, its notices, the ground of its window
 // (`theme.colors`, docs/design/apps.md §7.2). Both forms at once, so that the app follows the system's light and dark, and
 // draws its next start, without asking the page.
 

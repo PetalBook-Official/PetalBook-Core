@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, Fingerprint, KeyRound, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { Fingerprint, KeyRound, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
@@ -21,7 +21,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/common'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { absoluteTime } from '@/lib/time'
 import { toast } from 'sonner'
@@ -33,7 +32,7 @@ import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { AddButton } from '@/components/people/FormDialog'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
-import { ROW_FACE, ROW_ICON, ROW_LIST, ROW_LIST_OUT, ROW_ONE } from '@/lib/listRow'
+import { ChoiceRow, ChoiceRows } from '@/components/ui/choice-row'
 
 // One row's action: an item of the row's menu (an icon and its words).
 interface Action {
@@ -332,9 +331,9 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
         finalFocus={() => addButton.current ?? true}
         title={ts.methods.addTitle}
       >
-        <ul className={`${ROW_LIST} ${ROW_LIST_OUT} py-1`} data-slot="methods-add">
+        <ChoiceRows className="py-1" data-slot="methods-add">
           {linkable.map((p) => (
-            <AddRow
+            <ChoiceRow
               key={`${p.kind}/${p.slug}`}
               icon={<ProviderIcon icon={p.icon} />}
               name={p.name}
@@ -343,7 +342,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
               onClick={() => void link(p)}
             />
           ))}
-          <AddRow
+          <ChoiceRow
             icon={<Fingerprint aria-hidden="true" />}
             name={ts.methods.passkey}
             note={passkey.cannot}
@@ -354,7 +353,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
             }}
           />
           {!account.hasPassword && (
-            <AddRow
+            <ChoiceRow
               icon={<KeyRound aria-hidden="true" />}
               name={ts.methods.password}
               note={t.settings.setHelp}
@@ -365,7 +364,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
               }}
             />
           )}
-        </ul>
+        </ChoiceRows>
         <Reveal open={!!addError}>
           <FormMessage>{addError}</FormMessage>
         </Reveal>
@@ -389,46 +388,6 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
         </AlertDialogContent>
       </AlertDialog>
     </SettingsSection>
-  )
-}
-
-// One thing that can be added: the whole row is the button. The note says more of it, or why it cannot be.
-function AddRow({
-  icon,
-  name,
-  note,
-  busy,
-  disabled,
-  onClick,
-}: {
-  icon: ReactNode
-  name: string
-  note?: string
-  busy?: boolean
-  disabled: boolean
-  onClick: () => void
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        disabled={disabled}
-        aria-busy={busy || undefined}
-        className={`flex w-full items-center gap-2.5 px-2 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none ${busy ? '' : 'disabled:opacity-50'} ${ROW_ONE} ${ROW_FACE}`}
-        onClick={onClick}
-      >
-        <span className={ROW_ICON}>{icon}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium [overflow-wrap:anywhere]">{name}</span>
-          {note && <span className="block text-xs text-muted-foreground">{note}</span>}
-        </span>
-        {busy ? (
-          <Spinner className="size-4 shrink-0" />
-        ) : (
-          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        )}
-      </button>
-    </li>
   )
 }
 
