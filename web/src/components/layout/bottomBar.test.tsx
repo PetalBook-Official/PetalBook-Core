@@ -592,6 +592,22 @@ describe('in a shell that draws the bar', () => {
       expect(told().at(-1)).toMatchObject({ active: 'search', visible: true })
     })
 
+    it('from a page below a section, a search leaves all of the settings first', async () => {
+      await open('/me')
+      await openSettings()
+      const press = async (find: () => Element | null | undefined, what: string) => {
+        await settle(() => !!find(), what)
+        await click(find())
+      }
+      await press(() => document.querySelector('a[data-section="security"]'), 'the row')
+      await press(() => document.querySelector('[data-opens="add"]'), 'the button')
+      await settle(() => where() === '/settings/security/add', 'the page')
+      expect((window.history.state as { idx: number }).idx).toBe(3)
+      await select('search')
+      await settle(searching, 'the search')
+      expect(where()).toBe('/me')
+    })
+
     it('says nothing for the ground of settings, nor for what is left of it as they go', async () => {
       await open('/me')
       await insets({ bar: 'bottom' })

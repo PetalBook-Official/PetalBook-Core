@@ -276,6 +276,7 @@ export const signinEn: SigninMessages = {
     actionsFor: (name: string) => `Actions for ${name}`,
     onlyWay: 'Your only way to sign in. Add another first.',
     addTitle: 'Add a sign-in method',
+    addHelp: 'You can sign in to this account with each method you add.',
   },
   identities: {
     linkTo: 'Link a sign-in method',

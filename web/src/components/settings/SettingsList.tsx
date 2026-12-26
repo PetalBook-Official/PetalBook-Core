@@ -87,9 +87,14 @@ export function SettingsList({
 }) {
   const person = user && listed.some((s) => s.id === 'profile') ? user : null
   const rest = person ? listed.filter((s) => s.id !== 'profile') : listed
-  const opened: SettingsState = { ...state, list: true }
+  const opened: SettingsState = { ...state, list: true, steps: (state.steps ?? 0) + 1 }
   return (
-    <div ref={ref} data-slot="settings-list" inert={under} className="absolute inset-0 flex flex-col bg-background">
+    <div
+      ref={ref}
+      data-slot="settings-list"
+      inert={under}
+      className="absolute inset-0 isolate flex flex-col bg-background"
+    >
       <SettingsBar title={t.settingsUi.title} named={!under} onBack={onBack} />
       <div
         data-slot="settings-scroll"

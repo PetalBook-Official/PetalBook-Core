@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
 import { Route, Routes } from 'react-router'
+import { toast } from 'sonner'
 import type { FixtureOptions } from '@/api/fixtures/data/model'
 import type { Link } from '@/api/types'
 import { absoluteTime } from '@/lib/time'
@@ -41,7 +43,7 @@ afterEach(async () => {
 
 const routes = (
   <Routes>
-    <Route path="/settings/:section?" element={<SettingsRoute />} />
+    <Route path="/settings/*" element={<SettingsRoute />} />
     <Route path="/login" element={<div>sign in</div>} />
   </Routes>
 )
@@ -74,14 +76,14 @@ async function open(path = '/settings/security', server: FixtureOptions = {}) {
   await settle(() => panelText().includes(ts.methods.title), 'the security page')
 }
 
-// Adding a sign-in method: the one button of the page, whose dialog has a row for each that can be added.
+// Adding a sign-in method: the one button of the page opens a page below it, with a row for each that can be added.
 const addButton = () => buttonWith(ts.methods.addTitle) as HTMLButtonElement
 const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot="methods-add"] button')]
 const choice = (name: string) => choices().find((b) => b.textContent?.includes(name))
 async function choose(name: string) {
   await settle(() => addButton() !== undefined, 'the button that adds')
   await click(addButton())
-  await settle(() => choice(name) !== undefined, `${name} in the dialog`)
+  await settle(() => choice(name) !== undefined, `${name} on the page`)
   await click(choice(name)!)
 }
 
@@ -125,17 +127,23 @@ describe('the passkeys of the account', () => {
     expect(rows()[0].textContent).toContain(ts.methods.neverUsed)
   })
 
-  it('gives focus back to the button that opened the dialog, for adding and for renaming', async () => {
+  it('gives focus back to what opened the dialog, for adding and for renaming; a passkey added leads back', async () => {
     stubCreate()
     await open()
-    const add = addButton()
     await choose(ts.methods.passkey)
     await settle(() => nameField() !== null, 'the dialog')
     await settle(() => document.activeElement === nameField(), 'focus in the field')
     await click(buttonWith(ts.passkeys.cancel, nameField()!.closest('[role="dialog"]')!))
     await settle(() => nameField() === null, 'closed')
-    await settle(() => document.activeElement === add, 'focus back on "add"')
-    await addPasskey('MacBook')
+    await settle(() => document.activeElement === choice(ts.methods.passkey), 'focus back on the row')
+    // Given up, the person is still on the page.
+    expect(locationText()).toBe('/settings/security/add')
+    await click(choice(ts.methods.passkey)!)
+    await settle(() => nameField() !== null, 'the dialog again')
+    await type(nameField()!, 'MacBook')
+    await click(proceed()!)
+    await settle(() => locationText() === '/settings/security', 'back on Security')
+    await settle(() => document.activeElement === addButton(), 'focus on "add"')
     await settle(() => rows().length === 1, 'the passkey')
     const row = document.querySelector('tbody [data-method^="passkey:"]')!
     const more = row.querySelector<HTMLButtonElement>(`[aria-label="${ts.methods.actionsFor('MacBook')}"]`)!
@@ -285,7 +293,7 @@ describe('the passkeys of the account', () => {
     expect(calls('POST', '/api/account/passkeys/finish')).toHaveLength(0)
     expect(rows()).toHaveLength(0)
     // Opened again it says nothing of the prompt that was taken away.
-    await choose(ts.methods.passkey)
+    await click(choice(ts.methods.passkey)!)
     await settle(() => nameField() !== null, 'the dialog again')
     expect(document.body.textContent).not.toContain(ts.passkeys.canceled)
   })
@@ -313,7 +321,7 @@ const linkOf = (extra: Partial<Link> = {}): Link => ({
 describe('the linked sign-ins', () => {
   it('offers to link each enabled provider, and starts the link on the account route', async () => {
     await open('/settings/security', { providers: [company, github] })
-    // The page has the one button; the providers are in its dialog, then the passkey.
+    // The page has the one button; the providers are on the page it opens, then the passkey.
     expect(document.querySelector('[data-slot="methods-add"]')).toBeNull()
     await click(addButton())
     await settle(() => choices().length === 3, 'what can be added')
@@ -324,7 +332,8 @@ describe('the linked sign-ins', () => {
     await settle(() => assign.mock.calls.length > 0, 'the redirect')
     expect(JSON.parse(calls('POST', '/api/account/links/company/start')[0].body!)).toEqual({
       purpose: 'signin',
-      return: '/settings',
+      // Where the new row is.
+      return: '/settings/security',
     })
     expect(assign.mock.calls[0][0]).toContain('/callback')
   })
@@ -346,7 +355,7 @@ describe('the linked sign-ins', () => {
       vi.stubGlobal('location', { ...window.location, assign })
       await choose('Company SSO')
       await settle(() => panelText().includes('mock@example.com'), 'the link')
-      await settle(() => choices().length === 0, 'the dialog closed')
+      await settle(() => locationText() === '/settings/security' && choices().length === 0, 'back on Security')
       expect(shell.calls).toEqual([{ name: 'signin.external', payload: { provider: 'company', link: 'ticket-1' } }])
       expect(assign).not.toHaveBeenCalled()
     } finally {
@@ -364,8 +373,8 @@ describe('the linked sign-ins', () => {
     await click(addButton())
     await settle(() => choice('GitHub') !== undefined, 'the other provider')
     expect(choice('Company SSO')).toBeUndefined()
-    await press(document.activeElement!, 'Escape')
-    await settle(() => choices().length === 0, 'the dialog closed')
+    await click(buttonWith(t.settingsUi.back))
+    await settle(() => choices().length === 0, 'back on Security')
     await pickFromMenu(rowOf('identity:id1'), t.settings.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonWith(t.settings.removeConfirm, document.querySelector('[role="alertdialog"]')!))
@@ -380,8 +389,8 @@ describe('the linked sign-ins', () => {
     // Linked elsewhere since the page was loaded: the server answers 409.
     m!.fx.fail('POST', '/api/account/links/company/start', 409, { code: 'already_linked' })
     await choose('Company SSO')
-    // Said in the dialog, where the person is.
-    const said = () => choice('Company SSO')?.closest('[role="dialog"]')?.textContent ?? ''
+    // Said on the page, where the person is.
+    const said = () => choice('Company SSO')?.closest('[data-slot="settings-page"]')?.textContent ?? ''
     await settle(() => said().includes(apiErrorText('already_linked', {})!), 'the refusal')
   })
 
@@ -394,6 +403,104 @@ describe('the linked sign-ins', () => {
     await click(buttonWith(t.settings.removeConfirm, document.querySelector('[role="alertdialog"]')!))
     await settle(() => panelText().includes(t.settings.onlyWay), 'the refusal')
     expect(panelText()).toContain('mock@example.com')
+  })
+})
+
+describe('the page that adds a sign-in method', () => {
+  const page = () => document.querySelector('[data-slot="methods-add"]')
+  const add = '/settings/security/add'
+  const openAdd = async (server: FixtureOptions = {}, delay?: Parameters<typeof mount>[1]['delay']) => {
+    m = await mount(routes, { entries: [add], signIn: true, delay, fixtures: { mode: 'accounts', ...server } })
+  }
+
+  it('still has the passkey when every provider is linked', async () => {
+    await openAdd({ providers: [company], data: (d) => d.area.account.links.push(linkOf()) })
+    await settle(() => page() !== null, 'the page')
+    expect(choices().map((b) => b.textContent)).toEqual([ts.methods.passkey])
+    expect(document.body.textContent).toContain(ts.methods.addHelp)
+  })
+
+  it('has nothing of its rows before the providers are read: it comes as a whole', async () => {
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await openAdd({ providers: [company] }, (_, url) => (url === '/api/auth/providers' ? held : 0))
+    await settle(() => m!.requests.some((r) => r.url === '/api/account'), 'the account')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+    expect(page()).toBeNull()
+    await act(async () => answer())
+    await settle(() => choices().length === 2, 'all the rows')
+  })
+
+  it('says that the account could not be read, and tries again', async () => {
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await openAdd({}, (_, url) => (url === '/api/account' ? held : 0))
+    m!.fx.fail('GET', '/api/account', 500, { code: 'internal' })
+    await act(async () => answer())
+    const top = () => [...document.querySelectorAll('[data-slot="settings-page"]')].at(-1)
+    const failed = () => top()?.querySelector('[data-slot="error-state"]')
+    await settle(() => failed() != null, 'the error')
+    // It stays: what says so is not taken away to ask again.
+    const asked = () => m!.requests.filter((r) => r.url === '/api/account').length
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    const n = asked()
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    expect(asked()).toBe(n)
+    expect(failed()).not.toBeNull()
+    expect(page()).toBeNull()
+    m!.fx.clear()
+    await click([...failed()!.querySelectorAll('button')].at(-1))
+    await settle(() => page() !== null, 'the page')
+  })
+
+  it('leads back to Security once a password is set, and not when that is given up', async () => {
+    await openAdd({ data: (d) => void (d.auth.reverify = reverifyData({ methods: ['password'] })) })
+    await settle(() => page() !== null, 'the page')
+    await answer(
+      [{ type: 'passkey', id: 'p', name: 'A', added: '2026-11-02T00:00:00Z', lastUsed: null, removable: false }],
+      false,
+    )
+    await settle(() => choice(ts.methods.password) !== undefined, 'the password')
+    const form = () => document.querySelector<HTMLFormElement>('#password-form')
+    await click(choice(ts.methods.password)!)
+    await settle(() => form() !== null, 'the form')
+    await click(buttonWith(t.settings.cancel, form()!.closest('[role="dialog"]')!))
+    await settle(() => form() === null, 'given up')
+    expect(locationText()).toBe(add)
+    await click(choice(ts.methods.password)!)
+    await settle(() => form() !== null, 'the form again')
+    for (const f of form()!.querySelectorAll<HTMLInputElement>('input[type="password"]'))
+      await type(f, 'a-new-password')
+    await click(document.querySelector('button[form="password-form"]')!)
+    const verify = () => document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')
+    await settle(() => verify() !== null, 'the verification')
+    await type(verify()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'pw')
+    await click(buttonWith(tr.passwordSubmit, verify()!))
+    await settle(() => locationText() === '/settings/security', 'back on Security')
+  })
+
+  it('left while the provider was asked, what comes of it moves nobody and is still said', async () => {
+    let done: (v: unknown) => void = () => {}
+    const shell = installFakeShell({
+      platform: 'ios',
+      calls: ['signin.external'],
+      answers: { 'signin.external': () => new Promise((r) => (done = r)) },
+    })
+    const said = vi.spyOn(toast, 'error')
+    try {
+      await open('/settings/security', { providers: [company], data: (d) => void (d.auth.client = 'app') })
+      await choose('Company SSO')
+      await settle(() => shell.calls.length === 1, 'the sheet')
+      expect(choice('Company SSO')!.getAttribute('aria-busy')).toBe('true')
+      await click(buttonWith(t.settingsUi.back))
+      await settle(() => choices().length === 0, 'back on Security')
+      await act(async () => done({ result: 'failed', code: 'denied' }))
+      await settle(() => said.mock.calls.length === 1, 'the reason')
+      expect(locationText()).toBe('/settings/security')
+    } finally {
+      said.mockRestore()
+      shell.remove()
+    }
   })
 })
 

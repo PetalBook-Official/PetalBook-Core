@@ -53,8 +53,6 @@ export function SecurityPanel() {
 
 function Sections({ account }: { account: AccountInfo }) {
   const [passwordOpen, setPasswordOpen] = useState(false)
-  const [passwordBusy, setPasswordBusy] = useState(false)
-  const has = account.hasPassword
   // `?sso_error=` from a link that failed at the provider, and `?reverify_error=` from a verification that did: shown
   // once.
   const linkError = ssoErrorMessage(useParamOnce('sso_error'))
@@ -73,36 +71,56 @@ function Sections({ account }: { account: AccountInfo }) {
       <Reveal open={!!failure}>{failure && <FormMessage focusRef={messageRef}>{failure}</FormMessage>}</Reveal>
       <SignInMethods account={account} onPassword={() => setPasswordOpen(true)} />
       <SignedInDevices />
-      <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
-        <DialogContent sheet>
-          <DialogHeader>
-            <DialogTitle>{has ? t.settings.changePassword : t.settings.setPassword}</DialogTitle>
-            <DialogDescription className="sr-only">
-              {has ? t.settings.passwordIsSet : t.settings.setHelp}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <PasswordForm
-              account={account}
-              formId={PASSWORD_FORM}
-              onBusy={setPasswordBusy}
-              onDone={(message) => {
-                setPasswordOpen(false)
-                toast.success(message)
-              }}
-            />
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPasswordOpen(false)}>
-              {t.settings.cancel}
-            </Button>
-            <Button type="submit" form={PASSWORD_FORM} disabled={passwordBusy}>
-              {has ? t.settings.changePassword : t.settings.setPassword}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PasswordDialog account={account} open={passwordOpen} onOpenChange={setPasswordOpen} />
     </>
+  )
+}
+
+// Changing the password, or setting the first one.
+export function PasswordDialog({
+  account,
+  open,
+  onOpenChange,
+  onDone,
+}: {
+  account: AccountInfo
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onDone?: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const has = account.hasPassword
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent sheet>
+        <DialogHeader>
+          <DialogTitle>{has ? t.settings.changePassword : t.settings.setPassword}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {has ? t.settings.passwordIsSet : t.settings.setHelp}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <PasswordForm
+            account={account}
+            formId={PASSWORD_FORM}
+            onBusy={setBusy}
+            onDone={(message) => {
+              onOpenChange(false)
+              toast.success(message)
+              onDone?.()
+            }}
+          />
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            {t.settings.cancel}
+          </Button>
+          <Button type="submit" form={PASSWORD_FORM} disabled={busy}>
+            {has ? t.settings.changePassword : t.settings.setPassword}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -143,7 +161,11 @@ export function PasswordForm({
     setBusy(true)
     try {
       await api.changePassword(next)
-      if (!has) qc.setQueryData<AccountInfo>(keys.account, (prev) => prev && { ...prev, hasPassword: true })
+      if (!has) {
+        qc.setQueryData<AccountInfo>(keys.account, (prev) => prev && { ...prev, hasPassword: true })
+        // Its row in the list of the ways to sign in is the server's.
+        void qc.invalidateQueries({ queryKey: keys.account })
+      }
       onDone(has ? t.settings.done : t.settings.doneSet)
       return
     } catch (err) {

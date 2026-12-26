@@ -22,6 +22,7 @@ import {
   type NavBackState,
 } from './shell'
 import { ownStep } from './swiped'
+import { settingsPlace } from '@/components/settings/sections'
 
 // On a narrow screen, and on a wide one that is touched, every open layer (a dialog, a sheet, a menu, a popover, the
 // search, the version history) is a step of the browser's history, so that the system's back closes the topmost one and
@@ -365,17 +366,18 @@ function backState(some: boolean): NavBackState {
   if (root !== undefined) return { does: root ? 'web' : 'none', asks: false }
   if (!((stateNow().idx ?? 0) > 0)) return { does: 'none', asks: false }
   // The settings by their address too: it is there before they are drawn, and they are a step in the page all the same.
-  if (SETTINGS.test(win?.location.pathname ?? '')) return { does: 'web', asks: false }
+  if (settingsPlace(pathNow())) return { does: 'web', asks: false }
   const steps = [...inPage]
   return { does: steps.length > 0 ? 'web' : 'shell', asks: askers.size > 0 && !steps.some((s) => s.keeps) }
 }
 // By the address, which is there before its page is drawn. (The settings over a page are a step in it.)
 function rootNow() {
-  const path = win?.location.pathname ?? ''
-  if (SETTINGS.test(path) && (stateNow().idx ?? 0) > 0) return undefined
-  return fromRoot?.(path.replace(/^\/o\/[^/]+(?=\/|$)/, '') || '/')
+  const path = pathNow()
+  if (settingsPlace(path) && (stateNow().idx ?? 0) > 0) return undefined
+  return fromRoot?.(path)
 }
-const SETTINGS = /^(?:\/o\/[^/]+)?\/settings(?:\/[^/]+)?\/?$/
+// (Without the organization it is of.)
+const pathNow = () => (win?.location.pathname ?? '').replace(/^\/o\/[^/]+(?=\/|$)/, '') || '/'
 
 function settle() {
   asked = false

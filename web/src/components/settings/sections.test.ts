@@ -6,6 +6,7 @@ import {
   resolveSection,
   sectionFromPath,
   settingsPath,
+  settingsPlace,
   unavailableSections,
   visibleSections,
   type Visibility,
@@ -208,6 +209,16 @@ describe('settings addresses', () => {
     expect(sectionFromPath('/s/x/recent')).toBeUndefined()
     expect(sectionFromPath('/settingsx')).toBeUndefined()
     expect(settingsPath('members')).toBe('/settings/members')
+  })
+  it('knows the pages below a section, which are of that section, and nothing deeper', () => {
+    expect(settingsPlace('/settings/security/add')).toEqual({ section: 'security', below: 'add' })
+    expect(settingsPlace('/settings/security/add/')).toEqual({ section: 'security', below: 'add' })
+    expect(sectionFromPath('/settings/security/add')).toBe('security')
+    expect(settingsPlace('/settings/security')).toEqual({ section: 'security' })
+    expect(settingsPlace('/settings')).toEqual({})
+    for (const path of ['/settings/security/other', '/settings/profile/add', '/settings/nothing/add', '/s/settings/x'])
+      expect(settingsPlace(path), path).toBeNull()
+    expect(settingsPlace('/settings/security/add/more')).toBeNull()
   })
   it('asks for the first section there is when none, or one that is not available, is named', () => {
     expect(defaultSection(member)).toBe('profile')

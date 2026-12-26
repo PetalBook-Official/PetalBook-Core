@@ -4,12 +4,23 @@ import { act, useEffect, useLayoutEffect } from 'react'
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router'
 import { lang, t } from '@/i18n'
 import { languageName } from '@/i18n/languages'
+import { ts } from '@/i18n/signin'
 import { DEMO_ADMIN } from '@/api/fixtures/data/people'
 import { addSpaces } from '@/api/fixtures/data/scenes'
 import { AppPages } from '@/components/layout/AppPages'
 import { slideNow } from '@/components/ui/slide'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
-import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  byText,
+  click,
+  installDomShims,
+  locationText,
+  mount,
+  press,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // The settings in a window narrower than 768 px: a list, and each row opens a page over it.
@@ -71,7 +82,11 @@ afterEach(async () => {
 
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
 const list = () => dialog()?.querySelector<HTMLElement>('[data-slot="settings-list"]') ?? null
-const page = () => dialog()?.querySelector<HTMLElement>('[data-slot="settings-page"]:not([data-motion-ghost])') ?? null
+const pages = () => [
+  ...(dialog()?.querySelectorAll<HTMLElement>('[data-slot="settings-page"]:not([data-motion-ghost])') ?? []),
+]
+// The one on top.
+const page = () => pages().at(-1) ?? null
 const row = (id: string) => list()?.querySelector<HTMLElement>(`a[data-section="${id}"]`) ?? null
 const back = (of: HTMLElement | null) => of?.querySelector<HTMLElement>('[data-slot="settings-back"]')
 const named = () => {
@@ -204,6 +219,101 @@ describe('a page of the settings in a narrow window', () => {
   })
 })
 
+// The button of Security that opens the page below it, and that page.
+const adds = () => byText('[data-slot="settings-page"]:not([data-motion-ghost]) button', ts.methods.addTitle)
+async function openAdd() {
+  await settle(() => adds() != null, 'Security')
+  await click(adds())
+  await settle(() => locationText() === '/settings/security/add', 'the page below it')
+}
+
+describe('a page below a section in a narrow window', () => {
+  it('comes over the section, which stays as it was, and back leads there, then to the list, then out', async () => {
+    await open(['/me', { pathname: '/settings', state: from() }])
+    await click(row('security'))
+    const security = page()!
+    const scroller = security.querySelector<HTMLElement>('[data-slot="settings-scroll"]')!
+    scroller.scrollTop = 80
+    await settle(() => adds() != null, 'its button')
+    const focus = vi.spyOn(adds()!, 'focus')
+    const scrolls = vi.fn()
+    adds()!.scrollIntoView = scrolls
+    await openAdd()
+    // (A button half under the bar is not scrolled out of there by being pressed, nor by being come back to.)
+    expect(scrolls).not.toHaveBeenCalled()
+    expect(pages()).toHaveLength(2)
+    expect(security.hasAttribute('inert')).toBe(true)
+    expect(named()).toBe(ts.methods.addTitle)
+    expect(document.activeElement?.textContent).toBe(ts.methods.addTitle)
+    expect(page()!.contains(document.activeElement)).toBe(true)
+    // Its name is in the bar and nowhere else.
+    expect([...page()!.querySelectorAll('h1, h2, h3')].map((h) => h.textContent)).toEqual([ts.methods.addTitle])
+    await click(back(page()))
+    await settle(() => locationText() === '/settings/security', 'Security')
+    expect(pages()).toEqual([security])
+    expect(security.hasAttribute('inert')).toBe(false)
+    expect(security.querySelector('[data-slot="settings-scroll"]')).toBe(scroller)
+    expect(scroller.scrollTop).toBe(80)
+    expect(document.activeElement).toBe(adds())
+    expect(scrolls).not.toHaveBeenCalled()
+    expect(focus.mock.calls.length).toBeGreaterThan(1)
+    for (const [how] of focus.mock.calls) expect(how).toEqual({ preventScroll: true })
+    expect(named()).toBe(t.settingsUi.sections.security)
+    await click(back(page()))
+    await settle(() => locationText() === '/settings', 'the list')
+    expect(document.activeElement).toBe(row('security'))
+    await click(back(list()))
+    await settle(() => locationText() === '/me', 'closed')
+  })
+
+  it('Escape closes it alone, and the step back of the browser does as well', async () => {
+    await open(['/me', { pathname: '/settings', state: from() }])
+    await click(row('security'))
+    await openAdd()
+    await press(page()!, 'Escape')
+    await settle(() => locationText() === '/settings/security', 'Security')
+    await openAdd()
+    await act(async () => void navigate(-1))
+    expect(locationText()).toBe('/settings/security')
+    expect(pages()).toHaveLength(1)
+  })
+
+  it('opened by a link, back puts the section in its place, and the list after that', async () => {
+    await open(['/me', { pathname: '/settings/security/add', state: from() }])
+    expect(named()).toBe(ts.methods.addTitle)
+    await click(back(page()))
+    await settle(() => locationText() === '/settings/security', 'Security')
+    await click(back(page()))
+    await settle(() => locationText() === '/settings', 'the list')
+    await click(back(list()))
+    await settle(() => locationText() === '/me', 'closed')
+  })
+
+  it('in a window that got wide, Close leaves the settings, whatever is under it', async () => {
+    await open(['/me', { pathname: '/settings', state: from() }])
+    await click(row('security'))
+    await openAdd()
+    await setWidth(1024)
+    await click(dialog()!.querySelector('[data-slot="settings-close"]'))
+    await settle(() => locationText() === '/me', 'closed')
+  })
+
+  it('a section chosen in its place in a wide window leads to the list when it is narrow again', async () => {
+    await open(['/me', { pathname: '/settings', state: from() }])
+    await click(row('security'))
+    await openAdd()
+    await setWidth(1024)
+    await click(
+      [...dialog()!.querySelectorAll('nav a')].find((a) => a.textContent === t.settingsUi.sections.preferences),
+    )
+    await setWidth(375)
+    await click(back(page()))
+    await settle(() => locationText() === '/settings', 'the list')
+    await click(back(list()))
+    await settle(() => locationText() === '/me', 'closed')
+  })
+})
+
 describe('across 768 px', () => {
   const field = () => page()!.querySelector<HTMLInputElement>('input')!
   it('the page stays, with what was typed', async () => {
@@ -319,6 +429,43 @@ describe('the way a page comes and goes', () => {
     // Another page opened at once: nothing of the one before is left.
     await click(row('members'))
     expect(ghost.isConnected).toBe(false)
+  })
+
+  it('a page below a section slides over it, and back the other way as a copy', async () => {
+    await open()
+    await click(row('security'))
+    await openAdd()
+    expect(slides()).toHaveLength(2)
+    expect(slides()[1]!.el).toBe(page())
+    // Each is a layer of its own: the bar of what is further down never shows over one that moves.
+    for (const el of [list()!, ...pages()]) expect(el.classList).toContain('isolate')
+    // The section gives way under it, not the list.
+    const aside = played.filter((p) => p.frames.some((f) => String(f.transform).includes('-33')))
+    expect(aside.at(-1)!.el).toBe(pages()[0])
+    await click(back(page()))
+    await settle(() => locationText() === '/settings/security', 'Security')
+    expect(slides()).toHaveLength(3)
+    expect(slides()[2]!.el.hasAttribute('data-motion-ghost')).toBe(true)
+    expect(slides()[2]!.el.previousElementSibling?.previousElementSibling).toBe(pages()[0])
+    swipe(false)
+    // A swipe that the browser has drawn has no motion of its own.
+    await openAdd()
+    expect(slides()).toHaveLength(4)
+    await act(async () => {
+      swipe(true)
+      void navigate(-1)
+    })
+    expect(locationText()).toBe('/settings/security')
+    expect(slides()).toHaveLength(4)
+  })
+
+  it('in a wide window no page slides, there or back', async () => {
+    width = 1024
+    await open(['/settings/security'])
+    await openAdd()
+    await click(back(page()))
+    await settle(() => locationText() === '/settings/security', 'Security')
+    expect(slides()).toHaveLength(0)
   })
 
   it.each([

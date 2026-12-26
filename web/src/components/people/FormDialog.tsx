@@ -16,7 +16,7 @@ export function AddButton({ children, className, onClick, ...props }: ComponentP
       className={cn('shrink-0 data-disabled:cursor-default data-disabled:opacity-50', className)}
       onClick={(e) => {
         // Not every browser focuses a button that is clicked, and the dialog gives focus back to what had it.
-        e.currentTarget.focus()
+        e.currentTarget.focus({ preventScroll: true })
         onClick?.(e)
       }}
       {...props}

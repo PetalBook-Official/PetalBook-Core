@@ -18,6 +18,7 @@ import { tp } from '@/i18n/people'
 import { ts } from '@/i18n/signin'
 import {
   byLabel,
+  byText,
   click,
   installDomShims,
   locationState,
@@ -49,7 +50,7 @@ afterEach(async () => {
 
 const routes = (
   <Routes>
-    <Route path="/settings/:section?" element={<SettingsRoute />} />
+    <Route path="/settings/*" element={<SettingsRoute />} />
     <Route path="*" element={<div data-testid="elsewhere">elsewhere</div>} />
   </Routes>
 )
@@ -289,6 +290,75 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(locationText()).toBe('/s/default/recent')
   })
 
+  describe('the page below Security', () => {
+    const names = () => [...dialog()!.querySelectorAll('header h2')].filter((h) => !h.closest('[inert]'))
+    const start = async (entries: Parameters<typeof mount>[1]['entries']) => {
+      m = await mount(routes, { entries, index: entries!.length - 1, signIn: true, fixtures: { mode: 'accounts' } })
+      await settle(() => navLinks().length > 0, 'dialog')
+    }
+    const from = { from: '/s/default/recent' }
+    const opened = async () => {
+      await start(['/s/default/recent', { pathname: '/settings/security', state: from }])
+      await settle(() => byText('button', ts.methods.addTitle) != null, 'Security')
+      await click(byText('button', ts.methods.addTitle))
+      await settle(() => locationText() === '/settings/security/add', 'the page')
+    }
+    const arrow = () => dialog()!.querySelector<HTMLElement>('[data-slot="settings-back"]')
+
+    it('has a name and a way back in the header, once, with Security selected beside it', async () => {
+      await opened()
+      expect(names().map((h) => h.textContent)).toEqual([ts.methods.addTitle])
+      expect(document.activeElement).toBe(names()[0])
+      expect(document.title).toContain(ts.methods.addTitle)
+      expect(dialog()!.querySelector('nav [aria-current="page"]')!.textContent).toBe(t.settingsUi.sections.security)
+      const shown = [...dialog()!.querySelectorAll('h1, h2, h3, h4')].filter((h) => !h.closest('[inert]'))
+      expect(shown.filter((h) => h.textContent === ts.methods.addTitle)).toHaveLength(1)
+      const scroller = dialog()!.querySelector('[data-slot="settings-scroll"]')!
+      scroller.scrollTop = 90
+      await click(arrow())
+      await settle(() => locationText() === '/settings/security', 'back on Security')
+      expect(names().map((h) => h.textContent)).toEqual([t.settingsUi.sections.security])
+      expect(dialog()!.querySelector('[data-slot="settings-scroll"]')).toBe(scroller)
+      expect(scroller.scrollTop).toBe(90)
+      expect(document.activeElement).toBe(byText('button', ts.methods.addTitle))
+      // The step was taken back: one Close leaves.
+      await click(byText('button', t.settingsUi.close))
+      await settle(() => locationText() === '/s/default/recent', 'closed')
+    })
+
+    it('Escape and Close leave the settings from it, to where the person was', async () => {
+      await opened()
+      await press(dialog()!, 'Escape')
+      await settle(() => locationText() === '/s/default/recent', 'closed')
+    })
+
+    it('another section takes its place, and Close still leads to where the person was', async () => {
+      await opened()
+      const link = (name: string) => [...dialog()!.querySelectorAll('nav a')].find((a) => a.textContent === name)
+      await click(link(t.settingsUi.sections.preferences))
+      await settle(() => locationText() === '/settings/preferences', 'the section')
+      expect(names().map((h) => h.textContent)).toEqual([t.settingsUi.sections.preferences])
+      await click(byText('button', t.settingsUi.close))
+      await settle(() => locationText() === '/s/default/recent', 'closed')
+    })
+
+    it('Security beside it is the way back', async () => {
+      await opened()
+      await click(dialog()!.querySelector('nav [aria-current="page"]'))
+      await settle(() => locationText() === '/settings/security', 'back on Security')
+      await click(byText('button', t.settingsUi.close))
+      await settle(() => locationText() === '/s/default/recent', 'closed')
+    })
+
+    it('opened by a link, back puts Security in its place', async () => {
+      await start([{ pathname: '/settings/security/add', state: null }])
+      await settle(() => names()[0]?.textContent === ts.methods.addTitle, 'the page')
+      await click(arrow())
+      await settle(() => locationText() === '/settings/security', 'Security')
+      await settle(() => byText('button', ts.methods.addTitle) != null, 'its button')
+    })
+  })
+
   it('Escape closes it; a deep link with nowhere to return to closes to the top', async () => {
     await open('/settings/preferences')
     await press(dialog()!, 'Escape')
@@ -314,6 +384,11 @@ describe('the settings dialog, single-user mode', () => {
       t.settingsUi.sections.import,
       t.settingsUi.sections.about,
     ])
+  })
+
+  it('the page below a section that is not there goes where the section does', async () => {
+    await open('/settings/security/add')
+    await settle(() => locationText() === '/settings/preferences', 'the preferences')
   })
 
   it('/settings opens the preferences; the account, sync and users sections are not there', async () => {

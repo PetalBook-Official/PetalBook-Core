@@ -262,6 +262,7 @@ export const signinZhCN = {
     actionsFor: (name: string) => `${name} 的操作`,
     onlyWay: '这是你唯一的登录方式，请先添加另一种。',
     addTitle: '添加登录方式',
+    addHelp: '添加后即可用它登录这个账号。',
   },
   identities: {
     linkTo: '关联登录方式',
