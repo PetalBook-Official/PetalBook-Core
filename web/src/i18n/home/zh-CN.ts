@@ -97,7 +97,7 @@ export const homeZhCN = {
     saving: '正在保存…',
     saved: '已存入收件箱',
     failed: '保存失败',
-    hint: 'Ctrl 或 ⌘ 加回车保存',
+    hint: (keys: string) => `按 ${keys} 保存`,
   },
   cont: {
     title: '继续写',

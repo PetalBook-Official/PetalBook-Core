@@ -3,6 +3,7 @@ import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { useCreatePage, useSession } from '@/api/hooks'
 import { FormMessage } from '@/components/auth/Field'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { captureKey, loadCapture, makeNote, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
@@ -65,7 +66,9 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
       />
       <FormMessage>{error}</FormMessage>
       <div className="flex items-center justify-between gap-2">
-        <span className="hidden text-xs text-muted-foreground @xl:inline">{th.quick.hint}</span>
+        <span className="hidden text-xs text-muted-foreground @xl:inline">
+          {th.quick.hint(shortcutText('Mod-Enter'))}
+        </span>
         <Button
           type="submit"
           size="sm"

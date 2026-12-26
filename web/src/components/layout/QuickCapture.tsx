@@ -42,6 +42,7 @@ import { failureText } from '@/lib/failure'
 import { browserCodec, prepareImage } from '@/lib/imageCompress'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { cn } from '@/lib/utils'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { t } from '@/i18n'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { useSpaceState, useToldByToast } from './useSpaceState'
@@ -473,7 +474,9 @@ function CaptureForm({
             >
               <ImagePlus />
             </Button>
-            <span className="hidden text-xs text-muted-foreground sm:inline">{t.capture.shortcutHint}</span>
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              {t.capture.shortcutHint(shortcutText('Mod-Enter'))}
+            </span>
           </div>
           <div className="ml-auto flex gap-2">
             <Button type="button" variant="outline" onClick={onClose}>

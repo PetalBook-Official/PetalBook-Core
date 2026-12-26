@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Steps } from '@/components/ui/motion'
 import { SteadyLabel } from '@/components/ui/steady-label'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { tourSteps, type TourStep } from '@/lib/onboarding'
 import { adminPath } from '@/lib/urls'
@@ -143,7 +144,7 @@ export function Tour({
               </>
             ) : (
               <DialogDescription className="text-sm leading-relaxed">
-                {'body' in text ? text.body : ''}
+                {'body' in text ? (typeof text.body === 'function' ? text.body(shortcutText('Mod-k')) : text.body) : ''}
               </DialogDescription>
             )}
             {id === 'device' && <KeepSwitch on={keep} onChange={setKeep} />}

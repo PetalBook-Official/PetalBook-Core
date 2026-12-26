@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useStays } from '@/components/ui/motion'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { t } from '@/i18n'
 import type { EditMode } from '@/source/editMode'
 
@@ -124,7 +125,7 @@ export function PageActions({
                 variant="ghost"
                 disabled={!canSave}
                 onClick={onSave}
-                title={t.editor.saveVersionHint}
+                title={t.editor.saveVersionHint(shortcutText('Mod-s'))}
                 aria-label={t.editor.saveVersion}
                 className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
               >

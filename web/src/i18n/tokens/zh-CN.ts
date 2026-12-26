@@ -32,7 +32,7 @@ export const tokensZhCN = {
   secretHelp: '关闭此处后将无法再次查看令牌。令牌丢失后只能吊销，再重新创建。',
   copy: '复制',
   copied: '已复制',
-  copyFailed: '无法复制；令牌已被选中，请按 Ctrl+C。',
+  copyFailed: (keys: string) => `无法复制；令牌已被选中，请按 ${keys}。`,
   done: '已保存',
   yours: '你的令牌',
   none: '尚无令牌。',

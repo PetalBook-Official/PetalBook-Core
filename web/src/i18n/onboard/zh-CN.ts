@@ -34,7 +34,8 @@ export const onboardZhCN = {
       },
       search: {
         title: '搜索',
-        body: '按 Ctrl+K（Mac 上为 ⌘K），或点击侧边栏顶部的搜索框（手机上为屏幕底部的「搜索」），可按标题、正文、标签和来源搜索，也可按日期筛选。',
+        body: (keys: string) =>
+          `按 ${keys}，或点击侧边栏顶部的搜索框（手机上为屏幕底部的「搜索」），可按标题、正文、标签和来源搜索，也可按日期筛选。`,
         action: '打开搜索',
       },
       repo: {

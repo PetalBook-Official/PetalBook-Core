@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input'
 import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/tokens'
 import { Feature } from '@/lib/features'
@@ -362,7 +363,7 @@ function FreshToken({ created, onDone }: { created: CreatedToken; onDone: () => 
         </Button>
       </div>
       <span role="status" className="text-xs text-destructive">
-        {failed ? tk.copyFailed : ''}
+        {failed ? tk.copyFailed(shortcutText('Mod-c')) : ''}
       </span>
     </div>
   )

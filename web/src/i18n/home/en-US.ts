@@ -137,7 +137,7 @@ export const homeEn: HomeMessages = {
     saving: 'Saving…',
     saved: 'Put in the inbox',
     failed: 'Could not save',
-    hint: 'Ctrl or ⌘ plus Enter saves',
+    hint: (keys) => `${keys} to save`,
   },
   cont: {
     title: 'Continue writing',

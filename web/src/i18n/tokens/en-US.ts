@@ -34,7 +34,7 @@ export const tokensEn: TokensMessages = {
   secretHelp: 'Once you close this you cannot see it again. If you lose it, revoke it and create another.',
   copy: 'Copy',
   copied: 'Copied',
-  copyFailed: 'Could not copy; it is selected, press Ctrl+C.',
+  copyFailed: (keys) => `Could not copy; it is selected, press ${keys}.`,
   done: 'I have saved it',
   yours: 'Your tokens',
   none: 'You have no tokens yet.',

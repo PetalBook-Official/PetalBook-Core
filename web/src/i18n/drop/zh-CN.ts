@@ -36,7 +36,7 @@ export const dropZhCN = {
     showLess: '收起',
     copy: '复制',
     copied: '已复制',
-    copyFailed: '无法自动复制：文字已选中，请按 Ctrl+C（⌘+C）。',
+    copyFailed: (keys: string) => `无法自动复制：文字已选中，请按 ${keys}。`,
     download: '下载',
     pin: '置顶',
     unpin: '取消置顶',
