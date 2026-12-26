@@ -172,6 +172,28 @@ describe('any other link with an address', () => {
     expect(codeField()).toBeNull()
   })
 
+  it('takes a code that was mailed before the page was opened again, at a limit or without asking for another', async () => {
+    for (const limited of [true, false]) {
+      await open({ proof: 'code' })
+      m!.fx.data.auth.inviteCode = { tries: 0, expires: Date.now() + 10 * 60_000 }
+      await settle(() => button(ts.inviteAddress.haveCode) !== undefined, 'the way to enter a code')
+      if (limited) {
+        m!.fx.fail('POST', '/api/invites/code/begin', 429, { code: 'rate_limited' })
+        await click(button(ts.inviteAddress.send))
+        await settle(() => text().includes(ts.login.rateLimited), 'the limit')
+      }
+      await click(button(ts.inviteAddress.haveCode))
+      await settle(() => codeField() !== null, 'the code step')
+      // This page sent none: it does not say that it did.
+      expect(text()).toContain(ts.inviteAddress.enter(EMAIL))
+      expect(text()).not.toContain(ts.emailCode.sent(EMAIL))
+      await type(codeField(), EMAIL_CODE)
+      await form()
+      expect(sent('/api/invites/code/begin')).toHaveLength(limited ? 1 : 0)
+      await m!.unmount()
+    }
+  })
+
   it('offers a signed-in person their own account first, and the code step behind "use another account"', async () => {
     await open({ proof: 'code' }, true)
     await settle(() => $('[data-slot="invite-accept-account"]') !== null, 'the offer')

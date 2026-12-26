@@ -2762,7 +2762,7 @@ opening its link. So the address is proved first, and only then is anybody looke
 | `""` | the invitation carries no address | the form, or accepting as the person who is signed in |
 | `done` | **the link itself proves the address**: the site's own sender mailed it and it was not handed to its maker; or `token` is the one a right code gave | by `account`, below |
 | `code` | any other link with an address: one that was handed over to be copied, or that an organization's own mail server sent | mails a code to the address and asks for it (`POST /api/invites/code/begin`, `…/finish`) |
-| `off` | any other link with an address, while the site sends no mail, or no longer takes that address | offers to sign in, and the form. An account made here gets no address |
+| `off` | any other link with an address, while the site sends no mail; and **every** link, a proving one and the `token` of a code included, whose address the site no longer takes (`users.emailNonAscii` was switched off) | offers to sign in, and the form. An account made here gets no address |
 
 - **A link proves the address** when it was mailed by the site's sender. The server records that (`invites.proves`) only
   after the message was taken by that sender's queue. A link whose `token` is in an answer never proves anything, nor
@@ -2777,6 +2777,9 @@ opening its link. So the address is proved first, and only then is anybody looke
   minutes wherever an invitation's token is taken (`check`, `accept`, `POST /api/account/invites/accept`, and a provider's
   `start` with `intent: "invite"`). The link itself goes on asking for a code, because its maker may have it too:
   somebody who opens it again asks for another code.
+- **A code that was mailed can be entered without asking for another**: the page offers it beside the button that sends
+  one, because a page that was opened again (a phone that went to the mail app and back) may meet the limits of `begin`
+  while the code still works.
 - **An invitation is used once**, whichever token used it.
 
 ### `POST /api/invites/check` (public)
@@ -2885,7 +2888,8 @@ Refused, in this order:
   account alone. `?sso_error=email_in_use` when an account has the address, the recycle bin included.
 - `proof` `code`: accepted, like `done`, only when the provider vouches for this very address, which is proof as well.
   Else `?sso_error=invite_code_required`, before anybody is looked up.
-- `proof` `off`: as `code` when the provider vouches for this very address; else as an invitation without an address.
+- `proof` `off`: as `code` when the provider vouches for this very address and the site takes it; else as an invitation
+  without an address.
 
 **A person who is signed in** accepts with `POST /api/account/invites/accept` and needs no code: the account must hold the
 address verified already. Only the caller's own addresses are read, so `403 invite_other_address` says nothing of others.

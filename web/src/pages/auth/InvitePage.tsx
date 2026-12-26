@@ -11,7 +11,7 @@ import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
 import { useInviteCode } from '@/components/auth/useInviteCode'
-import { ProviderActions } from '@/components/auth/ProviderButtons'
+import { ProviderActions, QUIET } from '@/components/auth/ProviderButtons'
 import { goingFrame, useGoing } from '@/components/auth/going'
 import { GoingCancel } from '@/components/auth/GoingTo'
 import { signsInByShell } from '@/lib/shell'
@@ -303,7 +303,7 @@ function InviteForm() {
   const view = asMe
     ? 'account'
     : invite.proof === 'code'
-      ? code.sent
+      ? code.entering
         ? 'code'
         : 'confirm'
       : invite.proof === 'done' && (invite.account === 'exists' || invite.account === 'deleted')
@@ -350,12 +350,16 @@ function InviteForm() {
           <Button type="button" className="min-h-10" busy={code.sending} onClick={() => void code.send()}>
             {code.sending ? ts.emailCode.sending : ts.inviteAddress.send}
           </Button>
+          <button type="button" className={QUIET} onClick={code.enter} disabled={code.sending}>
+            {ts.inviteAddress.haveCode}
+          </button>
           {providerButtons(true)}
         </div>
       )}
       {view === 'code' && (
         <EmailCodeStep
           address={email}
+          lead={code.sent ? undefined : ts.inviteAddress.enter(email)}
           onSubmit={(c) => void code.finish(c)}
           onResend={() => void code.send()}
           resendIn={code.resendIn}

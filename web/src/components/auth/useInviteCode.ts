@@ -17,7 +17,8 @@ export function useInviteCode({
   onProved: (answer: InviteCodeAnswer) => void
   onStale: () => void
 }) {
-  // A code was sent: the step that takes it.
+  // The step that takes the code: this page had one sent, or the person has one from before the page was opened again.
+  const [entering, setEntering] = useState(false)
   const [sent, setSent] = useState(false)
   const [sending, setSending] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -33,6 +34,7 @@ export function useInviteCode({
   }, [until, now])
 
   const reset = () => {
+    setEntering(false)
     setSent(false)
     setSending(false)
     setChecking(false)
@@ -50,6 +52,12 @@ export function useInviteCode({
     else say(err instanceof ApiError ? err.message : t.auth.failed)
   }
 
+  // A code mailed earlier still works, also while a limit refuses another.
+  const enter = () => {
+    say('')
+    setEntering(true)
+  }
+
   const send = async () => {
     if (sending) return
     setSending(true)
@@ -61,7 +69,8 @@ export function useInviteCode({
       setNow(at)
       setUntil(at + r.resendAfter * 1000)
       say('')
-      if (sent) setInfo(ts.emailCode.resent)
+      if (entering) setInfo(ts.emailCode.resent)
+      setEntering(true)
       setSent(true)
     } catch (err) {
       refused(err)
@@ -87,9 +96,11 @@ export function useInviteCode({
   }
 
   return {
+    entering,
     sent,
     sending,
     checking,
+    enter,
     send,
     finish,
     reset,

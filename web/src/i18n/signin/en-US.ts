@@ -178,6 +178,8 @@ export const signinEn: SigninMessages = {
     confirm: (email: string) =>
       `This invitation was sent to ${email}. Confirm that the address is yours: a code will be sent to it.`,
     send: 'Send code',
+    haveCode: 'I already have a code',
+    enter: (email: string) => `Enter the code that was sent to ${email}.`,
     expired: 'The confirmation of the address has expired. Confirm it again.',
     off: (email: string) =>
       `This invitation was sent to ${email}. The address cannot be confirmed at present, so a new account gets no email address.`,

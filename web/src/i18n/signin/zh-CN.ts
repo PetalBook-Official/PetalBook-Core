@@ -165,6 +165,8 @@ export const signinZhCN = {
   inviteAddress: {
     confirm: (email: string) => `此邀请发送至 ${email}。请先确认该邮箱属于你：系统会向它发送一个验证码。`,
     send: '发送验证码',
+    haveCode: '已有验证码',
+    enter: (email: string) => `请输入发送到${named(email)}的验证码。`,
     expired: '邮箱确认已过期，请重新确认。',
     off: (email: string) => `此邀请发送至 ${email}。目前无法确认该邮箱，因此新建的账号不带邮箱地址。`,
     haveAccount: '如果你已有账号，请直接登录。',
