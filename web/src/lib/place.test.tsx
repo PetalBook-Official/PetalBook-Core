@@ -6,6 +6,9 @@ import { api } from '@/api/client'
 import { ConflictDialog } from '@/components/editor/ConflictDialog'
 import { dictionaries } from '@/i18n'
 import { apiErrorText } from '@/i18n/apiErrors'
+import { tcn } from '@/i18n/connection'
+import { connectionEn } from '@/i18n/connection/en-US'
+import { connectionZhCN } from '@/i18n/connection/zh-CN'
 import { inPlace, notePlace } from './place'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -25,6 +28,17 @@ const said = (v: unknown): string[] =>
 it('has words for this computer that name no server, engine or browser', () => {
   for (const d of Object.values(dictionaries))
     for (const s of said(d.local)) expect(s).not.toMatch(/server|engine|browser|服务器|引擎|浏览器/i)
+})
+
+it('says on this computer that the app does not answer, never that there is no connection', () => {
+  const connected = tcn.label.away
+  notePlace({ mode: 'single', local: { multiSpace: true } })
+  expect(tcn.label.away).not.toBe(connected)
+  expect(tcn.tryAgain).not.toBe('')
+  for (const d of [connectionEn, connectionZhCN])
+    for (const s of said(d.local)) expect(s).not.toMatch(/connect|server|network|engine|连接|服务器|网络|引擎/i)
+  notePlace({ mode: 'accounts' })
+  expect(tcn.label.away).toBe(connected)
 })
 
 it('takes the place from what the session says', async () => {

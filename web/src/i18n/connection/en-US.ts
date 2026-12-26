@@ -70,4 +70,55 @@ export const connectionEn: ConnectionMessages = {
     again: 'Sign-in was not completed. Try again.',
     code: 'Sign-in was not completed. Request a new code.',
   },
+  // On this computer's own pages (lib/place). A part named here takes the place of the whole part above.
+  local: {
+    reach: {
+      offline: { title: 'PetalBook is not responding', body: 'The app keeps trying. If this goes on, restart it.' },
+      none: { title: 'PetalBook is not responding', body: 'The app keeps trying. If this goes on, restart it.' },
+      network: { title: 'PetalBook is not responding', body: 'The app keeps trying. If this goes on, restart it.' },
+      server: { title: 'PetalBook is not responding', body: 'The app keeps trying. If this goes on, restart it.' },
+    },
+    notKept: 'This page cannot be shown right now. It opens by itself when PetalBook responds again.',
+    screen: 'It opens by itself when PetalBook responds again.',
+    label: {
+      away: 'PetalBook is not responding',
+      unstable: 'PetalBook does not always respond.',
+      slow: 'PetalBook is responding slowly',
+      loading: 'Loading is taking longer than usual.',
+    },
+    bar: {
+      region: 'Status',
+      reason: { offline: '', network: '', server: '' },
+      kept: 'What you wrote is kept on this computer and will be saved when PetalBook responds again.',
+      keptBrief: 'Your text is kept on this computer and saved later.',
+      keptShort: 'Your text is kept',
+      trying: 'Trying again',
+      still: 'Still not responding',
+      back: 'PetalBook is responding again',
+    },
+    under: {
+      page: {
+        title: 'This page cannot be opened right now',
+        body: 'It opens by itself when PetalBook responds again.',
+      },
+      part: { title: 'This cannot be loaded right now', body: 'The app keeps trying.' },
+    },
+    kept: {
+      at: (when) => `This is the version from ${when}.`,
+      asking: 'Updating…',
+      later: 'You can edit it when PetalBook responds again.',
+    },
+    unread: {
+      title: 'PetalBook is not responding. This page cannot be opened right now',
+      kept: 'What you wrote is kept on this computer.',
+      asking: 'Waiting for PetalBook to respond…',
+      back: 'PetalBook is responding again',
+      open: 'Open the page',
+    },
+    write: {
+      notSent: 'PetalBook is not responding. The change was not made.',
+      unknown: 'It could not be confirmed that the change was made. Try again.',
+      unknownCheck: 'It could not be confirmed that the change was made. Check the result before you try again.',
+    },
+  },
 }

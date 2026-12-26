@@ -81,4 +81,52 @@ export const connectionZhCN = {
     again: '登录未完成，请重试。',
     code: '登录未完成，请重新获取验证码。',
   },
+  // 这台电脑上的页面（lib/place）没有网络连接可言：没有响应的是应用本身。这里写出的部分整段替换上面的同名部分。
+  local: {
+    reach: {
+      offline: { title: 'PetalBook 没有响应', body: '应用会继续尝试。如仍未恢复，请重新启动应用。' },
+      none: { title: 'PetalBook 没有响应', body: '应用会继续尝试。如仍未恢复，请重新启动应用。' },
+      network: { title: 'PetalBook 没有响应', body: '应用会继续尝试。如仍未恢复，请重新启动应用。' },
+      server: { title: 'PetalBook 没有响应', body: '应用会继续尝试。如仍未恢复，请重新启动应用。' },
+    },
+    notKept: '暂时无法显示这一页。PetalBook 恢复响应后会自动打开。',
+    screen: 'PetalBook 恢复响应后会自动打开。',
+    label: {
+      away: 'PetalBook 没有响应',
+      unstable: 'PetalBook 的响应不稳定。',
+      slow: 'PetalBook 响应较慢',
+      loading: '加载时间比平时长。',
+    },
+    bar: {
+      region: '状态',
+      reason: { offline: '', network: '', server: '' },
+      kept: '已写的内容保存在这台电脑上，PetalBook 恢复响应后会自动保存到页面。',
+      keptBrief: '已写的内容保存在这台电脑上，稍后会自动保存到页面。',
+      keptShort: '内容保存在这台电脑上',
+      trying: '正在重试',
+      still: '仍没有响应',
+      back: 'PetalBook 已恢复响应',
+    },
+    under: {
+      page: { title: '暂时打不开这一页', body: 'PetalBook 恢复响应后会自动打开。' },
+      part: { title: '暂时无法加载', body: '应用会继续尝试。' },
+    },
+    kept: {
+      at: (when: string) => `这是 ${when} 的版本。`,
+      asking: '正在更新…',
+      later: 'PetalBook 恢复响应后可以编辑。',
+    },
+    unread: {
+      title: 'PetalBook 没有响应，暂时打不开这一页',
+      kept: '已写的内容保存在这台电脑上。',
+      asking: '正在等待 PetalBook 响应…',
+      back: 'PetalBook 已恢复响应',
+      open: '打开页面',
+    },
+    write: {
+      notSent: 'PetalBook 没有响应。更改未生效。',
+      unknown: '无法确认更改是否已生效。请重试。',
+      unknownCheck: '无法确认更改是否已生效。重试前请先查看结果。',
+    },
+  },
 }

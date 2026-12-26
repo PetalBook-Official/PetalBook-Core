@@ -4,6 +4,19 @@ import { connectionEn } from './connection/en-US.ts'
 import { connectionZhCN } from './connection/zh-CN.ts'
 import type { ConnectionMessages } from './connectionTypes.ts'
 import { pick } from './current.ts'
+import { inPlace } from '../lib/place.ts'
 
 export type { ConnectionMessages }
-export const tcn: ConnectionMessages = pick({ 'en-US': connectionEn, 'zh-CN': connectionZhCN })
+const words: ConnectionMessages = pick({ 'en-US': connectionEn, 'zh-CN': connectionZhCN })
+
+// The pages of this person's own computer have no connection that comes and goes: what does not answer is the app itself.
+// Where the data is becomes known with the session, so each word is chosen as it is read.
+const local: Partial<ConnectionMessages> = words.local
+export const tcn = Object.defineProperties({} as ConnectionMessages, {
+  ...Object.fromEntries(
+    (Object.keys(words) as (keyof ConnectionMessages)[]).map((key) => [
+      key,
+      { enumerable: true, get: () => inPlace(words[key], local[key] ?? words[key]) },
+    ]),
+  ),
+})
