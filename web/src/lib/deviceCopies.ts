@@ -1,17 +1,30 @@
-// The spaces a phone's app keeps on the device (docs/design/milestones/server-spaces-offline.md, §4.3): what the engine
+// The spaces an app keeps on the device (docs/design/milestones/server-spaces-offline.md, §4.3): what the engine
 // says of them, which of them are asked of it (lib/deviceSides), and what in them the server does not have.
 //
 //   - Without a connection every space whose copy can be opened goes to the device at once.
 //   - With one again it is handed back: once nobody types on a page of it, what this window has of it is on the device,
 //     and the engine says that the server has everything (`settle`). Until then it stays with the device, and says why.
+//   - The windows of an app are on the same side. Any of them moves a space to the device, and one leads and hands it back
+//     (lib/otherWindows): all of them have to be ready, and again once the server has everything. Alone, a window leads.
 //   - Without the engine, or with one that does not write yet, nothing here does anything.
 
-import { toDevice, type ToDevice } from '@/api/engine'
+import { onEngineBack, toDevice, type ToDevice } from '@/api/engine'
 import type { Page } from '@/api/types'
 import { connection } from '@/api/exchange'
 import { storedDraftsOf } from '@/editor/draftStore'
 import { editorsOf, savesOf, type SaveController } from '@/editor/saveController'
-import { copiesOf, deviceWrites, isHere, moveSpace, noteSidesKnown, sideOf, spacesHere } from './deviceSides'
+import {
+  copiesOf,
+  deviceWrites,
+  isHere,
+  moveSpace,
+  noteSidesKnown,
+  sideOf,
+  spacesHere,
+  turned,
+  turnSpace,
+} from './deviceSides'
+import { joinWindows, SILENT } from './otherWindows'
 import { keepsSpaces, onCopiesChanged } from './shell'
 
 export interface Copy {
@@ -71,6 +84,13 @@ export const handBack = {
   // After an answer that was no: this, twice as long each time, up to the longest.
   first: 5_000,
   longest: 5 * 60_000,
+  // Another window gets its pages ready, which takes the time that nobody types and a save.
+  ready: 30_000,
+  // It says that nothing came in between. What is written there meanwhile waits for three times as long at most, and the
+  // space is not handed back after twice as long.
+  word: 5_000,
+  // A window that has opened asks again whom the spaces are asked of.
+  learn: 250,
 }
 
 /** So many days after the person was told of them, texts kept beside a space are deleted (client/copies, goneKeep). */
@@ -113,7 +133,28 @@ export const copiedPage = (space: string, page: string): Promise<Page | null> =>
 // The first copy is whole, and it is not going.
 export const opens = (c: Copy): boolean => c.synced !== undefined && !['making', 'removing'].includes(c.state)
 
+// A copy of which nothing is known yet.
+const NOT_YET = { state: 'making' } as Copy
+
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+// What the windows say to each other.
+type Said =
+  // A space is asked of the device from now on, or of the server again; or it stays with the device, and why.
+  | { is: 'here'; space: string }
+  | { is: 'moved'; space: string }
+  | { is: 'stays'; space: string; why: string | null }
+  // The server can be reached.
+  | { is: 'back' }
+  // A window has opened, and is told where the spaces are.
+  | { is: 'opened' }
+  | { is: 'sides'; here: string[]; stays: [string, string][] }
+// `ready`: nobody types on a page of the space, and the device has all of it. `still`: that is so yet. The answer is why
+// not, or null.
+interface Asked {
+  is: 'ready' | 'still'
+  space: string
+}
 
 /**
  * Follows the copies of one person until the returned function is called. `moved`: the space is asked of the other side
@@ -131,6 +172,8 @@ export function watchCopies(
   // Goes up when the lists are to be read again whatever the numbers are.
   let asked = 0
   const syncedAt = new Map<string, number | undefined>()
+  // The spaces the other windows have with the device.
+  const theirs = new Set<string>()
 
   async function changesOf(c: Copy): Promise<void> {
     const numbers = `${asked} ${c.unsent} ${c.held} ${c.conflicts}`
@@ -166,7 +209,7 @@ export function watchCopies(
         if (over) return
         // An engine that does not write yet is as none. One that did not answer this once is still there.
         if (!got) {
-          noteSidesKnown()
+          void agreed.then(noteKnown)
           continue
         }
         const copies = got.copies ?? []
@@ -180,8 +223,9 @@ export function watchCopies(
           if (syncedAt.has(c.space) && syncedAt.get(c.space) !== c.synced && isHere(c.space)) on.renewed(c.space)
           syncedAt.set(c.space, c.synced)
         }
+        join()
         decide()
-        noteSidesKnown()
+        void agreed.then(noteKnown)
         await Promise.all(copies.map(changesOf))
       } while (again && !over)
     })().finally(() => (reading = null))
@@ -192,16 +236,23 @@ export function watchCopies(
     const away = connection.state() === 'away'
     for (const space of spacesHere()) {
       const c = copyOf(space)
-      // Its copy is gone: there is nothing to ask.
-      if (!c || !opens(c)) move(space, 'server')
-      else if (!away) void giveBack(space)
+      // Its copy is gone: there is nothing to ask. (Every window sees that by itself.)
+      if (!c || !opens(c)) {
+        theirs.delete(space)
+        place(space, 'server')
+      } else if (!away && windows.leads()) void giveBack(space)
     }
     if (away) for (const c of state.copies) if (opens(c) && !isHere(c.space)) move(c.space, 'device')
   }
-  function move(space: string, to: 'server' | 'device') {
+  function place(space: string, to: 'server' | 'device') {
     moveSpace(space, to)
+    turned(space)
     stay(space, null)
     on.moved(space)
+  }
+  function move(space: string, to: 'server' | 'device') {
+    windows.tell({ is: to === 'device' ? 'here' : 'moved', space } satisfies Said)
+    place(space, to)
   }
   function stay(space: string, why: string | null) {
     if ((state.stays.get(space) ?? null) === why) return
@@ -211,8 +262,111 @@ export function watchCopies(
     set({ stays })
   }
 
+  // --- the other windows ---
+  const windows = joinWindows(`pb.copies/${person}`, {
+    told: (message) => {
+      if (!over) told(message as Said)
+    },
+    asked: async (question) => {
+      const { is, space } = question as Asked
+      if (over) return null
+      if (connection.state() === 'away') {
+        connection.check()
+        return 'offline'
+      }
+      if (is === 'ready') {
+        const why = await ready(space)
+        if (why === null) prepare(space)
+        return why
+      }
+      const why = still(space)
+      if (why === null) turnSpace(space, 3 * handBack.word)
+      return why
+    },
+  })
+  function told(said: Said) {
+    switch (said.is) {
+      case 'here':
+        theirs.add(said.space)
+        join()
+        // It may know better than a window nobody looks at, which does not ask by itself.
+        if (connection.state() !== 'away') windows.tell({ is: 'back' } satisfies Said)
+        return decide()
+      case 'moved':
+        theirs.delete(said.space)
+        turned(said.space)
+        if (isHere(said.space)) returned(said.space)
+        return decide()
+      case 'stays':
+        turned(said.space)
+        return stay(said.space, said.why)
+      case 'back':
+        if (!windows.leads()) return
+        connection.check()
+        return nudge()
+      case 'opened':
+        if (windows.leads()) windows.tell({ is: 'sides', here: spacesHere(), stays: [...state.stays] } satisfies Said)
+        return
+      case 'sides':
+        if (!learning) return
+        learning = false
+        said.here.forEach((space) => theirs.add(space))
+        join()
+        said.stays.forEach(([space, why]) => stay(space, why))
+        learnt()
+    }
+  }
+  // The spaces of the others whose copy this window knows by now are with the device here too. Whoever leads says it
+  // again, so that all of them end with the same whatever crossed it.
+  function join() {
+    for (const space of theirs) {
+      if (isHere(space) || !opens(copyOf(space) ?? NOT_YET)) continue
+      if (windows.leads()) move(space, 'device')
+      else place(space, 'device')
+    }
+  }
+  // A window that opens asks the others first; the one that leads has nobody to ask.
+  let learning = true
+  let learnt = () => {}
+  const agreed = Promise.race([windows.leading, new Promise<void>((r) => (learnt = r))])
+  void windows.leading.then(() => {
+    learning = false
+    if (!over) decide()
+  })
+  void (async () => {
+    // (The first turn is for the lock of a window that is alone.)
+    for (await pause(0); learning && !over; await pause(handBack.learn)) windows.tell({ is: 'opened' } satisfies Said)
+  })()
+  const noteKnown = () => {
+    if (!over) noteSidesKnown()
+  }
+
+  // --- handing back ---
   const returning = new Set<string>()
-  const wanted = (space: string) => !over && isHere(space) && connection.state() !== 'away'
+  const wanted = (space: string) => !over && windows.leads() && isHere(space) && connection.state() !== 'away'
+  // The waits between two tries, which end early when something has changed.
+  const waits = new Set<() => void>()
+  const nudge = () => [...waits].forEach((end) => end())
+  /** Whether it was ended early. */
+  const rest = (ms: number) =>
+    new Promise<boolean>((r) => {
+      const end = (early: boolean) => {
+        clearTimeout(timer)
+        waits.delete(now)
+        r(early)
+      }
+      const now = () => end(true)
+      const timer = setTimeout(() => end(false), ms)
+      waits.add(now)
+    })
+  // It is the server's again: the page that is on the screen shows what others wrote meanwhile.
+  function returned(space: string) {
+    place(space, 'server')
+    editorsOf(space).forEach((c) => {
+      c.noticeVisible()
+      if (document.visibilityState === 'hidden') c.noticeHidden()
+    })
+  }
   async function giveBack(space: string) {
     if (returning.has(space)) return
     returning.add(space)
@@ -222,36 +376,35 @@ export function watchCopies(
         const why = await tryToGive(space).catch(() => 'offline')
         if (over || !isHere(space)) return
         if (why === null) {
-          move(space, 'server')
-          // The page that is on the screen: what others wrote meanwhile is shown.
-          return editorsOf(space).forEach((c) => c.noticeVisible())
+          windows.tell({ is: 'moved', space } satisfies Said)
+          theirs.delete(space)
+          return returned(space)
         }
         // Typing is no reason to wait longer the next time, nor anything to say.
         if (why !== 'typing') stay(space, why)
-        await pause(why === 'typing' ? handBack.still : wait)
-        if (why !== 'typing') wait = Math.min(wait * 2, handBack.longest)
+        windows.tell({ is: 'stays', space, why: state.stays.get(space) ?? null } satisfies Said)
+        const early = await rest(why === 'typing' ? handBack.still : wait)
+        if (early) wait = handBack.first
+        else if (why !== 'typing') wait = Math.min(wait * 2, handBack.longest)
       }
     } finally {
       returning.delete(space)
     }
   }
+  const others = async (is: Asked['is'], space: string) =>
+    (await windows.ask({ is, space } satisfies Asked, is === 'ready' ? handBack.ready : handBack.word)).map((why) =>
+      // One that is there and says nothing may have text.
+      why === SILENT ? 'typing' : (why as string | null),
+    )
+  const firstOf = (all: (string | null)[]) => all.find((why) => why && why !== 'typing') ?? all.find(Boolean) ?? null
   // null: the server has everything, and may be asked.
   async function tryToGive(space: string): Promise<string | null> {
-    const here = () => editorsOf(space).filter((c) => sideOf(space, c.page.id) === 'device')
-    const marks = () => new Map(here().map((c) => [c, c.textMark]))
-    if (here().some((c) => c.state === 'conflict')) return 'conflict'
-    const before = marks()
-    await pause(before.size ? handBack.still : 0)
-    const typed = (was: Map<SaveController, string>) => here().some((c) => c.hasUnsaved() || was.get(c) !== c.textMark)
-    if (typed(before)) return 'typing'
-    // Their drafts go to the files first: the engine would do it, and the editors would not know.
-    await Promise.all(here().map((c) => c.commit()))
-    if (here().some((c) => c.state !== 'saved')) return 'typing'
-    // A page that was just left is still being saved.
-    await savesOf(space)
-    if (!(await handOver(space))) return 'window'
-    const was = marks()
-    const written = deviceWrites(space)
+    const no = firstOf(await Promise.all([ready(space), others('ready', space).then(firstOf)]))
+    if (no) return no
+    // (Only now: a text of another window's is on its way until that one is ready.)
+    const left = await handOver(space)
+    if (left) return left
+    prepare(space)
     const said = await ask<{ settled?: boolean; reason?: string }>({
       method: 'POST',
       path: at(space, 'settle'),
@@ -259,22 +412,57 @@ export function watchCopies(
     })
     if (said.settled !== true) return said.reason ?? 'unsent'
     // What came in between was not in what the engine looked at.
+    const since = performance.now()
+    const typed = firstOf(await others('still', space))
+    if (typed) return typed
+    // (After that time the others write again.)
+    return performance.now() - since > 2 * handBack.word ? 'typing' : still(space)
+  }
+  const onDevice = (space: string) => editorsOf(space).filter((c) => sideOf(space, c.page.id) === 'device')
+  const marksOf = (space: string) => new Map(onDevice(space).map((c) => [c, c.textMark]))
+  const typedSince = (space: string, was: Map<SaveController, string>) =>
+    onDevice(space).some((c) => c.hasUnsaved() || was.get(c) !== c.textMark)
+  // This window's part: nobody types here, and the device has what was typed.
+  async function ready(space: string): Promise<string | null> {
+    if (onDevice(space).some((c) => c.state === 'conflict')) return 'conflict'
+    const before = marksOf(space)
+    await pause(before.size ? handBack.still : 0)
+    if (typedSince(space, before)) return 'typing'
+    // Their drafts go to the files first: the engine would do it, and the editors would not know.
+    await Promise.all(onDevice(space).map((c) => c.commit()))
+    if (onDevice(space).some((c) => c.state !== 'saved')) return 'typing'
+    // A page that was just left is still being saved.
+    await savesOf(space)
+    return null
+  }
+  // How it was when this window was ready, by space.
+  const prepared = new Map<string, { marks: Map<SaveController, string>; writes: number }>()
+  const prepare = (space: string) => {
+    const { now, all } = deviceWrites(space)
+    // (One that is under way counts as one to come.)
+    prepared.set(space, { marks: marksOf(space), writes: all - now })
+  }
+  function still(space: string): string | null {
+    // (A window that opened since has nothing, unless something was written there.)
+    const { marks, writes } = prepared.get(space) ?? { marks: marksOf(space), writes: 0 }
     const now = deviceWrites(space)
-    if (written.now > 0 || now.now > 0 || now.all !== written.all || typed(was)) return 'typing'
+    if (now.now > 0 || now.all !== writes || typedSince(space, marks)) return 'typing'
     return connection.state() === 'away' ? 'offline' : null
   }
   const pagesOf = (space: string) =>
     storedDraftsOf(person)
       .filter((d) => d.device && d.confirmed === undefined && d.id.split('/')[1] === encodeURIComponent(space))
       .map((d) => d.id)
-  // Texts of this window that were typed on the device's pages and did not get there, as when the app was ended.
-  async function handOver(space: string): Promise<boolean> {
+  // Texts that were typed on the device's pages and did not get there, as when the app was ended. Says why one is left.
+  async function handOver(space: string): Promise<string | null> {
     const refs = pagesOf(space)
-    if (refs.length === 0) return true
+    if (refs.length === 0) return null
     const [{ sendNow }, { unsentOf }] = await Promise.all([import('@/editor/draftSender'), import('@/editor/unsentOf')])
     const texts = unsentOf(person).filter((x) => x.kind === 'page' && refs.includes(x.ref))
-    await sendNow(person, texts, { onSent: () => undefined, onNote: () => undefined })
-    return pagesOf(space).length === 0
+    const left = await sendNow(person, texts, { onSent: () => undefined, onNote: () => undefined })
+    if (pagesOf(space).length === 0) return null
+    // Another window has the page open, and somebody types there again.
+    return left.size > 0 && [...left.values()].every((why) => why === 'elsewhere') ? 'typing' : 'window'
   }
 
   const off = [
@@ -282,6 +470,19 @@ export function watchCopies(
     connection.subscribe(() => {
       decide()
       if (!state.on) void read()
+    }),
+    // The one that leads may be a window nobody looks at, which does not ask by itself.
+    connection.onBack(() => {
+      windows.tell({ is: 'back' } satisfies Said)
+      nudge()
+    }),
+    // The engine was away and answers again: what waits for it goes on, without a key being pressed.
+    onEngineBack(() => {
+      for (const space of spacesHere()) {
+        onDevice(space).forEach((c) => c.noticeEngine())
+        on.moved(space)
+      }
+      nudge()
     }),
   ]
   void read()
@@ -293,6 +494,8 @@ export function watchCopies(
     over = true
     refresh = null
     off.forEach((fn) => fn?.())
+    windows.leave()
+    nudge()
     copiesOf(null)
     set(NONE)
   }

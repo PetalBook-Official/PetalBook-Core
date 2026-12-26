@@ -1,4 +1,4 @@
-// One request to the engine in a phone's app (docs/api.md, "Kept spaces on a phone: `/device/api`"). Nothing of it says
+// One request to the engine in an app (docs/api.md, "Kept spaces on a phone: `/device/api`"). Nothing of it says
 // anything of the connection to the server, so it goes beside api/exchange.
 //
 // What the engine says of the copies themselves is lib/deviceCopies.
@@ -22,6 +22,15 @@ export interface ToDevice {
   keepalive?: boolean
   signal?: AbortSignal
   patient?: boolean
+}
+
+// It is a process of its own on a computer, which can end and is started again: whether it was silent when it was last
+// asked, and who is told once it answers.
+let silent = false
+const back = new Set<() => void>()
+export const onEngineBack = (fn: () => void): (() => void) => {
+  back.add(fn)
+  return () => void back.delete(fn)
 }
 
 async function overBridge({ method, path, headers, body }: ToDevice): Promise<Answer> {
@@ -56,10 +65,16 @@ export async function toDevice(o: ToDevice): Promise<Answer> {
   try {
     const sent = o.method !== 'GET' && asksEngine() ? overBridge(o) : overFetch(o, ctl.signal)
     sent.catch(() => undefined)
-    return await Promise.race([sent, over])
+    const answer = await Promise.race([sent, over])
+    if (silent) {
+      silent = false
+      back.forEach((fn) => fn())
+    }
+    return answer
   } catch (e) {
-    if (o.signal?.aborted || e instanceof Lost) throw e
-    throw new Lost('broken')
+    if (o.signal?.aborted) throw e
+    silent = true
+    throw e instanceof Lost ? e : new Lost('broken')
   } finally {
     clearTimeout(timer)
     off()

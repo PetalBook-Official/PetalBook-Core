@@ -5,6 +5,7 @@ import {
   has,
   hasEvent,
   inShell,
+  keepsSpaces,
   onAppFocus,
   onMenuCommand,
   onInsets,
@@ -125,6 +126,20 @@ describe('printing', () => {
       print.mockRestore()
     },
   )
+})
+
+describe('spaces kept on the device', () => {
+  it.each(['desktop', 'ios', 'android'] as const)('are there on %s where the shell lists them', (platform) => {
+    fake = installFakeShell({ platform, calls: ['copies.set'], events: ['copies.changed'] })
+    expect(keepsSpaces()).toBe(true)
+    fake.remove()
+    // A list of the copies alone is no engine for the page.
+    fake = installFakeShell({ platform, calls: ['copies.list'], events: ['copies.changed'] })
+    expect(keepsSpaces()).toBe(false)
+    fake.remove()
+    fake = installFakeShell({ platform, calls: ['copies.set'] })
+    expect(keepsSpaces()).toBe(false)
+  })
 })
 
 describe('the bar at the bottom', () => {

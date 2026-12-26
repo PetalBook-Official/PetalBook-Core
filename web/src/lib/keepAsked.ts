@@ -14,9 +14,14 @@ import { viewAsId } from './viewAs'
 
 const keyOf = (who: string) => `pb.keep-asked.${who}`
 const listeners = new Set<() => void>()
+// (Answered in another window, it is not asked in this one any more.)
 const subscribe = (fn: () => void) => {
   listeners.add(fn)
-  return () => void listeners.delete(fn)
+  window.addEventListener('storage', fn)
+  return () => {
+    listeners.delete(fn)
+    window.removeEventListener('storage', fn)
+  }
 }
 // (Where nothing can be written down it would be asked at every start: not at all, then.)
 function wasAsked(who: string): boolean {

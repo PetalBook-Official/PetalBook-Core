@@ -849,6 +849,21 @@ apps.md §9.6.
   found nothing unsent by the check that guards a removal (`unsentIn`). The unsent
   count is not used, because it leaves out drafts.
 - **A page never changes sides while it is being typed in.**
+- **All windows of an app are on the same side** (`web/src/lib/deviceCopies.ts`). Any of
+  them that finds no connection moves the spaces to the copy and tells the others. One
+  window leads, and only that one hands a space back; when it closes, the next one leads.
+  - It asks the others first: nobody has typed for 3 seconds, and the device has their
+    drafts. After `settle` it asks again whether that is so yet, and what is written in
+    the space from the second answer on waits until it is told which side it is.
+  - A window that does not answer counts as one in which somebody types, unless the lock
+    it holds while it is there shows that it is gone.
+  - A window that opens asks for the sides before it reads anything of a space.
+  - A window that is alone leads at once, as on a phone. So does each window of a web view
+    without `navigator.locks` or `BroadcastChannel`.
+- **An engine that was away is no loss of connection.** On a computer it is a process of its
+  own, which is started again. The text stays in the window's storage meanwhile, and once
+  the engine answers again it is saved without a key being pressed, also in a window that
+  is minimized. The app sends `copies.changed` when the engine is there again.
 - If the server refuses the changes, the space stays on its copy and says why.
 - The last answers for session, settings, preferences and the space list are kept on
   the device, so the app starts without a connection.
@@ -1157,14 +1172,14 @@ From the server, or from a device:
 |---|---|---|---|---|
 | `copies.list` | call | none | `[{space, state, unsent}]` | Hidden |
 | `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told | Hidden |
-| `copies.changed` | event | `{space, state}` | | |
+| `copies.changed` | event | `{space, state}`, to every window of the account; also when the engine is there again | | |
 | `engine.request` | call | `{method, path, headers, body}`: a write below `/device/api` | `{status, headers, body}`, as the engine answered | The page sends it with `fetch` |
 | `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as files" is not offered |
 | `copies.export` | call | `{space}` | none, once the changes of that space that were not sent, and the texts kept beside it, are saved as files where the person chose; rejects with `code: 'canceled'` when they chose nothing, and with another when it failed | The page says nothing of texts kept beside a space |
 | `net.changed` | event | `{online}` | | `navigator.onLine` |
 
-- A phone's page uses the engine when the shell lists both `copies.set` and
-  `copies.changed`, and the engine answers `GET /device/api/copies` (docs/api.md,
+- A page uses the engine, on a phone and on a computer, when the shell lists both
+  `copies.set` and `copies.changed`, and the engine answers `GET /device/api/copies` (docs/api.md,
   "Kept spaces on a phone"). It asks the engine for the list, not `copies.list`.
 - `engine.request` is for a web view that hands the app no body of an intercepted
   request, as Android's. Reads always go with `fetch`.

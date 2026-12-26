@@ -1,4 +1,4 @@
-// The words of the spaces a phone's app keeps on the device, picked in the language of the page.
+// The words of the spaces an app keeps on the device, picked in the language of the page.
 
 import { keptEn } from './kept/en-US.ts'
 import { keptZhCN } from './kept/zh-CN.ts'

@@ -242,9 +242,9 @@ export async function signOutByShell(keep: boolean, changes: LeaveChanges = 'sen
 
 // --- spaces kept on the device (docs/design/milestones/server-spaces-offline.md, §7) ---
 //
-// A phone's app with an engine in it lists `copies.set` and `copies.changed`. What there is to know of the copies is asked
-// of the engine itself (api/device).
-export const keepsSpaces = () => phoneShell() && has('copies.set') && hasEvent('copies.changed')
+// An app with an engine for the account lists `copies.set` and `copies.changed`, on a phone and on a computer. What there
+// is to know of the copies is asked of the engine itself (api/engine).
+export const keepsSpaces = () => has('copies.set') && hasEvent('copies.changed')
 export const onCopiesChanged = (handler: () => void): (() => void) | null =>
   keepsSpaces() ? current()!.on('copies.changed', handler) : null
 // A space is kept from now on, or its copy is removed. `unsent`: the copy may be the last one of what is in it, and nothing

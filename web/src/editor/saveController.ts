@@ -1198,6 +1198,13 @@ export class SaveController {
     this.goOn()
   }
 
+  // The engine in the app answers again, which has nothing to do with the server: what could not be saved is saved now,
+  // in a hidden window too, as one that is minimized keeps its page.
+  noticeEngine() {
+    this.failures = 0
+    if (this.trouble && !this.closed && !this.conflict) void this.retry()
+  }
+
   private async refresh(again = 1) {
     const asked = this.activity
     let page: Page

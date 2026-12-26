@@ -1,6 +1,6 @@
 // Whom a space is asked of in an app that keeps spaces on the device: the server (`/api`), or the engine in the app
-// (`/device/api`, docs/api.md, "Kept spaces on a phone"). This is the state alone; lib/deviceCopies moves the spaces, and
-// api/client asks here for every request. Without the engine every answer is "server".
+// (`/device/api`, docs/api.md, "Kept spaces on a phone"). This is the state of this window alone; lib/deviceCopies moves
+// the spaces, in all windows, and api/client asks here for every request. Without the engine every answer is "server".
 //
 //   - A page that is open stays on the side it was read from until its last save is through (`holdPage`), but for a space
 //     that has been handed back: then it is the server's with the others.
@@ -16,6 +16,8 @@ export type Side = 'server' | 'device'
 let person: string | null = null
 // The spaces that are asked of the device now.
 const here = new Set<string>()
+// The spaces this window has said may be handed back, until it is told what became of that (`turnSpace`).
+const turning = new Map<string, { done: Promise<void>; end: () => void }>()
 // The side of each open page. A page can be open twice for a moment: what is left still saves.
 const open = new Map<string, { side: Side }[]>()
 const listeners = new Set<() => void>()
@@ -33,6 +35,7 @@ export function copiesOf(who: string | null): void {
   if (person === who) return
   person = who
   here.clear()
+  for (const space of [...turning.keys()]) turned(space)
   open.clear()
   writes.clear()
   if (looked) {
@@ -64,6 +67,33 @@ export function moveSpace(space: string, to: Side): void {
     for (const [key, holds] of open) if (key.startsWith(`${space}/`)) holds.forEach((h) => (h.side = 'server'))
   }
   listeners.forEach((fn) => fn())
+}
+
+// What is written in a space waits from here on, `ms` at most: it may be the server's by then, and what the device got
+// after it was asked for its changes would go to the server beside what is written there.
+export function turnSpace(space: string, ms: number): void {
+  turned(space)
+  let tell = () => {}
+  const done = new Promise<void>((r) => (tell = r))
+  const timer = setTimeout(() => turned(space), ms)
+  turning.set(space, {
+    done,
+    end: () => {
+      clearTimeout(timer)
+      tell()
+    },
+  })
+}
+export function turned(space: string): void {
+  const t = turning.get(space)
+  turning.delete(space)
+  t?.end()
+}
+/** What a write in this space has to wait for; nothing, nearly always. */
+export function whenTurned(path: string): Promise<void> | undefined {
+  if (turning.size === 0) return undefined
+  const part = /^\/spaces\/([^/]+)/.exec(path)?.[1]
+  return part === undefined ? undefined : turning.get(decodeURIComponent(part))?.done
 }
 
 // --- the pages that stay with the server --------------------------------------------------------

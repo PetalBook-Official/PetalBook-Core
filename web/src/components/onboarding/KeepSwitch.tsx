@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { Switch } from '@/components/ui/switch'
 import { tk } from '@/i18n/kept'
+import { inPhoneApp } from '@/lib/shell'
 
 // "Keep your personal space on this device", in the tour and alone (KeepOffer).
 export function KeepSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
@@ -14,7 +15,7 @@ export function KeepSwitch({ on, onChange }: { on: boolean; onChange: (on: boole
         <Switch id={id} checked={on} onCheckedChange={onChange} aria-describedby={`${id}-help`} />
       </div>
       <div id={`${id}-help`} className="grid gap-1 text-pretty text-muted-foreground">
-        <p>{tk.offer.help}</p>
+        <p>{inPhoneApp() ? tk.offer.help : tk.offer.helpComputer}</p>
         <p>{tk.offer.note}</p>
       </div>
     </div>
