@@ -9,12 +9,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
+	"path/filepath"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"petalbook.app/core/engine/filestore"
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/osfile"
 )
 
 // One sync of a copy without Git:
@@ -57,6 +62,11 @@ func (s *Service) syncFiles(ctx context.Context, r row, up Upstream, sp *space.S
 	if v.Send && s.opt.Writes {
 		p := &sending{s: s, r: r, up: up, sp: sp, st: st, byHand: byHand, fetch: v.Fetch, files: s.partFiles, text: maxPartText}
 		refused = s.orFull(ctx, p.run(ctx))
+		// Before anything is taken in: what the server keeps apart is in no list of
+		// its, and would go from the folder.
+		if err := p.toCache(ctx); err != nil && ctx.Err() == nil {
+			s.log.Warn("an attachment that was sent is in the folder of its space still", "space", r.ID, "error", err)
+		}
 		r, _ = s.row(r.ID)
 	}
 	err := refused
@@ -89,13 +99,14 @@ func (p *sending) deliver(ctx context.Context, c filestore.Change) error {
 	if c.Damaged {
 		return p.damaged(ctx, c)
 	}
-	what, sent := changeOf(c)
+	what, sent := changeOf(c, p.sp.Root())
 	if err := p.stage(ctx, what); err != nil {
-		if re := refusalOf(err); re != nil && re.Status == http.StatusRequestEntityTooLarge {
+		if re := refusalOf(err); re != nil && (re.Status == http.StatusRequestEntityTooLarge || re.Code == HeldMissing) {
 			return p.refusedWith(ctx, c, re)
 		}
 		return err
 	}
+	p.s.at("send:staged")
 	got, err := p.up.Apply(ctx, p.r.Space, what)
 	if err != nil {
 		if re := refusalOf(err); re != nil {
@@ -144,6 +155,12 @@ func refusalOf(err error) *Refusal {
 func (p *sending) stage(ctx context.Context, c Change) error {
 	for i := range c.Files {
 		f := &c.Files[i]
+		if f.File != "" {
+			if err := p.stageFile(ctx, f); err != nil {
+				return err
+			}
+			continue
+		}
 		if f.Page != "" || f.Data == nil || utf8.Valid(f.Data) {
 			continue
 		}
@@ -157,6 +174,84 @@ func (p *sending) stage(ctx context.Context, c Change) error {
 			}
 			return err
 		}
+	}
+	return nil
+}
+
+// stageFile is stage for a file that is not in memory.
+func (p *sending) stageFile(ctx context.Context, f *ChangeFile) error {
+	sum, size, err := sumsOf(f.File, f.Blob)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errOtherContent) {
+		return &Refusal{Status: http.StatusUnprocessableEntity, Code: HeldMissing, Msg: "the file is not on this device any more", Path: f.Path}
+	} else if err != nil {
+		return err
+	}
+	f.SHA256 = sum
+	err = p.up.Stage(ctx, sum, size, func() (io.ReadCloser, error) { return osfile.Open(f.File) })
+	if re := refusalOf(err); re != nil {
+		named := *re
+		named.Path = f.Path
+		return &named
+	}
+	return err
+}
+
+// errOtherContent: a file does not hold what it is to hold.
+var errOtherContent = errors.New("the file has another content than was noted")
+
+// sumsOf is the SHA-256 and the size of a file whose content has the Git id blob.
+func sumsOf(file, blob string) (sum string, size int64, err error) {
+	f, err := osfile.Open(file)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return "", 0, err
+	}
+	h := sha256.New()
+	id, err := gitstore.BlobIDFrom(io.TeeReader(f, h), fi.Size())
+	if err == nil && id != blob {
+		err = errOtherContent
+	}
+	return hex.EncodeToString(h.Sum(nil)), fi.Size(), err
+}
+
+// toCache takes the attachments that were added here, and that the server has now,
+// from the folder of the space to where all others of the server are, which go when
+// there is no more room. A stop leaves a file in both, and the next sync goes on.
+func (p *sending) toCache(ctx context.Context) error {
+	var there []gitstore.TreeEntry
+	if err := p.sp.WhileStill(ctx, func() (err error) { there, err = p.st.Beside(ctx); return err }); err != nil {
+		return err
+	}
+	a := p.s.accountOf(p.r)
+	if a == nil {
+		return nil
+	}
+	for _, e := range there {
+		f, err := osfile.Open(filepath.Join(p.sp.Root(), filepath.FromSlash(e.Path)))
+		if err == nil {
+			err = func() error {
+				defer f.Close()
+				fi, err := f.Stat()
+				if err != nil {
+					return err
+				}
+				return a.cache.add(ctx, p.r.Space, strings.TrimPrefix(e.Path, space.AssetsDir+"/"), fi.Size(), f, nil)
+			}()
+		}
+		if err != nil && !errors.Is(err, errTooLargeToKeep) && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		p.s.at("send:cached")
+		if err := p.sp.WhileStill(ctx, func() error { return p.st.LetGo(context.WithoutCancel(ctx), e.Path) }); err != nil {
+			return err
+		}
+	}
+	if len(there) > 0 {
+		return a.cache.evict(ctx, "")
 	}
 	return nil
 }
@@ -191,7 +286,7 @@ func (p *sending) answered(ctx context.Context, c filestore.Change, a filestore.
 // each time. A file that is only listed here has no content to send: where it was
 // moved, the deletion of the one and the other that is new go as one file, which
 // was moved. sent says which file of the change each page went with.
-func changeOf(c filestore.Change) (out Change, sent []int) {
+func changeOf(c filestore.Change, root string) (out Change, sent []int) {
 	out = Change{ID: c.ID, Files: make([]ChangeFile, 0, len(c.Pages))}
 	sent = make([]int, len(c.Pages))
 	from := map[string][]int{} // deletions of what is no page, by content
@@ -202,7 +297,7 @@ func changeOf(c filestore.Change) (out Change, sent []int) {
 	}
 	source, moved := map[int]int{}, map[int]bool{}
 	for i, p := range c.Pages {
-		if left := from[p.Blob]; p.Page == "" && p.Path != "" && p.From == "" && p.Text == nil && len(left) > 0 {
+		if left := from[p.Blob]; p.Page == "" && p.Path != "" && p.From == "" && p.Text == nil && !p.InFolder && len(left) > 0 {
 			source[i], moved[left[0]], from[p.Blob] = left[0], true, left[1:]
 		}
 	}
@@ -214,6 +309,9 @@ func changeOf(c filestore.Change) (out Change, sent []int) {
 		f := ChangeFile{Page: p.Page, Path: p.Path, Data: p.Text}
 		if p.Path == "" {
 			f.Path, f.Delete = p.From, true
+		}
+		if p.InFolder {
+			f.File, f.Blob = filepath.Join(root, filepath.FromSlash(p.Path)), p.Blob
 		}
 		if j, ok := source[i]; ok {
 			sent[j] = sent[i]

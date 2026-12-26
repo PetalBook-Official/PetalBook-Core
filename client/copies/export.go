@@ -346,6 +346,17 @@ func (s *Service) exportRecords(ctx context.Context, r row, sp *space.Space, wri
 			continue
 		}
 		data, blob, err := own.ReadBlob(ctx, "HEAD", p)
+		if errors.Is(err, gitstore.ErrMissing) && strings.HasPrefix(p, space.AssetsDir+"/") {
+			// One that was added here may be a film: it is not read into memory.
+			if f, ferr := osfile.Open(filepath.Join(s.root(r.ID), filepath.FromSlash(p))); ferr == nil {
+				err := write(p, func(to io.Writer) error { _, err := io.Copy(to, f); return err })
+				f.Close()
+				if err != nil {
+					return err
+				}
+				continue
+			}
+		}
 		if asFound[p] || errors.Is(err, gitstore.ErrMissing) || errors.Is(err, gitstore.ErrNoSuchFile) {
 			data, err = osfile.ReadFile(filepath.Join(s.root(r.ID), filepath.FromSlash(p)))
 			blob = gitstore.BlobID(data)

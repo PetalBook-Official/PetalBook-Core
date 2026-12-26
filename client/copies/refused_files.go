@@ -5,8 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -52,6 +55,10 @@ const maxHeld = 20
 // roomAgain is how long after the server had no room it is tried again, with nothing
 // changed here: room is made elsewhere too, and nobody says so.
 const roomAgain = 24 * time.Hour
+
+// maxAhead is about how much is staged for one change, when it has more than one
+// file.
+const maxAhead = 16 << 20
 
 // sending is one sync's sending.
 type sending struct {
@@ -230,9 +237,17 @@ func (i *unsentItem) name() string { return nameOf(i.Page, i.at) }
 // deleted says that a deletion is all there is to send.
 func (i *unsentItem) deleted() bool { return i.Path == "" }
 
+// ahead is what goes before the change, in requests of its own.
+func (i *unsentItem) ahead() int64 {
+	if i.InFolder {
+		return i.Size
+	}
+	return 0
+}
+
 // textSize is what of it counts for the limit on a change.
 func (i *unsentItem) textSize() (n int64) {
-	if !i.deleted() && !i.Listed {
+	if !i.deleted() && !i.Listed && !i.InFolder {
 		n = i.Size
 	}
 	if i.Change != "" {
@@ -330,6 +345,12 @@ func (p *sending) reasonFor(i *unsentItem) {
 	}
 	if i.deleted() {
 		return
+	}
+	if i.InFolder {
+		if fi, err := os.Lstat(filepath.Join(p.sp.Root(), filepath.FromSlash(i.Path))); errors.Is(err, fs.ErrNotExist) || err == nil && fi.Size() != i.Size {
+			hold(HeldMissing, 0) // only a broken disk loses it
+			return
+		}
 	}
 	switch limit := p.r.MaxFile; {
 	case i.Page == "" && space.IsPagePath(i.Path):
@@ -486,6 +507,7 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 	type size struct {
 		files int
 		text  int64
+		ahead int64
 		goes  bool
 	}
 	measure := func(j joined) map[int]*size {
@@ -501,6 +523,7 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 			}
 			s.files++
 			s.text += i.textSize()
+			s.ahead += i.ahead()
 			s.goes = s.goes && (p.full == nil || i.deleted())
 		}
 		return of
@@ -533,9 +556,14 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 		at[k].in = append(at[k].in, n)
 	}
 	if p.probe && len(sets) > 1 {
-		sets = []*set{slices.MinFunc(sets, func(a, b *set) int { return cmp.Or(cmp.Compare(a.text, b.text), cmp.Compare(a.files, b.files)) })}
+		sets = []*set{slices.MinFunc(sets, func(a, b *set) int {
+			return cmp.Or(cmp.Compare(a.text+a.ahead, b.text+b.ahead), cmp.Compare(a.files, b.files))
+		})}
 	}
-	count, text := 0, int64(0)
+	// Text does not wait for large files, and they go in changes of their own: what is
+	// staged has little room at the server until its change comes.
+	slices.SortStableFunc(sets, func(a, b *set) int { return cmp.Compare(min(a.ahead, 1), min(b.ahead, 1)) })
+	count, text, ahead := 0, int64(0), int64(0)
 	take := func(n int) {
 		paths = append(paths, items[n].at)
 		count++
@@ -544,9 +572,10 @@ func (p *sending) fit(items []*unsentItem, g joined) (paths []string) {
 	first := -1
 	p.whole = true
 	for _, s := range sets {
-		if count > 0 && (count+s.files > p.files || text+s.text > p.text) {
+		if count > 0 && (count+s.files > p.files || text+s.text > p.text || s.ahead > 0 && (ahead == 0 || ahead+s.ahead > maxAhead)) {
 			break
 		}
+		ahead += s.ahead
 		if s.files > p.files || s.text > p.text {
 			// It is more than a change can have: in pieces, a page may get another name.
 			for _, n := range s.in {
@@ -703,6 +732,9 @@ func (p *sending) hold(ctx context.Context, re *Refusal, files ...filestore.OnIt
 	}
 	for _, f := range files {
 		h := Held{Path: cmp.Or(f.Path, f.From), Reason: HeldRefused, Blob: f.Blob}
+		if re.Code == HeldMissing {
+			h.Reason = HeldMissing
+		}
 		if re.Status == http.StatusRequestEntityTooLarge {
 			h.Reason = HeldTooLarge
 			switch {

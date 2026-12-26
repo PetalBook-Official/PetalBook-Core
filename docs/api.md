@@ -53,7 +53,8 @@ The web app talks to the server only through this API.
   An engine on a phone adds `online_only` (409); see "Kept spaces on a phone".
   The engine of an app (desktop or phone) answers `device_full` (507) when its
   device has no room left: what was to be written was not stored, and the page
-  keeps the text it sent.
+  keeps the text it sent. It answers `device_files_full` (507) to a file when
+  those that wait to be sent take all the room for attachments on the device.
 - **Cross-site requests.** These rules keep other web sites from using a
   browser to change pages, and in loopback-only mode from reading them. They
   apply to every request. With `--insecure-no-auth` a site that controls a DNS
@@ -14362,11 +14363,12 @@ without it for something else's.
 | Properties | `PATCH /pages/{id}/props` |
 | New, moved and deleted pages | `POST /pages`, `POST /pages/{id}/move`, `DELETE /pages/{id}`, `POST /pages/batch` |
 | Folders | `POST /folders`, `POST /folders/move`, `DELETE /folders` |
+| Pictures and files | `PUT /uploads/{upload}`, then `POST /pages/{id}/assets`; see "A picture or a file" |
 
 - **`200` says that it is on the disk** of the device, in the file and in the record of
   what is not sent. It says nothing of the server.
 - **Everything else is `409 online_only`**: it is there when the space is asked of the
-  server. That is every other write (attachments, import, pins, favorites, views, tags,
+  server. That is every other write (import, pins, favorites, views, tags,
   types, templates, preferences and all that is kept under `.petalbook/`), and the
   history of a page with its earlier versions. Nothing was changed.
 - **A move or deletion of a folder that would change the settings of the space too**, as
@@ -14375,6 +14377,46 @@ without it for something else's.
   device, which holds pages and lists the rest.
 - `403 no_permission` is a space that this person may only read, or may not write in now.
   A text that is refused stays in the page, and a draft stays where it is.
+
+### A picture or a file
+
+A request to the device has its body in one piece, on Android as text. So a file goes in
+parts, one after the other, and is then added to its page. A web view may send a request
+again by itself after a lost connection: after `409 conflict` the page begins once more,
+and a file that is there already is not there twice.
+
+1. `PUT /device/api/spaces/{space}/uploads/{upload}` with
+   `{"at": 0, "size": 4900000, "data": "…"}`: `size` is the length of the whole file, `at`
+   where the part begins, and `data` the part in Base64, at most 2 MiB of the file.
+   `upload` is a new name for each file, 1 to 64 of `a`-`z`, `0`-`9` and `-`. The answer is
+   `{"have": 2097152}`, how much of the file is there. The same part again changes nothing;
+   one that does not follow is `409 conflict`, and the file begins again under a new name.
+2. `POST /device/api/spaces/{space}/pages/{id}/assets?name=` with
+   `{"upload": "…", "size": 4900000}`. It answers as the server does to an upload:
+   `{"path", "name", "size"}`. The file is then on the disk, is read at `files/…` like
+   every other, and counts as not sent. `409 conflict` when it is not there whole. The
+   parts are gone after any answer.
+
+Parts that nobody goes on with are deleted after an hour, and at the next start of the
+app. Both requests are refused, and nothing is kept, with
+
+| Answer | When |
+|---|---|
+| `403 no_permission` | The space may not be written in now |
+| `413 file_too_large` | It is larger than the server lets a file be; `limit` is that size. The device asks the server again before it refuses, when it can |
+| `507 device_full` | Less than 64 MiB would be left free on the device |
+| `507 device_files_full` | The files that wait to be sent would take more than the room for attachments on this device (500 MiB on a phone, 1 GiB on a desktop) |
+
+A page that was read from the server and is still open when the connection goes stays the
+server's until it is opened again, so a file is refused there: the server could get its
+text before the file.
+
+A file goes to the server once, in the change of the page that shows it: its bytes first
+(`PUT /api/app/blobs/{sha256}`), then the change. Text that has no new file goes before,
+so it does not wait for a film. What the server does not take is held with its page, and
+both stay on the device. Once the server has the file it is an attachment like the others:
+in the cache, from which the least recently used go. Files that wait are never let go, and
+their size is taken off what the cache may have.
 
 ### `GET /device/api/copies`
 

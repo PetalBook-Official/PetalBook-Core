@@ -11,8 +11,8 @@ import (
 )
 
 // written are the routes by which the web app writes in a space that is kept.
-// Everything else that changes something is the server's: a device can send pages
-// and folders, and no settings, uploads or history.
+// Everything else that changes something is the server's: a device can send pages,
+// folders and attachments (files.go), and no settings or history.
 var written = []string{
 	"PUT /api/spaces/{space}/pages/{id}",
 	"PUT /api/spaces/{space}/pages/{id}/draft",
@@ -26,6 +26,12 @@ var written = []string{
 	"POST /api/spaces/{space}/folders",
 	"POST /api/spaces/{space}/folders/move",
 	"DELETE /api/spaces/{space}/folders",
+}
+
+// added are the routes by which it adds an attachment (files.go).
+var added = []string{
+	"PUT /api/spaces/{space}/uploads/{upload}",
+	"POST /api/spaces/{space}/pages/{id}/assets",
 }
 
 // onlineReads are read at the server only.
@@ -45,6 +51,8 @@ func (e *Engine) routes() http.Handler {
 	for _, p := range written {
 		mux.HandleFunc(p, e.write)
 	}
+	mux.HandleFunc(added[0], e.takePart)
+	mux.HandleFunc(added[1], e.addFile)
 	for _, p := range onlineReads {
 		mux.HandleFunc(p, e.onlineOnly)
 	}

@@ -50,6 +50,7 @@ import { tk } from '@/i18n/kept'
 
 import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, waitOf, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
+import { fileToDevice } from './deviceFiles'
 import { DEVICE_BASE, toDevice } from './engine'
 import { randomId, REQUEST_HEADER, writeIds, type WriteId } from './writeIds'
 
@@ -1135,16 +1136,18 @@ async function askDevice<T>(
   opts: RequestOptions,
   space: string | null,
 ): Promise<T> {
-  // A device sends no files.
-  if (opts.blob) throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? t.errors.unknown)
+  // A file is for a page. (An import is the server's.)
+  const file = opts.blob
+  if (file && !(space !== null && /^\/spaces\/[^/]+\/pages\/[^/]+\/assets(\?|$)/.test(path)))
+    throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? t.errors.unknown)
   const write = method !== 'GET'
   const headers = {
     Accept: 'application/json',
     'Accept-Language': lang,
     ...(write ? { 'Content-Type': 'application/json', [REQUEST_HEADER]: opts.id?.id ?? randomId() } : {}),
   }
-  const body = write ? JSON.stringify(opts.body ?? {}) : undefined
-  const ask = async (at: string, how: Method) => {
+  const written = write && !file ? JSON.stringify(opts.body ?? {}) : undefined
+  const ask = async (at: string, how: Method, body = written, patient = false) => {
     const {
       status,
       headers: said,
@@ -1156,6 +1159,7 @@ async function askDevice<T>(
       body: how === 'GET' ? undefined : body,
       signal: opts.signal,
       keepalive: opts.keepalive && byteLength(body ?? '') < KEEPALIVE_LIMIT,
+      patient,
     })
     if (status === 204) return undefined as T
     let json: unknown
@@ -1172,10 +1176,12 @@ async function askDevice<T>(
   const release = holdWork(path, { method, kind, background: opts.background })
   try {
     try {
+      if (file)
+        return (await fileToDevice((at, how, b, p) => ask(at, how, JSON.stringify(b), p), space!, path, file)) as T
       return await ask(path, method)
     } catch (e) {
       // Once more, a write with its id: the engine makes it once.
-      if (!(e instanceof Lost) || opts.signal?.aborted) throw e
+      if (!(e instanceof Lost) || file || opts.signal?.aborted) throw e
       return await ask(path, method)
     }
   } catch (e) {

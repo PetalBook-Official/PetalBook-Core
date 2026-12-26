@@ -112,6 +112,7 @@ type Engine struct {
 	api     *localapi.Local
 	web     http.Handler // what Handle asks: api behind routes
 	sign    *signIn
+	files   sync.Mutex // held while a part of a file, or a file, is taken in
 
 	stop context.Context // ends the requests of Handle
 	end  context.CancelFunc
@@ -249,10 +250,13 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 			return nil, err
 		}
 	}
-	if e.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: e.mgr, State: e.state, MayWrite: func(id string) bool { return e.copies.MayWrite(id) == nil }, AutoCleanupTick: -1, Logger: o.Logger}); err != nil {
+	if e.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: e.mgr, State: e.state, MayWrite: func(id string) bool { return e.copies.MayWrite(id) == nil }, AutoCleanupTick: -1, MaxUpload: o.CacheLimit, Logger: o.Logger}); err != nil {
 		return nil, err
 	}
 	e.web = e.routes()
+	if err := os.RemoveAll(e.uploads()); err != nil { // of an earlier run
+		o.Logger.Warn("parts of files that were not added cannot be deleted", "error", err)
+	}
 	e.stop, e.end = context.WithCancel(context.Background())
 	go e.tell()
 	if start {

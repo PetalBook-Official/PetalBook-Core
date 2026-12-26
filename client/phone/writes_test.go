@@ -273,11 +273,11 @@ func TestTheRestIsForTheServer(t *testing.T) {
 			said[method+" /api/spaces/{space}"+m[2]] = true
 		}
 	}
-	if len(said) != 12 {
+	if len(said) != 14 {
 		t.Fatalf("the document: %q", slices.Sorted(maps.Keys(said)))
 	}
 	here := map[string]bool{}
-	for _, p := range written {
+	for _, p := range slices.Concat(written, added) {
 		here[p] = true
 	}
 	if !maps.Equal(said, here) {
