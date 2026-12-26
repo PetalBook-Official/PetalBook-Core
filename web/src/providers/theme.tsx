@@ -3,11 +3,9 @@
 // in index.css). Small enough to own: the usual library injects a <script> from
 // inside a React component, which React 19 logs as an error on every load.
 //
-// The light/dark class is also applied before first paint by
-// public/theme-init.js, so there is no flash of the wrong mode. That file knows
-// nothing of palettes: the palette is applied here, as this module loads, which
-// is as soon as the bundle runs. A person who chose another palette may see
-// the default colors for a moment before that, on the very first paint.
+// Both are also applied before first paint by public/theme-init.js, so there is
+// no flash of the wrong mode or of the default colors. That file does not know
+// which palettes there are: this module looks again as it loads.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isPaletteId, type PaletteId } from '@/lib/palettes'

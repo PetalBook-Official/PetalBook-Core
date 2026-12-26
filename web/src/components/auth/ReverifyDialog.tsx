@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { KeyRound, Mail } from 'lucide-react'
+import { Fingerprint, LogIn, Mail } from 'lucide-react'
 import { api, ApiError, onNextPerson, setReverifyHost } from '@/api/client'
 import type { ReverifyOffer } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
 import { useSignOutTo } from '@/components/layout/useSignOut'
+import { ChoiceRow, ChoiceRows } from '@/components/ui/choice-row'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -190,8 +191,8 @@ export function ReverifyDialog({
   const signInAgain = async (start?: string, provider = '') => {
     if (busy) return
     setBusy('leave')
+    setLeaving(provider)
     if (start && (purpose || inSheet)) {
-      setLeaving(provider)
       hold()
       const madeFor = keepMadeFor()
       try {
@@ -236,48 +237,34 @@ export function ReverifyDialog({
           ? 'signin'
           : null
   const passkeyButton = (
-    <Button
-      type="button"
-      variant={atFoot === 'passkey' ? 'default' : 'outline'}
-      busy={busy === 'passkey'}
-      disabled={busy !== null}
-      onClick={() => void presentPasskey()}
-    >
-      <KeyRound aria-hidden="true" />
+    <Button type="button" busy={busy === 'passkey'} disabled={busy !== null} onClick={() => void presentPasskey()}>
+      <Fingerprint aria-hidden="true" />
       {busy === 'passkey' ? tr.passkeyWorking : tenantHost ? ts.login.passkeyOnApp(tenantHost.app) : tr.passkey}
     </Button>
   )
   const emailButton = (
-    <Button
-      type="button"
-      variant={atFoot === 'email' ? 'default' : 'outline'}
-      busy={busy === 'send'}
-      disabled={busy !== null || cooling}
-      onClick={() => void sendCode()}
-    >
+    <Button type="button" busy={busy === 'send'} disabled={busy !== null || cooling} onClick={() => void sendCode()}>
       <Mail aria-hidden="true" />
       {busy === 'send' ? tr.emailSending : tr.emailMe}
     </Button>
   )
-  const signInButtons =
+  const signInButton =
     providers.length > 0 ? (
       providers.map((p) => (
         <Button
           key={p.slug || p.start}
           type="button"
-          variant={atFoot === 'signin' ? 'default' : 'outline'}
           busy={leaving !== '' && leaving === p.slug}
           disabled={busy !== null}
           onClick={() => void signInAgain(p.start, p.slug)}
         >
-          <ProviderIcon icon={p.icon} plain={atFoot === 'signin'} />
+          <ProviderIcon icon={p.icon} plain />
           {tr.signInWith(p.name)}
         </Button>
       ))
     ) : (
       <Button
         type="button"
-        variant={atFoot === 'signin' ? 'default' : 'outline'}
         disabled={busy !== null}
         busy={busy === 'leave' && tr.signInAgain}
         onClick={() => void signInAgain()}
@@ -307,10 +294,10 @@ export function ReverifyDialog({
           : atFoot === 'email'
             ? emailButton
             : atFoot === 'signin'
-              ? signInButtons
+              ? signInButton
               : null
 
-  // What the way at the foot is not: small buttons in one row under it.
+  // The other ways: a list of its own, one row each, however many there are.
   const passkeyInBody = has('passkey') && atFoot !== 'passkey'
   const emailInBody = has('email') && atFoot !== 'email'
   const signInInBody = has('signin') && atFoot !== 'signin'
@@ -347,16 +334,54 @@ export function ReverifyDialog({
               {(passkeyInBody || emailInBody || signInInBody) && (
                 <div role="group" aria-label={tr.others} className="flex flex-col gap-2">
                   {!signInOnly && <p className="text-xs text-muted-foreground">{tr.others}</p>}
-                  <div className="flex flex-wrap gap-2">
-                    {passkeyInBody && passkeyButton}
-                    {emailInBody && emailButton}
-                    {signInInBody && signInButtons}
-                  </div>
+                  <ChoiceRows data-slot="reverify-ways">
+                    {passkeyInBody && (
+                      <ChoiceRow
+                        icon={<Fingerprint aria-hidden="true" />}
+                        name={tr.rowPasskey}
+                        label={tenantHost ? ts.login.passkeyOnApp(tenantHost.app) : tr.passkey}
+                        busy={busy === 'passkey'}
+                        disabled={busy !== null}
+                        onClick={() => void presentPasskey()}
+                      />
+                    )}
+                    {emailInBody && (
+                      <ChoiceRow
+                        icon={<Mail aria-hidden="true" />}
+                        name={tr.rowEmail}
+                        label={tr.emailMe}
+                        busy={busy === 'send'}
+                        disabled={busy !== null || cooling}
+                        onClick={() => void sendCode()}
+                      />
+                    )}
+                    {signInInBody &&
+                      providers.map((p) => (
+                        <ChoiceRow
+                          key={p.slug || p.start}
+                          icon={<ProviderIcon icon={p.icon} />}
+                          name={p.name}
+                          label={tr.signInWith(p.name)}
+                          busy={busy === 'leave' && leaving === p.slug}
+                          disabled={busy !== null}
+                          onClick={() => void signInAgain(p.start, p.slug)}
+                        />
+                      ))}
+                    {signInInBody && providers.length === 0 && (
+                      <ChoiceRow
+                        icon={<LogIn aria-hidden="true" />}
+                        name={tr.signInAgain}
+                        busy={busy === 'leave'}
+                        disabled={busy !== null}
+                        onClick={() => void signInAgain()}
+                      />
+                    )}
+                  </ChoiceRows>
                 </div>
               )}
               {has('signin') && (
                 <p className="text-xs text-muted-foreground">
-                  {inSheet && providers.length > 0 ? tr.signInHelpInApp : tr.signInHelp}
+                  {providers.length === 0 ? tr.signInHelp : inSheet ? tr.signInHelpInApp : tr.providerHelp}
                 </p>
               )}
             </>

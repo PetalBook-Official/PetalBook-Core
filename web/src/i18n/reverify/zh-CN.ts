@@ -2,8 +2,10 @@
 // components/auth/ReverifyDialog.tsx): the Chinese ones, with their literals widened for the English file's shape.
 export const reverifyZhCN = {
   title: '请再验证一次身份',
-  help: '这个操作会改变账号的保护方式，需要你再验证一次身份才能继续。已填写的内容不会丢失。',
+  help: '这个操作会改变账号的保护方式，需要你再验证一次身份才能继续。',
   others: '其他验证方式',
+  rowPasskey: '通行密钥',
+  rowEmail: '邮件验证码',
   passkey: '使用通行密钥',
   passkeyWorking: '正在等待你的通行密钥……',
   passkeyCanceled: '未完成通行密钥验证。可以重试，或换一种方式。',
@@ -29,6 +31,7 @@ export const reverifyZhCN = {
   signInAgain: '重新登录',
   signInWith: (name: string) => `使用 ${name} 重新登录`,
   signInHelp: '此操作会离开当前页面，登录后返回此处；页面上未保存的内容将丢失。',
+  providerHelp: '第三方登录会离开当前页面，未保存的内容将丢失。',
   signInHelpInApp: '登录后会回到此处，页面上的内容不会丢失。',
   signInOnly: '你的账号没有可直接用于验证的方式。重新登录后即可继续。',
   wait: '请稍后再试。',

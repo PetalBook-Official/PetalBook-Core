@@ -1088,21 +1088,22 @@ them on desktop):
 App lock and biometrics have no call at all: the shell covers the window and
 unlocks it; the web neither knows nor can bypass it.
 
-**The colors of the palette.** A person chooses a palette in Settings, and what
-an app draws itself is in it too. `theme.colors` is sent at every load and as
+**The colors of the palette.** The palette is chosen in Settings for this device,
+and what an app draws itself is in it too. `theme.colors` is sent at every load and as
 soon as another palette is chosen, always with both forms: the shell takes the
 one that `theme.set` (or, for `system`, the system) says, and goes over from one
 to the other by itself.
 
 | Color | What it is for |
 |---|---|
-| `ground`, `text`, `muted` | the page's ground (behind the page, the strip at the top, the start screen), text on it, and quieter text and icons, also those of the bar |
+| `ground`, `text`, `muted` | the page's ground (behind the page, the strip at the top; not the start screen, which has the brand's color, §7.10), text on it, and quieter text and icons, also those of the bar |
 | `accent`, `onAccent` | the petal color: a spinner, a link, a button that is filled; and what is written on it |
 | `bar`, `chosen`, `onChosen` | the bar at the bottom where the shell draws its ground, the capsule of the entry that is open, and its icon and name; a bar of the system's own material takes only `accent` for the entry that is open |
 | `danger`, `onDanger` | a count |
 
-The shell changes its colors at once, over 200 ms like the page (at once with
-reduced motion), keeps the last ones and starts with them. Before the first call
+The colors are written in lower case. The shell begins to change its own as soon
+as the call arrives, over 200 ms with `ease-out` like the page (at once with
+reduced motion; a frame or two beside the page is fine), keeps the last ones and starts with them. Before the first call
 ever it has the default palette's.
 
 ### 7.3 Rules for the bridge
