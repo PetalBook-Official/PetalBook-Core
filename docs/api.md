@@ -24187,6 +24187,8 @@ that repeats the secret is left out.
   header, needs a secret that would not be there; also for a `database.source`
   that needs one.
 - What belongs to a source that is not chosen is kept, and checked all the same.
+  An address may be empty then; for the source that is chosen it may not (`400
+  invalid`).
 - Audited as one `ip_places_changed`.
 
 #### `POST /api/admin/ip-places/test`
