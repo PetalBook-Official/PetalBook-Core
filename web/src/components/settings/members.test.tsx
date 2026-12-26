@@ -8,7 +8,17 @@ import { addPerson, shareSpace } from '@/api/fixtures/data/scenes'
 import { tmo } from '@/i18n/moderation'
 import { tbl } from '@/i18n/blocking'
 import { onButton } from '@/i18n/menuWords'
-import { click, installDomShims, mount, pickFromMenu, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  click,
+  installDomShims,
+  mount,
+  pickFromMenu,
+  pickRole,
+  roleMenu,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // The members section of a space's settings, against the fixture server.
@@ -33,7 +43,6 @@ const button = (label: string) =>
   [...(dialog()?.querySelectorAll('button') ?? [])].find(
     (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
   )
-const select = (label: string) => dialog()!.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)
 const rows = () => [...dialog()!.querySelectorAll('[data-slot="members-list"] > li')].map((li) => li.textContent ?? '')
 const sentToServer = () =>
   m!.requests.filter((r) => r.method !== 'GET' && r.url !== '/api/login').map((r) => `${r.method} ${r.url}`)
@@ -116,7 +125,7 @@ describe('the members section: an owner', () => {
     expect(rows()).toHaveLength(1)
     expect(rows()[0]).toContain(MOCK_ADMIN.name)
     expect(rows()[0]).toContain(t.members.you)
-    expect(select(t.fmt.labeled(MOCK_ADMIN.name, t.members.role))!.value).toBe('owner')
+    expect(roleMenu(t.fmt.labeled(MOCK_ADMIN.name, t.members.role))!.textContent).toBe(t.roles.owner)
   })
 
   it('invites from the picker with a role, and the list shows them as invited', async () => {
@@ -195,13 +204,13 @@ describe('the members section: an owner', () => {
   it('changes a role; removes a member after asking', async () => {
     await openAsOwner('editor')
     const roleOfTang = t.fmt.labeled('名 tang', t.members.role)
-    expect(select(roleOfTang)!.value).toBe('editor')
-    await type(select(roleOfTang)!, 'viewer')
+    expect(roleMenu(roleOfTang)!.textContent).toBe(t.roles.editor)
+    await pickRole(roleOfTang, t.roles.viewer)
     await settle(() => sentToServer().some((r) => r.startsWith('PATCH')), 'the role request')
     const patch = m!.requests.find((r) => r.method === 'PATCH')!
     expect(patch.url).toMatch(/\/members\/[^/]+$/)
     expect(JSON.parse(patch.body!)).toEqual({ role: 'viewer' })
-    await settle(() => select(roleOfTang)?.value === 'viewer', 'the new role shown')
+    await settle(() => roleMenu(roleOfTang)?.textContent === t.roles.viewer, 'the new role shown')
 
     await rowAction('名 tang', t.members.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
@@ -218,20 +227,23 @@ describe('the members section: an owner', () => {
   it('will not leave the space without an owner: the refusal is explained', async () => {
     await openAsOwner()
     m!.fx.fail('PATCH', '/api/spaces/:space/members/:user', 409, { code: 'last_owner' }, { times: 1 })
-    await type(select(t.fmt.labeled(MOCK_ADMIN.name, t.members.role))!, 'editor')
+    await pickRole(t.fmt.labeled(MOCK_ADMIN.name, t.members.role), t.roles.editor)
     await confirmDemotion()
     await settle(() => panelText().includes(t.members.errors.lastOwner), 'last owner')
     // Still the owner: the list was not changed.
-    await settle(() => select(t.fmt.labeled(MOCK_ADMIN.name, t.members.role))!.value === 'owner', 'back to owner')
+    await settle(
+      () => roleMenu(t.fmt.labeled(MOCK_ADMIN.name, t.members.role))?.textContent === t.roles.owner,
+      'back to owner',
+    )
   })
 
   it('asks before an owner gives up their own ownership, and does nothing if they change their mind', async () => {
     await openAsOwner('editor')
-    await type(select(t.fmt.labeled('名 tang', t.members.role))!, 'owner')
+    await pickRole(t.fmt.labeled('名 tang', t.members.role), t.roles.owner)
     await settle(() => sentToServer().some((r) => r.startsWith('PATCH')), 'a second owner')
     const before = sentToServer().filter((r) => r.startsWith('PATCH')).length
     const mine = t.fmt.labeled(MOCK_ADMIN.name, t.members.role)
-    await type(select(mine)!, 'editor')
+    await pickRole(mine, t.roles.editor)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain(t.members.demoteTitle)
     // Nothing has been sent yet; saying no keeps the role.
@@ -240,10 +252,10 @@ describe('the members section: an owner', () => {
       [...document.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent === t.members.cancel),
     )
     await settle(() => document.querySelector('[role="alertdialog"]') === null, 'the question gone')
-    expect(select(mine)!.value).toBe('owner')
+    expect(roleMenu(mine)!.textContent).toBe(t.roles.owner)
     expect(sentToServer().filter((r) => r.startsWith('PATCH'))).toHaveLength(before)
     // Saying yes changes it.
-    await type(select(mine)!, 'editor')
+    await pickRole(mine, t.roles.editor)
     await confirmDemotion()
     // An editor no longer changes members: the list is read-only now.
     await settle(() => panelText().includes(t.members.noManage), 'the new role')
@@ -252,7 +264,7 @@ describe('the members section: an owner', () => {
 
   it("does not ask when someone else's role is changed", async () => {
     await openAsOwner('editor')
-    await type(select(t.fmt.labeled('名 tang', t.members.role))!, 'viewer')
+    await pickRole(t.fmt.labeled('名 tang', t.members.role), t.roles.viewer)
     await settle(() => sentToServer().some((r) => r.startsWith('PATCH')), 'the role request')
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
   })
@@ -284,7 +296,7 @@ describe('the members section: reporting', () => {
 describe('the members section: without the members permission', () => {
   it('a viewer sees who is in the space, cannot change anyone, and may leave', async () => {
     await openAs('viewer')
-    expect(dialog()!.querySelector('select')).toBeNull()
+    expect(dialog()!.querySelector('[data-slot="role-menu"]')).toBeNull()
     expect(button(tp.add)).toBeUndefined()
     expect(button(tbl.members.invite)).toBeUndefined()
     expect(panelText()).toContain(t.members.noManage)
@@ -307,7 +319,7 @@ describe('the members section: without the members permission', () => {
 
   it('an editor is in the same place: the people, and no way to change them', async () => {
     await openAs('editor')
-    expect(dialog()!.querySelector('select')).toBeNull()
+    expect(dialog()!.querySelector('[data-slot="role-menu"]')).toBeNull()
     expect(panelText()).toContain(t.members.noManage)
   })
 })

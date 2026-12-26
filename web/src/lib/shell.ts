@@ -501,7 +501,7 @@ export interface NavPage {
   scope: string
   // It shows a secret once (lib/privateEntry): no picture of it is kept.
   private?: true
-  // The gesture back leads to no page before it (lib/navEntries, isRootPath).
+  // The gesture back leads to no page before it (lib/navEntries, isFirstPath).
   first?: true
   // Only when another entry comes on the screen: how the page goes (none: no motion), and, with a motion, when it
   // started (`Date.now()`).

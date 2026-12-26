@@ -180,8 +180,6 @@ export const rolesZhCN = {
   space: {
     custom: '自定义',
     roleOf: (name: string) => `${name}的角色`,
-    builtInGroup: '内置角色',
-    customGroup: '组织的空间角色',
     notAssignable: '该角色包含当前账号在此空间中不具备的权限',
     outranked: '当前账号无权执行此操作：不能授予在此空间中不具备的权限，也不能更改权限高于自身的成员。',
     takeover: '仅该空间的成员可更改管理它的角色。请先接管该空间。',

@@ -22,7 +22,7 @@ import { backArrived, backAwaited, onBackLost, underPicture } from './pageBack'
 import { goLevel } from './pageMotion'
 import { isPrivate, onPrivate } from './privateEntry'
 import { setNavPage, shellIdentity, type NavPage } from './shell'
-import { activeEntry, isDocumentPath, isHomePath, isRootPath, ME_PATH, type NavPlace } from './navEntries'
+import { activeEntry, isDocumentPath, isFirstPath, isHomePath, isRootPath, ME_PATH, type NavPlace } from './navEntries'
 import { isAdminPath } from './realm'
 
 interface Kept {
@@ -391,7 +391,7 @@ export function useNavPlaces({
     const other = shown.current.key !== key
     // (By its key: the browser may have gone on already.)
     const { visit } = shown.current
-    const first = places && isRootPath(pathname)
+    const first = places && isFirstPath(pathname)
     shown.current = { key, whose, first, index: placeOf(key) ?? indexNow(), visit: other ? visit + 1 : visit }
     // Another entry: how its page comes. A slide has started by now (the pages' effects run before this one), so the
     // shell hears of it as the motion begins.

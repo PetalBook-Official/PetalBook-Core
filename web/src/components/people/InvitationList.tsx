@@ -12,6 +12,8 @@ import type { usePersonActions } from './usePersonActions'
 
 // How many are shown before "show all".
 const FEW = 5
+// At the end of a line the answer that is wanted comes last, as at the foot of a sheet.
+export const ACCEPT = 'touch-hit-y max-md:order-last'
 
 export interface InvitationRow {
   key: string
@@ -51,23 +53,18 @@ export function InvitationList({
           const actions = person.actions(x.by)
           return (
             <li key={x.key} className={`${ROW} ${ROW_TWO} max-md:items-start`}>
-              <span className={`${ROW_ICON} max-md:mt-1`}>
+              <span className={`${ROW_ICON} max-md:mt-1.5`}>
                 <MailOpen aria-hidden="true" />
               </span>
-              {/* In a narrow window the answers stand under the words, as they do on a notice. */}
-              <div className="flex min-w-0 flex-1 flex-col gap-2 py-1.5 md:flex-row md:items-center md:gap-2.5">
-                <span className="grid min-w-0 flex-1">
-                  <span className="text-sm [overflow-wrap:anywhere]">{x.title}</span>
-                  <span className="text-xs [overflow-wrap:anywhere] text-muted-foreground">{x.under}</span>
+              {/* In a narrow window the answers stand at the end of the second line, beside who asks and when: the
+                  words above have the whole width. In a wide one they are beside both lines. */}
+              <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2.5 py-2 md:py-1.5">
+                <span className="text-sm [overflow-wrap:anywhere] max-md:col-span-2">{x.title}</span>
+                <span className="col-start-1 row-start-2 text-xs [overflow-wrap:anywhere] text-muted-foreground max-md:pt-1.5">
+                  {x.under}
                 </span>
-                <span className="flex shrink-0 flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="touch-hit-y"
-                    disabled={x.busy}
-                    onClick={() => x.onAnswer(true)}
-                  >
+                <span className="flex gap-2 max-md:col-span-2 max-md:col-start-2 max-md:row-start-2 max-md:justify-end max-md:pt-1.5 md:row-span-2 md:row-start-1">
+                  <Button type="button" size="sm" className={ACCEPT} disabled={x.busy} onClick={() => x.onAnswer(true)}>
                     {accept}
                   </Button>
                   <Button
@@ -81,8 +78,12 @@ export function InvitationList({
                     {decline}
                   </Button>
                 </span>
+                {actions.length > 0 && (
+                  <span className="col-start-3 row-start-1 flex self-start max-md:-my-2 md:row-span-2 md:self-center">
+                    <RowMenu label={tbl.invites.more(x.by.name)} actions={actions} />
+                  </span>
+                )}
               </div>
-              {actions.length > 0 && <RowMenu label={tbl.invites.more(x.by.name)} actions={actions} />}
             </li>
           )
         })}
