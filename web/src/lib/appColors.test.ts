@@ -34,7 +34,12 @@ describe('the colors an app is told', () => {
       it(`${id} ${mode}: is written as #rrggbb and can be read`, () => {
         const c = appColors(id)[mode]
         for (const [k, v] of Object.entries(c)) expect(v, k).toMatch(/^#[0-9a-f]{6}$/)
-        const pairs = { text: [c.text, c.ground], muted: [c.muted, c.bar], chosen: [c.onChosen, c.chosen] }
+        const pairs = {
+          text: [c.text, c.ground],
+          muted: [c.muted, c.bar],
+          chosen: [c.onChosen, c.chosen],
+          onBar: [c.onChosen, c.bar],
+        }
         for (const [k, [a, b]] of Object.entries(pairs)) expect(contrast(a, b), k).toBeGreaterThanOrEqual(4.5)
         expect(contrast(c.onAccent, c.accent), 'on accent').toBeGreaterThanOrEqual(4.5)
         expect(contrast(c.onDanger, c.danger), 'count').toBeGreaterThanOrEqual(4)

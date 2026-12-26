@@ -48,7 +48,9 @@ const routes = (
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
 const panelText = () => dialog()?.textContent ?? ''
 const buttonWith = (label: string, within: ParentNode = document) =>
-  [...within.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === label)
+  [...within.querySelectorAll<HTMLElement>('button')].find(
+    (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
+  )
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-passkey]')]
 const calls = (method: string, url: string) => m!.requests.filter((r) => r.method === method && r.url.startsWith(url))
 

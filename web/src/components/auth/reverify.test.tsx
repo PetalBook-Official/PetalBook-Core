@@ -54,7 +54,9 @@ const outcome = () => document.querySelector('[data-testid="outcome"]')?.textCon
 // "Verify" is also a part of other labels: the button with exactly these words comes first.
 const button = (label: string) => {
   const all = [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
-  return all.find((b) => b.textContent === label) ?? all.find((b) => b.textContent?.includes(label))
+  // A row shows a short name and says the whole of it to screen readers.
+  const said = (b: HTMLElement) => b.getAttribute('aria-label') ?? b.textContent ?? ''
+  return all.find((b) => said(b) === label) ?? all.find((b) => said(b).includes(label))
 }
 const input = (selector: string) => dialog()!.querySelector<HTMLInputElement>(selector)!
 const calls = (method: string, url: string) => m!.requests.filter((r) => r.method === method && r.url.startsWith(url))
@@ -69,7 +71,7 @@ async function open(over: Partial<ReverifyRec> = {}) {
 }
 
 describe('verifying again before a high-risk action', () => {
-  it('offers the methods the person has, the field for the password first and the others in one row, and a name and a role for the dialog', async () => {
+  it('offers the methods the person has, the field for the password first and the others in a list, and a name and a role for the dialog', async () => {
     await open()
     const d = dialog()!
     expect(d.getAttribute('role')).toBe('dialog')
@@ -77,14 +79,13 @@ describe('verifying again before a high-risk action', () => {
     const order = [...d.querySelectorAll('button, input')].map(
       (el) => (el as HTMLElement).textContent || (el as HTMLInputElement).type,
     )
-    expect(order.indexOf('password')).toBeLessThan(order.findIndex((s) => s.includes(tr.passkey)))
+    expect(order.indexOf('password')).toBeLessThan(order.findIndex((s) => s.includes(tr.rowPasskey)))
     const others = d.querySelector(`[role="group"][aria-label="${tr.others}"]`)!
-    expect([...others.querySelectorAll('button')].map((b) => b.textContent)).toEqual([tr.passkey, tr.emailMe])
-    // As wide as their words, and 44 px to a finger; none is a second primary button.
+    expect([...others.querySelectorAll('button')].map((b) => b.textContent)).toEqual([tr.rowPasskey, tr.rowEmail])
+    // A row each, as wide as the list; none is a second primary button.
     for (const b of [button(tr.passkey), button(tr.emailMe)]) {
-      expect(b!.dataset.variant).toBe('outline')
-      expect(b!.className).not.toMatch(/(?:^|\s)w-full/)
-      expectCompactHit(b!)
+      expect(b!.closest('[data-slot="reverify-ways"] > li')).not.toBeNull()
+      expect(b!.className).toMatch(/(?:^|\s)w-full/)
     }
     expect(input('input[type="password"]').autocomplete).toBe('current-password')
   })
@@ -106,7 +107,7 @@ describe('verifying again before a high-risk action', () => {
   it('where no way has a field, the first way is the button at the foot', async () => {
     await open({ methods: ['passkey', 'email'] })
     expect(foot()).toEqual([tr.cancel, tr.passkey])
-    expect(button(tr.emailMe)!.dataset.variant).toBe('outline')
+    expect(button(tr.emailMe)!.closest('[data-slot="reverify-ways"]')).not.toBeNull()
     await m!.unmount()
     await open({ methods: ['email'] })
     expect(foot()).toEqual([tr.cancel, tr.emailMe])
@@ -123,6 +124,11 @@ describe('verifying again before a high-risk action', () => {
     // Of several providers none comes first.
     await open({ methods: ['signin'], signin })
     expect(foot()).toEqual([tr.cancel])
+    expect([...dialog()!.querySelectorAll('[data-slot="reverify-ways"] button')].map((b) => b.textContent)).toEqual([
+      'a',
+      'b',
+    ])
+    expect(dialog()!.textContent).toContain(tr.providerHelp)
   })
 
   it('a provider has its mark before its words, in its own colors beside another way', async () => {
