@@ -49,16 +49,17 @@ func (o Options) Phone(platform string) phone.Options {
 		Client: copies.Client{Platform: platform, Version: o.Version, OS: o.OS, Bridge: o.Bridge, Engine: o.Engine}}
 }
 
-// ErrCancelled: the shell ended the call.
-var ErrCancelled = errors.New("the call was cancelled")
+// ErrCanceled: the shell ended the call.
+var ErrCanceled = errors.New("the call was canceled")
 
 // Words are all the words that FaultOf has.
-var Words = []string{"not_now", "other_person", "open", "closed", "paused", "left", "unsent", "no_copy", "disk_full", "ended", "refused", "offline", "cancelled", "failed"}
+var Words = []string{"not_now", "other_person", "open", "closed", "paused", "left", "unsent", "no_copy", "disk_full", "ended", "refused", "offline", "canceled", "failed"}
 
 // Fault is an error as a shell gets it. Message is for a log, never for a
 // person: it may name files and addresses.
 type Fault struct {
-	Code    string `json:"code"`
+	// Word is one of Words: what a shell goes by, and no error code of the API.
+	Word    string `json:"code"`
 	Message string `json:"message"`
 	// Server is the server's own code, of "refused" and "ended".
 	Server string `json:"server,omitempty"`
@@ -66,41 +67,41 @@ type Fault struct {
 
 // FaultOf says which word err is. ctx is the call's.
 func FaultOf(ctx context.Context, err error) Fault {
-	f := Fault{Code: "failed", Message: err.Error()}
+	f := Fault{Word: "failed", Message: err.Error()}
 	var ended *copies.Ended
 	var refused *copies.Refusal
 	switch {
 	// First: whatever delayed the deleting, the account is gone.
 	case errors.Is(err, phone.ErrLeft):
-		f.Code = "left"
+		f.Word = "left"
 	case errors.Is(err, phone.ErrNotNow):
-		f.Code = "not_now"
+		f.Word = "not_now"
 	case errors.Is(err, phone.ErrOtherPerson):
-		f.Code = "other_person"
+		f.Word = "other_person"
 	case errors.Is(err, phone.ErrOpen):
-		f.Code = "open"
+		f.Word = "open"
 	case errors.Is(err, phone.ErrClosed), errors.Is(err, copies.ErrClosed):
-		f.Code = "closed"
+		f.Word = "closed"
 	case errors.Is(err, copies.ErrPaused):
-		f.Code = "paused"
+		f.Word = "paused"
 	case errors.Is(err, copies.ErrUnsent):
-		f.Code = "unsent"
+		f.Word = "unsent"
 	case errors.Is(err, copies.ErrNoCopy):
-		f.Code = "no_copy"
+		f.Word = "no_copy"
 	case errors.Is(err, copies.ErrDiskFull), filestore.NoRoom(err):
-		f.Code = "disk_full"
+		f.Word = "disk_full"
 	case errors.As(err, &ended):
-		f.Code, f.Server = "ended", ended.Code
+		f.Word, f.Server = "ended", ended.Code
 	// Only what ended the call itself: a time that ran out below it is of the
 	// network ("offline"), or of a wait of the engine's own ("failed").
-	case ctx.Err() != nil, errors.Is(err, ErrCancelled):
-		f.Code = "cancelled"
+	case ctx.Err() != nil, errors.Is(err, ErrCanceled):
+		f.Word = "canceled"
 	case errors.As(err, &refused):
-		f.Code, f.Server = "refused", refused.Code
+		f.Word, f.Server = "refused", refused.Code
 	case errors.As(err, new(*copies.Unavailable)):
-		f.Code = "offline"
+		f.Word = "offline"
 	case errors.Is(err, context.Canceled), errors.Is(err, io.ErrClosedPipe):
-		f.Code = "closed" // the engine, or the body, under a call that goes on
+		f.Word = "closed" // the engine, or the body, under a call that goes on
 	}
 	return f
 }
