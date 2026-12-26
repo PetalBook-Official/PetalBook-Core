@@ -16,7 +16,7 @@ import { tgd } from '@/i18n/guide'
 import { tp } from '@/i18n/props'
 import { tp as tpub } from '@/i18n/publish'
 import { toast } from 'sonner'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, pickRole, settle, type, type FxMounted } from '@/testing/harness'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/moves'
 import SettingsRoute from './SettingsRoute'
@@ -300,7 +300,8 @@ describe('a save that is refused after the person has gone to another space', ()
       'members',
       async () => {
         const label = t.fmt.labeled('名 tang', t.members.role)
-        await type(await until(() => q<HTMLSelectElement>(`select[aria-label="${label}"]`), 'the role'), 'viewer')
+        await until(() => q(`[data-slot="role-menu"][aria-label^="${label}"]`), 'the role')
+        await pickRole(label, t.roles.viewer)
       },
     ],
     [
