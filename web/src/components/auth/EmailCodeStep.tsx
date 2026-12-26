@@ -96,7 +96,7 @@ export function EmailCodeStep({
   return (
     <>
       <form className="flex flex-col gap-4" onSubmit={submit} data-slot="email-code-step">
-        <p className="text-center text-sm text-muted-foreground">{lead}</p>
+        <p className="text-center text-sm text-balance break-words text-muted-foreground">{lead}</p>
         <FormNotice attempt={attempt} stale={stale}>
           {error}
         </FormNotice>

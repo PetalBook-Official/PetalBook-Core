@@ -1233,6 +1233,8 @@ function suite(target: Target) {
             name: '',
             email: '',
             tenant: null,
+            proof: '',
+            account: null,
           })
           const bad = await call(anon, 'POST', '/api/invites/check', { token: 'not-a-token' })
           expect([bad.status, bad.json.error]).toEqual([404, 'not_found'])

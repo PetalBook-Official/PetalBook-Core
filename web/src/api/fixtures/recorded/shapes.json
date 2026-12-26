@@ -10105,9 +10105,11 @@
   "request?": "string"
  },
  "POST /api/invites/check 200": {
+  "account": "null",
   "email": "string",
   "expires": "string",
   "name": "string",
+  "proof": "string",
   "role": "string",
   "tenant": {
    "$or": [
