@@ -15,7 +15,7 @@ import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { copiedPage, deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
-import { exportsAtSignOut, keepsAtSignOut, type LeaveChanges } from '@/lib/shell'
+import { exportsAtSignOut, keepsAtSignOut, keepsSpaces, type LeaveChanges } from '@/lib/shell'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
@@ -100,20 +100,36 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   if (!same()) return stay()
   const leave = ({ remove, changes }: Settled) => madeFor(() => api.logout(textsStay(remove), changes))
   let idp: string | null
+  // The app has said that it has something which no list told of.
+  let others = false
   try {
-    idp = await leave(settled).catch(async (e: unknown) => {
-      if (!asks || !(e instanceof ApiError && e.unsent) || !same()) throw e
-      // The app has something that no list told of: the person says what becomes of it, or nobody could ever sign out.
-      settled = await settleTexts(qc, who, same, o, true)
-      if (!same()) settled = null
-      if (!settled) return null
-      signOutAsk.phase({ is: 'leaving' })
-      return leave(settled)
-    })
-    if (!settled) return stay()
+    for (;;) {
+      try {
+        idp = await leave(settled)
+        break
+      } catch (e) {
+        if (!asks || !(e instanceof ApiError) || !same()) throw e
+        let next: Settled | null
+        if (e.unsent && !others) {
+          // The person says what becomes of it, or nobody could ever sign out.
+          others = true
+          next = await settleTexts(qc, who, same, o, others)
+        } else if (e.refused === 'canceled' && settled.changes === 'export' && (await allNow(who, others)).length) {
+          // The save window was closed: the question is there again.
+          next = await settleTexts(qc, who, same, o, others)
+        } else if (e.refused === 'failed' && keepsSpaces() && settled.changes !== 'discard') {
+          // An app whose engine is broken would never let the person go. Only their answer deletes anything.
+          next = (await askToDiscard(o)) ? { remove: settled.remove, changes: 'discard' } : null
+        } else throw e
+        if (!next || !same()) return stay()
+        settled = next
+        signOutAsk.phase({ is: 'leaving' })
+      }
+    }
   } catch (e) {
     stay()
-    if (!same()) return false
+    // A cancellation is nothing to tell of.
+    if (!same() || (e instanceof ApiError && e.refused === 'canceled')) return false
     const message = e instanceof Error ? e.message : t.auth.failed
     if (o.onError) o.onError(message)
     else toast.error(message)
@@ -204,6 +220,16 @@ interface Settled {
   changes?: LeaveChanges
 }
 const NOTHING: Settled = { remove: [] }
+
+// Whether the person has what is on this device deleted, so that they can sign out.
+async function askToDiscard({ signal, held = false }: SignOutOptions): Promise<boolean> {
+  if (signal?.aborted) return false
+  const withdraw = () => signOutAsk.answer(null)
+  signal?.addEventListener('abort', withdraw, { once: true })
+  const answer = await signOutAsk.ask({ broken: true, texts: [], held, keeps: false })
+  signal?.removeEventListener('abort', withdraw)
+  return answer === 'delete' && !isSignedOut()
+}
 
 // Asks what is to become of them, until that is done or the person stays (null).
 async function settleTexts(

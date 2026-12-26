@@ -20,6 +20,8 @@ export interface Asks {
   keeps: boolean
   // They are changes in spaces the app keeps here, which go with the sign-out: it can save them as files first.
   exports?: boolean
+  // The app could not sign out: the only way on is to delete what is on this device. No texts are named.
+  broken?: boolean
 }
 export type Answer = 'send' | 'keep' | 'export' | 'delete'
 export type Phase =

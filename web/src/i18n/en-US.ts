@@ -357,6 +357,9 @@ export const en: Messages = {
       waiting:
         'Cannot save to the server right now. The latest changes are kept on this device and are sent again automatically.',
       waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on the server.',
+      deviceFull:
+        'This device has no room left. The latest changes are kept in this open page. Free up space, then try again.',
+      deviceFullDrafted: 'This device has no room left, so the version is not saved. The draft is kept.',
       trying: 'Trying again. The latest changes are still kept on this device.',
       tryingDrafted: 'Trying to save the version again. The draft is on the server.',
       retryNow: 'Try now',

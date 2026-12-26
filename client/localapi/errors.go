@@ -20,6 +20,10 @@ import (
 // server (docs/api.md, "Kept spaces on a phone").
 const CodeOnlineOnly = "online_only"
 
+// CodeDeviceFull refuses, with 507, a write that the engine's device has no room
+// for (docs/api.md, "Errors").
+const CodeDeviceFull = "device_full"
+
 // BadQuery is a listing parameter that cannot be used: 400 invalid.
 type BadQuery string
 

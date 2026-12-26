@@ -9,6 +9,7 @@ import { t } from '@/i18n'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { click, installDomShims, settle } from '@/testing/harness'
+import { settleToasts } from '@/testing/toasts'
 import { openApp, type PhoneApp } from '@/testing/phoneApp'
 
 // What an app with an engine shows of the spaces it keeps: the switch of the introduction and of the menu, the notice
@@ -482,6 +483,91 @@ describe('signing out with changes in a kept space', () => {
     await click(answer('export'))
     await settle(() => leaves().length === 1, 'signed out', 750)
     expect(leaves()).toEqual([{ keep: false, changes: 'export' }])
+  })
+})
+
+describe('signing out when the app cannot', () => {
+  // (Those of the test before are not this one's.)
+  afterEach(settleToasts)
+  const answer = (which: string) =>
+    $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
+  const leaves = () => engine!.shell.calls.filter((c) => c.name === 'account.signOut').map((c) => c.payload)
+  const title = () => $('[data-slot="sign-out-question"] [data-slot="alert-dialog-title"]')?.textContent
+  const signOut = async (does: (changes: string) => void, more: string[] = []) => {
+    await start({
+      kept: true,
+      path: () => '/me',
+      online: () => false,
+      shell: {
+        calls: ['account.signOut', 'account.signOut.keep', ...more],
+        answers: { 'account.signOut': (p: unknown) => does((p as { changes: string }).changes) },
+      },
+    })
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+  }
+  const refuse = (code: string) => {
+    throw Object.assign(new Error(), { code })
+  }
+  const gone = () => settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+  const said = () => [...document.querySelectorAll('[data-sonner-toast]')].map((x) => x.textContent)
+
+  it('offers to delete what is on this device, and deletes nothing by itself', async () => {
+    await signOut((changes) => void (changes !== 'discard' && refuse('failed')))
+    await settle(() => title() === tk.signOut.broken.title, 'the question', 750)
+    expect($('[data-slot="sign-out-question"]')!.textContent).toContain(tk.signOut.broken.help)
+    expect(leaves()).toEqual([{ keep: false, changes: 'send' }])
+    await settle(() => document.activeElement === answer('keep'), 'the focus on staying')
+    await click(answer('keep'))
+    await gone()
+    expect(leaves()).toHaveLength(1)
+    expect(said()).toEqual([])
+    expect(button(t.userMenu.signOut)).toBeDefined()
+
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => title() === tk.signOut.broken.title, 'the question', 750)
+    await click(answer('delete'))
+    await settle(() => window.location.pathname === '/login', 'signed out', 750)
+    expect(leaves().at(-1)).toEqual({ keep: false, changes: 'discard' })
+  })
+
+  it('says so, and stays, when deleting fails too', async () => {
+    await signOut(() => refuse('failed'))
+    await settle(() => title() === tk.signOut.broken.title, 'the question', 750)
+    await click(answer('delete'))
+    await settle(() => said().length === 1, 'the message', 750)
+    await gone()
+    expect(leaves()).toHaveLength(2)
+    expect(window.location.pathname).not.toBe('/login')
+  })
+
+  it('asks again, without a message, when the save window was closed', async () => {
+    let cancels = true
+    await signOut(
+      (changes) => {
+        if (changes === 'send') refuse('unsent')
+        if (cancels) refuse('canceled')
+      },
+      ['account.signOut.export'],
+    )
+    await settle(() => answer('export') !== null, 'the question', 750)
+    await click(answer('export'))
+    await settle(() => leaves().length === 2 && answer('export') !== null, 'the question again', 750)
+    expect(said()).toEqual([])
+    expect(window.location.pathname).not.toBe('/login')
+    cancels = false
+    await click(answer('export'))
+    await settle(() => window.location.pathname === '/login', 'signed out', 750)
+    expect(leaves().at(-1)).toEqual({ keep: false, changes: 'export' })
+  })
+
+  it('says nothing of a cancellation without a question', async () => {
+    await signOut(() => refuse('canceled'))
+    await settle(() => leaves().length === 1, 'the call', 750)
+    await act(async () => void (await new Promise((r) => setTimeout(r, 300))))
+    expect(said()).toEqual([])
+    expect($('[data-slot="sign-out-question"]')).toBeNull()
+    expect(window.location.pathname).not.toBe('/login')
   })
 })
 

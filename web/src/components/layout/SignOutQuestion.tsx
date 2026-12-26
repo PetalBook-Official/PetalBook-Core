@@ -24,6 +24,7 @@ import { BESIDE, NAMED, signOutAsk, type Asks, type Shown } from './signOutAsk'
 // The question before somebody signs out with texts on this device that the server does not have: send them first, keep
 // them here, or delete them. Closing it means that they do not sign out. It names three at most, so with a hundred it is as
 // small as with four, and changes of kept spaces only when asked. What each answer does is decided in useSignOut.
+// The same question asks, of an app that could not sign out, whether to delete what is on this device and sign out.
 export function SignOutQuestion() {
   const shown = useSyncExternalStore(signOutAsk.subscribe, signOutAsk.shown)
   useEffect(() => signOutAsk.host(), [])
@@ -65,7 +66,7 @@ function noSending({ held, texts, keeps }: Asks, away: boolean): string {
 function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }) {
   const words = t.unsent.signOut
   const away = useSyncExternalStore(connection.subscribe, () => connection.state() === 'away')
-  const { texts, left, keeps, held, exports } = asks
+  const { texts, left, keeps, held, exports, broken = false } = asks
   const n = texts.length
   // Changes of kept spaces are among them.
   const ofDevice = texts.some((x) => x.kind === 'device')
@@ -76,8 +77,8 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     NAMED,
   )
   const stay = texts.filter((x) => x.goes === 'stays').length
-  const why = noSending(asks, away)
-  const maySend = !held && !away && stay < n
+  const why = broken ? '' : noSending(asks, away)
+  const maySend = !broken && !held && !away && stay < n
   const note = why || (stay > 0 ? words.someStay(stay, !!left) : '')
 
   const send = useRef<HTMLButtonElement>(null)
@@ -135,13 +136,17 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     >
       <AlertDialogHeader className="pr-9">
         <AlertDialogTitle className="[overflow-wrap:anywhere]">
-          <Swap on={`${!!left} ${n}`}>{left ? words.leftTitle(n) : (ofDevice ? tk.signOut : words).title(n)}</Swap>
+          <Swap on={`${broken} ${!!left} ${n}`}>
+            {broken ? tk.signOut.broken.title : left ? words.leftTitle(n) : (ofDevice ? tk.signOut : words).title(n)}
+          </Swap>
         </AlertDialogTitle>
         <AlertDialogDescription>
-          <Swap on={`${!!left}`}>{left ? words.leftHelp : ofDevice ? tk.signOut.help : words.help(n)}</Swap>
+          <Swap on={`${broken} ${!!left}`}>
+            {broken ? tk.signOut.broken.help : left ? words.leftHelp : ofDevice ? tk.signOut.help : words.help(n)}
+          </Swap>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      {ofDevice && !left ? (
+      {broken ? null : ofDevice && !left ? (
         <Disclosure
           label={tk.signOut.view}
           className="grid justify-items-start gap-2"
@@ -152,15 +157,19 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
       ) : (
         list
       )}
-      <div className="grid gap-1.5 text-xs text-pretty text-muted-foreground">
-        <Reveal open={note !== ''}>
-          <p id="sign-out-note" className="text-foreground">
-            {note}
-          </p>
-        </Reveal>
-        {/* (Of changes the line above says it.) */}
-        {(!ofDevice || left) && <p>{ofDevice ? tk.signOut.removes : keeps ? words.about : words.keepsNot}</p>}
-      </div>
+      {!broken && (
+        <div className="grid gap-1.5 text-xs text-pretty text-muted-foreground">
+          <Reveal open={note !== ''}>
+            <p id="sign-out-note" className="text-foreground">
+              {note}
+            </p>
+          </Reveal>
+          {/* (Of changes the line above says it.) */}
+          {!broken && (!ofDevice || left) && (
+            <p>{ofDevice ? tk.signOut.removes : keeps ? words.about : words.keepsNot}</p>
+          )}
+        </div>
+      )}
       <AlertDialogFooter>
         <Swap on={phase.is} className="flex min-w-full flex-wrap items-center justify-end gap-(--press-gap)">
           {asking ? (
@@ -172,7 +181,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
                 data-answer="delete"
                 onClick={() => signOutAsk.answer('delete')}
               >
-                {words.delete}
+                {broken ? tk.signOut.broken.delete : words.delete}
               </AlertDialogAction>
               <AlertDialogAction
                 ref={keep}
@@ -180,22 +189,28 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
                 variant="outline"
                 className={touchHit}
                 data-answer={exports ? 'export' : 'keep'}
-                disabled={!keeps && !exports}
-                onClick={() => signOutAsk.answer(exports ? 'export' : 'keep')}
+                disabled={!broken && !keeps && !exports}
+                onClick={() => {
+                  if (!broken) return signOutAsk.answer(exports ? 'export' : 'keep')
+                  signOutAsk.answer(null)
+                  signOutAsk.close()
+                }}
               >
-                {exports ? tk.signOut.export : words.keep}
+                {broken ? tk.signOut.broken.stay : exports ? tk.signOut.export : words.keep}
               </AlertDialogAction>
-              <AlertDialogAction
-                ref={send}
-                type="button"
-                className={touchHit}
-                data-answer="send"
-                disabled={!maySend}
-                aria-describedby={note ? 'sign-out-note' : undefined}
-                onClick={() => signOutAsk.answer('send')}
-              >
-                {left ? words.sendAgain : words.send}
-              </AlertDialogAction>
+              {!broken && (
+                <AlertDialogAction
+                  ref={send}
+                  type="button"
+                  className={touchHit}
+                  data-answer="send"
+                  disabled={!maySend}
+                  aria-describedby={note ? 'sign-out-note' : undefined}
+                  onClick={() => signOutAsk.answer('send')}
+                >
+                  {left ? words.sendAgain : words.send}
+                </AlertDialogAction>
+              )}
             </Fragment>
           ) : (
             <Fragment key="working">
