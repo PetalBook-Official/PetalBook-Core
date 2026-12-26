@@ -313,7 +313,7 @@ export function watchCopies(
         said.here.forEach((space) => theirs.add(space))
         join()
         said.stays.forEach(([space, why]) => stay(space, why))
-        learnt()
+        know()
     }
   }
   // The spaces of the others whose copy this window knows by now are with the device here too. Whoever leads says it
@@ -327,8 +327,8 @@ export function watchCopies(
   }
   // A window that opens asks the others first; the one that leads has nobody to ask.
   let learning = true
-  let learnt = () => {}
-  const agreed = Promise.race([windows.leading, new Promise<void>((r) => (learnt = r))])
+  let know = () => {}
+  const agreed = Promise.race([windows.leading, new Promise<void>((r) => (know = r))])
   void windows.leading.then(() => {
     learning = false
     if (!over) decide()

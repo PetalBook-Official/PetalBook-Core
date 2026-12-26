@@ -83,6 +83,7 @@ async function openWindow(name: string, begin = true) {
   const w = {
     moved,
     start,
+    sides,
     isHere: () => sides.isHere(space),
     knows: sides.sidesKnown,
     connection,
@@ -221,6 +222,19 @@ describe('two windows', () => {
     await page.leave()
     expect(onServer(id).body).toBe('原文一二\n')
     expect(pages().filter((p) => p.meta.title === '页')).toHaveLength(1)
+  })
+
+  it('write nothing on the device once they have said that it may be handed back, and lose nothing', async () => {
+    engine.keep(space)
+    const a = await openWindow('a')
+    await cut(a)
+    await until(() => a.isHere(), 'on the device')
+    a.sides.turnSpace(space, 10_000)
+    const made = a.client.createPage({ folder: '', meta: { title: '新页' }, body: '新\n' })
+    comesBack(a)
+    const page = await made
+    expect(engine.asked.filter((x) => x.method === 'POST' && x.path.endsWith('/pages'))).toEqual([])
+    expect(onServer(page.id).body).toBe('新\n')
   })
 
   it('go on when one is closed in the middle, whichever it is', async () => {
