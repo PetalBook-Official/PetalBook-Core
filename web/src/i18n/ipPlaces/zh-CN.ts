@@ -6,7 +6,7 @@ export const ipPlacesZhCN = {
 
   details: {
     view: '查看详情',
-    heading: '地址详情',
+    heading: 'IP 详情',
     location: '位置',
     coordinates: '坐标',
     timezone: '时区',
@@ -20,7 +20,7 @@ export const ipPlacesZhCN = {
     settings: '打开设置',
   },
   marks: {
-    hosting: '托管',
+    hosting: '机房',
     vpn: 'VPN',
     proxy: '代理',
     tor: 'Tor',
@@ -30,10 +30,12 @@ export const ipPlacesZhCN = {
     anycast: '任播',
   },
 
+  kinds: { isp: '运营商', hosting: '机房', business: '企业', education: '教育', government: '政府' },
+
   panel: {
-    loadFailed: '无法读取地址归属地的设置',
+    loadFailed: '无法读取IP 归属地的设置',
     database: '归属地数据库',
-    databaseIntro: '日志中每个地址的国家和城市来自此服务器上的数据库，查询时不向外发送任何内容。',
+    databaseIntro: '日志中每个 IP 的国家和城市来自此服务器上的数据库，查询时不向外发送任何内容。',
     source: '来源',
     sources: {
       'dbip-city': 'DB-IP City Lite',
@@ -88,9 +90,9 @@ export const ipPlacesZhCN = {
     offDisabled: '当前来源为“不使用”。',
 
     online: '在线查看详情',
-    onlineSwitch: '允许查看地址详情',
+    onlineSwitch: '允许查看 IP 详情',
     onlineHelp:
-      '站点管理员查看某个地址的详情时，此服务器会把该地址发送给 ipinfo.io。不会发送其他内容，也只在有人查看时发送。',
+      '站点管理员查看某个 IP 的详情时，此服务器会把该 IP 发送给 ipinfo.io。不会发送其他内容，也只在有人查看时发送。',
 
     set: '已设置',
     willClear: '保存后清除',

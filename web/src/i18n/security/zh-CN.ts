@@ -638,7 +638,7 @@ export const securityZhCN = {
       audit_downloaded: '下载审计日志',
       dropped: '已丢弃的记录',
       audit_purged: '清除审计日志',
-      ip_details_viewed: '查看了地址详情',
+      ip_details_viewed: '查看了 IP 详情',
     } as Record<string, string>,
     at: '时间',
     who: '对象',

@@ -8,7 +8,7 @@ export const ipPlacesEn: IpPlacesMessages = {
 
   details: {
     view: 'View details',
-    heading: 'Address details',
+    heading: 'IP details',
     location: 'Location',
     coordinates: 'Coordinates',
     timezone: 'Time zone',
@@ -32,8 +32,16 @@ export const ipPlacesEn: IpPlacesMessages = {
     anycast: 'Anycast',
   },
 
+  kinds: {
+    isp: 'Internet provider',
+    hosting: 'Hosting',
+    business: 'Business',
+    education: 'Education',
+    government: 'Government',
+  },
+
   panel: {
-    loadFailed: 'Could not load the address location settings',
+    loadFailed: 'Could not load the IP location settings',
     database: 'Location database',
     databaseIntro:
       'The country and city of each address in the log come from a database on this server. Looking them up sends nothing anywhere.',
@@ -91,7 +99,7 @@ export const ipPlacesEn: IpPlacesMessages = {
     offDisabled: 'The source is “None”.',
 
     online: 'Details online',
-    onlineSwitch: 'Allow viewing the details of an address',
+    onlineSwitch: 'Allow viewing the details of an IP address',
     onlineHelp:
       'When a site administrator views the details of an address, this server sends that address to ipinfo.io. Nothing else is sent, and only when someone asks.',
 

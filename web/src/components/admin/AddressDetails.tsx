@@ -15,6 +15,8 @@ import { AuditField } from './AuditField'
 import { useAdminPaths } from './TenantScope'
 
 const td = tip.details
+// A type the provider adds later is shown by its own name.
+const kinds: Record<string, string> = tip.kinds
 // What the settings can mend.
 const IN_SETTINGS = ['ip_details_off', 'ip_details_token']
 
@@ -76,7 +78,7 @@ function Answer({ d }: { d: IpDetails }) {
     [td.timezone, p?.timezone],
     [td.network, network],
     [td.domain, n?.domain],
-    [td.type, n?.type],
+    [td.type, n?.type && (kinds[n.type] ?? n.type)],
     [td.hostname, d.hostname],
   ]
   return (
