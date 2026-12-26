@@ -19,7 +19,7 @@ export function GoingMark({ icon, org }: Destination) {
         {org && presetOf(icon) === '' ? (
           <Building2 className="size-5" />
         ) : (
-          <ProviderIcon icon={icon} color className="size-5" />
+          <ProviderIcon icon={icon} className="size-5" />
         )}
       </span>
     </div>

@@ -32,18 +32,19 @@ export const presetOf = (icon: string): IconPreset | '' => {
   return (ICON_PRESETS as readonly string[]).includes(name) ? (name as IconPreset) : ''
 }
 
+// The marks of Google and Microsoft are in their own colors.
 export function ProviderIcon({
   icon,
   className = 'size-4',
-  color = false,
+  plain = false,
 }: {
   icon: string
   className?: string
-  // Google's and Microsoft's own colors (their sign-in buttons), instead of the text color.
-  color?: boolean
+  // In the color of the words: on a filled button, where their colors cannot be seen.
+  plain?: boolean
 }) {
   const preset = presetOf(icon)
-  if (isBrand(preset)) return <BrandIcon type={preset} className={className} color={color} />
+  if (isBrand(preset)) return <BrandIcon type={preset} className={className} color={!plain} />
   if (preset === 'key') return <KeyRound aria-hidden="true" className={className} />
   if (!preset) return <LogIn aria-hidden="true" className={className} />
   const mark = MARKS[preset as keyof typeof MARKS]
