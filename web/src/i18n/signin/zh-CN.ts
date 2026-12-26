@@ -265,7 +265,6 @@ export const signinZhCN = {
     addTitle: '添加登录方式',
   },
   identities: {
-    link: (name: string) => `关联 ${name}`,
     linkTo: '关联登录方式',
     deleted: '已删除的登录方式',
     deletedHelp: '这个登录方式已被管理员删除。',

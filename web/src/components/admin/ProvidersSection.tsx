@@ -441,10 +441,12 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
   const api = useProviderApi()
   const changed = useChanged()
   const narrow = useIsMobile()
-  const [busy, setBusy] = useState(false)
+  // What is running: only the button that asked for it shows it, and all the others wait.
+  const [running, setRunning] = useState<'' | 'check' | 'test' | 'enable'>('')
+  const busy = running !== ''
   const [error, setError] = useState('')
-  const run = async (fn: () => Promise<unknown>, done?: string) => {
-    setBusy(true)
+  const run = async (what: 'check' | 'test' | 'enable', fn: () => Promise<unknown>, done?: string) => {
+    setRunning(what)
     setError('')
     try {
       await fn()
@@ -453,11 +455,11 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
     } catch (e) {
       setError(refusal(e))
     }
-    setBusy(false)
+    setRunning('')
   }
-  const check = () => void run(() => api.check(p.id), tp.refreshed)
+  const check = () => void run('check', () => api.check(p.id), tp.refreshed)
   const test = () =>
-    void run(async () => {
+    void run('test', async () => {
       const { url } = await api.test(p.id)
       window.location.assign(url)
     })
@@ -466,7 +468,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
       checked={p.enabled}
       disabled={busy}
       aria-label={t.fmt.labeled(p.enabled ? tp.enabled : tp.disabled, p.name)}
-      onCheckedChange={(on) => void run(() => api.patch(p.id, { enabled: on }))}
+      onCheckedChange={(on) => void run('enable', () => api.patch(p.id, { enabled: on }))}
     />
   )
   const fault = !p.status.ok && p.status.message
@@ -566,17 +568,19 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           type="button"
           variant="outline"
           size="sm"
+          busy={running === 'check' && tp.refreshing}
           disabled={busy}
           aria-label={tp.refreshFor(p.name)}
           onClick={check}
         >
           <RefreshCw aria-hidden="true" />
-          {busy ? tp.refreshing : tp.refresh}
+          {tp.refresh}
         </Button>
         <Button
           type="button"
           variant="outline"
           size="sm"
+          busy={running === 'test' && tp.test}
           disabled={busy}
           aria-label={tp.testFor(p.name)}
           onClick={test}
@@ -644,7 +648,11 @@ function DeleteDialog({ provider, onClose }: { provider: AuthProvider | null; on
         <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{tp.cancel}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void remove(stranded !== null)}>
+          <AlertDialogAction
+            variant="destructive"
+            busy={busy && (stranded === null ? tp.deleteConfirm : tp.deleteForce)}
+            onClick={() => void remove(stranded !== null)}
+          >
             {stranded === null ? tp.deleteConfirm : tp.deleteForce}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -1084,8 +1092,8 @@ function ProviderForm({ initial, onDone, onCancel, dirtyRef, busyRef }: FormProp
       {f.kind !== 'oauth2' && <GroupsFields f={f} set={set} />}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !dirty}>
-          {edit ? (busy ? tp.saving : tp.save) : busy ? tp.creating : tp.create}
+        <Button type="submit" busy={busy && (edit ? tp.saving : tp.creating)} disabled={!dirty}>
+          {edit ? tp.save : tp.create}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
           {tp.cancel}
@@ -1749,14 +1757,19 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
   const changed = useChanged()
   const tr = tp.saml.rotation
   const [saml, setSaml] = useState(provider.saml)
-  const [busy, setBusy] = useState(false)
+  const [running, setRunning] = useState<'' | 'start' | 'finish' | 'finishNow' | 'cancel'>('')
+  const busy = running !== ''
   const [error, setError] = useState('')
   // The server said it is too early: finishing then needs the administrator's word that the identity provider has it.
   const [early, setEarly] = useState(false)
   if (!saml) return null
   const next = saml.nextCertificate
-  const act = async (fn: () => Promise<AuthProvider>, done: string) => {
-    setBusy(true)
+  const act = async (
+    what: 'start' | 'finish' | 'finishNow' | 'cancel',
+    fn: () => Promise<AuthProvider>,
+    done: string,
+  ) => {
+    setRunning(what)
     setError('')
     try {
       const p = await fn()
@@ -1768,7 +1781,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
       if (e instanceof ApiError && e.code === 'rotation_too_early') setEarly(true)
       else setError(refusal(e))
     } finally {
-      setBusy(false)
+      setRunning('')
     }
   }
   return (
@@ -1793,8 +1806,9 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
+            busy={running === 'start' && tr.start}
             disabled={busy}
-            onClick={() => void act(() => api.rotate(provider.id), tr.started)}
+            onClick={() => void act('start', () => api.rotate(provider.id), tr.started)}
           >
             {tr.start}
           </Button>
@@ -1803,8 +1817,9 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
+            busy={running === 'finish' && tr.finish}
             disabled={busy}
-            onClick={() => void act(() => api.finishRotation(provider.id, false), tr.finished)}
+            onClick={() => void act('finish', () => api.finishRotation(provider.id, false), tr.finished)}
           >
             {tr.finish}
           </Button>
@@ -1813,8 +1828,9 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
+            busy={running === 'finishNow' && tr.finishNow}
             disabled={busy}
-            onClick={() => void act(() => api.finishRotation(provider.id, true), tr.finished)}
+            onClick={() => void act('finishNow', () => api.finishRotation(provider.id, true), tr.finished)}
           >
             {tr.finishNow}
           </Button>
@@ -1823,8 +1839,9 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
+            busy={running === 'cancel' && tr.cancel}
             disabled={busy}
-            onClick={() => void act(() => api.cancelRotation(provider.id), tr.canceled)}
+            onClick={() => void act('cancel', () => api.cancelRotation(provider.id), tr.canceled)}
           >
             {tr.cancel}
           </Button>
@@ -2211,8 +2228,8 @@ function TemplateForm({ tm, onDone, onCancel, dirtyRef, busyRef }: FormProps & {
       <ReadOnly label={tp.oidc.redirectUrl} value={redirect} help={tp.redirectHint} />
       {credentialFields}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !ready}>
-          {busy ? tp.creating : tp.create}
+        <Button type="submit" busy={busy && tp.creating} disabled={!ready}>
+          {tp.create}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
           {tp.cancel}

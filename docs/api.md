@@ -2260,9 +2260,9 @@ nothing and is answered `403 reverify_required`:
 `methods` lists what this person has, the passkey first: `passkey` (a passkey
 this host can use that the session may present), `password` (the account has
 one), `email` (mail is on and the account has a verified address), and
-`signin`, with `signin: [{"slug", "name", "start"}]`, for someone with no
+`signin`, with `signin: [{"slug", "name", "icon", "start"}]`, for someone with no
 other way or whose way in is a linked provider: they sign in again through
-the provider (`start` is its sign-in address; a new session made by a
+the provider (`icon` as in `GET /api/auth/providers`, `start` is its sign-in address; a new session made by a
 sign-in is fresh), so nobody is shut out of their own account. The client
 repeats the request after one of the routes below succeeds.
 

@@ -167,7 +167,7 @@ it('Delete of an item in Drop becomes its question and is Delete again by the sa
   try {
     const remove = vi.fn()
     const item = { id: 'a', kind: 'text', text: 'x', created: new Date().toISOString(), pinned: false } as DropItem
-    await show(<DropRow item={item} actions={{ busy: false, pin: vi.fn(), toInbox: vi.fn(), remove }} />)
+    await show(<DropRow item={item} actions={{ busy: false, running: '', pin: vi.fn(), toInbox: vi.fn(), remove }} />)
     const kinds = () => [motion.faded().length, motion.copies().length]
     await click(byLabel(tdr.item.delete))
     const there = kinds()

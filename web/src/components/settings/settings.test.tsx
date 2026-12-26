@@ -148,9 +148,8 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('security: the password form is not on the page until the button is pressed', async () => {
     await open('/settings/security')
-    await settle(() => panelText().includes(ts.identities.link('Company SSO')), 'security loaded')
+    await settle(() => panelText().includes(ts.methods.addTitle), 'security loaded')
     expect(heading()).toBe(t.settingsUi.sections.security)
-    expect(panelText()).toContain(ts.identities.link('Company SSO'))
     expect(document.querySelector('input[type="password"]')).toBeNull()
     await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePasswordMenu)
     await settle(() => document.querySelector('[data-slot="dialog-content"]') !== null, 'password dialog')
@@ -164,7 +163,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('security: the password dialog has its action in the footer, not in the form', async () => {
     await open('/settings/security')
-    await settle(() => panelText().includes(ts.identities.link('Company SSO')), 'security loaded')
+    await settle(() => panelText().includes(ts.methods.addTitle), 'security loaded')
     await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePasswordMenu)
     await settle(() => document.querySelector('[data-slot="dialog-content"] input[type="password"]') !== null, 'dialog')
     const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!

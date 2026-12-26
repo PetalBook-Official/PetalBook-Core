@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useAnswerViewRequest, useViewRequests, useViewRequestsRefresh } from '@/api/safeguards'
 import { FormMessage } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -68,11 +67,21 @@ export function ViewRequestPrompt() {
           <Button type="button" variant="ghost" onClick={() => setLater(new Set([...later, next.id]))}>
             {tsg.consent.later}
           </Button>
-          <Button type="button" variant="outline" disabled={answer.isPending} onClick={() => reply(false)}>
+          <Button
+            type="button"
+            variant="outline"
+            busy={answer.isPending && answer.variables?.agree === false && tsg.consent.decline}
+            disabled={answer.isPending}
+            onClick={() => reply(false)}
+          >
             {tsg.consent.decline}
           </Button>
-          <Button type="button" disabled={answer.isPending} onClick={() => reply(true)}>
-            {answer.isPending && <Spinner />}
+          <Button
+            type="button"
+            busy={answer.isPending && answer.variables?.agree === true && tsg.consent.agree}
+            disabled={answer.isPending}
+            onClick={() => reply(true)}
+          >
             {tsg.consent.agree}
           </Button>
         </DialogFooter>

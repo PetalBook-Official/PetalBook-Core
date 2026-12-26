@@ -40,6 +40,8 @@ export interface RowActions {
   remove: (id: string) => void
   toInbox: (id: string) => void
   busy: boolean
+  // Which request is running: `pin:`, `inbox:` or `remove:`, then the item.
+  running: string
 }
 
 // One item: what it is (always as plain text), and one tap each for copying it, downloading it, pinning, moving it to the
@@ -199,6 +201,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           aria-label={item.pinned ? tdr.item.unpin : tdr.item.pin}
           aria-pressed={item.pinned}
           title={item.pinned ? tdr.item.unpin : tdr.item.pin}
+          busy={actions.running === `pin:${item.id}` && (item.pinned ? tdr.item.unpin : tdr.item.pin)}
           disabled={actions.busy}
           onClick={() => actions.pin(item.id, !item.pinned)}
         >
@@ -210,6 +213,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           className={cell}
           aria-label={tdr.item.toInbox}
           title={tdr.item.toInbox}
+          busy={actions.running === `inbox:${item.id}` && tdr.item.toInbox}
           disabled={actions.busy}
           onClick={() => actions.toInbox(item.id)}
         >
@@ -225,7 +229,13 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           {item.expires ? tdr.item.expires(relativeTime(item.expires)) : tdr.item.keeps}
         </p>
         {sure ? (
-          <Button key="sure" variant="destructive" disabled={actions.busy} onClick={() => actions.remove(item.id)}>
+          <Button
+            key="sure"
+            variant="destructive"
+            busy={actions.running === `remove:${item.id}` && tdr.item.deleteSure}
+            disabled={actions.busy}
+            onClick={() => actions.remove(item.id)}
+          >
             <Trash2 aria-hidden="true" />
             {tdr.item.deleteSure}
           </Button>
@@ -237,6 +247,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
             className={`${cell} text-muted-foreground hover:text-destructive`}
             aria-label={tdr.item.delete}
             title={tdr.item.delete}
+            busy={actions.running === `remove:${item.id}` && tdr.item.delete}
             disabled={actions.busy}
             onClick={() => setSure(true)}
           >

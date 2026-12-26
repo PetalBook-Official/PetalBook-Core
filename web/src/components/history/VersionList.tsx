@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { HistoryItem } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/common'
 import { absoluteTime, clockTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { inPlace } from '@/lib/place'
@@ -118,10 +117,9 @@ export function VersionList({
           variant="ghost"
           size="xs"
           onClick={onRefresh}
-          disabled={refreshing}
+          busy={refreshing && t.history.refresh}
           title={inPlace(t.history.refreshHint, t.local.refreshHint)}
         >
-          {refreshing ? <Spinner className="size-3" /> : null}
           {t.history.refresh}
         </Button>
       </div>

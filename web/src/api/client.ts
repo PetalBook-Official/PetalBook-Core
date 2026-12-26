@@ -866,7 +866,12 @@ export function reverifyOfferOf(body: unknown): ReverifyOffer {
   return {
     ...(b.purpose === 'password' ? { purpose: b.purpose } : {}),
     methods,
-    signin: signin.map((p) => ({ slug: String(p.slug ?? ''), name: p.name, start: p.start })),
+    signin: signin.map((p) => ({
+      slug: String(p.slug ?? ''),
+      name: p.name,
+      icon: String((p as { icon?: unknown }).icon ?? ''),
+      start: p.start,
+    })),
   }
 }
 

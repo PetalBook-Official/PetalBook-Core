@@ -133,8 +133,14 @@ export function AuditPurgeDialog({ onClose }: { onClose: () => void }) {
               <Button type="button" variant="outline" disabled={running} onClick={onClose}>
                 {tp.cancel}
               </Button>
-              <Button type="button" variant="destructive" disabled={running || !n || count.isFetching} onClick={run}>
-                {running ? tp.deleting : tp.confirm(n ?? 0, more)}
+              <Button
+                type="button"
+                variant="destructive"
+                busy={running && tp.deleting}
+                disabled={!n || count.isFetching}
+                onClick={run}
+              >
+                {tp.confirm(n ?? 0, more)}
               </Button>
             </>
           )}

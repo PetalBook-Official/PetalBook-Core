@@ -5,7 +5,7 @@ import { useDeleteSpace } from '@/api/admin'
 import { useSpaceDeletion } from '@/api/manage'
 import type { RecycleItem } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import {
@@ -169,8 +169,12 @@ export function DeleteSpaceDialog({
               <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
-              <Button type="submit" variant="destructive" disabled={!ok || del.isPending || preview.isPending}>
-                {del.isPending && <Spinner />}
+              <Button
+                type="submit"
+                variant="destructive"
+                busy={del.isPending && tg.del.space.confirm}
+                disabled={!ok || preview.isPending}
+              >
                 {tg.del.space.confirm}
               </Button>
             </DialogFooter>

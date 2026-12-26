@@ -5,7 +5,6 @@ import { useDeleteDailyApi, useSaveDailyApi, useTryDailyApi } from '@/api/admin'
 import { dayOf } from '@/api/hooks'
 import type { DailyApi, DailyScopeData, DailyTryResult, KnownLanguage } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { useQuestion } from '@/components/ui/question'
 import { Input } from '@/components/ui/input'
@@ -440,7 +439,7 @@ function ApiEditor({
               type="button"
               variant="outline"
               size="sm"
-              disabled={tryIt.isPending}
+              busy={tryIt.isPending && d.trying}
               onClick={() =>
                 tryIt.mutate(
                   { api: payloadOf(f, initial.url), lang: tryLang, date: dayOf(new Date()).date },
@@ -448,8 +447,8 @@ function ApiEditor({
                 )
               }
             >
-              {tryIt.isPending ? <Spinner /> : <Play aria-hidden="true" />}
-              {tryIt.isPending ? d.trying : d.tryButton}
+              <Play aria-hidden="true" />
+              {d.tryButton}
             </Button>
           </div>
           {result && <TryResult result={result} />}
@@ -458,8 +457,7 @@ function ApiEditor({
       <div className="grid min-w-0 gap-2 border-t p-4" data-slot="api-form-footer">
         <FormNotice>{error}</FormNotice>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending && <Spinner />}
+          <Button type="submit" busy={save.isPending && d.save}>
             {d.save}
           </Button>
           <Button type="button" variant="outline" onClick={onCancel}>
@@ -470,7 +468,7 @@ function ApiEditor({
               <Button
                 type="button"
                 variant="destructive"
-                disabled={del.isPending}
+                busy={del.isPending && d.deleteConfirm}
                 onClick={() =>
                   del.mutate(f.id, {
                     onSuccess: () => {

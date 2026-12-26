@@ -2523,6 +2523,8 @@ export type ReverifyPurpose = 'password'
 export interface ReverifySignIn {
   slug: string
   name: string
+  // The provider's mark, as in `GET /api/auth/providers`.
+  icon: string
   // The provider's sign-in address (an /api path).
   start: string
 }

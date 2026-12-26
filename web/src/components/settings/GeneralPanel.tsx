@@ -8,7 +8,6 @@ import { can } from '@/lib/permissions'
 import { tu } from '@/i18n/usage'
 import type { SpaceInfo } from '@/api/types'
 import { Field } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { useRefusal } from '@/components/layout/useSpaceState'
@@ -92,8 +91,8 @@ function NameSection({ space, readOnly, why }: { space: SpaceInfo; readOnly: boo
         />
         {!readOnly && (
           <div>
-            <Button type="submit" disabled={update.isPending || value.trim() === space.name}>
-              {update.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+            <Button type="submit" busy={update.isPending && t.spaces.save} disabled={value.trim() === space.name}>
+              <Save aria-hidden="true" />
               {t.spaces.save}
             </Button>
           </div>

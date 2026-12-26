@@ -46,7 +46,7 @@ export function ScopedBanner({ org }: { org: string }) {
         type="button"
         variant="outline"
         size="sm"
-        disabled={busy}
+        busy={busy && torg.scoped.signInFully}
         onClick={() => void signInFully()}
         aria-label={torg.scoped.signInFully}
         className="shrink-0 border-white/40 bg-transparent text-white hover:bg-white/15 hover:text-white max-sm:size-8 max-sm:px-0 dark:border-white/30 dark:bg-transparent dark:hover:bg-white/15"

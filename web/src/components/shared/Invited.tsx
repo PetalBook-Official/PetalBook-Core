@@ -51,7 +51,13 @@ export function Invited({
       title={words.invitedTitle(invitation.by)}
       text={words.invitedText(invitation.email, invitation.access === 'edit')}
     >
-      <Button type="button" variant="outline" disabled={answer.isPending} onClick={() => void say(false)}>
+      <Button
+        type="button"
+        variant="outline"
+        busy={answer.isPending && answer.variables?.yes === false && words.decline}
+        disabled={answer.isPending}
+        onClick={() => void say(false)}
+      >
         {words.decline}
       </Button>
       <Button type="button" busy={answer.isPending && answer.variables?.yes} onClick={() => void say(true)}>

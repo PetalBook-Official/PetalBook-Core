@@ -47,6 +47,8 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
   const [busy, setBusy] = useState(false)
   // Which button the wait is for: it alone shows it.
   const [asked, setAsked] = useState<'agree' | 'leave' | null>(null)
+  // The place being gone to.
+  const [going, setGoing] = useState('')
   const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
   const [changed, setChanged] = useState(false)
 
@@ -113,6 +115,7 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
   // for that layer.
   const goTo = async (place: { id: string; slug: string | null }) => {
     setAsked(null)
+    setGoing(place.id)
     setBusy(true)
     hold()
     try {
@@ -160,6 +163,7 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
                 type="button"
                 variant="secondary"
                 className="max-w-full min-w-0"
+                busy={busy && going === p.id && p.name}
                 disabled={busy}
                 data-place={p.id}
                 onClick={() => void goTo(p)}

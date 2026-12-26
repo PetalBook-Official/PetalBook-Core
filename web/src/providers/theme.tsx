@@ -12,7 +12,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isPaletteId, type PaletteId } from '@/lib/palettes'
 import { motionOk } from '@/lib/motion'
-import { setShellTheme } from '@/lib/shell'
+import { setShellColors, setShellTheme } from '@/lib/shell'
+import { appColors } from '@/lib/appColors'
 
 export type Theme = 'light' | 'dark' | 'system'
 const KEY = 'theme'
@@ -116,6 +117,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   // A shell draws what is around the page (menus, dialogs, the window's controls) in the same light or dark.
   useEffect(() => setShellTheme(theme), [theme])
+  // And in the colors of the palette, at the start and as soon as another is chosen.
+  useEffect(() => setShellColors(appColors(palette)), [palette])
 
   const setTheme = useCallback((t: Theme) => {
     setThemeState(t)

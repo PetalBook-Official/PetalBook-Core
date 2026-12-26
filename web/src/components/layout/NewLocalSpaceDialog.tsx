@@ -188,7 +188,7 @@ function NewLocalSpaceForm({
           <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
             {t.spaces.cancel}
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" busy={busy && t.spaces.create}>
             {t.spaces.create}
           </Button>
         </DialogFooter>

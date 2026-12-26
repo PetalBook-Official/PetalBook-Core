@@ -13,7 +13,7 @@ import { ApiError } from '@/api/client'
 import type { AdminForge, AdminProviderRow } from '@/api/types'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { Field, FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -202,9 +202,15 @@ function ForgeDetails({ forge }: { forge: AdminForge }) {
           <code className="font-mono break-all select-all">{forge.callbackUrl || tf.admin.noPublicUrl}</code>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={check.isPending} onClick={() => void recheck()}>
-            {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-            {check.isPending ? tf.admin.checking : tf.admin.check}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            busy={check.isPending && tf.admin.checking}
+            onClick={() => void recheck()}
+          >
+            <RefreshCw aria-hidden="true" />
+            {tf.admin.check}
           </Button>
           {forge.checked && (
             <span className="text-xs text-muted-foreground">
@@ -249,9 +255,9 @@ function ForgeDetails({ forge }: { forge: AdminForge }) {
             />
             <FormNotice>{error}</FormNotice>
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={patch.isPending}>
-                {patch.isPending ? <Spinner /> : <Save aria-hidden="true" />}
-                {patch.isPending ? tf.admin.saving : tf.admin.save}
+              <Button type="submit" busy={patch.isPending && tf.admin.saving}>
+                <Save aria-hidden="true" />
+                {tf.admin.save}
               </Button>
               <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
                 {tf.admin.cancel}
@@ -287,7 +293,8 @@ function ForgeDetails({ forge }: { forge: AdminForge }) {
             <AlertDialogCancel>{tf.admin.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={remove.isPending || inUse}
+              busy={remove.isPending && tf.admin.remove}
+              disabled={inUse}
               onClick={() => void doRemove()}
             >
               {tf.admin.remove}
@@ -435,9 +442,9 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
       </div>
       <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={create.isPending}>
-          {create.isPending ? <Spinner /> : <Save aria-hidden="true" />}
-          {create.isPending ? tf.admin.saving : tf.admin.save}
+        <Button type="submit" busy={create.isPending && tf.admin.saving}>
+          <Save aria-hidden="true" />
+          {tf.admin.save}
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>
           {tf.admin.cancel}

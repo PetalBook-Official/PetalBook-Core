@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { ArrowRight, Loader2 } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { keys } from '@/api/hooks'
 import { api } from '@/api/client'
 import type { SearchGroup } from '@/api/types'
@@ -140,9 +140,12 @@ export function AllSpacesFooter({ state }: { state: AllSpacesSearch }) {
     >
       <p>{t.search.all.progress(searched, total)}</p>
       {hasMore && (
-        <Button variant="outline" disabled={fetching} onClick={() => void query.fetchNextPage()}>
-          {fetching && <Loader2 className="animate-spin" />}
-          {fetching ? t.search.all.searchingMore : t.search.all.searchMore}
+        <Button
+          variant="outline"
+          busy={fetching && t.search.all.searchingMore}
+          onClick={() => void query.fetchNextPage()}
+        >
+          {t.search.all.searchMore}
         </Button>
       )}
       {skippedCount > 0 && <p>{t.search.all.notSearched(skipped.archived, skipped.disabled)}</p>}

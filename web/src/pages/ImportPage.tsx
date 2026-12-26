@@ -322,9 +322,8 @@ export default function ImportPage() {
                 )}
               </Reveal>
               <div>
-                <Button type="submit" disabled={busy || files.length === 0}>
-                  {busy && <Spinner />}
-                  {busy ? t.import.running : t.import.start}
+                <Button type="submit" busy={busy && t.import.running} disabled={files.length === 0}>
+                  {t.import.start}
                 </Button>
               </div>
             </form>

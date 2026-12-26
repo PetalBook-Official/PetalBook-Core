@@ -149,8 +149,9 @@ function Left({ answer }: { answer: BlockAnswer }) {
   const pagesTitle = useId()
   const { id: other, name } = answer.block.user
 
-  const act = async (key: string, run: () => Promise<unknown>, said: string) => {
-    setBusy(key)
+  // `how` with the key says which button asked.
+  const act = async (how: string, key: string, run: () => Promise<unknown>, said: string) => {
+    setBusy(`${how}:${key}`)
     try {
       await run()
       toast.success(said)
@@ -178,6 +179,7 @@ function Left({ answer }: { answer: BlockAnswer }) {
               variant="outline"
               size="sm"
               className="touch-hit-y"
+              busy={busy === `leave:${s.id}` && words.leave}
               disabled={busy !== null}
               onClick={async () => {
                 if (
@@ -190,6 +192,7 @@ function Left({ answer }: { answer: BlockAnswer }) {
                 )
                   return
                 await act(
+                  'leave',
                   s.id,
                   async () => {
                     await spaceApi(s.id).removeMember(me)
@@ -209,6 +212,7 @@ function Left({ answer }: { answer: BlockAnswer }) {
               variant="outline"
               size="sm"
               className="touch-hit-y"
+              busy={busy === `remove:${s.id}` && words.removeFromSpace}
               disabled={busy !== null}
               onClick={async () => {
                 if (
@@ -221,7 +225,7 @@ function Left({ answer }: { answer: BlockAnswer }) {
                 )
                   return
                 // The space stays the person's own: its row goes, as the two share it no longer.
-                await act(s.id, () => spaceApi(s.id).removeMember(other), words.removedFromSpace(name))
+                await act('remove', s.id, () => spaceApi(s.id).removeMember(other), words.removedFromSpace(name))
               }}
             >
               <UserMinus aria-hidden="true" />
@@ -243,9 +247,10 @@ function Left({ answer }: { answer: BlockAnswer }) {
           variant="outline"
           size="sm"
           className="shrink-0 touch-hit-y"
+          busy={busy === `page:${p.space}/${p.page}` && words.removePage}
           disabled={busy !== null}
           onClick={() =>
-            void act(`${p.space}/${p.page}`, () => api.leaveSharedPage(p.space, p.page), words.removedPage)
+            void act('page', `${p.space}/${p.page}`, () => api.leaveSharedPage(p.space, p.page), words.removedPage)
           }
         >
           <CircleMinus aria-hidden="true" />

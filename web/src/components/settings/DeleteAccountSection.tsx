@@ -16,7 +16,7 @@ import {
 } from '@/api/accountDeletion'
 import { applySession } from '@/api/hooks'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { fitScreen } from '@/components/admin/manage/shared'
 import { Button } from '@/components/ui/button'
 import {
@@ -262,8 +262,13 @@ function DeleteAccountDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {tda.cancel}
             </Button>
-            <Button type="submit" variant="destructive" disabled={!ok || ask.isPending} data-delete-account-confirm>
-              {ask.isPending && <Spinner />}
+            <Button
+              type="submit"
+              variant="destructive"
+              busy={ask.isPending && tda.confirm}
+              disabled={!ok}
+              data-delete-account-confirm
+            >
               {tda.confirm}
             </Button>
           </DialogFooter>

@@ -234,8 +234,8 @@ function CreatePlan({ onClose, onMade }: { onClose: () => void; onMade: (slug: s
             <Button type="button" variant="outline" onClick={onClose}>
               {tp.cancel}
             </Button>
-            <Button type="submit" disabled={create.isPending || !name.trim() || !slug.trim()}>
-              {create.isPending ? tp.creating : tp.create}
+            <Button type="submit" busy={create.isPending && tp.creating} disabled={!name.trim() || !slug.trim()}>
+              {tp.create}
             </Button>
           </DialogFooter>
         </form>
@@ -262,10 +262,10 @@ function DeletePlan({ plan, onClose, onDone }: { plan: Plan; onClose: () => void
           <Button
             type="button"
             variant="destructive"
-            disabled={del.isPending}
+            busy={del.isPending && tp.deleting}
             onClick={() => del.mutate(plan.slug, { onSuccess: onDone, onError: (e) => setError(planError(e)) })}
           >
-            {del.isPending ? tp.deleting : tp.delete}
+            {tp.delete}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -424,9 +424,15 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
             onChange={(e) => setDescription(e.target.value)}
           />
           <div className="@xl:col-span-2">
-            <Button type="submit" size="sm" disabled={update.isPending || !name.trim()}>
+            <Button
+              type="submit"
+              size="sm"
+              // Not while a rule is being written.
+              busy={update.isPending && !update.variables?.rules && tp.saving}
+              disabled={update.isPending || !name.trim()}
+            >
               <Save aria-hidden="true" />
-              {update.isPending ? tp.saving : tp.save}
+              {tp.save}
             </Button>
           </div>
         </form>
@@ -496,6 +502,7 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
               <Button
                 type="button"
                 variant="destructive"
+                busy={update.isPending && !!update.variables?.rules && tp.remove}
                 disabled={update.isPending}
                 onClick={() => writeRule(removing, null, () => setRemoving(null))}
               >

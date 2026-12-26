@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Fingerprint, KeyRound, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { ChevronRight, Fingerprint, KeyRound, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
@@ -21,15 +21,19 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/common'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { absoluteTime } from '@/lib/time'
 import { toast } from 'sonner'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
-import { AddPasskey, usePasskeyActions } from './PasskeysSection'
+import { useAddPasskey, usePasskeyActions } from './PasskeysSection'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { AddButton } from '@/components/people/FormDialog'
+import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
+import { ROW_FACE, ROW_ICON, ROW_LIST, ROW_LIST_OUT, ROW_ONE } from '@/lib/listRow'
 
 // One row's action: an item of the row's menu (an icon and its words).
 interface Action {
@@ -66,8 +70,8 @@ interface Row {
 
 // The account's one list of sign-in methods (docs/api.md, "GET /api/account"): the password, each linked sign-in
 // and each passkey, with when each was added and last used and what can be done with it. From 560px it is a table;
-// under that each method is a card; either way its actions are in one "…" menu. Below it, how to add one: link a provider, add a
-// passkey, set a password.
+// under that each method is a card; either way its actions are in one "…" menu. One button at the heading adds one: its
+// dialog has what can be added, a provider to link, a passkey, a password.
 export function SignInMethods({ account, onPassword }: { account: AccountInfo; onPassword: () => void }) {
   const qc = useQueryClient()
   const providers = useAuthProviders()
@@ -79,25 +83,30 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
   const methods = account.methods ?? []
   const passkeys = new Map((account.passkeys ?? []).map((p) => [p.id, p]))
   const publicProviders = providers.data?.providers ?? []
-  // A button for each enabled provider the person has no linked sign-in at: one per provider.
+  // A row of the dialog for each enabled provider the person has no linked sign-in at: one per provider.
   const linked = new Set(methods.filter((m) => m.type === 'identity').map((m) => m.providerSlug))
   const linkable = publicProviders.filter((p) => !linked.has(p.slug))
 
-  // The one whose sheet is over the app.
+  const [adding, setAdding] = useState(false)
+  const [addError, setAddError] = useState('')
+  const addButton = useRef<HTMLButtonElement>(null)
+  const passkey = useAddPasskey(account, { finalFocus: addButton })
+  // The one the person is on the way to.
   const [linking, setLinking] = useState('')
   const link = async (p: PublicProvider) => {
-    setError('')
+    setAddError('')
     try {
       const start = await api.startLink(p.slug, '/settings')
       if (!('link' in start)) return outside.leave(start.url)
       setLinking(p.slug)
       const answer = await externalSignIn({ provider: start.provider, link: start.link })
       if (answer.result === 'signedIn') {
+        setAdding(false)
         void qc.invalidateQueries({ queryKey: keys.account })
         void qc.invalidateQueries({ queryKey: keys.accountLinks })
-      } else if (answer.result === 'failed') setError(signInFailure(answer.code))
+      } else if (answer.result === 'failed') setAddError(signInFailure(answer.code))
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t.auth.failed)
+      setAddError(err instanceof ApiError ? err.message : t.auth.failed)
     }
     setLinking('')
   }
@@ -212,7 +221,23 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
   const lastUsed = (r: Row) => (r.lastUsed ? absoluteTime(r.lastUsed) : ts.methods.neverUsed)
 
   return (
-    <SettingsSection title={ts.methods.title} id="methods-heading" description={ts.methods.help}>
+    <SettingsSection
+      title={ts.methods.title}
+      id="methods-heading"
+      description={ts.methods.help}
+      actions={
+        <AddButton
+          ref={addButton}
+          disabled={passkey.asking}
+          onClick={() => {
+            setAddError('')
+            setAdding(true)
+          }}
+        >
+          {ts.methods.addTitle}
+        </AddButton>
+      }
+    >
       {account.user.passkeyRequired && <FormMessage tone="info">{ts.passkeys.required}</FormMessage>}
       {/* The layout follows the width of this box, not the window: the settings dialog is narrower than the window. In a box under 560px each method is a card of its own, its actions in a menu. */}
       <div className="@container/methods min-w-0">
@@ -296,44 +321,56 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
           </table>
         </div>
       </div>
-      <Reveal open={!!(error || passkeyActions.error)}>
-        <FormMessage>{error || passkeyActions.error}</FormMessage>
+      <Reveal open={!!(error || passkey.error || passkeyActions.error)}>
+        <FormMessage>{error || passkey.error || passkeyActions.error}</FormMessage>
       </Reveal>
-      <div className="flex flex-col gap-3 border-t pt-3" data-slot="methods-add">
-        <h4 className="text-sm font-medium">{ts.methods.addTitle}</h4>
-        <Reveal open={!account.hasPassword}>
-          <div className="grid gap-1">
-            <p className="text-xs text-muted-foreground">{t.settings.setHelp}</p>
-            <Button type="button" variant="outline" className="self-start" onClick={onPassword}>
-              <KeyRound aria-hidden="true" />
-              {t.settings.setPassword}
-            </Button>
-          </div>
+      <ResponsiveDialog
+        open={adding}
+        // While the person is with the provider, in the app's own sheet, the answer has a place to be said.
+        busy={linking !== ''}
+        onOpenChange={setAdding}
+        finalFocus={() => addButton.current ?? true}
+        title={ts.methods.addTitle}
+      >
+        <ul className={`${ROW_LIST} ${ROW_LIST_OUT} py-1`} data-slot="methods-add">
+          {linkable.map((p) => (
+            <AddRow
+              key={`${p.kind}/${p.slug}`}
+              icon={<ProviderIcon icon={p.icon} />}
+              name={p.name}
+              busy={linking === p.slug}
+              disabled={linking !== ''}
+              onClick={() => void link(p)}
+            />
+          ))}
+          <AddRow
+            icon={<Fingerprint aria-hidden="true" />}
+            name={ts.methods.passkey}
+            note={passkey.cannot}
+            disabled={linking !== '' || !!passkey.cannot}
+            onClick={() => {
+              setAdding(false)
+              void passkey.start()
+            }}
+          />
+          {!account.hasPassword && (
+            <AddRow
+              icon={<KeyRound aria-hidden="true" />}
+              name={ts.methods.password}
+              note={t.settings.setHelp}
+              disabled={linking !== ''}
+              onClick={() => {
+                setAdding(false)
+                onPassword()
+              }}
+            />
+          )}
+        </ul>
+        <Reveal open={!!addError}>
+          <FormMessage>{addError}</FormMessage>
         </Reveal>
-        {/* One column of buttons: the same room between every two of them. */}
-        <div className="flex flex-col gap-2" data-slot="methods-add-buttons">
-          {/* The providers are asked for after the account: their buttons open their room. */}
-          <Reveal open={linkable.length > 0}>
-            <div className="grid grid-cols-1 gap-2 @xl:max-w-sm">
-              {linkable.map((p) => (
-                <Button
-                  key={`${p.kind}/${p.slug}`}
-                  type="button"
-                  variant="outline"
-                  className="max-w-full min-w-0 justify-self-start gap-2"
-                  busy={linking === p.slug}
-                  disabled={linking !== ''}
-                  onClick={() => void link(p)}
-                >
-                  <ProviderIcon icon={p.icon} />
-                  <span className="min-w-0 truncate">{ts.identities.link(p.name)}</span>
-                </Button>
-              ))}
-            </div>
-          </Reveal>
-          <AddPasskey account={account} className="max-w-full self-start gap-2" />
-        </div>
-      </div>
+      </ResponsiveDialog>
+      {passkey.dialog}
       {passkeyActions.dialogs}
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>
@@ -352,6 +389,46 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
         </AlertDialogContent>
       </AlertDialog>
     </SettingsSection>
+  )
+}
+
+// One thing that can be added: the whole row is the button. The note says more of it, or why it cannot be.
+function AddRow({
+  icon,
+  name,
+  note,
+  busy,
+  disabled,
+  onClick,
+}: {
+  icon: ReactNode
+  name: string
+  note?: string
+  busy?: boolean
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-busy={busy || undefined}
+        className={`flex w-full items-center gap-2.5 px-2 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none ${busy ? '' : 'disabled:opacity-50'} ${ROW_ONE} ${ROW_FACE}`}
+        onClick={onClick}
+      >
+        <span className={ROW_ICON}>{icon}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium [overflow-wrap:anywhere]">{name}</span>
+          {note && <span className="block text-xs text-muted-foreground">{note}</span>}
+        </span>
+        {busy ? (
+          <Spinner className="size-4 shrink-0" />
+        ) : (
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        )}
+      </button>
+    </li>
   )
 }
 

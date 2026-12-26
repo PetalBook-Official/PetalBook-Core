@@ -15,6 +15,8 @@ export interface RowActions {
   edit: (todo: Todo, chip: HTMLElement) => void
   remove: (todo: Todo) => void
   busy: boolean
+  // The to-do being removed.
+  removing: string
 }
 
 // What a row says about a to-do that cannot be opened: the reason, in place of a page.
@@ -114,6 +116,7 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
         className="shrink-0 text-muted-foreground opacity-0 transition-opacity duration-fast group-focus-within/todo:opacity-100 group-hover/todo:opacity-100 motion-reduce:transition-none pointer-coarse:my-1 pointer-coarse:opacity-100"
         aria-label={`${ttd.row.remove}: ${label}`}
         title={ttd.row.remove}
+        busy={actions.removing === todo.id && `${ttd.row.remove}: ${label}`}
         disabled={actions.busy}
         onClick={() => actions.remove(todo)}
       >

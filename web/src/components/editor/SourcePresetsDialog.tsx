@@ -73,6 +73,7 @@ export function SourcePresetsDialog({
           <Button
             type="button"
             variant="ghost"
+            busy={save.isPending && save.variables === null && t.sources.useDefaults}
             disabled={!chosen || save.isPending}
             onClick={() => void submit(null)}
             title={DEFAULT_SOURCES.join(' · ')}
@@ -85,6 +86,7 @@ export function SourcePresetsDialog({
             </Button>
             <Button
               type="button"
+              busy={save.isPending && save.variables !== null && t.icons.save}
               disabled={save.isPending}
               onClick={() =>
                 void submit(

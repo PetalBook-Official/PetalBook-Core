@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { errorMessage, useSetFolderTemplate, useTemplates } from '@/api/hooks'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -80,8 +79,7 @@ export default function SetTemplateDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {tt.cancel}
             </Button>
-            <Button type="submit" disabled={templates.isPending || set.isPending}>
-              {set.isPending && <Spinner />}
+            <Button type="submit" busy={set.isPending && tt.setDefault.confirm} disabled={templates.isPending}>
               {tt.setDefault.confirm}
             </Button>
           </DialogFooter>

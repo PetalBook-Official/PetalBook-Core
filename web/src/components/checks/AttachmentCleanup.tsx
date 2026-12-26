@@ -13,7 +13,7 @@ import {
   useRestoreAttachments,
 } from '@/api/hooks'
 import type { CleanupAttachmentsResult, Problem } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -271,9 +271,12 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                 <Button variant="outline" onClick={() => onOpenChange(false)}>
                   {ct.attachments.dialog.close}
                 </Button>
-                <Button disabled={picked.length === 0 || busy} onClick={runPreview}>
-                  {busy && <Spinner />}
-                  {busy ? ct.attachments.dialog.previewing : ct.attachments.dialog.preview}
+                <Button
+                  busy={busy && ct.attachments.dialog.previewing}
+                  disabled={picked.length === 0}
+                  onClick={runPreview}
+                >
+                  {ct.attachments.dialog.preview}
                 </Button>
               </>
             )}
@@ -284,11 +287,11 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                 </Button>
                 <Button
                   variant="destructive"
-                  disabled={preview.removed.length === 0 || busy}
+                  busy={busy && ct.attachments.dialog.removing}
+                  disabled={preview.removed.length === 0}
                   onClick={() => setAsking(true)}
                 >
-                  {busy && <Spinner />}
-                  {busy ? ct.attachments.dialog.removing : ct.attachments.dialog.remove(preview.removed.length)}
+                  {ct.attachments.dialog.remove(preview.removed.length)}
                 </Button>
               </>
             )}
@@ -445,13 +448,12 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {ct.attachments.dialog.close}
           </Button>
-          <Button disabled={picked.length === 0 || restore.isPending} onClick={run}>
-            {restore.isPending && <Spinner />}
-            {restore.isPending
-              ? ct.attachments.removed.restoring
-              : picked.length === 0
-                ? ct.attachments.removed.restoreNone
-                : ct.attachments.removed.restore(picked.length)}
+          <Button
+            busy={restore.isPending && ct.attachments.removed.restoring}
+            disabled={picked.length === 0}
+            onClick={run}
+          >
+            {picked.length === 0 ? ct.attachments.removed.restoreNone : ct.attachments.removed.restore(picked.length)}
           </Button>
         </DialogFooter>
       </DialogContent>

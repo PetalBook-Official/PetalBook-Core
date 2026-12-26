@@ -25,7 +25,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Spinner } from '@/components/common'
 import { LIST_TOOL_ICON, listTool } from '@/components/files/listTool'
 import { StarButton } from '@/components/favorites/StarButton'
 import { viewTarget } from '@/lib/favorites'
@@ -90,6 +89,8 @@ export function ViewBar({
   const [dialog, setDialog] = useState<null | { kind: 'create' } | { kind: 'rename'; view: SavedView }>(null)
   const [removing, setRemoving] = useState<SavedView | null>(null)
   const drag = useRef<string | null>(null)
+  // Its own write, as `busy` is any write of the views.
+  const [saving, setSaving] = useState(false)
   const full = views.length >= MAX_VIEWS
   const addLabel = full ? t.views.tooMany(MAX_VIEWS) : t.views.add
 
@@ -306,8 +307,16 @@ export function ViewBar({
         {active && modified && (
           <div key="changes" className="ml-2.5 phone:ml-0 flex items-center gap-1.5" data-slot="view-changes">
             {write && (
-              <Button size="sm" onClick={() => void saveWorking()} disabled={busy}>
-                {busy ? <Spinner /> : <Save />}
+              <Button
+                size="sm"
+                onClick={() => {
+                  setSaving(true)
+                  void saveWorking().finally(() => setSaving(false))
+                }}
+                busy={saving && t.views.save}
+                disabled={busy}
+              >
+                <Save />
                 {t.views.save}
               </Button>
             )}
@@ -440,8 +449,7 @@ function NameDialog({
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
               {t.views.cancel}
             </Button>
-            <Button type="submit" disabled={busy}>
-              {busy ? <Spinner /> : null}
+            <Button type="submit" busy={busy && submit}>
               {submit}
             </Button>
           </DialogFooter>

@@ -479,13 +479,13 @@ function CaptureForm({
             <Button type="button" variant="outline" onClick={onClose}>
               {t.capture.cancel}
             </Button>
-            <Button type="submit" disabled={(body === null && images.length === 0) || pending}>
-              {pending && <Spinner />}
-              {progress
-                ? t.capture.uploadingImages(progress.done, progress.total)
-                : pending
-                  ? t.capture.saving
-                  : t.capture.save}
+            <Button
+              type="submit"
+              busy={pending && !progress && t.capture.saving}
+              disabled={(body === null && images.length === 0) || pending}
+            >
+              {progress && <Spinner />}
+              {progress ? t.capture.uploadingImages(progress.done, progress.total) : t.capture.save}
             </Button>
           </div>
         </DialogFooter>

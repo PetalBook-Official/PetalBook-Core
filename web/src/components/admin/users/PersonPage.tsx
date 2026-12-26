@@ -145,7 +145,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy === u.id}
+                busy={busy === u.id && (u.disabled ? t.users.enable : t.users.disable)}
                 onClick={() => void toggle()}
                 aria-label={t.fmt.labeled(u.disabled ? t.users.enable : t.users.disable, u.name)}
               >

@@ -211,12 +211,13 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                         type="button"
                         variant="outline"
                         size="sm"
+                        busy={busy === `verify:${e.email}` && tm.emails.sending}
                         disabled={busy !== ''}
                         aria-label={t.fmt.labeled(tm.emails.verify, e.email)}
                         onClick={() => void verify(e)}
                       >
                         <MailCheck aria-hidden="true" />
-                        {busy === `verify:${e.email}` ? tm.emails.sending : tm.emails.verify}
+                        {tm.emails.verify}
                       </Button>
                     )}
                     {canPrimary && (
@@ -224,6 +225,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
                         type="button"
                         variant="outline"
                         size="sm"
+                        busy={busy === `primary:${e.email}` && tm.emails.makePrimary}
                         disabled={busy !== ''}
                         aria-label={t.fmt.labeled(tm.emails.makePrimary, e.email)}
                         onClick={() => void makePrimary(e)}
@@ -359,8 +361,8 @@ function AddEmailInner({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {tm.emails.cancel}
             </Button>
-            <Button type="submit" form="add-email-form" disabled={busy || email.trim() === ''}>
-              {busy ? tm.emails.sending : tm.emails.send}
+            <Button type="submit" form="add-email-form" busy={busy && tm.emails.sending} disabled={email.trim() === ''}>
+              {tm.emails.send}
             </Button>
           </>
         )

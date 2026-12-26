@@ -9,7 +9,6 @@ import { useConnecting, useConnectionOwners, useConnectionRepos, useConnectRemot
 import { jobActive, useKnownConnect } from '@/api/manage'
 import type { ConnectionVia, ConnectRemoteInput, Job, Remote, RemoteKey } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { PanelSkeleton } from '@/components/skeletons'
@@ -371,9 +370,14 @@ export function ConnectForm({
                 </>
               ) : (
                 <div>
-                  <Button type="button" variant="outline" onClick={() => void makeKey(false)} disabled={keyBusy}>
-                    {keyBusy ? <Spinner /> : <KeyRound />}
-                    {keyBusy ? t.remote.makingKey : t.remote.makeKey}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void makeKey(false)}
+                    busy={keyBusy && t.remote.makingKey}
+                  >
+                    <KeyRound />
+                    {t.remote.makeKey}
                   </Button>
                 </div>
               )}
@@ -448,9 +452,9 @@ export function ConnectForm({
         <Problem error={error} />
       </Reveal>
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={connecting}>
-          {connecting ? <Spinner /> : <Save aria-hidden="true" />}
-          {connecting ? t.remote.connecting : existing ? t.remote.saveChanges : t.remote.connect}
+        <Button type="submit" busy={connecting && t.remote.connecting}>
+          <Save aria-hidden="true" />
+          {existing ? t.remote.saveChanges : t.remote.connect}
         </Button>
       </div>
     </form>
@@ -673,10 +677,9 @@ function RepoPicker({ onPick }: { onPick: (fullName: string) => void }) {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={repos.isFetchingNextPage}
+                      busy={repos.isFetchingNextPage && tg.sync.moreRepos}
                       onClick={() => void repos.fetchNextPage()}
                     >
-                      {repos.isFetchingNextPage && <Spinner />}
                       {tg.sync.moreRepos}
                     </Button>
                   </div>

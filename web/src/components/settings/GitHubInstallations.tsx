@@ -164,9 +164,9 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
       {providerPick}
       {of === 'org' && accountField}
       <div>
-        <Button type="submit" disabled={start.isPending}>
-          {start.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
-          {start.isPending ? c.installing : c.install}
+        <Button type="submit" busy={start.isPending && c.installing}>
+          <Plus aria-hidden="true" />
+          {c.install}
         </Button>
       </div>
       <Reveal open={!!error}>
@@ -456,10 +456,9 @@ function Repos({ of, id, provider }: { of: GitHubInstallationsOf; id: number; pr
             type="button"
             variant="outline"
             size="sm"
-            disabled={q.isFetchingNextPage}
+            busy={q.isFetchingNextPage && c.moreRepos}
             onClick={() => void q.fetchNextPage()}
           >
-            {q.isFetchingNextPage && <Spinner />}
             {c.moreRepos}
           </Button>
         </div>
@@ -537,13 +536,13 @@ function Disconnect({
           <AlertDialogCancel>{c.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            disabled={spaces.isPending || spaces.isError || disconnect.isPending}
+            busy={disconnect.isPending && c.disconnectConfirm}
+            disabled={spaces.isPending || spaces.isError}
             onClick={(e) => {
               e.preventDefault()
               void go()
             }}
           >
-            {disconnect.isPending && <Spinner />}
             {c.disconnectConfirm}
           </AlertDialogAction>
         </AlertDialogFooter>

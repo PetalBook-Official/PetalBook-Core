@@ -12,7 +12,6 @@ import {
   type ReportTarget,
 } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { useToldByToast } from '@/components/layout/useSpaceState'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
@@ -233,8 +232,7 @@ function Form({
         >
           {w.cancel}
         </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Spinner />}
+        <Button type="submit" busy={busy && w.send}>
           {w.send}
         </Button>
       </DialogFooter>

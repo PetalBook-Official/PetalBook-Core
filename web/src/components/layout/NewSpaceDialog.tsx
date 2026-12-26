@@ -257,6 +257,7 @@ function NewSpaceForm({
   const [left, setLeft] = useState<Left | null>(null)
   const [taken, setTaken] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [asked, setAsked] = useState<'create' | 'existing' | 'left'>('create')
   // A repository name the form suggested is not something typed.
   useTold(entered, name !== '' || description !== '' || (repoTouched && repo !== ''))
   useTold(making, busy)
@@ -497,7 +498,10 @@ function NewSpaceForm({
       <form
         ref={form}
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
-        onSubmit={(e) => void submit(e)}
+        onSubmit={(e) => {
+          setAsked('create')
+          void submit(e)
+        }}
         noValidate
       >
         <DialogHeader>
@@ -650,10 +654,9 @@ function NewSpaceForm({
                               type="button"
                               variant="ghost"
                               size="sm"
-                              disabled={owners.isFetchingNextPage}
+                              busy={owners.isFetchingNextPage && tg.newSpace.moreOwners}
                               onClick={() => void owners.fetchNextPage()}
                             >
-                              {owners.isFetchingNextPage ? <Spinner /> : null}
                               {tg.newSpace.moreOwners}
                             </Button>
                           </div>
@@ -673,11 +676,10 @@ function NewSpaceForm({
                                   type="button"
                                   variant="ghost"
                                   size="sm"
-                                  disabled={recheck.isPending}
+                                  busy={recheck.isPending && tg.newSpace.checkingAgain}
                                   onClick={() => recheck.mutate()}
                                 >
-                                  {recheck.isPending ? <Spinner /> : null}
-                                  {recheck.isPending ? tg.newSpace.checkingAgain : tg.newSpace.checkAgain}
+                                  {tg.newSpace.checkAgain}
                                 </Button>
                                 {recheck.isError && (
                                   <span role="alert" className="ml-2 text-xs text-destructive">
@@ -737,8 +739,12 @@ function NewSpaceForm({
                             type="button"
                             variant="outline"
                             size="sm"
+                            busy={busy && asked === 'existing' && tg.newSpace.useExisting}
                             disabled={busy}
-                            onClick={(e) => void submit(e, { owner: chosen.login, name: repo.trim() })}
+                            onClick={(e) => {
+                              setAsked('existing')
+                              void submit(e, { owner: chosen.login, name: repo.trim() })
+                            }}
                           >
                             {tg.newSpace.useExisting}
                           </Button>
@@ -771,10 +777,13 @@ function NewSpaceForm({
                   <Button
                     type="button"
                     size="sm"
+                    busy={busy && asked === 'left' && tg.newSpace.useLeft}
                     disabled={busy}
-                    onClick={(e) => void submit(e, { owner: leftOwner, name: leftName })}
+                    onClick={(e) => {
+                      setAsked('left')
+                      void submit(e, { owner: leftOwner, name: leftName })
+                    }}
                   >
-                    {busy && <Spinner />}
                     {tg.newSpace.useLeft}
                   </Button>
                   {left.htmlUrl && /^https?:\/\//.test(left.htmlUrl) && (
@@ -815,9 +824,12 @@ function NewSpaceForm({
           <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
             {t.spaces.cancel}
           </Button>
-          <Button type="submit" disabled={busy || places.length === 0}>
-            {busy && <Spinner />}
-            {busy && useRepo ? tg.newSpace.creating : t.spaces.create}
+          <Button
+            type="submit"
+            busy={busy && asked === 'create' && (useRepo ? tg.newSpace.creating : t.spaces.create)}
+            disabled={busy || places.length === 0}
+          >
+            {t.spaces.create}
           </Button>
         </DialogFooter>
       </form>

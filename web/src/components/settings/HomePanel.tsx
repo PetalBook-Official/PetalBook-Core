@@ -13,7 +13,7 @@ import {
 } from '@/api/hooks'
 import type { DailyOptionChoice, DailyPrefs, DailySettings } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -265,9 +265,9 @@ function Editor({
         <FormMessage>{error}</FormMessage>
       </Reveal>
       <div>
-        <Button onClick={() => void save()} disabled={busy}>
-          {busy ? <Spinner /> : <Save aria-hidden="true" />}
-          {busy ? th.settings.saving : th.settings.save}
+        <Button onClick={() => void save()} busy={busy && th.settings.saving}>
+          <Save aria-hidden="true" />
+          {th.settings.save}
         </Button>
       </div>
     </div>

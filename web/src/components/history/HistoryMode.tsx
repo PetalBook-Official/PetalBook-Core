@@ -770,6 +770,8 @@ function RestoreDialog({
   onRestore: (saveFirst: boolean) => void
 }) {
   const h = t.history
+  // Which of the two ways to restore was taken: its button shows the wait.
+  const [savedFirst, setSavedFirst] = useState(false)
   const info = conflict ? h.restoreConflict : same ? h.restoreSame : null
   return (
     <AlertDialog open={open} busy={busy} onOpenChange={(o) => !busy && onOpenChange(o)}>
@@ -789,17 +791,31 @@ function RestoreDialog({
               <AlertDialogCancel disabled={busy}>{h.restoreCancel}</AlertDialogCancel>
               {unsaved ? (
                 <>
-                  <Button variant="outline" disabled={busy} onClick={() => onRestore(false)}>
+                  <Button
+                    variant="outline"
+                    busy={busy && !savedFirst && h.restoreDiscard}
+                    disabled={busy}
+                    onClick={() => {
+                      setSavedFirst(false)
+                      onRestore(false)
+                    }}
+                  >
                     {h.restoreDiscard}
                   </Button>
-                  <Button disabled={busy} onClick={() => onRestore(true)} title={h.restoreSaveFirstHint}>
-                    {busy ? <Spinner /> : null}
+                  <Button
+                    busy={busy && savedFirst && h.restoreSaveFirst}
+                    disabled={busy}
+                    onClick={() => {
+                      setSavedFirst(true)
+                      onRestore(true)
+                    }}
+                    title={h.restoreSaveFirstHint}
+                  >
                     {h.restoreSaveFirst}
                   </Button>
                 </>
               ) : (
-                <Button disabled={busy} onClick={() => onRestore(false)}>
-                  {busy ? <Spinner /> : null}
+                <Button busy={busy && h.restoreConfirm} onClick={() => onRestore(false)}>
                   {h.restoreConfirm}
                 </Button>
               )}

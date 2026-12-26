@@ -10,7 +10,7 @@ import {
 } from '@/api/siteStorage'
 import type { SiteStorageTarget as Target } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -147,9 +147,9 @@ function Current({ target }: { target: Target }) {
         {target.checkedAt ? tst.checked(absoluteTime(target.checkedAt)) : tst.neverChecked}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" disabled={check.isPending} onClick={run}>
-          {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-          {check.isPending ? tst.checking : tst.check}
+        <Button type="button" variant="outline" busy={check.isPending && tst.check} onClick={run}>
+          <RefreshCw aria-hidden="true" />
+          {tst.check}
         </Button>
         <Button type="button" variant="ghost" className="text-destructive" onClick={() => setRemoving(true)}>
           <Trash2 aria-hidden="true" />
@@ -201,13 +201,12 @@ function Remove({ spaces, onClose }: { spaces: number; onClose: () => void }) {
           <AlertDialogAction
             variant="destructive"
             className="min-h-11!"
-            disabled={del.isPending}
+            busy={del.isPending && tst.removeConfirm}
             onClick={(e) => {
               e.preventDefault()
               go()
             }}
           >
-            {del.isPending && <Spinner />}
             {tst.removeConfirm}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -272,9 +271,12 @@ function Choose({ target }: { target: Target | null }) {
       {idField}
       <FormNotice>{error}</FormNotice>
       <div>
-        <Button type="submit" disabled={put.isPending || parsed <= 0 || (same && target?.state === 'ok')}>
-          {put.isPending && <Spinner />}
-          {put.isPending ? tss.saving : target && !same ? tss.change : tss.save}
+        <Button
+          type="submit"
+          busy={put.isPending && tss.saving}
+          disabled={parsed <= 0 || (same && target?.state === 'ok')}
+        >
+          {target && !same ? tss.change : tss.save}
         </Button>
       </div>
     </form>

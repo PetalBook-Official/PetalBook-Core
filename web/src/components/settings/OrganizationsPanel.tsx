@@ -5,7 +5,7 @@ import { useSession } from '@/api/hooks'
 import { useCreateOrganization, useJoinable, useRequestJoin, useWithdrawJoin } from '@/api/organizations'
 import type { JoinableOrg, UserTenant } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { TakeOutDialog } from '@/components/organizations/TakeOutDialog'
 import { Badge } from '@/components/ui/badge'
@@ -101,19 +101,18 @@ function JoinRow({ org }: { org: JoinableOrg }) {
           <Button
             type="button"
             variant="outline"
-            disabled={withdraw.isPending}
+            busy={withdraw.isPending && torg.withdraw}
             onClick={() => {
               setError('')
               withdraw.mutate(pending.id, { onSuccess: () => toast.success(torg.withdrawn), onError: fail })
             }}
           >
-            {withdraw.isPending && <Spinner />}
             {torg.withdraw}
           </Button>
         ) : (
           <Button
             type="button"
-            disabled={ask.isPending}
+            busy={ask.isPending && (org.join === 'auto' ? torg.joinNow : torg.ask)}
             onClick={() => {
               setError('')
               ask.mutate(org.tenant.id, {
@@ -123,7 +122,6 @@ function JoinRow({ org }: { org: JoinableOrg }) {
               })
             }}
           >
-            {ask.isPending && <Spinner />}
             {org.join === 'auto' ? torg.joinNow : torg.ask}
           </Button>
         )}

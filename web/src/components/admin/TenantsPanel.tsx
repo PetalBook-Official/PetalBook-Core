@@ -452,8 +452,8 @@ function CreateDialog({ onClose, onMade }: { onClose: () => void; onMade: (t: Cr
             <Button type="button" variant="outline" onClick={onClose}>
               {tl.cancel}
             </Button>
-            <Button type="submit" disabled={create.isPending || !name.trim() || !slug.trim()}>
-              {create.isPending ? tl.creating : tl.create}
+            <Button type="submit" busy={create.isPending && tl.creating} disabled={!name.trim() || !slug.trim()}>
+              {tl.create}
             </Button>
           </DialogFooter>
         </form>
@@ -471,6 +471,8 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const [confirm, setConfirm] = useState(false)
   const [merging, setMerging] = useState(false)
+  // Saving the names and switching the organization off or on are one mutation: which of the two is out.
+  const flipping = update.isPending && update.variables?.disabled !== undefined
   const save = (e: FormEvent) => {
     e.preventDefault()
     setMessage(null)
@@ -518,9 +520,14 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
           onChange={(e) => setSlug(e.target.value.toLowerCase())}
         />
         <div className="@xl:col-span-2">
-          <Button type="submit" size="sm" disabled={update.isPending || !name.trim()}>
+          <Button
+            type="submit"
+            size="sm"
+            busy={update.isPending && !flipping && tl.saving}
+            disabled={update.isPending || !name.trim()}
+          >
             <Save aria-hidden="true" />
-            {update.isPending ? tl.saving : tl.save}
+            {tl.save}
           </Button>
         </div>
       </form>
@@ -531,6 +538,7 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
               type="button"
               size="sm"
               variant="outline"
+              busy={flipping && (tenant.disabled ? tl.enable : tl.disable)}
               disabled={update.isPending}
               onClick={flip}
               className="w-fit"
@@ -562,8 +570,8 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
               <Button type="button" variant="outline" onClick={() => setConfirm(false)}>
                 {tl.cancel}
               </Button>
-              <Button type="button" variant="destructive" disabled={del.isPending} onClick={remove}>
-                {del.isPending ? tl.deleting : tl.delete}
+              <Button type="button" variant="destructive" busy={del.isPending && tl.deleting} onClick={remove}>
+                {tl.delete}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -740,8 +748,8 @@ export function TenantPlanBlock({ tenant }: { tenant: Tenant }) {
               <Button type="button" variant="outline" onClick={() => setAsking(false)}>
                 {tl.cancel}
               </Button>
-              <Button type="button" disabled={put.isPending || !sheet.isSuccess} onClick={change}>
-                {put.isPending ? tp.working : tp.confirm}
+              <Button type="button" busy={put.isPending && tp.working} disabled={!sheet.isSuccess} onClick={change}>
+                {tp.confirm}
               </Button>
             </DialogFooter>
           </DialogContent>

@@ -4,7 +4,6 @@ import { ApiError } from '@/api/client'
 import { useDeleteRole } from '@/api/roles'
 import type { CustomRole } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -95,11 +94,11 @@ export function DeleteRoleDialog({
           <Button
             type="button"
             variant="destructive"
-            disabled={del.isPending || (held && replace === '')}
+            busy={del.isPending && tr.del.deleting}
+            disabled={held && replace === ''}
             onClick={() => void run()}
           >
-            {del.isPending && <Spinner />}
-            {del.isPending ? tr.del.deleting : tr.del.confirm}
+            {tr.del.confirm}
           </Button>
         </DialogFooter>
       </DialogContent>

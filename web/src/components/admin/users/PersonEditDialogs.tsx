@@ -140,8 +140,13 @@ function EditPersonInner({ u, open, onOpenChange }: DialogProps) {
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {tp.cancel}
             </Button>
-            <Button type="submit" form="edit-person-form" disabled={busy || name.trim() === ''}>
-              {busy ? tp.profile.saving : tp.profile.save}
+            <Button
+              type="submit"
+              form="edit-person-form"
+              busy={busy && tp.profile.saving}
+              disabled={name.trim() === ''}
+            >
+              {tp.profile.save}
             </Button>
           </>
         )
@@ -249,8 +254,13 @@ function TemporaryPasswordInner({ u, open, onOpenChange }: DialogProps) {
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {tp.cancel}
           </Button>
-          <Button type="submit" form="temporary-password-form" disabled={busy || password.length < 8}>
-            {busy ? tp.profile.saving : tp.admin.temporarySet}
+          <Button
+            type="submit"
+            form="temporary-password-form"
+            busy={busy && tp.profile.saving}
+            disabled={password.length < 8}
+          >
+            {tp.admin.temporarySet}
           </Button>
         </>
       }

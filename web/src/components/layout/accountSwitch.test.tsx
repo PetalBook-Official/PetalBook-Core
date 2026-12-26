@@ -823,10 +823,14 @@ it('a passkey is not registered for the person who signed in while the page chec
   vi.stubGlobal('PublicKeyCredential', class {})
   Object.defineProperty(navigator, 'credentials', { configurable: true, value: {} })
   const fx = await boot(withOthers, '/settings/security')
-  const add = () => button(ts.passkeys.add)
+  const add = () => button(ts.methods.addTitle)
   await settle(() => add() !== null, 'the passkeys')
-  const asked = gate('GET', /^\/api\/session\/reverify$/)
   await click(add())
+  const passkey = () =>
+    [...document.querySelectorAll('[data-slot="methods-add"] button')].find((b) => b.textContent === ts.methods.passkey)
+  await settle(() => passkey() !== undefined, 'what can be added')
+  const asked = gate('GET', /^\/api\/session\/reverify$/)
+  await click(passkey()!)
   await settle(() => asked.tried.length === 1, 'the check')
   await become(fx, fx.data.auth.users.at(-1)!.id)
   await asked.letGo()
@@ -1303,7 +1307,7 @@ it('a passkey asked for on a page left so is not registered for another who sign
   const create = passkeyPrompt()
   const said = vi.spyOn(toast, 'success')
   const fx = await boot(withOthers, '/settings/security')
-  const add = () => button(ts.passkeys.add)
+  const add = () => button(ts.methods.addTitle)
   await settle(() => add() !== null, 'the passkeys')
   await wait(500)
   const before = fx.data.auth.reverify
@@ -1312,6 +1316,10 @@ it('a passkey asked for on a page left so is not registered for another who sign
   const emil = fx.data.auth.users.at(-1)!
   await become(fx, emil.id)
   await click(add())
+  const passkey = () =>
+    [...document.querySelectorAll('[data-slot="methods-add"] button')].find((b) => b.textContent === ts.methods.passkey)
+  await settle(() => passkey() !== undefined, 'what can be added')
+  await click(passkey()!)
   await settle(() => text().includes(t.auth.otherPerson(emil.name)), 'the other person')
   await wait(800)
   expect({ calls: passkeyCalls(fx), prompts: create.mock.calls.length }).toEqual({ calls: [], prompts: 0 })

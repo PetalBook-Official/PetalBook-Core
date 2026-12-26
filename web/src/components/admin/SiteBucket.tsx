@@ -5,7 +5,7 @@ import { ApiError } from '@/api/client'
 import { useCheckSiteBucket, useDeleteSiteBucket, usePutSiteBucket, useSiteBucket } from '@/api/siteBucket'
 import type { SiteBucket as Bucket, SiteBucketInput } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -102,9 +102,9 @@ function Current({ bucket }: { bucket: Bucket }) {
         {bucket.checkedAt ? tb.checked(absoluteTime(bucket.checkedAt)) : tb.neverChecked}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" disabled={check.isPending} onClick={run}>
-          {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-          {check.isPending ? tb.checking : tb.check}
+        <Button type="button" variant="outline" busy={check.isPending && tb.check} onClick={run}>
+          <RefreshCw aria-hidden="true" />
+          {tb.check}
         </Button>
         <Button
           type="button"
@@ -156,13 +156,12 @@ function Remove({ onClose }: { onClose: () => void }) {
           <AlertDialogAction
             variant="destructive"
             className="min-h-11!"
-            disabled={del.isPending}
+            busy={del.isPending && tb.removeConfirm}
             onClick={(e) => {
               e.preventDefault()
               go()
             }}
           >
-            {del.isPending && <Spinner />}
             {tb.removeConfirm}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -297,9 +296,8 @@ function Form({ bucket }: { bucket: Bucket | null }) {
       </div>
       <FormNotice>{error}</FormNotice>
       <div>
-        <Button type="submit" disabled={put.isPending || incomplete}>
-          {put.isPending && <Spinner />}
-          {put.isPending ? tb.saving : bucket ? tb.change : tb.save}
+        <Button type="submit" busy={put.isPending && tb.saving} disabled={incomplete}>
+          {bucket ? tb.change : tb.save}
         </Button>
       </div>
     </form>

@@ -195,9 +195,8 @@ export function ViewAsDialog({
               >
                 {tc.person.viewAsDialog.cancel}
               </Button>
-              <Button type="submit" disabled={!ok || busy}>
-                {busy && <Spinner />}
-                {busy ? tc.person.viewAsDialog.starting : tc.person.viewAsDialog.start}
+              <Button type="submit" busy={busy && tc.person.viewAsDialog.starting} disabled={!ok}>
+                {tc.person.viewAsDialog.start}
               </Button>
             </DialogFooter>
           </form>
@@ -279,9 +278,8 @@ function Waiting({
           </p>
           {note}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={canceling} onClick={onCancel}>
-              {canceling && <Spinner />}
-              {canceling ? v.canceling : v.cancelRequest}
+            <Button type="button" variant="outline" busy={canceling && v.canceling} onClick={onCancel}>
+              {v.cancelRequest}
             </Button>
           </DialogFooter>
         </div>

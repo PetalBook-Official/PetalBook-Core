@@ -528,18 +528,26 @@ function DomainCard({
         <Button
           type="button"
           size="sm"
+          busy={busy && change.variables?.op === 'verify' && td.check.checking}
           disabled={busy || wait > 0 || (!held && d.codeExpired)}
           onClick={check}
           data-slot="check-now"
           aria-live="polite"
         >
           <RefreshCw aria-hidden="true" />
-          {busy ? td.check.checking : wait > 0 ? td.check.again(wait) : td.check.now}
+          {wait > 0 ? td.check.again(wait) : td.check.now}
         </Button>
         <Reveal open={!held}>
           {!held && (
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={renew}>
-              {busy ? td.code.renewing : td.code.renew}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              busy={busy && change.variables?.op === 'code' && td.code.renewing}
+              disabled={busy}
+              onClick={renew}
+            >
+              {td.code.renew}
             </Button>
           )}
         </Reveal>
