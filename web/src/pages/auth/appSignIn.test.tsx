@@ -50,6 +50,14 @@ const company = {
   icon: '',
   oidc: { issuer: 'https://login.example', clientId: 'id' },
 }
+const apple = {
+  slug: 'apple',
+  kind: 'oidc' as const,
+  name: 'Apple',
+  icon: 'preset:apple',
+  native: 'apple' as const,
+  oidc: { issuer: 'https://appleid.apple.com', clientId: 'id' },
+}
 const external = () => shell!.calls.filter((c) => c.name === 'signin.external').map((c) => c.payload)
 
 async function open(path: string, answer: unknown, fixtures: FixtureOptions = {}) {
@@ -153,6 +161,36 @@ describe('a provider, in an app', () => {
     await settle(() => locationText() === '/', 'there')
     expect(external()).toEqual([{ provider: 'company', invite: 'tok-1' }])
     expect(assign).not.toHaveBeenCalled()
+  })
+})
+
+// A provider whose list entry says `native` is asked with it: the shell then shows Apple's own sheet. The page only
+// copies the member, so without it the call is as before (the cases above).
+describe('Apple, where the server can take its own sheet', () => {
+  it('says so to the shell from the sign-in page', async () => {
+    await open('/login', { result: 'canceled' }, { providers: [apple] })
+    await settle(() => !!button(ts.login.withBrand.apple), 'the tile')
+    await click(button(ts.login.withBrand.apple))
+    await settle(() => external().length === 1, 'the sheet')
+    expect(external()).toEqual([{ provider: 'apple', native: 'apple' }])
+  })
+
+  it('and from a page that goes there by itself', async () => {
+    await open('/login', { result: 'canceled' }, { providers: [apple], loginMode: 'sso_redirect' })
+    await settle(() => external().length === 1, 'the sheet')
+    expect(external()).toEqual([{ provider: 'apple', native: 'apple' }])
+  })
+
+  it('and with an invitation', async () => {
+    window.location.hash = ''
+    await open('/invite', signedIn, { providers: [apple], invite: { token: 'tok-1', role: 'member' } })
+    await settle(() => document.querySelector('input') !== null, 'the token')
+    await type(document.querySelector('input')!, 'tok-1')
+    await click(button(t.invite.check))
+    await settle(() => !!button(ts.inviteSso.withProvider('Apple')), 'the ways in')
+    await click(button(ts.inviteSso.withProvider('Apple')))
+    await settle(() => locationText() === '/', 'there')
+    expect(external()).toEqual([{ provider: 'apple', invite: 'tok-1', native: 'apple' }])
   })
 })
 

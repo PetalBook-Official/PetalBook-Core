@@ -10,10 +10,11 @@ refresh and `/oauth/revoke`, the settings of §7.1 and the endings of §6.3 that
 no wipe. Built for phones too: a provider or single sign-on inside an app (§4.3),
 proving an organization's sign-in and signing in again (§5.5), linking a provider for
 sign-in from an app, `POST /api/app/session` (§9.5), the files of §9.1, and the web's side of
-the calls (apps.md §7.2). Not built yet:
+the calls (apps.md §7.2). Of A8 the contract (api.md), the web's side and the page
+`/account/delete` are there. Not built yet:
 
 - the way through the browser on desktop (the loopback address, §4.3, and its last page,
-  §9.2), connecting repositories from an app, and Apple's own sheet and notices (A8);
+  §9.2), connecting repositories from an app, and Apple's own sheet, tokens and notices (A8: the server and the app);
 - all of the desktop shell's side (§12);
 - the person's list of devices (§6.2, §9.7), also at the limit of 20: until then a
   person signs out in the app, or everywhere;
@@ -932,18 +933,23 @@ Server work, in slice A8 (§15):
    disabled is skipped and shown as "Not delivered: forwarding is off at
    Apple" in the account (a new column on addresses, `undeliverable`, §10).
 3. **Server-to-server notifications.** `POST
-   /api/auth/apple/{slug}/events` receives Apple's signed events. The server
-   verifies the JWS against Apple's keys (`iss` `https://appleid.apple.com`,
-   `aud` our Services ID), and handles each event once by its subject, type
-   and time (Apple may repeat them). The handling:
+   /api/auth/apple/{slug}/events` receives Apple's signed events (api.md,
+   "Apple's notices"). The server verifies the JWS against Apple's keys (`iss`
+   `https://appleid.apple.com`, `aud` our Services ID or the app's bundle id).
+   An event older than the person's latest sign-in with Apple is ignored, and
+   handling one again changes nothing. The handling:
    - `email-disabled`: mark the address undeliverable.
    - `email-enabled`: clear the mark.
-   - `consent-revoked`: unlink the Apple identity from the account, end the
-     sessions and device grants whose sign-in was this Apple identity, audit
-     `identity_unlinked` with `by: apple`, and notify the person. The account
-     and its data stay: Apple tells us the person stopped using Apple with
-     us, not that they asked us to delete anything.
-   - `account-deleted` (Apple ID deleted): the same as `consent-revoked`.
+   - `consent-revoked` and `account-deleted` (Apple ID deleted), for a person
+     **with another way to sign in**: remove the Apple identity and its tokens,
+     end the sessions and device grants whose sign-in was that identity, audit
+     `identity_unlinked` with `by: apple`, and notify the person.
+   - The same for a person **for whom Apple is the only way**: keep the link,
+     drop the tokens, end the same sessions and devices, audit
+     `identity_revoked` with `by: apple`. Apple gives the same subject when the
+     person authorizes again, so with the link kept they get back to their own
+     account; without it they would get a second, empty one and the first could
+     never be opened again.
 
    Apple's own technote names the event strings inconsistently
    (`account-delete` and `account-deleted` both appear). The handler accepts
@@ -952,13 +958,50 @@ Server work, in slice A8 (§15):
    [TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)).
 4. **Keep Apple's refresh token** from each Apple sign-in, sealed like the
    other provider secrets, in the identity link's existing `refresh_enc` column
-   (`linked_accounts`). The loop that renews repository tokens must skip these
-   rows. On deletion of the PetalBook account, and when the person unlinks
-   Apple, the server calls Apple's `/auth/revoke` through a retried job, so a
-   deletion never waits for Apple. TN3194 expects this on account deletion.
-5. **Apple's native sheet comes with the store version.**
-   `POST /api/app/signin/apple` checks Apple's signed answer for the app's own id
-   and nonce. Test builds use Apple's web page in the system's sheet.
+   (`linked_accounts`), one for each client it was issued to. The loop that
+   renews repository tokens must skip these rows. On deletion of the PetalBook
+   account, and when the person unlinks Apple, the server calls Apple's
+   `/auth/revoke` through a retried job, so a deletion never waits for Apple.
+   TN3194 expects this on account deletion, and says a deletion without any
+   token is still carried out.
+5. **Apple's native sheet comes with the store version.** No rule found requires
+   it; it is our plan because it is what an iOS person expects. The provider
+   list says `native: "apple"`, the app sends Apple's answer to
+   `POST /api/app/signin/apple`, and the server checks it for the app's own id
+   and nonce (api.md, "Apple's own sheet, in an app"). Test builds use Apple's
+   web page in the system's sheet. For a sign-in made in Apple's sheet the app
+   also watches Apple's credential state (the revoked notice, and each time it
+   comes to the front), as TN3194 asks of apps. A revoked state alone signs
+   nobody out, since removing Apple in PetalBook revokes it too: the app renews,
+   and signs out when the device has ended or the link is still on the account.
+
+The Human Interface Guidelines ask that the Apple button is no smaller than the
+other sign-in buttons and is seen without scrolling. Google stands first and
+Apple last of those that show (owner); all rows are the same size, and Apple is
+always among those that show, which on a 375 × 667 screen is in view.
+
+**Open for the owner.** TN3194 says that after `consent-revoked` or
+`account-deleted` the requirements of account deletion are to be met: the token,
+the data kept on the server and the data on the device. For a person with
+another way to sign in, removing what came from Apple is enough in our reading:
+the account is theirs through that other way. For a person with Apple only it is
+open, and until the owner decides the server keeps the account and its data.
+Deleting a person's texts because of an outside event is not built without that
+decision. The choices:
+
+- **Schedule the deletion, 30 days ahead** (recommended). Signing in with Apple
+  again cancels it. It is not the person's own 7-day deletion: it needs its own
+  due time and its own words, and the blockers of an owner of shared spaces
+  still hold. After `account-deleted` nobody can sign in with Apple again, and a
+  relay address gets no more mail, so hardly anyone can be warned.
+- **Keep everything.** Someone whose Apple ID is deleted can then neither sign
+  in nor ask for the deletion, except through the site's contact address.
+
+Two smaller points hang on the same decision. Whether a relay address that is
+not the primary one is removed from an account that has another way in (it came
+from Apple and gets no mail). And whether the devices ended by these events also
+remove their copies: today they keep them, as after any sign-out from elsewhere,
+and removing them would discard changes not yet sent.
 
 #### 8.1.2 Guideline 5.1.1(v), account deletion inside the app
 
@@ -1003,13 +1046,18 @@ only needed if a sandboxed Mac App Store build cannot listen on loopback (§4.3)
 Review needs a working demo account and a live server
 ([Guidelines 2.1](https://developer.apple.com/app-store/review/guidelines/#app-completeness)).
 
-- We keep an ordinary password account on the official server, in a
-  dedicated organization `app-review`, with a sample space. It has no
-  special code path and no flag, so review sees exactly what people get.
-- Its password is rotated after each review and kept in the release
-  secrets.
-- Review may test account deletion on it. The release checklist re-creates
-  it from a script after each submission.
+- We keep an ordinary password account on the official server, with a sample
+  space. It has no special code path and no flag, so review sees exactly what
+  people get: a password signs it in, finishes in the app, verifies again and
+  deletes it, with no mailed code, on a new device and from any country.
+- The reviewers get the **username**, not the address: an address typed first
+  shows the step for a mailed code. The account has no required passkey and no
+  temporary password, has agreed to the terms, and meets no third-party captcha.
+- Google Play asks for credentials that can be reused and work at any time, and
+  reviews come with any update. So the password is changed only together with
+  what the stores' forms hold, not on a schedule.
+- Review may test account deletion on it. Someone makes it again before the next
+  submission. Nothing is built for this.
 
 ### 8.2 Google Play and Google sign-in
 
@@ -1023,10 +1071,16 @@ Review needs a working demo account and a live server
 
   Data kept for security, fraud prevention or the law must be disclosed. The
   deletion itself exists (§8.1.2). A8 adds a public page,
-  `<origin>/account/delete`. Signed in, it is the delete page. Signed out, it
-  explains the process and asks the person to sign in, which works without
-  the app. The privacy statement (5.15) lists what is kept after deletion:
-  the audit rows, for their retention period.
+  `<origin>/account/delete`. It names PetalBook, gives the steps, says what is
+  deleted, what is kept and when it happens, links the privacy policy and the
+  site's contact address, and has one button: signed out it signs the person in,
+  which works without the app, and signed in it leads to the section where the
+  account is deleted. The privacy statement (5.15) lists what is kept after
+  deletion: the audit rows, for their retention period, and what backups hold.
+- **Privacy policy** ([App Review Guidelines 5.1.1(i)](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage)).
+  Both stores ask for one, and Apple asks for a link inside the app too. The app
+  shows it in About and on the sign-in page once `legal.privacyUrl` is set, so
+  the official server has it set before a submission.
 - **Data safety form.** Sign-in collects:
   - name, email address and user IDs (account);
   - the device name, platform and app version (the device record);
@@ -1412,7 +1466,9 @@ the provider, with an index on `(provider_id, name_id)`. It is how a provider's
 logout finds the devices its sign-in made (§6.3).
 
 Account addresses gain `undeliverable BIGINT NOT NULL DEFAULT 0` (§8.1.1), in
-slice A8. Apple's refresh token needs no column: the identity link
+slice A8: the time Apple said that forwarding is off, 0 when it is not known to
+be. It is in no index. The index of the renewal loop becomes one of the rows
+that are renewed (`renew_at > 0`), so that Apple's rows stay out of it. Apple's refresh token needs no column: the identity link
 (`linked_accounts`) already has a sealed `refresh_enc`.
 
 **PostgreSQL points.** The judge checks these:
@@ -1827,7 +1883,7 @@ They are named here where one waits for the other.
 | **DS4** | Desktop, Core | apps.md §6.7 | S2, E2b, E2c, N1, W1, DS3 |
 | **A7** | both | The whole flow against the real server, recorded shapes, measurements, the demo | All above, and X1 |
 | **LK1** | all | Linking providers and repositories in the app (§4.3) | DS4 |
-| **A8** | all | Store readiness: Apple on, its native sheet, relay, events and revoke, `undeliverable`, the public deletion page, the review account script | A7; needed before the first store submission, not for the desktop beta |
+| **A8** | all | Store readiness: Apple on, its native sheet, relay, events and revoke, `undeliverable`, the public deletion page | A7; needed before the first store submission, not for the desktop beta |
 
 The former A5 and A6a are part of V1 and B1. iOS can start its scheme handler
 (apps.md §6.9) at once and takes V1's views from the Core release. It joins sign-in

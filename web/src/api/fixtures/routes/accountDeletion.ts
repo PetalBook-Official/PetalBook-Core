@@ -4,10 +4,9 @@
 // refusal says so with `fx.reply` or `fx.fail`.
 
 import type { AccountDeletionPlan } from '../../types.ts'
+import { ACCOUNT_DELETION_DAYS } from '../../../lib/accountDeletion.ts'
 import { rfc3339, Refusal, reply, type Ctx, type Route } from '../kit.ts'
 import { current } from './auth.ts'
-
-const GRACE_DAYS = 7
 
 function me(c: Ctx) {
   const u = current(c.data.auth)
@@ -23,7 +22,7 @@ function planOf(c: Ctx): AccountDeletionPlan {
     !u.disabled &&
     c.data.auth.users.filter((x) => x.siteAdmin === true && !x.disabled).length === 1
   return {
-    graceDays: GRACE_DAYS,
+    graceDays: ACCOUNT_DELETION_DAYS,
     delete: [{ space: { id: 'personal', name: u.name, personal: true }, bytes: 0 }],
     transfer: [],
     leave: [],
@@ -64,7 +63,7 @@ export const accountDeletionRoutes: Route[] = [
       if (plan.blockers.length > 0)
         throw new Refusal(409, 'deletion_blocked', 'The account cannot be deleted yet.', { blockers: plan.blockers })
       const now = c.now()
-      const due = body.mode === 'now' ? now : now + GRACE_DAYS * 86_400_000
+      const due = body.mode === 'now' ? now : now + ACCOUNT_DELETION_DAYS * 86_400_000
       // Every session of the account ends, this one too.
       c.data.auth.signedIn = null
       return reply(body.mode === 'now' ? 202 : 200, { deletion: { mode: body.mode, due: rfc3339(due) } })

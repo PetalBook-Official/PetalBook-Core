@@ -427,6 +427,7 @@ export const securityZhCN = {
       passkey_clone: '通行密钥计数回退',
       identity_linked: '绑定身份',
       identity_unlinked: '解除身份',
+      identity_revoked: '身份授权被撤销',
       sessions_ended: '结束会话',
       sessions_viewed: '查看了登录设备',
       device_added: '应用在设备上登录',

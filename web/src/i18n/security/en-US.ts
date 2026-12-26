@@ -463,6 +463,7 @@ export const securityEn: SecurityMessages = {
       passkey_clone: 'Passkey counter went back',
       identity_linked: 'Identity linked',
       identity_unlinked: 'Identity removed',
+      identity_revoked: 'Identity access withdrawn',
       sessions_ended: 'Sessions ended',
       sessions_viewed: 'Signed-in devices viewed',
       device_added: 'App signed in on a device',

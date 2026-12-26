@@ -2311,6 +2311,8 @@ export interface AccountEmail {
   // sent its message again and can be removed (withdrawn).
   pending?: boolean
   created: string
+  // Apple said that this relay address is no longer forwarded: nothing is sent to it.
+  undeliverable?: boolean
 }
 
 // --- signing in (docs/api.md, "Signing in") -------------------------------------------
@@ -2322,6 +2324,8 @@ export interface PublicProvider {
   name: string
   // `''` or `preset:<name>`.
   icon: string
+  // The server can also take the answer of the system's own sheet for this provider (an app for iOS shows it).
+  native?: 'apple'
 }
 export interface AuthProviders {
   providers: PublicProvider[]
@@ -2538,6 +2542,8 @@ export interface ReverifySignIn {
   icon: string
   // The provider's sign-in address (an /api path).
   start: string
+  // As in `GET /api/auth/providers`.
+  native?: 'apple'
 }
 // GET /api/session/reverify, and what each way answers with once it worked.
 export interface ReverifyState {

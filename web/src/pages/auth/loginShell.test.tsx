@@ -89,6 +89,30 @@ describe('the list of the first step', () => {
     ])
   })
 
+  // Apple asks that its button is seen without scrolling and is no smaller than the others (Human Interface
+  // Guidelines, "Sign in with Apple"): among six providers it is still one of those that show, last as it was set.
+  it('keeps Apple in view among six providers, after Google', () => {
+    const six = [
+      p('google', 'google'),
+      p('microsoft', 'microsoft'),
+      p('github', 'github'),
+      p('gitlab', 'gitlab'),
+      p('okta', 'okta'),
+      p('apple', 'apple'),
+    ]
+    expect(names(splitWays(six, true).shown)).toEqual(['google', 'microsoft', 'apple'])
+  })
+
+  it('makes Apple’s row as large as the others', async () => {
+    await open('/login', branded)
+    await settle(() => buttons().length === 3, 'the short list')
+    const rows = [...document.querySelectorAll<HTMLAnchorElement>('a[href^="/api/auth/"]')]
+    const size = (a: Element) =>
+      a.className.split(/\s+/).filter((c) => /^(?:min-)?[hw]-|^p[xy]-|^text-(?:xs|sm|base)/.test(c))
+    expect(size(rows[1]!)).toEqual(size(rows[0]!))
+    expect(size(rows[0]!)).toContain('min-h-11')
+  })
+
   it('counts what the step lists before them', () => {
     const s = splitWays([p('a'), p('b')], true, 1)
     expect([names(s.shown), names(s.rest), s.passkeyShown]).toEqual([['a', 'b'], [], false])

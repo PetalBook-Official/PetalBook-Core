@@ -338,6 +338,23 @@ describe('the linked sign-ins', () => {
     expect(assign.mock.calls[0][0]).toContain('/callback')
   })
 
+  it('in an app a link to Apple says that its own sheet can be taken', async () => {
+    const shell = installFakeShell({
+      platform: 'ios',
+      calls: ['signin.external'],
+      answers: { 'signin.external': { result: 'canceled' } },
+    })
+    try {
+      const apple = { ...company, slug: 'apple', name: 'Apple', icon: 'preset:apple', native: 'apple' as const }
+      await open('/settings/security', { providers: [apple], data: (d) => void (d.auth.client = 'app') })
+      await choose('Apple')
+      await settle(() => shell.calls.length === 1, 'the sheet')
+      expect(shell.calls[0]!.payload).toEqual({ provider: 'apple', link: 'ticket-1', native: 'apple' })
+    } finally {
+      shell.remove()
+    }
+  })
+
   it('in an app the link is taken to the provider by the app, and listed after it', async () => {
     const assign = vi.fn()
     const shell = installFakeShell({
@@ -788,6 +805,42 @@ describe('changing the password', () => {
       expect(shell.calls.filter((c) => c.name === 'signin.external')).toEqual([
         { name: 'signin.external', payload: { provider: 'company', link: 'ticket-1' } },
       ])
+    } finally {
+      shell.remove()
+    }
+  })
+
+  it('in an app a change verified with Apple says that its own sheet can be taken', async () => {
+    const signin = [
+      {
+        slug: 'apple',
+        name: 'Apple',
+        icon: 'preset:apple',
+        start: '/api/auth/oidc/apple/start',
+        native: 'apple' as const,
+      },
+    ]
+    const shell = installFakeShell({
+      platform: 'ios',
+      calls: ['signin.external'],
+      answers: { 'signin.external': { result: 'canceled' } },
+    })
+    try {
+      await open('/settings/security', {
+        data: (d) => {
+          d.auth.client = 'app'
+          d.auth.reverify = reverifyData({ methods: ['signin'], signin })
+        },
+      })
+      await fill('a-new-password')
+      await settle(() => verify() !== null, 'the verification')
+      await click(buttonWith(tr.signInWith('Apple'), verify()!))
+      await settle(() => shell.calls.some((c) => c.name === 'signin.external'), 'the sheet')
+      expect(shell.calls.find((c) => c.name === 'signin.external')!.payload).toEqual({
+        provider: 'apple',
+        link: 'ticket-1',
+        native: 'apple',
+      })
     } finally {
       shell.remove()
     }

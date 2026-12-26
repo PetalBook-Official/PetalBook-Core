@@ -2,9 +2,9 @@
 
 [English](native-sign-in.md) | 简体中文
 
-状态：构建设计，2026-12-22 对照代码和 [server-spaces-offline.zh-CN.md](server-spaces-offline.zh-CN.md) 核对后，按所有者“应用在自己的窗口内登录”的决定修订。服务器上用 Web 自身方式登录的部分已经实现：`signin` 与 `finish`（§4.2）、刷新与 `/oauth/revoke`、§7.1 的设置项，以及 §6.3 中不涉及删除数据的各种结束。手机端还已实现：在应用中通过提供方或单点登录来登录（§4.3），补充某组织的登录凭证与再次登录（§5.5），从应用中关联用于登录的提供方，`POST /api/app/session`（§9.5），§9.1 的文件，以及各调用在 Web 一侧的实现（apps.md §7.2）。尚未实现：
+状态：构建设计，2026-12-22 对照代码和 [server-spaces-offline.zh-CN.md](server-spaces-offline.zh-CN.md) 核对后，按所有者“应用在自己的窗口内登录”的决定修订。服务器上用 Web 自身方式登录的部分已经实现：`signin` 与 `finish`（§4.2）、刷新与 `/oauth/revoke`、§7.1 的设置项，以及 §6.3 中不涉及删除数据的各种结束。手机端还已实现：在应用中通过提供方或单点登录来登录（§4.3），补充某组织的登录凭证与再次登录（§5.5），从应用中关联用于登录的提供方，`POST /api/app/session`（§9.5），§9.1 的文件，以及各调用在 Web 一侧的实现（apps.md §7.2）。A8 中的约定（api.md）、Web 一侧和 `/account/delete` 页面已经实现。尚未实现：
 
-- 桌面端经由浏览器的途径（环回地址，§4.3，以及它的最后一页，§9.2），从应用中连接仓库，以及 Apple 自己的登录面板与通知（A8）；
+- 桌面端经由浏览器的途径（环回地址，§4.3，以及它的最后一页，§9.2），从应用中连接仓库，以及 Apple 自己的登录面板、令牌与通知（A8：服务器和应用）；
 - 桌面外壳一侧的全部内容（§12）；
 - 本人的设备列表（§6.2、§9.7），包括达到 20 台上限时的列表；在此之前，用户在应用中退出登录，或在所有位置退出登录；
 - 删除设备上的数据及其回执（§6.4），以及 §9.6 的接口；
@@ -531,15 +531,24 @@
 
 1. **在官方站点启用 Apple。** 注册一个 Services ID，返回地址为 `<origin>/api/auth/oidc/apple/callback`，并配置团队密钥。这是运维工作，但它需要 Apple 开发者账户，即 apps.md §13 中尚未确定的签名身份问题。
 2. **私密中转邮箱。** Apple 只转发来自已注册发信域名、并配置了 SPF 和 DKIM 的、发往 `@privaterelay.appleid.com` 的邮件。需要在开发者账户中注册官方发信域名。服务器已经标记中转地址（`email_relay`），中转地址永远不会凭地址认领或转移账户。对 Apple 告知已关闭转发的地址，不再发送邮件，并在账户中显示“未送达：Apple 已关闭转发”（地址表新增列 `undeliverable`，§10）。
-3. **服务器到服务器通知。** `POST /api/auth/apple/{slug}/events` 接收 Apple 签名的事件。服务器用 Apple 的公钥验证 JWS（`iss` 为 `https://appleid.apple.com`，`aud` 为我们的 Services ID），并按主体、类型和时间对每个事件只处理一次（Apple 可能重复发送）。处理方式：
+3. **服务器到服务器通知。** `POST /api/auth/apple/{slug}/events` 接收 Apple 签名的事件（api.md 的 “Apple's notices”）。服务器用 Apple 的公钥验证 JWS（`iss` 为 `https://appleid.apple.com`，`aud` 为我们的 Services ID 或应用的 Bundle ID）。早于本人最近一次 Apple 登录的事件忽略；重复处理同一事件不改变任何东西。处理方式：
    - `email-disabled`：把该地址标为无法送达。
    - `email-enabled`：清除该标记。
-   - `consent-revoked`：解除账户与该 Apple 身份的关联，结束以该 Apple 身份登录的会话和设备授权，写入审计 `identity_unlinked`（`by: apple`），并通知本人。账户和数据保留：Apple 告诉我们的是本人不再通过 Apple 使用我们，而不是要求我们删除任何东西。
-   - `account-deleted`（Apple ID 已删除）：与 `consent-revoked` 相同。
+   - `consent-revoked` 和 `account-deleted`（Apple ID 已删除），对**另有其他登录方式**的人：移除该 Apple 身份及其令牌，结束以该身份登录的会话和设备授权，写入审计 `identity_unlinked`（`by: apple`），并通知本人。
+   - 同样的事件，对**只能用 Apple 登录**的人：保留关联，丢弃令牌，结束同样的会话和设备，写入审计 `identity_revoked`（`by: apple`）。本人再次授权时 Apple 给出的主体不变，所以保留关联才能回到原账户；否则会得到第二个空账户，原账户再也打不开。
 
    Apple 自己的技术说明中，事件名称写法不一致（`account-delete` 和 `account-deleted` 都出现过），处理程序两者都接受，并记录未知类型而不采取动作（[Processing changes for Sign in with Apple accounts](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts)、[TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)）。
-4. **保存 Apple 的刷新令牌。** 每次通过 Apple 登录时获得的刷新令牌，像其他提供方密钥一样密封保存在身份关联现有的 `refresh_enc` 列中（`linked_accounts`）。续期仓库令牌的循环必须跳过这些行。删除 PetalBook 账户时，以及本人解除 Apple 关联时，服务器通过可重试的任务调用 Apple 的 `/auth/revoke`，所以删除从不等待 Apple。TN3194 要求在删除账户时这样做。
-5. **Apple 的原生面板随商店版本提供。** `POST /api/app/signin/apple` 按应用自己的标识和 nonce 检查 Apple 签名的响应。测试构建在系统面板中使用 Apple 的网页。
+4. **保存 Apple 的刷新令牌。** 每次通过 Apple 登录时获得的刷新令牌，像其他提供方密钥一样密封保存在身份关联现有的 `refresh_enc` 列中（`linked_accounts`），按签发给的客户端各存一份。续期仓库令牌的循环必须跳过这些行。删除 PetalBook 账户时，以及本人解除 Apple 关联时，服务器通过可重试的任务调用 Apple 的 `/auth/revoke`，所以删除从不等待 Apple。TN3194 要求在删除账户时这样做，并说明即使没有任何令牌也要完成删除。
+5. **Apple 的原生面板随商店版本提供。** 没有找到强制要求它的规定；我们计划采用，是因为 iOS 用户期望如此。提供方列表给出 `native: "apple"`，应用把 Apple 的响应发给 `POST /api/app/signin/apple`，服务器按应用自己的标识和 nonce 检查（api.md 的 “Apple's own sheet, in an app”）。测试构建在系统面板中使用 Apple 的网页。对在 Apple 面板中完成的登录，应用还按 TN3194 的要求关注 Apple 的凭据状态（撤销通知，以及每次回到前台时）。仅凭“已撤销”不退出登录，因为在 PetalBook 中移除 Apple 也会撤销它：应用先续期，当设备已被结束或账户上仍有该关联时才退出。
+
+人机界面指南要求 Apple 按钮不小于其他登录按钮，且无需滚动即可看到。直接显示的按钮中 Google 在最前、Apple 在最后（所有者）；各行大小相同，Apple 始终在直接显示之列，在 375 × 667 的屏幕上可见。
+
+**待所有者决定。** TN3194 要求在收到 `consent-revoked` 或 `account-deleted` 后满足账户删除的要求：令牌、服务器上保存的数据和设备上的数据。对另有其他登录方式的人，我们的理解是移除来自 Apple 的内容即可：账户凭那种方式仍属于本人。对只用 Apple 的人尚无定论，在所有者决定之前，服务器保留账户及其数据。未经该决定，不实现任何因外部事件删除个人文字的功能。可选方案：
+
+- **安排 30 天后删除**（建议）。期间再次用 Apple 登录即取消。它不是本人发起的 7 天删除：需要自己的到期时间和措辞，共享空间唯一所有者等阻止条件照样生效。`account-deleted` 之后无人能再用 Apple 登录，中转地址也收不到邮件，所以几乎无法提醒任何人。
+- **全部保留。** Apple ID 已删除的人将既无法登录，也无法要求删除，只能通过站点的联系地址。
+
+同一决定还牵涉两个较小的问题：另有登录方式的账户上，非主邮箱的中转地址是否移除（它来自 Apple，且收不到邮件）；被这些事件结束的设备是否同时删除其副本：目前保留，与其他远程退出一样，删除则会丢弃尚未发送的改动。
 
 #### 8.1.2 审核指南 5.1.1(v)：在应用内删除账户
 
@@ -564,9 +573,10 @@
 
 审核需要可用的演示账户和在线的服务器（[审核指南 2.1](https://developer.apple.com/app-store/review/guidelines/#app-completeness)）。
 
-- 我们在官方服务器上保留一个普通的密码账户，放在专用组织 `app-review` 中，带一个示例空间。它没有特殊代码路径，也没有特殊标记，所以审核人员看到的与用户完全一样。
-- 每次审核后更换其密码，密码保存在发布用的机密中。
-- 审核人员可能在这个账户上测试账户删除，所以发布清单会在每次提交后用脚本重建它。
+- 我们在官方服务器上保留一个普通的密码账户，带一个示例空间。它没有特殊代码路径，也没有特殊标记，所以审核人员看到的与用户完全一样：用密码即可登录、在应用内完成登录、再次验证并删除账户，无需邮件验证码，新设备和任何国家地区都一样。
+- 交给审核人员的是**用户名**，不是邮箱地址：先输入地址会进入邮件验证码步骤。该账户不要求通行密钥、没有临时密码、已同意条款，登录时没有第三方人机验证。
+- Google Play 要求可重复使用、随时有效的凭据，而任何更新都可能触发审核。所以密码只在同时更新商店表单时更换，不按周期轮换。
+- 审核人员可能在这个账户上测试账户删除，下次提交前由人重新建立。无需为此开发任何东西。
 
 ### 8.2 Google Play 与 Google 登录
 
@@ -574,7 +584,8 @@
   - 应用内删除账户及其数据的路径（可以从应用链接到网页资源）；
   - 在“数据安全”表单中填写一个网页链接，用户不必安装应用也能在那里申请删除。该页面须写明与 Play 上一致的应用名或开发者名。
 
-  因安全、防欺诈或法律原因保留的数据必须披露。删除功能本身已有（§8.1.2）。A8 增加一个公开页面 `<origin>/account/delete`。已登录时就是删除页；未登录时说明流程并请用户登录，无需应用即可完成。隐私声明（5.15）列出删除后仍保留的内容：审计记录，保留到其保存期限为止。
+  因安全、防欺诈或法律原因保留的数据必须披露。删除功能本身已有（§8.1.2）。A8 增加一个公开页面 `<origin>/account/delete`。页面写明 PetalBook，给出步骤，说明删除什么、保留什么、何时执行，链接隐私政策和站点联系地址，并只有一个按钮：未登录时用于登录（无需应用即可完成），已登录时前往删除账户的区域。隐私声明（5.15）列出删除后仍保留的内容：审计记录（保留到其保存期限为止）以及备份中的内容。
+- **隐私政策**（[审核指南 5.1.1(i)](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage)）。两个商店都要求提供，Apple 还要求应用内有链接。设置 `legal.privacyUrl` 后，应用在“关于”和登录页显示它，所以提交前官方服务器要先设置好。
 - **“数据安全”表单。** 登录涉及收集：
   - 姓名、邮箱地址和用户 ID（账户）；
   - 设备名称、平台和应用版本（设备记录）；
@@ -796,7 +807,7 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 
 新增 `oauth_grant_saml`：列与 `saml_sessions` 相同，以授权和提供方为键，并在 `(provider_id, name_id)` 上建索引。提供方的登出通过它找到由其登录的设备（§6.3）。
 
-账户地址新增 `undeliverable BIGINT NOT NULL DEFAULT 0`（§8.1.1），在切片 A8 中。Apple 的刷新令牌不需要新列：身份关联（`linked_accounts`）已有密封的 `refresh_enc`。
+账户地址新增 `undeliverable BIGINT NOT NULL DEFAULT 0`（§8.1.1），在切片 A8 中：值为 Apple 告知已关闭转发的时间，未知已关闭时为 0，不建索引。续期循环的索引改为只含需要续期的行（`renew_at > 0`），Apple 的行因此不在其中。Apple 的刷新令牌不需要新列：身份关联（`linked_accounts`）已有密封的 `refresh_enc`。
 
 **PostgreSQL 要点。** 审查时核对：
 
@@ -1028,7 +1039,7 @@ PetalBook-Desktop（DS2、B1），TypeScript：
 | **DS4** | Desktop、Core | apps.md §6.7 | S2、E2b、E2c、N1、W1、DS3 |
 | **A7** | 两者 | 针对真实服务器的完整流程、录制的响应结构、测量、演示 | 以上全部，以及 X1 |
 | **LK1** | 全部 | 在应用中关联提供方和仓库（§4.3） | DS4 |
-| **A8** | 全部 | 应用商店准备：启用 Apple 及其原生面板、中转邮箱、事件与撤销、`undeliverable`、公开的删除页面、审核账户脚本 | A7；首次应用商店提交之前需要，桌面测试版不需要 |
+| **A8** | 全部 | 应用商店准备：启用 Apple 及其原生面板、中转邮箱、事件与撤销、`undeliverable`、公开的删除页面 | A7；首次应用商店提交之前需要，桌面测试版不需要 |
 
 原来的 A5 和 A6a 并入 V1 和 B1。iOS 可以立即开始做它的方案处理器（apps.md §6.9），并从 Core 版本取得 V1 的页面。它在 A3 之后加入登录，单点登录和第三方提供方随 B1 加入，并在首个商店版本之前完成 U1 中自己的部分。用一个旧的应用版本做测试，从第 1 版开始（apps.md §10）。
 

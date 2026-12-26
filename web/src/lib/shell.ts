@@ -168,12 +168,17 @@ export interface ProviderSignIn {
   // The ticket of a link to the account that is signed in (api.startLink), or of a verification of the session
   // (api.startReverifySignIn).
   link?: string
+  // The provider's own `native` (GET /api/auth/providers): a shell that knows it shows Apple's sheet, not the web's.
+  native?: 'apple'
 }
+// That member of a provider, when it has one, to be spread into what the shell is asked.
+export const nativeOf = (p?: { native?: 'apple' }) => (p?.native ? { native: p.native } : {})
 export const signsInByShell = () => has('signin.external')
 export const externalSignIn = (way: ProviderSignIn) => sheet('signin.external', way)
 // The person who is signed in signs in again at a provider, or proves the sign-in an organization (its slug) asks for.
 export const reauthenticates = () => has('account.reauthenticate')
-export const reauthenticate = (what: { provider: string; tenant?: string }) => sheet('account.reauthenticate', what)
+export const reauthenticate = (what: { provider: string; tenant?: string; native?: 'apple' }) =>
+  sheet('account.reauthenticate', what)
 
 // The sign-in that the page took to its end becomes the app's, or what it still needs.
 export type Finished =

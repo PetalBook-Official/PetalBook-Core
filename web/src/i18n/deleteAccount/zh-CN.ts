@@ -52,4 +52,20 @@ export const deleteAccountZhCN = {
   failed: '无法删除账号',
   dueMark: '待删除',
   dueTitle: (when: string) => `本人已申请删除账号，将于 ${when} 删除。`,
+  page: {
+    title: '删除你的 PetalBook 账号',
+    intro: '无论是否使用应用，你都可以自行删除账号及其数据。',
+    stepsTitle: '删除步骤',
+    stepSignIn: '登录你的 PetalBook 账号。',
+    stepOpen: (settings: string, profile: string, open: string) =>
+      `打开「${settings}」中的「${profile}」，选择「${open}」。`,
+    stepConfirm: '选择删除时间并确认。',
+    dataTitle: '删除与保留的内容',
+    records: '安全记录（如登录记录）和备份可能在一段有限时间内保留其中部分内容。',
+    apple: '如果你使用 Apple 登录，还可以在 Apple 账户设置中停止将其用于 PetalBook。',
+    cannot: (contact: boolean) =>
+      contact ? '如果无法登录，请通过下方的联系方式申请删除。' : '如果无法登录，请联系站点管理员删除账号。',
+    signIn: '登录并删除账号',
+    go: '前往删除账号',
+  },
 }
