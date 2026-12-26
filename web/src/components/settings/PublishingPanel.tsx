@@ -17,7 +17,7 @@ import {
   useSpacePermissions,
 } from '@/api/hooks'
 import type { GithubPagesState, PublishedPage, Publishing, PublishSection } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { Badge } from '@/components/ui/badge'
@@ -395,9 +395,9 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
             type="submit"
             variant="outline"
 
-            disabled={put.isPending}
+            busy={put.isPending && a.save}
           >
-            {put.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+            <Save aria-hidden="true" />
             {a.save}
           </Button>
         </div>
@@ -699,7 +699,8 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
             type="button"
             variant="outline"
 
-            disabled={now.isPending || g.state === 'pushing'}
+            busy={now.isPending && a.github.publishNow}
+            disabled={g.state === 'pushing'}
             onClick={() =>
               void now.mutateAsync(undefined).then(
                 () => toast.success(a.github.publishStarted),
@@ -707,7 +708,7 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
               )
             }
           >
-            {now.isPending ? <Spinner /> : <Upload aria-hidden="true" />}
+            <Upload aria-hidden="true" />
             {a.github.publishNow}
           </Button>
         </div>
@@ -758,7 +759,7 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
             type="button"
             variant="ghost"
 
-            disabled={more.isPending}
+            busy={more.isPending && a.more}
             onClick={() =>
               more.mutate(next, {
                 onSuccess: (r) => {
@@ -769,7 +770,6 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
               })
             }
           >
-            {more.isPending && <Spinner />}
             {a.more}
           </Button>
         </div>
@@ -821,7 +821,7 @@ function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; ma
             variant="ghost"
             size="sm"
 
-            disabled={unpublish.isPending}
+            busy={unpublish.isPending && a.unpublish}
             onClick={() =>
               void unpublish.mutateAsync({ id: p.id, publish: false }).then(
                 () => {

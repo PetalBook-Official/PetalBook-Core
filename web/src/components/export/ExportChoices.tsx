@@ -179,12 +179,11 @@ export function ExportChoices({
                 {/* What it says of itself before its button is the only question asked before it is made. */}
                 <p className="basis-full text-muted-foreground">{tmx.job.where(state.plan.days)}</p>
                 <Button
-                  disabled={state.kind === 'starting'}
+                  busy={state.kind === 'starting' && tmx.job.starting}
                   data-export-background
                   onClick={() => background(state.format, state.plan)}
                 >
-                  {state.kind === 'starting' && <Loader2 className="animate-spin" aria-hidden="true" />}
-                  {state.kind === 'starting' ? tmx.job.starting : tmx.job.button}
+                  {tmx.job.button}
                 </Button>
               </div>
             )}

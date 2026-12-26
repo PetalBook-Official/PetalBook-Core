@@ -68,6 +68,9 @@ export function useBatchRunner(run: BatchRunner) {
   })
 }
 
+// A row in one of these states is not a refusal: in, invited, or so already.
+const DONE: ReadonlySet<string> = new Set(['ok', 'already_member', 'invited', 'already_invited'])
+
 // The picker's way of adding: the picked people go in one batch, and a row that did not go in is told in words.
 // `added` is called when all of them are in, before the lists that show them are read again.
 export function usePickRunner(run: BatchRunner, added?: () => void) {
@@ -80,7 +83,7 @@ export function usePickRunner(run: BatchRunner, added?: () => void) {
         false,
       ),
     )
-    const bad = answer.results.filter((r) => r.status !== 'ok' && r.status !== 'already_member')
+    const bad = answer.results.filter((r) => !DONE.has(r.status))
     if (bad.length === 0) added?.()
     await changed()
     if (bad.length > 0)

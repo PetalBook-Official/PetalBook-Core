@@ -4,7 +4,6 @@ import { manageApi } from '@/api/manage'
 import { useQueryClient } from '@tanstack/react-query'
 import { keys } from '@/api/hooks'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -90,9 +89,9 @@ function Form({ space, name, onStarted, onCancel, sending }: Props) {
             {tg.cancel}
           </Button>
         )}
-        <Button type="submit" disabled={!ok || busy}>
-          {busy ? <Spinner /> : <Eye aria-hidden="true" />}
-          {busy ? tg.view.starting : tg.view.start}
+        <Button type="submit" busy={busy && tg.view.starting} disabled={!ok}>
+          <Eye aria-hidden="true" />
+          {tg.view.start}
         </Button>
       </div>
     </form>

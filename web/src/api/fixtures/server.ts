@@ -29,6 +29,7 @@ import { dropRoutes } from './routes/drop.ts'
 import { todoRoutes } from './routes/todos.ts'
 import { groupAdminRoutes } from './routes/groupAdmin.ts'
 import { avatarRoutes } from './routes/avatars.ts'
+import { blockRoutes } from './routes/blocks.ts'
 import { settleMoves } from './data/moves.ts'
 import { settleConnects } from './data/connect.ts'
 import { settleTenantRuns } from './data/tenantMoves.ts'
@@ -108,6 +109,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   const routes: Route[] = [
     ...authRoutes,
     ...avatarRoutes,
+    ...blockRoutes,
     ...reverifyRoutes,
     ...fileRoutes,
     ...historyRoutes,

@@ -279,7 +279,6 @@ export const signinEn: SigninMessages = {
     addTitle: 'Add a sign-in method',
   },
   identities: {
-    link: (name: string) => `Link ${name}`,
     linkTo: 'Link a sign-in method',
     deleted: 'Removed sign-in method',
     deletedHelp: 'The administrators removed this sign-in method.',

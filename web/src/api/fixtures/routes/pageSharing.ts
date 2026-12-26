@@ -35,6 +35,7 @@ import {
   STEPS,
   hasOrganization,
 } from '../data/pageSharing.ts'
+import { blockedBy } from '../data/blocks.ts'
 import { isMember, numberOf, withSharing } from '../data/sharing.ts'
 import type { DraftRec, SpaceData, StoredPage } from '../data/model.ts'
 import { find, paged, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
@@ -157,7 +158,11 @@ function findPeople(c: Ctx): { people: FoundPerson[] } {
   const known = c.data.auth.users.filter((u) => {
     if (u.disabled || u.id === c.data.auth.signedIn) return false
     if (q.startsWith('@'))
-      return u.username === q.slice(1).toLowerCase() && mayOpen(c.data, s, isInsider(c.data, s, u.id))
+      return (
+        u.username === q.slice(1).toLowerCase() &&
+        mayOpen(c.data, s, isInsider(c.data, s, u.id)) &&
+        (isInsider(c.data, s, u.id) || !blockedBy(c.data, u.id, c.data.auth.signedIn ?? ''))
+      )
     if (!isInsider(c.data, s, u.id)) return false
     return [u.name, u.username, shownEmail(c.data, s, u.id)].some((x) => x.toLowerCase().includes(q.toLowerCase()))
   })
@@ -185,10 +190,21 @@ function addPeople(c: Ctx): PageSharing {
       const email = x.email.trim().toLowerCase()
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Refusal(400, 'invalid', 'That is no email address.')
       const u = d.auth.users.find((y) => shownEmail(d, s, y.id) === email)
-      return u ? { user: u.id } : { email }
+      // A holder who blocked the caller is invited like any address: nothing says there is an account.
+      const hidden = !!u && !isInsider(d, s, u.id) && blockedBy(d, u.id, d.auth.signedIn ?? '')
+      return u && !hidden ? { user: u.id } : { email }
     }
     const u = d.auth.users.find((y) => ('id' in x ? y.id === x.id : y.username === x.username.toLowerCase()))
     return { user: u?.id ?? '' }
+  })
+  // Someone outside whom the caller blocked is said so, and one who blocked the caller is as nobody; both before what
+  // the settings allow, which would tell the two from nobody.
+  const me = d.auth.signedIn ?? ''
+  wanted.forEach((w, index) => {
+    if (!('user' in w) || !w.user || isInsider(d, s, w.user) || people.some((x) => x.user === w.user)) return
+    if (blockedBy(d, me, w.user) && !('email' in (list[index] as object)))
+      throw new Refusal(409, 'blocked_person', 'You blocked this person.', { index })
+    if (blockedBy(d, w.user, me)) throw new Refusal(404, 'user_not_found', 'There is no such person.', { index })
   })
   for (const w of wanted) mayGive(c, s, 'user' in w && (w.user === '' || isInsider(d, s, w.user!)), access)
   wanted.forEach((w, index) => {
@@ -287,6 +303,7 @@ const signedIn = (c: Ctx): string => {
 }
 
 const nameOf = (c: Ctx, user: string) => c.data.auth.users.find((x) => x.id === user)?.name ?? ''
+const idOf = (c: Ctx, user: string) => (c.data.auth.users.some((x) => x.id === user) ? user : '')
 const everySpace = (c: Ctx) => [...c.data.spaces, ...c.data.admin.otherSpaces]
 const accessBy = (c: Ctx, space: string, page: string): PageLevel => {
   const s = everySpace(c).find((x) => x.info.id === space)!
@@ -304,7 +321,17 @@ const invitations = (c: Ctx) =>
     Object.keys(s.pageSharing ?? {}).flatMap((page) => {
       const x = readingOf(c.data, s, page, c.now()) ? undefined : inviteOf(c.data, s, page, c.now())
       return x
-        ? [{ space: s.info.id, page, by: nameOf(c, x.by), email: x.email, access: x.access, at: rfc3339(x.at) }]
+        ? [
+            {
+              space: s.info.id,
+              page,
+              by: nameOf(c, x.by),
+              byId: idOf(c, x.by),
+              email: x.email,
+              access: x.access,
+              at: rfc3339(x.at),
+            },
+          ]
         : []
     }),
   )
@@ -471,7 +498,9 @@ export const pageSharingRoutes: Route[] = [
     (c) => {
       const s = everySpace(c).find((x) => x.info.id === c.params.space)
       const x = s && !readingOf(c.data, s, c.params.id, c.now()) && inviteOf(c.data, s, c.params.id, c.now())
-      return x ? { invited: { by: nameOf(c, x.by), email: x.email, access: x.access } } : pageFor(c)
+      return x
+        ? { invited: { by: nameOf(c, x.by), byId: idOf(c, x.by), email: x.email, access: x.access } }
+        : pageFor(c)
     },
   ],
   [

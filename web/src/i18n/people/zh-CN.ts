@@ -70,6 +70,7 @@ export const peopleZhCN = {
   status: {
     ok: '可以添加',
     already_member: '已经是成员',
+    blocked_person: '已被你屏蔽',
     not_found: '未找到此用户',
     other_tenant: '不属于本组织',
     disabled: '账号已停用',
@@ -85,6 +86,7 @@ export const peopleZhCN = {
   statusDone: {
     ok: '已添加',
     already_member: '已经是成员',
+    blocked_person: '已被你屏蔽',
     not_found: '未找到此用户',
     other_tenant: '不属于本组织',
     disabled: '账号已停用',

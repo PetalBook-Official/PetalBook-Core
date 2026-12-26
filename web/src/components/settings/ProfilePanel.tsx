@@ -270,9 +270,15 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
           {user.emailVerified ? tm.account.verified : tm.account.unverified}
         </Badge>
         {!user.emailVerified && mailOn && (
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void ask()}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            busy={busy && tm.account.sending}
+            onClick={() => void ask()}
+          >
             <MailCheck aria-hidden="true" />
-            {busy ? tm.account.sending : tm.account.verify}
+            {tm.account.verify}
           </Button>
         )}
       </div>

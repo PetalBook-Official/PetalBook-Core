@@ -181,7 +181,7 @@ function Body({ r, onOnly }: { r: ReportDetail; onOnly: (only: ReportsOnly) => v
             {d.withdraw}
           </Button>
         )}
-        <Button type="button" variant="outline" disabled={change.isPending} onClick={hold}>
+        <Button type="button" variant="outline" busy={change.isPending && (r.held ? d.release : d.hold)} onClick={hold}>
           {r.held ? d.release : d.hold}
         </Button>
         {r.state === 'open' && (
@@ -421,8 +421,12 @@ function Withdraw({ id, onClose }: { id: string; onClose: () => void }) {
           <Button type="button" variant="ghost" disabled={change.isPending} onClick={cancel}>
             {tra.close.cancel}
           </Button>
-          <Button type="button" disabled={change.isPending || n > REPORT_NOTE_MAX} onClick={submit}>
-            {change.isPending && <Spinner />}
+          <Button
+            type="button"
+            busy={change.isPending && d.withdrawConfirm}
+            disabled={n > REPORT_NOTE_MAX}
+            onClick={submit}
+          >
             {d.withdrawConfirm}
           </Button>
         </DialogFooter>

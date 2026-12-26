@@ -6,8 +6,19 @@ import { tp } from '@/i18n/people'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { addPerson, shareSpace } from '@/api/fixtures/data/scenes'
 import { tmo } from '@/i18n/moderation'
+import { tbl } from '@/i18n/blocking'
 import { onButton } from '@/i18n/menuWords'
-import { click, installDomShims, mount, pickFromMenu, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  click,
+  installDomShims,
+  mount,
+  pickFromMenu,
+  pickRole,
+  roleMenu,
+  settle,
+  type,
+  type FxMounted,
+} from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // The members section of a space's settings, against the fixture server.
@@ -32,8 +43,7 @@ const button = (label: string) =>
   [...(dialog()?.querySelectorAll('button') ?? [])].find(
     (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
   )
-const select = (label: string) => dialog()!.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)
-const rows = () => [...dialog()!.querySelectorAll('ul.divide-y > li')].map((li) => li.textContent ?? '')
+const rows = () => [...dialog()!.querySelectorAll('[data-slot="members-list"] > li')].map((li) => li.textContent ?? '')
 const sentToServer = () =>
   m!.requests.filter((r) => r.method !== 'GET' && r.url !== '/api/login').map((r) => `${r.method} ${r.url}`)
 
@@ -44,13 +54,13 @@ const adderButton = (label: string) =>
 
 // Adds one person by the picker: opens the dialog, finds them, ticks them, sets the role, adds.
 async function addViaPicker(query: string, role?: string) {
-  await click(button(tp.add))
+  await click(button(tbl.members.invite))
   await settle(() => adder() !== null, 'the add dialog')
   await type(adder()!.querySelector<HTMLInputElement>('#add-people-search')!, query)
   await settle(() => adder()!.querySelector('input[type="checkbox"]') !== null, 'a result')
   await click(adder()!.querySelector('input[type="checkbox"]'))
   if (role) await type(adder()!.querySelector<HTMLSelectElement>('#add-people-role')!, role)
-  await click(adderButton(tp.addSelected(1)))
+  await click(adderButton(tbl.members.inviteSelected(1)))
   await settle(() => adder() === null, 'the dialog closed')
 }
 
@@ -70,19 +80,30 @@ const confirmDemotion = async () => {
   )
 }
 
-// The signed-in administrator, owner of 'Team', with another person to add; Team is the space in use.
-async function openAsOwner() {
+const invitedRows = () =>
+  [...dialog()!.querySelectorAll('[data-slot="members-invited"] li')].map((li) => li.textContent ?? '')
+
+// The signed-in administrator, owner of 'Team', with another person to add; Team is the space in use. With `already`,
+// that person is a member of it in that role.
+async function openAsOwner(already?: 'editor') {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts' },
     entries: (fx) => {
       const space = (fx.call('POST', '/api/spaces', { name: 'Team' }).body as { id: string }).id
-      addPerson(fx.data, 'tang')
+      const tang = addPerson(fx.data, 'tang')
+      // Everyone is listed, so a part of a name finds them.
+      fx.data.admin.settings.find((s) => s.key === 'people.homeSearch')!.site.value = 'all'
+      if (already)
+        fx.data.area.members[space] = [
+          { userId: fx.data.auth.signedIn!, role: 'owner' },
+          { userId: tang.id, role: already },
+        ]
       localStorage.setItem('pb.space', space)
       return ['/settings/members']
     },
   })
-  await settle(() => rows().length > 0 && button(tp.add) !== undefined, 'the members')
+  await settle(() => rows().length > 0 && button(tbl.members.invite) !== undefined, 'the members')
 }
 
 // Someone else's space, with the signed-in administrator in it as `role`.
@@ -104,24 +125,42 @@ describe('the members section: an owner', () => {
     expect(rows()).toHaveLength(1)
     expect(rows()[0]).toContain(MOCK_ADMIN.name)
     expect(rows()[0]).toContain(t.members.you)
-    expect(select(t.fmt.labeled(MOCK_ADMIN.name, t.members.role))!.value).toBe('owner')
+    expect(roleMenu(t.fmt.labeled(MOCK_ADMIN.name, t.members.role))!.textContent).toBe(t.roles.owner)
   })
 
-  it('adds a member from the picker with a role, and the list shows them', async () => {
+  it('invites from the picker with a role, and the list shows them as invited', async () => {
     await openAsOwner()
     await addViaPicker('tang', 'viewer')
-    await settle(() => rows().length === 2, 'the new member')
+    await settle(() => invitedRows().length === 1, 'the invitation')
     const sent = m!.requests.find((r) => r.method === 'POST' && r.url.endsWith('/members/batch'))!
     expect(JSON.parse(sent.body!)).toEqual({ rows: [{ user: 'tang', role: 'viewer' }], dryRun: false })
-    expect(rows()[1]).toContain('名 tang')
-    expect(select(t.fmt.labeled('名 tang', t.members.role))!.value).toBe('viewer')
+    expect(rows()).toHaveLength(1)
+    expect(invitedRows()[0]).toContain('名 tang')
+    expect(invitedRows()[0]).toContain(tbl.members.invited)
+    expect(invitedRows()[0]).toContain(t.roles.viewer)
+  })
+
+  it('withdraws an invitation after asking', async () => {
+    await openAsOwner()
+    await addViaPicker('tang')
+    await settle(() => invitedRows().length === 1, 'the invitation')
+    await rowAction('名 tang', tbl.members.withdraw)
+    await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
+    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain(tbl.members.withdrawTitle('名 tang'))
+    await click(
+      [...document.querySelectorAll('[role="alertdialog"] button')].find(
+        (b) => b.textContent === tbl.members.withdrawConfirm,
+      ),
+    )
+    await settle(() => invitedRows().length === 0, 'withdrawn')
+    expect(sentToServer().some((r) => r.startsWith('DELETE'))).toBe(true)
   })
 
   it('finds only people of the tenant, and marks the ones who are in the space already', async () => {
     await openAsOwner()
-    await click(button(tp.add))
+    await click(button(tbl.members.invite))
     await settle(() => adder() !== null, 'the add dialog')
-    expect(adder()!.textContent).toContain(tp.tenantOnly)
+    expect(adder()!.textContent).toContain(tbl.picker.all)
     await type(adder()!.querySelector<HTMLInputElement>('#add-people-search')!, 'a')
     expect(adder()!.textContent).toContain(tp.minChars)
     await type(adder()!.querySelector<HTMLInputElement>('#add-people-search')!, MOCK_ADMIN.username)
@@ -130,12 +169,12 @@ describe('the members section: an owner', () => {
     expect(m!.requests.some((r) => /\/api\/spaces\/[^/]+\/people\?q=/.test(r.url))).toBe(true)
     expect(adder()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(true)
     // Nothing is picked, so there is nothing to add.
-    expect(adderButton(tp.addPeople)!.disabled).toBe(true)
+    expect(adderButton(tbl.members.invite)!.disabled).toBe(true)
   })
 
   it('imports a file: checks it row by row first, then adds what can be added', async () => {
     await openAsOwner()
-    await click(button(tp.add))
+    await click(button(tbl.members.invite))
     await settle(() => adder() !== null, 'the add dialog')
     await click([...adder()!.querySelectorAll('[role="tab"]')].find((b) => b.textContent === tp.tabCsv))
     const csv = 'user,role\ntang,viewer\nnobody,editor\nother-person,viewer\n,viewer'
@@ -143,7 +182,7 @@ describe('the members section: an owner', () => {
     await click(adderButton(tp.csv.check))
     await settle(() => adder()!.textContent!.includes(tp.status.not_found), 'the check')
     const text = adder()!.textContent!
-    expect(text).toContain(tp.status.ok)
+    expect(text).toContain(tp.status.invited)
     // Another organization's person is nobody to a space's batch, as with a single add.
     expect(text).not.toContain(tp.status.other_tenant)
     expect(text).toContain(tp.status.invalid)
@@ -153,9 +192,9 @@ describe('the members section: an owner', () => {
       true,
     ])
     await click(adderButton(tp.csv.apply(1)))
-    await settle(() => adder()!.textContent!.includes(tp.statusDone.ok), 'applied')
+    await settle(() => adder()!.textContent!.includes(tp.statusDone.invited), 'applied')
     await click(adderButton(tp.done))
-    await settle(() => rows().length === 2, 'the new member')
+    await settle(() => invitedRows().length === 1, 'the invitation')
     expect(m!.requests.filter((r) => r.url.endsWith('/members/batch')).map((r) => JSON.parse(r.body!).dryRun)).toEqual([
       true,
       false,
@@ -163,18 +202,15 @@ describe('the members section: an owner', () => {
   })
 
   it('changes a role; removes a member after asking', async () => {
-    await openAsOwner()
-    await addViaPicker('tang')
-    await settle(() => rows().length === 2, 'added')
+    await openAsOwner('editor')
     const roleOfTang = t.fmt.labeled('名 tang', t.members.role)
-    // Added as an editor, the default.
-    expect(select(roleOfTang)!.value).toBe('editor')
-    await type(select(roleOfTang)!, 'viewer')
+    expect(roleMenu(roleOfTang)!.textContent).toBe(t.roles.editor)
+    await pickRole(roleOfTang, t.roles.viewer)
     await settle(() => sentToServer().some((r) => r.startsWith('PATCH')), 'the role request')
     const patch = m!.requests.find((r) => r.method === 'PATCH')!
     expect(patch.url).toMatch(/\/members\/[^/]+$/)
     expect(JSON.parse(patch.body!)).toEqual({ role: 'viewer' })
-    await settle(() => select(roleOfTang)?.value === 'viewer', 'the new role shown')
+    await settle(() => roleMenu(roleOfTang)?.textContent === t.roles.viewer, 'the new role shown')
 
     await rowAction('名 tang', t.members.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
@@ -191,42 +227,44 @@ describe('the members section: an owner', () => {
   it('will not leave the space without an owner: the refusal is explained', async () => {
     await openAsOwner()
     m!.fx.fail('PATCH', '/api/spaces/:space/members/:user', 409, { code: 'last_owner' }, { times: 1 })
-    await type(select(t.fmt.labeled(MOCK_ADMIN.name, t.members.role))!, 'editor')
+    await pickRole(t.fmt.labeled(MOCK_ADMIN.name, t.members.role), t.roles.editor)
     await confirmDemotion()
     await settle(() => panelText().includes(t.members.errors.lastOwner), 'last owner')
     // Still the owner: the list was not changed.
-    await settle(() => select(t.fmt.labeled(MOCK_ADMIN.name, t.members.role))!.value === 'owner', 'back to owner')
+    await settle(
+      () => roleMenu(t.fmt.labeled(MOCK_ADMIN.name, t.members.role))?.textContent === t.roles.owner,
+      'back to owner',
+    )
   })
 
   it('asks before an owner gives up their own ownership, and does nothing if they change their mind', async () => {
-    await openAsOwner()
-    await addViaPicker('tang', 'owner')
-    await settle(() => rows().length === 2, 'a second owner')
+    await openAsOwner('editor')
+    await pickRole(t.fmt.labeled('名 tang', t.members.role), t.roles.owner)
+    await settle(() => sentToServer().some((r) => r.startsWith('PATCH')), 'a second owner')
+    const before = sentToServer().filter((r) => r.startsWith('PATCH')).length
     const mine = t.fmt.labeled(MOCK_ADMIN.name, t.members.role)
-    await type(select(mine)!, 'editor')
+    await pickRole(mine, t.roles.editor)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain(t.members.demoteTitle)
     // Nothing has been sent yet; saying no keeps the role.
-    expect(sentToServer().some((r) => r.startsWith('PATCH'))).toBe(false)
+    expect(sentToServer().filter((r) => r.startsWith('PATCH'))).toHaveLength(before)
     await click(
       [...document.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent === t.members.cancel),
     )
     await settle(() => document.querySelector('[role="alertdialog"]') === null, 'the question gone')
-    expect(select(mine)!.value).toBe('owner')
-    expect(sentToServer().some((r) => r.startsWith('PATCH'))).toBe(false)
+    expect(roleMenu(mine)!.textContent).toBe(t.roles.owner)
+    expect(sentToServer().filter((r) => r.startsWith('PATCH'))).toHaveLength(before)
     // Saying yes changes it.
-    await type(select(mine)!, 'editor')
+    await pickRole(mine, t.roles.editor)
     await confirmDemotion()
     // An editor no longer changes members: the list is read-only now.
     await settle(() => panelText().includes(t.members.noManage), 'the new role')
-    expect(sentToServer().filter((r) => r.startsWith('PATCH'))).toHaveLength(1)
+    expect(sentToServer().filter((r) => r.startsWith('PATCH'))).toHaveLength(before + 1)
   })
 
   it("does not ask when someone else's role is changed", async () => {
-    await openAsOwner()
-    await addViaPicker('tang')
-    await settle(() => rows().length === 2, 'added')
-    await type(select(t.fmt.labeled('名 tang', t.members.role))!, 'viewer')
+    await openAsOwner('editor')
+    await pickRole(t.fmt.labeled('名 tang', t.members.role), t.roles.viewer)
     await settle(() => sentToServer().some((r) => r.startsWith('PATCH')), 'the role request')
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
   })
@@ -235,6 +273,7 @@ describe('the members section: an owner', () => {
     m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/settings/members'] })
     await settle(() => panelText().includes(t.members.personalNote), 'the note')
     expect(button(tp.add)).toBeUndefined()
+    expect(button(tbl.members.invite)).toBeUndefined()
     // And there is no leaving it either.
     expect(button(onButton(t.members.leave))).toBeUndefined()
   })
@@ -245,7 +284,9 @@ describe('the members section: reporting', () => {
     await openAs('viewer')
     const other = rows().find((r) => !r.includes(MOCK_ADMIN.name))!
     expect(other).toBeTruthy()
-    const menu = [...dialog()!.querySelectorAll('ul.divide-y > li')].find((li) => li.textContent === other)!
+    const menu = [...dialog()!.querySelectorAll('[data-slot="members-list"] > li')].find(
+      (li) => li.textContent === other,
+    )!
     await pickFromMenu(menu, tmo.report.person)
     await settle(() => document.querySelector('[data-slot="report-dialog"]') !== null, 'the dialog')
     expect(document.querySelector('[data-slot="report-dialog"]')!.textContent).toContain(tmo.report.title.person)
@@ -255,13 +296,14 @@ describe('the members section: reporting', () => {
 describe('the members section: without the members permission', () => {
   it('a viewer sees who is in the space, cannot change anyone, and may leave', async () => {
     await openAs('viewer')
-    expect(dialog()!.querySelector('select')).toBeNull()
+    expect(dialog()!.querySelector('[data-slot="role-menu"]')).toBeNull()
     expect(button(tp.add)).toBeUndefined()
+    expect(button(tbl.members.invite)).toBeUndefined()
     expect(panelText()).toContain(t.members.noManage)
     expect(panelText()).toContain(t.roles.viewer)
     expect(panelText()).toContain(t.roles.owner)
     // Nobody to remove: the viewer's own row only leaves; the other row only reports.
-    expect(dialog()!.querySelectorAll('ul.divide-y button')).toHaveLength(2)
+    expect(dialog()!.querySelectorAll('[data-slot="members-list"] button')).toHaveLength(2)
     await rowAction(MOCK_ADMIN.name, t.members.leave)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(
@@ -277,7 +319,7 @@ describe('the members section: without the members permission', () => {
 
   it('an editor is in the same place: the people, and no way to change them', async () => {
     await openAs('editor')
-    expect(dialog()!.querySelector('select')).toBeNull()
+    expect(dialog()!.querySelector('[data-slot="role-menu"]')).toBeNull()
     expect(panelText()).toContain(t.members.noManage)
   })
 })

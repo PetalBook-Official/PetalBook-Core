@@ -1140,6 +1140,7 @@ export const zhCN = {
       profile: '个人资料',
       preferences: '偏好设置',
       security: '安全',
+      blocked: '已屏蔽的用户',
       tokens: 'API 令牌',
       connections: '已连接的账号',
       usage: '用量',

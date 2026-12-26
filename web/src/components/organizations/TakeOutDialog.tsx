@@ -4,7 +4,7 @@ import { ApiError } from '@/api/client'
 import { useRemovalPlan, useTakeOut } from '@/api/organizations'
 import { usePeopleSearch, type PersonRef } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import {
@@ -182,9 +182,8 @@ export function TakeOutDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {torg.cancel}
             </Button>
-            <Button type="submit" variant="destructive" disabled={!ready || act.isPending}>
-              {act.isPending && <Spinner />}
-              {act.isPending ? torg.working : user ? torg.confirmRemove : torg.confirmLeave}
+            <Button type="submit" variant="destructive" busy={act.isPending && torg.working} disabled={!ready}>
+              {user ? torg.confirmRemove : torg.confirmLeave}
             </Button>
           </DialogFooter>
         </form>

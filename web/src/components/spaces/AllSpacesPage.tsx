@@ -30,6 +30,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
+import { SpaceInvitations } from './SpaceInvitations'
 import { SpaceMark } from './SpaceMark'
 import { usePinToggle } from './usePinToggle'
 import { Rows, useOpening } from '@/components/ui/motion'
@@ -117,6 +118,7 @@ export default function AllSpacesPage() {
         >
           {t.spaces.allSpaces}
         </PageHeading>
+        <SpaceInvitations />
         {openOrg && (
           <AdminTabs
             replace

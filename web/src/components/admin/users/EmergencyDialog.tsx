@@ -107,10 +107,11 @@ export function EmergencyDialog({
           <Button
             type="button"
             variant={on ? 'default' : 'destructive'}
-            disabled={!asked || busy || blockers.length > 0}
+            busy={busy && td.working}
+            disabled={!asked || blockers.length > 0}
             onClick={() => void confirm()}
           >
-            {busy ? td.working : on ? td.confirmMake : td.confirmRelease}
+            {on ? td.confirmMake : td.confirmRelease}
           </Button>
         </DialogFooter>
       </DialogContent>

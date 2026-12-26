@@ -67,6 +67,8 @@ const TemplatesPanel = chunk(() => import('./TemplatesPanel'))
 const TokensPanel = chunk(() => import('./TokensPanel'))
 // Usage has the words of quotas with it.
 const UsagePanel = chunk(() => import('./UsagePanel'))
+// The blocked people have words of their own.
+const BlockedPanel = chunk(() => import('./BlockedPanel'))
 // Publishing has the words of public pages with it.
 const PublishingPanel = chunk(() => import('./PublishingPanel'))
 
@@ -79,6 +81,7 @@ const CODE: Partial<Record<SectionId, { ahead: () => void }>> = {
   tokens: TokensPanel,
   usage: UsagePanel,
   publishing: PublishingPanel,
+  blocked: BlockedPanel,
 }
 
 // A row of the navigation whose section is not yet known to be offered: the room it takes if it is, so the rest does not
@@ -279,6 +282,9 @@ export default function SettingsRoute() {
       case 'security':
         body = <SecurityPanel />
         break
+      case 'blocked':
+        body = <BlockedPanel waiting={<SectionSkeleton />} />
+        break
       case 'tokens':
         body = <TokensPanel waiting={<SectionSkeleton />} />
         break
@@ -375,7 +381,7 @@ export default function SettingsRoute() {
               key="nav"
               className={`flex shrink-0 flex-col ${SETTINGS_NAV_WIDTH} border-r bg-sidebar text-sidebar-foreground`}
             >
-              <div className="flex items-center gap-1 px-5 pt-5 pr-14 pb-3">
+              <div className="flex h-12 shrink-0 items-center gap-1 px-5">
                 <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
               </div>
               <nav
@@ -425,7 +431,7 @@ export default function SettingsRoute() {
               {narrow ? (
                 <SettingsBar title={pageName} onBack={back} />
               ) : (
-                <header className="flex h-14 shrink-0 items-center border-b px-8 pr-14">
+                <header className="flex h-12 shrink-0 items-center border-b px-8 pr-14">
                   <h2 className="truncate text-sm font-semibold">{pageName}</h2>
                 </header>
               )}
@@ -445,7 +451,7 @@ export default function SettingsRoute() {
                   variant="ghost"
                   size="icon"
                   data-slot="settings-close"
-                  className="absolute top-3 right-3 z-10"
+                  className="absolute top-2 right-2 z-10"
                 />
               }
             >

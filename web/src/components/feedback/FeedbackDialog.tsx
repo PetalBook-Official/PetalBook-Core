@@ -8,7 +8,6 @@ import { api, ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { FeedbackInput, FeedbackKind, FeedbackTo } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import {
@@ -426,9 +425,8 @@ function FeedbackForm({ sending, onDone }: { sending: RefObject<boolean>; onDone
         >
           {tfb.cancel}
         </Button>
-        <Button type="submit" disabled={!ready}>
-          {pending ? <Spinner /> : null}
-          {pending ? tfb.sending : tfb.send}
+        <Button type="submit" busy={pending && tfb.sending} disabled={!ready}>
+          {tfb.send}
         </Button>
       </DialogFooter>
     </form>

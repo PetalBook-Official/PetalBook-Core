@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { useReports } from '@/api/admin'
 import { REPORTS_CLOSED_AT_ONCE, type ReportItem, type ReportState } from '@/api/types'
-import { Spinner } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
@@ -185,10 +184,9 @@ export function ReportsPanel() {
               type="button"
               variant="outline"
               className="justify-self-start"
-              disabled={q.isFetchingNextPage}
+              busy={q.isFetchingNextPage && tra.more}
               onClick={() => void q.fetchNextPage()}
             >
-              {q.isFetchingNextPage ? <Spinner /> : null}
               {tra.more}
             </Button>
           ) : undefined

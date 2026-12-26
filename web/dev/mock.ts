@@ -37,7 +37,7 @@ import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../sr
 import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
 import type { SharingAccess } from '../src/api/fixtures/data/sharing.ts'
 import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
-import { addFolders, addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
+import { addFolders, addGroup, addPerson, addSpaces, blockPeople, inviteMe } from '../src/api/fixtures/data/scenes.ts'
 import { revOf } from '../src/api/fixtures/routes/files.ts'
 import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { exportLimits } from '../src/api/fixtures/routes/exports.ts'
@@ -327,6 +327,9 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //   MOCK_READ_ONLY=bytes|pages|tenant  the first space is read only over a quota (its owner's disk, its owner's pages, or the
 //                    organization's disk): the bar above its pages, pages that open read only, no new page, and a draft in the
 //                    page "Draft in progress" (seeded) that can still be typed in and is not saved as a version
+//   MOCK_BLOCKING=1|many  blocked people, and invitations to spaces: three that wait for the administrator (with their
+//                    notices), two people invited to "团队" (which the administrator owns), and olive shares "团队" and
+//                    a page, so blocking her lists them; `many`: a hundred blocked people and twelve invitations
 //   MOCK_GITHUB=connected  the administrator has connected their GitHub account (Settings, Profile offers its picture)
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
 //   MOCK_EMAILS=1    mail is on, an account may have several addresses, and the administrator has two
@@ -729,6 +732,33 @@ function seedAnnouncements(d: FixtureData, which: string) {
 
 // Accounts mode starts with something to look at in the settings: another person who shares a space with the
 // administrator (and the notification of it), a group, GitHub set up on the server, and a space with a problem.
+// MOCK_BLOCKING (see above).
+function seedBlocking(d: FixtureData, many: boolean) {
+  const me = d.auth.users[0]!.id
+  const long = '一个名字非常非常长的同事（用来看看换行是否正常）Alexandria Cassandra Montgomery-Weatherington'
+  blockPeople(d, many ? 100 : 3, ['王小明', long, 'Sam Lee'])
+  inviteMe(d, 'olive', 'editor', '周末徒步计划', '2026-12-24T09:00:00Z')
+  inviteMe(d, 'liwen', 'viewer', '2027 年度产品规划与复盘资料汇总（含历史版本与附件）', '2026-12-22T09:00:00Z')
+  for (let i = 0; i < (many ? 10 : 0); i++) inviteMe(d, `friend${i}`, 'viewer', `项目 ${i + 1}`)
+  const mine = sharedSpace(d, 'owner', '家庭账本')
+  const olive = d.auth.users.find((u) => u.username === 'olive')!
+  d.area.members[mine.info.id] = [
+    { userId: me, role: 'owner' },
+    { userId: olive.id, role: 'editor' },
+  ]
+  const waiting = [addPerson(d, 'tang', { name: '唐果' }), addPerson(d, 'chen', { name: long })]
+  waiting.forEach((u, i) =>
+    d.area.spaceInvites.push({
+      space: mine.info.id,
+      name: mine.info.name,
+      userId: u.id,
+      role: i ? 'viewer' : 'editor',
+      by: me,
+      at: '2026-12-23T09:00:00Z',
+    }),
+  )
+}
+
 function seedAccounts(d: FixtureData) {
   seedAdminDemo(d)
   if (process.env.MOCK_ANNOUNCEMENTS) seedAnnouncements(d, process.env.MOCK_ANNOUNCEMENTS)
@@ -1316,7 +1346,7 @@ function seedAccounts(d: FixtureData) {
       methods,
       again: true,
       signin: methods.includes('signin')
-        ? [{ slug: 'company', name: '示例单点登录', start: '/api/auth/oidc/company/start' }]
+        ? [{ slug: 'company', name: 'Google', icon: 'preset:google', start: '/api/auth/oidc/company/start' }]
         : [],
     })
   }
@@ -1346,6 +1376,7 @@ function seedAccounts(d: FixtureData) {
     me.siteAdmin = false
     me.permissions = (me.permissions ?? []).filter((k) => !k.startsWith('site.'))
   }
+  if (process.env.MOCK_BLOCKING) seedBlocking(d, process.env.MOCK_BLOCKING === 'many')
 }
 
 export function mockApi(): Plugin {

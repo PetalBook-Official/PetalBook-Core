@@ -138,6 +138,14 @@ const DEFS: SiteSetting[] = [
     site: { value: true, lower: { mode: 'tighten' } },
   },
   {
+    key: 'people.homeSearch',
+    kind: 'choice',
+    layers: ['site'],
+    choices: ['all', 'known'],
+    serverWide: 'the personal home is the site’s own',
+    site: { value: 'known', lower: { mode: 'allow' } },
+  },
+  {
     key: 'sharing.spaceDefault',
     kind: 'choice',
     layers: ['site', 'tenant', 'space'],

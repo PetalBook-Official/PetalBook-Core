@@ -29,6 +29,12 @@ export function useFeatures() {
   return useMySettings((s) => s.features)
 }
 
+// `people.homeSearch`, told only while the organization the tab acts in is the personal home: undefined elsewhere, and
+// while it is not known.
+export function useHomeSearch(): 'all' | 'known' | undefined {
+  return useMySettings((s) => s.settings.find((x) => x.key === 'people.homeSearch')?.effective as 'all' | 'known').data
+}
+
 // `legal.contact` in effect for the organization the tab acts in, from the same answer; '' while unknown or unset.
 export function useContact(): string {
   return useMySettings((s) => s.contact).data ?? ''

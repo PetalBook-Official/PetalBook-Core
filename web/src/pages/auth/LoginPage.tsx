@@ -726,7 +726,7 @@ function LoginForm({
             <Spinner />
           )
         ) : (
-          <ProviderIcon icon={found.icon} color={row} className={row ? TILE_MARK : 'size-4'} />
+          <ProviderIcon icon={found.icon} plain={!row} className={row ? TILE_MARK : 'size-4'} />
         )}
         <span className="min-w-0 text-center wrap-anywhere">{ts.login.ssoSignIn(ssoName(found))}</span>
       </a>
@@ -882,7 +882,7 @@ function LoginForm({
             onClick={(e) => pick(provider, e, 'returning', returning.email)}
             className={providerButtonClass(provider.icon)}
           >
-            {going.pressed ? <Spinner /> : <ProviderIcon icon={provider.icon} color />}
+            {going.pressed ? <Spinner /> : <ProviderIcon icon={provider.icon} />}
             <span className={TILE_TEXT}>{ts.ended.continueWith(provider.name)}</span>
           </a>
         )}

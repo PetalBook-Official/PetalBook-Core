@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { Bell, ChevronRight, X } from 'lucide-react'
+import { Bell, ChevronRight, CircleCheck, X } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { useTodoChange, useTodoCreate, useTodoDelete, useTodoList } from '@/api/todos'
@@ -24,7 +24,7 @@ import { groupTodos, whenText } from '@/lib/todoTime'
 import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
 import { TodoRow, type RowActions } from './TodoRow'
 import { useTodosAvailable } from './useTodosAvailable'
-import { ROW_LIST, ROW_LIST_OUT } from '@/lib/listRow'
+import { ROW_LIST, ROW_LIST_OUT, ROW_ONE } from '@/lib/listRow'
 import { Reveal, Rows } from '@/components/ui/motion'
 
 const MAX_TITLE = 200
@@ -94,6 +94,7 @@ export default function TodosPage() {
   }
   const actions: RowActions = {
     busy: change.isPending || del.isPending,
+    removing: del.isPending ? del.variables : '',
     toggle: (t) => change.mutate({ id: t.id, change: { done: t.done === null } }, { onError: fail }),
     edit: (t, el) => {
       chip.current = el
@@ -178,7 +179,7 @@ export default function TodosPage() {
             placeholder={ttd.add.placeholder}
             aria-label={ttd.add.label}
             maxLength={MAX_TITLE + 50}
-            className="min-w-0 flex-1 basis-48"
+            className="min-w-0 flex-1 basis-44"
           />
           <Button
             ref={timeButton}
@@ -192,7 +193,7 @@ export default function TodosPage() {
           >
             <Bell aria-hidden="true" />
           </Button>
-          <Button type="submit" disabled={create.isPending || draft.trim() === ''}>
+          <Button type="submit" busy={create.isPending && ttd.add.button} disabled={draft.trim() === ''}>
             {ttd.add.button}
           </Button>
         </form>
@@ -265,18 +266,28 @@ export default function TodosPage() {
 
           {open.isSuccess && (
             <section data-group="done" aria-label={ttd.groups.done} className="mb-6">
-              <h2 className="text-xs font-medium text-muted-foreground">
+              {/* A row of its own, as tall as the to-dos and with their columns: the mark under the boxes, the arrow under the
+                  buttons at the end. It has a ground, so it is seen as something to press. */}
+              <h2 className={ROW_LIST_OUT}>
                 <button
                   type="button"
                   aria-expanded={doneOpen}
                   onClick={() => setDoneOpen((o) => !o)}
-                  className="-ml-1 inline-flex items-center gap-1 rounded px-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y"
+                  className={`${ROW_ONE} flex w-full items-center gap-1 rounded-lg bg-muted pl-0.5 text-left text-sm font-medium outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_5%)] focus-visible:ring-2 focus-visible:ring-ring/50 active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_10%)] pointer-coarse:text-[0.9375rem]`}
                 >
-                  <ChevronRight
-                    className={`size-3.5 transition-transform duration-base ease-move ${doneOpen ? 'rotate-90' : ''}`}
-                    aria-hidden="true"
-                  />
-                  {ttd.groups.done}
+                  <span className="flex size-9 shrink-0 items-center justify-center">
+                    <CircleCheck
+                      className="size-4 text-muted-foreground pointer-coarse:size-[1.125rem]"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1">{ttd.groups.done}</span>
+                  <span className="flex size-9 shrink-0 items-center justify-center">
+                    <ChevronRight
+                      className={`size-4 text-muted-foreground transition-transform duration-base ease-move ${doneOpen ? 'rotate-90' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </span>
                 </button>
               </h2>
               <Reveal open={doneOpen}>

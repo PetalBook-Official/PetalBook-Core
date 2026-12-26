@@ -6,6 +6,7 @@ import { adminPath, spaceUrls } from '@/lib/urls'
 import { whenText } from '@/lib/todoTime'
 import { exportErrorText } from '@/i18n/myExports'
 import { tan } from '@/i18n/announcements'
+import { tbl } from '@/i18n/blocking'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { tp } from '@/i18n/publish'
@@ -59,6 +60,13 @@ export function describeNotification(n: NotificationItem): Described {
       const space = str(p.space)
       const by = str(p.by)
       const roles = p2.invite.roles as Record<string, string>
+      // In the personal home it asks; it leads into the space once it was accepted.
+      if (p.invited === true)
+        return {
+          title: tbl.invites.noticeTitle(by, space),
+          body: tbl.invites.noticeBody((tbl.invites.roles as Record<string, string>)[str(p.role)] ?? str(p.role)),
+          to: spaceUrls(n.ref).home(),
+        }
       return {
         title: by ? p2.invite.title(by, space) : p2.invite.titleNoName(space),
         body: p2.invite.body(roles[str(p.role)] ?? str(p.role)),

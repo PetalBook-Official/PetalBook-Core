@@ -7,7 +7,7 @@ import { tmo } from '@/i18n/moderation'
 import { tp } from '@/i18n/people'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { addGroup, addPerson, shareSpace } from '@/api/fixtures/data/scenes'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, pickRole, roleMenu, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // The groups of a space's members, the view of everyone who can reach it, and "My groups", against the fixture server.
@@ -80,10 +80,7 @@ describe('the groups of a space: an owner', () => {
     expect(groupRows()[0].textContent).toContain('Engineering')
     expect(groupRows()[0].textContent).toContain(tgs.people(1))
     expect(groupRows()[0].textContent).toContain(tg.sourceNames.local)
-    expect(
-      dialog().querySelector<HTMLSelectElement>(`select[aria-label="${t.fmt.labeled('Engineering', tgs.role)}"]`)!
-        .value,
-    ).toBe('editor')
+    expect(roleMenu(t.fmt.labeled('Engineering', tgs.role))!.textContent).toBe(t.roles.editor)
     // It is marked as in already when the dialog is opened again.
     await click(addGroupsButton())
     await settle(() => adder() !== null, 'the add dialog again')
@@ -99,10 +96,7 @@ describe('the groups of a space: an owner', () => {
       })
     })
     await settle(() => groupRows().length === 1, 'the group')
-    const select = dialog().querySelector<HTMLSelectElement>(
-      `select[aria-label="${t.fmt.labeled('Engineering', tgs.role)}"]`,
-    )!
-    await type(select, 'owner')
+    await pickRole(t.fmt.labeled('Engineering', tgs.role), t.roles.owner)
     await settle(() => sent().some((r) => r.startsWith('PATCH') && r.includes('/groups/')), 'the change is sent')
     await click(button(t.fmt.labeled(tp.list.more, 'Engineering')))
     await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
@@ -172,7 +166,12 @@ describe('the groups of a space: an owner', () => {
 
   it('marks a member who is also in a group, with the role the two give together', async () => {
     await openAsOwner((fx, space) => {
-      fx.on(space)('POST', '/members', { username: 'tang', role: 'viewer' })
+      // Already a member: adding someone to a space of the personal home invites them.
+      const tang = fx.data.auth.users.find((u) => u.username === 'tang')!.id
+      fx.data.area.members[space] = [
+        { userId: fx.data.auth.signedIn!, role: 'owner' },
+        { userId: tang, role: 'viewer' },
+      ]
       fx.on(space)('POST', '/groups', {
         groupId: fx.data.admin.groups.find((g) => g.name === 'Engineering')!.id,
         role: 'editor',
@@ -198,7 +197,7 @@ describe('the groups of a space: without the members permission', () => {
     })
     await settle(() => groupRows().length === 1, 'the group')
     expect(groupRows()[0].textContent).toContain(tg.sourceNames.synced)
-    expect(groupRows()[0].querySelector('select')).toBeNull()
+    expect(groupRows()[0].querySelector('[data-slot="role-menu"]')).toBeNull()
     expect(dialog().querySelector('#space-group-search')).toBeNull()
     expect(button(t.fmt.labeled(tgs.remove, 'Engineering'))).toBeNull()
   })

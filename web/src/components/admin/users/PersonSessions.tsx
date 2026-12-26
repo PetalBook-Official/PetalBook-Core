@@ -137,6 +137,7 @@ export function PersonSessions({ u }: { u: User }) {
             <AlertDialogCancel>{t.settings.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
+              busy={end.isPending && (ending === 'all' ? tc.person.sessions.endAll : tc.person.sessions.end)}
               onClick={() => {
                 setError('')
                 if (ending) end.mutate(ending)

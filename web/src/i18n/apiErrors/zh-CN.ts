@@ -20,7 +20,12 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   no_text: '对方的响应中没有可显示的文字。',
   already_done: '此操作已经完成，请重新打开此页查看结果。',
   timeout: '请求未能及时送达，请检查网络连接后重试。',
-  already_invited: '这个地址已有一个未过期的邀请。',
+  already_invited: '已有一个待接受的邀请。',
+  blocked_person: '你已屏蔽此用户，请先取消屏蔽。',
+  blocks_full: (p) => (p.limit ? `最多可屏蔽 ${p.limit} 人。` : '无法屏蔽更多用户。'),
+  invites_full: (p) =>
+    p.limit ? `此空间已有 ${p.limit} 个待接受的邀请，请先撤回部分邀请。` : '此空间待接受的邀请过多，请先撤回部分邀请。',
+  too_many_new_people: (p) => (p.limit ? `一次最多可添加 ${p.limit} 位新用户。` : '一次添加的新用户过多，请减少人数。'),
   answer_reveals_secret: '对方的响应包含密钥，已被拒绝。',
   not_cached: (p) =>
     p.wait ? `这个空间的内容还不在服务器上，请 ${p.wait}后再试。` : '这个空间的内容还不在服务器上，请稍后再试。',
@@ -214,7 +219,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   domain_verified: '这个域名已验证，它的记录保持不变。',
   domain_managed: '这个邮箱域名的地址由一个组织管理。请让该组织将你加入，而不是另建一个组织。',
   join_pending: '你已申请加入这个组织。请等待答复，或先撤回该申请。',
-  already_member: '你已是这个组织的成员。',
+  already_member: '已经是成员。',
   invite_new_account: '这份邀请需要新建一个账号，已有的账号不能接受它。',
   invite_other_address: '这份邀请发送到了另一个邮箱地址。请使用拥有该地址的账号登录，或先在这个账号上验证该地址。',
   sign_in_required: '已有账号使用这份邀请所发往的邮箱地址。请登录该账号以接受邀请。',

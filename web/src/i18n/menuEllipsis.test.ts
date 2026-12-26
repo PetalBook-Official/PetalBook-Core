@@ -55,6 +55,8 @@ const ASKS = [
   'moderation:report.page',
   'moderation:report.space',
   'moderation:report.person',
+  'blocking:menu.block',
+  'blocking:members.withdraw',
   // Tags and the editor.
   'tagColor.custom',
   'tags.rename',

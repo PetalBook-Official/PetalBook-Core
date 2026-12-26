@@ -6,7 +6,7 @@ import { useAdminSpaces, useBuiltinWelcome, usePutSetting, useWelcome } from '@/
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { WelcomeState, WelcomeStatus, WelcomeTemplate } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { FormNotice } from '@/components/auth/Field'
 import { PanelSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -340,13 +340,12 @@ function Builtin({ status }: { status: WelcomeStatus }) {
             <AlertDialogFooter>
               <AlertDialogCancel>{tw.builtin.cancel}</AlertDialogCancel>
               <AlertDialogAction
-                disabled={go.isPending}
+                busy={go.isPending && tw.builtin.confirm}
                 onClick={(e) => {
                   e.preventDefault()
                   run()
                 }}
               >
-                {go.isPending && <Spinner />}
                 {tw.builtin.confirm}
               </AlertDialogAction>
             </AlertDialogFooter>

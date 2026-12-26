@@ -4,7 +4,6 @@ import { ApiError } from '@/api/client'
 import { useConfirm, usePurge, useRecycle, useRestore } from '@/api/manage'
 import type { ConfirmAction, RecycleItem, RestoreResult, User } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
 import { FilterChip } from '@/components/ui/filter-chip'
@@ -366,8 +365,12 @@ function RestoreDialog({ item, onClose }: { item: RecycleItem; onClose: () => vo
               <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
-              <Button type="button" disabled={restore.isPending || (needsOwner && !owner)} onClick={go}>
-                {restore.isPending && <Spinner />}
+              <Button
+                type="button"
+                busy={restore.isPending && tg.recycle.restoreConfirm}
+                disabled={needsOwner && !owner}
+                onClick={go}
+              >
                 {tg.recycle.restoreConfirm}
               </Button>
             </DialogFooter>
@@ -474,10 +477,10 @@ function PurgeDialog({ item, onClose }: { item: RecycleItem; onClose: () => void
               <Button
                 type="button"
                 variant="destructive"
-                disabled={!token || purge.isPending || typed.trim().normalize('NFC') !== name.normalize('NFC')}
+                busy={purge.isPending && tg.recycle.purgeConfirm}
+                disabled={!token || typed.trim().normalize('NFC') !== name.normalize('NFC')}
                 onClick={go}
               >
-                {purge.isPending && <Spinner />}
                 {tg.recycle.purgeConfirm}
               </Button>
             </>

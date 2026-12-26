@@ -1,7 +1,6 @@
 import { createContext, useContext, useId, useState, type ReactNode } from 'react'
 import { Check, Copy, ExternalLink, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { tgd } from '@/i18n/guide'
 import { Reveal, useOpening } from '@/components/ui/motion'
@@ -227,10 +226,10 @@ function StepBody({
           <Button
             type="button"
 
-            disabled={!ready || finish.pending || finish.disabled}
+            busy={finish.pending && finish.label}
+            disabled={!ready || finish.disabled}
             onClick={finish.onClick}
           >
-            {finish.pending && <Spinner />}
             {finish.label}
           </Button>
         )}
@@ -282,11 +281,10 @@ function TestRun({ run }: { run: () => Promise<{ ok: boolean; message?: string }
           type="button"
           variant="outline"
 
-          disabled={state.pending}
+          busy={state.pending && tgd.testing}
           onClick={go}
         >
-          {state.pending && <Spinner />}
-          {state.pending ? tgd.testing : tgd.test}
+          {tgd.test}
         </Button>
       </div>
       <Reveal open={state.ok === true}>

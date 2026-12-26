@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Flag, LogOut, Plus, Trash2 } from 'lucide-react'
+import { Ban, Flag, LogOut, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   forgetSpace,
@@ -11,7 +11,10 @@ import {
   useSetMemberRole,
 } from '@/api/hooks'
 import { Avatar } from '@/components/people/Avatar'
-import type { Member, RoleRef, SpaceInfo } from '@/api/types'
+import type { Member, MemberInvite, RoleRef, SpaceInfo } from '@/api/types'
+import { useInvitesTo } from '@/api/spaceInvites'
+import { BlockDialog, type Blockee } from '@/components/people/BlockDialog'
+import { tbl } from '@/i18n/blocking'
 import { peopleApi, usePickRunner } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
@@ -29,6 +32,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import type { RoleOption } from '@/components/people/csvImport'
+import { RoleMenu } from '@/components/people/RoleMenu'
 import { RowMenu } from '@/components/people/RowMenu'
 import { can } from '@/lib/permissions'
 import { t } from '@/i18n'
@@ -36,13 +40,14 @@ import { tp } from '@/i18n/people'
 import { tg } from '@/i18n/groups'
 import { useQueryClient } from '@tanstack/react-query'
 import { spaceRoleName } from '@/lib/roleNames'
-import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
+import { startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { useNotSaved, useRefusal } from '@/components/layout/useSpaceState'
 import { tmo } from '@/i18n/moderation'
 import { onButton } from '@/i18n/menuWords'
 import { MembersAccess } from '@/components/sharing/MembersAccess'
+import { Names, RoleWords } from '@/components/sharing/People'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { memberError } from './memberErrors'
 import { SettingsNote, SettingsSection } from './SettingsParts'
@@ -75,7 +80,7 @@ export function MembersPanel({ space }: { space: string }) {
   return (
     <div className={SECTION_STACK_Y}>
       <MembersAccess space={current} />
-      <MemberList space={current} members={members.data.members} manage={manage} />
+      <MemberList space={current} members={members.data.members} invited={members.data.invited ?? []} manage={manage} />
       {current.personal ? (
         <SettingsNote>{t.members.personalNote}</SettingsNote>
       ) : (
@@ -142,7 +147,17 @@ function DisabledSpace({ space }: { space: SpaceInfo }) {
   )
 }
 
-function MemberList({ space, members, manage }: { space: SpaceInfo; members: Member[]; manage: boolean }) {
+function MemberList({
+  space,
+  members,
+  invited,
+  manage,
+}: {
+  space: SpaceInfo
+  members: Member[]
+  invited: MemberInvite[]
+  manage: boolean
+}) {
   const qc = useQueryClient()
   // The list carries no pictures yet; the caller's own is in the session.
   const mine = useSession().data?.user?.avatar
@@ -154,7 +169,11 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
   // An owner giving up their own ownership is asked first: they cannot take it back.
   const [demoting, setDemoting] = useState<{ member: Member; role: RoleRef } | null>(null)
   const [adding, setAdding] = useState(false)
-  const reportable = useReportAvailable() && reportableSpace(space)
+  // A person with an account, in their own name, may report and block others.
+  const acting = useReportAvailable()
+  const reportable = acting && reportableSpace(space)
+  const invites = useInvitesTo(space)
+  const [blocking, setBlocking] = useState<Blockee | null>(null)
   const [reporting, setReporting] = useState<Member | null>(null)
   const list = useLongList(members, (m) => `${m.name} ${m.username}`, { first: 10, step: 50 })
 
@@ -189,7 +208,7 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
         <div className="flex justify-end">
           <Button type="button" onClick={() => setAdding(true)}>
             <Plus aria-hidden="true" />
-            {tp.add}
+            {invites ? tbl.members.invite : tp.add}
           </Button>
         </div>
       )}
@@ -197,54 +216,53 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
         <FormMessage>{error}</FormMessage>
       </Reveal>
       {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={t.longList.members} />}
-      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+      <Rows className="rounded-lg border empty:hidden" data-slot="members-list">
         {list.shown.map((m) => (
-          <li key={m.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}>
-            <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
-              <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? mine : undefined} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium">{m.name}</span>
-                  {m.you && <span className="text-xs text-muted-foreground">{t.members.you}</span>}
-                  {m.viaGroups && (
-                    <span className="text-xs text-muted-foreground">
-                      {tg.space.viaGroups}
-                      {m.effectiveRole && m.effectiveRole !== m.role
-                        ? ` · ${tg.space.effective(spaceRoleName(m.effectiveRole, m.effectivePermissions, picker.names, m.effectiveRoleName))}`
-                        : ''}
-                    </span>
-                  )}
-                </div>
-                <div className="truncate text-xs text-muted-foreground">{m.username}</div>
-              </div>
-            </div>
-            <div className="w-40 max-w-full min-w-0">
-              {manage ? (
-                <SpaceRoleSelect
-                  value={m.role}
-                  roleName={m.roleName}
-                  permissions={m.permissions}
-                  choices={picker.choices}
-                  names={picker.names}
-                  custom={picker.custom}
-                  label={t.fmt.labeled(m.name, t.members.role)}
-                  disabled={setRole.isPending}
-                  onChange={(r) => void change(m, r)}
-                />
-              ) : (
-                <span
-                  className="block truncate text-sm"
-                  title={spaceRoleName(m.role, m.permissions, picker.names, m.roleName)}
-                >
-                  {spaceRoleName(m.role, m.permissions, picker.names, m.roleName)}
-                </span>
-              )}
-            </div>
+          <li key={m.userId} className={`flex min-h-14 items-center gap-2 px-3 py-2 ${CARD_EDGE}`}>
+            <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? mine : undefined} />
+            <Names
+              name={m.name}
+              under={m.username}
+              you={m.you}
+              note={[
+                m.viaGroups && tg.space.viaGroups,
+                m.viaGroups &&
+                  m.effectiveRole &&
+                  m.effectiveRole !== m.role &&
+                  tg.space.effective(
+                    spaceRoleName(m.effectiveRole, m.effectivePermissions, picker.names, m.effectiveRoleName),
+                  ),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+            {manage ? (
+              <RoleMenu
+                label={t.fmt.labeled(m.name, t.members.role)}
+                role={m.role}
+                roleName={m.roleName}
+                permissions={m.permissions}
+                picker={picker}
+                busy={setRole.isPending && setRole.variables.user === m.userId}
+                onChange={(r) => void change(m, r)}
+              />
+            ) : (
+              <RoleWords>{spaceRoleName(m.role, m.permissions, picker.names, m.roleName)}</RoleWords>
+            )}
             <RowMenu
               label={t.fmt.labeled(tp.list.more, m.name)}
               actions={[
                 ...(m.you && !space.personal
                   ? [{ label: t.members.leave, icon: <LogOut />, onSelect: () => setAsking(m) }]
+                  : []),
+                ...(acting && !m.you
+                  ? [
+                      {
+                        label: tbl.menu.block,
+                        icon: <Ban />,
+                        onSelect: () => setBlocking({ id: m.userId, name: m.name }),
+                      },
+                    ]
                   : []),
                 ...(reportable && !m.you
                   ? [{ label: tmo.report.person, icon: <Flag />, onSelect: () => setReporting(m) }]
@@ -258,6 +276,12 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
         ))}
       </Rows>
       <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
+      <Reveal open={invited.length > 0}>
+        {invited.length > 0 && (
+          <Invited space={space} invited={invited} manage={manage} onBlock={acting ? setBlocking : undefined} />
+        )}
+      </Reveal>
+      {blocking && <BlockDialog person={blocking} onClose={() => setBlocking(null)} />}
       <AlertDialog open={demoting !== null} onOpenChange={(o) => !o && setDemoting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -313,6 +337,8 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
         <AddMemberDialog
           space={space.id}
           members={members}
+          invited={invited}
+          invites={invites}
           options={picker.options}
           open={adding}
           onOpenChange={setAdding}
@@ -322,15 +348,107 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
   )
 }
 
+// Those who are invited and have not answered, below the members, muted.
+function Invited({
+  space,
+  invited,
+  manage,
+  onBlock,
+}: {
+  space: SpaceInfo
+  invited: MemberInvite[]
+  manage: boolean
+  onBlock?: (who: Blockee) => void
+}) {
+  const words = tbl.members
+  const remove = useRemoveMember(space.id)
+  const [asking, setAsking] = useState<MemberInvite | null>(null)
+  const list = useLongList(invited, (i) => `${i.user.name} ${i.user.username}`, { first: 6, step: 50 })
+  const withdraw = async (i: MemberInvite) => {
+    try {
+      await remove.mutateAsync(i.user.id)
+      toast.success(words.withdrawn)
+    } catch (e) {
+      toast.error(memberError(e))
+    }
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-3" data-slot="members-invited">
+      {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={t.longList.members} />}
+      <Rows className="rounded-lg border empty:hidden">
+        {list.shown.map((i) => (
+          <li
+            key={i.user.id}
+            className={`flex min-h-14 items-center gap-2 px-3 py-2 text-muted-foreground ${CARD_EDGE}`}
+          >
+            <span className="opacity-60">
+              <Avatar id={i.user.id} name={i.user.name} username={i.user.username} />
+            </span>
+            <Names
+              name={i.user.name}
+              under={i.user.username}
+              note={[words.invited, i.by && words.by(i.by.name)].filter(Boolean).join(' · ')}
+            />
+            <RoleWords>{spaceRoleName(i.role)}</RoleWords>
+            <RowMenu
+              label={t.fmt.labeled(tp.list.more, i.user.name)}
+              actions={[
+                ...(onBlock
+                  ? [
+                      {
+                        label: tbl.menu.block,
+                        icon: <Ban />,
+                        onSelect: () => onBlock({ id: i.user.id, name: i.user.name }),
+                      },
+                    ]
+                  : []),
+                ...(manage
+                  ? [{ label: words.withdraw, icon: <Trash2 />, onSelect: () => setAsking(i), destructive: true }]
+                  : []),
+              ]}
+            />
+          </li>
+        ))}
+      </Rows>
+      <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
+      <AlertDialog open={asking !== null} onOpenChange={(o) => !o && setAsking(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{asking ? words.withdrawTitle(asking.user.name) : ''}</AlertDialogTitle>
+            <AlertDialogDescription>{words.withdrawText(space.name)}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.members.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                const i = asking
+                setAsking(null)
+                if (i) void withdraw(i)
+              }}
+            >
+              {words.withdrawConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}
+
 function AddMemberDialog({
   space,
   members,
+  invited,
+  invites,
   options,
   open,
   onOpenChange,
 }: {
   space: string
   members: Member[]
+  invited: MemberInvite[]
+  invites: boolean
   options: RoleOption[]
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -343,13 +461,14 @@ function AddMemberDialog({
     <AddPeopleDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t.members.addTitle}
+      title={invites ? tbl.members.inviteTitle : t.members.addTitle}
       lost={lost}
-      description={tp.addHelp}
+      description={invites ? tbl.members.inviteHelp : tp.addHelp}
+      invites={invites}
       kind="people"
       roles={options}
       defaultRole={startRole(options, 'editor')}
-      excluded={new Set(members.map((m) => m.userId))}
+      excluded={new Set([...members.map((m) => m.userId), ...invited.map((i) => i.user.id)])}
       scope={{ space }}
       pick={pick}
       csvRun={run}

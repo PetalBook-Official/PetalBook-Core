@@ -170,7 +170,7 @@ function suite(target: Target) {
   let SP_PAGES = ''
   const created: { users: string[] } = { users: [] }
   // A real accounts server's sign-in limits as they were before the run.
-  let savedLimits: { perMinute: number; maxFailures: number; spaces: number } | undefined
+  let savedLimits: { perMinute: number; maxFailures: number; spaces: number; people: number } | undefined
 
   const browser = () => newBrowser(base)
   // Run `fn` as another browser (the client reads `globalThis.fetch`).
@@ -286,12 +286,15 @@ function suite(target: Target) {
           perMinute: of('signin.perMinute'),
           maxFailures: of('signin.maxFailures'),
           spaces: of('quota.spacesPerPerson'),
+          people: of('sharing.newPeoplePerHour'),
         }
         for (const [key, value] of [
           ['signin.perMinute', 1000],
           ['signin.maxFailures', 1000],
           // The suite's administrator makes far more spaces than the default of 3.
           ['quota.spacesPerPerson', 100],
+          // Every test meets new people, and one of them may invite many.
+          ['sharing.newPeoplePerHour', 1000],
         ] as const) {
           const r = await fetch(`/api/admin/settings/${key}`, {
             method: 'PUT',
@@ -315,6 +318,7 @@ function suite(target: Target) {
         ['signin.perMinute', savedLimits.perMinute],
         ['signin.maxFailures', savedLimits.maxFailures],
         ['quota.spacesPerPerson', savedLimits.spaces],
+        ['sharing.newPeoplePerHour', savedLimits.people],
       ] as const)
         await fetch(`/api/admin/settings/${key}`, {
           method: 'PUT',
@@ -1581,10 +1585,21 @@ function suite(target: Target) {
         expect(r.status).toBe(201)
         return r.json as SpaceInfo
       }
-      const addMember = async (owner: { browser: Browser }, space: string, username: string, role: string) => {
+      type Person = { browser: Browser; user: { id: string; username: string } }
+      // Adding someone to a space: in an organization at once, in the personal home by an invitation they accept.
+      const addMember = async (
+        owner: { browser: Browser },
+        space: string,
+        person: Person,
+        role: string,
+        username = person.user.username,
+      ) => {
         const r = await call(owner.browser, 'POST', `/api/spaces/${space}/members`, { username, role })
-        expect(r.status, `${username} as ${role}`).toBe(201)
-        return r.json as Member
+        if (r.status === 201) return r.json as Member
+        expect([r.status, r.json], `${username} as ${role}`).toEqual([202, { invited: true }])
+        expect((await call(person.browser, 'POST', `/api/account/space-invites/${space}`, {})).status).toBe(204)
+        const members = (await call(owner.browser, 'GET', `/api/spaces/${space}/members`)).json.members as Member[]
+        return members.find((m) => m.userId === person.user.id)!
       }
       const roleOf = async (b: Browser, space: string) =>
         ((await call(b, 'GET', '/api/spaces')).json.spaces as SpaceInfo[]).find((s) => s.id === space)
@@ -2274,7 +2289,7 @@ function suite(target: Target) {
           const leave = await call(person.browser, 'DELETE', `${base}/members/${person.user.id}`)
           expect([leave.status, leave.json.error]).toEqual([409, 'member_via_group'])
           // Direct viewer and editor through the group: the union, then the direct membership goes and the group's role stays.
-          await addMember(owner, sp.id, person.user.username, 'viewer')
+          await addMember(owner, sp.id, person, 'viewer')
           expect(await roleOf(person.browser, sp.id)).toMatchObject({
             role: 'editor',
             directRole: 'viewer',
@@ -3867,24 +3882,169 @@ function suite(target: Target) {
         })
       })
 
+      // docs/api.md, "Blocking, and invitations to a space".
+      describe('blocking, and invitations to a space', () => {
+        const INVITES = '/api/account/space-invites'
+        const BLOCKS = '/api/account/blocks'
+        const ref = (p: Person & { user: { name?: string } }) => ({
+          id: p.user.id,
+          username: p.user.username,
+          name: p.user.name,
+        })
+        const said = async (r: Promise<{ status: number; json: any }>) => {
+          const { status, json } = await r
+          return [status, json?.error]
+        }
+
+        it('an invitation: listed for both sides, declined, withdrawn and accepted; a stranger to the space until then', async () => {
+          const owner = await newMember(uniq('io'))
+          const guest = await newMember(uniq('ig'))
+          const sp = await ownedSpace(owner, 'Trip')
+          const members = `/api/spaces/${sp.id}/members`
+          const invite = (role = 'editor') =>
+            call(owner.browser, 'POST', members, { username: guest.user.username, role })
+          const mine = async () => (await call(guest.browser, 'GET', INVITES)).json.invites
+          expect(await said(call(guest.browser, 'POST', `${INVITES}/${sp.id}`, {}))).toEqual([404, 'not_found'])
+
+          const sent = await invite()
+          expect([sent.status, sent.json]).toEqual([202, { invited: true }])
+          expect(await said(invite())).toEqual([409, 'already_invited'])
+          expect(await mine()).toEqual([
+            { space: { id: sp.id, name: 'Trip' }, role: 'editor', by: ref(owner), created: expect.any(String) },
+          ])
+          expect((await call(owner.browser, 'GET', members)).json.invited).toEqual([
+            { user: ref(guest), role: 'editor', by: ref(owner), created: expect.any(String) },
+          ])
+          expect((await call(guest.browser, 'GET', `/api/spaces/${sp.id}/pages`)).status).toBe(404)
+          expect((await call(guest.browser, 'DELETE', `${INVITES}/${sp.id}`)).status).toBe(204)
+          expect((await call(guest.browser, 'DELETE', `${INVITES}/${sp.id}`)).status).toBe(204)
+          expect(await mine()).toEqual([])
+
+          expect((await invite()).status).toBe(202)
+          expect((await call(owner.browser, 'DELETE', `${members}/${guest.user.id}`)).status).toBe(204)
+          expect(await said(call(guest.browser, 'POST', `${INVITES}/${sp.id}`, {}))).toEqual([404, 'not_found'])
+
+          expect((await invite('viewer')).status).toBe(202)
+          // However often it was sent, one notice of the space is left.
+          const notices = (await call(guest.browser, 'GET', '/api/notifications')).json.items as {
+            kind: string
+            payload: Record<string, unknown>
+          }[]
+          const told = notices.filter((n) => n.kind === 'invite')
+          expect(told).toHaveLength(1)
+          expect(told[0].payload).toMatchObject({ space: 'Trip', byId: owner.user.id, invited: true })
+          expect((await call(guest.browser, 'POST', `${INVITES}/${sp.id}`, {})).status).toBe(204)
+          expect((await call(guest.browser, 'POST', `${INVITES}/${sp.id}`, {})).status).toBe(204)
+          expect(await said(invite())).toEqual([409, 'already_member'])
+          expect(await roleOf(guest.browser, sp.id)).toMatchObject({ role: 'viewer' })
+        })
+
+        it('an invitation ends with the role of who sent it', async () => {
+          const owner = await newMember(uniq('ro'))
+          const second = await newMember(uniq('rs'))
+          const guest = await newMember(uniq('rg'))
+          const sp = await ownedSpace(owner, 'Lapse')
+          const members = `/api/spaces/${sp.id}/members`
+          await addMember(owner, sp.id, second, 'owner')
+          const body = { username: guest.user.username, role: 'owner' }
+          expect((await call(second.browser, 'POST', members, body)).status).toBe(202)
+          expect((await call(owner.browser, 'DELETE', `${members}/${second.user.id}`)).status).toBe(204)
+          expect((await call(guest.browser, 'GET', INVITES)).json).toEqual({ invites: [] })
+          expect(await said(call(guest.browser, 'POST', `${INVITES}/${sp.id}`, {}))).toEqual([404, 'not_found'])
+          expect((await call(owner.browser, 'GET', members)).json.invited).toEqual([])
+        })
+
+        it('a block: what the two still share, the invitations it ends, and the same answers as for nobody', async () => {
+          const alice = await newMember(uniq('ba'))
+          const bob = await newMember(uniq('bb'))
+          const team = await ownedSpace(bob, 'Team')
+          await addMember(bob, team.id, alice, 'viewer')
+          const other = await ownedSpace(bob, 'Other')
+          const page = await call(bob.browser, 'POST', `/api/spaces/${other.id}/pages`, {
+            meta: { title: 'Plan' },
+            body: 'x',
+          })
+          const people = `/api/spaces/${other.id}/pages/${page.json.id}/sharing/people`
+          const shared = await call(bob.browser, 'POST', people, { people: [{ id: alice.user.id }], access: 'read' })
+          expect(shared.status, JSON.stringify(shared.json)).toBe(200)
+          const add = (from: Person, space: string, who: Person) =>
+            call(from.browser, 'POST', `/api/spaces/${space}/members`, {
+              username: who.user.username,
+              role: 'viewer',
+            })
+          expect((await add(bob, other.id, alice)).status).toBe(202)
+
+          const blocked = await call(alice.browser, 'PUT', `${BLOCKS}/${bob.user.id}`, {})
+          expect([blocked.status, blocked.json]).toEqual([
+            200,
+            {
+              block: { user: ref(bob), created: expect.any(String) },
+              shared: [{ id: team.id, name: 'Team', canLeave: true, canRemove: false }],
+              pages: [{ space: other.id, page: page.json.id, title: 'Plan' }],
+            },
+          ])
+          expect((await call(alice.browser, 'GET', BLOCKS)).json).toEqual({ blocks: [blocked.json.block] })
+          expect((await call(alice.browser, 'GET', INVITES)).json).toEqual({ invites: [] })
+          expect((await call(bob.browser, 'GET', BLOCKS)).json).toEqual({ blocks: [] })
+
+          // Bob is told of nobody, in every way; blocking back tells him of his own block alone.
+          const nobody = await call(bob.browser, 'POST', `/api/spaces/${other.id}/members`, {
+            username: uniq('nobody'),
+            role: 'viewer',
+          })
+          const refused = await add(bob, other.id, alice)
+          expect([refused.status, { ...refused.json, request: '' }]).toEqual([
+            nobody.status,
+            { ...nobody.json, request: '' },
+          ])
+          const find = (q: string) => call(bob.browser, 'GET', `/api/people?q=${encodeURIComponent(q)}`)
+          expect((await find(`@${alice.user.username}`)).json).toEqual({ people: [] })
+          expect(await said(call(bob.browser, 'POST', BLOCKS, { user: `@${alice.user.username}` }))).toEqual([
+            404,
+            'user_not_found',
+          ])
+          expect((await call(bob.browser, 'PUT', `${BLOCKS}/${alice.user.id}`, {})).status).toBe(200)
+          expect(await said(add(bob, other.id, alice))).toEqual([409, 'blocked_person'])
+          expect((await call(bob.browser, 'DELETE', `${BLOCKS}/${alice.user.id}`)).status).toBe(204)
+          expect(await said(add(bob, other.id, alice))).toEqual([404, 'user_not_found'])
+
+          // Alice is told whom she blocked; ending it lets both meet again.
+          const hers = await ownedSpace(alice, 'Hers')
+          expect(await said(add(alice, hers.id, bob))).toEqual([409, 'blocked_person'])
+          expect((await call(alice.browser, 'DELETE', `${BLOCKS}/${bob.user.id}`)).status).toBe(204)
+          expect((await call(alice.browser, 'DELETE', `${BLOCKS}/${bob.user.id}`)).status).toBe(204)
+          const byName = await call(alice.browser, 'POST', BLOCKS, { user: `@${bob.user.username}` })
+          expect([byName.status, byName.json.block.user]).toEqual([200, ref(bob)])
+          expect((await call(alice.browser, 'DELETE', `${BLOCKS}/${bob.user.id}`)).status).toBe(204)
+          expect((await add(bob, other.id, alice)).status).toBe(202)
+        })
+
+        it('refuses oneself, words that are no username or address, and an account that is not there', async () => {
+          const me = await newMember(uniq('bx'))
+          expect(await said(call(me.browser, 'PUT', `${BLOCKS}/${me.user.id}`, {}))).toEqual([400, 'invalid'])
+          expect(await said(call(me.browser, 'PUT', `${BLOCKS}/01ZZZZZZZZ`, {}))).toEqual([404, 'user_not_found'])
+          expect(await said(call(me.browser, 'POST', BLOCKS, { user: 'words' }))).toEqual([400, 'invalid'])
+        })
+      })
+
       describe('members and permissions', () => {
-        it('finds people of the tenant by name for the picker, and adds a batch of rows: checked first (dry run), then applied', async () => {
+        it('finds a stranger by their whole username only and someone known by name, and invites a batch of rows: checked first (dry run), then applied', async () => {
           const owner = await newMember(uniq('bo'))
           const guest = await newMember(uniq('bg'))
           const sp = await ownedSpace(owner, 'Batch')
-          const found = await call(owner.browser, 'GET', `/api/people?q=${encodeURIComponent(guest.user.username)}`)
+          const search = (path: string, q: string) =>
+            call(owner.browser, 'GET', `${path}/people?q=${encodeURIComponent(q)}`)
+          const byWord = await search('/api', guest.user.username)
+          expect([byWord.status, byWord.json]).toEqual([200, { people: [] }])
+          const found = await search('/api', `@${guest.user.username}`)
           expect(found.status).toBe(200)
           const hit = (found.json.people as { id: string; username: string; name: string }[]).find(
             (p) => p.id === guest.user.id,
           )
           expect(hit).toEqual({ id: guest.user.id, username: guest.user.username, name: guest.user.name })
           expect(Object.keys(hit!).sort()).toEqual(['id', 'name', 'username'])
-          // The space's own search, for who manages its members, finds the people of its tenant.
-          const inSpace = await call(
-            owner.browser,
-            'GET',
-            `/api/spaces/${sp.id}/people?q=${encodeURIComponent(guest.user.username)}`,
-          )
+          // The space's own search, for who manages its members, goes by the same rule.
+          const inSpace = await search(`/api/spaces/${sp.id}`, `@${guest.user.username}`)
           expect(inSpace.status).toBe(200)
           expect((inSpace.json.people as { id: string }[]).map((p) => p.id)).toContain(guest.user.id)
           const short = await call(owner.browser, 'GET', '/api/people?q=a')
@@ -3900,14 +4060,20 @@ function suite(target: Target) {
           const status = (j: { results: { status: string }[] }) => j.results.map((r) => r.status)
           const dry = await call(owner.browser, 'POST', url, { dryRun: true, rows })
           expect(dry.status).toBe(200)
-          expect(status(dry.json)).toEqual(['ok', 'duplicate', 'not_found', 'already_member', 'invalid'])
+          expect(status(dry.json)).toEqual(['invited', 'duplicate', 'not_found', 'already_member', 'invalid'])
           expect((await call(owner.browser, 'GET', `/api/spaces/${sp.id}/members`)).json.members).toHaveLength(1)
           const applied = await call(owner.browser, 'POST', url, { rows })
           expect([applied.json.dryRun, status(applied.json)]).toEqual([
             false,
-            ['ok', 'duplicate', 'not_found', 'already_member', 'invalid'],
+            ['invited', 'duplicate', 'not_found', 'already_member', 'invalid'],
           ])
+          // Nobody is a member before accepting; the same rows again say that they are invited.
+          const open = (await call(owner.browser, 'GET', `/api/spaces/${sp.id}/members`)).json
+          expect([open.members.length, open.invited.length]).toEqual([1, 1])
+          expect(status((await call(owner.browser, 'POST', url, { rows })).json)[0]).toBe('already_invited')
+          expect((await call(guest.browser, 'POST', `/api/account/space-invites/${sp.id}`, {})).status).toBe(204)
           expect((await call(owner.browser, 'GET', `/api/spaces/${sp.id}/members`)).json.members).toHaveLength(2)
+          expect((await search('/api', guest.user.username)).json.people).toEqual([hit])
           const none = await call(owner.browser, 'POST', url, { rows: [] })
           expect([none.status, none.json.error]).toEqual([400, 'invalid'])
           // A member who may not manage the space cannot add, nor search as the space.
@@ -3926,8 +4092,8 @@ function suite(target: Target) {
           })
           // Not a member yet: not even found.
           expect((await call(guest.browser, 'GET', `/api/spaces/${sp.id}/pages`)).status).toBe(404)
-          const added = await addMember(owner, sp.id, guest.user.username.toUpperCase(), 'viewer')
-          expect(added).toEqual({
+          const added = await addMember(owner, sp.id, guest, 'viewer', guest.user.username.toUpperCase())
+          expect(added).toMatchObject({
             userId: guest.user.id,
             username: guest.user.username,
             name: guest.user.name,
@@ -3960,7 +4126,7 @@ function suite(target: Target) {
           expect(await roleOf(guest.browser, sp.id)).toBeUndefined()
         })
 
-        it('refuses what it should: an unknown user 404 user_not_found, a member already 409 exists, a role that is none 400 invalid, a personal space 409 personal_space', async () => {
+        it('refuses what it should: an unknown user 404 user_not_found, a member already 409 already_member (oneself 409 exists), a role that is none 400 invalid, a personal space 409 personal_space', async () => {
           const owner = await newMember(uniq('me'))
           const guest = await newMember(uniq('mf'))
           const sp = await ownedSpace(owner, 'Rules')
@@ -3968,9 +4134,9 @@ function suite(target: Target) {
             call(owner.browser, 'POST', `/api/spaces/${space}/members`, { username, role })
           const unknown = await add(uniq('nobody'), 'viewer')
           expect([unknown.status, unknown.json.error]).toEqual([404, 'user_not_found'])
-          await addMember(owner, sp.id, guest.user.username, 'viewer')
+          await addMember(owner, sp.id, guest, 'viewer')
           const twice = await add(guest.user.username, 'editor')
-          expect([twice.status, twice.json.error]).toEqual([409, 'exists'])
+          expect([twice.status, twice.json.error]).toEqual([409, 'already_member'])
           const own = await add(owner.user.username, 'editor')
           expect([own.status, own.json.error]).toEqual([409, 'exists'])
           const bad = await add(guest.user.username, 'boss', (await ownedSpace(owner, 'Rules 2')).id)
@@ -4000,7 +4166,7 @@ function suite(target: Target) {
           const leave = await call(owner.browser, 'DELETE', self)
           expect([leave.status, leave.json.error]).toEqual([409, 'last_owner'])
           expect((await roleOf(owner.browser, sp.id))!.role).toBe('owner')
-          await addMember(owner, sp.id, second.user.username, 'owner')
+          await addMember(owner, sp.id, second, 'owner')
           expect((await call(owner.browser, 'PATCH', self, { role: 'editor' })).status).toBe(200)
           // The new owner is the last one now.
           const last = await call(second.browser, 'DELETE', `/api/spaces/${sp.id}/members/${second.user.id}`)
@@ -4012,8 +4178,8 @@ function suite(target: Target) {
           const viewer = await newMember(uniq('vw'))
           const editor = await newMember(uniq('ed'))
           const sp = await ownedSpace(owner, 'Leaving')
-          await addMember(owner, sp.id, viewer.user.username, 'viewer')
-          await addMember(owner, sp.id, editor.user.username, 'editor')
+          await addMember(owner, sp.id, viewer, 'viewer')
+          await addMember(owner, sp.id, editor, 'editor')
           const other = await call(editor.browser, 'DELETE', `/api/spaces/${sp.id}/members/${viewer.user.id}`)
           expect([other.status, other.json.error]).toEqual([403, 'no_permission'])
           expect((await call(viewer.browser, 'DELETE', `/api/spaces/${sp.id}/members/${viewer.user.id}`)).status).toBe(
@@ -4032,8 +4198,8 @@ function suite(target: Target) {
           const viewer = await newMember(uniq('wv'))
           const editor = await newMember(uniq('we'))
           const sp = await ownedSpace(owner, 'Writes')
-          await addMember(owner, sp.id, viewer.user.username, 'viewer')
-          await addMember(owner, sp.id, editor.user.username, 'editor')
+          await addMember(owner, sp.id, viewer, 'viewer')
+          await addMember(owner, sp.id, editor, 'editor')
           const base = `/api/spaces/${sp.id}`
           const page = await call(owner.browser, 'POST', `${base}/pages`, { meta: { title: '读得到' }, body: '正文\n' })
           expect(page.status).toBe(201)
@@ -4148,7 +4314,7 @@ function suite(target: Target) {
           const other = await newMember(uniq('nx'))
           const sp = await ownedSpace(owner, 'Notified')
           expect(await count(guest.browser)).toBe(0)
-          await addMember(owner, sp.id, guest.user.username, 'editor')
+          await addMember(owner, sp.id, guest, 'editor')
           expect(await count(guest.browser)).toBe(1)
           const l = await notes(guest.browser)
           expect(l.unread).toBe(1)
@@ -4175,8 +4341,8 @@ function suite(target: Target) {
           const guest = await newMember(uniq('mg2'))
           const a = await ownedSpace(owner, 'First')
           const b = await ownedSpace(owner, 'Second')
-          await addMember(owner, a.id, guest.user.username, 'viewer')
-          await addMember(owner, b.id, guest.user.username, 'viewer')
+          await addMember(owner, a.id, guest, 'viewer')
+          await addMember(owner, b.id, guest, 'viewer')
           const l = await notes(guest.browser)
           expect(l.items.map((i: { ref: string }) => i.ref)).toEqual([b.id, a.id]) // newest first
           // Another person cannot read it for them, with its id or without.
@@ -4200,7 +4366,7 @@ function suite(target: Target) {
           const guest = await newMember(uniq('mg3'))
           const spaces: SpaceInfo[] = []
           for (let i = 0; i < 3; i++) spaces.push(await ownedSpace(owner, `Paged ${i}`))
-          for (const sp of spaces) await addMember(owner, sp.id, guest.user.username, 'viewer')
+          for (const sp of spaces) await addMember(owner, sp.id, guest, 'viewer')
           const first = await notes(guest.browser, '?limit=2')
           expect(first.items).toHaveLength(2)
           expect(first.next).not.toBe('')
@@ -4321,7 +4487,7 @@ function suite(target: Target) {
           const guest = await newMember(uniq('ls2'))
           const name = `Listed ${run}`
           const sp = await ownedSpace(owner, name)
-          await addMember(owner, sp.id, guest.user.username, 'viewer')
+          await addMember(owner, sp.id, guest, 'viewer')
           const found = await listAll(name.toLowerCase())
           expect(found.map((s) => s.id)).toEqual([sp.id])
           expect(found[0]).toMatchObject({
@@ -4356,7 +4522,7 @@ function suite(target: Target) {
           const guest = await newMember(uniq('g2'))
           const name = `Single ${run}`
           const sp = await ownedSpace(owner, name)
-          await addMember(owner, sp.id, guest.user.username, 'editor')
+          await addMember(owner, sp.id, guest, 'editor')
           const listed = (await listAll(name.toLowerCase())).find((s) => s.id === sp.id)
           expect(listed).toBeTruthy()
           expect(await as(admin, () => api.adminSpace(sp.id))).toEqual(listed)
@@ -4383,7 +4549,7 @@ function suite(target: Target) {
           const owner = await newMember(uniq('dfo'))
           const guest = await newMember(uniq('dfg'))
           const sp = await ownedSpace(owner, 'Left switched off')
-          await addMember(owner, sp.id, guest.user.username, 'editor')
+          await addMember(owner, sp.id, guest, 'editor')
           expect((await call(admin, 'POST', `/api/admin/spaces/${sp.id}/disable`, {})).status).toBe(204)
           const members = await call(guest.browser, 'GET', `/api/spaces/${sp.id}/members`)
           expect([members.status, members.json.error]).toEqual([403, 'space_disabled'])
@@ -4400,7 +4566,7 @@ function suite(target: Target) {
           const owner = await newMember(uniq('efo'))
           const second = await newMember(uniq('efs'))
           const sp = await ownedSpace(owner, 'Enabled owners')
-          await addMember(owner, sp.id, second.user.username, 'owner')
+          await addMember(owner, sp.id, second, 'owner')
           const self = `/api/spaces/${sp.id}/members/${owner.user.id}`
           await as(admin, () => adminApi.updateUser(second.user.id, { disabled: true }))
           const demote = await call(owner.browser, 'PATCH', self, { role: 'editor' })
@@ -4532,7 +4698,7 @@ function suite(target: Target) {
           const owner = await newMember(uniq('de'))
           const guest = await newMember(uniq('dg'))
           const sp = await ownedSpace(owner, 'To be deleted')
-          await addMember(owner, sp.id, guest.user.username, 'viewer')
+          await addMember(owner, sp.id, guest, 'viewer')
           const personal = ((await call(owner.browser, 'GET', '/api/spaces')).json.spaces as SpaceInfo[]).find(
             (s) => s.personal,
           )!
@@ -4966,7 +5132,7 @@ function suite(target: Target) {
           const owner = await newMember(uniq('bin'))
           const guest = await newMember(uniq('bing'))
           const sp = await ownedSpace(owner, `Binned ${run}`)
-          await addMember(owner, sp.id, guest.user.username, 'viewer')
+          await addMember(owner, sp.id, guest, 'viewer')
           const preview = await call(admin, 'GET', `/api/admin/spaces/${sp.id}/deletion`)
           expect(preview.status).toBe(200)
           expect(preview.json).toMatchObject({ space: { id: sp.id }, members: 2, recycleDays: expect.any(Number) })
@@ -4992,7 +5158,7 @@ function suite(target: Target) {
           const viewer = await newMember(uniq('dpv'))
           const heir = await newMember(uniq('dph'))
           const shared = await ownedSpace(leaver, `Shared ${run}`)
-          await addMember(leaver, shared.id, viewer.user.username, 'viewer')
+          await addMember(leaver, shared.id, viewer, 'viewer')
           const plan = await call(admin, 'GET', `/api/admin/users/${leaver.user.id}/deletion`)
           expect(plan.status).toBe(200)
           expect(plan.json.recycleDays).toBeGreaterThanOrEqual(1)
@@ -5052,7 +5218,7 @@ function suite(target: Target) {
             spaces: [a.id, b.id],
           })
           await call(admin, 'POST', `/api/admin/spaces/${b.id}/enable`, {})
-          await addMember(owner, b.id, outsider.user.username, 'viewer')
+          await addMember(owner, b.id, outsider, 'viewer')
           const stale = await call(admin, 'POST', '/api/admin/bulk', { confirm: again.json.confirm })
           expect([stale.status, stale.json.error]).toEqual([409, 'confirm_stale'])
           for (const bad of [

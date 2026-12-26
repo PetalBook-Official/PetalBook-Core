@@ -245,6 +245,8 @@ export type SharedDraftInput = Omit<DraftInput, 'meta'> & { title?: string }
 // All that a person is told of a page an address of theirs was invited to.
 export interface PageInvitation {
   by: string
+  // The inviter's account, '' when it is gone; absent from a server that does not say.
+  byId?: string
   email: string
   access: PageLevel
 }
@@ -1896,6 +1898,11 @@ export type ErrorCode =
   // An account that exists joining an organization (3.7).
   | 'already_member'
   | 'last_admin'
+  | 'already_invited'
+  | 'blocked_person'
+  | 'blocks_full'
+  | 'invites_full'
+  | 'too_many_new_people'
   | 'invite_new_account'
   | 'invite_other_address'
   | 'sign_in_required'
@@ -2502,6 +2509,8 @@ export type ReverifyPurpose = 'password'
 export interface ReverifySignIn {
   slug: string
   name: string
+  // The provider's mark, as in `GET /api/auth/providers`.
+  icon: string
   // The provider's sign-in address (an /api path).
   start: string
 }
@@ -2743,11 +2752,21 @@ export interface GroupMember {
   // The caller is in the group.
   yours: boolean
 }
+// One who is invited to a space of the personal home and has not answered; `by` is null when that account is gone.
+export interface MemberInvite {
+  user: { id: string; username: string; name: string }
+  role: SpaceRole
+  by: { id: string; username: string; name: string } | null
+  created: string
+}
 export interface MembersResponse {
   members: Member[]
   groups: GroupMember[]
   // Absent from a server that does not say.
   general?: OpenTo
+  // The open invitations of a space of the personal home; [] for whoever may not manage members, and elsewhere.
+  // Absent from a server that does not say.
+  invited?: MemberInvite[]
 }
 
 // --- custom roles (docs/api.md, "Custom roles of an organization" and "Space roles") ----------------------------------

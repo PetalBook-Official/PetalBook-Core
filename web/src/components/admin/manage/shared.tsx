@@ -4,6 +4,7 @@ import { USER_SEARCH_LIMIT, useUserSearch } from '@/api/admin'
 import { useAcrossSite } from '../TenantScope'
 import type { SpaceLocation, User } from '@/api/types'
 import { Badge, badgeWraps } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -139,14 +140,9 @@ export function ListFooter({
   return (
     <div className="flex flex-col items-center gap-2">
       {more && (
-        <button
-          type="button"
-          disabled={loading}
-          onClick={onMore}
-          className={`h-8 rounded-lg border px-3 text-sm touch-hit-y outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50`}
-        >
-          {loading ? tg.loading : tg.loadMore}
-        </button>
+        <Button type="button" variant="outline" busy={loading && tg.loading} onClick={onMore}>
+          {tg.loadMore}
+        </Button>
       )}
       <span className="text-xs text-muted-foreground">{more ? tg.loaded(shown) : tg.allLoaded(shown)}</span>
       {error}

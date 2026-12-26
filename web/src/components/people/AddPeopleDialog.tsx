@@ -7,6 +7,7 @@ import { useQuestion } from '@/components/ui/question'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { tp } from '@/i18n/people'
+import { tbl } from '@/i18n/blocking'
 import { CsvBody, useCsvImport, type RoleOption } from './csvImport'
 import { PickBody, type Pick } from './PickBody'
 import { DialogTabs, ResponsiveDialog } from './ResponsiveDialog'
@@ -41,6 +42,8 @@ interface AddPeopleProps {
   mailPage?: string
   // What heads a refusal that comes after the dialog is gone (what was being done, without it).
   lost?: string
+  // What is picked is invited, not added at once (a space of the personal home).
+  invites?: boolean
   // A tab of its own after the others (the invitation link of a tenant).
   // `holds` is set while it shows something that cannot be shown again, `busy` while that is being made.
   extra?: { label: string; body: ReactNode; holds?: RefObject<boolean>; busy?: RefObject<boolean> }
@@ -65,6 +68,7 @@ function AddPeopleInner({
   extra,
   startOn,
   lost,
+  invites = false,
 }: AddPeopleProps) {
   const [tab, setTab] = useState<Tab>(startOn ?? (pick ? 'pick' : csvRun ? 'csv' : 'extra'))
   const [selected, setSelected] = useState<Map<string, Pick>>(new Map())
@@ -93,7 +97,7 @@ function AddPeopleInner({
     setError('')
     try {
       await pick([...selected.values()], role)
-      toast.success(tp.addedN(selected.size))
+      toast.success(invites ? tbl.members.sent(selected.size) : tp.addedN(selected.size))
       onOpenChange(false)
     } catch (e) {
       if (told(e, lost ?? title)) return
@@ -134,8 +138,14 @@ function AddPeopleInner({
     footer = (
       <>
         {cancel}
-        <Button type="button" disabled={busy || selected.size === 0} onClick={() => void doPick()}>
-          {busy ? tp.adding : selected.size > 0 ? tp.addSelected(selected.size) : tp.addPeople}
+        <Button type="button" busy={busy && tp.adding} disabled={selected.size === 0} onClick={() => void doPick()}>
+          {invites
+            ? selected.size > 0
+              ? tbl.members.inviteSelected(selected.size)
+              : tbl.members.invite
+            : selected.size > 0
+              ? tp.addSelected(selected.size)
+              : tp.addPeople}
         </Button>
       </>
     )
@@ -147,8 +157,13 @@ function AddPeopleInner({
     ) : csv.answer === null ? (
       <>
         {cancel}
-        <Button type="button" disabled={csv.busy || csv.text.trim() === ''} onClick={() => void csv.check()}>
-          {csv.busy ? tp.csv.checking : tp.csv.check}
+        <Button
+          type="button"
+          busy={csv.busy && tp.csv.checking}
+          disabled={csv.text.trim() === ''}
+          onClick={() => void csv.check()}
+        >
+          {tp.csv.check}
         </Button>
       </>
     ) : (
@@ -156,8 +171,13 @@ function AddPeopleInner({
         <Button type="button" variant="outline" onClick={csv.reset}>
           {tp.csv.again}
         </Button>
-        <Button type="button" disabled={csv.busy || csv.actionable === 0} onClick={() => void csv.apply()}>
-          {csv.busy ? tp.csv.applying : tp.csv.apply(csv.actionable)}
+        <Button
+          type="button"
+          busy={csv.busy && tp.csv.applying}
+          disabled={csv.actionable === 0}
+          onClick={() => void csv.apply()}
+        >
+          {tp.csv.apply(csv.actionable)}
         </Button>
       </>
     )

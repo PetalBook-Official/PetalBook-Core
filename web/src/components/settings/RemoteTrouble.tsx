@@ -221,7 +221,7 @@ function Rewritten({ space, remote }: { space: string; remote: Remote }) {
           )}
           <AlertDialogFooter>
             <AlertDialogCancel>{t.remote.acceptCancel}</AlertDialogCancel>
-            <AlertDialogAction disabled={accept.isPending} onClick={() => void doAccept()}>
+            <AlertDialogAction busy={accept.isPending && t.remote.acceptConfirm} onClick={() => void doAccept()}>
               {t.remote.acceptConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>

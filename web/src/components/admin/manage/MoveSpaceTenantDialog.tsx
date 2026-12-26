@@ -194,9 +194,8 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
               <Button type="button" variant="outline" onClick={onClose}>
                 {tmv.space.cancel}
               </Button>
-              <Button type="button" disabled={blocked} onClick={go}>
-                {start.isPending && <Spinner />}
-                {start.isPending ? tmv.space.starting : tmv.space.confirm}
+              <Button type="button" busy={start.isPending && tmv.space.starting} disabled={blocked} onClick={go}>
+                {tmv.space.confirm}
               </Button>
             </>
           )}

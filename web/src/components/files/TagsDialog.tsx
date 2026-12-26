@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { errorMessage, useBatchPages, useTags } from '@/api/hooks'
 import type { RefusedPage } from '@/api/types'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -122,9 +121,8 @@ export default function TagsDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {tbk.cancel}
             </Button>
-            <Button type="submit" disabled={!!problem || batch.isPending}>
-              {batch.isPending ? <Spinner /> : null}
-              {batch.isPending ? tbk.applying : tbk.apply}
+            <Button type="submit" busy={batch.isPending && tbk.applying} disabled={!!problem}>
+              {tbk.apply}
             </Button>
           </DialogFooter>
         </form>

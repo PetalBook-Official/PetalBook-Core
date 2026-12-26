@@ -2,6 +2,8 @@
 // Without it, or with one of another shape or major version, the page is in a browser, and every wrapper does what a
 // browser does: so a caller writes one line and never tests for the shell itself.
 
+import type { AppPalette } from './appColors'
+
 export interface PetalbookShell {
   bridge: 1
   platform: 'desktop' | 'ios' | 'android'
@@ -100,6 +102,8 @@ export async function chooseInShell(entry: string, choices: MenuChoice[]): Promi
 }
 
 export const setShellTheme = (mode: 'light' | 'dark' | 'system') => void call('theme.set', { mode })
+// The colors of the chosen palette, light and dark, for what the shell draws itself.
+export const setShellColors = (colors: AppPalette) => void call('theme.colors', colors)
 // The language of the page's own words, a full tag: the shell's words are in it too.
 export const setShellLanguage = (tag: string) => void call('language.set', { tag })
 
@@ -501,7 +505,7 @@ export interface NavPage {
   scope: string
   // It shows a secret once (lib/privateEntry): no picture of it is kept.
   private?: true
-  // The gesture back leads to no page before it (lib/navEntries, isRootPath).
+  // The gesture back leads to no page before it (lib/navEntries, isFirstPath).
   first?: true
   // Only when another entry comes on the screen: how the page goes (none: no motion), and, with a motion, when it
   // started (`Date.now()`).

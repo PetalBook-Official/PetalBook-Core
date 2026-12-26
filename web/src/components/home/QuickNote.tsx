@@ -2,7 +2,6 @@ import { tzOffset } from '@/lib/templates'
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { useCreatePage, useSession } from '@/api/hooks'
-import { Spinner } from '@/components/common'
 import { FormMessage } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -67,9 +66,14 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
       <FormMessage>{error}</FormMessage>
       <div className="flex items-center justify-between gap-2">
         <span className="hidden text-xs text-muted-foreground @xl:inline">{th.quick.hint}</span>
-        <Button type="submit" size="sm" className="ml-auto" disabled={body === null || create.isPending}>
-          {create.isPending && <Spinner />}
-          {create.isPending ? th.quick.saving : th.quick.save}
+        <Button
+          type="submit"
+          size="sm"
+          className="ml-auto"
+          busy={create.isPending && th.quick.saving}
+          disabled={body === null}
+        >
+          {th.quick.save}
         </Button>
       </div>
     </form>

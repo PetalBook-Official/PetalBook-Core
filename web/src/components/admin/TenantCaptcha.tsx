@@ -324,9 +324,9 @@ function TryIt({ tenant, captcha }: { tenant: string; captcha: TenantCaptchaSett
               onToken={setToken}
             />
             <div>
-              <Button type="submit" disabled={busy || !token}>
+              <Button type="submit" busy={busy && to.testSending} disabled={!token}>
                 <ShieldCheck aria-hidden="true" />
-                {busy ? to.testSending : to.testSend}
+                {to.testSend}
               </Button>
             </div>
           </form>

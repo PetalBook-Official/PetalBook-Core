@@ -147,9 +147,14 @@ export function MergeTenantDialog({ tenant, onClose }: { tenant: Tenant; onClose
               <Button type="button" variant="outline" onClick={() => setSure(false)}>
                 {tmv.merge.back}
               </Button>
-              <Button type="button" variant="destructive" disabled={blocked} onClick={go}>
-                {start.isPending && <Spinner />}
-                {start.isPending ? tmv.merge.starting : tmv.merge.confirmAgain}
+              <Button
+                type="button"
+                variant="destructive"
+                busy={start.isPending && tmv.merge.starting}
+                disabled={blocked}
+                onClick={go}
+              >
+                {tmv.merge.confirmAgain}
               </Button>
             </>
           ) : (

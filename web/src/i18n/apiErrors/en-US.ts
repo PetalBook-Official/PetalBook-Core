@@ -20,7 +20,15 @@ export const apiErrorsEn: ApiErrorTexts = {
   no_text: 'The answer has no text to show.',
   already_done: 'This was done already. Open the page again to see the result.',
   timeout: 'The request took too long to arrive. Check your connection and try again.',
-  already_invited: 'This address has an open invitation already.',
+  already_invited: 'There is an open invitation already.',
+  blocked_person: 'You blocked this person. Unblock them first.',
+  blocks_full: (p) => (p.limit ? `You can block at most ${p.limit} people.` : 'You cannot block more people.'),
+  invites_full: (p) =>
+    p.limit
+      ? `This space has ${p.limit} open invitations. Withdraw some first.`
+      : 'This space has too many open invitations. Withdraw some first.',
+  too_many_new_people: (p) =>
+    p.limit ? `At most ${p.limit} new people can be added at once.` : 'Too many new people at once. Add fewer.',
   answer_reveals_secret: 'The answer carried a secret, so it was refused.',
   not_cached: (p) =>
     p.wait
@@ -252,7 +260,7 @@ export const apiErrorsEn: ApiErrorTexts = {
     'You have already asked to join this organization. Wait for a response, or withdraw that request first.',
   join_decided: 'This request is no longer waiting: it was decided, withdrawn or canceled, or it expired.',
   join_limit: 'This organization has too many requests to join waiting. Try again later.',
-  already_member: 'You are already a member of this organization.',
+  already_member: 'Already a member.',
   invite_new_account: 'This invitation creates a new account, so an account that exists cannot accept it.',
   invite_other_address:
     'This invitation was sent to another address. Sign in as the account that has that address, or verify the address on this one first.',

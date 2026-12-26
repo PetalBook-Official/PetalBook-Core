@@ -2,6 +2,8 @@ import { Rows } from '@/components/ui/motion'
 import { createContext, useContext, useId, type ReactNode } from 'react'
 import {
   ArrowDownUp,
+  Ban,
+  Building2,
   Gauge,
   Globe,
   House,
@@ -9,7 +11,6 @@ import {
   KeyRound,
   LayoutTemplate,
   Link2,
-  Building2,
   Settings,
   Shapes,
   ShieldCheck,
@@ -63,7 +64,7 @@ export function SettingsSection({
       className={`grid grid-cols-1 gap-3 ${SECTION_BODY}`}
     >
       {(line || description) && (
-        <div className={`grid grid-cols-1 gap-0.5 ${said ? '' : 'border-b pb-2'}`}>
+        <div className={`grid grid-cols-1 ${said && actions ? 'gap-2' : 'gap-0.5'} ${said ? '' : 'border-b pb-2'}`}>
           {line && (
             <div className="flex items-center justify-between gap-2">
               {!said && (
@@ -168,6 +169,7 @@ export function SettingsRow({
 const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   preferences: SlidersHorizontal,
   security: ShieldCheck,
+  blocked: Ban,
   tokens: KeyRound,
   connections: Link2,
   usage: Gauge,

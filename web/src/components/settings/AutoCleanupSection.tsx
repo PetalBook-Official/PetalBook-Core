@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Save } from 'lucide-react'
 import { errorMessage, useAutoCleanup, usePutAutoCleanup, useSpacePermissions } from '@/api/hooks'
 import type { AutoCleanup, AutoCleanupInput } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -75,6 +75,7 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
               variant="ghost"
               size="sm"
 
+              busy={put.isPending && put.variables?.enabled === null && a.useDefault}
               disabled={put.isPending}
               onClick={() => save({ enabled: null })}
             >
@@ -109,9 +110,10 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
               type="submit"
               variant="outline"
 
+              busy={put.isPending && put.variables?.days !== undefined && a.save}
               disabled={put.isPending || n === v.effective.days}
             >
-              {put.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+              <Save aria-hidden="true" />
               {a.save}
             </Button>
           )}

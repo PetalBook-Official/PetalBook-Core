@@ -65,6 +65,7 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSkeleton,
   useSidebar,
 } from '@/components/ui/sidebar'
 import { Reveal, Rows, useOpening } from '@/components/ui/motion'
@@ -92,6 +93,7 @@ import { UserMenu } from './UserMenu'
 import { UpdateCard } from '@/components/update/UpdateCard'
 import { viewAsId } from '@/lib/viewAs'
 import { exitViewAs } from '@/components/viewas/Banner'
+import { PageBehind } from './PageBehind'
 import { useDropAvailable } from '@/components/drop/DropShortcut'
 import { tdr } from '@/i18n/drop'
 import { tps } from '@/i18n/pageSharing'
@@ -825,7 +827,11 @@ export function AppSidebar({ app = true, children }: { app?: boolean; children?:
   return (
     // Below the banner of a view as a person, in its tab (0 otherwise).
     <Sidebar collapsible={app ? 'offcanvas' : 'icon'} className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
-      {app && <AppSidebarContent left={left} />}
+      {app && (
+        <PageBehind>
+          <AppSidebarContent left={left} />
+        </PageBehind>
+      )}
       {children}
       {/* The administration's sidebar has it at its foot too; its folded rail has no room for it. */}
       {!app && <UpdateCard className="mt-auto px-2 pb-2 group-data-[collapsible=icon]:hidden" />}
@@ -837,7 +843,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   const { pathname } = useLocation()
   const urls = useUrls()
   const session = useSession().data
-  const { id, spaces } = useActiveSpace()
+  const { id, spaces, resolving } = useActiveSpace()
   const ops = useFileOps()
   const { write } = useSpacePermissions()
   const openSettings = useOpenSettingsFront()
@@ -850,6 +856,10 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   const activeTag = pathAfter(pathname, `${urls.base}/t`)
   const current = spaces.find((s) => s.id === id)
   const spaceName = current?.name
+  // Until it is known which space it is and what the person may do there, the rows have no address and some of them would
+  // come later and push the others down: what is above the folders is drawn at once, then.
+  const waiting = !current && resolving
+  const treePending = useTree().isPending
   // Another space's folders and tags fade in, also when they are at hand.
   const content = useRef<HTMLDivElement>(null)
   useOpening(id ?? '', content)
@@ -906,55 +916,69 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
           )}
         </div>
         {!beside && <div className="flex">{space}</div>}
-        {!isMobile && (
-          <>
-            <QuickNoteButton />
-            <SearchBox />
-          </>
-        )}
+        {!isMobile &&
+          (waiting ? (
+            <>
+              <Skeleton className="h-8 w-full rounded-lg pointer-coarse:h-9" />
+              <Skeleton className="h-8 w-full rounded-lg pointer-coarse:h-9" />
+            </>
+          ) : (
+            <>
+              <QuickNoteButton />
+              <SearchBox />
+            </>
+          ))}
       </SidebarHeader>
       <SidebarContent ref={content}>
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={pathname === urls.home() || pathname === urls.base}
-                  render={<NavLink to={urls.home()} end />}
-                >
-                  <PAGE_ICONS.home />
-                  <span>{t.nav.home}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <InboxLink inbox={current?.inbox || undefined} activeFolder={activeFolder} />
-              <SidebarTodos />
-              <SidebarMenuItem>
-                <SidebarMenuButton isActive={pathname === urls.recent()} render={<NavLink to={urls.recent()} />}>
-                  <PAGE_ICONS.recent />
-                  <span>{t.nav.recent}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              {dropAvailable && (
+            {waiting ? (
+              <div data-slot="sidebar-waiting" aria-hidden="true" className="flex flex-col gap-1 pointer-coarse:gap-0">
+                {Array.from({ length: dropAvailable ? 6 : 3 }, (_, i) => (
+                  <SidebarMenuSkeleton key={i} className="pointer-coarse:h-11" />
+                ))}
+              </div>
+            ) : (
+              <SidebarMenu className="pb-fade">
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    isActive={pathname === '/drop'}
-                    render={<NavLink to="/drop" />}
-                    title={`${tdr.nav} (${tdr.shortcut})`}
+                    isActive={pathname === urls.home() || pathname === urls.base}
+                    render={<NavLink to={urls.home()} end />}
                   >
-                    <PAGE_ICONS.drop />
-                    <span>{tdr.nav}</span>
+                    <PAGE_ICONS.home />
+                    <span>{t.nav.home}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-              )}
-              {sharedAvailable && (
+                <InboxLink inbox={current?.inbox || undefined} activeFolder={activeFolder} />
+                <SidebarTodos />
                 <SidebarMenuItem>
-                  <SidebarMenuButton isActive={pathname === '/shared'} render={<NavLink to="/shared" />}>
-                    <PAGE_ICONS.shared />
-                    <span>{tps.shared.title}</span>
+                  <SidebarMenuButton isActive={pathname === urls.recent()} render={<NavLink to={urls.recent()} />}>
+                    <PAGE_ICONS.recent />
+                    <span>{t.nav.recent}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-              )}
-            </SidebarMenu>
+                {dropAvailable && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={pathname === '/drop'}
+                      render={<NavLink to="/drop" />}
+                      title={`${tdr.nav} (${tdr.shortcut})`}
+                    >
+                      <PAGE_ICONS.drop />
+                      <span>{tdr.nav}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
+                {sharedAvailable && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton isActive={pathname === '/shared'} render={<NavLink to="/shared" />}>
+                      <PAGE_ICONS.shared />
+                      <span>{tps.shared.title}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
+              </SidebarMenu>
+            )}
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarFavorites />
@@ -985,15 +1009,18 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
             <FolderTree key={id} activeFolder={activeFolder} inbox={current?.inbox} />
           </SidebarGroupContent>
         </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>
-            <PAGE_ICONS.tags className="mr-1.5 size-3.5" />
-            {t.nav.tags}
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <TagCloud activeTag={activeTag} />
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {/* Under the folders, so once their height is known. */}
+        {!treePending && (
+          <SidebarGroup className="pb-fade">
+            <SidebarGroupLabel>
+              <PAGE_ICONS.tags className="mr-1.5 size-3.5" />
+              {t.nav.tags}
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <TagCloud activeTag={activeTag} />
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
       </SidebarContent>
       {!isMobile && <UpdateCard className="px-2 pb-2" />}
       {!isMobile && (

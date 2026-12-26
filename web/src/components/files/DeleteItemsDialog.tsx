@@ -55,7 +55,7 @@ export function DeleteItemsDialog({
           <AlertDialogCancel disabled={busy}>{t.manage.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            disabled={busy}
+            busy={busy && t.manage.deleteConfirm}
             onClick={() => {
               setBusy(true)
               void onDelete().finally(onClose)

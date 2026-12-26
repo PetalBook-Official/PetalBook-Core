@@ -241,9 +241,13 @@ function HolderPicker({
           <Button type="button" variant="outline" onClick={onClose}>
             {tr.del.cancel}
           </Button>
-          <Button type="button" disabled={busy || picked.size === 0} onClick={() => void add()}>
-            {busy && <Spinner />}
-            {busy ? tr.holders.adding : picked.size > 0 ? tr.holders.addSelected(picked.size) : tr.holders.add}
+          <Button
+            type="button"
+            busy={busy && tr.holders.adding}
+            disabled={picked.size === 0}
+            onClick={() => void add()}
+          >
+            {picked.size > 0 ? tr.holders.addSelected(picked.size) : tr.holders.add}
           </Button>
         </>
       }

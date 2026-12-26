@@ -192,8 +192,6 @@ export const rolesEn: RolesMessages = {
   space: {
     custom: 'Custom',
     roleOf: (name: string) => `Role of ${name}`,
-    builtInGroup: 'Built-in roles',
-    customGroup: "The organization's space roles",
     notAssignable: 'This role includes permissions the current account does not hold in this space',
     outranked:
       'The current account is not permitted to perform this action: it cannot grant permissions it does not hold in this space, or change a member who holds more permissions than it does.',

@@ -98,7 +98,11 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{oa.yours.cancel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void revoke()}>
+            <AlertDialogAction
+              variant="destructive"
+              busy={busy && oa.yours.revokeConfirm}
+              onClick={() => void revoke()}
+            >
               {oa.yours.revokeConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>

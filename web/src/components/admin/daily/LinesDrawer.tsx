@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { adminApi, useDeleteDailyLines, useSaveDailyLines } from '@/api/admin'
 import type { AdminDaily, DailyLine, LinesFormat } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { useQuestion } from '@/components/ui/question'
 import { Input } from '@/components/ui/input'
@@ -45,7 +44,7 @@ export function LinesDrawer({
   const [confirming, setConfirming] = useState(false)
   // The lines as split, shown to be corrected before they are kept (null: the text is sent as it is).
   const [rows, setRows] = useState<DailyLine[] | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'preview' | 'saved' | null>(null)
   const count = data.lines.byLang[tab] ?? 0
   const send = () => {
     setError('')
@@ -60,7 +59,7 @@ export function LinesDrawer({
   }
   const load = async (what: 'preview' | 'saved') => {
     setError('')
-    setBusy(true)
+    setBusy(what)
     try {
       const got =
         what === 'preview' ? await adminApi.previewDailyLines({ text, format }) : await adminApi.dailyLines(tab)
@@ -68,7 +67,7 @@ export function LinesDrawer({
     } catch (e) {
       setError(message(e))
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
   const setRow = (i: number, patch: Partial<DailyLine>) =>
@@ -141,11 +140,21 @@ export function LinesDrawer({
                 }}
               />
             </label>
-            <Button variant="outline" onClick={() => void load('preview')} disabled={busy || text.trim() === ''}>
+            <Button
+              variant="outline"
+              onClick={() => void load('preview')}
+              busy={busy === 'preview' && d.linesPreview}
+              disabled={busy !== null || text.trim() === ''}
+            >
               <Eye aria-hidden="true" />
               {d.linesPreview}
             </Button>
-            <Button variant="outline" onClick={() => void load('saved')} disabled={busy || count === 0}>
+            <Button
+              variant="outline"
+              onClick={() => void load('saved')}
+              busy={busy === 'saved' && d.linesEditSaved}
+              disabled={busy !== null || count === 0}
+            >
               <Pencil aria-hidden="true" />
               {d.linesEditSaved}
             </Button>
@@ -210,8 +219,12 @@ export function LinesDrawer({
         <div className="grid min-w-0 gap-2 border-t p-4" data-slot="lines-footer">
           <FormNotice>{error}</FormNotice>
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={send} disabled={save.isPending || (rows ? rows.length === 0 : text.trim() === '')}>
-              {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+            <Button
+              onClick={send}
+              busy={save.isPending && d.linesSave}
+              disabled={rows ? rows.length === 0 : text.trim() === ''}
+            >
+              <Save aria-hidden="true" />
               {d.linesSave}
             </Button>
             <Button type="button" variant="outline" onClick={close}>
@@ -222,7 +235,7 @@ export function LinesDrawer({
                 type="button"
                 variant="destructive"
                 className="ml-auto"
-                disabled={del.isPending}
+                busy={del.isPending && d.deleteConfirm}
                 onClick={() =>
                   del.mutate(tab, {
                     onSuccess: () => {

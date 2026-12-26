@@ -73,6 +73,7 @@ export const peopleEn: PeopleMessages = {
   status: {
     ok: 'Can be added',
     already_member: 'Already a member',
+    blocked_person: 'Blocked by you',
     not_found: 'Nobody found',
     other_tenant: 'Not in this organization',
     disabled: 'Account disabled',
@@ -88,6 +89,7 @@ export const peopleEn: PeopleMessages = {
   statusDone: {
     ok: 'Added',
     already_member: 'Already a member',
+    blocked_person: 'Blocked by you',
     not_found: 'Nobody found',
     other_tenant: 'Not in this organization',
     disabled: 'Account disabled',

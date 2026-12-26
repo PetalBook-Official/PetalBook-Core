@@ -9,7 +9,6 @@ import { ApiError } from '@/api/client'
 import { useActiveSpace, useUpdateSpace } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { Field } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { useRefusal } from '@/components/layout/useSpaceState'
@@ -90,8 +89,8 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
         />
         {!readOnly && (
           <div>
-            <Button type="submit" disabled={update.isPending || value === space.inbox}>
-              {update.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+            <Button type="submit" busy={update.isPending && t.inboxSetting.save} disabled={value === space.inbox}>
+              <Save aria-hidden="true" />
               {t.inboxSetting.save}
             </Button>
           </div>

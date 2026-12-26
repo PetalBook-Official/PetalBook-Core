@@ -4,26 +4,20 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown, Users } from 'lucide-react'
+import { Users } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { putMember, useMembers, useSession, useSetGroupRole, useSetMemberRole } from '@/api/hooks'
-import type { Permission, RoleRef, SpaceInfo } from '@/api/types'
+import type { RoleRef, SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Avatar } from '@/components/people/Avatar'
+import { RoleMenu } from '@/components/people/RoleMenu'
+import { RowMenu } from '@/components/people/RowMenu'
+import { tbl } from '@/i18n/blocking'
+import { tp } from '@/i18n/people'
 import { groupMemberError, memberError } from '@/components/settings/memberErrors'
 import { useSpaceRoleChoices } from '@/components/settings/SpaceRolePicker'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { flow, motionOk } from '@/lib/motion'
@@ -34,12 +28,11 @@ import { touchField } from '@/lib/touch'
 import type { Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
-import { tr } from '@/i18n/roles'
 import { tsh } from '@/i18n/sharing'
 
 // Someone in the list, or a group.
 export interface Holder {
-  kind: 'person' | 'group'
+  kind: 'person' | 'group' | 'invited'
   id: string
   name: string
   // Someone who is in one of the groups too.
@@ -166,6 +159,32 @@ export function PeopleList({
     roleName: g.roleName,
     permissions: g.permissions,
   }))
+  const invited = (members.data.invited ?? []).map((i) => ({
+    key: i.user.id,
+    words: [i.user.name, i.user.username],
+    leaving: leaving === i.user.id,
+    node: (
+      <>
+        <span className="opacity-60">
+          <Avatar id={i.user.id} name={i.user.name} username={i.user.username} />
+        </span>
+        <Names name={i.user.name} under={i.user.username} note={tbl.members.invited} />
+        <span className="max-w-[30%] shrink-0 truncate text-sm text-muted-foreground">
+          {spaceRoleName(i.role, [], picker.names)}
+        </span>
+        <RowMenu
+          label={t.fmt.labeled(tp.list.more, i.user.name)}
+          actions={[
+            {
+              label: tbl.members.withdraw,
+              onSelect: () => onRemove({ kind: 'invited', id: i.user.id, name: i.user.name }),
+              destructive: true,
+            },
+          ]}
+        />
+      </>
+    ),
+  }))
   const rows = [...people, ...groups].map((r) => ({
     key: r.holder.id,
     words: [r.holder.name, r.username],
@@ -176,7 +195,8 @@ export function PeopleList({
         <Names name={r.holder.name} under={r.under} note={r.note} you={r.you} />
         {manage && !r.you ? (
           <RoleMenu
-            holder={r.holder}
+            label={tsh.roleOf(r.holder.name)}
+            returnTo={r.holder.id}
             role={r.role}
             roleName={r.roleName}
             permissions={r.permissions}
@@ -186,16 +206,14 @@ export function PeopleList({
             onRemove={() => onRemove(r.holder)}
           />
         ) : (
-          <span className="max-w-[45%] shrink-0 truncate text-sm text-muted-foreground">
-            {spaceRoleName(r.role, r.permissions, picker.names, r.roleName)}
-          </span>
+          <RoleWords>{spaceRoleName(r.role, r.permissions, picker.names, r.roleName)}</RoleWords>
         )}
       </>
     ),
   }))
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <LongList rows={rows} view={view} />
+      <LongList rows={[...rows, ...invited]} view={view} />
       <FormNotice attempt={notice.attempt} stale={notice.stale}>
         {notice.text}
       </FormNotice>
@@ -219,6 +237,7 @@ export function LongList({
   search = tsh.searchPeople,
   none = tsh.noPeopleMatch,
   all: allWords = tsh.showAll,
+  labelledBy = 'share-people-title',
 }: {
   rows: readonly ListRow[]
   view: ListView
@@ -226,6 +245,8 @@ export function LongList({
   none?: string
   // The button that shows all of them.
   all?: (n: number) => string
+  // The id of what names the list.
+  labelledBy?: string
 }) {
   const { all, setAll, q, setQ, topRef } = view
   const box = useRef<HTMLDivElement>(null)
@@ -278,7 +299,7 @@ export function LongList({
         ref={box}
         role="group"
         tabIndex={searchable ? 0 : -1}
-        aria-labelledby="share-people-title"
+        aria-labelledby={labelledBy}
         data-slot="share-people-box"
         onScroll={(e) => (topRef.current = e.currentTarget.scrollTop)}
         style={q ? { minHeight: room } : undefined}
@@ -317,70 +338,6 @@ export function LongList({
   )
 }
 
-function RoleMenu({
-  holder,
-  role,
-  roleName,
-  permissions,
-  picker,
-  busy,
-  onChange,
-  onRemove,
-}: {
-  holder: Holder
-  role: RoleRef
-  roleName?: string
-  permissions: readonly Permission[]
-  picker: ReturnType<typeof useSpaceRoleChoices>
-  busy: boolean
-  onChange: (role: RoleRef) => void
-  onRemove: () => void
-}) {
-  const [open, setOpen] = useState(false)
-  const now = spaceRoleName(role, permissions, picker.names, roleName)
-  return (
-    <DropdownMenu open={open && !busy} onOpenChange={(o) => setOpen(o && !busy)}>
-      <DropdownMenuTrigger
-        data-return={holder.id}
-        aria-label={t.fmt.labeled(tsh.roleOf(holder.name), now)}
-        aria-busy={busy || undefined}
-        className="-mr-2 flex min-h-8 max-w-[45%] shrink-0 touch-hit-y items-center gap-1 rounded-md px-2 text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted"
-      >
-        <span key={now} className="pb-fade min-w-0 truncate">
-          {now}
-        </span>
-        {busy ? (
-          <Spinner className="size-4 shrink-0" />
-        ) : (
-          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto max-w-[min(18rem,var(--available-width))] min-w-40">
-        <DropdownMenuRadioGroup value={role} onValueChange={(v: string) => v !== role && onChange(v)}>
-          {picker.options.map((o) => (
-            <DropdownMenuRadioItem
-              key={o.value}
-              value={o.value}
-              closeOnClick
-              disabled={o.disabled && o.value !== role}
-              className="min-h-8 data-disabled:opacity-100"
-            >
-              <span className="min-w-0 flex-1 break-words">
-                <span className={o.disabled ? 'opacity-50' : ''}>{o.label}</span>
-                {o.disabled && <span className="block text-xs text-muted-foreground">{tr.space.notAssignable}</span>}
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" className="min-h-8" onClick={onRemove}>
-          {tsh.removeRow}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 export function Names({
   name,
   under,
@@ -412,6 +369,15 @@ export function Names({
         )}
       </div>
     </div>
+  )
+}
+
+// The role in a row where it is not changed.
+export function RoleWords({ children }: { children: string }) {
+  return (
+    <span className="max-w-[45%] shrink-0 truncate text-sm text-muted-foreground" title={children}>
+      {children}
+    </span>
   )
 }
 

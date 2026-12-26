@@ -113,7 +113,7 @@ function NameForm({
           <Button type="button" variant="outline" onClick={onClose}>
             {t.spaces.cancel}
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" busy={busy && submitLabel}>
             {submitLabel}
           </Button>
         </DialogFooter>

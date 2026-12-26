@@ -32,6 +32,8 @@
 | 成员以外的人对空间或页面的权限 | general access | 常规访问权限 |
 | 后台生成的导出文件 | export | 导出 |
 | 回收站 | recycle bin | 回收站 |
+| 使某人无法再接触到自己 | block | 屏蔽 |
+| 进入空间或页面之前等待本人接受的事项 | invitation | 邀请 |
 | 站点管理员 | site administrator | 站点管理员 |
 | 组织管理员 | organization administrator | 组织管理员 |
 | 用设备验证登录的凭据 | passkey | 通行密钥 |

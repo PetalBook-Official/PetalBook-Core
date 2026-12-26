@@ -130,7 +130,7 @@ function RemoveForm({
           <Button type="button" variant="outline" onClick={onClose}>
             {t.spaces.cancel}
           </Button>
-          <Button type="submit" variant="destructive" disabled={busy || !armed}>
+          <Button type="submit" variant="destructive" busy={busy && t.spaces.remove} disabled={!armed}>
             {t.spaces.remove}
           </Button>
         </DialogFooter>

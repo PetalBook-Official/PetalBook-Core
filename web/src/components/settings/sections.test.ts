@@ -50,6 +50,7 @@ describe('which sections are shown', () => {
       'profile',
       'preferences',
       'security',
+      'blocked',
       'tokens',
       'connections',
       'usage',
@@ -69,6 +70,7 @@ describe('which sections are shown', () => {
       'profile',
       'preferences',
       'security',
+      'blocked',
       'tokens',
       'connections',
       'usage',
@@ -118,6 +120,7 @@ describe('which sections are shown', () => {
       'profile',
       'preferences',
       'security',
+      'blocked',
       'tokens',
       'connections',
       'usage',
@@ -133,6 +136,7 @@ describe('which sections are shown', () => {
       'profile',
       'preferences',
       'security',
+      'blocked',
       'tokens',
       'connections',
       'usage',
@@ -153,6 +157,7 @@ describe('which sections are shown', () => {
       'profile',
       'preferences',
       'security',
+      'blocked',
       'tokens',
       'connections',
       'usage',
@@ -167,7 +172,7 @@ describe('which sections are shown', () => {
   })
   it('groups the navigation: account, space', () => {
     expect(groupsOf(visibleSections(member)).map((g) => [g.group, g.sections.map((s) => s.id)])).toEqual([
-      ['account', ['profile', 'preferences', 'security', 'tokens', 'connections', 'usage', 'organizations']],
+      ['account', ['profile', 'preferences', 'security', 'blocked', 'tokens', 'connections', 'usage', 'organizations']],
       ['space', ['general', 'types', 'templates', 'members', 'sync', 'publishing', 'import']],
       ['app', ['about']],
     ])

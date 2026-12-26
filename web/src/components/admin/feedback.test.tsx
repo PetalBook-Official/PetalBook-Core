@@ -90,7 +90,8 @@ async function openItem(id: string) {
 }
 const closeButton = () =>
   [...document.querySelectorAll<HTMLButtonElement>('[data-slot="feedback-detail"] button')].find(
-    (b) => b.textContent === tfba.close.button,
+    // While its request runs, the button also holds the name of the wait, said and not shown.
+    (b) => (b.querySelector('[data-slot="button-words"]') ?? b).textContent === tfba.close.button,
   )!
 
 describe('the Feedback page of the site’s console', () => {

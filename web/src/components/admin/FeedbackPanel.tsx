@@ -6,7 +6,7 @@ import { feedbackScreenshotUrl, useCloseFeedback, useFeedbackItem, useFeedbackLi
 import { ApiError } from '@/api/client'
 import type { FeedbackDetail, FeedbackItem, FeedbackState, FeedbackTo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -171,10 +171,9 @@ function FeedbackPanel({ to }: { to: FeedbackTo }) {
                 type="button"
                 variant="outline"
                 className="justify-self-start"
-                disabled={q.isFetchingNextPage}
+                busy={q.isFetchingNextPage && tfba.more}
                 onClick={() => void q.fetchNextPage()}
               >
-                {q.isFetchingNextPage ? <Spinner /> : null}
                 {tfba.more}
               </Button>
             ) : undefined
@@ -305,8 +304,12 @@ function Body({ f, sending }: { f: FeedbackDetail; sending: RefObject<boolean> }
       </DialogBody>
       {f.state === 'open' && (
         <DialogFooter>
-          <Button type="submit" form={CLOSE_FORM} disabled={closing.pending || closing.tooLong}>
-            {closing.pending ? <Spinner /> : null}
+          <Button
+            type="submit"
+            form={CLOSE_FORM}
+            busy={closing.pending && tfba.close.button}
+            disabled={closing.tooLong}
+          >
             {tfba.close.button}
           </Button>
         </DialogFooter>

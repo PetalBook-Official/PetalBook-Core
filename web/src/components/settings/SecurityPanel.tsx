@@ -181,7 +181,7 @@ export function PasswordForm({
       </Reveal>
       {formId === undefined && (
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" busy={busy && (has ? t.settings.changePassword : t.settings.setPassword)}>
             <KeyRound aria-hidden="true" />
             {has ? t.settings.changePassword : t.settings.setPassword}
           </Button>

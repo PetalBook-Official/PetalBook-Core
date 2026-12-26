@@ -8,6 +8,8 @@ import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRemoveGroup, useRemoveMember } from '@/api/hooks'
 import { peopleApi, usePickRunner } from '@/api/people'
+import { useInvitesTo } from '@/api/spaceInvites'
+import { tbl } from '@/i18n/blocking'
 import type { SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { PickBody, type Pick } from '@/components/people/PickBody'
@@ -82,7 +84,7 @@ function Body({
       ) : step === 'remove' ? (
         <Ask
           key="remove"
-          question={removalQuestion(removal.asking!, stays)}
+          question={removalQuestion(removal.asking!, stays, space.name)}
           destructive
           onBack={removal.cancel}
           onConfirm={() => {
@@ -139,11 +141,18 @@ function useRemoval(space: SpaceInfo, notice: Notice) {
     notice.say('')
     setLeaving(h.id)
     try {
-      if (h.kind === 'person') await member.mutateAsync(h.id)
-      else await group.mutateAsync(h.id)
-      toast.success(h.kind === 'person' ? t.members.removed(h.name) : tg.space.removed(h.name))
+      // Withdrawing an invitation is the same request as removing a member.
+      if (h.kind === 'group') await group.mutateAsync(h.id)
+      else await member.mutateAsync(h.id)
+      toast.success(
+        h.kind === 'group'
+          ? tg.space.removed(h.name)
+          : h.kind === 'invited'
+            ? tbl.members.withdrawn
+            : t.members.removed(h.name),
+      )
     } catch (e) {
-      notice.say(h.kind === 'person' ? memberError(e) : groupMemberError(e))
+      notice.say(h.kind === 'group' ? groupMemberError(e) : memberError(e))
     } finally {
       setLeaving(null)
     }
@@ -161,7 +170,13 @@ function useRemoval(space: SpaceInfo, notice: Notice) {
 }
 
 // `org`: the space is open to it, so who is removed can go on opening the space. So can someone in a group that stays.
-function removalQuestion(h: Holder, org?: string): Question {
+function removalQuestion(h: Holder, org?: string, space = ''): Question {
+  if (h.kind === 'invited')
+    return {
+      title: tbl.members.withdrawTitle(h.name),
+      text: tbl.members.withdrawText(space),
+      confirm: tbl.members.withdrawConfirm,
+    }
   if (h.kind === 'group')
     return {
       title: tg.space.removeTitle,
@@ -221,11 +236,12 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
   const role = chosen ?? startRole(options, 'viewer')
   const [busy, setBusy] = useState(false)
   const notice = useLastingNotice()
+  const invites = useInvitesTo(space)
   const add = usePickRunner(
     (rows, dryRun) => peopleApi.spaceBatch(space.id, rows, dryRun),
     // Back in the list before it is read again: the new rows come in there.
     () => {
-      toast.success(tp.addedN(selected.size))
+      toast.success(invites ? tbl.members.sent(selected.size) : tp.addedN(selected.size))
       onBack()
     },
   )
@@ -249,7 +265,12 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
         label={tsh.addPeople}
         selected={selected}
         setSelected={setSelected}
-        excluded={new Set(members.data?.members.map((m) => m.userId))}
+        excluded={
+          new Set([
+            ...(members.data?.members.map((m) => m.userId) ?? []),
+            ...(members.data?.invited?.map((i) => i.user.id) ?? []),
+          ])
+        }
         scope={{ space: space.id }}
       />
       <div className="grid gap-1.5 sm:max-w-56">
@@ -275,7 +296,13 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
           {tsh.back}
         </Button>
         <Button type="button" busy={busy} disabled={selected.size === 0} onClick={() => void submit()}>
-          {selected.size > 0 ? tp.addSelected(selected.size) : tp.addPeople}
+          {invites
+            ? selected.size > 0
+              ? tbl.members.inviteSelected(selected.size)
+              : tbl.members.invite
+            : selected.size > 0
+              ? tp.addSelected(selected.size)
+              : tp.addPeople}
         </Button>
       </div>
     </div>

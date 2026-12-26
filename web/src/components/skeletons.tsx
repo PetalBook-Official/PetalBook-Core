@@ -988,7 +988,7 @@ function SettingsDialogSkeleton() {
         className={`h-[6.3125rem] shrink-0 border-b md:h-auto md:border-r md:border-b-0 md:bg-sidebar ${SETTINGS_NAV_WIDTH}`}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex h-14 shrink-0 items-center border-b px-4 md:px-8 phone:sr-only">
+        <div className="flex h-12 shrink-0 items-center border-b px-4 md:px-8 phone:sr-only">
           <Skeleton className="h-4 w-28" />
         </div>
         <div className="scroll-gutter min-h-0 flex-1 overflow-y-hidden">
