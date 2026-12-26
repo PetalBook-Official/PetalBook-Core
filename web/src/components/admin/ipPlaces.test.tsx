@@ -237,7 +237,7 @@ describe('the settings of the places', () => {
     await click(update())
     await settle(() => update().getAttribute('aria-busy') === 'true', 'busy')
     await settle(() => update().getAttribute('aria-busy') !== 'true', 'done')
-    expect(text()).toContain(tip.panel.updated)
+    await settle(() => text().includes(tip.panel.updated), 'the message')
 
     m!.fx.data.admin.ipPlaces.updateError = 'refused'
     await click(update())
