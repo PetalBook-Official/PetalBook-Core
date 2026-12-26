@@ -390,7 +390,7 @@ export function AuditSection() {
             </table>
           </div>
           {/* Below xl the list shows no address, so no place. */}
-          {placed && <PlaceSource source={places?.source} className="hidden xl:block" />}
+          {placed && <PlaceSource source={places?.source} credit={places?.credit} className="hidden xl:block" />}
         </div>
       )}
       {log.hasNextPage && (

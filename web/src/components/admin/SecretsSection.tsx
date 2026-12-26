@@ -44,6 +44,12 @@ const MANAGED: Record<string, string> = {
   'signin.appleKey': ts.managedByApple,
   'maxmind.licenseKey': ts.managedByPlaces,
   'ipinfo.token': ts.managedByPlaces,
+  'ip2location.key': ts.managedByPlaces,
+  'ipregistry.key': ts.managedByPlaces,
+  'ipgeolocation.key': ts.managedByPlaces,
+  'ipdata.key': ts.managedByPlaces,
+  'ipPlaces.onlineSecret': ts.managedByPlaces,
+  'ipPlaces.databaseSecret': ts.managedByPlaces,
 }
 // A secret of a tenant that belongs to a feature, and the feature: the site has to allow it the tenant.
 const FEATURE_OF: Record<string, string> = { 'mail.password': 'mail.ownSender' }

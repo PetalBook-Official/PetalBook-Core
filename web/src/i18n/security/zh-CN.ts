@@ -639,6 +639,8 @@ export const securityZhCN = {
       dropped: '已丢弃的记录',
       audit_purged: '清除审计日志',
       ip_details_viewed: '查看了 IP 详情',
+      ip_places_changed: '更改了 IP 归属地设置',
+      ip_places_tested: '测试了 IP 在线来源',
     } as Record<string, string>,
     at: '时间',
     who: '对象',

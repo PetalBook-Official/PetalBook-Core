@@ -10392,7 +10392,16 @@ function suite(target: Target) {
 
     it('the places of addresses: the state, and no details while they are off', async () => {
       const state = await adminApi.ipPlaces()
-      expect(state.online).toMatchObject({ on: false, provider: 'ipinfo' })
+      expect(state.settings.online).toMatchObject({ on: false, provider: 'ipinfo' })
+      // A source without the key it needs is refused; the settings as they are are saved.
+      const { settings } = state
+      const refused = await failure(
+        adminApi.saveIpPlaces({
+          settings: { ...settings, online: { ...settings.online, on: true, provider: 'ipdata' } },
+        }),
+      )
+      expect([refused.status, refused.code]).toEqual([400, 'ip_places_key_required'])
+      expect((await adminApi.saveIpPlaces({ settings })).settings).toEqual(settings)
       const [row] = (await adminApi.audit({ limit: 1 })).items
       const e = await failure(adminApi.ipDetails(row.id))
       expect([e.status, e.code]).toEqual([409, 'ip_details_off'])

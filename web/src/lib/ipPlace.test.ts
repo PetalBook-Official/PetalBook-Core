@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attribution, placeText } from './ipPlace'
+import { attribution, detailsCredit, placeText } from './ipPlace'
 import { tip } from '@/i18n/ipPlaces'
 
 describe('the place of an address in words', () => {
@@ -28,5 +28,15 @@ describe('the place of an address in words', () => {
     expect(attribution('ipinfo-lite')?.text).toBe('IP address data powered by IPinfo')
     expect(attribution('own')).toBeNull()
     expect(attribution(null)).toBeNull()
+    expect(attribution('url', 'Data by Example')?.text).toBe('Data by Example')
+  })
+
+  it('has the line under what each online source said', () => {
+    expect(detailsCredit('ip2location', '', 'notes.example.com')?.text).toBe(
+      'notes.example.com uses IP2Location.io IP geolocation web service',
+    )
+    expect(detailsCredit('geoip-insights', '', '')?.text).toBe('MaxMind GeoIP')
+    expect(detailsCredit('custom', '', '')).toBeNull()
+    expect(detailsCredit('custom', 'By us', '')?.href).toBe('')
   })
 })
