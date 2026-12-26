@@ -58,25 +58,27 @@ export function DatabaseSource({ c }: { c: Control }) {
     <SettingsSection title={tp.database} description={tp.databaseIntro}>
       <div className="grid min-w-0 grid-cols-1 gap-4">
         <BlockPart id={partId('database.source')}>
-          <Changed on={c.changed('database.source')} className="grid gap-1.5">
-            <Label htmlFor={`${id}-source`}>{tp.source}</Label>
-            <NativeSelect
-              id={`${id}-source`}
-              name="databaseSource"
-              className="min-h-9"
-              disabled={c.disabled}
-              value={source}
-              onChange={(e) => c.set({ source: e.target.value as Values['source'] })}
-            >
-              {SOURCES.map((s) => (
-                <option key={s} value={s}>
-                  {tp.sources[s]}
-                </option>
-              ))}
-            </NativeSelect>
-            <p className="text-xs break-words text-muted-foreground" data-slot="source-help">
-              {tp.sourceHelp[source]}
-            </p>
+          <Changed on={c.changed('database.source')}>
+            <div className="grid gap-1.5 min-w-0">
+              <Label htmlFor={`${id}-source`}>{tp.source}</Label>
+              <NativeSelect
+                id={`${id}-source`}
+                name="databaseSource"
+                className="min-h-9"
+                disabled={c.disabled}
+                value={source}
+                onChange={(e) => c.set({ source: e.target.value as Values['source'] })}
+              >
+                {SOURCES.map((s) => (
+                  <option key={s} value={s}>
+                    {tp.sources[s]}
+                  </option>
+                ))}
+              </NativeSelect>
+              <p className="text-xs break-words text-muted-foreground" data-slot="source-help">
+                {tp.sourceHelp[source]}
+              </p>
+            </div>
           </Changed>
           <BlockError id={partId('database.source')} />
         </BlockPart>
@@ -166,7 +168,7 @@ function Current({ c, unsaved }: { c: Control; unsaved: boolean }) {
         )}
       </Reveal>
       <PlaceSource source={db?.source} credit={db?.credit} className="mt-2" />
-      <div className="mt-2">
+      <div className="mt-3">
         <Button
           type="button"
           variant="outline"

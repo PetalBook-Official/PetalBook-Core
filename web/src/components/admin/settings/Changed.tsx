@@ -8,10 +8,10 @@ import { useBlockMessage } from './draft'
 
 // A field of a form that joins the page's draft (useDraftBlock) is marked while it differs from the server: a bar at its
 // edge and the word "Changed", so the mark is not color alone. Rows of settings do the same in their own way.
-export function Changed({ on, children, className = '' }: { on: boolean; children: ReactNode; className?: string }) {
+export function Changed({ on, children }: { on: boolean; children: ReactNode }) {
   return (
     <div
-      className={`relative min-w-0 ${on ? "before:absolute before:inset-y-0 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''} ${className}`}
+      className={`relative min-w-0 ${on ? "before:absolute before:inset-y-0 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
       data-changed={on ? '' : undefined}
     >
       {children}

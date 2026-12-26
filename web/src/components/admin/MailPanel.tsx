@@ -192,23 +192,25 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
               />
             </Changed>
           </div>
-          <Changed on={changed('security')} className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor="mail-security">
-              {tm.admin.security}
-            </label>
-            <NativeSelect
-              disabled={saving}
-              id="mail-security"
-              value={security}
-              onChange={(e) => set({ security: e.target.value as MailSecurity })}
-            >
-              {(['starttls', 'tls', 'none'] as const).map((k) => (
-                <option key={k} value={k}>
-                  {tm.admin.securityOptions[k]}
-                </option>
-              ))}
-            </NativeSelect>
-            <p className="text-xs text-muted-foreground">{tm.admin.securityHelp}</p>
+          <Changed on={changed('security')}>
+            <div className="grid gap-1.5 min-w-0">
+              <label className="text-sm font-medium" htmlFor="mail-security">
+                {tm.admin.security}
+              </label>
+              <NativeSelect
+                disabled={saving}
+                id="mail-security"
+                value={security}
+                onChange={(e) => set({ security: e.target.value as MailSecurity })}
+              >
+                {(['starttls', 'tls', 'none'] as const).map((k) => (
+                  <option key={k} value={k}>
+                    {tm.admin.securityOptions[k]}
+                  </option>
+                ))}
+              </NativeSelect>
+              <p className="text-xs text-muted-foreground">{tm.admin.securityHelp}</p>
+            </div>
           </Changed>
           <div className="grid items-start gap-4 @xl:grid-cols-2">
             <Changed on={changed('username')}>

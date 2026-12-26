@@ -144,36 +144,38 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <Changed on={form.changed.includes('value')} className="grid gap-1.5">
-            <Label htmlFor={ids.pick}>{tw.pickLabel}</Label>
-            <NativeSelect
-              id={ids.pick}
-              aria-describedby={ids.hint}
-              value={value}
-              disabled={blocked || saving}
-              className="min-h-11 lg:min-h-8"
-              onChange={(e) => form.set({ value: e.target.value })}
-            >
-              {tenant && <option value={FOLLOW}>{tw.status.inherited}</option>}
-              <option value="">{tw.none}</option>
-              {/* The space in use stays in the list even when the search leaves it out. */}
-              {current && value === current.id && !listed.some((s) => s.id === current.id) && (
-                <option value={current.id}>{current.name || current.id}</option>
-              )}
-              {listed.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </NativeSelect>
-            <p id={ids.hint} className="text-xs text-muted-foreground">
-              {tw.personalHint} {!tenant && tw.siteHint}
-            </p>
-            {spaces.isSuccess && listed.length === 0 && (
-              <p className="text-xs text-muted-foreground" data-slot="welcome-no-match">
-                {tw.noMatch}
+          <Changed on={form.changed.includes('value')}>
+            <div className="grid gap-1.5 min-w-0">
+              <Label htmlFor={ids.pick}>{tw.pickLabel}</Label>
+              <NativeSelect
+                id={ids.pick}
+                aria-describedby={ids.hint}
+                value={value}
+                disabled={blocked || saving}
+                className="min-h-11 lg:min-h-8"
+                onChange={(e) => form.set({ value: e.target.value })}
+              >
+                {tenant && <option value={FOLLOW}>{tw.status.inherited}</option>}
+                <option value="">{tw.none}</option>
+                {/* The space in use stays in the list even when the search leaves it out. */}
+                {current && value === current.id && !listed.some((s) => s.id === current.id) && (
+                  <option value={current.id}>{current.name || current.id}</option>
+                )}
+                {listed.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </NativeSelect>
+              <p id={ids.hint} className="text-xs text-muted-foreground">
+                {tw.personalHint} {!tenant && tw.siteHint}
               </p>
-            )}
+              {spaces.isSuccess && listed.length === 0 && (
+                <p className="text-xs text-muted-foreground" data-slot="welcome-no-match">
+                  {tw.noMatch}
+                </p>
+              )}
+            </div>
           </Changed>
           {!tenant && <Builtin status={status} />}
           {!tenant && (

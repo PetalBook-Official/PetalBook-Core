@@ -77,40 +77,42 @@ export function OnlineSource({ c }: { c: Control }) {
           <BlockError id={partId('online.on')} />
         </BlockPart>
         <BlockPart id={partId('online.provider')}>
-          <Changed on={c.changed('online.provider')} className="grid gap-1.5">
-            <Label htmlFor={`${id}-provider`}>{tp.onlineSource}</Label>
-            <NativeSelect
-              id={`${id}-provider`}
-              name="provider"
-              className="min-h-9"
-              disabled={c.disabled}
-              value={p}
-              onChange={(e) => c.set({ provider: e.target.value as OnlineProvider })}
-            >
-              {GROUPS.map((g) => (
-                <optgroup key={g.id} label={tp.groups[g.id]}>
-                  {g.providers.map((x) => (
-                    <option key={x} value={x}>
-                      {tp.providers[x]}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </NativeSelect>
-            <p className="text-xs break-words text-muted-foreground" data-slot="provider-help">
-              {tp.providerHelp[p]}
-            </p>
-            {p !== 'custom' && (
-              <a
-                href={KEYS[p]}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="touch-hit-y inline-flex min-h-8 items-center gap-1 justify-self-start rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          <Changed on={c.changed('online.provider')}>
+            <div className="grid gap-1.5 min-w-0">
+              <Label htmlFor={`${id}-provider`}>{tp.onlineSource}</Label>
+              <NativeSelect
+                id={`${id}-provider`}
+                name="provider"
+                className="min-h-9"
+                disabled={c.disabled}
+                value={p}
+                onChange={(e) => c.set({ provider: e.target.value as OnlineProvider })}
               >
-                {tp.getKey}
-                <ExternalLink aria-hidden="true" className="size-3.5" />
-              </a>
-            )}
+                {GROUPS.map((g) => (
+                  <optgroup key={g.id} label={tp.groups[g.id]}>
+                    {g.providers.map((x) => (
+                      <option key={x} value={x}>
+                        {tp.providers[x]}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </NativeSelect>
+              <p className="text-xs break-words text-muted-foreground" data-slot="provider-help">
+                {tp.providerHelp[p]}
+              </p>
+              {p !== 'custom' && (
+                <a
+                  href={KEYS[p]}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="touch-hit-y inline-flex min-h-8 items-center gap-1 justify-self-start rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  {tp.getKey}
+                  <ExternalLink aria-hidden="true" className="size-3.5" />
+                </a>
+              )}
+            </div>
           </Changed>
           <BlockError id={partId('online.provider')} />
         </BlockPart>

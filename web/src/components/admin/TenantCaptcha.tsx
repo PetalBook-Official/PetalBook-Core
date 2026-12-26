@@ -192,23 +192,25 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
               onCheckedChange={(on) => set({ enabled: on })}
             />
           </Changed>
-          <Changed on={changed('provider')} className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor={`org-captcha-provider-${tenant}`}>
-              {to.provider}
-            </label>
-            <NativeSelect
-              disabled={saving}
-              id={`org-captcha-provider-${tenant}`}
-              value={provider}
-              onChange={(e) => pick(e.target.value as CaptchaProvider)}
-            >
-              {PROVIDERS.map((k) => (
-                <option key={k} value={k}>
-                  {to.providerOptions[k]}
-                </option>
-              ))}
-            </NativeSelect>
-            <p className="text-xs text-muted-foreground">{to.providerHelp}</p>
+          <Changed on={changed('provider')}>
+            <div className="grid gap-1.5 min-w-0">
+              <label className="text-sm font-medium" htmlFor={`org-captcha-provider-${tenant}`}>
+                {to.provider}
+              </label>
+              <NativeSelect
+                disabled={saving}
+                id={`org-captcha-provider-${tenant}`}
+                value={provider}
+                onChange={(e) => pick(e.target.value as CaptchaProvider)}
+              >
+                {PROVIDERS.map((k) => (
+                  <option key={k} value={k}>
+                    {to.providerOptions[k]}
+                  </option>
+                ))}
+              </NativeSelect>
+              <p className="text-xs text-muted-foreground">{to.providerHelp}</p>
+            </div>
           </Changed>
           {third && (
             <>
