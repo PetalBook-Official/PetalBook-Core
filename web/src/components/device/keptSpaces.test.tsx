@@ -548,6 +548,41 @@ describe('a sign-out that waits for the network', () => {
     expect(button(t.userMenu.signOut)).toBeDefined()
   })
 
+  it.each(['delete', 'send'])('is ended before the app is asked, after "%s": it never is', async (choice) => {
+    await ask(['account.signOut.cancel'], {})
+    let kept: () => void = () => undefined
+    // (Every start has modules of its own.)
+    const { syncedPrefs } = await import('@/lib/syncedPrefs')
+    const prefs = vi.spyOn(syncedPrefs()!, 'flush').mockReturnValue(new Promise((done) => (kept = done)))
+    await click(answer(choice))
+    await settle(
+      () => answer('stop')?.disabled === false && prefs.mock.calls.length > 0,
+      'the settings on their way',
+      750,
+    )
+    await click(answer('stop'))
+    await settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+    await act(async () => kept())
+    prefs.mockRestore()
+    expect(called('account.signOut')).toHaveLength(0)
+    expect(window.location.pathname).not.toBe('/login')
+    expect(button(t.userMenu.signOut)).toBeDefined()
+  })
+
+  it('is ended, and what the app says then is not asked about again', async () => {
+    let end: (why: unknown) => void = () => undefined
+    await ask(['account.signOut.cancel'], {
+      'account.signOut': () => new Promise((_, no) => (end = no)),
+      'account.signOut.cancel': () => end({ code: 'unsent' }),
+    })
+    await click(answer('send'))
+    await settle(() => called('account.signOut').length === 1, 'the app signs out', 750)
+    await click(answer('stop'))
+    await settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+    expect(called('account.signOut')).toHaveLength(1)
+    expect(window.location.pathname).not.toBe('/login')
+  })
+
   it('has no such button in an app that cannot end it', async () => {
     await ask([], { 'account.signOut': () => new Promise(() => undefined) })
     await click(answer('send'))
