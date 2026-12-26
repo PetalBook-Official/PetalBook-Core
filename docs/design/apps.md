@@ -1059,6 +1059,12 @@ an app". A shell that lists `signin.finish` does all of this:
   `keep` holds then too; a shell that does not list it is not called while texts are there.
 - A page that uses the engine on a phone adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
   spaces kept there, which go with the sign-out (server-spaces-offline.md §7).
+- A rejection has a `code`. `unsent`: there is something that was not sent, and the page asks what becomes of it.
+  `canceled` (the person closed the window that saves the files) is a cancellation: the page says nothing, the person
+  stays signed in, and the question is there again. `failed`, in an app that keeps spaces (its engine may be broken):
+  the page asks whether to delete what is on this device and sign out all the same, or to stay signed in, and only that
+  answer calls again, with `changes: 'discard'`. A first failure deletes nothing. When that call fails too, the page says
+  that signing out failed.
 
 Mobile only (a desktop shell does not list them; the web does not depend on
 them on desktop):
