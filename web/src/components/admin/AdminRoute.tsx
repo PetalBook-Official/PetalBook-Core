@@ -206,7 +206,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       .filter((s) => s.tabs.length > 0),
   )
   // How many open reports are past their time, at the item of the section (the list's own count, asked with one row).
-  const overdue = useReportsOverdue(sections.some((s) => s.key === 'reports')).data ?? 0
+  const overdue = useReportsOverdue(sections.some((s) => s.tabs.some((x) => x.key === 'reports'))).data ?? 0
   const person = first === 'user' && second !== undefined
   // The organization picked on the settings stays picked from one group to the next.
   const picked = new URLSearchParams(search).get('tenant')

@@ -238,6 +238,7 @@ export const consoleEn: ConsoleMessages = {
     'tenants/tenants': 'The organizations, and whether more than one is allowed.',
     'audit/audit': 'What administrators have done, newest first.',
     'reports/reports': 'What people reported to the site administrators, the earliest due first.',
+    'reports/words': 'Words that are refused, reported or always allowed in public text and names.',
     'announcements/announcements': 'Announcements to everyone: write, send and withdraw.',
     'feedback/feedback': 'What people sent to the administrators of this server, newest first.',
     'status/status': 'How the server is running right now.',
@@ -264,6 +265,8 @@ export const consoleEn: ConsoleMessages = {
     'storage/usage': (name) => `How much each person in ${name ?? 'this organization'} uses.`,
     'settings/settings': () => 'How each setting applies in this organization and its spaces, and who may change it.',
     'reports/reports': (name) => `What people reported inside ${name ?? 'this organization'}, the earliest due first.`,
+    'reports/words': (name) =>
+      `Words that are refused or reported in public text and names of ${name ?? 'this organization'}.`,
     'feedback/feedback': (name) =>
       `What people in ${name ?? 'this organization'} sent to its administrators, newest first.`,
   },

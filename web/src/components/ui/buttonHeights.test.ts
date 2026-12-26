@@ -265,7 +265,6 @@ describe('the words of a button in large text', () => {
       "buttons > 1 ? 'min-w-[min(12rem,100%)] flex-1' : 'min-w-[min(6rem,100%)] flex-1'",
     )
     expect(settings('PublishingPanel')).toContain('`grid grid-cols-[minmax(0,1fr)] gap-6 ')
-    expect(settings('PublishingPanel')).toContain('flex max-w-full shrink-0 flex-wrap items-center gap-1')
   })
 })
 

@@ -2,6 +2,7 @@
 
 import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
+import { pick } from '@/i18n/current'
 import { featureName } from '@/i18n/featureNames'
 import { formatBytes } from '@/lib/bytes'
 import { momentText, shortDate } from '@/lib/time'
@@ -347,6 +348,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     permission: str(b.permission),
     header: str(b.header),
     field: str(b.field),
+    words: Array.isArray(b.words) ? str(b.words.join(pick({ 'en-US': ', ', 'zh-CN': '、' }))) : undefined,
     quota: str(b.quota),
     scope: str(b.scope),
     feature: featureName(str(b.feature)),

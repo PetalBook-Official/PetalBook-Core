@@ -365,6 +365,15 @@ const DEFS: SiteSetting[] = [
     layers: ['site', 'tenant'],
     site: { value: 180, lower: { mode: 'allow' } },
   },
+  // What the word filter does with public text and names (docs/api.md, "The filter"). Its words, moderation.words,
+  // have routes of their own and are not in the lists of settings.
+  {
+    key: 'moderation.filter',
+    kind: 'choice',
+    layers: ['site', 'tenant'],
+    choices: ['off', 'flag', 'refuse'],
+    site: { value: 'refuse', lower: { mode: 'tighten' } },
+  },
   // The space whose pages are copied into each new person's personal space (docs/api.md, "Welcome pages"): a space id, empty for none.
   {
     key: 'welcome.space',
@@ -707,6 +716,7 @@ export const TENANT_KEYS: string[] = [
   'legal.contact',
   'moderation.respondHours',
   'moderation.keepDays',
+  'moderation.filter',
   'admin.viewAs.notify',
   'admin.viewAs.approval',
   'daily.own',

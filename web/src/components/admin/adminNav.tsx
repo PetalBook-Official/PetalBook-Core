@@ -23,6 +23,7 @@ import {
 import { SectionSkeleton } from '@/components/skeletons'
 import type { PermissionKey } from '@/api/types'
 import { tc } from '@/i18n/console'
+import { tfl } from '@/i18n/filter'
 import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
 import { tscim } from '@/i18n/scim'
@@ -81,6 +82,7 @@ const SiteFeedback = named(() => import('./FeedbackPanel'), 'SiteFeedback')
 const OrgFeedback = named(() => import('./FeedbackPanel'), 'OrgFeedback')
 const AnnouncementsPanel = named(() => import('./announcements/AnnouncementsPanel'), 'AnnouncementsPanel')
 const ReportsPanel = named(() => import('./ReportsPanel'), 'ReportsPanel')
+const WordsPanel = named(() => import('./WordsPanel'), 'WordsPanel')
 const SiteRequests = named(() => import('./SiteRequests'), 'SiteRequests')
 const ApprovalsPanel = named(() => import('./ApprovalsPanel'), 'ApprovalsPanel')
 const SiteDomains = named(() => import('./SiteDomains'), 'SiteDomains')
@@ -525,6 +527,14 @@ export const NAV: readonly NavSection[] = [
         wide: true,
         render: () => later(ReportsPanel),
         preload: ReportsPanel.ahead,
+      },
+      // The words of the word filter, the site's or the organization's (docs/api.md, "The filter").
+      {
+        key: 'words',
+        label: tfl.words.tab,
+        needs: 'tenant.settings.read',
+        render: () => later(WordsPanel),
+        preload: WordsPanel.ahead,
       },
     ],
   },

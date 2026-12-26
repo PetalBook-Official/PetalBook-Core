@@ -46,6 +46,7 @@
   "connection_missing",
   "connection_not_allowed",
   "connection_refused",
+  "content_refused",
   "copy_removed",
   "credential_needed",
   "default_follows_site",
@@ -314,5 +315,6 @@
   "viewer_cannot_own",
   "views_full",
   "welcome_space_unknown",
-  "welcome_too_large"
+  "welcome_too_large",
+  "words_full"
 ]

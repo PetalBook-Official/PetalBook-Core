@@ -1157,11 +1157,14 @@ function SignupStep({
   const [name, setName] = useState('')
   const [accept, setAccept] = useState(false)
   const [busy, setBusy] = useState(false)
+  // The filter refused the name: said at the field, with what was typed still in it.
+  const [nameError, setNameError] = useState('')
   const notice = useNotice()
   const setError = notice.say
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
+    setNameError('')
     if (!accept) {
       setError(tm.register.termsRequired)
       return
@@ -1180,6 +1183,7 @@ function SignupStep({
     } catch (err) {
       setBusy(false)
       if (err instanceof ApiError && err.code === 'signup_expired') onExpired(err.message)
+      else if (err instanceof ApiError && err.code === 'content_refused') setNameError(err.message)
       else setError(err instanceof ApiError ? err.message : t.login.failed)
       notice.settle()
     }
@@ -1198,7 +1202,11 @@ function SignupStep({
       <Field
         label={s.name}
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        error={nameError}
+        onChange={(e) => {
+          setName(e.target.value)
+          setNameError('')
+        }}
         autoComplete="name"
         className="h-10"
         autoFocus

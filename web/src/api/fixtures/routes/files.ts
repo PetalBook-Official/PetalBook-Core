@@ -29,6 +29,7 @@ import { pausedByStorage } from './pressure.ts'
 import { addToList } from './sharing.ts'
 import { actingTenant, HOME_ID, inOrganizations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
+import { refuseName } from '../data/words.ts'
 
 // The files uploaded to a space, by path, so the same bytes again are answered as stored already.
 const uploaded = new WeakMap<SpaceData, Set<string>>()
@@ -586,6 +587,7 @@ export const fileRoutes: Route[] = [
         checks: [],
         publishing: emptyPublishing(),
       }
+      refuseName(c.data, actingTenant(c), 'name', c.body.name)
       s.info = newSpace(c, c.body.name)
       // In the organization the request acts in. A person of organizations has only their personal space at home.
       const here = actingTenant(c)
@@ -654,6 +656,7 @@ export const fileRoutes: Route[] = [
     (c) => {
       if (c.data.auth.local) return patchLocalSpace(c)
       const s = spaceOf(c)
+      if (!s.info.personal && c.body.name !== s.info.name) refuseName(c.data, tenantOfSpace(s), 'name', c.body.name)
       Object.assign(s.info, c.body)
       return { ...memberInfo(c.data, s.info, c.now()), storage: { assets: 'local', cache: 'local', remote: null } }
     },

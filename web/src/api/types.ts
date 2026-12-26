@@ -165,7 +165,8 @@ export interface PageSharing {
   takenDown: boolean
   link: SharingLink | null
   // The space's public site, a switch of the step `anyone`; `url` and `slug` while the page is on it.
-  site: { offered: boolean; on: boolean; url: string; slug: string }
+  // `withheld`: the words that keep the public version from being served, [] for none; `on` stays true.
+  site: { offered: boolean; on: boolean; url: string; slug: string; withheld: string[] }
   // The people added by name, the last one first. `outside`: not in the space's organization.
   people: PagePerson[]
   // The addresses that wait, the last one first; none for who may not change the people.
@@ -807,6 +808,12 @@ export interface Publishing {
   takenDown: { at: string; reason: string; by: HandledBy } | null
   // How many public pages could not be stored (too large) and are not served.
   notPublished: number
+  // The public pages that are not served because the filter refuses their latest version, at most 100, and how many
+  // there are. They are not in `pages`.
+  withheld: WithheldPage[]
+  withheldCount: number
+  // The words of a public title that is not shown (the slug stands for it), [] otherwise.
+  titleWithheld: string[]
   pages: PublishedPage[]
   // The `after` of the next 200 pages, "" for none.
   next: string
@@ -814,7 +821,12 @@ export interface Publishing {
   githubPages: GithubPagesState | null
 }
 // GET .../publishing/name?name=: whether the space may be public under that name, as a save would say.
-export type PublishNameCheck = { available: true } | { available: false; reason: 'invalid' | 'taken' }
+export type PublishNameCheck = { available: true } | { available: false; reason: 'invalid' | 'taken' | 'refused' }
+export interface WithheldPage {
+  id: string
+  title: string
+  words: string[]
+}
 // The state of the GitHub Pages target (GET .../publishing, POST .../publishing/github-pages/publish).
 export interface GithubPagesState {
   repository: string
@@ -1653,6 +1665,8 @@ export type ErrorCode =
   | 'temporarily_unavailable'
   | 'tag_changed'
   | 'views_full'
+  | 'content_refused'
+  | 'words_full'
   | 'pin_limit'
   | 'page_people_limit'
   | 'share_reference'
@@ -4677,6 +4691,7 @@ export const NOTIFY_KINDS = [
   'attachments_auto_removed',
   'publishing_taken_down',
   'publishing_failed',
+  'publishing_withheld',
   'pages_left_on_github',
   'space_moved_tenant',
   'tenant_merged',
@@ -5387,9 +5402,11 @@ export interface ReportList {
   overdue: number
 }
 export interface ReportEntry {
-  // Null for a purged account.
+  // Null for a purged account, and for the word filter's entry.
   user: ReportPerson | null
   category: ReportCategory
+  // The word filter's entry: `text` is the words that matched, one a line.
+  filter: boolean
   text: string
   created: string
 }
@@ -5448,4 +5465,52 @@ export interface ReportCloseResult {
   action?: ReportAction
   // The new username, after `clear_profile`.
   username?: string
+}
+
+// --- the word filter (docs/api.md, "The filter") ---------------------------------------------------------------------
+
+export type RefusedNameField = 'name' | 'username' | 'organizationName' | 'organizationSlug'
+export type RefusedField = 'title' | 'slug' | 'folder' | 'body' | `field:${string}` | RefusedNameField
+// A match in a line of the visible text; `start` and `end` count UTF-16 units in `text`.
+export interface RefusedPlace {
+  field: RefusedField
+  word: string
+  text: string
+  start: number
+  end: number
+}
+// The body of 422 content_refused. A name has no `places`.
+export interface ContentRefused {
+  error: 'content_refused'
+  message: string
+  field: RefusedField
+  words: string[]
+  places?: RefusedPlace[]
+}
+export type WordList = 'refuse' | 'flag' | 'allow'
+// GET .../moderation/words. An organization has no `allow` and has `site`, how many of the site's words apply too.
+export interface ModerationWords {
+  refuse: string[]
+  flag: string[]
+  allow?: string[]
+  limit: number
+  // How many words of the server's own list there are; they are never listed.
+  builtin: number
+  site?: { refuse: number; flag: number }
+}
+export interface ModerationWordsChange {
+  list: WordList
+  add?: string[]
+  remove?: string[]
+}
+export interface ModerationWordsChanged extends ModerationWords {
+  changed: {
+    added: number
+    present: number
+    moved: number
+    removed: number
+    // At most 20 of `skippedCount`.
+    skipped: { word: string; reason: 'short' | 'long' | 'characters' }[]
+    skippedCount: number
+  }
 }

@@ -40,6 +40,7 @@ import { isMember, numberOf, withSharing } from '../data/sharing.ts'
 import type { DraftRec, SpaceData, StoredPage } from '../data/model.ts'
 import { find, paged, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { membershipsOf, tenantOfSpace } from '../places.ts'
+import { pageTexts, refuseText } from '../data/words.ts'
 import { commitDraft, newVersion } from './drafts.ts'
 import { assetName, dropSame, pageOf, revOf, sameParsed, spaceOf, writePage } from './files.ts'
 import { addressOf, checkSlug, publicOf, pushing, putOnSite, serving, slugsOf, takeOffSite } from './publish.ts'
@@ -109,6 +110,8 @@ function save(c: Ctx): PageSharing {
   if (!pairAllowed(c.data, s, pairOf(who, level)))
     throw new Refusal(409, 'setting_restricted', 'The settings do not allow this.', current)
   try {
+    if (wantSite && (!now.site.on || (slug !== undefined && slug !== now.site.slug)))
+      refuseText(c.data, tenantOfSpace(s), pageTexts(s, p, slug))
     if (wantSite) putOnSite(s, p, slug)
     else if (now.site.on) takeOffSite(s, p)
   } catch (e) {

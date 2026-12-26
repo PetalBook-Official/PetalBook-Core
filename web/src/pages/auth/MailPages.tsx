@@ -23,6 +23,7 @@ import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { ts } from '@/i18n/signin'
+import { refusalOf } from '@/components/moderation/refusal'
 
 // The pages of registration, email verification and password reset (docs/api.md, "Registration", "Email
 // verification", "Password reset"). Their links carry the token in the address fragment, read once and taken out of
@@ -190,6 +191,11 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
         setError(err.message)
         const sso = (err.body as { sso?: DiscoveredSSO } | undefined)?.sso
         if (sso) setSsoFor({ sso, email: email.trim() })
+      } else if (err instanceof ApiError && err.code === 'content_refused') {
+        const field = refusalOf(err)?.field
+        setFields({
+          [field === 'organizationName' ? 'orgName' : field === 'organizationSlug' ? 'orgSlug' : 'name']: err.message,
+        })
       } else if (err instanceof ApiError && err.code === 'invalid') setError(err.message)
       else setError(err instanceof ApiError ? err.message : t.auth.failed)
       settle()

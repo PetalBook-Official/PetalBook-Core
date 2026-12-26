@@ -14,10 +14,11 @@ import type {
   Passkey,
 } from '../../types.ts'
 import { rfc3339, newId, Refusal, reply, type Ctx, type Route } from '../kit.ts'
-import { actingTenant, currentTenantOf } from '../places.ts'
+import { actingTenant, currentTenantOf, HOME_ID } from '../places.ts'
 import { chooseUsername } from '../usernames.ts'
 import { current, view } from './auth.ts'
 import { resolveLanguage } from '../../../i18n/languages.ts'
+import { refuseName } from '../data/words.ts'
 
 // The person as the account's answers say them: without the permissions the session carries.
 const plain = (u: Parameters<typeof view>[0]) => {
@@ -166,6 +167,9 @@ export const accountRoutes: Route[] = [
     (c) => {
       const u = me(c)
       const a = c.data.area.account
+      if (c.body.name !== undefined && c.body.name !== u.name) refuseName(c.data, HOME_ID, 'name', c.body.name)
+      if (c.body.username !== undefined && c.body.username !== u.username)
+        refuseName(c.data, HOME_ID, 'username', c.body.username)
       if (c.body.username !== undefined) u.username = chooseUsername(c, u, c.body.username)
       if (c.body.name !== undefined) u.name = c.body.name
       // A language is read as the server reads one; one that reads as none is refused.

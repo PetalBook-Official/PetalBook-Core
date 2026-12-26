@@ -16,16 +16,20 @@ import {
   useSetLinkEnds,
   useSetPageSharing,
 } from '@/api/pageSharing'
+import { usePublishPage } from '@/api/hooks'
 import type {
   GeneralAccess,
   GeneralWho,
   PageLevel,
+  ContentRefused,
   PageOpener,
   PageSharing,
   PageSharingChange,
   SpaceInfo,
 } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
+import { RefusedNotice } from '@/components/moderation/RefusedNotice'
+import { refusalOf } from '@/components/moderation/refusal'
 import { ErrorState } from '@/components/common'
 import { Avatar } from '@/components/people/Avatar'
 import { settingsPath } from '@/components/settings/sections'
@@ -46,6 +50,7 @@ import { useLastingNotice, type Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
 import { tps } from '@/i18n/pageSharing'
+import { tfl } from '@/i18n/filter'
 import { allows, LEVELS, widens, type Question } from './general'
 import { ChoiceMenu, type Choice } from './GeneralSelect'
 import { AddPagePeople, PagePeople, type Candidate, type Leaving } from './PagePeople'
@@ -117,18 +122,26 @@ function Body({
   const [blocking, setBlocking] = useState<PageOpener | null>(null)
   // Back on a step the focus returns to where the next was opened from (`data-return`).
   const back = useRef('')
+  // What the filter refused of the last change: shown until the next one.
+  const [refused, setRefused] = useState<ContentRefused | null>(null)
+  const publish = usePublishPage()
   const v = query.data
   const busy = set.isPending || setEnds.isPending || renew.isPending
 
   const attempt = async (call: () => Promise<unknown>, done: string, failed: string) => {
     notice.say('')
+    setRefused(null)
     try {
       await call()
       toast.success(done)
     } catch (e) {
-      notice.say(t.fmt.labeled(failed, failureText(e)))
+      const why = refusalOf(e)
+      if (why) setRefused(why)
+      else notice.say(t.fmt.labeled(failed, failureText(e)))
     }
   }
+  const checkAgain = () =>
+    void attempt(() => publish.mutateAsync({ id: page, publish: true }), tfl.withheld.shown, tfl.withheld.checkFailed)
   const save = (change: PageSharingChange) =>
     void attempt(() => set.mutateAsync(change), change.who === 'members' ? tps.closed : tps.saved, tps.saveFailed)
   const saveEnds = (ends: string | null) => void attempt(() => setEnds.mutateAsync(ends), tps.endsSet, tps.endsFailed)
@@ -322,6 +335,10 @@ function Body({
           }
           people={people}
           view={view}
+          refused={refused}
+          checking={publish.isPending}
+          // Who may make pages public may ask for another check.
+          onCheck={can(space, 'manage') ? checkAgain : undefined}
           onAdd={() => {
             back.current = 'add'
             people.say('')
@@ -383,6 +400,9 @@ function Main({
   notice,
   people,
   view,
+  refused,
+  checking,
+  onCheck,
   onAdd,
   onRemove,
   onWho,
@@ -406,6 +426,9 @@ function Main({
   // Of the list of people.
   people: Notice
   view: ListView
+  refused: ContentRefused | null
+  checking: boolean
+  onCheck?: () => void
   onAdd: () => void
   onRemove: (x: Leaving) => void
   onWho: (who: GeneralWho) => void
@@ -427,7 +450,7 @@ function Main({
   // change it), else the page's own.
   const url = !v
     ? null
-    : v.site.on
+    : v.site.on && v.site.withheld.length === 0
       ? v.site.url
       : isLinkStep(v.general.who)
         ? v.link?.url || null
@@ -494,8 +517,10 @@ function Main({
             {v.link && <LinkRows v={v} busy={busy} onEnds={onEnds} onRenew={onRenew} />}
           </Reveal>
           <Reveal open={v.site.offered && (v.general.who === 'anyone' || v.site.on)}>
-            <Site v={v} busy={busy} onSite={onSite} />
+            <Site v={v} busy={busy || checking} onSite={onSite} onCheck={onCheck} />
           </Reveal>
+          {/* A refusal puts the sharing back to what it was, which may hide the row of the site: it stands apart. */}
+          <Reveal open={!!refused}>{refused && <RefusedNotice refused={refused} />}</Reveal>
           <Reveal open={!!v.link && (v.can.link || v.narrowOnly)}>
             <button
               type="button"
@@ -769,7 +794,18 @@ function LinkRows({
   )
 }
 
-function Site({ v, busy, onSite }: { v: PageSharing; busy: boolean; onSite: (on: boolean) => void }) {
+function Site({
+  v,
+  busy,
+  onSite,
+  onCheck,
+}: {
+  v: PageSharing
+  busy: boolean
+  onSite: (on: boolean) => void
+  onCheck?: () => void
+}) {
+  const withheld = v.site.withheld.join(tfl.refused.join)
   return (
     <div className="grid min-w-0 gap-1">
       <label className="flex min-h-9 min-w-0 items-center gap-3 text-sm">
@@ -781,7 +817,19 @@ function Site({ v, busy, onSite }: { v: PageSharing; busy: boolean; onSite: (on:
           onCheckedChange={onSite}
         />
       </label>
-      <Reveal open={v.site.on}>
+      <Reveal open={v.site.on && withheld !== ''}>
+        <div className="grid justify-items-start gap-2 pb-1">
+          <p role="status" className="text-xs break-words text-destructive">
+            {tfl.withheld.atPage(withheld)}
+          </p>
+          {onCheck && (
+            <Button type="button" variant="outline" size="sm" className="touch-hit-y" disabled={busy} onClick={onCheck}>
+              {tfl.withheld.checkAgain}
+            </Button>
+          )}
+        </div>
+      </Reveal>
+      <Reveal open={v.site.on && withheld === ''}>
         <p className="text-xs break-all text-muted-foreground">
           {tps.siteAddress}{' '}
           <a href={v.site.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">

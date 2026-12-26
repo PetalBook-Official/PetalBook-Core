@@ -6,8 +6,9 @@
 import type { MembershipRemovalPlan } from '../../types.ts'
 import type { Ctx, Route } from '../kit.ts'
 import { Refusal, add, find, newId, remove, reply, rfc3339 } from '../kit.ts'
-import { membershipsOf, tenantOfSpace } from '../places.ts'
+import { HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
 import { current } from './auth.ts'
+import { refuseName } from '../data/words.ts'
 
 const me = (c: Ctx) => {
   const u = current(c.data.auth)
@@ -184,6 +185,8 @@ export const orgRoutes: Route[] = [
       const slug = String(c.body?.slug ?? '')
       if (!/^[a-z0-9][a-z0-9-]{1,31}$/.test(slug) || !String(c.body?.name ?? '').trim())
         throw new Refusal(400, 'invalid', 'Slug is 2 to 32 characters of a-z, 0-9 and -.')
+      refuseName(c.data, HOME_ID, 'organizationName', c.body.name)
+      refuseName(c.data, HOME_ID, 'organizationSlug', slug)
       if (c.data.admin.tenants.some((t) => t.slug === slug))
         throw new Refusal(409, 'slug_taken', 'That organization address is taken.')
       const id = newId(c.data, 'tn')

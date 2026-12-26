@@ -1846,7 +1846,7 @@ function suite(target: Target) {
                 reason: null,
                 takenDown: false,
                 link: null,
-                site: { offered: false, on: false, url: '', slug: '' },
+                site: { offered: false, on: false, url: '', slug: '', withheld: [] },
                 space: { members: 1, general: MEMBERS },
                 people: [],
                 invited: [],

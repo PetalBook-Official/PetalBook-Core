@@ -26,6 +26,13 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   invites_full: (p) =>
     p.limit ? `此空间已有 ${p.limit} 个待接受的邀请，请先撤回部分邀请。` : '此空间待接受的邀请过多，请先撤回部分邀请。',
   too_many_new_people: (p) => (p.limit ? `一次最多可添加 ${p.limit} 位新用户。` : '一次添加的新用户过多，请减少人数。'),
+  content_refused: (p) =>
+    ['name', 'username', 'organizationName', 'organizationSlug'].includes(p.field ?? '')
+      ? '此名称无法使用，请更换。'
+      : p.words
+        ? `此内容无法公开，其中包含：${p.words}。请修改后重试。`
+        : '此内容无法公开，请修改后重试。',
+  words_full: (p) => (p.limit ? `每个词表最多 ${p.limit} 个词语，请先移除一些。` : '词表已满，请先移除一些词语。'),
   answer_reveals_secret: '对方的响应包含密钥，已被拒绝。',
   not_cached: (p) =>
     p.wait ? `这个空间的内容还不在服务器上，请 ${p.wait}后再试。` : '这个空间的内容还不在服务器上，请稍后再试。',

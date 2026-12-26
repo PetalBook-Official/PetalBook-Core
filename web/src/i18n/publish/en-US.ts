@@ -55,7 +55,7 @@ export const publishEn: PublishMessages = {
     notPublished: (n: number) =>
       `${n === 1 ? '1 page is' : `${n} pages are`} not published: too large for the space’s public store.`,
     unpublished: 'No longer public',
-    copy: 'Copy',
+    openPublic: 'Open public page',
     more: 'Show more',
     github: {
       title: 'GitHub Pages',
@@ -168,6 +168,7 @@ export const publishEn: PublishMessages = {
       current: 'This is the space’s public name now.',
       taken: 'Another space already has that name. Choose another.',
       invalid: 'The name is 1 to 63 lowercase letters, digits or “-”.',
+      refused: 'This name cannot be used. Choose another one.',
       failed: 'Could not check the name just now; saving checks it again.',
     },
     errors: {
@@ -304,6 +305,15 @@ export const publishEn: PublishMessages = {
     failed: {
       title: (space: string) => `“${space}” could not be published to GitHub Pages`,
       body: (target: string, error: string) => `${target}: ${error}`,
+    },
+    // `more`: how many pages beside the one named stopped being shown.
+    withheld: {
+      title: (page: string, more: number) =>
+        more > 0
+          ? `“${page}” and ${more} more ${more === 1 ? 'page is' : 'pages are'} not shown publicly`
+          : `“${page}” is not shown publicly`,
+      body: (words: string) => `The latest version contains: ${words}.`,
+      join: ', ',
     },
   },
 }

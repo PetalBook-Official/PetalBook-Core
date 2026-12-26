@@ -44,6 +44,7 @@ export const notifyZhCN = {
     attachments_auto_removed: '附件已自动清理',
     publishing_taken_down: '公开页面被下线',
     publishing_failed: '发布失败',
+    publishing_withheld: '公开页面未显示',
     pages_left_on_github: '页面留在了 GitHub 上',
     space_moved_tenant: '空间迁移到其他组织',
     tenant_merged: '组织已合并',
