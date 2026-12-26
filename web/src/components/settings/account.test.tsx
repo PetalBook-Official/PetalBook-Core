@@ -456,6 +456,14 @@ describe('the list of sign-in methods', () => {
     expect(document.querySelector('#passkeys-heading')).toBeNull()
   })
 
+  it('says that the time is that of a sign-in: a method that only verified the person did not sign them in', async () => {
+    await open('/settings/security', { providers: [company], data: (d) => d.area.account.links.push(linkOf()) })
+    await settle(() => rowOf('identity:id1') !== null, 'the list')
+    expect(document.querySelector('thead')!.textContent).toContain('上次登录')
+    expect(rowOf('identity:id1')!.textContent).toContain('还没有用它登录过')
+    expect(cardOf('password')!.textContent).toContain('上次登录')
+  })
+
   it('shows when a method was last used, from the server', async () => {
     await open('/settings/security')
     await settle(() => rowOf('password') !== null, 'the list')

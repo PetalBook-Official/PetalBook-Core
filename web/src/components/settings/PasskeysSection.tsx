@@ -69,7 +69,7 @@ export function PasskeysSection({ account, onAdded }: { account: AccountInfo; on
               </div>
               <div className="text-xs break-words text-muted-foreground">
                 {ts.passkeys.created(absoluteTime(p.created))} ·{' '}
-                {p.lastUsed ? ts.passkeys.lastUsed(absoluteTime(p.lastUsed)) : ts.passkeys.neverUsed}
+                {p.lastUsed ? ts.methods.lastUsed(absoluteTime(p.lastUsed)) : ts.methods.neverUsed}
               </div>
             </div>
             <div className="flex gap-2">
