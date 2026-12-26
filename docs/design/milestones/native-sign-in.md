@@ -1581,7 +1581,7 @@ included.
 2. `POST /oauth/revoke` with the refresh token. If the network is down it is
    retried at the next start; the token is kept encrypted until then, marked
    for revocation, and not otherwise used. **The exception is a system without a key store**
-   (§12.3), where the token is never written: signed out there without a network, and quit
+   (§5.6), where the token is never written: signed out there without a network, and quit
    before it is back, the app cannot tell the server any more. The person is signed out on
    this device all the same; the device stays in the list of "Signed-in devices" until it is
    removed there.
