@@ -102,6 +102,8 @@ type jrec struct {
 	// moves with its folder unchanged, its content (Rev) a blob Git has or the
 	// file itself has. Nothing is replayed for it.
 	Ref bool `json:"ref,omitempty"`
+	// Size is how long the content of a new file is that the file itself has.
+	Size int64 `json:"sz,omitempty"`
 	// blob is the file a "p" record's content is staged in (set when the
 	// journal is read), "" for content in the record.
 	blob string
@@ -490,6 +492,7 @@ type txFile struct {
 	dir            bool
 	dev, ino       uint64 // a folder's identity (fileID), 0 when not known
 	ref            bool   // content not journaled (jrec.Ref)
+	size           int64  // of a new file that is ref (jrec.Size)
 }
 
 // appendTx journals a transaction, durably: an "x" record by by, a "p" record
@@ -529,7 +532,7 @@ func (b *txBuild) add(f txFile) error {
 	if b.err != nil {
 		return b.err
 	}
-	r := jrec{Op: "p", Path: f.path, Old: f.old, Rev: f.rev, From: f.from, Dir: f.dir, Dev: f.dev, Ino: f.ino, Ref: f.ref}
+	r := jrec{Op: "p", Path: f.path, Old: f.old, Rev: f.rev, From: f.from, Dir: f.dir, Dev: f.dev, Ino: f.ino, Ref: f.ref, Size: f.size}
 	switch {
 	case f.dir || f.ref:
 	case len(f.data) > txInline || b.inline+len(f.data) > txInlineTotal:

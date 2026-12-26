@@ -1203,8 +1203,9 @@ type fileWrite struct {
 	// ref says the content is not journaled but is the file itself, whose
 	// blob id is rev (an upload too large for a record): at the next start a
 	// file that has it is committed, and none is made.
-	ref bool
-	rev string
+	ref  bool
+	rev  string
+	size int64 // of a ref, for a space kept without a repository
 }
 
 // writeTx is a transaction journaled by journalFiles: applied once its
@@ -1229,7 +1230,7 @@ func (t *txn) journalFiles(ws ...fileWrite) (*writeTx, error) {
 		}
 		switch {
 		case w.ref:
-			f.rev, f.ref = w.rev, true
+			f.rev, f.ref, f.size = w.rev, true, w.size
 		case !w.del:
 			f.rev, f.data = page.Rev(w.data), w.data
 		}

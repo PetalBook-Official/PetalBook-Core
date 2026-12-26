@@ -67,6 +67,9 @@ type record struct {
 	// is in the file only (an attachment kept beside the pages) is not.
 	FromText bool `json:"fromText,omitempty"`
 	ToText   bool `json:"toText,omitempty"`
+	// InFolder: the content of To is new, and only the file at To.Path has it, as
+	// it is too large to be here too.
+	InFolder bool `json:"inFolder,omitempty"`
 
 	from, to []byte
 }

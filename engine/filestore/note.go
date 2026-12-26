@@ -380,6 +380,7 @@ func (p *planned) set(ctx context.Context, k key, to side, data []byte) error {
 			to.Mode = modeFile
 		}
 	}
+	r.InFolder = data == nil && r.InFolder && to.Blob == r.To.Blob
 	r.To, r.to = to, data
 	if !to.none() {
 		p.at[to.Path] = k
@@ -400,7 +401,7 @@ func (p *planned) drop(ctx context.Context, k key, path string) error {
 	if err != nil {
 		return err
 	}
-	r.To, r.to = side{}, nil
+	r.To, r.to, r.InFolder = side{}, nil, false
 	p.at[path] = ""
 	return nil
 }
@@ -483,6 +484,14 @@ func (p *planned) add(ctx context.Context, f gitstore.Noted) error {
 					return err
 				}
 			}
+		} else if f.Size > 0 && !ok {
+			k := fileKey(f.Path)
+			to.Size = f.Size
+			if err := p.set(ctx, k, to, nil); err != nil {
+				return err
+			}
+			p.next[k].InFolder = true
+			return nil
 		} else {
 			// A file nobody knew, that lay in the folder: as it is.
 			b, err := osfile.ReadFile(p.s.abs(f.Path))
@@ -886,6 +895,17 @@ func (s *Store) putRight(ctx context.Context) (moved []string, err error) {
 			return moved, err
 		}
 		if !have {
+			if rec := s.recs[r.key]; rec != nil && rec.InFolder && rec.From.none() && s.isOpen(r.side.Path) {
+				// The change was cut short before the file had its name.
+				if err := os.Remove(s.recordPath(r.key)); err != nil && !gone(err) {
+					return moved, err
+				}
+				s.forget(r.key)
+				if err := osfile.SyncDir(s.opt.Unsent); err != nil {
+					return moved, err
+				}
+				continue
+			}
 			s.opt.Log("a file of the space is damaged, and is kept nowhere else on this device", "path", r.side.Path)
 			continue
 		}
@@ -926,6 +946,12 @@ func (s *Store) putRight(ctx context.Context) (moved []string, err error) {
 	// Not before the files are right: they are compared with their records.
 	_, err = s.dropFinished()
 	return moved, err
+}
+
+// isOpen says whether a change that a stop cut short is about the file at p. Hold
+// mu.
+func (s *Store) isOpen(p string) bool {
+	return slices.ContainsFunc(s.open, func(f gitstore.Noted) bool { return f.Path == p })
 }
 
 // noted are the paths of the batch that is being placed, with the content each
