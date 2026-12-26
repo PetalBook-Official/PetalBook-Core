@@ -34,7 +34,7 @@ The limits are in `api/limits.ts`. A request ends when its first byte, its next 
 - Any answer of the server's makes it good again, also a late one.
 - Bytes that arrive or go out are proof for 10 seconds.
 - One ping at a time, shared by all. It goes out at once when a person waits, otherwise within 3 seconds at random.
-- While away the next pings follow after 5, 10, 20, 40 and then every 60 seconds, each up to half longer or shorter; at once when the network changes, the window is looked at again, or somebody presses Try again. A hidden window asks only while it holds unsent text, or when a poll of its own is due (the notices a person wants while looking elsewhere).
+- While away the next pings follow after 5, 10, 20, 40 and then every 60 seconds, each up to half longer or shorter; in a window that is visible after 15 seconds at most, unless the server or its gateway says that it is not up: the system does not always tell of a network that returns. At once when the network changes, the window is looked at or focused again, or somebody presses Try again. A hidden window asks only while it holds unsent text, or when a poll of its own is due (the notices a person wants while looking elsewhere).
 - `navigator.onLine` is a hint. It never decides alone.
 - A timer that fires more than 10 seconds late means that the computer slept: what was on its way is ended, and nothing is judged for 5 seconds.
 - All times come from `lib/clock.ts`: `performance.now()`, and the date where it runs ahead of it, because on macOS and Linux the former stands still during sleep. A date set back moves nothing.
@@ -85,6 +85,7 @@ Over HTTP/1.1 a browser opens 6 connections to a server. At most 4 reads run at 
 ## What is said
 
 - The label at the bottom of the window (`lib/connectionLabel.ts`) follows more slowly than the state: it appears after 2 seconds away and goes after 3 seconds good. Away again within 2 minutes, it stays until 30 seconds passed without a failure.
+- On this computer's own pages nothing is connected: what does not answer is the app itself (its engine starts again). All of these words are others there ("PetalBook is not responding"; `local` in `i18n/connection`).
 - **The bar at the top** (`components/OfflineBar`, `lib/offlineBar`) says "Not connected" in the label's place, on every page with the app around it, the administration included, and on a page shared from outside, also for a reader without an account. The sign-in pages, the screen before the session is read and the print view keep the label. "Unstable", "slow" and "loading" are always the label's.
   - It is the announcement bar's row (`layout/TopRow`), on a gray that no announcement has, with Try again and nothing to close. It comes with the label. When the label goes, it says "Connected again" for 2 seconds, and goes.
   - A connection that comes and goes does not move the page each time: while the label says "unstable", the bar comes back only after 10 seconds away. After such a return it does not say "Connected again".

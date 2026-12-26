@@ -22,6 +22,9 @@ export const pace = {
   second: 8_000,
   // While away: each wait is up to half longer or shorter at random; the last one repeats.
   away: [5_000, 10_000, 20_000, 40_000, 60_000],
+  // In a window somebody looks at the wait is no longer than this, unless it is a server's fault: a ping that reaches
+  // nothing costs nobody anything, and a network that returns is not always told of (a tunnel, a router).
+  near: 15_000,
   awayPing: 10_000,
   // Bytes that arrived prove the connection for this long; a request that is silent for as long is ended when the
   // state becomes away.
@@ -300,7 +303,8 @@ export class Connection {
   // While away: the next ping, later each time. A hidden window with nothing to send asks when it is looked at again.
   private wait() {
     if (!this.deps.visible() && !this.deps.waiting()) return
-    const ms = pace.away[Math.min(this.step++, pace.away.length - 1)]
+    const longest = this.deps.visible() && this.why !== 'server' ? pace.near : Infinity
+    const ms = Math.min(pace.away[Math.min(this.step++, pace.away.length - 1)]!, longest)
     this.ask(ms * (0.5 + this.deps.random()))
   }
 }

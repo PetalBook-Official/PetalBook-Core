@@ -150,6 +150,8 @@ export function watchConnection(unsent: () => boolean): void {
   document.addEventListener('visibilitychange', () => {
     if (!hidden()) check()
   })
+  // A window beside others is seen all the time: that somebody comes back to it is told by the focus alone.
+  window.addEventListener('focus', check)
 
   // React Query asks its polls only while the page has the focus: it has none while PetalBook is away.
   focusManager.setEventListener((focus) => {

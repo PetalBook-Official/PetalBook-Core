@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -31,6 +32,7 @@ import { EditorSession } from '@/components/editor/EditorSession'
 import { knownPage, useKnownDocument, useKnownHead, type KnownDocument } from '@/components/editor/PageHead'
 import { KeptBar, KeptPage, putBack, useLate, type KeptNote } from '@/components/editor/KeptPage'
 import { StillBar } from '@/components/editor/StillBar'
+import { makeUnderBar, UnderBar, UnderBarContext } from '@/components/editor/UnderBar'
 import { useStillPage } from '@/components/editor/stillPage'
 import { StillTap } from '@/components/editor/stillTap'
 import { unreadPage, type UnreadPage } from '@/components/editor/unreadPage'
@@ -56,15 +58,19 @@ const onReach = (fn: () => void) => {
 const isPassing = (e: Error) => isLost(e) || (e instanceof ApiError && (e.status >= 500 || e.status === 429))
 
 export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
-  // The line above a page that is shown as it was kept comes and goes over whatever the page is drawn as.
+  // The line of a page that is shown as it was kept comes and goes under whichever bar the page has by then.
   const [note, setNote] = useState<KeptNote | null>(null)
+  const [under] = useState(makeUnderBar)
   return (
-    <>
-      <Reveal edge open={!!note}>
-        {note && <KeptBar note={note} />}
-      </Reveal>
+    <UnderBarContext value={under}>
+      {createPortal(
+        <Reveal edge open={!!note}>
+          {note && <KeptBar note={note} />}
+        </Reveal>,
+        under,
+      )}
       <PageLoader space={space} id={id} frame={frame} onKept={setNote} />
-    </>
+    </UnderBarContext>
   )
 }
 
@@ -320,12 +326,17 @@ function FrameBar({
     const folder = knownPage(qc, space, id)?.folder
     return folder ? urls.folder(folder) : urls.home()
   }
-  if (frame.kind === 'page')
-    return <StillBar space={space} id={id} known={known} up={up} onPress={onPress} fixed={fixed} />
   return (
-    <TopBar variant="panel">
-      <PeekControls frame={frame} id={id} />
-    </TopBar>
+    <>
+      {frame.kind === 'page' ? (
+        <StillBar space={space} id={id} known={known} up={up} onPress={onPress} fixed={fixed} />
+      ) : (
+        <TopBar variant="panel">
+          <PeekControls frame={frame} id={id} />
+        </TopBar>
+      )}
+      <UnderBar />
+    </>
   )
 }
 

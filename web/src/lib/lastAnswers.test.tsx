@@ -270,6 +270,24 @@ describe('a page opened before', () => {
     globalThis.fetch = wire
   }, 40_000)
 
+  it('its line stands under the bar of the page, and the editor takes it over', async () => {
+    const id = await visited()
+    net.fault(/./, { kind: 'reset' })
+    await start(pageAt(id))
+    await settle(() => text().includes(tcn.kept.later), 'the line', 750)
+    const line = () => document.querySelector('[data-slot="under-bar"]')
+    const bar = () => document.querySelector('header')!
+    expect(line()!.textContent).toContain(tcn.kept.later)
+    expect(bar().compareDocumentPosition(line()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const before = line()
+    net.clear()
+    const { connection } = await import('@/api/exchange')
+    await act(async () => connection.check(true))
+    await settle(() => editor() !== null, 'the editor', 750)
+    expect(line()).toBe(before)
+    await settle(() => !text().includes(tcn.kept.later), 'the line gone', 200)
+  }, 40_000)
+
   it('one never opened says that it is not on this device', async () => {
     await visited()
     const id = addPage('nothing', '没有打开过')
