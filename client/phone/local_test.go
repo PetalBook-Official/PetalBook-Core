@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -16,10 +17,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/localapi"
+	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/engine/gitstore"
 )
 
 // own is a device with pages of its own.
@@ -437,6 +441,35 @@ func TestPauseWritesTheDrafts(t *testing.T) {
 	if n := inFiles("typed after it"); n != 0 {
 		t.Error("a draft is written at once after Resume")
 	}
+}
+
+// foldStore is a store with a database that Pause has to fold, and that receives nothing.
+type foldStore struct {
+	gitstore.Keeper
+	folded *atomic.Int32
+}
+
+func (f foldStore) Fold(context.Context) error { f.folded.Add(1); return nil }
+
+func (f foldStore) Close() error { return f.Keeper.(io.Closer).Close() }
+
+func TestPauseFoldsTheStores(t *testing.T) {
+	was, folded := localStore, new(atomic.Int32)
+	defer func() { localStore = was }()
+	localStore = func(lay spaces.Layout, id string, log *slog.Logger) gitstore.Keeper {
+		return foldStore{was(lay, id, log), folded}
+	}
+	o := newOwn(t)
+	at := o.first(t)
+	o.make(t, at, "One", "one\n")
+	o.ok(t, "POST", "/api/spaces", obj{"name": "Not open"})
+	if err := o.l.Pause(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := folded.Load(); n != 1 {
+		t.Errorf("%d stores were folded, not the one that is open", n)
+	}
+	o.close(t)
 }
 
 // The removal of a space that is killed anywhere is not begun, or finished by the next

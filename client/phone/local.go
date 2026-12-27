@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -62,6 +63,8 @@ type Local struct {
 	files  *parts
 	record *handover
 	spare  spare
+	// stores has the store of every space that was opened, by its id.
+	stores sync.Map
 	// paused: between Pause and Resume.
 	paused atomic.Bool
 
@@ -75,8 +78,8 @@ const keepFree = 64 << 20
 // localStep, a test's, is told where the removal of a space is.
 var localStep func(dir, step string)
 
-// localStore is what keeps a space of the device's own.
-func localStore(lay spaces.Layout, id string, log *slog.Logger) gitstore.Store {
+// localStore is what keeps a space of the device's own (a variable for a test).
+var localStore = func(lay spaces.Layout, id string, log *slog.Logger) gitstore.Keeper {
 	return filestore.New(filestore.Options{Root: lay.Root(spaces.Entry{ID: id}), State: lay.StateDir(id), Unsent: filepath.Join(lay.StateDir(id), "unsent"), Kept: lay.KeptDir(id), Space: id,
 		Log: func(msg string, args ...any) { log.Warn(msg, append(args, "space", id)...) }})
 }
@@ -155,6 +158,7 @@ func (l *Local) open(ctx context.Context) (err error) {
 			// The databases of a space take some room only to be opened.
 			l.spare.give()
 			defer l.spare.take()
+			l.stores.Store(s.ID, o.Store)
 			return space.Open(o)
 		}
 	}
@@ -332,8 +336,10 @@ func (l *Local) fold(ctx context.Context) error {
 	for _, id := range ids {
 		errs = append(errs, l.api.CommitDrafts(ctx, id))
 	}
-	l.mgr.EachOpen(func(_ spaces.Entry, sp *space.Space) {
-		if f, ok := sp.Taker().(folder); ok {
+	// A space that is closed has folded its own.
+	l.mgr.EachOpen(func(s spaces.Entry, _ *space.Space) {
+		store, _ := l.stores.Load(s.ID)
+		if f, ok := store.(folder); ok {
 			errs = append(errs, f.Fold(ctx))
 		}
 	})
