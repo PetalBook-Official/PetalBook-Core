@@ -73,6 +73,9 @@ import { RememberAccount } from '@/components/auth/RememberAccount'
 import { AuthFallback } from '@/components/auth/AuthFallback'
 import { liftCover, useHoldCover } from '@/components/ui/cover'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
+import { openDevicePages, unanswered, useDevicePlace } from '@/components/auth/useDevicePlace'
+import { Button } from '@/components/ui/button'
+import { te } from '@/i18n/entry'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
 import { MY_EXPORTS_PATH } from '@/components/settings/sections'
@@ -258,6 +261,8 @@ function AuthGate() {
   // A tab that views the app as a person is not that person's browser.
   const own = session.data?.viewAs ? undefined : session.data?.user
   useAdoptAccountLanguage(session.data !== undefined, own?.id ?? null, own?.lang)
+  // A phone's app: the pages of this device, where the server cannot be reached.
+  const place = useDevicePlace()
   if (session.isPending) return <PageFallback />
   // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.
   if (viewAsId() !== null) {
@@ -277,15 +282,35 @@ function AuthGate() {
   }
   // Only when there is nothing to go on: a failed refresh in the background
   // (offline for a moment) must not take away the page someone is typing in.
-  if (session.isError && !session.data)
+  if (session.isError && !session.data) {
+    // With nobody signed in the way on is the sign-in page, which says why it has no form and offers these pages.
+    if (place.nobody && unanswered(session.error)) {
+      if (place.pending) return <AuthFallback />
+      if (place.local) return <Navigate to={signedOutUrl(browserAddress())} replace />
+    }
+    const { local } = place
     return (
       <ErrorState
         place="screen"
         message={session.error.message}
         onRetry={() => void session.refetch()}
         error={session.error}
+        elsewhere={
+          local?.used && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              className="px-5"
+              onClick={() => void openDevicePages(local)}
+            >
+              {te.open}
+            </Button>
+          )
+        }
       />
     )
+  }
   const s = session.data
   if (s.mode === 'accounts') {
     if (s.setup) return <Navigate to="/setup" replace />
