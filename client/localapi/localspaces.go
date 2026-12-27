@@ -39,9 +39,12 @@ func (l *Local) spaceOf(e spaces.Entry) Space {
 		s.VisitedAt = &at
 	}
 	if l.opt.Manage != nil {
-		s.Path = l.opt.Manage.Root(e)
+		root := l.opt.Manage.Root(e)
+		if !l.opt.Manage.Sealed() {
+			s.Path = root
+		}
 		s.Managed = l.opt.Manage.Layout().Managed(e)
-		s.Icon = SpaceIconOf(e.ID, space.IconAt(s.Path))
+		s.Icon = SpaceIconOf(e.ID, space.IconAt(root))
 	} else if l.opt.Space != nil && e.ID == LocalSpaceID {
 		s.Icon = SpaceIconOf(e.ID, l.opt.Space.Icon())
 	}
@@ -147,6 +150,9 @@ func (l *Local) createSpace(c *Call) {
 			l.remoteFailed(c.W, err)
 			return
 		}
+	case req.Path != "" && l.opt.Manage.Sealed():
+		WriteError(c.W, http.StatusBadRequest, "invalid", "This engine keeps its spaces in folders of its own only.")
+		return
 	case req.Path != "":
 		e, err = l.opt.Manage.Adopt(c.R.Context(), req.Path, req.Name, req.Inbox)
 	default:
@@ -182,6 +188,7 @@ func (l *Local) patchSpace(c *Call) {
 
 // deleteSpace is DELETE /api/spaces/{space}: the space is forgotten and its
 // folder stays; ?files=delete deletes the folder too, for one the engine made.
+// Where nobody can get at the folders (spaces.ServiceOptions.Sealed) it always goes.
 func (l *Local) deleteSpace(c *Call) {
 	deleteFiles := false
 	switch c.R.URL.Query().Get("files") {

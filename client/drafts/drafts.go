@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
@@ -69,6 +70,9 @@ const (
 type Config struct {
 	Idle, Max, Tick time.Duration
 	Now             func() time.Time // default time.Now
+	// OpensFull has New succeed on a disk that takes nothing: the due times stay as
+	// they were.
+	OpensFull bool
 }
 
 // Draft is a stored draft.
@@ -232,7 +236,7 @@ func New(ctx context.Context, db DB, sp Spaces, cfg Config, log *slog.Logger) (*
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := userstate.RescheduleDrafts(ctx, db.Q(), cfg.Idle, cfg.Max); err != nil {
+	if err := userstate.RescheduleDrafts(ctx, db.Q(), cfg.Idle, cfg.Max); err != nil && !(cfg.OpensFull && filestore.NoRoom(err)) {
 		return nil, err
 	}
 	now := cfg.Now

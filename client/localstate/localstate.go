@@ -292,7 +292,7 @@ func (s *State) prepare(ctx context.Context) error {
 			return err
 		}
 		if tables != 0 {
-			return errors.New("the file is not an engine's state: it has tables and no schema version")
+			return errNotOurs
 		}
 		if _, err := q.Exec(ctx, schema+copiesSchema); err != nil {
 			return err

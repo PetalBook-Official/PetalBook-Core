@@ -133,7 +133,11 @@ type LocalOptions struct {
 	// that may make requests: a development server on another port that
 	// proxies to this one.
 	AllowOrigins []string
-	Logger       *slog.Logger
+	// FileRoom says whether size bytes more of files (an attachment, what an import
+	// unpacks to) may be written to this device; its error refuses them before the
+	// first is written. Nil: they may, as long as the disk takes them.
+	FileRoom func(size int64) error
+	Logger   *slog.Logger
 	// Created is when the person came to be, as the session shows it (the
 	// time NewLocal is called when zero).
 	Created time.Time
@@ -343,7 +347,7 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	if l.spaces == nil {
 		l.spaces = spaces.NewFixed(LocalSpaceID, opt.Space, opt.Inbox)
 	}
-	drf, err := drafts.New(ctx, opt.State, localSpaces{l}, drafts.Config{Idle: opt.DraftIdle, Max: opt.DraftMax, Tick: opt.DraftTick}, opt.Logger)
+	drf, err := drafts.New(ctx, opt.State, localSpaces{l}, drafts.Config{Idle: opt.DraftIdle, Max: opt.DraftMax, Tick: opt.DraftTick, OpensFull: opt.Manage != nil && opt.Manage.Sealed()}, opt.Logger)
 	if err != nil {
 		return nil, err
 	}
@@ -661,8 +665,13 @@ func (h localHost) Personal(ctx context.Context, _ string) (*space.Space, func(c
 // PermanentPrefsError: the engine has no policy that can refuse a write for good.
 func (h localHost) PermanentPrefsError(error) bool { return false }
 
-// Room is always there: the engine has no quotas.
-func (h localHost) Room(*Call, int64) error { return nil }
+// Room: the engine has no quotas, only the disk (LocalOptions.FileRoom).
+func (h localHost) Room(_ *Call, size int64) error {
+	if h.l.opt.FileRoom == nil {
+		return nil
+	}
+	return h.l.opt.FileRoom(size)
+}
 
 // Fail: the engine has one answer of its own, for a device with no room left.
 func (h localHost) Fail(w http.ResponseWriter, err error) bool {
@@ -728,7 +737,7 @@ func (h localHost) Session(*Call) (any, error) {
 	out := localSession{Mode: "single", DefaultLanguage: locale.Default, User: localUser{ID: LocalUserID, Username: "local", Name: "Local user", Role: "admin",
 		Created: RFC3339(h.l.opt.Created), SiteAdmin: true, Permissions: localPermissions, Tenants: []struct{}{}, Current: localTenant}}
 	if h.l.opt.Manage != nil {
-		out.Local = &localInfo{MultiSpace: true, Folders: true, Sync: h.l.opt.Remote != nil}
+		out.Local = &localInfo{MultiSpace: true, Folders: !h.l.opt.Manage.Sealed(), Sync: h.l.opt.Remote != nil}
 	}
 	return out, nil
 }
