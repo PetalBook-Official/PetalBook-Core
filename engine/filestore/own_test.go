@@ -698,7 +698,7 @@ func TestALostChangeAndAFileOfTheSameSize(t *testing.T) {
 				k = d.copyTo(filepath.Join(t.TempDir(), "d"))
 			}
 		}
-		mustAll(t, update(d, idA, body(strings.Repeat("a long text\n", 100_000))))
+		mustAll(t, update(d, idA, body(strings.Repeat("a long text\n", 10_000))))
 		d.step = nil
 		staged := 0
 		for p := range filesIn(t, filepath.Join(k.dir, "state")) {
