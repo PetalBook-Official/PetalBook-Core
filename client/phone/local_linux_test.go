@@ -210,6 +210,143 @@ func TestAKilledApp(t *testing.T) {
 	t.Logf("%d pages, %d spaces, %d removed", len(pages), len(spaces), removed)
 }
 
+// versionsUntilKilled saves a page again and again, and removes attachments and puts them
+// back, and says each thing before it is asked and once it was answered.
+func versionsUntilKilled(t *testing.T, dir string) {
+	o := &own{dir: dir}
+	if err := o.open(); err != nil {
+		fmt.Println("failed", err)
+		os.Exit(1)
+	}
+	at := o.first(t)
+	id := ""
+	for _, it := range o.ok(t, "GET", at+"/pages?limit=9", nil)["items"].([]any) {
+		id = it.(obj)["id"].(string)
+	}
+	old := o.ok(t, "GET", at+"/checks", nil)["items"].([]any) // what was put back is not old any more
+	for i := 0; ; i++ {
+		text := fmt.Sprintf("text-%d-%d", os.Getpid(), i)
+		o.save(t, at, id, "", text+"\n")
+		fmt.Println("saved", text)
+		if i >= len(old) {
+			continue
+		}
+		file := old[i].(obj)["path"].(string)
+		fmt.Println("asked", file)
+		o.ok(t, "POST", at+"/attachments/cleanup", obj{"paths": []string{file}})
+		fmt.Println("gone", file)
+		if i%2 == 0 {
+			fmt.Println("asked", file)
+			o.ok(t, "POST", at+"/attachments/restore", obj{"paths": []string{file}})
+			fmt.Println("there", file)
+		}
+	}
+}
+
+// Killed anywhere, every version that was answered is in the history, and each
+// attachment is in the space or among the removed, as was answered last.
+func TestVersionsOfAKilledApp(t *testing.T) {
+	if dir := os.Getenv(childEnv); dir != "" {
+		versionsUntilKilled(t, dir)
+	}
+	t.Parallel()
+	var clock ago
+	clock.set(20 * days)
+	o := clock.own(t)
+	at := o.first(t)
+	id := o.make(t, at, "One", "text-0\n")
+	files := map[string]string{}
+	for i := range 60 {
+		text := fmt.Sprintf("picture %d", i)
+		name := fmt.Sprintf("p%d", i)
+		files[o.ok(t, "POST", at+"/pages/"+id+"/assets?name="+name+".png", o.send(t, at, name, []byte(text)))["path"].(string)[1:]] = text
+	}
+	clock.set(0)
+	o.close(t)
+	saved, sure := []string{"text-0"}, map[string]string{} // what became of an attachment, "asked" when it is not known
+	for name := range files {
+		sure[name] = "there"
+	}
+	for round := range 12 {
+		c := child(t, o.dir)
+		out, err := c.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		answers := 1 + rand.IntN(20)
+		for in := bufio.NewScanner(out); in.Scan(); {
+			if answers--; answers == 0 {
+				time.AfterFunc(time.Duration(rand.IntN(6000))*time.Microsecond, func() { c.Process.Kill() })
+			}
+			switch f := strings.Fields(in.Text() + " "); {
+			case len(f) == 0:
+			case f[0] == "saved":
+				saved = append(saved, f[1])
+			case f[0] == "asked" || f[0] == "there" || f[0] == "gone":
+				sure[f[1]] = f[0]
+			case f[0] == "failed" || f[0] == "---":
+				t.Fatal(in.Text())
+			}
+		}
+		c.Wait()
+		if round%4 == 3 {
+			if err := os.RemoveAll(filepath.Join(o.dir, "state")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		o.start(t)
+		got := o.versions(t, at, id)
+		if now := o.texts(t, at)["One"]; now != got[0] {
+			t.Errorf("round %d: the page is %q, its newest version %q", round, now, got[0])
+		}
+		slices.Reverse(got)
+		n := 0
+		for _, text := range got {
+			if n < len(saved) && text == saved[n]+"\n" {
+				n++
+			}
+		}
+		if n != len(saved) || len(got) > len(saved)+round+1 {
+			t.Errorf("round %d: %d of %d saved versions are among the %d", round, n, len(saved), len(got))
+		}
+		gone := o.removed(t, at)
+		for name, text := range files {
+			is := "there"
+			if slices.Contains(gone, name) {
+				is = "gone"
+			}
+			if sure[name] != is && sure[name] != "asked" {
+				t.Errorf("round %d: %s is %s, and the app had said %s", round, name, is, sure[name])
+			}
+			sure[name] = is
+			if is == "there" {
+				if b := o.bytes(t, at+"/files/"+name); string(b) != text {
+					t.Errorf("round %d: %s is %q", round, name, b)
+				}
+			}
+		}
+		o.close(t)
+		if t.Failed() {
+			return
+		}
+	}
+	o.start(t)
+	gone := o.removed(t, at)
+	if len(gone) == 0 || len(gone) == len(files) {
+		t.Fatalf("%d of %d attachments are removed: nothing was tried", len(gone), len(files))
+	}
+	o.ok(t, "POST", at+"/attachments/restore", obj{"paths": gone})
+	for _, name := range gone {
+		if b := o.bytes(t, at+"/files/"+name); string(b) != files[name] {
+			t.Errorf("%s came back as %q", name, b)
+		}
+	}
+	t.Logf("%d versions, %d attachments removed", len(saved), len(gone))
+}
+
 // fill writes until the disk takes nothing more, and leaves the file.
 func fill(t *testing.T, name string) {
 	t.Helper()

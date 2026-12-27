@@ -130,6 +130,10 @@ func NoRoom(err error) bool {
 	return errors.Is(err, syscall.ENOSPC) || errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_FULL
 }
 
+// Newer says whether an error is that a later version of the app made a database that
+// cannot be made again. It is whole, and that version reads it.
+func Newer(err error) bool { return errors.Is(err, errNewerLayout) }
+
 // fillFromFolder takes every file that has no record for what the server has,
 // with its commit not confirmed. Of one that has a record the server's side is
 // in the record. A new space has nothing in its folder.

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"image"
 	"image/png"
-	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -18,7 +17,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,7 +25,6 @@ import (
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/todos"
 	"petalbook.app/core/client/todos/todostest"
-	"petalbook.app/core/engine/gitstore"
 )
 
 // own is a device with pages of its own.
@@ -35,10 +32,11 @@ type own struct {
 	l    *Local
 	dir  string
 	free func() (int64, error)
+	now  func() time.Time
 }
 
 func (o *own) open() (err error) {
-	o.l, err = OpenLocal(context.Background(), LocalOptions{Dir: o.dir, Lang: "zh-CN", FreeDisk: o.free, Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))})
+	o.l, err = OpenLocal(context.Background(), LocalOptions{Dir: o.dir, Lang: "zh-CN", FreeDisk: o.free, now: o.now, Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))})
 	return err
 }
 
@@ -568,35 +566,6 @@ func TestAFolderIsKeptUntilItsSpacesAreClosed(t *testing.T) {
 	if err := again.Close(t.Context()); err != nil {
 		t.Error(err)
 	}
-}
-
-// foldStore is a store with a database that Pause has to fold, and that receives nothing.
-type foldStore struct {
-	gitstore.Keeper
-	folded *atomic.Int32
-}
-
-func (f foldStore) Fold(context.Context) error { f.folded.Add(1); return nil }
-
-func (f foldStore) Close() error { return f.Keeper.(io.Closer).Close() }
-
-func TestPauseFoldsTheStores(t *testing.T) {
-	was, folded := localStore, new(atomic.Int32)
-	defer func() { localStore = was }()
-	localStore = func(lay spaces.Layout, id string, log *slog.Logger) gitstore.Keeper {
-		return foldStore{was(lay, id, log), folded}
-	}
-	o := newOwn(t)
-	at := o.first(t)
-	o.make(t, at, "One", "one\n")
-	o.ok(t, "POST", "/api/spaces", obj{"name": "Not open"})
-	if err := o.l.Pause(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if n := folded.Load(); n != 1 {
-		t.Errorf("%d stores were folded, not the one that is open", n)
-	}
-	o.close(t)
 }
 
 // The removal of a space that is killed anywhere is not begun, or finished by the next

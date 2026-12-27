@@ -14732,7 +14732,8 @@ What differs:
 | `POST /api/spaces` with `path` or `remote` | `400 invalid` |
 | The Space | No `path`; `managed` is `true` |
 | `DELETE /api/spaces/{space}` | The files are always deleted, with `?files=delete` and without: there is no folder a person could find them in. The page sends `?files=delete`. The space's to-dos go with it. A removal that was cut short is finished at the next start |
-| History, a version, deleted pages, attachments that were removed | Answered as on a server. A `commit` is the version's id, 40 hexadecimal digits; `author` is `""`, and the page shows no name; `via` is absent |
+| History, a version, deleted pages, attachments that were removed | Answered as on a server. A `commit` is the version's id, 40 hexadecimal digits; `author` is `""`, and the page shows no name; `via` is absent. Every save is a version of its own, and a new title two: the text, then the file's new name |
+| A space that a newer version of the app has used | `503 unavailable` on every route that opens it, with a sentence that says to update the app; nothing in it is changed, and the other spaces open |
 | Drafts | Written to the page after 2 minutes without changes, 10 at most, on "Save version", and at `Pause` |
 | A file | In parts, below |
 | No room | `507 device_full` before anything is written, when less than 64 MiB would be left free for a file, or the disk refuses a write. Reading, exporting and deleting go on |

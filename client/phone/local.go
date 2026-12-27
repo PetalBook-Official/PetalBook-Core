@@ -20,7 +20,6 @@ import (
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/todos"
 	"petalbook.app/core/engine/filestore"
-	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/space"
 	"petalbook.app/core/internal/osfile"
@@ -53,6 +52,9 @@ type LocalOptions struct {
 	// FreeDisk is as Options.FreeDisk.
 	FreeDisk func() (int64, error)
 	Logger   *slog.Logger
+
+	// now, a test's, is the clock of the versions.
+	now func() time.Time
 }
 
 // Local is the open engine of the local pages. It is safe for concurrent use.
@@ -82,9 +84,10 @@ const keepFree = 64 << 20
 // localStep, a test's, is told where the making or the removal of a space is.
 var localStep func(dir, step string)
 
-// localStore is what keeps a space of the device's own (a variable for a test).
-var localStore = func(lay spaces.Layout, id string, log *slog.Logger) gitstore.Keeper {
-	return filestore.New(filestore.Options{Root: lay.Root(spaces.Entry{ID: id}), State: lay.StateDir(id), Unsent: filepath.Join(lay.StateDir(id), "unsent"), Kept: lay.KeptDir(id), Space: id,
+// localStore is what keeps a space of the device's own.
+func (l *Local) localStore(id string) *filestore.Own {
+	lay, log := spaces.Layout{Dir: l.root}, l.opt.Logger
+	return filestore.NewOwn(filestore.Options{Root: lay.Root(spaces.Entry{ID: id}), State: lay.StateDir(id), Unsent: filepath.Join(lay.StateDir(id), "unsent"), Kept: lay.KeptDir(id), Now: l.opt.now,
 		Log: func(msg string, args ...any) { log.Warn(msg, append(args, "space", id)...) }})
 }
 
@@ -161,7 +164,8 @@ func (l *Local) open(ctx context.Context) (err error) {
 	// that is not in the lists.
 	open := func(named bool) spaces.Opener {
 		return func(_ context.Context, s spaces.Entry) (*space.Space, error) {
-			o := space.Options{Root: lay.Root(s), Identity: &space.Identity{SpaceID: s.ID}, StateDir: lay.StateDir(s.ID), Store: localStore(lay, s.ID, log),
+			store := l.localStore(s.ID)
+			o := space.Options{Root: lay.Root(s), Identity: &space.Identity{SpaceID: s.ID}, StateDir: lay.StateDir(s.ID), Store: store,
 				ResyncInterval: time.Hour, Index: filestore.PhoneIndex, Logger: log}
 			if named {
 				o.Name = s.Name
@@ -169,8 +173,12 @@ func (l *Local) open(ctx context.Context) (err error) {
 			// The databases of a space take some room only to be opened.
 			l.spare.give()
 			defer l.spare.take()
-			l.stores.Store(s.ID, o.Store)
-			return space.Open(o)
+			l.stores.Store(s.ID, store)
+			sp, err := space.Open(o)
+			if filestore.Newer(err) {
+				err = &space.UnavailableError{Msg: "A newer version of the app has used this space. Update the app to open it.", Err: err}
+			}
+			return sp, err
 		}
 	}
 	words := locale.WordsFor(locale.Resolve(l.opt.Lang), locale.Default)
@@ -349,9 +357,6 @@ func (l *Local) Resume() {
 	}
 }
 
-// folder is a store with a database that cannot be made again.
-type folder interface{ Fold(context.Context) error }
-
 func (l *Local) fold(ctx context.Context) error {
 	ids, err := l.drafted(ctx)
 	errs := []error{err}
@@ -360,9 +365,8 @@ func (l *Local) fold(ctx context.Context) error {
 	}
 	// A space that is closed has folded its own.
 	l.mgr.EachOpen(func(s spaces.Entry, _ *space.Space) {
-		store, _ := l.stores.Load(s.ID)
-		if f, ok := store.(folder); ok {
-			errs = append(errs, f.Fold(ctx))
+		if store, ok := l.stores.Load(s.ID); ok {
+			errs = append(errs, store.(*filestore.Own).Fold(ctx))
 		}
 	})
 	return errors.Join(append(errs, l.todos.Fold(ctx), l.state.Fold(ctx))...)
