@@ -88,6 +88,17 @@ describe('a first start without the server', () => {
     expect(document.querySelector('[data-slot="error-state"]')).toBeNull()
   })
 
+  // The page after the link needs no server, so nothing on it says that there is none.
+  it('is not told again on the page after the link', async () => {
+    await start({ offline: true, down: true })
+    await settle(() => button(te.link) !== undefined, 'the link')
+    await click(button(te.link)!)
+    await settle(() => document.querySelector('[data-slot="device-step"]') !== null, 'the page')
+    const label = () => document.querySelector('[data-connection="away"]')
+    await settle(() => label() !== null, 'the label')
+    expect(label()!.closest('[role="status"]')!.hasAttribute('data-quiet')).toBe(true)
+  })
+
   // A slow phone that starts: the page goes on without the answer, and the answer still counts.
   it('a late answer of the shell leads there too', async () => {
     await start({ offline: true, down: true, slow: PLACES_WAIT_MS + 600 })

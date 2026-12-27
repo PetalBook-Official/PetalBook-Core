@@ -59,13 +59,16 @@ export function DeviceLink({ local, onShow }: { local: Place | undefined; onShow
 
 export function DeviceStep({ local, onBack }: { local: Place; onBack: () => void }) {
   const [busy, setBusy] = useState(false)
+  const step = useRef<HTMLDivElement>(null)
+  // Nothing here needs the server: the label at the bottom of the window does not say that there is none.
+  useLayoutEffect(() => (step.current ? awayNotice.watch(step.current) : undefined), [])
   const go = async () => {
     setBusy(true)
     await openDevicePages(local)
     setBusy(false)
   }
   return (
-    <div className="flex flex-col gap-3" data-slot="device-step">
+    <div ref={step} className="flex flex-col gap-3" data-slot="device-step">
       <Button type="button" size="lg" busy={busy} onClick={() => void go()}>
         {te.continue}
       </Button>
