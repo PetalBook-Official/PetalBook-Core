@@ -15181,6 +15181,7 @@ The account place:
 
 ```json
 {"measured": 1798300000000, "measuring": true, "base": 1200000,
+ "device": {"total": 255000000000, "free": 84000000000},
  "attachments": {"bytes": 212000000, "removable": 198000000, "limit": 524288000, "keepDays": 0},
  "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "onlyHere": 0}]}
 ```
@@ -15189,6 +15190,7 @@ A local place:
 
 ```json
 {"measured": 1798300000000, "measuring": false, "base": 5300000,
+ "device": {"total": 255000000000, "free": 84000000000},
  "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "versions": 9400000},
             {"space": "01JD3K8Q80", "folder": true}]}
 ```
@@ -15198,6 +15200,8 @@ A local place:
 | `measured` | When the oldest of the numbers of the spaces was taken, in milliseconds since 1970; `0` when there is none. An old one is not wrong: a space that nobody wrote to is not measured again |
 | `measuring` | Some of it is being measured, or will be in a moment, so the numbers may change. The page asks again after 1, 2 and 4 seconds and then every 5, only while it is visible, and stops when it is `false` |
 | `base` | What belongs to no space: the shared databases and uploads in progress. The page adds it to the spaces |
+| `device` | The disk that the app's folder is on, as the system says it at that moment. **Not there when it does not say**: then nothing is claimed about the device |
+| `device.total`, `device.free` | Its size, and how much of it the app may still write |
 | `attachments` | The downloaded attachments of all spaces together. Not there in a local place |
 | `attachments.bytes` | What they take. A content that several spaces have is there once and counted once, so this may be less than the sum of the spaces |
 | `attachments.removable` | About what the `DELETE` below would free now. Say "about": the engine looks again before it removes |
@@ -15270,11 +15274,11 @@ been removed:
 - `freed` and `kept` are as for the `DELETE`. `limit` and `keepDays` are what holds at the
   end: when two windows choose at the same time, the last one counts, for both.
 - **The same ones stay** as for the `DELETE`, and do not count towards the limit, so `kept`
-  may be above it. So does what is opened while it removes. A file that cannot be deleted
-  now is no error here: it is in `kept`, and is tried again.
+  may be above it. A file that somebody is reading is read to its end. One that cannot be
+  deleted now is no error here: it is in `kept`, and is tried again.
 - **By age** goes by when the attachment was last opened, to a day or so. The engine looks
   soon after a start, or after the app comes back to the front, and then once a day.
-  Nothing is looked for or removed in the background.
+  Nothing is looked for or removed while a phone's app is in the background.
 - **Room on the device comes first.** Above the app's own default, the least recently used
   also go while less than 1 GiB is free on the device, whatever the limit is.
 - One attachment that is larger than the limit can still be opened, and goes with the next
