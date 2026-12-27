@@ -163,38 +163,40 @@ function Form({ data }: { data: AdminDaily }) {
 
       <BlockPart id={partId('languages')}>
         <SettingsSection title={d.languagesTitle} description={d.languagesHelp}>
-          <Changed on={changedFields.includes('languages')} className="grid gap-3">
-            <ul className="flex flex-wrap items-center gap-1.5" aria-label={d.languagesTitle}>
-              <li className="rounded-full border px-2.5 py-0.5 text-sm text-muted-foreground">{d.allLanguages}</li>
-              {v.languages.map((l) => (
-                <li key={l} className="flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 text-sm">
-                  {l}
-                  <button
-                    type="button"
-                    aria-label={d.removeLanguage(l)}
-                    title={d.removeLanguage(l)}
-                    disabled={saving}
-                    onClick={() => form.set({ languages: v.languages.filter((x) => x !== l) })}
-                    className="inline-flex size-7 items-center justify-center rounded-full hover:bg-muted sm:size-5"
-                  >
-                    <X className="size-3" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="grid gap-1.5">
-              <Label htmlFor="daily-lang">
-                {d.languageCode}
-                <RequiredMark />
-              </Label>
-              <LanguagePicker
-                id="daily-lang"
-                required
-                known={data.knownLanguages}
-                taken={v.languages}
-                disabled={saving}
-                onPick={(tag) => form.set({ languages: [...v.languages, tag] })}
-              />
+          <Changed on={changedFields.includes('languages')}>
+            <div className="grid gap-3 min-w-0">
+              <ul className="flex flex-wrap items-center gap-1.5" aria-label={d.languagesTitle}>
+                <li className="rounded-full border px-2.5 py-0.5 text-sm text-muted-foreground">{d.allLanguages}</li>
+                {v.languages.map((l) => (
+                  <li key={l} className="flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 text-sm">
+                    {l}
+                    <button
+                      type="button"
+                      aria-label={d.removeLanguage(l)}
+                      title={d.removeLanguage(l)}
+                      disabled={saving}
+                      onClick={() => form.set({ languages: v.languages.filter((x) => x !== l) })}
+                      className="inline-flex size-7 items-center justify-center rounded-full hover:bg-muted sm:size-5"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="grid gap-1.5">
+                <Label htmlFor="daily-lang">
+                  {d.languageCode}
+                  <RequiredMark />
+                </Label>
+                <LanguagePicker
+                  id="daily-lang"
+                  required
+                  known={data.knownLanguages}
+                  taken={v.languages}
+                  disabled={saving}
+                  onPick={(tag) => form.set({ languages: [...v.languages, tag] })}
+                />
+              </div>
             </div>
           </Changed>
           <BlockError id={partId('languages')} />
@@ -203,18 +205,20 @@ function Form({ data }: { data: AdminDaily }) {
 
       <BlockPart id={partId('default')}>
         <SettingsSection title={d.defaultTitle} description={d.defaultHelp}>
-          <Changed on={defChanged} className="grid gap-3">
-            <DefaultEditor
-              state={v.def}
-              onChange={(patch) => form.set({ def: { ...v.def, ...patch } })}
-              apis={data.apis}
-              providers={data.providers}
-              languages={v.languages}
-              spaces={items}
-              known={data.knownLanguages}
-              extraTabs={saved}
-              disabled={saving}
-            />
+          <Changed on={defChanged}>
+            <div className="grid gap-3 min-w-0">
+              <DefaultEditor
+                state={v.def}
+                onChange={(patch) => form.set({ def: { ...v.def, ...patch } })}
+                apis={data.apis}
+                providers={data.providers}
+                languages={v.languages}
+                spaces={items}
+                known={data.knownLanguages}
+                extraTabs={saved}
+                disabled={saving}
+              />
+            </div>
           </Changed>
           <BlockError id={partId('default')} />
         </SettingsSection>

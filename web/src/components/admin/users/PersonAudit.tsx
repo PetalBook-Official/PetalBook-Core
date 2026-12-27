@@ -162,7 +162,7 @@ export function PersonAudit({ u }: { u: User }) {
       />
       {/* A phone's cards show no address, so no place. */}
       {rows.some((r) => r.place && !r.place.private) && (
-        <PlaceSource source={list.data?.places?.source} className="phone:hidden" />
+        <PlaceSource source={list.data?.places?.source} credit={list.data?.places?.credit} className="phone:hidden" />
       )}
       <AuditDrawer
         row={open}

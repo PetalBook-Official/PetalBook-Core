@@ -1668,6 +1668,8 @@ export type ErrorCode =
   | 'ip_details_token'
   | 'ip_details_limit'
   | 'ip_details_unreachable'
+  | 'ip_places_key_required'
+  | 'ip_places_secret_again'
   | 'temporarily_unavailable'
   | 'tag_changed'
   | 'views_full'
@@ -3774,10 +3776,12 @@ export interface AuditList {
 
 // A public address's country (ISO 3166-1, two letters), region and city, any of them; or `private` alone.
 export type AuditPlace = { private: true } | { private?: false; country?: string; region?: string; city?: string }
-export type PlaceSource = 'dbip-city' | 'dbip-country' | 'maxmind-city' | 'ipinfo-lite' | 'own'
-// `source`: of the database in use (what the attribution names). `details`: whether this reader may ask ipinfo.io.
+export type PlaceSource = 'dbip-city' | 'dbip-country' | 'maxmind-city' | 'ipinfo-lite' | 'url' | 'own'
+// `source`: of the database in use (what the attribution names), `credit` the line written for it (`own`, `url`).
+// `details`: whether this reader may ask the online source.
 export interface AuditPlaces {
   source: PlaceSource | null
+  credit: string
   details: boolean
 }
 export type IpPlacesError =
@@ -3797,22 +3801,83 @@ export interface IpPlacesDatabase {
   built: string
   fetched: string
   bytes: number
+  credit: string
 }
-// GET /api/admin/ip-places: the state of the database and of the online details.
+export type OnlineProvider =
+  | 'ipinfo'
+  | 'geolite'
+  | 'geoip-city'
+  | 'geoip-insights'
+  | 'ip2location'
+  | 'ipregistry'
+  | 'ipgeolocation'
+  | 'ipdata'
+  | 'custom'
+// The names of the secrets as `/api/admin/ip-places` says them.
+export type IpSecretName =
+  'ipinfo' | 'maxmind' | 'ip2location' | 'ipregistry' | 'ipgeolocation' | 'ipdata' | 'custom' | 'database'
+export type IpMark = 'hosting' | 'vpn' | 'proxy' | 'tor' | 'relay' | 'mobile' | 'satellite' | 'anycast'
+// Where a value is in the JSON a custom source answers with.
+export type IpFieldName =
+  | 'country'
+  | 'region'
+  | 'city'
+  | 'postalCode'
+  | 'latitude'
+  | 'longitude'
+  | 'timezone'
+  | 'asn'
+  | 'name'
+  | 'domain'
+  | 'type'
+  | 'hostname'
+  | 'service'
+  | IpMark
+// The document `audit.places`.
+export interface IpPlacesSettings {
+  database: { source: PlaceSource | 'off'; automatic: boolean; address: string; header: string; credit: string }
+  online: {
+    on: boolean
+    provider: OnlineProvider
+    address: string
+    header: string
+    credit: string
+    fields: Partial<Record<IpFieldName, string>>
+  }
+  maxmindAccount: string
+}
+// GET /api/admin/ip-places: the settings, which secrets are set, and the state of the database.
 export interface IpPlacesState {
-  source: PlaceSource | 'off'
+  settings: IpPlacesSettings
+  secrets: Record<IpSecretName, boolean>
   database: IpPlacesDatabase | null
   automatic: 'on' | 'off' | 'local'
   running: boolean
   lastTry: { at: string; error: IpPlacesError | null } | null
   nextTry: string | null
-  online: { on: boolean; provider: 'ipinfo'; token: boolean }
 }
-export type IpMark = 'hosting' | 'vpn' | 'proxy' | 'tor' | 'relay' | 'mobile' | 'satellite' | 'anycast'
+// The body of PUT and of the test. A secret: a text sets it, null clears it, absent leaves it.
+export interface IpPlacesInput {
+  settings?: IpPlacesSettings
+  secrets?: Partial<Record<IpSecretName, string | null>>
+}
+// POST /api/admin/ip-places/test, when a request went out.
+export interface IpPlacesTest {
+  ok: boolean
+  // What the source answered with; null when it did not answer.
+  status: number | null
+  details?: IpDetails
+  error?: 'ip_details_token' | 'ip_details_limit' | 'ip_details_unreachable' | 'ip_details_empty'
+  // For `custom`: the values of its JSON and their paths.
+  answer?: { path: string; value: string }[]
+}
 // POST /api/admin/audit/{id}/ip-details: what the provider said, the rest absent.
 export interface IpDetails {
   ip: string
-  provider: string
+  provider: OnlineProvider
+  // The source's own name, to show; for `custom` the host of its address.
+  source: string
+  credit: string
   asked: string
   place?: {
     country?: string

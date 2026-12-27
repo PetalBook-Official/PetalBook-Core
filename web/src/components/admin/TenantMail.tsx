@@ -285,23 +285,25 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
               />
             </Changed>
           </div>
-          <Changed on={changed('security')} className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor={`org-mail-security-${tenant}`}>
-              {to.security}
-            </label>
-            <NativeSelect
-              disabled={saving}
-              id={`org-mail-security-${tenant}`}
-              value={security}
-              onChange={(e) => set({ security: e.target.value as TenantMailSecurity })}
-            >
-              {(['starttls', 'tls'] as const).map((k) => (
-                <option key={k} value={k}>
-                  {to.securityOptions[k]}
-                </option>
-              ))}
-            </NativeSelect>
-            <p className="text-xs text-muted-foreground">{to.securityHelp}</p>
+          <Changed on={changed('security')}>
+            <div className="grid gap-1.5 min-w-0">
+              <label className="text-sm font-medium" htmlFor={`org-mail-security-${tenant}`}>
+                {to.security}
+              </label>
+              <NativeSelect
+                disabled={saving}
+                id={`org-mail-security-${tenant}`}
+                value={security}
+                onChange={(e) => set({ security: e.target.value as TenantMailSecurity })}
+              >
+                {(['starttls', 'tls'] as const).map((k) => (
+                  <option key={k} value={k}>
+                    {to.securityOptions[k]}
+                  </option>
+                ))}
+              </NativeSelect>
+              <p className="text-xs text-muted-foreground">{to.securityHelp}</p>
+            </div>
           </Changed>
           <div className="grid items-start gap-4 @xl:grid-cols-2">
             <Changed on={changed('username')}>

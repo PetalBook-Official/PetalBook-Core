@@ -1,7 +1,7 @@
 // The place of an address in words (docs/api.md, "Places of addresses"): the country's name is made here from its code,
 // in the reader's language; region and city are the database's names. No flags.
 
-import type { AuditPlace, PlaceSource } from '@/api/types'
+import type { AuditPlace, OnlineProvider, PlaceSource } from '@/api/types'
 import { lang } from '@/i18n/current'
 import { tip } from '@/i18n/ipPlaces'
 
@@ -41,29 +41,67 @@ export function placeText(place: AuditPlace, language: string = lang): string {
 }
 
 export interface Attribution {
-  // The license's own words, never translated; `link` is the part of them that is the link.
+  // The license's own words, never translated; `link` is the part of them that is the link. A line an administrator
+  // wrote has neither link nor address.
   text: string
   link: string
   href: string
 }
 
-export function attribution(source: PlaceSource | null | undefined): Attribution | null {
+const linked = (text: string, href: string, link: string = text): Attribution => ({ text, link, href })
+const plain = (text: string | undefined): Attribution | null => (text ? { text, link: '', href: '' } : null)
+
+const DBIP = linked('IP Geolocation by DB-IP', 'https://db-ip.com')
+const GEOLITE = linked(
+  'This product includes GeoLite Data created by MaxMind, available from https://www.maxmind.com',
+  'https://www.maxmind.com',
+  'https://www.maxmind.com',
+)
+const GEOIP = linked('MaxMind GeoIP', 'https://www.maxmind.com')
+const IPINFO = linked('IP address data powered by IPinfo', 'https://ipinfo.io')
+
+// The line of the database in use; `credit` is what an administrator wrote for an own file or address.
+export function attribution(source: PlaceSource | null | undefined, credit?: string): Attribution | null {
   switch (source) {
     case 'dbip-city':
     case 'dbip-country':
-      return { text: 'IP Geolocation by DB-IP', link: 'IP Geolocation by DB-IP', href: 'https://db-ip.com' }
+      return DBIP
     case 'maxmind-city':
-      return {
-        text: 'This product includes GeoLite Data created by MaxMind, available from https://www.maxmind.com',
-        link: 'https://www.maxmind.com',
-        href: 'https://www.maxmind.com',
-      }
+      return GEOLITE
     case 'ipinfo-lite':
-      return {
-        text: 'IP address data powered by IPinfo',
-        link: 'IP address data powered by IPinfo',
-        href: 'https://ipinfo.io',
-      }
+      return IPINFO
+    case 'own':
+    case 'url':
+      return plain(credit)
+    default:
+      return null
+  }
+}
+
+// The line under what an online source said.
+export function detailsCredit(provider: OnlineProvider, credit: string, siteName: string): Attribution | null {
+  switch (provider) {
+    case 'ipinfo':
+      return IPINFO
+    case 'geolite':
+      return GEOLITE
+    case 'geoip-city':
+    case 'geoip-insights':
+      return GEOIP
+    case 'ip2location':
+      return linked(
+        `${siteName} uses IP2Location.io IP geolocation web service`,
+        'https://www.ip2location.io',
+        'IP2Location.io',
+      )
+    case 'ipregistry':
+      return linked('IP data by Ipregistry', 'https://ipregistry.co')
+    case 'ipgeolocation':
+      return linked('IP data by ipgeolocation.io', 'https://ipgeolocation.io')
+    case 'ipdata':
+      return linked('IP data by ipdata', 'https://ipdata.co')
+    case 'custom':
+      return plain(credit)
     default:
       return null
   }

@@ -16,6 +16,7 @@ const NOT_YET_SAFEGUARDS =
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
   'POST /api/admin/ip-places/update 202': 'the contract run downloads nothing (the Go API tests do)',
+  'POST /api/admin/ip-places/test 200': 'the contract run asks no outside source (the Go API tests do)',
   'POST /api/admin/audit/{}/ip-details 200': 'the contract run asks no outside provider (the Go API tests do)',
   'GET /api/admin/github/providers 200':
     "not recorded until the server's own contract run has it (5.10); the shape is docs/api.md's",
@@ -938,13 +939,17 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/audit'],
     ['GET', '/api/admin/audit/kinds'],
     ['GET', '/api/admin/ip-places'],
+    // Saved as they are: nothing changes and nothing is fetched.
+    ['PUT', '/api/admin/ip-places', { settings: fx.data.admin.ipPlaces.settings }],
+    // Of the fixtures only: on a server both would reach the network.
     ['POST', '/api/admin/ip-places/update'],
+    ['POST', '/api/admin/ip-places/test', { settings: fx.data.admin.ipPlaces.settings }],
     // The details only answer while they are switched on.
     [
       'POST',
       '/api/admin/audit/A00000001/ip-details',
       () => {
-        fx.data.admin.settings.find((s) => s.key === 'audit.places.online')!.site.value = true
+        fx.data.admin.ipPlaces.settings.online.on = true
         return undefined
       },
     ],

@@ -180,7 +180,9 @@ export function AuditDrawer({
                           {placeText(r.place)}
                         </span>
                       )}
-                      {r.place && !r.place.private && <PlaceSource source={places?.source} className="pt-0.5" />}
+                      {r.place && !r.place.private && (
+                        <PlaceSource source={places?.source} credit={places?.credit} className="pt-0.5" />
+                      )}
                       {places?.details && !r.place?.private && <AddressDetails key={r.id} id={r.id} />}
                     </AuditField>
                   )}

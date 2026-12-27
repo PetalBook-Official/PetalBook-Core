@@ -29,7 +29,9 @@ import type {
   GroupPerson,
   StorageMode,
   PermissionKey,
-  PlaceSource,
+  IpPlacesInput,
+  IpPlacesState,
+  IpSecretName,
   ExportRec,
   Job,
   PersonUsage,
@@ -76,7 +78,7 @@ import { openToOf } from '../data/sharing.ts'
 import type { UserRec } from '../data/people.ts'
 import { add, find, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { actsAsSite, contactOf, HOME_ID, refuseSites } from '../places.ts'
-import { databaseOf, detailsOf, placeOf } from '../ipPlaces.ts'
+import { checkPlaces, databaseOf, detailsOf, hasSecretFor, IP_SECRETS, placeOf, testOf } from '../ipPlaces.ts'
 import { holdExport } from './safeguards.ts'
 import { serving } from './publish.ts'
 import {
@@ -98,31 +100,48 @@ const now = (c: Ctx) => rfc3339(c.now())
 type ProviderInputLike = ProviderInput & { slug?: string }
 const A = (c: Ctx) => c.data.admin
 
-const siteValue = (c: Ctx, key: string) => A(c).settings.find((s) => s.key === key)?.site.value
+const ipStored = (c: Ctx) => (name: IpSecretName) => !!A(c).secrets.site[IP_SECRETS[name]]?.set
 
 // What GET /api/admin/ip-places answers. A fetch that was asked for is done by the next reading.
-function ipPlacesState(c: Ctx, finish = true) {
+function ipPlacesState(c: Ctx, finish = true): IpPlacesState {
   const s = A(c).ipPlaces
-  const source = siteValue(c, 'audit.places.source') as PlaceSource | 'off'
+  const { source, automatic, credit } = s.settings.database
   if (s.running && finish) {
     s.running = false
     s.lastTry = { at: now(c), error: s.updateError }
-    if (!s.updateError && source !== 'off') s.database = databaseOf(source, now(c))
+    if (!s.updateError && source !== 'off') s.database = databaseOf(source, now(c), credit)
   }
   if (source === 'off') s.database = null
+  const stored = ipStored(c)
   return {
-    source,
+    settings: structuredClone(s.settings),
+    secrets: Object.fromEntries(
+      (Object.keys(IP_SECRETS) as IpSecretName[]).map((n) => [n, stored(n)]),
+    ) as IpPlacesState['secrets'],
     database: s.database,
-    automatic: source === 'off' || siteValue(c, 'audit.places.update') === false ? 'off' : s.automatic,
+    automatic: source === 'off' || !automatic ? 'off' : s.automatic,
     running: s.running,
     lastTry: s.lastTry,
     nextTry: s.nextTry,
-    online: {
-      on: siteValue(c, 'audit.places.online') === true,
-      provider: 'ipinfo',
-      token: !!A(c).secrets.site['ipinfo.token']?.set,
-    },
   }
+}
+
+// PUT /api/admin/ip-places: all of it or none.
+function putIpPlaces(c: Ctx): IpPlacesState {
+  const s = A(c).ipPlaces
+  const input = c.body as IpPlacesInput
+  const next = input.settings ?? s.settings
+  const secrets = input.secrets ?? {}
+  checkPlaces(s.settings, next, secrets, ipStored(c), false)
+  const fetches = ['source', 'address', 'header'] as const
+  const moved = fetches.some((k) => next.database[k] !== s.settings.database[k])
+  s.settings = structuredClone(next)
+  for (const [name, value] of Object.entries(secrets) as [IpSecretName, string | null][]) {
+    const key = IP_SECRETS[name]
+    A(c).secrets.site[key] = value === null ? { name: key, set: false } : { name: key, set: true, updatedAt: now(c) }
+  }
+  if (moved && next.database.automatic && next.database.source !== 'off') s.running = true
+  return ipPlacesState(c, false)
 }
 
 // PUT of storage.advanced keeps the fields left out and a null puts a field back to its preset (docs/api.md): one level
@@ -3130,13 +3149,26 @@ export const adminRoutes: Route[] = [
 
   // --- the places of addresses ---
   ['GET', '/api/admin/ip-places', (c) => ipPlacesState(c)],
+  ['PUT', '/api/admin/ip-places', putIpPlaces],
+  [
+    'POST',
+    '/api/admin/ip-places/test',
+    (c) => {
+      const s = A(c).ipPlaces
+      const input = c.body as IpPlacesInput
+      const next = input.settings ?? s.settings
+      const secrets = input.secrets ?? {}
+      checkPlaces(s.settings, next, secrets, ipStored(c), true)
+      return testOf(next, secrets, now(c))
+    },
+  ],
   [
     'POST',
     '/api/admin/ip-places/update',
     (c) => {
       const s = A(c).ipPlaces
       if (s.running) throw new Refusal(409, 'busy', 'A fetch is going on.')
-      if (siteValue(c, 'audit.places.source') === 'off') throw new Refusal(409, 'ip_places_off', 'The source is off.')
+      if (s.settings.database.source === 'off') throw new Refusal(409, 'ip_places_off', 'The source is off.')
       s.running = true
       return reply(202, { ...ipPlacesState(c, false), running: true })
     },
@@ -3147,10 +3179,11 @@ export const adminRoutes: Route[] = [
     (c) => {
       if (!actsAsSite(c)) throw new Refusal(403, 'forbidden', 'Only a site administrator may ask.')
       const row = find(A(c).audit, (a) => a.id === c.params.id, 'the row')
-      if (siteValue(c, 'audit.places.online') !== true)
-        throw new Refusal(409, 'ip_details_off', 'Details online are off.')
+      const { settings } = A(c).ipPlaces
+      if (!settings.online.on) throw new Refusal(409, 'ip_details_off', 'Details online are off.')
       if (row.ip === '' || placeOf(row.ip, false, null)?.private)
         throw new Refusal(400, 'ip_not_public', 'The address is not a public one.')
+      if (hasSecretFor(settings, ipStored(c))) throw new Refusal(409, 'ip_details_token', 'The source needs a key.')
       if (!A(c).ipAsked.includes(row.ip)) {
         A(c).ipAsked.push(row.ip)
         A(c).audit.unshift({
@@ -3164,10 +3197,10 @@ export const adminRoutes: Route[] = [
           username: null,
           ip: '203.0.113.7',
           sensitive: false,
-          detail: { address: row.ip, entry: row.id, provider: 'ipinfo', ok: true },
+          detail: { address: row.ip, entry: row.id, provider: settings.online.provider, ok: true },
         })
       }
-      return detailsOf(row.ip, now(c))
+      return detailsOf(row.ip, now(c), settings.online)
     },
   ],
 
@@ -3181,7 +3214,7 @@ export const adminRoutes: Route[] = [
         .audit.filter((a: AuditItem) => !cats.length || cats.includes(a.category))
         .filter((a) => !c.query.get('kind') || a.kind === c.query.get('kind'))
         .filter((a) => !c.query.get('user') || a.user === c.query.get('user'))
-      const { database } = A(c).ipPlaces
+      const { database, settings } = A(c).ipPlaces
       // The account's language, else the request's; the mock's names are Chinese or English.
       const chinese = !(c.headers?.get('Accept-Language') ?? 'zh').startsWith('en')
       const found = page(c, rows)
@@ -3193,7 +3226,8 @@ export const adminRoutes: Route[] = [
         next: found.next,
         places: {
           source: database?.source ?? null,
-          details: siteValue(c, 'audit.places.online') === true && actsAsSite(c),
+          credit: database?.credit ?? '',
+          details: settings.online.on && actsAsSite(c),
         },
       }
     },

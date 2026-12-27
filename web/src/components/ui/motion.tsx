@@ -207,7 +207,12 @@ export class Reveal extends Component<
         className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)]', this.props.className)}
       >
         {/* Four pixels of room, given back by the margin: a focus ring is not cut off. */}
-        <div className={cn('min-h-0 overflow-clip', !this.props.edge && '-m-1 p-1')}>{content}</div>
+        {/* The bar of a changed field (settings/Changed) stands outside its box: only the height is cut then. */}
+        <div
+          className={cn('min-h-0 overflow-clip has-data-changed:overflow-x-visible', !this.props.edge && '-m-1 p-1')}
+        >
+          {content}
+        </div>
       </div>
     )
   }

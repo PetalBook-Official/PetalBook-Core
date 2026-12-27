@@ -112,7 +112,9 @@ import type {
   AuditKinds,
   AuditList,
   IpDetails,
+  IpPlacesInput,
   IpPlacesState,
+  IpPlacesTest,
   AuditPurgeInput,
   AuditPurgeCount,
   AuditPurgeStarted,
@@ -786,6 +788,10 @@ export const adminApi = {
   // The database of places and the online details (docs/api.md, "Places of addresses").
   ipPlaces: (signal?: AbortSignal) => request<IpPlacesState>('/admin/ip-places', { signal }),
   updateIpPlaces: () => request<IpPlacesState>('/admin/ip-places/update', { method: 'POST' }),
+  // The settings and the secrets together, all or nothing.
+  saveIpPlaces: (input: IpPlacesInput) => request<IpPlacesState>('/admin/ip-places', { method: 'PUT', body: input }),
+  testIpPlaces: (input: IpPlacesInput) =>
+    request<IpPlacesTest>('/admin/ip-places/test', { method: 'POST', body: input }),
   // By the row's id: only an address the asker can already read can be asked for.
   ipDetails: (id: string) => request<IpDetails>(`/admin/audit/${enc(id)}/ip-details`, { method: 'POST' }),
   // The registry of kinds with their categories, and which optional categories are on in the caller's scope.
@@ -2253,6 +2259,29 @@ export function useUpdateIpPlaces() {
     onSuccess: (state) => qc.setQueryData(ipPlacesKey, state),
     // Somebody else's fetch (409 busy): the state says so.
     onError: () => void qc.invalidateQueries({ queryKey: ipPlacesKey }),
+  })
+}
+
+export function useSaveIpPlaces() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: IpPlacesInput) => adminApi.saveIpPlaces(input),
+    onSuccess: (state) => {
+      qc.setQueryData(ipPlacesKey, state)
+      // The secrets are also listed with the site's others.
+      void qc.invalidateQueries({ queryKey: keys.secrets('') })
+    },
+    // What was typed holds a secret: it is not kept once the page goes.
+    gcTime: 0,
+  })
+}
+
+// Asks the online source once with what is on the page; nothing is stored.
+export function useTestIpPlaces() {
+  return useMutation({
+    mutationFn: (input: IpPlacesInput) => adminApi.testIpPlaces(input),
+    retry: false,
+    gcTime: 0,
   })
 }
 
