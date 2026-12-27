@@ -1631,6 +1631,7 @@
     "legal.privacyUrl",
     "legal.version",
     "legal.contact",
+    "legal.helpUrl",
     "admin.viewAs.notify",
     "admin.viewAs.approval",
     "daily.own",

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api } from '@/api/client'
 import { useAuthContact, useSession } from '@/api/hooks'
+import { AuthContact } from '@/components/auth/AuthContact'
 import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { DELETE_ACCOUNT_PATH } from '@/components/settings/sections'
@@ -17,8 +18,8 @@ import { useAuthTenant } from './authTenant'
 
 // /account/delete (docs/api.md, "Deleting your own account", "Without the app"): signed in or not. The app stores are
 // given this address, so it names the app, gives the steps and says what is deleted and what is kept. Nothing is asked
-// for here: the account is deleted in its settings, after a sign-in. The contact address under it is the frame's
-// (AuthLayout). Not offered in single-user mode.
+// for here: the account is deleted in its settings, after a sign-in. The contact address stands under it
+// (AuthContact). Not offered in single-user mode.
 export default function AccountDeletePage() {
   const session = useSession()
   const tenant = useAuthTenant()
@@ -38,7 +39,7 @@ export default function AccountDeletePage() {
   const privacy = site.data?.privacyUrl ?? ''
   const to = signedIn ? DELETE_ACCOUNT_PATH : loginUrl(DELETE_ACCOUNT_PATH)
   return (
-    <AuthLayout title={p.title} intro={p.intro}>
+    <AuthLayout title={p.title} intro={p.intro} foot={<AuthContact />}>
       <div className="grid gap-4 text-sm select-text" data-slot="account-delete">
         <section className="grid gap-2">
           <h2 className="font-medium">{p.stepsTitle}</h2>

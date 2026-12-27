@@ -913,6 +913,10 @@ function seedAccounts(d: FixtureData) {
   const contact = d.admin.settings.find((s) => s.key === 'legal.contact')
   const written = process.env.MOCK_CONTACT ?? 'help@notes.example.test'
   if (contact && written !== 'none') contact.site.value = written
+  // The help center (MOCK_HELP_URL, an https page; `none` for none).
+  const helpUrl = d.admin.settings.find((s) => s.key === 'legal.helpUrl')
+  const centerAt = process.env.MOCK_HELP_URL ?? 'https://help.example.test/'
+  if (helpUrl && centerAt !== 'none') helpUrl.site.value = centerAt
   const band = process.env.MOCK_PRESSURE
   if (band !== undefined) {
     if (!isBand(band)) throw new Error(`MOCK_PRESSURE must be normal, elevated, high or critical, not ${band}`)

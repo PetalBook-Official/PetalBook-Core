@@ -142,8 +142,8 @@ function Me() {
           )}
         </Group>
         <Group title={help.length > 0 || user ? to.help.label : undefined}>
-          {help.map(({ key, label, Icon, run }) => (
-            <MeRow key={key} Icon={Icon} label={label} onClick={run} />
+          {help.map(({ key, label, Icon, run, href }) => (
+            <MeRow key={key} Icon={Icon} label={label} onClick={run} href={href} />
           ))}
           {user && <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />}
           {user && contact && <MeRow Icon={Mail} label={tmo.contact.label} href={contact} />}
