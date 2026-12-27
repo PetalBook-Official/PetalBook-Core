@@ -126,14 +126,27 @@ describe('the question', () => {
     expect(imports()).toEqual([])
   })
 
-  it('leads to the list at a yes, which says other things, and is answered by it', async () => {
+  it('is not answered by a yes alone, but by the copy or by closing the list', async () => {
+    const { place, me, imports } = await boot()
+    await waitFor(() => expect(ask()).toBeTruthy())
+    await click(button('复制到账号', ask()!)!)
+    await waitFor(() => expect(boxes()).toHaveLength(3))
+    // An app that ends now asks again.
+    expect(place.records[me]).toBeUndefined()
+    await click(foot()[0]!)
+    await waitFor(() => expect(place.records[me]).toEqual({ asked: true, spaces: {} }))
+    await act(async () => new Promise((r) => setTimeout(r, 100)))
+    expect(ask()).toBeNull()
+    expect(imports()).toEqual([])
+  })
+
+  it('leads to the list at a yes, which says other things', async () => {
     const { place, me, personal } = await boot()
     await waitFor(() => expect(ask()).toBeTruthy())
     const question = ask()!.textContent!
     await click(button('复制到账号', ask()!)!)
     await waitFor(() => expect(boxes()).toHaveLength(3))
     await waitFor(() => expect(ask()).toBeNull())
-    expect(place.records[me]).toEqual({ asked: true, spaces: {} })
     const head = [...dialog()!.querySelectorAll('h2, [data-slot="dialog-description"]')].map((e) => e.textContent!)
     expect(head).toEqual(['选择要复制的内容', '副本将放入你的个人空间，不含历史版本、空间设置和已完成的待办。'])
     for (const text of head) expect(question).not.toContain(text)
@@ -426,6 +439,135 @@ describe('the window', () => {
     await open()
     expect(dialog()!.querySelector('input[type="search"]')).toBeTruthy()
     expect(boxes()).toHaveLength(51)
+  })
+})
+
+describe('a copy that was interrupted', () => {
+  const NOTE = '上次复制已中断'
+  const [A, B] = ['6J9W429GQW', '6J9W429GQX']
+  const chosen = (more: Partial<Handover> = {}, stopped?: true): Handover => ({
+    asked: true,
+    spaces: {},
+    chosen: { spaces: [A, B], todos: true, ...(stopped ? { stopped } : {}) },
+    ...more,
+  })
+  const ofDevice = (personal: { pages: { folder: string }[] }) =>
+    personal.pages.filter((p) => p.folder.startsWith('来自此设备/'))
+  const quiet = () => act(async () => new Promise((r) => setTimeout(r, 300)))
+
+  it('had its choice written down before anything was asked of the server', async () => {
+    const { place, me } = await boot({ record: ASKED })
+    await open()
+    const serve = globalThis.fetch
+    const asked: string[] = []
+    globalThis.fetch = async (input, init) => {
+      if (!String(input).startsWith('/device/local/')) asked.push(place.records[me]?.chosen ? 'noted' : String(input))
+      return serve(input, init)
+    }
+    await click(boxes()[1]!)
+    await click(foot().at(-1)!)
+    await finished()
+    expect(asked.length).toBeGreaterThan(0)
+    expect(asked[0]).toBe('noted')
+    expect(place.records[me]!.chosen).toBeUndefined()
+  })
+
+  it('goes on by itself at the next start, and tells the result', async () => {
+    const { place, me, personal, fx } = await boot({ record: chosen(), path: '/' })
+    await waitFor(() => expect(place.records[me]!.chosen).toBeUndefined())
+    await waitFor(() => expect(document.body.textContent).toContain('已复制 6 个页面。已复制 3 个待办。'))
+    expect(ofDevice(personal)).toHaveLength(6)
+    expect(fx.data.todos.rows.filter((t) => t.owner === me)).toHaveLength(3)
+    expect(dialog()).toBeNull()
+  })
+
+  it('that was killed during the import copies the to-dos then, and no page twice', async () => {
+    const folder = '来自此设备/我的笔记'
+    const entry = {
+      state: 'sending' as const,
+      folder,
+      request: 'r1',
+      pages: 3,
+      at: '2026-12-20T08:00:00Z',
+      used: [folder],
+    }
+    const { place, me, personal, fx, imports } = await boot({
+      record: chosen({ spaces: { [A]: { ...entry, skipped: 0 } }, chosen: { spaces: [A], todos: true } }),
+      prepare: (f) => {
+        const s = f.data.spaces.find((x) => x.info.personal)!
+        for (let i = 0; i < 3; i++)
+          s.pages.push({ ...structuredClone(s.pages[0]!), id: `01FCOPIED${i}`, folder, file: `${i}.md` })
+        s.folders.push('来自此设备', folder)
+      },
+    })
+    await waitFor(() => expect(place.records[me]!.chosen).toBeUndefined())
+    expect(fx.data.todos.rows.filter((t) => t.owner === me)).toHaveLength(3)
+    expect(ofDevice(personal)).toHaveLength(3)
+    // (The one question whether the import has ended.)
+    expect(imports()).toHaveLength(1)
+    await waitFor(() => expect(document.body.textContent).toContain('已复制 3 个页面。已复制 3 个待办。'))
+    expect(document.body.textContent).not.toContain('查看详情')
+  })
+
+  it('says so where the server refused, and waits for the person', async () => {
+    const { imports } = await boot({ record: chosen({ chosen: { spaces: [B], todos: false, stopped: true } }) })
+    await waitFor(() => expect(document.body.textContent).toContain(NOTE))
+    await quiet()
+    expect(imports()).toEqual([])
+    const row = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.startsWith(ROW))!
+    expect(row.textContent).toBe(`${ROW}${NOTE}`)
+    await click(row)
+    await waitFor(() => expect(boxes()).toHaveLength(3))
+    // What was chosen then, and it says of what.
+    expect(boxes().map((b) => b.checked)).toEqual([false, false, true])
+    const rows = [...dialog()!.querySelectorAll('li')].map((l) => l.textContent!)
+    expect(rows.map((r) => r.includes(`${NOTE}，尚未完成。`))).toEqual([false, false, true])
+    await click(foot().at(-1)!)
+    await finished()
+    expect(imports()).toHaveLength(1)
+  })
+
+  it('notes a refusal, and does not go on by itself after it', async () => {
+    const { place, me } = await boot({
+      record: ASKED,
+      prepare: (fx) => fx.fail('POST', '/api/spaces/:space/import', 507, { code: 'quota_exceeded' }),
+    })
+    await open()
+    await click(foot().at(-1)!)
+    await finished()
+    expect(place.records[me]!.chosen).toEqual({ spaces: [A, B], todos: false, stopped: true })
+    await click(foot().at(-1)!)
+    await waitFor(() => expect(document.body.textContent).toContain(NOTE))
+  })
+
+  it('says so while the personal space cannot be written', async () => {
+    const { imports, place, me } = await boot({
+      record: chosen(),
+      prepare: (f) => (f.data.spaces.find((s) => s.info.personal)!.info.permissions = ['read']),
+    })
+    await waitFor(() => expect(document.body.textContent).toContain(NOTE))
+    await quiet()
+    expect(imports()).toEqual([])
+    expect(place.records[me]).toEqual(chosen())
+  })
+
+  it('waits for the network', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const { place, me, imports } = await boot({ record: chosen() })
+    await waitFor(() => expect(document.body.textContent).toContain(NOTE))
+    await quiet()
+    expect(imports()).toEqual([])
+    online.mockReturnValue(true)
+    await act(async () => void window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(place.records[me]!.chosen).toBeUndefined())
+  })
+
+  it('is let go where the device has nothing of it any more', async () => {
+    const { place, me, imports } = await boot({
+      record: chosen({ chosen: { spaces: ['6J9W429GQZ'], todos: false } }),
+    })
+    await waitFor(() => expect(place.records[me]).toEqual(ASKED))
+    expect(imports()).toEqual([])
   })
 })
 

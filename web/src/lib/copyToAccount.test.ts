@@ -3,6 +3,7 @@ import { ApiError } from '@/api/client'
 import { makeZip } from '@/api/fixtures/zip'
 import type { Handover, Todo, TodoCreate } from '@/api/types'
 import {
+  begun,
   copyToAccount,
   folderOf,
   newFolder,
@@ -455,6 +456,105 @@ describe.each(['plan', 'export', 'tree', 'note', 'noted', 'import', 'imported'])
     expect(w.pages.size).toBe(2)
     expect(w.record.spaces.S1!.state).toBe('done')
     expect(new Set(w.imports).size).toBe(w.imports.length)
+  })
+})
+
+// The app is killed at every step there is, of the to-dos too, and what the record says was chosen goes on by itself.
+describe.each([
+  ...['plan', 'export', 'tree', 'importer', 'import', 'imported', 'page', 'pages', 'todos'],
+  ...['pageTodo', 'pageTodoMade', 'todo', 'todoMade'],
+  ...[1, 2, 3, 4, 5, 6, 7].flatMap((n) => [`note ${n}`, `noted ${n}`]),
+])('killed at %s, a copy that goes on', (at) => {
+  it('has every page and to-do in the account once, and nothing is open then', async () => {
+    const [name, times = '1'] = at.split(' ')
+    const S2 = { id: 'S2', name: 'Two' }
+    w.local.S2 = { 'C.md': 'c' }
+    w.localTodos = [onPage('1', 'sub/B.md'), todo('2')]
+    let left = Number(times)
+    let dead = false
+    const strike = () => {
+      if (--left > 0) return void (w.fail[name!] = strike)
+      dead = true
+      kill()
+    }
+    w.fail[name!] = strike
+    const p = ports()
+    const guard = <T extends object>(o: T): T =>
+      new Proxy(o, {
+        get: (t, k) => {
+          const f = (t as Record<PropertyKey, unknown>)[k]
+          return typeof f !== 'function'
+            ? f
+            : (...a: unknown[]) => (dead ? new Promise(() => {}) : (f as (...a: unknown[]) => unknown)(...a))
+        },
+      })
+    w.record = begun(w.record, { spaces: [S1, S2], todos: true })
+    const first = copyToAccount({ ...p, device: guard(p.device), server: guard(p.server) }, w.record, {
+      spaces: [S1, S2],
+      todos: true,
+    })
+    await Promise.race([first.catch(() => undefined), new Promise((r) => setTimeout(r, 30))])
+    w.fail = {}
+    if (w.record.chosen) {
+      const { spaces, todos } = w.record.chosen
+      await copyToAccount(ports(), w.record, { spaces: [S1, S2].filter((s) => spaces.includes(s.id)), todos })
+    }
+    expect(w.record.chosen).toBeUndefined()
+    expect([...w.pages.keys()].map((f) => f.split('/').pop()).sort()).toEqual(['A.md', 'B.md', 'C.md'])
+    expect(w.todos).toHaveLength(2)
+    expect(w.record).toMatchObject({ asked: true, spaces: { S1: { state: 'done' }, S2: { state: 'done' } } })
+  })
+})
+
+describe('what was chosen', () => {
+  const S2 = { id: 'S2', name: 'Two' }
+  const both = { spaces: [S1, S2], todos: true }
+  const go = (choice = both) => {
+    w.record = begun(w.record, choice)
+    return run(choice)
+  }
+  beforeEach(() => {
+    w.local.S2 = { 'C.md': 'c' }
+    w.localTodos = [todo('1')]
+  })
+
+  it('stays open as far as a lost connection left it', async () => {
+    w.fail.import = () => {
+      throw lost('notSent')
+    }
+    w.fail.todos = () => {
+      throw lost('notSent')
+    }
+    await go()
+    expect(w.record.chosen).toEqual({ spaces: ['S1', 'S2'], todos: true })
+    await go()
+    expect(w.record.chosen).toBeUndefined()
+  })
+
+  it.each([
+    [507, 'quota_exceeded'],
+    [403, 'forbidden'],
+  ])('is not to go on by itself after a refusal (%i)', async (status, code) => {
+    w.fail.import = () => {
+      throw refused(status, code)
+    }
+    await go()
+    expect(w.record.chosen).toEqual({ spaces: ['S1', 'S2'], todos: false, stopped: true })
+  })
+
+  it('is settled by an answer that would be the same again', async () => {
+    w.local.S1 = { 'A.md': 'a'.repeat(2000) }
+    await go()
+    expect(w.record.chosen).toBeUndefined()
+  })
+
+  it('that had arrived is not said to be an earlier one when it goes on by itself', async () => {
+    await run()
+    w.record.spaces.S1 = { ...w.record.spaces.S1!, state: 'sending' }
+    const [r] = (await run({ resumed: true })).spaces
+    expect(r).toMatchObject({ kind: 'copied', pages: 2 })
+    expect(r).not.toHaveProperty('before', true)
+    expect(w.imports).toHaveLength(1)
   })
 })
 

@@ -1,12 +1,11 @@
 // Copying the pages and to-dos of this device to the account (docs/design/apps.md §6.8): what is copied, how far it is,
 // and what was not copied, in one window. The run goes on while it is closed (lib/copyRun).
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import { connection } from '@/api/exchange'
 import { errorMessage } from '@/api/hooks'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -24,7 +23,6 @@ import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { Arrive, Reveal, Steps } from '@/components/ui/motion'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { SteadyLabel } from '@/components/ui/steady-label'
-import { useSystemOffline } from '@/hooks/use-system-offline'
 import { tcp } from '@/i18n/copyPages'
 import { formatBytes } from '@/lib/bytes'
 import {
@@ -34,6 +32,7 @@ import {
   startCopy,
   summary,
   useCopyOffer,
+  useCopyOffline,
   usePersonalSpace,
   settleCopies,
   type CopyOffer,
@@ -47,11 +46,6 @@ import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { canWrite } from '@/lib/permissions'
 import { shortDate } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
-
-const useIsOffline = () => {
-  const away = useSyncExternalStore(connection.subscribe, () => connection.state() === 'away')
-  return useSystemOffline() || away
-}
 
 const BOX = 'divide-y divide-border/60 rounded-md border text-sm'
 // How many rows a list starts with, and how many more a press adds.
@@ -102,7 +96,7 @@ function Choose({ who, onClose }: { who: string; onClose: () => void }) {
   const qc = useQueryClient()
   const offer = useCopyOffer(who)
   const personal = usePersonalSpace(who)
-  const offline = useIsOffline()
+  const offline = useCopyOffline()
   const own = personal.data
   const target = canWrite(own ?? undefined) ? own!.id : null
   // What an interrupted copy came to is read before it is offered again.
@@ -180,10 +174,11 @@ function Options({
   const { record } = offer
   const doneBefore = (id: string) => record.spaces[id]?.state === 'done'
   const todosDone = record.todos?.state === 'done'
-  // What a person changed; the rest is as it starts: all that was not copied yet.
+  // What a person changed; the rest is as it starts: what an interrupted copy left, else all that was not copied yet.
+  const open = record.chosen
   const [picked, setPicked] = useState<Record<string, boolean>>({})
-  const isOn = (id: string) => writable && (picked[id] ?? !doneBefore(id))
-  const todosOn = offer.todos > 0 && (picked.todos ?? !todosDone)
+  const isOn = (id: string) => writable && (picked[id] ?? (open ? open.spaces.includes(id) : !doneBefore(id)))
+  const todosOn = offer.todos > 0 && (picked.todos ?? (open ? open.todos : !todosDone))
   const chosen = offer.spaces.filter((s) => isOn(s.id))
   const none = chosen.length === 0 && !todosOn
   // With nothing chosen, as for all of it.
@@ -213,7 +208,9 @@ function Options({
                 tcp.todoCount(offer.todos),
                 record.todos?.state === 'done' && tcp.copiedOn(shortDate(new Date(record.todos.at))),
               ]}
-              warning={record.todos?.state === 'sending' ? tcp.todosInterrupted : undefined}
+              warning={
+                record.todos?.state === 'sending' ? tcp.todosInterrupted : open?.todos ? tcp.unfinished : undefined
+              }
               on={todosOn}
               onChange={(on) => pick('todos', on)}
             />
@@ -235,7 +232,9 @@ function Options({
                         ? tcp.doubled(s.name, entry!.folder)
                         : entry && entry.skipped === undefined
                           ? tcp.unsure(s.name)
-                          : undefined
+                          : open?.spaces.includes(s.id)
+                            ? tcp.unfinished
+                            : undefined
                 }
                 on={isOn(s.id)}
                 disabled={!writable}

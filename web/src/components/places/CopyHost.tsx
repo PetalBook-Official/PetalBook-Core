@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentProps } from 'react'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { tcp } from '@/i18n/copyPages'
 import { chunk } from '@/lib/chunk'
-import { closeCopy, copying, useCopier, useCopyRun, useCopyShown } from '@/lib/copyRun'
+import { copying, showCopy, useCopier, useCopyResumes, useCopyRun, useCopyShown } from '@/lib/copyRun'
 
 const CopyDialog = chunk<ComponentProps<typeof import('./CopyDialog').CopyDialog>>(() =>
   import('./CopyDialog').then((m) => ({ default: m.CopyDialog })),
@@ -19,6 +19,7 @@ export function CopyHost() {
   const run = useCopyRun()
   const mine = run?.who === who ? run : null
   const running = !!run?.running
+  useCopyResumes(who)
   useEffect(() => {
     if (!running) return
     const ask = (e: BeforeUnloadEvent) => e.preventDefault()
@@ -32,7 +33,7 @@ export function CopyHost() {
   return (
     <>
       <LeaveQuestion asks={false} lost={() => (copying() ? tcp.leave : null)} leaves={nowhere} />
-      {opened && <CopyDialog who={who} open={shown} run={mine} onUnread={closeCopy} />}
+      {opened && <CopyDialog who={who} open={shown} run={mine} onUnread={() => showCopy(false)} />}
     </>
   )
 }

@@ -11,20 +11,25 @@ import { tcp } from '@/i18n/copyPages'
 import { onButton } from '@/i18n/menuWords'
 import { hasCopies, showCopy, useCopier, useCopyOffer, useCopyRun } from '@/lib/copyRun'
 
-/** What the entry says, as an item of a menu; null where there is nothing to copy. */
-export function useCopyEntry(): string | null {
+/** What the entry says, as an item of a menu, and a second line; null where there is nothing to copy. */
+export function useCopyEntry(): { words: string; note?: string } | null {
   const offer = useCopyOffer(useCopier()).data
   const running = useCopyRun()?.running
-  if (running) return tcp.copying
+  if (running) return { words: tcp.copying }
   if (!hasCopies(offer)) return null
-  return offer.spaces.length ? tcp.menu : tcp.menuTodos
+  return {
+    words: offer.spaces.length ? tcp.menu : tcp.menuTodos,
+    note: offer.record.chosen ? tcp.wasInterrupted : undefined,
+  }
 }
 
 export function CopyPagesRow() {
-  const words = useCopyEntry()
+  const entry = useCopyEntry()
   return (
-    <Reveal open={words !== null}>
-      {words !== null && <MeRow Icon={CopyPlus} label={rowWords(words)} onClick={() => showCopy(true)} />}
+    <Reveal open={entry !== null}>
+      {entry && (
+        <MeRow Icon={CopyPlus} label={rowWords(entry.words)} note={entry.note} onClick={() => showCopy(true)} />
+      )}
     </Reveal>
   )
 }
@@ -33,16 +38,19 @@ export function CopyPagesRow() {
 const rowWords = (words: string) => (words === tcp.copying ? words : onButton(words))
 
 export function CopyPagesSection() {
-  const words = useCopyEntry()
+  const entry = useCopyEntry()
   return (
-    <Reveal open={words !== null}>
-      {words !== null && (
+    <Reveal open={entry !== null}>
+      {entry && (
         <SettingsSection title={tcp.settingsTitle}>
           <p className="text-sm text-muted-foreground">{tcp.settingsHelp}</p>
+          <Reveal open={!!entry.note}>
+            <p className="text-sm text-warning">{tcp.unfinished}</p>
+          </Reveal>
           <div>
             <Button variant="outline" onClick={() => showCopy(true)}>
               <CopyPlus aria-hidden="true" />
-              {rowWords(words)}
+              {rowWords(entry.words)}
             </Button>
           </div>
         </SettingsSection>

@@ -926,14 +926,15 @@ func TestTheRecordOfACopy(t *testing.T) {
 	done := maps.Clone(sending)
 	delete(done, "request")
 	done["state"], done["copied"], done["skipped"] = "done", 3.0, 0.0
-	doc := obj{"asked": true, "spaces": obj{"6J9W429GQW": sending, "6J9W429GQX": done}, "todos": todos}
+	doc := obj{"asked": true, "spaces": obj{"6J9W429GQW": sending, "6J9W429GQX": done}, "todos": todos,
+		"chosen": obj{"spaces": []any{"6J9W429GQW"}, "todos": true, "stopped": true}}
 	if got := o.ok(t, "PUT", at, doc); fmt.Sprint(got) != fmt.Sprint(doc) {
 		t.Errorf("%v, not %v", got, doc)
 	}
 	o.ok(t, "PUT", "/api/handover/other", obj{"asked": false, "spaces": obj{}})
 	bad := maps.Clone(sending)
 	bad["state"] = "lost"
-	for _, b := range []obj{{}, {"asked": true}, {"spaces": obj{}}, {"asked": true, "spaces": nil}, {"asked": true, "spaces": obj{"x": sending}}, {"asked": true, "spaces": obj{"6J9W429GQW": bad}}, {"asked": true, "spaces": obj{}, "todos": obj{"state": "partial"}}, {"asked": true, "spaces": obj{}, "todos": obj{}}} {
+	for _, b := range []obj{{}, {"asked": true}, {"spaces": obj{}}, {"asked": true, "spaces": nil}, {"asked": true, "spaces": obj{"x": sending}}, {"asked": true, "spaces": obj{"6J9W429GQW": bad}}, {"asked": true, "spaces": obj{}, "todos": obj{"state": "partial"}}, {"asked": true, "spaces": obj{}, "todos": obj{}}, {"asked": true, "spaces": obj{}, "chosen": obj{"spaces": []any{"x"}, "todos": true}}} {
 		o.refused(t, "PUT", at, b, 400, "invalid")
 	}
 	o.refused(t, "PUT", at, obj{"asked": true, "spaces": obj{}, "x": strings.Repeat("x", maxHandover)}, 413, "invalid")

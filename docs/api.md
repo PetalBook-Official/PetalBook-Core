@@ -14944,7 +14944,8 @@ that signing out forgets nothing; it is written to a new file and renamed.
   "pages": 104, "copied": 104, "skipped": 0, "at": "2026-12-27T08:30:00Z",
   "used": ["From this device/My notes"]}},
   "todos": {"state": "done", "at": "2026-12-27T08:31:00Z", "copied": 12,
-    "pages": {"0198f3a1b2c2a1b2c2": "0198f3a1b2c3000001"}}}
+    "pages": {"0198f3a1b2c2a1b2c2": "0198f3a1b2c3000001"}},
+  "chosen": {"spaces": ["6J9W429GQX"], "todos": false}}
 ```
 
 - `GET` answers `200` with the document; for an account of which nothing is noted, and
@@ -14954,7 +14955,7 @@ that signing out forgets nothing; it is written to a new file and renamed.
   text, so the person is told. `PUT` leaves the field out of account.
 - `PUT` takes the whole document and replaces what is there; `200` with what is kept.
   `400 invalid` for a missing `asked` or `spaces`, an unknown `state` (of a space, or of
-  `todos`), or a key that is no space id; `413 invalid` over 256 KiB; `507 device_full`.
+  `todos`), or a key or an id in `chosen` that is no space id; `413 invalid` over 256 KiB; `507 device_full`.
   The records of all accounts have 1 MiB together: for more, the `done` entries of the
   other accounts go, of the one that was noted longest ago first, and `413 invalid` when
   that is not enough.
@@ -14971,12 +14972,15 @@ that signing out forgets nothing; it is written to a new file and renamed.
 | `at` | When this state was noted, RFC 3339 in UTC |
 | `used` | Every folder that was ever sent to for this space: none is sent to again |
 | `todos` | What became of the to-dos; absent when none was ever sent. `state` is `sending` or `done`, `at` as above, `copied` how many the account has (absent with `sending`). `pages`: the to-dos on a page that were copied, by the id here the id in the account |
+| `chosen` | What the person chose to copy, as far as it has not come to an end: the ids of the spaces, and whether the to-dos. Absent when nothing is open. `stopped: true`: the server refused it, so it does not go on by itself |
 
 ### Copying to the account
 
 The page of the account place does it, with the routes above and the server's; the server
-has no route of its own for it, and the engine holds no sign-in. The pages first, one
-space at a time, one copy at a time in a window, then the to-dos:
+has no route of its own for it, and the engine holds no sign-in. Before anything is asked of
+the server, the record is `PUT` with `asked` and what was `chosen`; what cannot be noted is
+not begun. The pages first, one space at a time, one copy at a time in a window, then the
+to-dos:
 
 1. `GET /device/local/api/spaces/{id}/export/plan?folder=&format=md`. `404 not_found`: no
    pages, the space is passed over. `bytes` over the server's `maxImport`, or `files` over
@@ -15005,6 +15009,16 @@ A server that was started again between two sendings remembers no id, and what a
 sends again by itself is then made a second time, in the same folder. The folder is new, so
 more pages in it than were sent mean this: `copied` is the number that is there, and the
 person is told that the pages are there twice. Nothing is deleted.
+
+**A copy that was interrupted.** A space leaves `chosen` in the same change that notes it as
+`done`, and so do the to-dos, so nothing that arrived is sent again. What the run ends with
+an answer for (too large, refused as it is, copied in part) leaves it at the end of the run,
+as the person is told. What stays is what was not sent, or has no answer. At the next start in
+the account the page goes on with it by itself, once for each start, by the same steps: with
+a network, and while the personal space can be written. A server that refuses with `403` or
+`507` sets `stopped`: then, and wherever it cannot go on, the entry and the window say that
+the copy was interrupted, and the person starts it again. Somebody who chose "only on this
+device" has no `chosen`, and nothing goes on.
 
 **Whether an import has ended.** An import runs on when its connection is gone, and
 meanwhile the folder has any number of its pages; one that fails takes them all back. So
@@ -15045,8 +15059,9 @@ one. `PUT` the record with `todos.state: "sending"`, then for each:
 1. **On a page.** One in `todos.pages` whose id the account still has was copied, whatever its
    page is called now and however often its space was copied. Otherwise (`access` `ok`, in a space whose entry is `done` or `partial`, in this run
    or an earlier one): the page is found by its title in its folder, below the entry's
-   `folder` in the personal space, as an import gives pages new ids. Two pages with that
-   title there: it counts as not found. Where the page has a to-do in the account, that is
+   `folder` in the personal space, as an import gives pages new ids; one without a title
+   among those without, by its `label`. Two pages with that title or label there: it counts
+   as not found. Where the page has a to-do in the account, that is
    left as it is and counts as copied, and so does one that was made without its page
    before; else `PUT /api/spaces/{personal}/pages/{id}/todo`. The id it has in the account is
    noted in `todos.pages` at once.

@@ -5722,6 +5722,9 @@ export interface Handover {
   // The open to-dos of the device; absent when none was ever sent. `copied`: how many the account has, once `done`.
   // `pages`: those on a page that were copied, by their id on the device: the id the account gave.
   todos?: { state: 'sending' | 'done'; at: string; copied?: number; pages?: Record<string, string> }
+  // What the person chose to copy, as far as it has not come to an end: noted before the first request, and absent once
+  // nothing is open. `stopped`: the server refused to go on, so it does not by itself.
+  chosen?: { spaces: string[]; todos: boolean; stopped?: boolean }
   // Only in an answer: pages of the device with text that is not in their files, which a copy lacks. `title` is ''
   // where there is none.
   unsaved?: { space: string; page: string; title: string }[]

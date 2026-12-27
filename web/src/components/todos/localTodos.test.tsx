@@ -245,8 +245,11 @@ describe('the to-dos of a phone’s local place', () => {
       )
     await waitFor(() => expect(entry()).toBeTruthy())
     await click(entry()!)
-    await waitFor(() => expect(button('删除')).toBeTruthy())
-    await click(button('删除')!)
+    // (The reminder under the title has a button of the same name.)
+    const yes = () =>
+      [...document.querySelectorAll<HTMLElement>('[role$="dialog"] button')].find((b) => textOf(b) === '删除')
+    await waitFor(() => expect(yes()).toBeTruthy())
+    await click(yes()!)
     await waitFor(() => expect(last(fake).items.map((i) => i.path)).toEqual(['/todos']))
   })
 
