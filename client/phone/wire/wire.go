@@ -49,6 +49,19 @@ func (o Options) Phone(platform string) phone.Options {
 		Client: copies.Client{Platform: platform, Version: o.Version, OS: o.OS, Bridge: o.Bridge, Engine: o.Engine}}
 }
 
+// LocalOptions are the options of an open of the pages of the device without an
+// account. Dir is the shell's own to say, and Temp is that of Options.
+type LocalOptions struct {
+	Dir  string `json:"dir"`
+	Lang string `json:"lang"`
+	Temp string `json:"temp"`
+}
+
+// Phone are the options of phone.OpenLocal. The caller adds its Logger.
+func (o LocalOptions) Phone() phone.LocalOptions {
+	return phone.LocalOptions{Dir: o.Dir, Lang: o.Lang}
+}
+
 // ErrCanceled: the shell ended the call.
 var ErrCanceled = errors.New("the call was canceled")
 

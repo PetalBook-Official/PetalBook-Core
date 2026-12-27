@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,9 +26,10 @@ import (
 // A file comes from the web app in parts: a request has its body in one piece, in
 // memory and on Android as text, and a film would not fit. The parts are put
 // together in a folder of the engine's; then the route that the file is for answers as
-// a server does it, with the file as its body. A file whose parts stop coming is let go. The answer is noted beside
-// them for as long, and given again to who did not get it: by then the file waits to be
-// sent, and there may be no room for it a second time, or an import would be made twice.
+// a server does it, with the file as its body. A file whose parts stop coming is let go.
+// The answer is noted beside them for as long, and given again to who did not get it: by
+// then the file waits to be sent, and there may be no room for it a second time, or an
+// import would be made twice.
 
 const (
 	// MaxPart is the most bytes of a file in one request.
@@ -274,3 +276,33 @@ type heard struct {
 
 func (h *heard) WriteHeader(status int)      { h.status = status }
 func (h *heard) Write(b []byte) (int, error) { return h.body.Write(b) }
+
+// inParts is a route of the local pages that takes a file in parts, and no bytes.
+func inParts(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+			localapi.WriteError(w, http.StatusUnsupportedMediaType, "invalid", "Send the file in parts, and then its upload as application/json.")
+			return
+		}
+		h(w, r)
+	}
+}
+
+// putIcon answers PUT /api/spaces/{space}/icon of the local pages: an image comes in
+// parts, an emoji or the name of an icon as it does everywhere.
+func (l *Local) putIcon(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(io.LimitReader(r.Body, 64<<10)) // more is none of the three
+	if err != nil {
+		l.api.Fail(w, err)
+		return
+	}
+	r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(data)), int64(len(data))
+	var in struct {
+		Upload *string `json:"upload"`
+	}
+	if json.Unmarshal(data, &in) == nil && in.Upload != nil {
+		l.files.add(w, r, "icon", "image/png") // what it is, its bytes say
+	} else {
+		l.api.ServeHTTP(w, r)
+	}
+}

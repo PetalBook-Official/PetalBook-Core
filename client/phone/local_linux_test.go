@@ -1,0 +1,369 @@
+package phone
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"maps"
+	"math/rand/v2"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
+
+	"petalbook.app/core/client/copies"
+)
+
+// childEnv has a test of this file run its part in another process.
+const childEnv = "PETALBOOK_LOCAL_CHILD"
+
+func child(t *testing.T, arg string) *exec.Cmd {
+	c := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+	c.Env = append(os.Environ(), childEnv+"="+arg)
+	return c
+}
+
+// writeAll writes until it is killed, and says each thing that was answered.
+func writeAll(t *testing.T, dir string) {
+	o := &own{dir: dir}
+	if err := o.open(); err != nil {
+		fmt.Println("failed", err)
+		os.Exit(1)
+	}
+	at := ""
+	for id, name := range o.spaces(t) {
+		if name == "我的笔记" {
+			at = "/api/spaces/" + id
+		}
+	}
+	for i := 0; ; i++ {
+		text := fmt.Sprintf("text-%d-%d", os.Getpid(), i)
+		id := o.make(t, at, text, text+"\n")
+		fmt.Println("page", at, id, text)
+		p := o.ok(t, "GET", at+"/pages/"+id, nil)
+		o.ok(t, "PUT", at+"/pages/"+id+"/draft", obj{"prev": "", "baseRev": p["rev"], "meta": p["meta"], "body": text + " typed\n"})
+		fmt.Println("draft", at, id, text+" typed")
+		other := o.ok(t, "POST", "/api/spaces", obj{"name": text})["id"].(string)
+		fmt.Println("space", other)
+		o.make(t, "/api/spaces/"+other, text, text+"\n")
+		fmt.Println("filled", other, text)
+		if i%2 == 1 {
+			fmt.Println("removing", other)
+			o.ok(t, "DELETE", "/api/spaces/"+other, nil)
+			fmt.Println("removed", other)
+		}
+	}
+}
+
+// Killed anywhere, from the first start on, the engine has all that was answered, one
+// first space, and every other space whole or not at all.
+func TestAKilledApp(t *testing.T) {
+	if dir := os.Getenv(childEnv); dir != "" {
+		writeAll(t, dir)
+	}
+	t.Parallel()
+	o := &own{dir: filepath.Join(t.TempDir(), "Pages")}
+	type pg struct{ at, id string }
+	pages, spaces, removing := map[pg]string{}, map[string]string{}, map[string]bool{}
+	removed := 0
+	for round := range 12 {
+		c := child(t, o.dir)
+		out, err := c.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		// First within the start, then somewhere after so many answers.
+		answers := 1 + rand.IntN(22)
+		switch {
+		case round < 3:
+			answers = 0
+			time.AfterFunc(time.Duration(20+rand.IntN(150))*time.Millisecond, func() { c.Process.Kill() })
+		case round == 11:
+			answers = 11
+		}
+		for in := bufio.NewScanner(out); in.Scan(); {
+			if answers--; answers == 0 {
+				time.AfterFunc(time.Duration(rand.IntN(8000))*time.Microsecond, func() { c.Process.Kill() })
+			}
+			f := strings.SplitN(in.Text(), " ", 4)
+			switch f[0] {
+			case "page", "draft":
+				pages[pg{f[1], f[2]}] = f[3]
+			case "space":
+				spaces[f[1]] = ""
+			case "filled":
+				spaces[f[1]] = f[2]
+			case "removing":
+				removing[f[1]] = true
+			case "removed":
+				delete(spaces, f[1])
+				delete(removing, f[1])
+				removed++
+			case "failed", "---":
+				t.Fatal(in.Text())
+			}
+		}
+		c.Wait()
+		if round%3 == 2 { // the list is lost besides, and what was typed last with it
+			for _, end := range []string{"", "-wal", "-shm"} {
+				os.Remove(filepath.Join(o.dir, "local.db"+end))
+			}
+			for p, text := range pages {
+				pages[p] = strings.TrimSuffix(text, " typed")
+			}
+		}
+		if err := o.open(); err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		if err := o.l.Pause(t.Context()); err != nil { // drafts into their pages
+			t.Fatal(err)
+		}
+		o.l.Resume()
+		have, first := o.spaces(t), 0
+		for _, s := range o.list(t) {
+			id, name := s["id"].(string), s["name"].(string)
+			if name == "我的笔记" && s["inbox"] == "收件箱" {
+				first++
+			} else if _, ok := spaces[id]; !ok && len(o.texts(t, "/api/spaces/"+id)) > 1 {
+				t.Errorf("round %d: %s %s was removed, and is there", round, id, name)
+			}
+		}
+		if first != 1 {
+			t.Fatalf("round %d: %d first spaces: %v", round, first, have)
+		}
+		for id, text := range spaces {
+			if _, ok := have[id]; !ok {
+				if !removing[id] {
+					t.Errorf("round %d: the space %s is gone", round, id)
+				}
+				delete(spaces, id)
+			} else if got := o.texts(t, "/api/spaces/"+id); text != "" && got[text] != text+"\n" {
+				t.Errorf("round %d: the space %s has %q, not %q", round, id, got, text)
+			}
+		}
+		clear(removing)
+		for p, text := range pages {
+			if got := o.ok(t, "GET", p.at+"/pages/"+p.id, nil)["body"]; got != text+"\n" && got != text+" typed\n" {
+				t.Errorf("round %d: a page has %q, not %q", round, got, text)
+			}
+		}
+		o.close(t)
+		if t.Failed() {
+			return
+		}
+	}
+	if len(pages) == 0 || len(spaces) == 0 || removed == 0 {
+		t.Errorf("%d pages, %d spaces, %d removed: nothing was tried", len(pages), len(spaces), removed)
+	}
+	t.Logf("%d pages, %d spaces, %d removed", len(pages), len(spaces), removed)
+}
+
+// fill writes until the disk takes nothing more, and leaves the file.
+func fill(t *testing.T, name string) {
+	t.Helper()
+	f, err := os.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for n := 1 << 20; n > 0; {
+		if _, err := f.Write(make([]byte, n)); errors.Is(err, syscall.ENOSPC) {
+			n /= 2
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// On a disk that is full, a real one, everything can be read, exported and deleted, a
+// write says why it is refused, and nothing that was there is lost.
+func TestAFullDisk(t *testing.T) {
+	if os.Getenv(childEnv) == "" {
+		t.Parallel()
+		c := child(t, t.TempDir())
+		c.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS,
+			UidMappings: []syscall.SysProcIDMap{{HostID: os.Getuid(), Size: 1}}, GidMappings: []syscall.SysProcIDMap{{HostID: os.Getgid(), Size: 1}}}
+		out, err := c.CombinedOutput()
+		if errors.Is(err, syscall.EPERM) || bytes.Contains(out, []byte("no mount here")) {
+			t.Skip("no disk can be mounted here")
+		}
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
+	disk := os.Getenv(childEnv)
+	if err := syscall.Mount("none", disk, "tmpfs", 0, "size=48m"); err != nil {
+		t.Fatal("no mount here:", err)
+	}
+	o := &own{dir: filepath.Join(disk, "Pages")}
+	o.start(t)
+	at := o.first(t)
+	one := o.make(t, at, "One", "one\n")
+	bye := o.make(t, at, "Bye", "bye\n")
+	was := o.ok(t, "GET", at+"/pages/"+one, nil)
+	draft := obj{"prev": "", "baseRev": was["rev"], "meta": was["meta"], "body": "typed\n"}
+	o.ok(t, "PUT", at+"/pages/"+one+"/draft", draft)
+	other := "/api/spaces/" + o.ok(t, "POST", "/api/spaces", obj{"name": "Other"})["id"].(string)
+	o.make(t, other, "Else", strings.Repeat("else ", 100_000))
+	o.ok(t, "PUT", "/api/handover/bo", obj{"asked": true, "spaces": obj{}})
+
+	big := obj{"folder": "", "meta": obj{"title": "New"}, "body": strings.Repeat("new ", 200_000)}
+	for _, fresh := range []bool{false, true} { // running, and after a start on the full disk
+		if fresh {
+			o.close(t)
+		}
+		fill(t, filepath.Join(disk, "film"))
+		if fresh {
+			o.start(t)
+			fill(t, filepath.Join(disk, "film2"))
+		}
+		o.refused(t, "POST", at+"/pages", big, 507, "device_full")
+		o.refused(t, "PUT", at+"/uploads/a", part([]byte("abc"), 0, 3), 507, "device_full")
+		o.refused(t, "PUT", "/api/handover/bo", obj{"asked": false, "spaces": obj{"6J9W429GQW": obj{"state": "done", "folder": strings.Repeat("x", 100_000)}}}, 507, "device_full")
+		if got := o.ok(t, "GET", "/api/handover/bo", nil); got["asked"] != true {
+			t.Errorf("fresh %v: the record: %v", fresh, got)
+		}
+		if got := o.texts(t, at); got["One"] != "one\n" {
+			t.Errorf("fresh %v: %q", fresh, got)
+		}
+		if b := o.bytes(t, at+"/export?folder=&format=md&top=0"); !bytes.HasPrefix(b, []byte("PK")) {
+			t.Errorf("fresh %v: the export: %q", fresh, b[:min(len(b), 20)])
+		}
+		_ = o.l.Pause(t.Context()) // may fail: then the drafts stay
+		o.l.Resume()
+	}
+	// Without the list there is nothing to open with, and nothing is lost by that.
+	o.close(t)
+	keep := map[string][]byte{}
+	for _, end := range []string{"", "-wal", "-shm"} {
+		name := filepath.Join(o.dir, "local.db"+end)
+		if b, err := os.ReadFile(name); err == nil {
+			keep[name] = b
+			os.Remove(name)
+		}
+	}
+	os.Remove(filepath.Join(o.dir, "state", spareName))
+	fill(t, filepath.Join(disk, "film3"))
+	if err := o.open(); !errors.Is(err, copies.ErrDiskFull) {
+		t.Errorf("without the list, on a full disk: %v", err)
+		if err == nil {
+			o.close(t)
+		}
+	}
+	for _, end := range []string{"", "-wal", "-shm"} {
+		os.Remove(filepath.Join(o.dir, "local.db"+end))
+	}
+	os.Remove(filepath.Join(disk, "film3"))
+	for name, b := range keep {
+		if err := os.WriteFile(name, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A deletion works, and makes room.
+	o.start(t)
+	fill(t, filepath.Join(disk, "film4"))
+	o.ok(t, "DELETE", at+"/pages/"+bye, nil)
+	os.Remove(filepath.Join(o.dir, "state", spareName))
+	fill(t, filepath.Join(disk, "film5"))
+	o.ok(t, "DELETE", other, nil)
+	if got := o.spaces(t); len(got) != 1 {
+		t.Errorf("%v", got)
+	}
+	o.close(t)
+	for _, name := range []string{"film", "film2", "film4", "film5"} {
+		os.Remove(filepath.Join(disk, name))
+	}
+	o.start(t)
+	if err := o.l.Pause(t.Context()); err != nil {
+		t.Error(err)
+	}
+	if got := o.texts(t, at); !maps.Equal(got, map[string]string{"One": "typed\n"}) {
+		t.Errorf("after all: %q", got)
+	}
+	if got := o.spaces(t); len(got) != 1 {
+		t.Errorf("%v", got)
+	}
+	o.ok(t, "POST", at+"/pages", big)
+}
+
+// forbid has the kernel kill this process when it asks for a socket or starts a
+// program, on whatever thread.
+func forbid() error {
+	const loadNr, jump, ret = unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, unix.BPF_RET | unix.BPF_K
+	const jumpIfSet = unix.BPF_JMP | unix.BPF_JSET | unix.BPF_K
+	kill, allow := unix.SockFilter{Code: ret, K: unix.SECCOMP_RET_KILL_PROCESS}, unix.SockFilter{Code: ret, K: unix.SECCOMP_RET_ALLOW}
+	prog := []unix.SockFilter{{Code: loadNr}}
+	for _, nr := range []uint32{unix.SYS_SOCKET, unix.SYS_SOCKETPAIR, unix.SYS_EXECVE, unix.SYS_EXECVEAT} {
+		prog = append(prog, unix.SockFilter{Code: jump, Jf: 1, K: nr}, kill)
+	}
+	// Of clone3 the flags cannot be seen; without it the C library asks for clone.
+	prog = append(prog, unix.SockFilter{Code: jump, Jf: 1, K: unix.SYS_CLONE3}, unix.SockFilter{Code: ret, K: unix.SECCOMP_RET_ERRNO | uint32(unix.ENOSYS)})
+	// Another process, and not a thread: the flags are the first argument.
+	prog = append(prog, unix.SockFilter{Code: jump, Jt: 1, K: unix.SYS_CLONE}, allow,
+		unix.SockFilter{Code: loadNr, K: 16}, unix.SockFilter{Code: jumpIfSet, Jt: 1, K: unix.CLONE_THREAD}, kill, allow)
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
+		return err
+	}
+	f := unix.SockFprog{Len: uint16(len(prog)), Filter: &prog[0]}
+	if _, _, e := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER, unix.SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(&f))); e != 0 {
+		return e
+	}
+	return nil
+}
+
+// Nothing that the local pages are asked opens a connection or starts a program (Git):
+// the process would be killed.
+func TestTheLocalPagesAreAlone(t *testing.T) {
+	how := os.Getenv(childEnv)
+	if how == "" {
+		t.Parallel()
+		if out, err := child(t, "use").CombinedOutput(); err != nil {
+			if bytes.Contains(out, []byte("no filter here")) {
+				t.Skip("the kernel takes no filter")
+			}
+			t.Errorf("%v\n%s", err, out)
+		}
+		for _, how := range []string{"dial", "run"} {
+			var ee *exec.ExitError
+			if err := child(t, how).Run(); !errors.As(err, &ee) || ee.Sys().(syscall.WaitStatus).Signal() != syscall.SIGSYS {
+				t.Errorf("%s was not found out: %v", how, err)
+			}
+		}
+		return
+	}
+	if err := forbid(); err != nil {
+		t.Fatal("no filter here:", err)
+	}
+	switch how {
+	case "dial":
+		if c, err := net.Dial("tcp", "127.0.0.1:1"); err == nil {
+			c.Close()
+		}
+	case "run":
+		_ = exec.Command("true").Run()
+	default:
+		o := newOwn(t)
+		useAll(t, o)
+		if err := o.l.Pause(t.Context()); err != nil {
+			t.Error(err)
+		}
+		o.l.Resume()
+		o.restart(t)
+		o.first(t)
+	}
+}
