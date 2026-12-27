@@ -4,6 +4,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData, FixtureOptions } from '@/api/fixtures/data/model'
+import { addTenant, ownRule, setSite } from '@/testing/adminScene'
 import { t } from '@/i18n'
 import { tda } from '@/i18n/deleteAccount'
 import { ACCOUNT_DELETION_DAYS, APPLE_DELETION_DAYS } from '@/lib/accountDeletion'
@@ -69,6 +70,12 @@ describe('/account/delete', () => {
   it('says whom to ask without a sign-in: at the contact address below, when the site has one', async () => {
     await open(false)
     expect(page()!.textContent).toContain(tda.page.cannot(false))
+    await m!.unmount()
+    await open(false, { data: (d) => setSite(d, 'legal.contact', 'help@example.test') })
+    const line = () => document.querySelector('[data-slot="auth-contact"] a')
+    await settle(() => line() !== null, 'the contact line')
+    expect(line()!.getAttribute('href')).toBe('mailto:help@example.test')
+    expect(page()!.textContent).toContain(tda.page.cannot(true))
   })
 
   it('is not there without accounts', async () => {
