@@ -142,8 +142,22 @@ func (s *Service) SetPartFiles(n int) { s.partFiles = n }
 // SetCacheLimit bounds the attachments kept of every account.
 func (s *Service) SetCacheLimit(n int64) {
 	for _, a := range s.accounts {
+		a.cache.mu.Lock()
 		a.cache.limit = n
+		a.cache.mu.Unlock()
 	}
+}
+
+// SetOwnLimit changes the app's own limit of every account.
+func (s *Service) SetOwnLimit(n int64) {
+	for _, a := range s.accounts {
+		a.cache.base = n
+	}
+}
+
+// ChooseAttachments is LimitAttachments, also with a limit that nobody may choose.
+func (s *Service) ChooseAttachments(ctx context.Context, account string, limit *int64, days *int) (int64, AttachmentRoom, error) {
+	return s.limitAttachments(ctx, account, limit, days)
 }
 
 // Cached says how many bytes of attachments an account keeps, and in how many

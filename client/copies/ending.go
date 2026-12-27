@@ -1035,7 +1035,8 @@ func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, ex
 				return err
 			}
 		}
-		return nil
+		_, err := q.Exec(ctx, `DELETE FROM meta WHERE key = ?`, choiceKey(accountID))
+		return err
 	}); err != nil {
 		s.mu.Lock()
 		a.gone = false

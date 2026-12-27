@@ -2462,6 +2462,11 @@ app counts the answers of this section itself. No shell has anything to do for i
   kept space. **Nothing that is only on the device is removed from that page**; a space
   with such changes shows them instead. Nor is one that the server does not give any more:
   the page says that it is no longer shared and until when it is kept.
+- **How many downloaded attachments are kept is chosen there**, for the account on this
+  device: up to a size, or without a limit, and for how long after they were last opened.
+  The engine lets the rest go, the least recently used first, never what is not sent, and
+  leaves the device 1 GiB whatever was chosen above the app's own limit.
+- The sizes come with those of the device's disk, where the system says them.
 - The local place shows its sizes, and removes a space as its settings do. Its
   attachments are the only ones, so there is nothing to free.
 - Not counted: the app itself, its updates, files the person saved, a folder the person

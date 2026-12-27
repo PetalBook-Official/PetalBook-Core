@@ -41,8 +41,12 @@ type cache struct {
 	db      DB
 	account string
 	dir     string
-	limit   int64
-	now     func() time.Time
+	// base is the app's own limit, which holds until the person chooses another, and what
+	// the cache may have however little room the device has.
+	base int64
+	// free is how many bytes may still be written on the device.
+	free func() (int64, error)
+	now  func() time.Time
 	// staying are those of these spaces whose files stay and are not counted in the
 	// limit. It looks at the disk, and is not called with mu.
 	staying func(ctx context.Context, of map[string]bool) map[string]bool
@@ -52,7 +56,11 @@ type cache struct {
 	remove func(path string) error
 	at     func(step string)
 
+	ruling sync.Mutex // held while the person's choice changes
+
 	mu      sync.Mutex
+	limit   int64 // 0 for none
+	days    int   // how long one stays that nobody opens, 0 for always
 	entries map[string]*cached
 	total   int64
 	touched int
@@ -65,10 +73,15 @@ const touchBatch = 200
 func assetKey(space, path string) string { return space + "\x00" + path }
 
 func (s *Service) openCache(ctx context.Context, account string) (*cache, error) {
-	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, staying: func(ctx context.Context, of map[string]bool) map[string]bool {
+	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), base: s.opt.CacheLimit, now: s.now, free: func() (int64, error) { return s.opt.FreeDisk(s.opt.Layout.Dir) }, staying: func(ctx context.Context, of map[string]bool) map[string]bool {
 		return s.stayingSpaces(ctx, account, of)
 	}, waiting: func() int64 { return s.filesWaiting(account) }, entries: map[string]*cached{},
 		remove: func(p string) error { return s.disk.remove(p) }, at: s.at}
+	chosen, err := c.readChoice(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.limit, c.days = chosen.rule(c.base)
 	rows, err := s.opt.DB.Q().Query(ctx, `SELECT space, path, blob, size, used FROM copy_assets WHERE account = ?`, account)
 	if err != nil {
 		return nil, err
@@ -81,6 +94,10 @@ func (s *Service) openCache(ctx context.Context, account string) (*cache, error)
 			return nil, err
 		}
 		e.used = time.UnixMilli(used)
+		if now := c.now(); e.used.After(now) {
+			e.used, e.touched = now, true // the date was wrong then
+			c.touched++
+		}
 		c.entries[assetKey(e.space, e.path)] = &e
 		c.total += e.size
 	}
@@ -182,7 +199,11 @@ func (c *cache) put(ctx context.Context, space, path string, size int64, r io.Re
 // at the end that its copy is on its way out, it is not kept: a removal notes
 // that before it calls forget, so one of the two sees the other.
 func (c *cache) add(ctx context.Context, space, path string, size int64, r io.Reader, going func() bool) error {
-	if size > c.limit {
+	c.mu.Lock()
+	most := max(c.base, c.limit)
+	none := c.limit == 0
+	c.mu.Unlock()
+	if size > most && !none { // (one above a lower limit is shown, and goes with the next)
 		return errTooLargeToKeep
 	}
 	if err := os.MkdirAll(c.dir, 0o700); err != nil {
@@ -240,49 +261,13 @@ func (c *cache) add(ctx context.Context, space, path string, size int64, r io.Re
 
 var errTooLargeToKeep = errors.New("the file is larger than all that is kept")
 
-// evict lets the least recently used files go until the rest fits beside those
-// that wait to be sent, but never keep, nor those of a space that stay.
+// evict makes room after a file came, which is keep. One that cannot be deleted is tried
+// again with the next.
 func (c *cache) evict(ctx context.Context, keep string) error {
-	limit := max(0, c.limit-c.waiting())
-	c.mu.Lock()
-	if c.total <= limit {
-		c.mu.Unlock()
-		return nil
-	}
-	of := map[string]bool{}
-	for _, e := range c.entries {
-		of[e.space] = true
-	}
-	c.mu.Unlock()
-	staying := c.staying(ctx, of)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	left := c.total
-	keys := make([]string, 0, len(c.entries))
-	for k, e := range c.entries {
-		if staying[e.space] || !of[e.space] { // (one that came since was not looked at)
-			left -= e.size
-		} else if k != keep {
-			keys = append(keys, k)
-		}
-	}
-	if left <= limit {
-		return nil
-	}
-	slices.SortFunc(keys, func(a, b string) int { return c.entries[a].used.Compare(c.entries[b].used) })
-	// A tenth more than needed, so that not every new file does this.
-	var out []string
-	for _, k := range keys {
-		if left <= limit-limit/10 {
-			break
-		}
-		left -= c.entries[k].size
-		out = append(out, k)
-	}
-	if _, err := c.letGoLocked(ctx, out); !errors.Is(err, errNotDeleted) {
+	if _, err := c.trim(ctx, keep, true); !errors.Is(err, errNotDeleted) {
 		return err
 	}
-	return nil // it is tried again with the next file that comes
+	return nil
 }
 
 var errNotDeleted = errors.New("a file of the cache could not be deleted")

@@ -11,6 +11,12 @@ import (
 // by hand. They are on the server too, so what goes is fetched again when somebody opens
 // it. Those that the limit does not touch stay here as well (stayingSpaces).
 
+// FreeDisk is how many bytes this account may still write where dir is.
+func FreeDisk(dir string) (int64, error) {
+	_, free, err := diskuse.Device(dir)
+	return free, err
+}
+
 // Watcher is told which space has something else on the disk. It is called with locks
 // held, so it only takes note.
 type Watcher struct {
@@ -31,8 +37,10 @@ type AttachmentRoom struct {
 	// Bytes counts a content once that several files have. Removable is how much of it
 	// RemoveAttachments would free, as far as is known without a look at the disk.
 	Bytes, Removable int64
-	// Limit is what the least recently used go above.
-	Limit int64
+	// Limit is what the least recently used go above, 0 for none, and KeepDays after how
+	// many days one goes that nobody opens, 0 for never.
+	Limit    int64
+	KeepDays int
 	// Spaces is what those of each space take, by its id on the server.
 	Spaces map[string]int64
 }
@@ -58,7 +66,7 @@ func (s *Service) Attachments(account string) (AttachmentRoom, bool) {
 func (c *cache) room(stay map[string]bool) AttachmentRoom {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := AttachmentRoom{Limit: c.limit, Spaces: map[string]int64{}}
+	out := AttachmentRoom{Limit: c.limit, KeepDays: c.days, Spaces: map[string]int64{}}
 	stays := make(map[string]bool, len(c.entries)) // by content
 	for _, e := range c.entries {
 		n := diskuse.RoundUp(e.size)
@@ -147,6 +155,11 @@ func (c *cache) clearSome(ctx context.Context, keys []string, may func(*cached) 
 			out = append(out, k)
 		}
 	}
+	return c.makeRoomLocked(ctx, out)
+}
+
+// makeRoomLocked is letGoLocked, on a full disk too.
+func (c *cache) makeRoomLocked(ctx context.Context, out []string) (freed int64, err error) {
 	freed, err = c.letGoLocked(ctx, out)
 	if err == nil || errors.Is(err, errNotDeleted) || ctx.Err() != nil {
 		return freed, err

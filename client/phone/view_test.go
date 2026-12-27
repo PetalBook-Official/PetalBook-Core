@@ -95,16 +95,16 @@ func TestTheDocumentSaysWhatStorageAnswers(t *testing.T) {
 		t.Fatal("the section is gone")
 	}
 	doc, _, _ = strings.Cut(doc, "\n## ")
-	for _, v := range []any{localapi.Storage{}, localapi.StorageAttachments{}, localapi.StorageSpace{}, Freed{}} {
+	for _, v := range []any{localapi.Storage{}, localapi.StorageAttachments{}, localapi.StorageDevice{}, localapi.StorageSpace{}, Freed{}, Limited{}} {
 		for i := range reflect.TypeOf(v).NumField() {
 			f, _, _ := strings.Cut(reflect.TypeOf(v).Field(i).Tag.Get("json"), ",")
-			if !strings.Contains(doc, "`"+f+"`") && !strings.Contains(doc, "`attachments."+f+"`") {
+			if !strings.Contains(doc, "`"+f+"`") && !strings.Contains(doc, "`attachments."+f+"`") && !strings.Contains(doc, "`device."+f+"`") && f != "" {
 				t.Errorf("the field %s of %T is not described", f, v)
 			}
 		}
 	}
 	examples := regexp.MustCompile("(?s)\n```json\n(.*?)\n```\n").FindAllStringSubmatch(doc, -1)
-	answers := []any{&localapi.Storage{}, &localapi.Storage{}, &Freed{}}
+	answers := []any{&localapi.Storage{}, &localapi.Storage{}, &Freed{}, &struct{ Limit, KeepDays int64 }{}, &Limited{}}
 	if len(examples) != len(answers) {
 		t.Fatalf("%d examples", len(examples))
 	}
