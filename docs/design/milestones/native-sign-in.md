@@ -947,8 +947,9 @@ Server work, in slice A8 (§15):
      A link that an organization's domain rule made is no other way: it signs in
      to that organization only.
    - The same for a person **for whom Apple is the only way**: keep the link,
-     drop the tokens, end the same sessions and devices, audit
-     `identity_revoked` with `by: apple`. Apple gives the same subject when the
+     drop the tokens, end every session and device, audit
+     `identity_revoked` with `by: apple`, and schedule the deletion of the
+     account 30 days later (below). Apple gives the same subject when the
      person authorizes again, so with the link kept they get back to their own
      account; without it they would get a second, empty one and the first could
      never be opened again.
@@ -991,24 +992,30 @@ other sign-in buttons and is seen without scrolling. Google stands first and
 Apple last of those that show (owner); all rows are the same size, and Apple is
 always among those that show, which on a 375 × 667 screen is in view.
 
-**Open for the owner.** TN3194 says that after `consent-revoked` or
-`account-deleted` the requirements of account deletion are to be met: the token,
-the data kept on the server and the data on the device. For a person with
-another way to sign in, removing what came from Apple is enough in our reading:
-the account is theirs through that other way. For a person with Apple only it is
-open, and until the owner decides the server keeps the account and its data.
-Deleting a person's texts because of an outside event is not built without that
-decision. The choices:
+**A person with Apple only: the account is deleted 30 days later** (owner,
+2026-12-27). TN3194 says that after `consent-revoked` or `account-deleted` the
+requirements of account deletion are to be met: the token, the data kept on the
+server and the data on the device. For a person with another way to sign in,
+removing what came from Apple is enough in our reading: the account is theirs
+through that other way. For a person with Apple only the server schedules the
+deletion (api.md, "When Apple ends the only way in"):
 
-- **Schedule the deletion, 30 days ahead** (recommended). Signing in with Apple
-  again cancels it. It is not the person's own 7-day deletion: it needs its own
-  due time and its own words, and the blockers of an owner of shared spaces
-  still hold. After `account-deleted` nobody can sign in with Apple again, and a
-  relay address gets no more mail, so hardly anyone can be warned.
-- **Keep everything.** Someone whose Apple ID is deleted can then neither sign
-  in nor ask for the deletion, except through the site's contact address.
+- It uses the row and the job of the person's own deletion, with a due time and a
+  cause of its own, so the mails, the audit log and the administration never say
+  that the person asked for it.
+- Signing in cancels it, and the person is told. Every session and device ends at
+  the notice, so nobody goes on using an account that is about to go.
+- A notice sent again, or one older than the latest sign-in with Apple, moves and
+  schedules nothing. A deletion the person asked for stays as it is.
+- When the day comes the server looks again. With another way in by then, or a
+  sign-in with Apple since, the schedule is dropped and the account stays.
+- The blockers of an owner of shared spaces and of the last administrator hold: the
+  deletion waits, is tried again each day, and stands in the audit log.
 
-Two smaller points hang on the same decision. Whether a relay address that is
+After `account-deleted` nobody can sign in with Apple again, and a relay address
+gets no more mail, so hardly anyone can be warned. That is accepted.
+
+Two smaller points are still open. Whether a relay address that is
 not the primary one is removed from an account that has another way in (it came
 from Apple and gets no mail). And whether the devices ended by these events also
 remove their copies: today they keep them, as after any sign-out from elsewhere,

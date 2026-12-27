@@ -10,7 +10,7 @@ import { Reveal } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tda } from '@/i18n/deleteAccount'
 import { ts } from '@/i18n/signin'
-import { ACCOUNT_DELETION_DAYS } from '@/lib/accountDeletion'
+import { ACCOUNT_DELETION_DAYS, APPLE_DELETION_DAYS } from '@/lib/accountDeletion'
 import { loginUrl } from '@/lib/auth'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { useAuthTenant } from './authTenant'
@@ -63,7 +63,7 @@ export default function AccountDeletePage() {
             </p>
           </Reveal>
         </section>
-        <p className="text-muted-foreground">{p.apple}</p>
+        <p className="text-muted-foreground">{p.apple(APPLE_DELETION_DAYS)}</p>
         <p className="text-muted-foreground">{p.cannot(!!contact)}</p>
       </div>
       {!restricted && (

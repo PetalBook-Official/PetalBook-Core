@@ -1799,7 +1799,7 @@ pages differ. Handling an event again changes nothing.
 |---|---|
 | `email-disabled`, `email-enabled` | The person's relay address is marked `undeliverable`, or the mark is taken off, when the event is newer than the one before it |
 | `consent-revoked`, `account-deleted`, and the person has another way to sign in | The link and its tokens are removed; the sessions and the devices of **this person** that signed in with this provider end; audit `identity_unlinked` with `by: "apple"`; they are told by mail where one can be delivered |
-| The same, and Apple is their only way | The link **stays**, so that signing in with Apple again leads to this account and not to a second one; the tokens are dropped; the same sessions and devices end; audit `identity_revoked` with `by: "apple"`. Nothing of theirs is deleted |
+| The same, and Apple is their only way | The account is scheduled for deletion 30 days later (see "When Apple ends the only way in"). The link **stays** until then, so that signing in with Apple again leads to this account and not to a second one; the tokens are dropped; **every** session and device of the person ends; audit `identity_revoked` with `by: "apple"`, and `account_deletion_scheduled` |
 
 "Another way" is a password, a passkey, another provider that is on, or, where
 mailed codes are on, a verified address that is not a relay address. A link that
@@ -1809,6 +1809,10 @@ that organization only.
 Both audit rows have `event`, `consent-revoked` or `account-deleted`: a person
 whose Apple Account was deleted cannot allow it again, so with no other way in
 they do not come back by themselves, and the server's log says so too.
+
+The answer says nothing of accounts: it is the same `200` for a subject nobody
+has, for a person who keeps the account and for one whose account is scheduled for
+deletion.
 
 #### `?sso_error=` codes
 
@@ -10228,6 +10232,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `announcement` | derived: an announcement of the site's administrators (see "Announcements"); no row | `{"level", "color", "title", "lang", "test"?: true}` |
 | `page_shared` | a page was shared with the person by name, or with an address they hold verified (see "Sharing one page, and links"), unless they blocked who did it; `ref` is `{space}/{page}` | `{"space", "page", "title", "access", "by", "byId", "byUsername", "invited": bool}` (`title` is `""` for an invitation) |
 | `offline_copy_removal` | an administrator of the organization asked for the removal of an offline copy on one of the person's devices (see "The sign-in of an app, and the copies an organization sees"); `ref` is the space | `{"space", "name", "device", "unsent"}` (`space` the id, `name` as it is called, `device` the device's name, `unsent` how many changes it last said were not sent) |
+| `account_deletion_canceled` | the person's sign-in canceled a deletion of their account that they had not asked for (see "When Apple ends the only way in"); nothing is said of one they asked for themselves but by mail | `{"cause": "apple"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -11027,8 +11032,8 @@ center and, when its email choice is on, by email.
   reminder emails a person an hour, and past that the notice is in-app only. The
   email is in the person's language, the time in the `tz` of the to-do, and links to
   the page (or to `/todos`) with no token.
-- **No email while the account's deletion waits.** A person who asked for their
-  account to be deleted (see "Deleting your own account") gets no reminder email:
+- **No email while the account's deletion waits.** A person whose account is
+  scheduled for deletion (see "Deleting your own account") gets no reminder email:
   its link leads to a sign-in, and signing in cancels the deletion. An email that
   was waiting then is dropped. The notice is written, for a person who comes back.
 - **Nothing for a person who cannot read it.** A disabled account gets nothing. When
@@ -17969,6 +17974,8 @@ and then to the section above. How long security records and backups keep
 something is the site's to set, so the page names no period and refers to the
 privacy policy (`legal.privacyUrl`), and who cannot sign in to `legal.contact`.
 It is the address given to app stores for asking for a deletion without the app.
+It also says that ending Sign in with Apple at Apple, when it is the only way in,
+deletes the account 30 days later.
 
 #### `GET /api/account/deletion`
 
@@ -18026,11 +18033,16 @@ are kept in the outbox until sent.
 **Audit.** `account_deletion_scheduled` (`mode`, `due`; the person is actor
 and subject), `account_deletion_canceled` (`by: "signin"`),
 `account_deletion_blocked` (`reason`), and the deletion's own `user_deleted`
-(`self: true`) and `user_purged`.
+(`self: true`) and `user_purged`. When Apple is the cause there is no actor:
+`account_deletion_scheduled` has `by: "apple"` and `event`,
+`account_deletion_canceled` has `cause: "apple"` and `by` (`signin`, or `server`
+when it was dropped on its day), and `user_deleted` has `by: "apple"` in place of
+`self`.
 
 **Administration.** A site administrator sees `deletionDue` (the time it is
 carried out) on a person in `GET /api/users` and `GET /api/users/{id}` while
-a deletion is scheduled; it is read only. An organization's administrator does
+a deletion is scheduled, with `deletionCause: "apple"` when the person did not ask
+for it; both are read only. An organization's administrator does
 not see it (accounts are not theirs).
 
 **As built.** The schedule is one row a person in `account_deletions`, deleted
@@ -18040,6 +18052,33 @@ every hour (by an index on the time, 50 at a time), and each deletion is a job
 restart; a deletion cut short is carried on by the next look and is never done
 twice. A sign-in costs one delete by primary key. The console marks cost one
 query a page of people.
+
+#### When Apple ends the only way in
+
+When Apple says that a person ended Sign in with Apple here, or deleted their
+Apple Account (see "Apple's notices"), and they have no other way to sign in, the
+account is scheduled for deletion. It is carried out as above, by the same job,
+with these differences:
+
+- **Thirty days**, fixed, counted from when the notice was taken, so that one that
+  comes late leaves the person all of them. A notice sent again moves nothing, and
+  one older than the person's latest sign-in with Apple does nothing.
+- **A deletion the person asked for stays as it is**, its day included.
+- **Signing in cancels it**, with Apple again or in any other way they have by
+  then. The person is told in their notifications (`account_deletion_canceled`)
+  and by mail. API tokens and OAuth grants are not revoked before the deletion
+  itself, so a person who comes back finds them.
+- **Looked at again when its day comes.** The account is deleted only while Apple
+  is still the only way in and has signed nobody in since the notice. Otherwise,
+  such as when an administrator has set a password meanwhile, the schedule is
+  dropped and the account stays.
+- **The blockers hold.** The deletion then waits and is tried again each day until
+  the reason is gone; the site's administrators see it in the audit log
+  (`account_deletion_blocked`) and on the person (`deletionDue`).
+- **The mails have their own words** and go to an address of the person's own,
+  never to a relay address, to which Apple forwards nothing after the consent
+  ended. The mail about a cancellation may go to one, as signing in with Apple
+  forwards again.
 
 ### Confirmations and bulk actions
 
@@ -18566,7 +18605,7 @@ of file, images included.
 |---|---|---|
 | `space_deleted`, `space_restored`, `space_purged` | a space went into, out of, or was purged from the recycle bin | `item`, `space`, `name`, `bytes`, `reason`, `bulk` (job id) |
 | `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk`, `self` (`user_deleted`: `true` for the person's own deletion, absent otherwise) |
-| `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | a person's deletion of their own account: asked for, canceled by a sign-in, stopped by a blocker when due | `mode`, `due`; `by`; `reason` |
+| `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | the deletion of an account: scheduled (the person asked for it, or `by` is `apple`), canceled (by a sign-in, or by the server when its day came), stopped by a blocker when due | `mode`, `due`, `by`, `event`; `by`, `cause`; `reason` |
 | `export_created`, `export_downloaded`, `export_deleted` | an export | `export`, `spaces` (ids), `names` (as they were called); for an export of one space made in the background, `space`, `folder`, `format`, `streamed: false` |
 | `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error`; `missing` (how many attachments could not be included) when it is not 0 |
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |

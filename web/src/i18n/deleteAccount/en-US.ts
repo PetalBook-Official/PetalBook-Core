@@ -53,6 +53,8 @@ export const deleteAccountEn: DeleteAccountMessages = {
   failed: 'The account could not be deleted',
   dueMark: 'Deletion scheduled',
   dueTitle: (when) => `The person asked for their account to be deleted. It will be deleted on ${when}.`,
+  dueTitleApple: (when) =>
+    `Sign in with Apple, the only way to sign in to this account, was ended. The account will be deleted on ${when}.`,
   page: {
     title: 'Delete your PetalBook account',
     intro: 'You can delete your account and its data yourself, with or without the app.',
@@ -64,7 +66,8 @@ export const deleteAccountEn: DeleteAccountMessages = {
     records:
       'Security records, such as sign-ins, and backups may keep some of it after the deletion. How long is set by this site.',
     periods: 'The periods are stated in the privacy policy:',
-    apple: 'If you sign in with Apple, you can also stop using it for PetalBook in your Apple Account settings.',
+    apple: (days) =>
+      `If you sign in with Apple, you can also stop using it for PetalBook in your Apple Account settings. If it is your only way to sign in, your account is deleted ${days} days later, unless you sign in with Apple again before then.`,
     cannot: (contact) =>
       contact
         ? 'If you cannot sign in, ask for the deletion at the contact address below.'

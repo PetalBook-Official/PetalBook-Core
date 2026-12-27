@@ -6,7 +6,7 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData, FixtureOptions } from '@/api/fixtures/data/model'
 import { t } from '@/i18n'
 import { tda } from '@/i18n/deleteAccount'
-import { ACCOUNT_DELETION_DAYS } from '@/lib/accountDeletion'
+import { ACCOUNT_DELETION_DAYS, APPLE_DELETION_DAYS } from '@/lib/accountDeletion'
 import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { loginUrl } from '@/lib/auth'
 import { parseAddress, addressFor } from '@/lib/orgAddress'
@@ -48,7 +48,7 @@ describe('/account/delete', () => {
     // How long is the site's to set, and may be without an end: no period is promised, and none is named without a policy.
     expect(page()!.textContent).not.toMatch(/limited time|有限时间/)
     expect(page()!.textContent).not.toContain(tda.page.periods)
-    expect(page()!.textContent).toContain(tda.page.apple)
+    expect(page()!.textContent).toContain(tda.page.apple(APPLE_DELETION_DAYS))
     expect(page()!.querySelector('input')).toBeNull()
     expect(action()!.textContent).toBe(tda.page.signIn)
     expect(action()!.getAttribute('href')).toBe(loginUrl(SECTION))

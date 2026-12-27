@@ -2002,9 +2002,10 @@ export interface User {
   sso?: number
   // The users list only: when the person was last active (absent: never).
   lastActive?: string
-  // A site administrator's lists only: when the person's own deletion of their account is carried out, while one is
-  // scheduled (docs/api.md, "Deleting your own account").
+  // A site administrator's lists only: when the account is deleted, while that is scheduled (docs/api.md, "Deleting your
+  // own account"), and why when the person did not ask for it: Apple ended their only way in.
   deletionDue?: string
+  deletionCause?: 'apple'
   // The storage policy does not ask the spaces this user owns for a remote (absent when false).
   remoteExempt?: boolean
   // One person's page only (GET /api/users/{id}): their addresses, as GET /api/account shows them.
@@ -4818,6 +4819,7 @@ export const NOTIFY_KINDS = [
   'announcement',
   'page_shared',
   'offline_copy_removal',
+  'account_deletion_canceled',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 
