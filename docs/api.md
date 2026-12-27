@@ -1052,7 +1052,8 @@ memory, without a database query.
   "sso": true,
   "passkey": true,
   "emailCode": true,
-  "contact": "help@example.com"
+  "contact": "help@example.com",
+  "helpUrl": "https://help.example.com/"
 }
 ```
 
@@ -1069,6 +1070,8 @@ memory, without a database query.
   and whenever no provider is enabled).
 - `contact`: `legal.contact` of the page's organization (`?tenant=`; the site's
   without one), `""` for none; see "Reports and content rules".
+- `helpUrl`: `legal.helpUrl` of the same organization, the help center's `https`
+  address, `""` for none.
 - `passkey`: whether passkey sign-in is available (passkeys are switched on and
   the server has a public URL they can work with, see "Passkeys").
 - From 3.3, `register` and `forgot`: whether the page links to registration and
@@ -11207,9 +11210,15 @@ person `403 view_as_read_only`. The wire says `organisation` as feedback does.
   carries the value of the page's organization (`?tenant=`, or the host's; the
   site's without one) and `GET /api/settings` the one in effect for the
   organization the request acts in, both as `contact` (`""` for none). The web
-  shows it under the sign-in form, in the account menu, on `/rules` and on
-  `/report`; notices about a report carry it. An address is shown as a `mailto:`
-  link, a page as a link that opens in a new tab.
+  shows it in the account menu, on "Me", on `/rules` and on `/report`; notices
+  about a report carry it. An address is shown as a `mailto:` link, a page as a
+  link that opens in a new tab.
+- **`legal.helpUrl`** (Text, S, T, empty, rule below `allow`): the help center,
+  an `https` page (at most 500 characters); `400 invalid` for anything else.
+  `GET /api/auth/providers` and `GET /api/settings` carry it as `helpUrl`, by the
+  same rules as `contact`. The web opens it from the "?" at the foot of the pages
+  before the app and from the help in the app ("Help Center"). Without it the "?"
+  opens the contact, and with neither there is no "?".
 - **`/rules`** is a page of the web app, signed in or not: the content rules, the
   same on every server, in the language of the page, with the contact address.
   It asks the server for nothing but `GET /api/auth/providers`.
@@ -16164,7 +16173,7 @@ The settings of 3.3 (others join this table as they are made):
 | `registration.mode` | choice: `open`, `invite`, `closed` | site, tenant | `invite` | `allow` |
 | `registration.domains` | list of domains (`[]`: any) | site, tenant | `[]` | `allow` |
 | `registration.perHour` | limit, 1 to 10,000 | site, tenant | 50 | `restrict`, `max` 50 |
-| `legal.termsUrl`, `legal.privacyUrl` | an `https` address or `""` | site, tenant | `""` | `allow` |
+| `legal.termsUrl`, `legal.privacyUrl`, `legal.helpUrl` | an `https` address or `""` | site, tenant | `""` | `allow` |
 | `quota.spacesPerPerson` | limit, 0 (none) to 10,000 | site, tenant, person | 3 (`--max-spaces`) | `allow` |
 | `quota.bytesPerPerson` | limit in bytes, or `null` | site, tenant, person | `null` | `allow` |
 | `quota.pagesPerPerson` | limit, or `null` | site, tenant, person | `null` | `allow` |
@@ -16310,9 +16319,11 @@ or restored.
 ```json
 {"features": {"features.tokens": true, "features.mcp": false},
  "settings": [{"key": "daily.own", "effective": false, "space": {"canChange": false, "inEffect": false, "source": "tenant"}}],
- "contact": "help@example.com"}
+ "contact": "help@example.com",
+ "helpUrl": "https://help.example.com/"}
 ```
 
+`helpUrl` is `legal.helpUrl` in effect for that organization, `""` for none.
 `contact` is `legal.contact` in effect for the organization the request acts in,
 `""` for none (see "Reports and content rules").
 
@@ -19635,6 +19646,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `features.offline` | boolean (default on): whether devices may take in changes of the organization's spaces; what they wrote before is still accepted | S, T (see "Offline copies: the routes of a device") |
 | `legal.contact` | text: an email address or an `https` page, or empty (default) | S, T (see "Reports and content rules") |
+| `legal.helpUrl` | text: an `https` page, or empty (default): the help center | S, T (see "Reports and content rules") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organization follow-ups") |

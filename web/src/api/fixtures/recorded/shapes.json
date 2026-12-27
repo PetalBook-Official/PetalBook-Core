@@ -4483,6 +4483,7 @@
   "contact": "string",
   "emailCode": "boolean",
   "forgot": "boolean",
+  "helpUrl": "string",
   "identifierFirst": "boolean",
   "local": "boolean",
   "loginMode": "string",
@@ -5097,6 +5098,7 @@
    "features.tokens": "boolean",
    "mail.ownSender": "boolean"
   },
+  "helpUrl": "string",
   "settings": [
    {
     "allowed?": [

@@ -3,6 +3,7 @@ import type { OnboardMessages } from '../onboardTypes.ts'
 export const onboardEn: OnboardMessages = {
   help: {
     label: 'Help',
+    center: 'Help Center',
     tour: 'Take the tour',
     repo: 'Connect your own repository, step by step',
     admin: 'For administrators',

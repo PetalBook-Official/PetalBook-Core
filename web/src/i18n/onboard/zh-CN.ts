@@ -2,6 +2,7 @@
 export const onboardZhCN = {
   help: {
     label: '帮助',
+    center: '帮助中心',
     tour: '新手引导',
     repo: '连接自己的仓库：分步说明',
     admin: '管理员须知',

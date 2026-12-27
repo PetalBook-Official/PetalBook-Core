@@ -2348,6 +2348,8 @@ export interface AuthProviders {
   emailCode?: boolean
   // `legal.contact` of the page's organization (the site's without one): an email address or an https page, '' for none.
   contact: string
+  // `legal.helpUrl` of the page's organization (the site's without one): the help center, an https page, '' for none.
+  helpUrl: string
 }
 
 // What the callbacks of a new sign-in provider are built on, as the server will build them: `site` is the public address
@@ -4253,6 +4255,8 @@ export interface MySettings {
   settings: MySetting[]
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
+  // `legal.helpUrl` in effect for the same organization: the help center, an https page, '' for none.
+  helpUrl: string
 }
 // How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in
 // one place, `suggest` leaves the choice to each person, `new` and `all` ask for one.

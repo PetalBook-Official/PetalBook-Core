@@ -9252,6 +9252,19 @@ function suite(target: Target) {
         await putSite(admin, 'legal.contact', '')
       }
     })
+
+    it('says the help center address before and after signing in', async () => {
+      const help = async (b: Browser, path: string) => (await call(b, 'GET', path)).json.helpUrl
+      expect(await help(browser(), '/api/auth/providers')).toBe('')
+      expect((await putSite(admin, 'legal.helpUrl', 'help@example.test')).status).toBe(400)
+      expect((await putSite(admin, 'legal.helpUrl', 'https://help.example.test/')).status).toBe(200)
+      try {
+        expect(await help(browser(), '/api/auth/providers')).toBe('https://help.example.test/')
+        expect(await help(admin, '/api/settings')).toBe('https://help.example.test/')
+      } finally {
+        await putSite(admin, 'legal.helpUrl', '')
+      }
+    })
   })
 
   describe('the automatic cleanup of attachments', () => {
