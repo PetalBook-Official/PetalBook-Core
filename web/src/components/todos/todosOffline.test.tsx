@@ -177,6 +177,27 @@ describe('the to-dos without a connection', () => {
     await settle(() => names().includes('做完了的'), 'the done one')
   }, 60_000)
 
+  it.each([true, false])(
+    'makes one of two presses (connected: %s)',
+    async (connected) => {
+      await visited()
+      if (!connected) await cut()
+      const form = await settle(
+        () => document.querySelector(`form[aria-label="${ttd.add.label}"]`) !== null,
+        'the form',
+        750,
+      ).then(() => document.querySelector(`form[aria-label="${ttd.add.label}"]`)!)
+      await type(form.querySelector('input')!, '只要一件')
+      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+      await act(async () => (button.click(), button.click()))
+      await settle(() => !!row('只要一件'), 'the new one')
+      if (!connected) await returns()
+      await settle(() => outbox().length === 0, 'all sent', 1500)
+      expect(titled('只要一件')).toHaveLength(1)
+    },
+    60_000,
+  )
+
   it('takes a tick, one taken back, a new one and one removed, and sends each once', async () => {
     fx.data.todos.rows.push(rec({ id: 'T5', title: '不要了' }), rec({ id: 'T6', title: '点错了' }))
     await visited()

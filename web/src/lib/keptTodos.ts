@@ -396,6 +396,7 @@ async function through(key: string, edit: (ops: TodoOp[]) => TodoOp[]): Promise<
   tell()
 }
 const of = (name: string) => ({ key: newKey(), at: Date.now(), name, tenant: currentTenantId() ?? undefined })
+const adding = new Map<string, Promise<void>>()
 const idOf = (id: string) => made.get(id) ?? id
 const here = (id: string) => withOps(copy.items, readOps(who!), copy.items, true).find((t) => t.id === id)
 const nameOf = (t: Todo | undefined) => t?.title || t?.pageTitle || ''
@@ -438,8 +439,14 @@ export const keptTodos = {
 
   async create(input: TodoCreate): Promise<void> {
     if (!keepsTodos()) return void (await api.todoCreate(input))
+    // Pressed again before the button shows the first, it is that one.
+    const which = `${who} ${JSON.stringify(input)}`
+    const first = adding.get(which)
+    if (first) return first
     const o = of(input.title)
-    await through(o.key, (ops) => [...ops, { ...o, op: 'add', input }])
+    const mine = through(o.key, (ops) => [...ops, { ...o, op: 'add', input }]).finally(() => adding.delete(which))
+    adding.set(which, mine)
+    return mine
   },
   async change(id: string, change: TodoChange): Promise<void> {
     if (!keepsTodos()) return void (await api.todoChange(id, change))
