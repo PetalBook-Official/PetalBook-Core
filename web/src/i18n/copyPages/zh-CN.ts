@@ -28,6 +28,8 @@ export const copyPagesZhCN: CopyPagesMessages = {
   pageCount: (n) => `${n} 个页面`,
   todoCount: (n) => `${n} 个待办`,
   copiedOn: (date) => `上次复制于 ${date}`,
+  wasInterrupted: '上次复制已中断',
+  unfinished: '上次复制已中断，尚未完成。',
   interrupted: '上次复制已中断。页面将复制到新文件夹。',
   todosInterrupted: '上次复制已中断。账号中已有的待办不会重复复制。',
   partial: (space) => `「${space}」仅复制了部分页面。你可以重新复制到新文件夹。`,
@@ -74,7 +76,7 @@ export const copyPagesZhCN: CopyPagesMessages = {
   untitledTodo: '无标题待办',
   leave: {
     title: '复制尚未完成，是否离开？',
-    text: '尚未发送的页面和待办不会复制。你可以稍后再复制。',
+    text: '下次在此账号中打开应用时会继续复制。',
     discard: '离开',
     keep: '继续复制',
   },

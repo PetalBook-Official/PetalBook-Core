@@ -57,7 +57,10 @@ const view = (c: Ctx, r: TodoRec): Todo => {
   if (out.access === 'ok' && out.page && out.space) {
     const s = c.data.spaces.find((x) => x.info.id === out.space!.id)
     const p = s?.pages.find((x) => x.id === out.page)
-    if (p && typeof p.meta.title === 'string') out.pageTitle = p.meta.title
+    // (An engine of a device names it by the draft, as its lists do.)
+    const meta = (onDevice(c) ? s?.drafts[out.page]?.meta : undefined) ?? p?.meta
+    if (typeof meta?.title === 'string') out.pageTitle = meta.title
+    if (s && !p && onDevice(c)) Object.assign(out, { access: 'gone', page: null })
   }
   return out
 }

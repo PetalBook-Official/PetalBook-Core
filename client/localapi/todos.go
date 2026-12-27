@@ -1,6 +1,7 @@
 package localapi
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -78,7 +79,7 @@ func (l *Local) todoViews(ctx context.Context, rows []todos.Todo) []todoJSON {
 	for id, ids := range pages {
 		if en, ok := l.spaces.Get(id); ok {
 			names[id] = en.Name
-			titles[id] = l.pageTitles(id, ids)
+			titles[id] = l.pageTitles(ctx, id, ids)
 		}
 	}
 	note := func(err error) {
@@ -121,7 +122,8 @@ func (l *Local) todoViews(ctx context.Context, rows []todos.Todo) []todoJSON {
 }
 
 // pageTitles are the titles of those of the pages that a space has, nil when it is not open.
-func (l *Local) pageTitles(id string, ids []string) map[string]string {
+// A page with a draft is named by it, as in the listings.
+func (l *Local) pageTitles(ctx context.Context, id string, ids []string) map[string]string {
 	p, ok := l.spaces.(interface {
 		AcquireOpen(id string) (*space.Space, func(), bool)
 	})
@@ -138,10 +140,15 @@ func (l *Local) pageTitles(id string, ids []string) map[string]string {
 		l.opt.Logger.Warn("the titles of the pages of to-dos could not be read", "space", id, "error", err)
 		return nil
 	}
+	labels, err := l.h.drafts.Labels(ctx, id, LocalUserID, ids)
+	if err != nil {
+		l.opt.Logger.Warn("the drafts of the pages of to-dos could not be read", "space", id, "error", err)
+	}
 	out := make(map[string]string, len(sums))
 	for id, s := range sums {
-		if out[id] = s.Title; s.Title == "" {
-			out[id] = s.Label
+		out[id] = cmp.Or(s.Title, s.Label)
+		if d, ok := labels[id]; ok {
+			out[id] = cmp.Or(d.Title, d.Label)
 		}
 	}
 	return out

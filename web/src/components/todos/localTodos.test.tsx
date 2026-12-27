@@ -3,13 +3,13 @@
 
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import type { ReminderItem } from '@/lib/shell'
 import { onboardingKey } from '@/lib/onboarding'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { click, settle, type } from '@/testing/harness'
+import { click, installDomShims, settle, type } from '@/testing/harness'
 import { setWidth } from '@/testing/phoneApp'
 
 const waitFor = (check: () => void) =>
@@ -111,6 +111,7 @@ async function boot(options: {
 const sent = (fake: FakeShell) =>
   fake.calls.filter((c) => c.name === 'reminders.set').map((c) => c.payload as { items: ReminderItem[]; ask?: true })
 const last = (fake: FakeShell) => sent(fake).at(-1)!
+const textOf = (e: Element) => e.textContent ?? ''
 const text = () => document.body.textContent ?? ''
 const notice = () => document.querySelector<HTMLElement>('[data-slot="reminders-notice"]')
 const input = () => document.querySelector<HTMLInputElement>('input[aria-label="添加待办"]')!
@@ -118,6 +119,7 @@ const button = (name: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as HTMLElement | undefined
 
 describe('the to-dos of a phone’s local place', () => {
+  beforeAll(installDomShims)
   it('are asked of the engine, with nothing kept in the window to be sent later', async () => {
     const { asked, fake } = await boot({ seed: (fx) => row(fx, '000000000000000001', '买花', null) })
     await waitFor(() => expect(text()).toContain('买花'))
@@ -208,6 +210,47 @@ describe('the to-dos of a phone’s local place', () => {
     expect(document.querySelector('button[title="设置提醒时间"]')).toBeNull()
     expect(text()).not.toContain('提醒我')
     expect(sent(fake)).toEqual([])
+  })
+
+  it('sends it again once a page has another title or is deleted, and not for other changes', async () => {
+    const on = createFixtureServer({ mode: 'single', local: true }).data.spaces[0]!
+    const page = on.pages.find((p) => p.folder === '随笔' && p.meta.title)!
+    const { fake, fx } = await boot({
+      path: `/s/${on.info.id}/p/${page.id}`,
+      seed: (fx) => {
+        row(fx, '000000000000000001', '', Date.now() + DAY)
+        const r = fx.data.todos.rows.at(-1)!
+        Object.assign(r, { space: { id: on.info.id, name: on.info.name }, page: page.id, pageTitle: 'x' })
+      },
+    })
+    const field = (label: string) =>
+      document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"], input[aria-label="${label}"]`)
+    await waitFor(() => expect(field('无标题')).toBeTruthy())
+    await waitFor(() => expect(last(fake).items.map((i) => i.title)).toEqual([page.meta.title]))
+    const stored = () => fx.data.spaces[0]!.drafts[page.id]?.meta
+    let before = sent(fake).length
+    await type(field('副标题')!, '另一个副标题')
+    await settle(() => stored()?.subtitle === '另一个副标题', 'stored')
+    await act(() => new Promise((r) => setTimeout(r, 100)))
+    expect(sent(fake).length).toBe(before)
+    before = sent(fake).length
+    for (const s of ['新', '新标', '新标题']) await type(field('无标题')!, s)
+    await waitFor(() => expect(last(fake).items.map((i) => i.title)).toEqual(['新标题']))
+    expect(sent(fake).length).toBe(before + 1)
+
+    await click(document.querySelector<HTMLElement>('button[aria-label="更多操作"]')!)
+    const entry = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="option"]')].find((i) =>
+        /删除页面/.test(textOf(i)),
+      )
+    await waitFor(() => expect(entry()).toBeTruthy())
+    await click(entry()!)
+    // (The reminder under the title has a button of the same name.)
+    const yes = () =>
+      [...document.querySelectorAll<HTMLElement>('[role$="dialog"] button')].find((b) => textOf(b) === '删除')
+    await waitFor(() => expect(yes()).toBeTruthy())
+    await click(yes()!)
+    await waitFor(() => expect(last(fake).items.map((i) => i.path)).toEqual(['/todos']))
   })
 
   it('goes where a tapped reminder leads', async () => {

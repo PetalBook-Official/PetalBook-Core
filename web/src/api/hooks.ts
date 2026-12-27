@@ -1157,7 +1157,9 @@ export function useBacklinks(id: string, enabled = true) {
 // Pages move between listings, folder counts and tag counts when a file is
 // written. Storing a draft does not: lists show the file, but for the person's
 // own drafts with their labels (see invalidateDraftLabels).
-export function invalidateListings(qc: QueryClient, space: string) {
+// The reminders of a phone name pages too. `renamed` false: no page has another name or is gone, or that was said already.
+export function invalidateListings(qc: QueryClient, space: string, renamed = true) {
+  if (renamed) remindersChanged()
   return Promise.all([
     qc.invalidateQueries({ queryKey: keys.pages(space) }),
     qc.invalidateQueries({ queryKey: keys.tree(space) }),
@@ -1225,7 +1227,7 @@ export function useCreatePage() {
       noteMade(space, page)
       // The greeting's "just wrote" goes by what this browser saved, not by the space's recent pages.
       noteWrote(wroteKey(user, space), page.id)
-      return invalidateListings(qc, space)
+      return invalidateListings(qc, space, false)
     },
   })
 }
@@ -1522,6 +1524,8 @@ function applySpaceIcon(qc: QueryClient, id: string, icon: SpaceIcon | null) {
 // A space that changed (name, inbox) in the list, and in the cache of the one an
 // administrator is viewing without being a member, if that is it.
 function spaceChanged(qc: QueryClient, space: SpaceInfo) {
+  // (They say in which space a page is.)
+  remindersChanged()
   qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
     spaces: (prev?.spaces ?? []).map((s) => (s.id === space.id ? space : s)),
   }))

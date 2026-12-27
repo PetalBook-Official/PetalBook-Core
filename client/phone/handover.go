@@ -30,7 +30,16 @@ import (
 type Handover struct {
 	Asked  bool                     `json:"asked"`
 	Spaces map[string]HandoverSpace `json:"spaces"`
-	Todos  *HandoverTodos           `json:"todos,omitempty"` // nil: none was ever sent
+	Todos  *HandoverTodos           `json:"todos,omitempty"`  // nil: none was ever sent
+	Chosen *HandoverChoice          `json:"chosen,omitempty"` // nil: nothing is open
+}
+
+// HandoverChoice is what a person chose to copy, as far as it has not come to an end.
+type HandoverChoice struct {
+	Spaces []string `json:"spaces"`
+	Todos  bool     `json:"todos"`
+	// Stopped: the server refused it, so it does not go on by itself.
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 // HandoverTodos is what became of the to-dos. State is "sending" or "done".
@@ -147,6 +156,7 @@ func (h *handover) put(w http.ResponseWriter, r *http.Request) {
 		Asked  *bool                    `json:"asked"`
 		Spaces map[string]HandoverSpace `json:"spaces"`
 		Todos  *HandoverTodos           `json:"todos"`
+		Chosen *HandoverChoice          `json:"chosen"`
 	}
 	if !localapi.ReadJSON(w, r, &in, false, maxHandover) {
 		return
@@ -171,7 +181,14 @@ func (h *handover) put(w http.ResponseWriter, r *http.Request) {
 		s.Used = localapi.NonNil(s.Used)
 		in.Spaces[key] = s
 	}
-	doc := Handover{Asked: *in.Asked, Spaces: in.Spaces, Todos: in.Todos}
+	if in.Chosen != nil {
+		in.Chosen.Spaces = localapi.NonNil(in.Chosen.Spaces)
+		if slices.ContainsFunc(in.Chosen.Spaces, func(id string) bool { return !page.ValidID(id) }) {
+			localapi.WriteError(w, http.StatusBadRequest, "invalid", "An id in chosen is no id of a space.")
+			return
+		}
+	}
+	doc := Handover{Asked: *in.Asked, Spaces: in.Spaces, Todos: in.Todos, Chosen: in.Chosen}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	all, err := h.read()

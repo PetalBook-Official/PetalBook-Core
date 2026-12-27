@@ -86,7 +86,12 @@ export function UserMenu() {
           {copyPages && (
             <DropdownMenuItem onClick={() => showCopy(true)}>
               <CopyPlus />
-              {copyPages}
+              <span className="min-w-0">
+                <span className="block truncate">{copyPages.words}</span>
+                {copyPages.note && (
+                  <span className="block truncate text-xs text-muted-foreground">{copyPages.note}</span>
+                )}
+              </span>
             </DropdownMenuItem>
           )}
           {devicePages && (

@@ -44,7 +44,7 @@ import { useBarFold } from '@/components/layout/TopBar'
 import { FOLD } from '@/components/layout/topBarFold'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { failureText } from '@/lib/failure'
-import { printsHere, inShell, inPhoneApp } from '@/lib/shell'
+import { inDevicePlace, inPhoneApp, inShell, printsHere } from '@/lib/shell'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
@@ -165,7 +165,8 @@ export function PageMenu({
   // Making a page public is a commit of its header, and the manage role's alone (publish.page).
   // Where there are accounts the switch is in the Share dialog of the page.
   const single = useSession().data?.mode !== 'accounts'
-  const canPublish = useCan('manage') && !readOnly && !!data && single
+  // (The engine of a phone serves nobody else: it has no public pages.)
+  const canPublish = useCan('manage') && !readOnly && !!data && single && !inDevicePlace()
   const publicUrl = data?.public?.url
   const [facts, setFacts] = useState<Facts | null>(null)
   const pinned = !!data?.pinned
