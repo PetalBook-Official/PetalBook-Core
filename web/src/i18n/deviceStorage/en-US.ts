@@ -35,6 +35,7 @@ export const deviceStorageEn = {
   unshared: (day: string) =>
     `This space is no longer shared with you. The copy on this device is kept until ${day} and is then removed.`,
   unsharedGoes: 'This space is no longer shared with you. The copy on this device will be removed.',
+  signedOut: 'You are signed out on this device. Sign in again to remove this space.',
   unsharedUnsent:
     'This space is no longer shared with you. Some changes are only on this device and can no longer be sent.',
   attachmentsTitle: 'Remove downloaded attachments?',

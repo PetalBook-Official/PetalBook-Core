@@ -69,8 +69,10 @@ function Body({
   const gone = copy.reason === 'gone'
   // Not the last copy, but this person cannot fetch it again. What was written here is not sent any more.
   const unshared = copy.reason === 'unshared'
+  // The engine cannot ask then, so it may be one that this person cannot fetch again.
+  const signedOut = copy.reason === 'signed_out'
   const unsent = copy.unsent > 0 || refused
-  const blocked = !removing && (unsent || gone || unshared)
+  const blocked = !removing && (unsent || gone || unshared || signedOut)
   const saves = !removing && unshared && (unsent || !!copy.aside) && exportsCopies()
   const all = spaceSize(size, false)
   const parts = (
@@ -87,6 +89,7 @@ function Body({
       if (unsent || copy.aside) return tds.unsharedUnsent
       return copy.keptUntil ? tds.unshared(shortDate(new Date(copy.keptUntil))) : tds.unsharedGoes
     }
+    if (signedOut) return tds.signedOut
     if (unsent) return tds.spaceUnsent
     return typeof all === 'number' ? tds.spaceText(formatBytes(all)) : tds.spaceTextUnknown
   }

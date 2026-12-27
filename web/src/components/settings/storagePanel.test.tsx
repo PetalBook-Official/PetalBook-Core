@@ -215,6 +215,18 @@ describe('the account place', () => {
     expect(sets()).toEqual([])
   })
 
+  // Whether the space can be fetched again is not known then.
+  it('removes no space once the sign-in has ended', async () => {
+    await start({ before: (e) => e.says(spaces[0], { copy: { reason: 'signed_out', state: 'readonly' } }) })
+    await settle(() => rows().length === 2, 'the spaces')
+    await press('Space 0')
+    expect(dialog()!.textContent).toContain(tds.signedOut)
+    expect(all('[data-slot="storage-space"] [data-slot="dialog-footer"] button').map((b) => b.textContent)).toEqual([
+      tds.close,
+    ])
+    expect(sets()).toEqual([])
+  })
+
   it('offers the changes of a space that is not shared any more, and to save them as files', async () => {
     let answer: () => Promise<unknown> = () => Promise.reject({ code: 'failed' })
     await start({

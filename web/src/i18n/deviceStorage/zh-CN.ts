@@ -33,6 +33,7 @@ export const deviceStorageZhCN = {
   lastCopy: '服务器已不再提供此空间，这可能是最后一份副本。',
   unshared: (day: string) => `此空间已不再与你分享。此设备上的副本将保留至 ${day}，之后自动移除。`,
   unsharedGoes: '此空间已不再与你分享。此设备上的副本将自动移除。',
+  signedOut: '此设备上的登录已失效。请重新登录后再移除此空间。',
   unsharedUnsent: '此空间已不再与你分享。部分更改仅保存在此设备上，已无法发送。',
   attachmentsTitle: '移除已下载的附件？',
   attachmentsText: (size: string) =>
