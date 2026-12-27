@@ -15104,6 +15104,104 @@ With the setting off: `{"enabled": false}`. Else:
 - `days`: each day of the range, the oldest first, with numbers in the order of `versions`. A day that was not
   counted has `counted: false` and empty arrays. Today is worked out from the sign-ins as they are.
 
+## The room a device gives: `/device/api/storage`
+
+How much of the device the app takes, and the one removal that is a route of its own. The
+engine of an app answers these, never a server (`404 not_found`). Sizes are bytes on the
+disk, what is free again when it goes, and not the lengths of the files. The page is
+"Storage" in the settings of every app (`docs/design/apps.md` §9.5).
+
+| Place | Read the sizes | Remove the downloaded attachments |
+|---|---|---|
+| Account place, phones and desktop | `GET /device/api/storage` | `DELETE /device/api/storage/attachments` |
+| Local place on a phone | `GET /device/api/storage` | `404 not_found` |
+| Local place on a computer | `GET /api/storage` | `404 not_found` |
+
+**On a phone the account place asks for both**: its own, and `GET /device/local/api/storage`
+("A phone without an account"). `404` there says that the local place was never opened, so
+there is nothing to show. The local place cannot ask for the account. On a computer each
+place counts itself. An account's engine that may not write (`Options.Writes` off) and one
+older than these routes answer `404` or `403`: the page says that the size is not available.
+
+### `GET /device/api/storage`
+
+Answers at once, from memory, also without a network, in the background and while
+something is synced. No request waits for a measurement.
+
+The account place:
+
+```json
+{"measured": 1798300000000, "measuring": true, "base": 1200000,
+ "attachments": {"bytes": 212000000, "removable": 198000000, "limit": 524288000},
+ "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "onlyHere": 0}]}
+```
+
+A local place:
+
+```json
+{"measured": 1798300000000, "measuring": false, "base": 5300000,
+ "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "versions": 9400000},
+            {"space": "01JD3K8Q80", "folder": true}]}
+```
+
+| Field | |
+|---|---|
+| `measured` | When the oldest of the numbers of the spaces was taken, in milliseconds since 1970; `0` when there is none. An old one is not wrong: a space that nobody wrote to is not measured again |
+| `measuring` | Some of it is being measured, or will be in a moment, so the numbers may change. The page asks again after 1, 2 and 4 seconds and then every 5, only while it is visible, and stops when it is `false` |
+| `base` | What belongs to no space: the shared databases and uploads in progress. The page adds it to the spaces |
+| `attachments` | The downloaded attachments of all spaces together. Not there in a local place |
+| `attachments.bytes` | What they take. A content that several spaces have is there once and counted once, so this may be less than the sum of the spaces |
+| `attachments.removable` | About what the `DELETE` below would free now. Say "about": the engine looks again before it removes |
+| `attachments.limit` | The least recently used go by themselves above this |
+| `spaces` | Every space the engine keeps, in no order that means anything, also one that is still being copied or removed. `[]` for none. In the account place their names, states and changes that are not sent are in `GET /device/api/copies`, in a local place their names are in `GET /api/spaces`; the ids are the same |
+| `space` | The id of the space |
+| `bytes` | Its pages, with the index and what else can be made again. **Not there while it is not known**: a new space, or one that cannot be read. Show no `0` then |
+| `attachments` (of a space) | Account place: its downloaded attachments, always there. Local place: its attachments, there with `bytes` |
+| `onlyHere` | Account place: files, records and texts that only this device has. There with `bytes`. It is about room; whether something is not sent is `unsent` in `/device/api/copies` |
+| `versions` | Local place: older versions and removed attachments; on a computer the space's Git repository. There with `bytes` |
+| `folder` | `true` for a space in a folder that the person chose on a computer. It is theirs and not the app's, so it has no sizes. Otherwise not there |
+
+`onlyHere` and `attachments` are apart from `bytes`: a space takes the sum of what is there.
+
+**When it is measured.** A space is measured again after something was written, fetched or
+made in it: one space at a time, not in the first 30 seconds after a start, and at most
+every 10 minutes. A request has all that may have changed measured now, a space that was
+measured in the last 10 seconds excepted. Nothing is measured in the background, nor while
+the first copy of a space is being made; `measuring` stays `true` then. The numbers of the
+last run are there at once after a start.
+
+### `DELETE /device/api/storage/attachments`
+
+Removes every downloaded attachment that can be fetched again, and answers when that is
+done. No body, no network.
+
+```json
+{"freed": 198000000, "kept": 14000000}
+```
+
+- `freed` is what is free by it, which is what the page says. `kept` is what is still there.
+- **Those of a space stay** while it has something that is not sent, a draft included, or
+  while the server does not give the space any more: it may have them no longer. The
+  engine looks for that on the disk, not at the numbers above. When it cannot find out,
+  they stay.
+- Attachments that were added here and are not sent are none of these, and neither are
+  texts kept beside a space: this route never touches them.
+- A file that somebody is reading is read to its end, and one that is fetched or opened
+  meanwhile may stay. It is safe to ask twice.
+- Once removed, an attachment is fetched when it is opened, on mobile data too, and is
+  `503 not_cached` without a network.
+- `503 paused`: the app is in the background, or the account is being signed out. A part
+  may be removed; what is left goes with the next request. `500 internal`: not all of it
+  could be removed. Read the sizes again after either.
+
+### Removing a kept space
+
+There is no route for it. The page calls `copies.set` of the bridge with
+`{"keep": false}` and **never with `sure`**. When the space has something that is not sent,
+or may be the last copy, nothing is removed and the answer is `unsent`: the page then shows
+the changes. What was asked for is finished after a kill too. The sizes follow with the
+next `GET`.
+
 ## Preferences
 
 What a person sets for themselves in the interface (the columns, order and

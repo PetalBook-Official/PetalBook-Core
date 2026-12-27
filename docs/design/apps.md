@@ -2405,6 +2405,22 @@ asked for again as it is shown.
   - An unsent text that comes from the table only after the person typed on in its place is
     put beside theirs. A tab that views the app as a person writes nothing to it.
 
+**Storage.** Every app has a section "Storage" in its settings, a browser does not. It
+shows what the app takes on the device by kind: kept spaces, downloaded attachments,
+recently opened pages, changes that are only on this device, and pages without an account.
+The engine measures its part ([api.md](../api.md), "The room a device gives") and the web
+app counts the answers of this section itself. No shell has anything to do for it.
+
+- Sizes are what the disk gives up when something goes. They are kept over a start and
+  renewed beside the work, never in the background.
+- What can be fetched again can be removed there: downloaded attachments, opened pages, a
+  kept space. **Nothing that is only on the device is removed from that page**; a space
+  with such changes shows them instead.
+- The local place shows its sizes, and removes a space as its settings do. Its
+  attachments are the only ones, so there is nothing to free.
+- Not counted: the app itself, its updates, files the person saved, a folder the person
+  chose for a space.
+
 ### 9.6 Connected, but nothing loads
 
 **What counts as an answer.** Only one that is really ours. Every API answer
