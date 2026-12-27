@@ -12,6 +12,7 @@ import {
   type Content,
   type Language,
 } from './languages.ts'
+import { lastingStorage, whenNoted } from '@/lib/lastingStorage'
 
 export type { Content }
 
@@ -82,6 +83,10 @@ export const defaultLanguage: Lang = resolveLanguage(readStorage(DEFAULT_LANG_KE
 export const lang: Lang = decideLanguage(readStorage(LANG_KEY), browserLanguages(), readStorage(DEFAULT_LANG_KEY))
 export const content: Content = contentOf(lang)
 
+/** Whether the storage says another language by now: an app puts back what it had lost after this was read. */
+export const isOtherLanguage = (): boolean =>
+  decideLanguage(readStorage(LANG_KEY), browserLanguages(), readStorage(DEFAULT_LANG_KEY)) !== lang
+
 // Picks the one of the texts (or anything else that differs by language) that is the page's.
 export const pick = <T>(by: ByContent<T>): T => by[content]
 
@@ -114,13 +119,16 @@ export function rememberDefaultLanguage(tag: string | undefined): void {
 // `who` is the person who chose it (none: nobody is signed in).
 export function setLanguage(next: Lang, remote?: () => Promise<unknown>, who = ''): boolean {
   try {
-    localStorage.setItem(LANG_KEY, next)
-    localStorage.setItem(LANG_OF_KEY, who)
+    // (Without a storage this throws, as one that is blocked does.)
+    const storage = lastingStorage()!
+    storage.setItem(LANG_KEY, next)
+    storage.setItem(LANG_OF_KEY, who)
   } catch {
     return false
   }
   const reload = () => dom.location?.reload()
-  if (!remote) {
+  const noted = whenNoted()
+  if (!remote && !noted) {
     reload()
     return true
   }
@@ -128,7 +136,7 @@ export function setLanguage(next: Lang, remote?: () => Promise<unknown>, who = '
   const wait = new Promise<void>((done) => {
     timer = setTimeout(done, 2000)
   })
-  void Promise.race([remote().catch(() => undefined), wait]).then(() => {
+  void Promise.race([Promise.all([remote?.().catch(() => undefined), noted]), wait]).then(() => {
     clearTimeout(timer)
     reload()
   })
@@ -144,7 +152,7 @@ export function adoptAccountLanguage(accountLang: string | undefined, who: strin
     if (of === who) return false
     if (of === '') {
       try {
-        localStorage.setItem(LANG_OF_KEY, who)
+        lastingStorage()?.setItem(LANG_OF_KEY, who)
       } catch {
         // Storage is blocked: it stays nobody's.
       }

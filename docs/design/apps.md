@@ -2136,11 +2136,19 @@ asked for again as it is shown.
 - Of a long list the first part is kept; a search and what an administrator only views
   are not. Pictures are not in it yet. Texts that were not sent are stored elsewhere,
   and its limits do not touch them.
+- **What was written on this device after an answer is shown in its place**
+  (`web/src/lib/ownTexts.ts`), also in a space that is not kept. The lists take title and
+  first words from the texts here, and a page made or written here that a list lacks is
+  added to it. A page the server has the text of opens to be read, with that text. For this
+  the text of a page that was left, or was sent by itself, stays here: in a space that is not
+  kept, of the last 20 such pages. An answer that came later than the text stands as it is.
+  Pages deleted or moved are not covered in such a space until a list is read again.
 - **What must survive the end of the app is written twice** (`web/src/lib/lastingStorage.ts`).
   Chromium writes `localStorage` to the disk some seconds late, and later still after many
   writes, so an app that the system ends loses the last of it. In an app the texts
   (pages, their source, quick notes, templates, to-dos not sent), the preferences (whether the introduction
-  was seen among them), who is signed in and the answers about keeping a space therefore go
+  was seen among them), the language, the theme and its colors, who is signed in and the
+  answers about keeping a space therefore go
   to IndexedDB at once as well (`pb.changes`), and a start puts back what `localStorage`
   lacks before the first screen.
   - The table belongs to the `localStorage` that has its id. A shell empties that at a
@@ -2148,6 +2156,12 @@ asked for again as it is shown.
     emptied, also when the shell could not take the database away. What is written before the
     id is on the disk, in the first seconds, is lost with a kill.
   - `pb.signedIn` is never put back where it is absent: then nobody is signed in.
+  - A shell may empty the storage once more at the next start, when the app was ended within
+    half a minute of a sign-out, and leave only `pb.signedIn` of the person who has signed in
+    since. What that person did here is then put back from the table, which knows of each
+    change who was signed in.
+  - The language is read before the table. If the table has another, the page loads once more
+    before anything is drawn.
   - An unsent text that comes from the table only after the person typed on in its place is
     put beside theirs. A tab that views the app as a person writes nothing to it.
 

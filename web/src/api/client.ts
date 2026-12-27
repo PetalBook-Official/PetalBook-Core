@@ -23,6 +23,7 @@ import {
   noteDeviceWrite,
   noteOfDevice,
   isKept,
+  keepsAnswersOf,
   noteServerDraft,
   noteServerWrite,
   isOfDevice,
@@ -1496,10 +1497,15 @@ export function spaceApi(space: string, tenant?: string) {
   // A page as the server's file has it now, which this device does not have for some seconds.
   // (Who asked may have signed out while the answer was on its way: then nothing of theirs is kept.)
   const theirs = () => (who !== null && who === actingPersonId() ? who : null)
-  const filed = (base?: string | null) => (page: Page) => {
-    const by = theirs()
-    if (by !== null && !isOfDevice(page) && !page.draft && isKept(space)) noteFiled(by, space, page, base)
-    return page
+  const filed = (base?: string | null) => {
+    const made = tenant ?? tenantOfRequest() ?? ''
+    return (page: Page) => {
+      const by = theirs()
+      if (by === null || isOfDevice(page) || page.draft) return page
+      if (isKept(space)) noteFiled(by, space, page, base)
+      else if (keepsAnswersOf(by, made, space)) noteFiled(by, space, page, base, false)
+      return page
+    }
   }
   // Pages are deleted or moved by `write`, on the server or on the device. What is kept here of them follows.
   async function follow<T>(path: string, change: Parameters<typeof noteSince>[2], write: () => Promise<T>): Promise<T> {
@@ -1507,7 +1513,11 @@ export function spaceApi(space: string, tenant?: string) {
     const onDevice = askedOfDevice(path, who) !== null
     const answer = await write()
     const by = theirs()
-    if (by === null || !isKept(space)) return answer
+    if (by === null) return answer
+    if (!isKept(space)) {
+      if ('gone' in change && keepsAnswersOf(by, made, space)) await dropDeleted(by, space, { ids: change.gone })
+      return answer
+    }
     const ids = 'gone' in change ? change.gone : 'moved' in change ? change.moved : []
     if (ids.length) forgetSince(by, space, ids)
     if (!onDevice) noteSince(by, space, change, syncedAt(space))

@@ -169,4 +169,19 @@ describe('the introduction', () => {
     await homeIsThere()
     expect(tour()).toBeNull()
   }, 60_000)
+
+  // Within half a minute of a sign-out the shell takes away once more what the page has stored, as the first time may not be on
+  // the disk: all but the word of who has signed in since.
+  it('that was skipped does not come back where the shell empties the storage again', async () => {
+    await start()
+    await until(() => tour() !== null, 'the introduction')
+    await click([...tour()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === to.tour.skip))
+    await until(() => tour() === null, 'closed')
+    await end()
+    for (const key of Object.keys({ ...localStorage })) if (key !== 'pb.signedIn') localStorage.removeItem(key)
+    cut()
+    await start()
+    await homeIsThere()
+    expect(tour()).toBeNull()
+  }, 60_000)
 })

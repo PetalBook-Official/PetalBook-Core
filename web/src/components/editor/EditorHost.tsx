@@ -134,7 +134,9 @@ function PageLoader({
   // that the page would not show, unless it cannot be opened either.)
   const late = useLate(inShell() && !!seen, sessionKey)
   const kept =
-    inShell() && !!seen && (error ? isPassing(error) : (late || away) && !loadDraft(draftRefFor(userId, space, id)))
+    inShell() &&
+    !!seen &&
+    (error ? isPassing(error) : (late || away) && !hasText(space, draftRefFor(userId, space, id)))
   const asking = !error && !away
   useEffect(() => {
     onKept(kept ? { at, asking, write } : null)
@@ -231,6 +233,12 @@ function PageLoader({
       />
     </>
   )
+}
+
+// Whether this device has text that the page as it was kept does not show. (What the server had of it is shown.)
+function hasText(space: string, ref: string): boolean {
+  const d = loadDraft(ref)
+  return d !== null && (d.confirmed === undefined || isHere(space))
 }
 
 // The page an editor session starts from: a read that began after the session was asked for, and so after the

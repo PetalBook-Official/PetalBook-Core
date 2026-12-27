@@ -4,7 +4,7 @@
 // kept here (editor/draftStore) say what such a page is called now, and that it is there. The server does the same for the
 // lists it gives.
 
-import type { ListParams, Page, PageList, PageSummary } from '@/api/types'
+import type { ListParams, Page, PageList, PageMeta, PageSummary } from '@/api/types'
 import { cutLabel } from '@/api/pageLabel'
 import {
   clearDraftIf,
@@ -19,7 +19,7 @@ import {
   type StoredDraft,
 } from '@/editor/draftStore'
 import { contentDigest } from '@/editor/reconcile'
-import { fieldsOf } from '@/editor/saveController'
+import { fieldsOf, othersOf } from '@/editor/saveController'
 import { wordsIn } from '@/editor/unsentOf'
 import type { DocJSON } from '@/markdown'
 import { noteServerDraft } from './deviceSides'
@@ -207,14 +207,84 @@ export async function withOwnTexts(list: PageList, of: Of): Promise<PageList> {
 }
 const unknown = (id: string): Page => ({ id, path: '', folder: '', rev: '', updated: '', meta: {}, body: '' }) as Page
 
+// --- the last answers of the server (lib/lastAnswers) ---------------------------------------------
+
+// Whether a text says more than an answer that came at `at`: the server has not had it, or had it later.
+const isNewer = (d: StoredDraft, at: number) => d.confirmed === undefined || d.savedAt > at
+
+/** The first part of a list as the server gave it at `at`, with what the person wrote on this device since. */
+export function withWritten(list: PageList, of: Omit<Of, 'tenant'> & { at: number; limit?: number }): PageList {
+  const { params, at, limit } = of
+  const texts = textsOf(of)
+  for (const [id, d] of texts) if (!isNewer(d, at)) texts.delete(id)
+  if (texts.size === 0) return list
+  const rename = (items: PageSummary[]) =>
+    items.map((item) => {
+      const d = texts.get(item.id)
+      return d ? named(item, d) : item
+    })
+  const items = rename(list.items)
+  const pinned = list.pinned && rename(list.pinned)
+  if (!params.sort || params.sort === '-updated') {
+    if (isPlain(params)) {
+      const there = new Set([...items, ...(pinned ?? [])].map((x) => x.id))
+      // One made here that no list has yet, or that is further down. (Where another is, only a list of all does not ask.)
+      for (const [id, d] of texts) {
+        const folder = d.made?.folder ?? (params.recursive && !params.folder ? '' : null)
+        if (!there.has(id) && d.savedAt > at && folder !== null && isIn(params, folder))
+          items.push(named(inFolder(summaryOf(unknown(id)), folder), d))
+      }
+    }
+    items.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
+  }
+  return { ...list, items: limit ? items.slice(0, limit) : items, ...(pinned ? { pinned } : {}) }
+}
+
+/**
+ * A page as the server gave it at `at`, or as the person wrote it on this device since, where the server has that. (What it
+ * does not have opens to be written on: components/editor/unreadPage.)
+ */
+export async function asWritten(
+  who: string,
+  space: string,
+  seen: { page: Page; at: number },
+): Promise<{ page: Page; at: number }> {
+  const d = loadDraft(draftRef(who, space, seen.page.id))
+  if (!d || d.device || d.confirmed === undefined || d.savedAt <= seen.at) return seen
+  const was = seen.page.draft ?? seen.page
+  let body = d.bodyText
+  try {
+    if (body === undefined && d.bodyJson) body = (await import('@/markdown')).docToMarkdown(d.bodyJson)
+  } catch {
+    // One this version cannot read.
+    return seen
+  }
+  // Its title alone was written: the text is the one it stood over.
+  if (body === undefined && (seen.page.draft?.baseRev ?? seen.page.rev) !== d.baseRev) return seen
+  const { draft: _draft, ...page } = seen.page
+  void _draft
+  const { title, subtitle, source, tags, others } = d.fields
+  const meta: PageMeta = {
+    ...(others ?? d.header ?? othersOf(was.meta)),
+    id: page.id,
+    ...(title ? { title } : {}),
+    ...(subtitle ? { subtitle } : {}),
+    ...(source.length ? { source } : {}),
+    ...(tags.length ? { tags } : {}),
+  }
+  const written = { ...page, rev: d.baseRev, updated: later(page.updated, d.savedAt), meta, body: body ?? was.body }
+  return { page: written, at: d.savedAt }
+}
+
 // --- pages the server has, and the device not yet -----------------------------------------------
 
 /**
  * The server answered a write of this window with the page as it is now. The device fetches it some seconds later: until
  * then the page is kept here, as a text that the server has. (Not where a text of the page is kept already.) `base`: the file it was
- * made of, none for a new page.
+ * made of, none for a new page. `synced`: the device keeps the space, and what it has fetched goes here (dropFiled); of another
+ * space the last few stay, for the lists that were read before them.
  */
-export function noteFiled(who: string, space: string, page: Page, base?: string | null): void {
+export function noteFiled(who: string, space: string, page: Page, base?: string | null, synced = true): void {
   const ref = draftRef(who, space, page.id)
   const there = loadDraft(ref)
   if (there && !isFiled(there)) return
@@ -230,6 +300,9 @@ export function noteFiled(who: string, space: string, page: Page, base?: string 
     token: filedAs(page.rev),
     confirmed: filedAs(page.rev),
   })
+  if (synced) return
+  const filed = [...textsOf({ space, who }).values()].filter(isFiled).sort((a, b) => b.savedAt - a.savedAt)
+  for (const d of filed.slice(MOST)) clearDraftIf(d.id, d.token)
 }
 /** The device was with the server: what it has by now is not kept here any more. */
 export async function dropFiled(

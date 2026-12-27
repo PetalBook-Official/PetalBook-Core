@@ -1,5 +1,6 @@
-// An app with a kept space in which something is written online, and which is then ended, or killed before its storage was on
-// the disk, and started without a connection: for lib/justWritten and lib/justMoved. One app at a time, in `w`.
+// An app with a kept space, or one that is not kept, in which something is written online, and which is then ended, or killed before its storage was on
+// the disk, and started without a connection: for lib/justWritten,
+// lib/justMoved and lib/writtenNotKept. One app at a time, in `w`.
 
 import { act } from 'react'
 import type { Editor } from '@tiptap/core'
@@ -64,8 +65,8 @@ export const seenBefore = () =>
     localStorage.setItem(onboardingKey(u.id), JSON.stringify({ state: 'done', at: 'x' })),
   )
 
-/** Called once at the top of a test file. */
-export function setUpWrittenApp() {
+/** Called once at the top of a test file. `keeps`: whether the device keeps the space. */
+export function setUpWrittenApp(keeps = true) {
   const real = globalThis.fetch
   beforeAll(installDomShims)
   beforeEach(async () => {
@@ -77,7 +78,7 @@ export function setUpWrittenApp() {
     w.fx = createFixtureServer({ now: () => Date.now(), mode: 'accounts' })
     w.net = badWire(fixtureFetch(w.fx))
     w.engine = fakeEngine(w.fx, { online: () => !w.offline })
-    w.engine.keep(main())
+    if (keeps) w.engine.keep(main())
     globalThis.fetch = w.engine.wire(w.net.wire)
     await globalThis.fetch('/api/login', {
       method: 'POST',

@@ -19,6 +19,7 @@ import { makeNote } from '@/lib/capture'
 import { forgetKept } from '@/lib/kept'
 import { isLost } from '@/lib/failure'
 import { keepsAnswers, pageOnDevice } from '@/lib/lastAnswers'
+import { asWritten } from '@/lib/ownTexts'
 import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
 import { currentTenantId } from '@/lib/currentTenant'
@@ -1081,8 +1082,9 @@ export function useSeenPage(space: string, id: string, wanted: boolean): SeenPag
   useEffect(() => {
     if (!looks) return
     let live = true
-    void pageOnDevice(tenantOfClient(qc) ?? '', space, id).then((kept) => {
-      if (live) setFound({ key, page: kept?.page ?? null, at: kept?.at ?? 0 })
+    void pageOnDevice(tenantOfClient(qc) ?? '', space, id).then(async (kept) => {
+      const now = kept && (await asWritten(currentPersonId() ?? 'local', space, kept))
+      if (live) setFound({ key, page: now?.page ?? null, at: now?.at ?? 0 })
     })
     return () => void (live = false)
   }, [looks, qc, space, id, key])

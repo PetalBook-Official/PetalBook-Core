@@ -14,7 +14,16 @@ import { canWrite, permissionsOf } from '@/lib/permissions'
 import { tzOffset } from '@/lib/templates'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import { planRestore, takenOut, type RestorePlan } from './draftRestore'
-import { announce, clearDraftIf, draftTokenOf, loadDraft, rebaseDraft, type StoredDraft } from './draftStore'
+import { isKept, keepsAnswersOf } from '@/lib/deviceSides'
+import {
+  announce,
+  clearDraftIf,
+  confirmDraft,
+  draftTokenOf,
+  loadDraft,
+  rebaseDraft,
+  type StoredDraft,
+} from './draftStore'
 import { alone, pageOf } from './pageLock'
 import { oursOf } from './reconcile'
 import { buildSave, draftAsPage, openEditor, othersOf, type Draft } from './saveController'
@@ -183,7 +192,11 @@ function sending(person: string, wanted: () => boolean, onSent: OnSent) {
         learn({ held: prev || undefined, lost: draft.mark })
         const mark = draft.mark === undefined ? {} : { mark: draft.mark }
         const receipt = await ask(() => client.putDraft(id, { ...body, prev, ...mark }, { quiet: true }), tenant)
-        if (!receipt.stale) clearDraftIf(draft.id, draft.token)
+        if (!receipt.stale) {
+          if (isKept(space) || keepsAnswersOf(person, tenant ?? '', space))
+            confirmDraft(draft.id, draft.token, receipt.version)
+          else clearDraftIf(draft.id, draft.token)
+        }
         announce(draft.id, page.rev, receipt.version)
         onSent(space, id, body)
         if (!receipt.stale) return 'done'

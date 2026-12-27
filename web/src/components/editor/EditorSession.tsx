@@ -73,8 +73,9 @@ import {
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
 import { actingPersonId } from '@/lib/currentPerson'
+import { tenantOfClient } from '@/lib/tenantClient'
 import { noteFiled } from '@/lib/ownTexts'
-import { holdPage, isHere, isKept, onSides, sideOf } from '@/lib/deviceSides'
+import { holdPage, isHere, isKept, keepsAnswersOf, onSides, sideOf } from '@/lib/deviceSides'
 import { loadMode, saveMode, type EditMode } from '@/source/editMode'
 import type { SourceHandle } from '@/source/SourceEditor'
 import { dropOldSource, saveRawSource, setAsideSource, takeOldSource, type RawSource } from '@/source/rawSources'
@@ -425,8 +426,11 @@ export function EditorSession({
           keepSeen(qc, space, page.id, null)
           noteWrote(wroteKey(userId, space), page.id)
           relabel(page.meta, page.body, false)
-          if (userId === actingPersonId() && sideOf(space, page.id) === 'server' && isKept(space))
-            noteFiled(userId, space, page)
+          if (userId === actingPersonId() && sideOf(space, page.id) === 'server') {
+            if (isKept(space)) noteFiled(userId, space, page)
+            else if (keepsAnswersOf(userId, tenantOfClient(qc) ?? '', space))
+              noteFiled(userId, space, page, undefined, false)
+          }
           void invalidateListings(qc, space)
         },
         onConflict: (info) => {

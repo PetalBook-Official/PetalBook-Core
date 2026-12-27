@@ -488,6 +488,21 @@ export function clearDraftIf(id: string, token: string, storage: KeyValueStorage
   }
 }
 
+// The server has the text of the draft with `token` as its draft `version` now, by a request that no editor made. In place of
+// clearing it, where the text is wanted for a start without a connection (lib/ownTexts).
+export function confirmDraft(
+  id: string,
+  token: string,
+  version: string,
+  storage: KeyValueStorage | null = browserStorage(),
+): void {
+  const d = loadDraft(id, storage)
+  if (d?.token !== token) return clearDraftIf(id, token, storage)
+  const { held: _held, lost: _lost, ...text } = d
+  void [_held, _lost]
+  if (!saveDraft(id, { ...text, confirmed: version, savedAt: Date.now() }, storage)) clearDraftIf(id, token, storage)
+}
+
 // Point the draft with `token` at newer server state (same content), wherever it is: the file
 // revision it sits on, what had been sent on it, and the draft the server has or may have.
 export function rebaseDraft(

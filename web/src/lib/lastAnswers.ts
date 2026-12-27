@@ -12,10 +12,12 @@
 
 import { hashKey, type Query, type QueryCacheNotifyEvent, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { api, ApiError, adoptSession, signedInMark } from '@/api/client'
-import type { MySettings, Page, SessionInfo, SpaceInfo } from '@/api/types'
+import type { ListParams, MySettings, Page, PageList, SessionInfo, SpaceInfo } from '@/api/types'
 import { restoreStorage } from './lastingStorage'
 import { keepLate } from './lateTexts'
 import { openShelf, type Row, type Shelf } from './answerShelf'
+import { followAnswersKept } from './deviceSides'
+import { withWritten } from './ownTexts'
 import { inShell } from './shell'
 import { viewAsId } from './viewAs'
 
@@ -120,6 +122,15 @@ const firstPart = (data: unknown): unknown => {
   return Array.isArray(pages) && Array.isArray(pageParams)
     ? { pages: pages.slice(0, 1), pageParams: pageParams.slice(0, 1) }
     : data
+}
+// A kept list as it is shown: with what the person wrote here after it was given (lib/ownTexts).
+function shown(who: string, space: string, key: QueryKey, data: unknown, at: number): unknown {
+  if (key[2] !== 'pages') return data
+  const params = (key.at(-1) ?? {}) as ListParams
+  const list = (l: PageList, limit?: number) => withWritten(l, { who, space, params, at, limit })
+  if (key[3] === 'top') return list(data as PageList, key[4] as number)
+  const { pages } = data as { pages?: PageList[] }
+  return pages?.[0]?.items ? { ...(data as object), pages: [list(pages[0]), ...pages.slice(1)] } : data
 }
 // What a database keeps of a text: a byte for each letter, or two where one of them needs it.
 const bytesOf = (json: string) => (/[\u0100-\uffff]/.test(json) ? json.length * 2 : json.length)
@@ -284,10 +295,20 @@ function followSession(main: QueryClient) {
 // 401 is about the session, and what gets no answer says nothing.
 const isRefusal = (e: unknown) => e instanceof ApiError && [403, 404, 410].includes(e.status)
 
+// The cache of each organization, whose settings and spaces say what is kept.
+const keepers = new Map<string, { who: string; qc: QueryClient }>()
+followAnswersKept((who, tenant, space) => {
+  const by = keepers.get(tenant)
+  return (
+    owner === who && by?.who === who && allowsCopies(by.qc, who) === true && mayKeep(by.qc, { kind: 'page', space })
+  )
+})
+
 /** The answers of an organization's cache are kept, and a question that is asked anew begins with the kept one. */
 export function followAnswers(qc: QueryClient, who: string | null, tenant: string): void {
   if (who === null || !keepsAnswers()) return
   const cache = qc.getQueryCache()
+  keepers.set(tenant, { who, qc })
   const spacesCame = (now: SpaceInfo[]) => {
     const before = frames.get(keyOf(who, tenant, '', hashKey(['spaces'])))
     const had = (before && parsed<{ spaces: SpaceInfo[] }>(before)?.spaces) || []
@@ -315,7 +336,8 @@ export function followAnswers(qc: QueryClient, who: string | null, tenant: strin
       const part = partOf(query.queryKey)
       if (part?.kind !== 'frame' || query.state.data !== undefined) return
       const row = frames.get(keyOf(who, tenant, part.space, query.queryHash))
-      const data = row && parsed(row)
+      const was = row && parsed(row)
+      const data = was && shown(who, part.space, query.queryKey, was, row.at)
       // Out of date from the first moment: whoever shows it asks the server.
       if (data) put(() => query.setState({ data, dataUpdatedAt: row.at, status: 'success', isInvalidated: true }))
       return

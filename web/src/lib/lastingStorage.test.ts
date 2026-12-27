@@ -311,3 +311,63 @@ it('those the table brings late join what was done since, without what was sent 
   await whenRestored()
   expect(keysOf('A')).toEqual(['lost', 'new'])
 })
+
+// --- the shell empties the storage once more at the next start, but for the word of who has signed in since ----------
+
+const sweep = () => {
+  for (const key of Object.keys({ ...localStorage })) if (key !== 'pb.signedIn') localStorage.removeItem(key)
+}
+
+it('what the person who has signed in since did here is put back after another sweep, and only theirs', async () => {
+  const mine = lastingStorage()!
+  mine.setItem('pb.signedIn', 'A')
+  mine.setItem('of-a', '1')
+  // A sign-out that keeps the texts: the storage goes on.
+  signOut('NOTHING')
+  mine.setItem('pb.signedIn', '')
+  mine.setItem('pb.lang', 'zh-CN')
+  mine.setItem('pb.signedIn', 'B')
+  mine.setItem('of-b', '2')
+  mine.setItem('gone', 'x')
+  mine.removeItem('gone')
+  sweep()
+  await startAgain()
+  expect(kept()).toEqual(['of-b', 'pb.lang', 'pb.signedIn'])
+  // And once more, with what was written after that.
+  lastingStorage()!.setItem('later', '3')
+  sweep()
+  await startAgain()
+  expect(kept()).toEqual(['later', 'of-b', 'pb.lang', 'pb.signedIn'])
+})
+
+it('a sweep that leaves the word of somebody the table knows nothing of empties it', async () => {
+  const mine = lastingStorage()!
+  mine.setItem('pb.signedIn', 'A')
+  mine.setItem('of-a', '1')
+  localStorage.setItem('pb.signedIn', 'B')
+  sweep()
+  await startAgain()
+  expect(kept()).toEqual(['pb.signedIn'])
+  expect([...changes.rows.keys()]).toEqual([])
+})
+
+it('the language chosen here is put back, and the page is told that it began in another', async () => {
+  const reload = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  vi.resetModules()
+  const { restoreStorage, setChangeTable } = await import('./lastingStorage')
+  const { isOtherLanguage, lang, setLanguage } = await import('@/i18n/current')
+  setChangeTable(changes)
+  await restoreStorage()
+  expect(lang).toBe('zh-CN')
+  const disk = storageOnDisk()
+  setLanguage('en-US', undefined, 'A')
+  expect([...changes.rows.keys()]).toEqual(['pb.lang', 'pb.lang.of'])
+  disk.killed()
+  expect(isOtherLanguage()).toBe(false)
+  setChangeTable(changes)
+  await restoreStorage()
+  expect([localStorage.getItem('pb.lang'), localStorage.getItem('pb.lang.of')]).toEqual(['en-US', 'A'])
+  expect(isOtherLanguage()).toBe(true)
+  await new Promise((r) => setTimeout(r, 5))
+  reload.mockRestore()
+})

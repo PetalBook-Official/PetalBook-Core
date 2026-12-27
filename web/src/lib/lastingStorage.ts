@@ -12,6 +12,9 @@
 //   - The table belongs to the storage that has its id. The shell empties the storage at a sign-out, before any script of
 //     the page, and cannot be relied on to empty the database too: a table of another id, or of none, is never read and is
 //     emptied. (So the changes of an app's first seconds, before the id is on the disk, are lost with a kill.)
+//   - A shell that was ended within half a minute of a sign-out empties the storage once more at the next start, as the
+//     first time may not be on the disk. It leaves the word of who has signed in since, and that alone. What that person did
+//     here meanwhile is theirs and is put back: a storage without an id that says who is signed in takes the table's.
 
 import type { KeyValueStorage } from '@/editor/draftStore'
 import { inShell } from './shell'
@@ -24,6 +27,8 @@ export interface Change {
   n: number
   // The id of the storage it was made in.
   of: string
+  // Who was signed in then, '' for nobody.
+  who?: string
 }
 export interface ChangeTable {
   all(): Promise<Change[]>
@@ -56,6 +61,10 @@ const theTable = () => (table === undefined ? (table = 'indexedDB' in globalThis
 
 let restored = false
 let last = 0
+// What is on its way into the table, as long as it is.
+let noting: Promise<void> | null = null
+/** Before the page is loaded anew: null when all that was written is in the table. */
+export const whenNoted = (): Promise<void> | null => noting
 // Written in this window before the table was read, so later than all that is in it: what was there before, and the number
 // of the first of these changes.
 const changed = new Map<string, { before: string | null; n: number }>()
@@ -92,8 +101,12 @@ function keepState(storage: Storage, s: State): boolean {
   }
 }
 // The storage is new, or was emptied: what the table has is of no use to it.
+const newState = (): State => ({
+  id: Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) => x.toString(36)).join(''),
+  n: 0,
+})
 function begin(storage: Storage, to: ChangeTable): State | null {
-  const s = { id: Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) => x.toString(36)).join(''), n: 0 }
+  const s = newState()
   if (!keepState(storage, s)) return null
   restored = true
   changed.clear()
@@ -111,7 +124,12 @@ function note(storage: Storage, key: string, value: string | null, before: strin
   if (!restored && !changed.has(key)) changed.set(key, { before, n: last })
   // Where it is full, the change is put back once more, which changes nothing.
   keepState(storage, restored ? { id: s.id, n: last } : { ...s, later: { ...s.later, [key]: last } })
-  void to.put({ key, value, n: last, of: s.id }).catch(() => undefined)
+  const who = (key === SIGNED_IN ? value : storage.getItem(SIGNED_IN)) ?? ''
+  const put: Promise<void> = to
+    .put({ key, value, n: last, of: s.id, who })
+    .catch(() => undefined)
+    .then(() => void (noting === put && (noting = null)))
+  noting = put
 }
 
 const lasting: KeyValueStorage = {
@@ -141,6 +159,12 @@ export function lastingStorage(): KeyValueStorage | null {
   return storage && inShell() && viewAsId() === null && theTable() ? lasting : storage
 }
 
+// What the person did here since they signed in, and what was chosen in the same storage before anybody had (the language).
+function ofPerson(all: Change[], person: string): Change[] {
+  const newest = all.filter((c) => c.who === person).sort((a, b) => b.n - a.n)[0]
+  return newest ? all.filter((c) => c.of === newest.of && (c.who === person || c.who === '')) : []
+}
+
 let restoring: Promise<void> = Promise.resolve()
 /** Once the table was read, which can be after the first screen, or cannot be. */
 export const whenRestored = (): Promise<void> => restoring
@@ -155,13 +179,20 @@ export async function restoreStorage(
   const storage = bare()
   const from = inShell() && viewAsId() === null && storage ? theTable() : null
   if (!storage || !from) return
-  if (!stateOf(storage)) return void begin(storage, from)
+  const person = storage.getItem(SIGNED_IN)
+  const isSwept = !stateOf(storage)
+  if (isSwept && (!person || !keepState(storage, newState()))) return void begin(storage, from)
   const work = from.all().then((all) => {
     // As it is now: other windows have written since, or the storage was emptied.
     const s = stateOf(storage)
     if (!s || restored) return
     let whole = true
-    const lost = all.filter((c) => c.of === s.id && c.n > s.n)
+    const lost = isSwept ? ofPerson(all, person!) : all.filter((c) => c.of === s.id && c.n > s.n)
+    // They are this storage's from now on.
+    if (isSwept) {
+      for (const c of lost) if (!changed.has(c.key)) void from.put({ ...c, of: s.id }).catch(() => undefined)
+      void from.keepOnly(s.id).catch(() => undefined)
+    }
     for (const { key, value, n } of lost.sort((a, b) => a.n - b.n)) {
       last = Math.max(last, n)
       const now = storage.getItem(key)
