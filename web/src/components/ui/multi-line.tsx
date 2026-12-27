@@ -28,12 +28,17 @@ function KeyboardDown() {
 // screen, so its lines break the same with the button and without.
 export const multiLineRoom = 'pointer-coarse:pr-12'
 
+// The button is 4 px from the foot of the field, and in the middle of one that is too low for that: the room under it
+// grows as the room over it does, up to those 4 px.
+const PLACE =
+  'pointer-events-none absolute inset-y-0 right-1 z-10 flex flex-col before:flex-1 after:max-h-1 after:flex-1'
+
 // `over`: the button lies on the text, which keeps no room for it.
 export function MultiLine({ className, over, children }: { className?: string; over?: boolean; children: ReactNode }) {
   return (
     <span data-slot="multi-line" className={cn('group/lines relative block w-full min-w-0', className)}>
       {children}
-      <span className="pointer-events-none absolute inset-y-1 right-1 z-10 flex flex-col justify-end">
+      <span className={PLACE}>
         <Button
           type="button"
           variant="ghost"
