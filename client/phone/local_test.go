@@ -1150,6 +1150,25 @@ func TestATodoFollowsItsPage(t *testing.T) {
 }
 
 // Without its file, or with one of a later version, the pages are there all the same.
+// What was just typed is not the file yet: a to-do names its page as the lists do, by the draft.
+func TestATodoNamesItsPageByItsDraft(t *testing.T) {
+	t.Parallel()
+	o := newOwn(t)
+	at := o.first(t)
+	id := o.make(t, at, "", "First line\n")
+	p := o.ok(t, "PUT", at+"/pages/"+id+"/todo", obj{"tz": "UTC"})
+	if p["pageTitle"] != "First line" {
+		t.Fatalf("%v", p)
+	}
+	d := o.ok(t, "GET", at+"/pages/"+id, nil)
+	meta := d["meta"].(obj)
+	meta["title"] = "Just typed"
+	o.ok(t, "PUT", at+"/pages/"+id+"/draft", obj{"baseRev": d["rev"], "meta": meta, "body": "First line\n"})
+	if got := o.todos(t); !slices.Equal(got, []string{"ok Just typed"}) {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestTheFileOfTheTodosCannotBeRead(t *testing.T) {
 	t.Parallel()
 	o := newOwn(t)

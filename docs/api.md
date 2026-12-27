@@ -14922,8 +14922,8 @@ What differs:
 - No limit of writes a minute (`429` does not occur), no `token_scope`, no
   `view_as_read_only`, no notification. `repeat` is always null.
 - **Pages and spaces.** A page that is moved or renamed keeps its to-do; titles are read
-  anew where the space is open, and a closed space is not opened. A deleted page is
-  `access: "gone"`, and restoring it restores the link. Removing a space deletes its
+  anew where the space is open (from the draft of a page that has one, as in the lists), and
+  a closed space is not opened. A deleted page is `access: "gone"`, and restoring it restores the link. Removing a space deletes its
   to-dos, also when the removal is finished at a later start. A space that is missing for
   any other reason is `lost`, and its rows are deleted after 30 days of that, never at once.
 - **The file.** A damaged `todos.db` is put aside as `todos.db.damaged-<n>`, never deleted,

@@ -1247,8 +1247,9 @@ them; the account place may use the same later.
   clears it. There is no call that adds or removes one, so the two sides cannot drift
   apart, and a call lost to an ended app is made good by the next. The page sends the open
   to-dos that have a time and are not `lost`, from 24 hours ago on, soonest first, at most
-  100: after every change, at each start, after a space was removed, and on `app.state`
-  either way.
+  100: after every change, at each start, after a space was renamed or removed, after a page
+  was deleted, restored or moved, once a stored draft or a saved page has another title (or
+  first line, without one), and on `app.state` either way.
 - An item: `id` the to-do's (1 to 64 of `A`-`Z`, `a`-`z`, `0`-`9`, `_`, `-`, each once);
   `at` an instant, RFC 3339 with an offset, so another time zone does not move a reminder;
   `title` the to-do's name as the list shows it (1 to 200 characters); `body` the space's
