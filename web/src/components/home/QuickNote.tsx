@@ -6,7 +6,7 @@ import { FormMessage } from '@/components/auth/Field'
 import { shortcutText } from '@/components/editor/shortcuts'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { captureKey, loadCapture, makeNote, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
+import { captureKey, loadCapture, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
 import { th } from '@/i18n/home'
 
 // A note written right on the home page: it goes to the space's inbox, as the quick note box does (and shares the
@@ -29,8 +29,7 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
     setError('')
     try {
       await savingNote(key, async () => {
-        const input = { folder: inbox, body, tz: tzOffset() }
-        await makeNote(key, input, (write) => create.mutateAsync({ ...input, write }))
+        await create.mutateAsync({ folder: inbox, body, tz: tzOffset(), note: key })
         saveCapture(key, '')
       })
       setText('')

@@ -875,6 +875,12 @@ apps.md §9.6.
     the server, which lacks what was written here: they are read once the engine answers.
   - A window that is alone leads at once, as on a phone. So does each window of a web view
     without `navigator.locks` or `BroadcastChannel`.
+- **A quick note does not wait for the connection to be decided.** Before a note is made in a
+  space that has a copy, the page asks whether the server is there. When no answer comes
+  within 3 seconds, the space goes to the copy and the note is made there, although the
+  connection does not count as away yet. Nothing was sent to the server by then, so the note is
+  made once. An answer that comes later has the space handed back as ever. No other limit is
+  shorter for this: a slow network has the time it had.
 - **An engine that was away is no loss of connection.** On a computer it is a process of its
   own, which is started again. The text stays in the window's storage meanwhile, and once
   the engine answers again it is saved without a key being pressed, also in a window that

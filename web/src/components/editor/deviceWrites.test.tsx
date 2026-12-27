@@ -9,7 +9,7 @@ import { forgetPlaces } from '@/lib/navPlaces'
 import { t } from '@/i18n'
 import { badWire } from '@/testing/badWire'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
-import { click, installDomShims, settle } from '@/testing/harness'
+import { click, installDomShims, settle, type } from '@/testing/harness'
 import { openApp, type PhoneApp } from '@/testing/phoneApp'
 
 // Writing in a kept space of a phone's app without a connection (docs/design/milestones/server-spaces-offline.md, §4.3 and §9).
@@ -303,4 +303,72 @@ describe('without the engine', () => {
     },
     40_000,
   )
+})
+
+// The connection is gone, and nothing has noticed yet: every request hangs.
+describe('a quick note while the server does not answer', () => {
+  const field = () => document.querySelector<HTMLTextAreaElement>('[data-slot="home-quick-note"] textarea')
+  const button = () => document.querySelector<HTMLButtonElement>('[data-slot="home-quick-note"] button[type="submit"]')!
+  const isNote = (p: { body: string }) => p.body === '买牛奶\n'
+  const onDevice = () => engine!.device.data.spaces[0].pages.filter(isNote)
+  const sent = () => net.writes().filter((a) => a.path.endsWith('/pages') && a.body?.includes('买牛奶'))
+  async function note() {
+    const { noteSide } = await import('@/lib/deviceCopies')
+    noteSide.soon = 300
+    await start()
+    await act(async () => {
+      window.history.pushState(null, '', `/s/${app!.space}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle(() => field() !== null, 'the field', 750)
+    await type(field()!, '买牛奶')
+  }
+
+  it('goes to the device, which sends it once', async () => {
+    await note()
+    net.fault(/./, { kind: 'hang' })
+    offline = true
+    await click(button())
+    // (A second press is not a second note.)
+    await click(button())
+    await settle(() => onDevice().length > 0, 'the note on the device', 750)
+    await settle(() => field()!.value === '', 'the empty field')
+    expect(sent()).toEqual([])
+    await returns()
+    await settle(() => pages().some(isNote), 'the note on the server', 2000)
+    expect(pages().filter(isNote)).toHaveLength(1)
+    expect(sent()).toEqual([])
+  }, 60_000)
+
+  it('waits for a server that is only slow', async () => {
+    await note()
+    net.fault(/ping/, { kind: 'late', ms: 150 })
+    await click(button())
+    await settle(() => pages().some(isNote), 'the note on the server', 750)
+    expect(sent()).toHaveLength(1)
+    expect(onDevice()).toEqual([])
+  }, 30_000)
+
+  it('of which the device gave no answer is the same note again', async () => {
+    await note()
+    net.fault(/./, { kind: 'hang' })
+    offline = true
+    const through = globalThis.fetch
+    let lost = 2
+    globalThis.fetch = async (input, init) => {
+      const res = await through(input, init)
+      const made = init?.method === 'POST' && /^\/device\/api\/spaces\/[^/]+\/pages$/.test(String(input))
+      if (made && lost-- > 0) throw new TypeError('Failed to fetch')
+      return res
+    }
+    await click(button())
+    await settle(
+      () => document.querySelector('[data-slot="home-quick-note"] [role="alert"]')?.textContent !== '',
+      'said',
+    )
+    await settle(() => !button().disabled, 'the button')
+    await click(button())
+    await settle(() => field()!.value === '', 'the empty field', 750)
+    expect(onDevice()).toHaveLength(1)
+  }, 60_000)
 })

@@ -15,6 +15,7 @@ import {
   type QueryKey,
   skipToken,
 } from '@tanstack/react-query'
+import { makeNote } from '@/lib/capture'
 import { forgetKept } from '@/lib/kept'
 import { isLost } from '@/lib/failure'
 import { keepsAnswers, pageOnDevice } from '@/lib/lastAnswers'
@@ -1209,8 +1210,11 @@ export function useCreatePage() {
   const user = useSession().data?.user?.id
   return useMutation({
     mutationKey: ['space', space],
-    mutationFn: ({ write, ...input }: CreatePageInput & { write?: WriteId }) =>
-      spaceApi(space).createPage(input, { id: write }),
+    // `note`: the key of the quick note it is made of (lib/capture), which is one page however often it is sent.
+    mutationFn: ({ note, ...input }: CreatePageInput & { note?: string }) => {
+      const make = (id?: WriteId) => spaceApi(space).createPage(input, { id })
+      return note === undefined ? make() : makeNote(note, input, make)
+    },
     onSuccess: (page) => {
       noteMade(space, page)
       // The greeting's "just wrote" goes by what this browser saved, not by the space's recent pages.

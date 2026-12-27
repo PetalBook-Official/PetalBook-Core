@@ -6,6 +6,8 @@ import { connection } from '@/api/exchange'
 import type { CreatePageInput } from '@/api/types'
 import { writeIds, type WriteId } from '@/api/writeIds'
 import { clock } from '@/lib/clock'
+import { whereAnswered } from '@/lib/deviceCopies'
+import { isHere } from '@/lib/deviceSides'
 import { hold } from '@/editor/pageLock'
 
 const PREFIX = 'pb.capture.'
@@ -108,6 +110,8 @@ interface Sent {
   instance: string | null
   // The person was told that the page may be there: they decide from now on.
   told?: true
+  // It went to the device (lib/deviceCopies), which knows its id as the server would: the space.
+  device?: string
 }
 const sentKey = (key: string) => `pb.note-sent.${key.slice(PREFIX.length)}`
 
@@ -131,7 +135,8 @@ function noteSending(key: string, sent: Sent | null) {
 function knownStill(s: Sent, input: string) {
   const ago = Date.now() - s.at
   const was = { id: s.id, since: clock.now() - ago }
-  const same = s.input === input && s.instance !== null && s.instance === connection.instance()
+  const there = s.instance !== null && s.instance === connection.instance()
+  const same = s.input === input && (s.device === undefined ? there : isHere(s.device))
   return same && ago >= 0 && writeIds.remembered(was) ? was : null
 }
 
@@ -152,15 +157,20 @@ export async function makeNote<T>(
 ): Promise<T> {
   const text = JSON.stringify(input)
   const s = sentOf(key, input.body)
+  const space = captureSpace(null, key) ?? ''
+  // (One that may be there already goes where it went.)
+  if (!s) await whereAnswered(space)
   const known = s && knownStill(s, text)
   if (s && !known && !s.told) {
     noteSending(key, { ...s, told: true })
     return make(writeIds.given(null, 'elsewhere'))
   }
-  const write = writeIds.given(known, known ? 'here' : null)
+  // (`before` is what the server may have made.)
+  const write = writeIds.given(known, known && s?.device === undefined ? 'here' : null)
   if (!known) {
     const instance = connection.instance()
-    noteSending(key, { input: text, body: input.body ?? '', id: write.id, at: Date.now(), instance })
+    const sent = { input: text, body: input.body ?? '', id: write.id, at: Date.now(), instance }
+    noteSending(key, isHere(space) ? { ...sent, device: space } : sent)
   }
   try {
     return await make(write)
