@@ -122,9 +122,11 @@ export const keptEn = {
       moved: (name: string) => `Moved: ${name}`,
       deleted: (name: string) => `Deleted: ${name}`,
     },
-    // A space kept here goes with the sign-out, so its changes cannot stay.
-    removes:
-      'Spaces kept on this device are removed when you sign out. Changes that were not sent cannot be recovered.',
+    // Why they cannot be kept here, as other texts can.
+    cannotStay: 'These changes cannot stay here, because spaces kept on this device are removed when you sign out.',
+    // When they are saved as files.
+    othersStay: 'If you save as files, your other texts stay on this device.',
+    gone: 'Deleted changes cannot be recovered.',
     // No changes: texts and files kept beside a space, and whatever else the app has that the page cannot name.
     aside: (n: number, space: string) => `${n} ${n === 1 ? 'text or file' : 'texts or files'} no longer in “${space}”`,
     others: 'Other texts on this device',

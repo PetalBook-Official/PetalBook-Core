@@ -1244,6 +1244,10 @@ From the server, or from a device:
   found nothing itself: the app may have texts of a space that is on no list. With a network
   on which nothing moves `send` can take minutes, so the person can end it
   (`account.signOut.cancel`), as they can the sending before it.
+- Changes of a kept space cannot stay at a sign-out, as the space goes with it. The question says so and does
+  not show "Keep on this device" for them. "Save as files" is there also when other texts were not sent
+  (a draft in another space, a quick note, a to-do), if the shell lists `account.signOut.keep`: the page
+  then calls with `keep: true` and `changes: 'export'`, and those texts stay on the device.
 - Texts kept beside a space (`aside`, docs/api.md) are deleted 30 days after the person was
   told of them, so the page tells of them only where `copies.export` is listed. It reports
   them as told when the message is put away or `copies.export` has answered; an export alone

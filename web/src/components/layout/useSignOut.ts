@@ -269,7 +269,8 @@ async function settleTexts(
     if (!same()) return null
     const ofDevice = texts.some((x) => x.kind === 'device')
     const keeps = keepsAtSignOut() && !ofDevice
-    const exports = exportsAtSignOut() && texts.every((x) => x.kind === 'device')
+    // What is of no kept space stays here as it is, where the app leaves it.
+    const exports = exportsAtSignOut() && ofDevice && (keepsAtSignOut() || texts.every((x) => x.kind === 'device'))
     const withdraw = () => signOutAsk.answer(null)
     if (signal?.aborted) return null
     signal?.addEventListener('abort', withdraw, { once: true })
