@@ -27,12 +27,15 @@ type spare struct {
 	users int // who needs the room now
 }
 
-// wanted says whether a request deletes something, on a disk that is about full.
+// wanted says whether a request deletes something or may finish a to-do, on a disk that is
+// about full.
 func (s *spare) wanted(r *http.Request) bool {
-	if r.Method != http.MethodDelete && !strings.HasSuffix(r.URL.Path, "/pages/batch") && !strings.HasSuffix(r.URL.Path, "/attachments/cleanup") {
-		return false
+	p := r.URL.Path
+	if r.Method == http.MethodDelete || strings.HasSuffix(p, "/pages/batch") || strings.HasSuffix(p, "/attachments/cleanup") ||
+		r.Method == http.MethodPatch && strings.HasPrefix(p, "/api/todos/") || r.Method == http.MethodPut && strings.HasSuffix(p, "/todo") {
+		return s.short()
 	}
-	return s.short()
+	return false
 }
 
 func (s *spare) short() bool {

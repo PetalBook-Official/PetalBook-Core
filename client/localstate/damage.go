@@ -2,6 +2,7 @@ package localstate
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,14 +20,16 @@ import (
 
 var (
 	errNotOurs = errors.New("the file is not an engine's state: it has tables and no schema version")
-	errCheck   = errors.New("the file is damaged")
+	// ErrDamaged is that something is wrong in the file, for who has another database
+	// to keep like this one (client/todos).
+	ErrDamaged = errors.New("the file is damaged")
 )
 
 // Damaged says whether an error, of Open or of a statement, is about what is in the
 // file and will be the same the next time. A full disk, a file that cannot be read
 // now and one of another version are no damage.
 func Damaged(err error) bool {
-	if errors.Is(err, errNotOurs) || errors.Is(err, errCheck) {
+	if errors.Is(err, errNotOurs) || errors.Is(err, ErrDamaged) {
 		return true
 	}
 	var se *sqlite.Error
@@ -38,22 +41,28 @@ func Damaged(err error) bool {
 }
 
 // Check reads the whole file. Its error is Damaged when something is wrong in it.
-func (s *State) Check(ctx context.Context) error {
+func (s *State) Check(ctx context.Context) error { return CheckDB(ctx, s.db) }
+
+// CheckDB is State.Check for another database.
+func CheckDB(ctx context.Context, db *sql.DB) error {
 	var said string
-	if err := s.db.QueryRowContext(ctx, `PRAGMA quick_check(1)`).Scan(&said); err != nil {
+	if err := db.QueryRowContext(ctx, `PRAGMA quick_check(1)`).Scan(&said); err != nil {
 		return err
 	}
 	if said != "ok" {
-		return fmt.Errorf("%w: %s", errCheck, said)
+		return fmt.Errorf("%w: %s", ErrDamaged, said)
 	}
 	return nil
 }
 
 // Fold brings what is in the log beside the file into the file, so that a copy of the
 // file alone has everything.
-func (s *State) Fold(ctx context.Context) error {
+func (s *State) Fold(ctx context.Context) error { return FoldDB(ctx, s.db) }
+
+// FoldDB is State.Fold for another database.
+func FoldDB(ctx context.Context, db *sql.DB) error {
 	var busy, log, done int
-	if err := s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &log, &done); err != nil {
+	if err := db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &log, &done); err != nil {
 		return err
 	}
 	if busy != 0 {

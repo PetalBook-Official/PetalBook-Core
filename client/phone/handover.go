@@ -29,6 +29,14 @@ import (
 type Handover struct {
 	Asked  bool                     `json:"asked"`
 	Spaces map[string]HandoverSpace `json:"spaces"`
+	Todos  *HandoverTodos           `json:"todos,omitempty"` // nil: none was ever sent
+}
+
+// HandoverTodos is what became of the to-dos. State is "sending" or "done".
+type HandoverTodos struct {
+	State  string `json:"state"`
+	At     string `json:"at"`
+	Copied *int   `json:"copied,omitempty"`
 }
 
 // HandoverSpace is the last attempt to copy a space, and where all of them went.
@@ -112,12 +120,17 @@ func (h *handover) put(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Asked  *bool                    `json:"asked"`
 		Spaces map[string]HandoverSpace `json:"spaces"`
+		Todos  *HandoverTodos           `json:"todos"`
 	}
 	if !localapi.ReadJSON(w, r, &in, false, maxHandover) {
 		return
 	}
 	if in.Asked == nil || in.Spaces == nil {
 		localapi.WriteError(w, http.StatusBadRequest, "invalid", "Give asked and spaces.")
+		return
+	}
+	if in.Todos != nil && in.Todos.State != "sending" && in.Todos.State != "done" {
+		localapi.WriteError(w, http.StatusBadRequest, "invalid", "The state of the to-dos is sending or done.")
 		return
 	}
 	for key, s := range in.Spaces {
@@ -132,7 +145,7 @@ func (h *handover) put(w http.ResponseWriter, r *http.Request) {
 		s.Used = localapi.NonNil(s.Used)
 		in.Spaces[key] = s
 	}
-	doc := Handover{Asked: *in.Asked, Spaces: in.Spaces}
+	doc := Handover{Asked: *in.Asked, Spaces: in.Spaces, Todos: in.Todos}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	all, err := h.read()

@@ -12,11 +12,13 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	_ "time/tzdata" // iOS has no zones that Go finds, and a to-do has one
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/client/localstate"
 	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/client/todos"
 	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/locale"
@@ -29,6 +31,7 @@ import (
 // word:
 //
 //	local.db        the list of the spaces, drafts, favorites
+//	todos.db        the to-dos (client/todos); cannot be made again
 //	handover.json   what was copied to which account (handover.go)
 //	spaces/<id>/    pages and attachments, plain files
 //	state/<id>/     can be made again from the files: the journal, copy.db, the index;
@@ -61,6 +64,7 @@ type Local struct {
 	mgr    *spaces.Manager
 	svc    *spaces.Service
 	files  *parts
+	todos  *todos.Store
 	record *handover
 	spare  spare
 	// stores has the store of every space that was opened, by its id.
@@ -140,8 +144,15 @@ func (l *Local) open(ctx context.Context) (err error) {
 			if l.state != nil {
 				l.state.Close()
 			}
+			l.todos.Close()
 		}
 	}()
+	// Before the spaces: a removal that is finished takes its to-dos along. Without them
+	// the pages open all the same, and the next one who asks for a to-do tries again.
+	l.todos = todos.New(filepath.Join(l.root, "todos.db"), log)
+	if err := l.todos.Open(ctx); err != nil {
+		log.Error("the to-dos could not be opened", "error", err)
+	}
 	reg, err := l.openState(ctx)
 	if err != nil {
 		return err
@@ -164,7 +175,7 @@ func (l *Local) open(ctx context.Context) (err error) {
 	}
 	words := locale.WordsFor(locale.Resolve(l.opt.Lang), locale.Default)
 	l.mgr = spaces.New(spaces.Options{Registry: reg, MaxOpen: 4, Logger: log, Open: open(false)})
-	so := spaces.ServiceOptions{Layout: lay, Registry: reg, Manager: l.mgr, Make: open(true), Sealed: true, Inbox: words.Inbox, Logger: log}
+	so := spaces.ServiceOptions{Layout: lay, Registry: reg, Manager: l.mgr, Make: open(true), Sealed: true, Forget: l.todos.Forget, Inbox: words.Inbox, Logger: log}
 	if at := localStep; at != nil {
 		so.Step = func(step string) { at(l.root, step) }
 	}
@@ -175,6 +186,9 @@ func (l *Local) open(ctx context.Context) (err error) {
 	}
 	if _, err := l.svc.CleanOrphans(); err != nil {
 		log.Warn("looking for the state of spaces that are gone", "error", err)
+	}
+	if err := l.todos.Sweep(ctx, func(id string) bool { _, ok := reg.Get(id); return ok }, time.Now()); err != nil {
+		log.Warn("looking for to-dos of spaces that are missing", "error", err)
 	}
 	// The first start makes the first space, once: removing every space later does not
 	// make another. A start that stopped between the two finds it.
@@ -196,7 +210,7 @@ func (l *Local) open(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	if l.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: l.mgr, Manage: l.svc, State: l.state, Created: created, FileRoom: l.fileRoom, Logger: log}); err != nil {
+	if l.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: l.mgr, Manage: l.svc, State: l.state, Created: created, Todos: l.todos, FileRoom: l.fileRoom, Logger: log}); err != nil {
 		return err
 	}
 	l.record = &handover{file: filepath.Join(l.root, "handover.json"), log: log, fail: l.api.Fail}
@@ -351,7 +365,7 @@ func (l *Local) fold(ctx context.Context) error {
 			errs = append(errs, f.Fold(ctx))
 		}
 	})
-	return errors.Join(append(errs, l.state.Fold(ctx))...)
+	return errors.Join(append(errs, l.todos.Fold(ctx), l.state.Fold(ctx))...)
 }
 
 // drafted are the spaces that have a draft.
@@ -392,7 +406,7 @@ func (l *Local) Close(ctx context.Context) error {
 	l.busy.Wait()
 	l.api.Close()
 	left := l.mgr.CloseAll(ctx)
-	l.err = errors.Join(left, l.state.Close())
+	l.err = errors.Join(left, l.todos.Close(), l.state.Close())
 	whenClosed(l.mgr, left, func() { release(l.root) })
 	close(l.over)
 	return l.err

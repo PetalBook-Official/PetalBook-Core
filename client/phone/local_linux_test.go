@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -56,6 +57,10 @@ func writeAll(t *testing.T, dir string) {
 		fmt.Println("space", other)
 		o.make(t, "/api/spaces/"+other, text, text+"\n")
 		fmt.Println("filled", other, text)
+		alone := o.ok(t, "POST", "/api/todos", obj{"title": text})["id"].(string)
+		fmt.Println("todo", alone, text)
+		o.todo(t, "/api/spaces/"+other, text)
+		fmt.Println("todo", "of", text, other)
 		if i%2 == 1 {
 			fmt.Println("removing", other)
 			o.ok(t, "DELETE", "/api/spaces/"+other, nil)
@@ -74,6 +79,7 @@ func TestAKilledApp(t *testing.T) {
 	o := &own{dir: filepath.Join(t.TempDir(), "Pages")}
 	type pg struct{ at, id string }
 	pages, spaces, removing := map[pg]string{}, map[string]string{}, map[string]bool{}
+	todos, todoOf := map[string]string{}, map[string]string{}
 	removed := 0
 	for round := range 12 {
 		c := child(t, o.dir)
@@ -85,13 +91,13 @@ func TestAKilledApp(t *testing.T) {
 			t.Fatal(err)
 		}
 		// First within the start, then somewhere after so many answers.
-		answers := 1 + rand.IntN(22)
+		answers := 1 + rand.IntN(26)
 		switch {
 		case round < 3:
 			answers = 0
 			time.AfterFunc(time.Duration(20+rand.IntN(150))*time.Millisecond, func() { c.Process.Kill() })
 		case round == 11:
-			answers = 11
+			answers = 15
 		}
 		for in := bufio.NewScanner(out); in.Scan(); {
 			if answers--; answers == 0 {
@@ -105,6 +111,12 @@ func TestAKilledApp(t *testing.T) {
 				spaces[f[1]] = ""
 			case "filled":
 				spaces[f[1]] = f[2]
+			case "todo":
+				if f[1] == "of" {
+					todoOf[f[3]] = f[2]
+				} else {
+					todos[f[1]] = f[2]
+				}
 			case "removing":
 				removing[f[1]] = true
 			case "removed":
@@ -154,6 +166,34 @@ func TestAKilledApp(t *testing.T) {
 			}
 		}
 		clear(removing)
+		// Every to-do that was answered is there, and none of a space that is not.
+		open := map[string]string{}
+		for next := ""; ; {
+			l := o.ok(t, "GET", "/api/todos?limit=100&cursor="+next, nil)
+			for _, it := range l["items"].([]any) {
+				v := it.(obj)
+				open[v["id"].(string)] = v["title"].(string)
+				if v["access"] != "ok" {
+					t.Errorf("round %d: a to-do of a space that is gone: %v", round, v)
+				} else if s, ok := v["space"].(obj); ok {
+					open[s["id"].(string)] = v["pageTitle"].(string)
+				}
+			}
+			var more bool
+			if next, more = l["next"].(string); !more {
+				break
+			}
+		}
+		for id, text := range todos {
+			if open[id] != text {
+				t.Errorf("round %d: the to-do %s is %q, not %q", round, id, open[id], text)
+			}
+		}
+		for id, text := range todoOf {
+			if _, ok := have[id]; ok && open[id] != text {
+				t.Errorf("round %d: the to-do of a page is %q, not %q", round, open[id], text)
+			}
+		}
 		for p, text := range pages {
 			if got := o.ok(t, "GET", p.at+"/pages/"+p.id, nil)["body"]; got != text+"\n" && got != text+" typed\n" {
 				t.Errorf("round %d: a page has %q, not %q", round, got, text)
@@ -219,6 +259,12 @@ func TestAFullDisk(t *testing.T) {
 	other := "/api/spaces/" + o.ok(t, "POST", "/api/spaces", obj{"name": "Other"})["id"].(string)
 	o.make(t, other, "Else", strings.Repeat("else ", 100_000))
 	o.ok(t, "PUT", "/api/handover/bo", obj{"asked": true, "spaces": obj{}})
+	o.todo(t, at, "One")
+	o.todo(t, other, "Else")
+	var plain []string
+	for _, title := range []string{"A", "B", "C", "D"} {
+		plain = append(plain, "/api/todos/"+o.ok(t, "POST", "/api/todos", obj{"title": title})["id"].(string))
+	}
 
 	big := obj{"folder": "", "meta": obj{"title": "New"}, "body": strings.Repeat("new ", 200_000)}
 	for _, fresh := range []bool{false, true} { // running, and after a start on the full disk
@@ -239,6 +285,20 @@ func TestAFullDisk(t *testing.T) {
 		}
 		if got := o.texts(t, at); got["One"] != "one\n" {
 			t.Errorf("fresh %v: %q", fresh, got)
+		}
+		// New to-dos are refused, as soon as what the log has for them is used up.
+		code := 0
+		for i := 0; i < 500 && code != 507; i++ {
+			var out obj
+			if code = o.do(t, "POST", "/api/todos", obj{"title": strings.Repeat("字", 200)}, &out); code == 201 {
+				defer func(id string) { o.do(t, "DELETE", "/api/todos/"+id, nil, nil) }(out["id"].(string))
+			}
+		}
+		if code != 507 {
+			t.Errorf("fresh %v: new to-dos go on: %d", fresh, code)
+		}
+		if got := o.todos(t); !slices.Contains(got, "ok D") {
+			t.Errorf("fresh %v: the to-dos: %q", fresh, got)
 		}
 		if b := o.bytes(t, at+"/export?folder=&format=md&top=0"); !bytes.HasPrefix(b, []byte("PK")) {
 			t.Errorf("fresh %v: the export: %q", fresh, b[:min(len(b), 20)])
@@ -281,6 +341,8 @@ func TestAFullDisk(t *testing.T) {
 		t.Errorf("not a part of the room is kept: %v %v", fi, err)
 	}
 	fill(t, filepath.Join(disk, "film4"))
+	o.ok(t, "PATCH", plain[0], obj{"done": true})
+	o.ok(t, "DELETE", plain[1], nil)
 	o.ok(t, "DELETE", at+"/pages/"+bye, nil)
 	os.Remove(filepath.Join(o.dir, "state", spareName))
 	fill(t, filepath.Join(disk, "film5"))

@@ -84,6 +84,9 @@ type ServiceOptions struct {
 	// paths to show, removing a space always deletes its files, and Recover is called
 	// before the first request.
 	Sealed bool
+	// Forget, with Sealed, deletes what is kept of a removed space elsewhere (its
+	// to-dos). It is called again, by the next Recover, until it succeeds.
+	Forget func(ctx context.Context, id string) error
 	// Inbox is the inbox of a space made without one (userstate's default when "").
 	Inbox string
 	// RemoveWait is how long removing a space waits for its users (30 s when 0).

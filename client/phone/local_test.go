@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -24,6 +25,8 @@ import (
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/client/todos"
+	"petalbook.app/core/client/todos/todostest"
 	"petalbook.app/core/engine/gitstore"
 )
 
@@ -145,6 +148,40 @@ func (o *own) make(t *testing.T, at, title, body string) string {
 	return o.ok(t, "POST", at+"/pages", obj{"folder": "", "meta": obj{"title": title}, "body": body})["id"].(string)
 }
 
+// todo makes a to-do of the page of a space with a title.
+func (o *own) todo(t *testing.T, at, title string) string {
+	t.Helper()
+	for _, it := range o.ok(t, "GET", at+"/pages?limit=200", nil)["items"].([]any) {
+		if p := it.(obj); p["title"] == title {
+			return o.ok(t, "PUT", at+"/pages/"+p["id"].(string)+"/todo", obj{})["id"].(string)
+		}
+	}
+	t.Fatalf("no page %s", title)
+	return ""
+}
+
+// todos are the open to-dos, by what they say.
+func (o *own) todos(t *testing.T) (out []string) {
+	t.Helper()
+	next := ""
+	for {
+		l := o.ok(t, "GET", "/api/todos?limit=100&cursor="+next, nil)
+		for _, it := range l["items"].([]any) {
+			v := it.(obj)
+			name := v["title"].(string)
+			if s, ok := v["pageTitle"].(string); ok && name == "" {
+				name = s
+			}
+			out = append(out, v["access"].(string)+" "+name)
+		}
+		var more bool
+		if next, more = l["next"].(string); !more {
+			slices.Sort(out)
+			return out
+		}
+	}
+}
+
 // send sends a file in parts.
 func (o *own) send(t *testing.T, at, upload string, data []byte) obj {
 	t.Helper()
@@ -224,7 +261,7 @@ func picturePNG(t *testing.T) []byte {
 // useAll asks the routes that the web app has for the local pages.
 func useAll(t *testing.T, o *own) {
 	s := o.ok(t, "GET", "/api/session", nil)
-	if s["mode"] != "single" || s["user"].(obj)["id"] != "local" || fmt.Sprint(s["local"]) != "map[multiSpace:true]" {
+	if s["mode"] != "single" || s["user"].(obj)["id"] != "local" || fmt.Sprint(s["local"]) != "map[multiSpace:true todos:true]" {
 		t.Errorf("the session: %v", s)
 	}
 	if m := o.ok(t, "GET", "/api/meta", nil); m["maxUpload"] != 10485760.0 || m["maxImport"] != 104857600.0 {
@@ -312,7 +349,14 @@ func useAll(t *testing.T, o *own) {
 	o.refused(t, "POST", "/api/spaces", obj{"name": "x", "path": t.TempDir()}, 400, "invalid")
 	o.refused(t, "POST", "/api/spaces", obj{"name": "x", "remote": obj{"url": "https://example.com/x.git"}}, 400, "invalid")
 	o.refused(t, "GET", at+"/remote", nil, 404, "not_found")
-	o.refused(t, "GET", "/api/todos", nil, 404, "not_found")
+	todo := o.ok(t, "PUT", "/api/spaces/"+id+"/pages/"+o.make(t, "/api/spaces/"+id, "Due", "x\n")+"/todo", obj{"remindAt": time.Now().Add(time.Hour).Format(time.RFC3339), "tz": "Asia/Shanghai"})
+	o.ok(t, "PATCH", "/api/todos/"+todo["id"].(string), obj{"done": true})
+	o.ok(t, "GET", "/api/todos/due?before=2099-01-01T00:00:00Z", nil)
+	if todo["email"] != false || todo["emailAllowed"] != false {
+		t.Errorf("a to-do: %v", todo)
+	}
+	o.refused(t, "GET", "/api/todos?tenant=0123456789", nil, 400, "invalid")
+	o.refused(t, "POST", "/api/todos/email", obj{"email": false}, 404, "not_found")
 	if len(o.spaces(t)) != 2 {
 		t.Errorf("%v", o.spaces(t))
 	}
@@ -413,6 +457,7 @@ func TestPauseWritesTheDrafts(t *testing.T) {
 	for _, p := range ps {
 		type1(p, "typed\n")
 	}
+	o.ok(t, "POST", "/api/todos", obj{"title": "in the log"})
 	if n := inFiles("typed"); n != 0 {
 		t.Fatalf("%d drafts are in their pages already", n)
 	}
@@ -436,6 +481,7 @@ func TestPauseWritesTheDrafts(t *testing.T) {
 	if n := inFiles("the last words"); n != 1 {
 		t.Error("what was typed as the app was left is not in the page")
 	}
+	o.ok(t, "POST", "/api/todos", obj{"title": "as the app was left"})
 	logs()
 	o.l.Resume()
 	type1(ps[0], "typed after it\n")
@@ -561,6 +607,8 @@ func TestARemovalIsKilled(t *testing.T) {
 	o.make(t, keep, "Stay", "here\n")
 	gone := o.ok(t, "POST", "/api/spaces", obj{"name": "Gone"})["id"].(string)
 	o.make(t, "/api/spaces/"+gone, "Go", "away\n")
+	o.todo(t, keep, "Stay")
+	o.todo(t, "/api/spaces/"+gone, "Go")
 	kept := filepath.Join(o.dir, "kept", gone)
 	if err := errors.Join(os.MkdirAll(kept, 0o755), os.WriteFile(filepath.Join(kept, "older"), []byte("away"), 0o600)); err != nil {
 		t.Fatal(err)
@@ -577,7 +625,7 @@ func TestARemovalIsKilled(t *testing.T) {
 	o.restart(t)
 	o.ok(t, "DELETE", "/api/spaces/"+gone, nil)
 	localStep = nil
-	if got := slices.Sorted(maps.Keys(stops)); !slices.Equal(got, []string{"forgotten", "renamed", "state gone"}) {
+	if got := slices.Sorted(maps.Keys(stops)); !slices.Equal(got, []string{"all gone", "forgotten", "renamed", "state gone"}) {
 		t.Fatalf("%q", got)
 	}
 	stops["done"] = o.dir
@@ -596,6 +644,9 @@ func TestARemovalIsKilled(t *testing.T) {
 			}
 			if got := at.texts(t, keep); got["Stay"] != "here\n" {
 				t.Errorf("%s: %q", step, got)
+			}
+			if got := at.todos(t); !slices.Equal(got, []string{"ok Stay"}) {
+				t.Errorf("%s: the to-dos are %q", step, got)
 			}
 			at.close(t)
 			for name := range under(t, dir, nil) {
@@ -657,6 +708,9 @@ func TestTheListIsLost(t *testing.T) {
 			work := "/api/spaces/" + o.ok(t, "POST", "/api/spaces", obj{"name": "Work", "inbox": "In"})["id"].(string)
 			o.make(t, work, "Three", "three\n")
 			was := o.list(t)
+			o.todo(t, at, "Two")
+			o.todo(t, work, "Three")
+			o.ok(t, "POST", "/api/todos", obj{"title": "Alone"})
 			o.close(t)
 			// One whose making was cut short is no space, but for one with a page.
 			half := filepath.Join(o.dir, "spaces", "0123456789", ".petalbook")
@@ -684,6 +738,9 @@ func TestTheListIsLost(t *testing.T) {
 				}
 				if got := o.bytes(t, at+"/files"+film); string(got) != "a film" {
 					t.Errorf("%q", got)
+				}
+				if got := o.todos(t); !slices.Equal(got, []string{"ok Alone", "ok Three", "ok Two"}) {
+					t.Errorf("the to-dos are %q", got)
 				}
 				o.close(t)
 			}
@@ -895,17 +952,18 @@ func TestTheRecordOfACopy(t *testing.T) {
 	if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 		t.Error("asking made a file")
 	}
+	todos := obj{"state": "done", "at": "2026-12-27T08:31:00Z", "copied": 12.0}
 	sending := obj{"state": "sending", "folder": "From this device/A", "pages": 3.0, "at": "2026-12-27T08:30:00Z", "used": []any{"From this device/A"}}
 	done := maps.Clone(sending)
 	done["state"], done["copied"], done["skipped"] = "done", 3.0, 0.0
-	doc := obj{"asked": true, "spaces": obj{"6J9W429GQW": sending, "6J9W429GQX": done}}
+	doc := obj{"asked": true, "spaces": obj{"6J9W429GQW": sending, "6J9W429GQX": done}, "todos": todos}
 	if got := o.ok(t, "PUT", at, doc); fmt.Sprint(got) != fmt.Sprint(doc) {
 		t.Errorf("%v, not %v", got, doc)
 	}
 	o.ok(t, "PUT", "/api/handover/other", obj{"asked": false, "spaces": obj{}})
 	bad := maps.Clone(sending)
 	bad["state"] = "lost"
-	for _, b := range []obj{{}, {"asked": true}, {"spaces": obj{}}, {"asked": true, "spaces": nil}, {"asked": true, "spaces": obj{"x": sending}}, {"asked": true, "spaces": obj{"6J9W429GQW": bad}}} {
+	for _, b := range []obj{{}, {"asked": true}, {"spaces": obj{}}, {"asked": true, "spaces": nil}, {"asked": true, "spaces": obj{"x": sending}}, {"asked": true, "spaces": obj{"6J9W429GQW": bad}}, {"asked": true, "spaces": obj{}, "todos": obj{"state": "partial"}}, {"asked": true, "spaces": obj{}, "todos": obj{}}} {
 		o.refused(t, "PUT", at, b, 400, "invalid")
 	}
 	o.refused(t, "PUT", at, obj{"asked": true, "spaces": obj{}, "x": strings.Repeat("x", maxHandover)}, 413, "invalid")
@@ -990,5 +1048,160 @@ func TestTheRecordsOfCopiesHaveALimit(t *testing.T) {
 	o.refused(t, "PUT", "/api/handover/i", put(full), 413, "invalid")
 	if size() != was || has("i") != "false []" || has("g") != open || has("a") != open || has("e") != both {
 		t.Error("a refused record changed something")
+	}
+}
+
+func TestTheTodosOfTheDevice(t *testing.T) {
+	t.Parallel()
+	o := newOwn(t)
+	at := o.first(t)
+	id := o.make(t, at, "Water bill", "x\n")
+	gone := map[string]bool{}
+	todostest.Run(t, todostest.Host{Space: filepath.Base(at), Page: id, Title: "Water bill",
+		Do: func(t *testing.T, method, path string, body any) (int, []byte) {
+			var answer json.RawMessage
+			var to any = &answer
+			if method == "DELETE" && !strings.HasSuffix(path, "/0123456789/todo") && !gone[path] {
+				gone[path], to = true, nil // 204, without a body; the next is refused
+			}
+			return o.do(t, method, path, body, to), answer
+		}})
+	for i := 3; i < todos.MaxOpen; i++ {
+		if _, _, err := o.l.todos.Add(t.Context(), todos.Todo{ID: fmt.Sprintf("%018x", i), Title: "x", Rev: 1, Created: time.Now(), Updated: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var full localapi.ErrorBody
+	if code := o.do(t, "POST", "/api/todos", obj{"title": "one more"}, &full); code != 409 || full.Error != "todos_full" || full.Limit == nil || *full.Limit != todos.MaxOpen {
+		t.Errorf("past the limit: %d %+v", code, full)
+	}
+	o.refused(t, "PUT", at+"/pages/"+id+"/todo", obj{}, 409, "todos_full")
+}
+
+// A to-do follows its page: moved, deleted, restored; and its space, which may be missing
+// for a time.
+func TestATodoFollowsItsPage(t *testing.T) {
+	t.Parallel()
+	o := newOwn(t)
+	at := o.first(t)
+	id := o.make(t, at, "One", "x\n")
+	o.todo(t, at, "One")
+	is := func(want ...string) {
+		t.Helper()
+		if got := o.todos(t); !slices.Equal(got, want) {
+			t.Errorf("%q, not %q", got, want)
+		}
+	}
+	p := o.ok(t, "GET", at+"/pages/"+id, nil)
+	meta := p["meta"].(obj)
+	meta["title"] = "Two"
+	o.ok(t, "PUT", at+"/pages/"+id, obj{"baseRev": p["rev"], "meta": meta, "body": "x\n"})
+	o.ok(t, "POST", at+"/pages/"+id+"/move", obj{"folder": "Garden"})
+	is("ok Two")
+	o.restart(t)
+	is("ok Two") // the space is closed
+	o.close(t)
+	folder, was := filepath.Join(o.dir, "spaces", filepath.Base(at)), filepath.Join(t.TempDir(), "was")
+	if err := os.CopyFS(was, os.DirFS(o.dir)); err != nil {
+		t.Fatal(err)
+	}
+	o.start(t)
+	o.ok(t, "DELETE", at+"/pages/"+id, nil)
+	is("gone Two")
+	if got := o.ok(t, "GET", "/api/todos/due?before=2099-01-01T00:00:00Z", nil); got["count"] != 0.0 {
+		t.Errorf("due: %v", got) // it has no time
+	}
+	o.close(t)
+	// The page is there again, as a restored one is: all but the to-dos is as it was.
+	for _, name := range []string{"spaces", "kept", "state"} {
+		to := filepath.Join(o.dir, name)
+		if err := os.RemoveAll(to); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.CopyFS(to, os.DirFS(filepath.Join(was, name))); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
+	o.start(t)
+	o.texts(t, at)
+	is("ok Two")
+
+	// The folder is away, with the list, and comes back.
+	o.close(t)
+	if err := os.Rename(folder, o.dir+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	for _, end := range []string{"", "-wal", "-shm"} {
+		os.Remove(filepath.Join(o.dir, "local.db"+end))
+	}
+	o.start(t)
+	is("lost ")
+	o.restart(t)
+	is("lost ")
+	o.close(t)
+	if err := os.Rename(o.dir+"-away", folder); err != nil {
+		t.Fatal(err)
+	}
+	for _, end := range []string{"", "-wal", "-shm"} {
+		os.Remove(filepath.Join(o.dir, "local.db"+end))
+	}
+	o.start(t)
+	is("ok Two")
+}
+
+// Without its file, or with one of a later version, the pages are there all the same.
+func TestTheFileOfTheTodosCannotBeRead(t *testing.T) {
+	t.Parallel()
+	o := newOwn(t)
+	at := o.first(t)
+	o.make(t, at, "One", "one\n")
+	o.ok(t, "POST", "/api/todos", obj{"title": "Alone"})
+	if err := o.l.Pause(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	o.close(t)
+	name := filepath.Join(o.dir, "todos.db")
+	good, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := bytes.Repeat([]byte("nonsense"), 5000)
+	if err := os.WriteFile(name, bad, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o.start(t)
+	if got := o.texts(t, at); got["One"] != "one\n" {
+		t.Errorf("%q", got)
+	}
+	if got := o.todos(t); len(got) != 0 {
+		t.Errorf("%q", got)
+	}
+	if b, err := os.ReadFile(name + ".damaged-1"); err != nil || !bytes.Equal(b, bad) {
+		t.Errorf("the damaged file is not kept: %v", err)
+	}
+	o.ok(t, "POST", "/api/todos", obj{"title": "Another"})
+	o.close(t)
+
+	later := bytes.Clone(good)
+	later[63] = 99 // PRAGMA user_version, in the header
+	for _, end := range []string{"-wal", "-shm"} {
+		os.Remove(name + end)
+	}
+	if err := os.WriteFile(name, later, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o.start(t)
+	if got := o.texts(t, at); got["One"] != "one\n" {
+		t.Errorf("%q", got)
+	}
+	o.refused(t, "GET", "/api/todos", nil, 500, "internal")
+	gone := o.ok(t, "POST", "/api/spaces", obj{"name": "Gone"})["id"].(string)
+	o.ok(t, "DELETE", "/api/spaces/"+gone, nil)
+	if _, err := os.Stat(filepath.Join(o.dir, "spaces", ".removed-"+gone)); err != nil {
+		t.Errorf("the removal does not wait for the to-dos: %v", err)
+	}
+	o.close(t)
+	if b, err := os.ReadFile(name); err != nil || !bytes.Equal(b, later) {
+		t.Errorf("the file of a later version was changed: %v", err)
 	}
 }

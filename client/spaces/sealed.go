@@ -23,7 +23,8 @@ import (
 //
 //	another name for its folder   from now on it is only deleted, whoever finds it
 //	its row in the registry goes
-//	its state, and what is kept of it, go
+//	its state, and what is kept of it, go, and its files
+//	what is kept of it elsewhere goes (ServiceOptions.Forget)
 //	the folder with the other name goes, last, as it says that there is more to do
 //
 // Each step may be cut off, and Recover finishes what it finds begun. A space that is
@@ -129,17 +130,18 @@ func (s *Service) removeSealed(ctx context.Context, e Entry) (promoted string, e
 // space must be retired, and is served again never: only its id is let go of.
 func (s *Service) finishRemoval(ctx context.Context, id string) (promoted string, err error) {
 	away := s.removedDir(id)
-	files := func() error {
-		return errors.Join(RemoveAll(s.opt.Layout.StateDir(id)), RemoveAll(s.opt.Layout.KeptDir(id)))
-	}
-	if promoted, err = s.reg.Delete(ctx, id); err != nil && !errors.Is(err, ErrNotFound) {
-		// A full disk takes no change of the registry either: the files make room for it.
-		s.log.Warn("a removed space could not be taken off the list before its files", "space", id, "error", err)
+	// The folder itself stays: it says that there is more to do.
+	files := func() (err error) {
 		list, _ := os.ReadDir(away)
 		for _, f := range list {
 			err = errors.Join(err, RemoveAll(filepath.Join(away, f.Name())))
 		}
-		if err = errors.Join(err, files()); err != nil {
+		return errors.Join(err, RemoveAll(s.opt.Layout.StateDir(id)), RemoveAll(s.opt.Layout.KeptDir(id)))
+	}
+	if promoted, err = s.reg.Delete(ctx, id); err != nil && !errors.Is(err, ErrNotFound) {
+		// A full disk takes no change of the registry either: the files make room for it.
+		s.log.Warn("a removed space could not be taken off the list before its files", "space", id, "error", err)
+		if err := files(); err != nil {
 			s.log.Debug("before the second try", "error", err)
 		}
 		if promoted, err = s.reg.Delete(ctx, id); err != nil && !errors.Is(err, ErrNotFound) {
@@ -151,10 +153,16 @@ func (s *Service) finishRemoval(ctx context.Context, id string) (promoted string
 	err = files()
 	if err == nil {
 		s.step("state gone")
+		if s.opt.Forget != nil {
+			err = s.opt.Forget(ctx, id)
+		}
+	}
+	if err == nil {
+		s.step("all gone")
 		err = RemoveAll(away)
 	}
 	if err != nil {
-		s.log.Warn("not all files of a removed space could be deleted; the next start tries again", "space", id, "error", err)
+		s.log.Warn("not all of a removed space could be deleted; the next start tries again", "space", id, "error", err)
 	}
 	return promoted, nil
 }
