@@ -38,6 +38,8 @@ export const todosZhCN = {
   },
   // Of a change that was made without a connection: its name before signing out, and that the server refused it.
   unsent: (name: string) => `待办：${name}`,
+  // The device is full, and there is no connection.
+  noRoom: '此设备的存储空间不足。请腾出空间后重试。',
   refused: (name: string, why: string) => `“${name}”未被接受：${why}`,
   row: {
     markDone: (name: string) => `将“${name}”标记为已完成`,

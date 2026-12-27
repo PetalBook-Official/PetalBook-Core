@@ -208,20 +208,22 @@ if (typeof document !== 'undefined')
 
 // --- what is of the person and of no space -------------------------------------------------
 
-/** Keeps something of the person's own under a name, as an answer that came at `at`; it goes when the answers go. */
-export function keepOfPerson(name: string, data: unknown, at: number): void {
-  if (owner === null || !keepsAnswers()) return
+/**
+ * Keeps something of the person's own under a name, as an answer that came at `at`; it goes when the answers go. Nothing
+ * where the answers are somebody else's by now.
+ */
+export function keepOfPerson(who: string, name: string, data: unknown, at: number): void {
+  if (owner !== who || !keepsAnswers()) return
   const row = rowOf(`${owner}|${name}`, 'frame', data, at)
   if (row) write([row])
 }
-export function ofPerson<T>(name: string): T | null {
-  const row = owner === null ? undefined : frames.get(`${owner}|${name}`)
+export function ofPerson<T>(who: string, name: string): T | null {
+  const row = owner === who ? frames.get(`${who}|${name}`) : undefined
   return row ? parsed<T>(row) : null
 }
 /** The same as another window may have written it since. */
-export async function readOfPerson<T>(name: string): Promise<T | null> {
-  const who = owner
-  if (who === null || !keepsAnswers()) return null
+export async function readOfPerson<T>(who: string, name: string): Promise<T | null> {
+  if (owner !== who || !keepsAnswers()) return null
   const row = await theShelf()!
     .get(`${who}|${name}`)
     .catch(() => null)

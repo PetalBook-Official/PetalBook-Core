@@ -1848,22 +1848,24 @@ export const api = {
     request<Todo>('/todos', { method: 'POST', body: input, signal, id }),
   todoChange: (id: string, input: TodoChange, signal?: AbortSignal, write?: WriteId) =>
     request<Todo>(`/todos/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, signal, id: write }),
-  todoDelete: (id: string, signal?: AbortSignal) =>
-    request<void>(`/todos/${encodeURIComponent(id)}`, { method: 'DELETE', signal }),
+  todoDelete: (id: string, signal?: AbortSignal, write?: WriteId) =>
+    request<void>(`/todos/${encodeURIComponent(id)}`, { method: 'DELETE', signal, id: write }),
   todosEmail: (email: boolean, signal?: AbortSignal) =>
     request<{ changed: number }>('/todos/email', { method: 'POST', body: { email }, signal }),
   pageTodo: (space: string, page: string, signal?: AbortSignal) =>
     request<TodoPageAnswer>(`/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}/todo`, { signal }),
-  pageTodoPut: (space: string, page: string, input: TodoPut, signal?: AbortSignal) =>
+  pageTodoPut: (space: string, page: string, input: TodoPut, signal?: AbortSignal, id?: WriteId) =>
     request<Todo>(`/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}/todo`, {
       method: 'PUT',
       body: input,
       signal,
+      id,
     }),
-  pageTodoDelete: (space: string, page: string, signal?: AbortSignal) =>
+  pageTodoDelete: (space: string, page: string, signal?: AbortSignal, id?: WriteId) =>
     request<void>(`/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}/todo`, {
       method: 'DELETE',
       signal,
+      id,
     }),
 
   // The drop area (docs/api.md, "Drop area"). A file is sent as its bytes with its name; it is never part of a path.

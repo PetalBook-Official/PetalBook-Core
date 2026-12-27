@@ -1,43 +1,48 @@
 // What an app's person did to their to-dos and the server has not taken yet (docs/api.md, "To-dos", "In an app"), and how
 // the to-dos look with it. It is written to the device before anything is sent, for each person apart; lib/keptTodos
-// sends it.
+// sends it. A new to-do has its id from here, the one it has on the server: whatever is sent twice names the same one.
 
 import { randomId } from '@/api/writeIds'
 import type { Todo, TodoChange, TodoCreate, TodoPut } from '@/api/types'
 
 const KEY = 'pb.todo-out.'
 
-// The sending of a change whose answer did not come: the id it went out with, and whose instance of the server knows it.
-export interface Sent {
-  id: string
-  // By the date, which goes on when the app is started again.
-  at: number
-  instance: string | null
-  // Of a new one: the to-dos that said the same before.
-  known?: string[]
-}
 interface Of {
   key: string
-  // When it was done, and the words it is called by.
+  // The to-do it is about: its page, where it has one that is there, else its id. What is about one goes in order.
+  about: string
+  // When it was done, and the words the to-do is called by.
   at: number
   name: string
-  // The organization the window was in.
-  tenant?: string
 }
-// `add`: `then` is what was done to it since. `put` and `unput`: the to-do of a page, whichever it is.
+// `sent`: it went out and no answer came, so the server may have it.
 export type TodoOp = Of &
   (
-    | { op: 'add'; input: TodoCreate; then?: TodoChange; gone?: true; sent?: Sent; refused?: true }
-    | { op: 'change'; id: string; change: TodoChange; sent?: Sent }
-    | { op: 'delete'; id: string }
-    | { op: 'put'; space: string; spaceName: string; page: string; input: TodoPut }
-    | { op: 'unput'; space: string; page: string }
+    | { op: 'add'; id: string; input: TodoCreate; sent?: true; refused?: true }
+    // `was`: what the fields said before.
+    | { op: 'change'; id: string; change: TodoChange; was: TodoChange; sent?: true }
+    // `page`: it is that of the page which is to go, whichever it is by then.
+    | { op: 'delete'; id: string; page?: { space: string; page: string; tenant?: string } }
+    // The to-do of a page, whichever it is. `tenant`: the organization the window was in, which is the page's.
+    | { op: 'put'; space: string; spaceName: string; page: string; input: TodoPut; tenant?: string }
+    | { op: 'unput'; space: string; page: string; tenant?: string }
+    // Nothing to send: the server refused what was done, and the person is to be told why.
+    | { op: 'said'; why: string }
   )
-export type Add = Extract<TodoOp, { op: 'add' }>
+type Op<T extends TodoOp['op']> = Extract<TodoOp, { op: T }>
 
 const keyOf = (who: string) => KEY + encodeURIComponent(who)
-export const isOutbox = (key: string | null): boolean => key === null || key.startsWith(KEY)
-export const newKey = (): string => `new-${randomId()}`
+export const isOutboxOf = (who: string, key: string | null): boolean => key === null || key === keyOf(who)
+
+/** An id for a new to-do, of the server's own form: the time in milliseconds, then six digits, all hexadecimal. */
+export const newTodoId = (): string => Date.now().toString(16).padStart(12, '0') + randomId().slice(0, 6)
+/** What the to-do of a page is called while its id is not known. */
+export const pageId = (space: string, page: string): string => `page:${space}/${page}`
+export function pageOfId(id: string): { space: string; page: string } | null {
+  const [, space, page] = /^page:([^/]+)\/(.+)$/.exec(id) ?? []
+  return space && page ? { space, page } : null
+}
+export const aboutOf = (t: Todo): string => (t.space && t.page ? pageId(t.space.id, t.page) : t.id)
 
 export function readOps(who: string): TodoOp[] {
   try {
@@ -53,6 +58,10 @@ export function editOps(who: string, edit: (ops: TodoOp[]) => TodoOp[]): void {
   if (next.length) localStorage.setItem(keyOf(who), JSON.stringify(next))
   else localStorage.removeItem(keyOf(who))
 }
+/** What is still to be sent. */
+export const unsentOps = (who: string): TodoOp[] => readOps(who).filter((o) => o.op !== 'said')
+/** What it says, which is the same however often it was sent. */
+export const textOfOp = (o: TodoOp): string => JSON.stringify({ ...o, sent: undefined, refused: undefined })
 /** Everybody who has something here. */
 export function peopleWithOps(): string[] {
   try {
@@ -72,62 +81,77 @@ const both = (a: TodoChange, b: TodoChange): TodoChange => ({
   ...(b.remindAt && b.done === undefined && a.done ? { done: false } : {}),
 })
 
-type Fresh<T extends TodoOp['op']> = Omit<Extract<TodoOp, { op: T }>, 'op' | 'sent' | 'refused' | 'then' | 'gone'>
-
 export const addChange =
-  (o: Fresh<'change'>) =>
+  (o: Omit<Op<'change'>, 'op'>) =>
   (ops: TodoOp[]): TodoOp[] => {
-    const at = ops.findLastIndex((x) => x.key === o.id || (x.op === 'change' && x.id === o.id && !x.sent))
+    const at = ops.findLastIndex((x) => x.op === 'change' && x.id === o.id && !x.sent)
     const x = ops[at]
-    if (x?.op === 'add') return ops.with(at, { ...x, then: both(x.then ?? {}, o.change) })
-    if (x?.op === 'put') return ops.with(at, { ...x, input: both(x.input, o.change) as TodoPut })
-    if (x?.op === 'change') return ops.with(at, { ...x, change: both(x.change, o.change) })
-    return [...ops, { ...o, op: 'change' }]
+    if (x?.op === 'change') return ops.with(at, { ...x, change: both(x.change, o.change), was: { ...o.was, ...x.was } })
+    const add = ops.findIndex((y) => y.op === 'add' && y.id === o.id && !y.sent)
+    const y = ops[add]
+    if (y?.op !== 'add' || o.change.done !== undefined) return [...ops, { ...o, op: 'change' }]
+    const { remindAt, tz, ...rest } = { ...y.input, ...o.change, rev: undefined }
+    return ops.with(add, { ...y, input: { ...rest, ...(remindAt ? { remindAt, tz } : {}) } })
   }
 export const addDelete =
-  (o: Fresh<'delete'>) =>
+  (o: Omit<Op<'delete'>, 'op'>) =>
   (ops: TodoOp[]): TodoOp[] => {
-    const x = ops.find((y) => y.key === o.id)
-    // (One that may be on the server is deleted there once that is known.)
-    if (x?.op === 'add')
-      return x.sent ? ops.map((y) => (y === x ? { ...x, gone: true } : y)) : ops.filter((y) => y !== x)
-    if (x?.op === 'put') return addUnput({ ...o, space: x.space, page: x.page })(ops)
-    return [...ops.filter((y) => !(y.op === 'change' && y.id === o.id)), { ...o, op: 'delete' }]
+    const about = (x: TodoOp) => (x.op === 'add' || x.op === 'change') && x.id === o.id
+    // (One the server cannot have is gone with that.)
+    const gone = ops.some((x) => x.op === 'add' && about(x) && !x.sent)
+    return [...ops.filter((x) => !about(x)), ...(gone ? [] : [{ ...o, op: 'delete' as const }])]
   }
-const ofPage = (x: TodoOp, o: { space: string; page: string }) =>
+const ofPage = (x: TodoOp, o: { space: string; page: string }): x is Op<'put'> =>
   x.op === 'put' && x.space === o.space && x.page === o.page
 export const addPut =
-  (o: Fresh<'put'>) =>
+  (o: Omit<Op<'put'>, 'op'>) =>
   (ops: TodoOp[]): TodoOp[] => {
-    const at = ops.findLastIndex((x) => ofPage(x, o))
+    const at = ops.findLastIndex((x) => x.op !== 'said' && x.about === o.about)
     const x = ops[at]
-    return x?.op === 'put'
+    return x && ofPage(x, o)
       ? ops.with(at, { ...x, input: both(x.input, o.input) as TodoPut })
       : [...ops, { ...o, op: 'put' }]
   }
 export const addUnput =
-  ({ key, at, name, tenant, space, page }: Fresh<'unput'>) =>
-  (ops: TodoOp[]): TodoOp[] => [
-    ...ops.filter((x) => !ofPage(x, { space, page })),
-    { op: 'unput', key, at, name, tenant, space, page },
-  ]
+  (o: Omit<Op<'unput'>, 'op'>) =>
+  (ops: TodoOp[]): TodoOp[] => [...ops.filter((x) => !ofPage(x, o)), { ...o, op: 'unput' }]
 
-// --- how the to-dos look with it -------------------------------------------------------------
+// --- two changes of one to-do ----------------------------------------------------------------
 
 const minute = (at: string | null | undefined) => (at ? Math.floor(Date.parse(at) / 60_000) : null)
-/** Whether `t` is the new to-do that was sent, and is not one that said the same before. */
-export const isMade = (t: Todo, { input, sent }: Add): boolean =>
-  !!sent &&
-  t.space === null &&
-  t.title === input.title &&
-  !sent.known?.includes(t.id) &&
-  (t.firedAt !== null || minute(t.remindAt) === minute(input.remindAt))
-/** Whether the to-do is as the change wants it. */
-export const isAs = (t: Todo, c: TodoChange): boolean =>
-  (c.title === undefined || c.title === t.title) &&
-  (c.email === undefined || c.email === t.email) &&
-  (c.done === undefined || c.done === (t.done !== null)) &&
-  (c.remindAt === undefined || minute(c.remindAt) === minute(t.remindAt))
+// A time that has passed goes out as the present minute, so it is any minute from then on.
+const sameTime = (now: string | null, wanted: string | null | undefined) => {
+  const [a, b, today] = [minute(now), minute(wanted), Math.floor(Date.now() / 60_000)]
+  return a === b || (a !== null && b !== null && b < today && a > b && a <= today)
+}
+const FIELDS = ['title', 'remindAt', 'email', 'done'] as const
+const is = (t: Todo, f: (typeof FIELDS)[number], c: TodoChange): boolean =>
+  f === 'remindAt' ? sameTime(t.remindAt, c.remindAt) : f === 'done' ? (t.done !== null) === c.done : t[f] === c[f]
+
+/** What the fields of `c` say in `t`. */
+export const wasOf = (t: Todo, c: TodoChange): TodoChange => ({
+  ...(c.title === undefined ? {} : { title: t.title }),
+  ...(c.remindAt === undefined ? {} : { remindAt: t.remindAt }),
+  ...(c.email === undefined ? {} : { email: t.email }),
+  ...(c.done === undefined ? {} : { done: t.done !== null }),
+})
+/**
+ * A change of a to-do that is another by now, field by field: `left` is what is still to be made. A field that somebody else
+ * set meanwhile is the person's again if the change never went out; if it did, it may have been made and set after that,
+ * which nobody can tell: it stays, and `lost` says so.
+ */
+export function onto(now: Todo, o: Op<'change'>): { left: TodoChange | null; lost: boolean } {
+  const left: TodoChange = {}
+  let lost = false
+  for (const f of FIELDS) {
+    if (o.change[f] === undefined || is(now, f, o.change)) continue
+    if (o.sent && !is(now, f, o.was)) lost = true
+    else Object.assign(left, { [f]: o.change[f] }, f === 'remindAt' ? { tz: o.change.tz } : {})
+  }
+  return { left: Object.keys(left).length ? { ...left, rev: now.rev } : null, lost }
+}
+
+// --- how the to-dos look with it -------------------------------------------------------------
 
 function changed(t: Todo, c: TodoChange | TodoPut, at: number): Todo {
   const { title, remindAt, tz, email, done } = c
@@ -141,8 +165,8 @@ function changed(t: Todo, c: TodoChange | TodoPut, at: number): Todo {
     done: done === undefined ? (opens ? null : t.done) : done ? (t.done ?? new Date(at).toISOString()) : null,
   }
 }
-const fresh = (o: Of, more: Partial<Todo>): Todo => ({
-  id: o.key,
+const fresh = (id: string, o: Of, more: Partial<Todo>): Todo => ({
+  id,
   title: '',
   space: null,
   page: null,
@@ -156,7 +180,7 @@ const fresh = (o: Of, more: Partial<Todo>): Todo => ({
   done: null,
   firedAt: null,
   late: false,
-  rev: 0,
+  rev: 1,
   created: new Date(o.at).toISOString(),
   updated: new Date(o.at).toISOString(),
   ...more,
@@ -171,16 +195,13 @@ export function withOps(rows: Todo[], ops: TodoOp[], known: Todo[], news: boolea
   const all = new Map(rows.map((t) => [t.id, t]))
   const find = (is: (t: Todo) => boolean) => [...all.values()].find(is) ?? (news ? known.find(is) : undefined)
   for (const o of ops) {
+    if (o.op === 'said') continue
     if (o.op === 'delete') all.delete(o.id)
     else if (o.op === 'change') {
       const t = find((x) => x.id === o.id)
       if (t) all.set(t.id, changed(t, o.change, o.at))
     } else if (o.op === 'add') {
-      const made = [...all.values()].find((t) => isMade(t, o))
-      const t = made ?? (news ? changed(fresh(o, {}), o.input, o.at) : undefined)
-      if (!t) continue
-      if (o.gone) all.delete(t.id)
-      else all.set(t.id, changed(t, o.then ?? {}, o.at))
+      if (news && !all.has(o.id)) all.set(o.id, changed(fresh(o.id, o, {}), o.input, o.at))
     } else {
       const t = find((x) => x.page === o.page && x.space?.id === o.space)
       if (o.op === 'unput') {
@@ -188,7 +209,7 @@ export function withOps(rows: Todo[], ops: TodoOp[], known: Todo[], news: boolea
         continue
       }
       const space = { id: o.space, name: o.spaceName }
-      const it = t ?? (news ? fresh(o, { space, page: o.page, pageTitle: o.name }) : undefined)
+      const it = t ?? (news ? fresh(o.about, o, { space, page: o.page, pageTitle: o.name }) : undefined)
       if (it) all.set(it.id, changed(it, o.input, o.at))
     }
   }

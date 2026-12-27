@@ -40,6 +40,8 @@ export const todosEn: TodosMessages = {
   },
   // Of a change that was made without a connection: its name before signing out, and that the server refused it.
   unsent: (name: string) => `To-do: ${name}`,
+  // The device is full, and there is no connection.
+  noRoom: 'There is not enough room on this device. Free up space, then try again.',
   refused: (name: string, why: string) => `“${name}” was not accepted: ${why}`,
   row: {
     markDone: (name: string) => `Mark “${name}” as done`,

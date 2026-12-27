@@ -5384,6 +5384,8 @@ export interface TodoPageAnswer {
   emailOffBy?: TodoEmailOffBy
 }
 export interface TodoCreate {
+  // Of the server's own form (lib/todoOutbox). Sent again with it, it is the same to-do.
+  id?: string
   title: string
   remindAt?: string
   tz?: string
