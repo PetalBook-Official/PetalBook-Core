@@ -14621,7 +14621,7 @@ app. Both requests are refused, and nothing is kept, with
 | `403 no_permission` | The space may not be written in now |
 | `413 file_too_large` | It is larger than the server lets a file be; `limit` is that size. The device asks the server again before it refuses, when it can |
 | `507 device_full` | Less than 64 MiB would be left free on the device |
-| `507 device_files_full` | The files that wait to be sent would take more than the room for attachments on this device (500 MiB on a phone, 1 GiB on a desktop) |
+| `507 device_files_full` | The files that wait to be sent would take more than the room for attachments on this device (500 MiB on a phone, 1 GiB on a desktop, whatever limit is chosen for the downloaded ones) |
 
 A page that was read from the server and is still open when the connection goes stays the
 server's until it is opened again. **A file added to it then goes to the device, and to
@@ -15155,14 +15155,14 @@ With the setting off: `{"enabled": false}`. Else:
 
 ## The room a device gives: `/device/api/storage`
 
-How much of the device the app takes, and the one removal that is a route of its own. The
-engine of an app answers these, never a server (`404 not_found`). Sizes are bytes on the
+How much of the device the app takes, how much of it the downloaded attachments may take,
+and the one removal that is a route of its own. The engine of an app answers these, never a server (`404 not_found`). Sizes are bytes on the
 disk, what is free again when it goes, and not the lengths of the files. The page is
 "Storage" in the settings of every app (`docs/design/apps.md` §9.5).
 
-| Place | Read the sizes | Remove the downloaded attachments |
+| Place | Read the sizes | Remove the downloaded attachments (`DELETE`), or choose how many are kept (`PUT`) |
 |---|---|---|
-| Account place, phones and desktop | `GET /device/api/storage` | `DELETE /device/api/storage/attachments` |
+| Account place, phones and desktop | `GET /device/api/storage` | `/device/api/storage/attachments` |
 | Local place on a phone | `GET /device/api/storage` | `404 not_found` |
 | Local place on a computer | `GET /api/storage` | `404 not_found` |
 
@@ -15181,7 +15181,7 @@ The account place:
 
 ```json
 {"measured": 1798300000000, "measuring": true, "base": 1200000,
- "attachments": {"bytes": 212000000, "removable": 198000000, "limit": 524288000},
+ "attachments": {"bytes": 212000000, "removable": 198000000, "limit": 524288000, "keepDays": 0},
  "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "onlyHere": 0}]}
 ```
 
@@ -15201,7 +15201,8 @@ A local place:
 | `attachments` | The downloaded attachments of all spaces together. Not there in a local place |
 | `attachments.bytes` | What they take. A content that several spaces have is there once and counted once, so this may be less than the sum of the spaces |
 | `attachments.removable` | About what the `DELETE` below would free now. Say "about": the engine looks again before it removes |
-| `attachments.limit` | The least recently used go by themselves above this |
+| `attachments.limit` | The least recently used go by themselves above this many bytes; `0` for no limit. The app's own default until the person chooses: 500 MiB on a phone, 1 GiB on a computer |
+| `attachments.keepDays` | One that was not opened for so many days goes by itself; `0` for never, the default |
 | `spaces` | Every space the engine keeps, in no order that means anything, also one that is still being copied or removed. `[]` for none. In the account place their names, states and changes that are not sent are in `GET /device/api/copies`, in a local place their names are in `GET /api/spaces`; the ids are the same |
 | `space` | The id of the space |
 | `bytes` | Its pages, with the index and what else can be made again. **Not there while it is not known**: a new space, or one that cannot be read. Show no `0` then |
@@ -15247,6 +15248,41 @@ done. No body, no network.
   may be removed; what is left goes with the next request. `500 internal`: not all of it
   could be removed. What could not be deleted is still in the sizes and can be opened, and
   the rest is gone. Read the sizes again after either.
+
+### `PUT /device/api/storage/attachments`
+
+How many downloaded attachments are kept. It holds for the account on this device, is kept
+over a start and goes with the account; the server is not told. No network.
+
+```json
+{"limit": 2147483648, "keepDays": 30}
+```
+
+Either may be left out and stays as it is. The answer comes when what is over them now has
+been removed:
+
+```json
+{"limit": 2147483648, "keepDays": 30, "freed": 52000000, "kept": 1610000000}
+```
+
+- `limit` is in bytes, `0` for none or at least 104857600 (100 MiB); `keepDays` is from 0
+  (always) to 3650. `400 invalid` for anything else, and then neither is changed.
+- `freed` and `kept` are as for the `DELETE`. `limit` and `keepDays` are what holds at the
+  end: when two windows choose at the same time, the last one counts, for both.
+- **The same ones stay** as for the `DELETE`, and do not count towards the limit, so `kept`
+  may be above it. So does what is opened while it removes. A file that cannot be deleted
+  now is no error here: it is in `kept`, and is tried again.
+- **By age** goes by when the attachment was last opened, to a day or so. The engine looks
+  soon after a start, or after the app comes back to the front, and then once a day.
+  Nothing is looked for or removed in the background.
+- **Room on the device comes first.** Above the app's own default, the least recently used
+  also go while less than 1 GiB is free on the device, whatever the limit is.
+- One attachment that is larger than the limit can still be opened, and goes with the next
+  that is fetched.
+- The room for files that wait to be sent (`507 device_files_full`) is not changed by it.
+- `503 paused` as for the `DELETE`. The choice may have been taken: read it again. What is
+  still over it goes once the app is back. `500 internal`: it could not be written down, and
+  the old one holds, or the removal failed; read it again.
 
 ### Removing a kept space
 
