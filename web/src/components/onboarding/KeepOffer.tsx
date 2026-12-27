@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useOpenSettings } from '@/components/settings/useSettings'
 import { tk } from '@/i18n/kept'
 import { answerKeep } from '@/lib/keepAsked'
 import { KeepSwitch } from './KeepSwitch'
@@ -16,8 +17,9 @@ import { KeepSwitch } from './KeepSwitch'
 // closed in another way nothing is kept but the pages one opens. It is not asked again.
 export function KeepOffer({ space }: { space: string | null }) {
   const [keep, setKeep] = useState(true)
+  const openSettings = useOpenSettings()
   const go = useRef<HTMLButtonElement>(null)
-  const leave = (chosen: boolean) => space !== null && answerKeep(space, chosen)
+  const leave = (chosen: boolean) => space !== null && answerKeep(space, chosen, () => openSettings('storage'))
   return (
     <Dialog open={space !== null} onOpenChange={(o) => !o && leave(false)}>
       <DialogContent

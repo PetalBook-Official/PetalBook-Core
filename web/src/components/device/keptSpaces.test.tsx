@@ -250,7 +250,14 @@ describe('“Keep on this device” in the menu of a space', () => {
     await click(await menu())
     const said = () => [...document.querySelectorAll('[data-sonner-toast]')].map((x) => x.textContent)
     await settle(() => said().length === 1, 'the message', 750)
-    expect(said()).toEqual([words])
+    // For a full device, with the way to what takes its room.
+    expect(said()).toEqual([code === 'disk_full' ? words + t.settingsUi.sections.storage : words])
+    if (code === 'disk_full') {
+      // A press on a message takes hold of the pointer, which jsdom cannot.
+      HTMLElement.prototype.setPointerCapture ??= () => {}
+      await click(button(t.settingsUi.sections.storage)!)
+      await settle(() => $('[data-slot="storage"]') !== null, 'the page', 750)
+    }
     await settleToasts()
   })
 })

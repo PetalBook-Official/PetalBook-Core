@@ -77,6 +77,8 @@ const UsagePanel = chunk(() => import('./UsagePanel'))
 const BlockedPanel = chunk(() => import('./BlockedPanel'))
 // Publishing has the words of public pages with it.
 const PublishingPanel = chunk(() => import('./PublishingPanel'))
+// Storage has its own words, and only an app has it.
+const StoragePanel = chunk(() => import('./StoragePanel'))
 
 // The sections whose code is a chunk of its own: read ahead once the settings are open, and as an entry is pointed at.
 const CODE: Partial<Record<SectionId, { ahead: () => void }>> = {
@@ -88,6 +90,7 @@ const CODE: Partial<Record<SectionId, { ahead: () => void }>> = {
   usage: UsagePanel,
   publishing: PublishingPanel,
   blocked: BlockedPanel,
+  storage: StoragePanel,
 }
 
 // A row of the navigation whose section is not yet known to be offered: the room it takes if it is, so the rest does not
@@ -338,6 +341,9 @@ export default function SettingsRoute() {
         break
       case 'publishing':
         body = <PublishingPanel waiting={<SectionSkeleton />} />
+        break
+      case 'storage':
+        body = <StoragePanel waiting={<SectionSkeleton />} />
         break
       case 'about':
         body = <AboutPanel waiting={<SectionSkeleton />} />

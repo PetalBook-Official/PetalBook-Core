@@ -19,6 +19,7 @@ import {
   UserRoundPen,
 } from 'lucide-react'
 import { ApiError } from '@/api/client'
+import { StorageButton } from '@/components/settings/storage/StorageButton'
 import { connection } from '@/api/exchange'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -30,6 +31,7 @@ import { t } from '@/i18n'
 import { awayNotice } from '@/lib/awayNotice'
 import { connectionLabel } from '@/lib/connectionWatch'
 import { inPlace } from '@/lib/place'
+import { inShell } from '@/lib/shell'
 import { relativeTime } from '@/lib/time'
 import type { MergedBy, MergeNews } from './mergeNews'
 import { saveLook, textLost, type SaveIcon, type SaveLook } from './saveLook'
@@ -227,6 +229,7 @@ export function SaveIndicator({
         {merge && <Merged key={merge.nth} who={merge.who} />}
         <Sentence
           {...state}
+          onStorage={() => setOpen(false)}
           onAction={(action) => {
             if (action === 'retry') return onRetry()
             setOpen(false)
@@ -266,9 +269,13 @@ function Merged({ who }: Pick<MergeNews, 'who'>) {
 }
 
 // What the popover says, with the time as it is when it opens.
-function Sentence({ onAction, ...state }: Shown & { onAction: (action: 'retry' | 'resolve') => void }) {
+function Sentence({
+  onAction,
+  onStorage,
+  ...state
+}: Shown & { onAction: (action: 'retry' | 'resolve') => void; onStorage: () => void }) {
   const keep = useKeptFocus()
-  const { text, action } = look(state)
+  const { text, action, storage } = look(state)
   const busy = state.retrying || (state.trying && state.snapshot.again !== undefined)
   const { retrying, retryNow, retry: again } = t.editor.save
   const words = [retrying, retryNow, again]
@@ -307,6 +314,9 @@ function Sentence({ onAction, ...state }: Shown & { onAction: (action: 'retry' |
         >
           {action === 'resolve' ? t.editor.save.resolve : <SteadyLabel label={retry} also={words} />}
         </Button>
+      </Reveal>
+      <Reveal open={!!storage && inShell()}>
+        <StorageButton size="sm" variant="outline" className="self-start" {...keep} onClick={onStorage} />
       </Reveal>
     </>
   )

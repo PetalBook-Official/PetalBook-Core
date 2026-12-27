@@ -3,6 +3,7 @@
 
 import type { Handover } from '../types.ts'
 import { emptySpace } from './data/model.ts'
+import { deviceStorage } from './deviceStorage.ts'
 import type { Reply } from './kit.ts'
 import { createFixtureServer, type FixtureServer } from './server.ts'
 import { makeZip } from './zip.ts'
@@ -54,6 +55,15 @@ export function createLocalPlace(what: 'none' | 'some' | 'many' = 'some'): Local
         const s = fx.data.spaces.find((x) => x.info.id === zip)!
         const files = s.pages.map((p) => [p.folder ? `${p.folder}/${p.file}` : p.file, p.body] as const)
         return { status: 200, bytes: makeZip(Object.fromEntries(files)) }
+      }
+      if (method === 'GET' && path === '/api/storage') {
+        const spaces = fx.data.spaces.map((x, i) => ({
+          space: x.info.id,
+          bytes: Math.round(30_000_000 / (i + 1)),
+          attachments: Math.round(60_000_000 / (i + 1)),
+          versions: Math.round(8_000_000 / (i + 1)),
+        }))
+        return { status: 200, body: deviceStorage(spaces, { attachments: undefined }) }
       }
       if (method !== 'GET') return { status: 404, body: { error: 'not_found', message: 'No such endpoint.' } }
       return fx.handle(method, target)

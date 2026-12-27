@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
-import { toast } from 'sonner'
 import type { SpaceInfo } from '@/api/types'
+import { useOpenSettings } from '@/components/settings/useSettings'
 import { useQuestion } from '@/components/ui/question'
 import { useCopies } from '@/hooks/use-copies'
 import { tk } from '@/i18n/kept'
 import { useFeature } from '@/lib/features'
-import { notKept } from '@/lib/keepAsked'
+import { sayNotKept } from '@/lib/keepAsked'
 import { setCopy } from '@/lib/shell'
 import type { SpaceAction } from './useSpaceActions'
 
@@ -15,6 +15,7 @@ export function useKeepHere(space: SpaceInfo | undefined): { action: SpaceAction
   const { on, copies } = useCopies()
   const allowed = useFeature('features.offline')
   const { ask, question } = useQuestion()
+  const openSettings = useOpenSettings()
   const copy = copies.find((c) => c.space === space?.id)
   const kept = !!copy && copy.state !== 'removing'
   // (A space that is open to the organization, or looked at in a view, is not the person's to keep.)
@@ -33,7 +34,7 @@ export function useKeepHere(space: SpaceInfo | undefined): { action: SpaceAction
       if (!yes) return
       done = await setCopy(space.id, false, true)
     }
-    if (done !== 'done') toast.error(notKept(done))
+    if (done !== 'done') sayNotKept(done, () => openSettings('storage'))
   }
   return {
     action: {

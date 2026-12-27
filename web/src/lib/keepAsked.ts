@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { useSession, useSpaces } from '@/api/hooks'
 import { useCopies } from '@/hooks/use-copies'
+import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { currentPersonId } from './currentPerson'
 import { useFeature } from './features'
@@ -46,7 +47,7 @@ export function useKeepOffer(): string | null {
 }
 
 /** What was chosen, on the page about it. Who leaves it without choosing keeps what everybody has: the pages they opened. */
-export function answerKeep(space: string, keep: boolean): void {
+export function answerKeep(space: string, keep: boolean, openStorage?: () => void): void {
   const who = currentPersonId()
   if (who === null) return
   try {
@@ -55,10 +56,13 @@ export function answerKeep(space: string, keep: boolean): void {
     // Asked again another time.
   }
   listeners.forEach((fn) => fn())
-  if (keep) letCopy(space, true)
+  if (keep) letCopy(space, true, openStorage)
 }
 /** Who comes back to that page may choose again. */
-export const letCopy = (space: string, keep: boolean): void =>
-  void setCopy(space, keep).then((done) => done !== 'done' && toast.error(notKept(done)))
-/** What is said of a space that could not be kept, or let go. */
-export const notKept = (why: Kept): string => (why === 'full' ? tk.keepFull : tk.keepFailed)
+export const letCopy = (space: string, keep: boolean, openStorage?: () => void): void =>
+  void setCopy(space, keep).then((done) => done !== 'done' && sayNotKept(done, openStorage))
+/** Says that a space could not be kept, or let go; for a full device with the way to what takes its room. */
+export function sayNotKept(why: Kept, openStorage?: () => void): void {
+  if (why !== 'full' || !openStorage) return void toast.error(why === 'full' ? tk.keepFull : tk.keepFailed)
+  toast.error(tk.keepFull, { action: { label: t.settingsUi.sections.storage, onClick: openStorage } })
+}

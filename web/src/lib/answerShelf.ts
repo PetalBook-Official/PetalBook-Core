@@ -26,6 +26,11 @@ export interface Shelf {
   // Keeps `most` bytes, what was used last first, and nothing that was not used since `since`. What `stays` says yes to
   // is kept all the same. It is asked for as the rows are looked at; null: it is not known, and nothing goes.
   trim(most: number, since: number, stays: () => ((key: string) => boolean) | null): Promise<void>
+  // The kept pages and their sizes, from the indexes: no text is read.
+  pages(): Promise<{ key: string; bytes: number }[]>
+  // Takes away the pages `goes` says yes to, and resolves to what they took. `goes` is asked for as the rows are looked
+  // at; null: it is not known, nothing goes, and the answer is null.
+  dropPages(goes: () => ((key: string) => boolean) | null): Promise<number | null>
 }
 
 const TABLE = 'answers'
@@ -80,6 +85,22 @@ export function openShelf(name = 'pb.answers'): Shelf {
     })
   }
 
+  // The pages, joined from the two indexes by their keys, in one transaction.
+  const eachPage = (t: IDBObjectStore, each: (key: string, bytes: number) => void) => {
+    const asked = t.index('kind').getAllKeys('page')
+    asked.onsuccess = () => {
+      const pages = new Set(asked.result as string[])
+      const walk = t.index('use').openKeyCursor()
+      walk.onsuccess = () => {
+        const at = walk.result
+        if (!at) return
+        const key = at.primaryKey as string
+        if (pages.has(key)) each(key, (at.key as [number, number])[1])
+        at.continue()
+      }
+    }
+  }
+
   const under = (prefix: string) => IDBKeyRange.bound(prefix, prefix + END)
   return {
     frames: async (prefix) => {
@@ -114,5 +135,24 @@ export function openShelf(name = 'pb.answers'): Shelf {
           at.continue()
         }
       })),
+    pages: async () => {
+      const found: { key: string; bytes: number }[] = []
+      await run('readonly', (t) => eachPage(t, (key, bytes) => found.push({ key, bytes })))
+      return found
+    },
+    dropPages: async (goes) => {
+      let freed: number | null = null
+      await run('readwrite', (t) => {
+        const go = goes()
+        if (!go) return
+        freed = 0
+        eachPage(t, (key, bytes) => {
+          if (!go(key)) return
+          freed! += bytes
+          t.delete(key)
+        })
+      })
+      return freed
+    },
   }
 }

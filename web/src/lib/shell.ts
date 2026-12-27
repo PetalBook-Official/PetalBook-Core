@@ -179,6 +179,8 @@ export async function openPlace(id: string, path?: string): Promise<boolean> {
 // The page is the local place of a phone: there everything it asks for is below `/device/api`. A desktop's local place
 // is served by its own engine, below `/api`, and is not this.
 export const inDevicePlace = () => inPhoneApp() && current()?.place === 'local'
+// The page is of pages that are on this device, on a phone or on a computer.
+export const inLocalPlace = () => current()?.place === 'local'
 
 // --- reminders (apps.md §7.2, "Reminders") ---
 //

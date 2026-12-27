@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { CopyCheck, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { useOpenSettings } from '@/components/settings/useSettings'
 import type { SpaceInfo } from '@/api/types'
 import { Reveal, Swap } from '@/components/ui/motion'
 import { useCopies } from '@/hooks/use-copies'
+import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { currentPersonId } from '@/lib/currentPerson'
 import { ASIDE_DAYS, toldOfAside } from '@/lib/deviceCopies'
@@ -22,6 +24,9 @@ function readSeen(space: string): string {
     return ''
   }
 }
+
+const WAY =
+  'relative rounded-sm font-medium underline underline-offset-2 outline-none pb-fade touch-hit focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50'
 
 type Kind = 'held' | 'copy' | 'aside' | 'conflicts'
 
@@ -73,6 +78,8 @@ export function DeviceNotice({ space }: { space: SpaceInfo }) {
     }
     setSeen(these)
   }
+  const openSettings = useOpenSettings()
+  const full = copy?.reason === 'disk_full' && (last.kind === 'held' || last.kind === 'copy')
   const Icon = last.kind === 'conflicts' ? CopyCheck : TriangleAlert
   const more = last.kind === 'aside' ? tk.signOut.export : last.kind === 'copy' ? '' : tk.notice.view
   return (
@@ -96,9 +103,14 @@ export function DeviceNotice({ space }: { space: SpaceInfo }) {
                     aria-haspopup={last.kind === 'aside' ? undefined : 'dialog'}
                     disabled={busy}
                     onClick={() => (last.kind === 'aside' ? void during(save()) : setOpen(true))}
-                    className="relative rounded-sm font-medium underline underline-offset-2 outline-none pb-fade touch-hit focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                    className={WAY}
                   >
                     {more}
+                  </button>
+                )}{' '}
+                {full && (
+                  <button type="button" onClick={() => openSettings('storage')} className={WAY}>
+                    {t.settingsUi.sections.storage}
                   </button>
                 )}
               </Swap>

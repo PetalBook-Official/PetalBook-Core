@@ -6,6 +6,7 @@ import {
   Building2,
   Gauge,
   Globe,
+  HardDrive,
   House,
   Info,
   KeyRound,
@@ -183,6 +184,7 @@ const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   publishing: Globe,
   import: ArrowDownUp,
   members: Users,
+  storage: HardDrive,
   about: Info,
 }
 

@@ -28,8 +28,9 @@ import { inShell } from './shell'
 import { viewAsId } from './viewAs'
 
 const DAY = 86_400_000
-const MOST_BYTES = 50 * 1024 * 1024
-const MOST_AGE = 30 * DAY
+export const MOST_BYTES = 50 * 1024 * 1024
+export const MOST_DAYS = 30
+const MOST_AGE = MOST_DAYS * DAY
 // One answer larger than this is not kept.
 const MOST_ROW = 5 * 1024 * 1024
 // Room is made at a start, and again after so much was written.
@@ -161,6 +162,33 @@ export function roomForAnswers(table: Shelf, who: string, most = MOST_BYTES): Pr
   return table.trim(most, seen - MOST_AGE, () => {
     const isUnsent = unsentPages(who)
     return isUnsent && ((key) => isOfAll(key) || isPageWith(key, who, isUnsent))
+  })
+}
+/**
+ * What the opened pages take here, and how much of it `clearPages` would free: all but the pages with a text that was not
+ * sent. Reads no page.
+ */
+export async function sizeOfPages(): Promise<{ bytes: number; removable: number }> {
+  const who = owner
+  if (!who || !keepsAnswers()) return { bytes: 0, removable: 0 }
+  const rows = (await theShelf()!.pages()).filter((r) => r.key.startsWith(`${who}|`))
+  const isUnsent = unsentPages(who)
+  const sum = (list: typeof rows) => list.reduce((n, r) => n + r.bytes, 0)
+  return { bytes: sum(rows), removable: isUnsent ? sum(rows.filter((r) => !isPageWith(r.key, who, isUnsent))) : 0 }
+}
+/**
+ * Removes the pages kept for reading without a connection, by the rule `trim` goes by: a page with a text that was not
+ * sent stays. What a start needs is no page. Resolves to what is free by it; null when nothing was removed because it could
+ * not be told which pages have such a text.
+ */
+export async function clearPages(): Promise<number | null> {
+  const who = owner
+  if (!who || !keepsAnswers()) return 0
+  // What is on its way to the device is written first, so that it goes too.
+  flush()
+  return theShelf()!.dropPages(() => {
+    const isUnsent = unsentPages(who)
+    return isUnsent && ((key) => key.startsWith(`${who}|`) && !isPageWith(key, who, isUnsent))
   })
 }
 // The session, the settings, the list of spaces, and what is of the person: of no space (`keyOf`).

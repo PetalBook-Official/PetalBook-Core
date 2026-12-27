@@ -70,7 +70,9 @@ function reads(id: SectionId, space: string): Read[] {
       return [exports]
     case 'about':
       return [[['meta'], ({ signal }) => api.meta(signal), Infinity]]
+    // Storage is asked of the device, when the page is opened.
     case 'preferences':
+    case 'storage':
       return []
   }
 }

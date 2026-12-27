@@ -18,6 +18,7 @@ export function MeRow({
   to,
   href,
   onClick,
+  two = !!note,
   ...props
 }: {
   Icon?: LucideIcon
@@ -25,6 +26,8 @@ export function MeRow({
   label: string
   // A second, smaller line.
   note?: string
+  // As tall as one with such a line: every row of a list where one has it (lib/listRow).
+  two?: boolean
   end?: ReactNode
   strong?: boolean
   // The one of its group that is in use.
@@ -34,10 +37,11 @@ export function MeRow({
   href?: string
   onClick?: () => void
   onFocus?: () => void
+  'aria-haspopup'?: 'dialog'
   onPointerEnter?: () => void
   onPointerDown?: () => void
 }) {
-  const face = `${FACE} ${note ? ROW_TWO : ROW_ONE}`
+  const face = `${FACE} ${two ? ROW_TWO : ROW_ONE}`
   const inner = (
     <>
       {(mark || Icon) && (
@@ -60,7 +64,7 @@ export function MeRow({
     )
   if (to === undefined && !onClick)
     return (
-      <div className={`relative flex min-w-0 items-center gap-2.5 px-2 py-1 ${note ? ROW_TWO : ROW_ONE}`}>{inner}</div>
+      <div className={`relative flex min-w-0 items-center gap-2.5 px-2 py-1 ${two ? ROW_TWO : ROW_ONE}`}>{inner}</div>
     )
   return to !== undefined ? (
     <Link to={to} onClick={onClick} aria-current={current ? 'true' : undefined} className={face} {...props}>

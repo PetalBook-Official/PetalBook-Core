@@ -5743,3 +5743,35 @@ export interface HandoverSpace {
   // Every folder that was ever sent to: none is sent to again.
   used: string[]
 }
+
+// --- the room a device gives (docs/api.md, "The room a device gives: `/device/api/storage`") ---
+
+// Sizes are bytes on the disk, what is free again when it goes.
+export interface DeviceStorage {
+  // When the oldest of the numbers of the spaces was taken, in ms; 0 when there is none.
+  measured: number
+  // Some of it is being measured, or will be in a moment.
+  measuring: boolean
+  // What belongs to no space.
+  base: number
+  // Of all spaces together. Not there in a local place.
+  attachments?: { bytes: number; removable: number; limit: number }
+  spaces: DeviceStorageSpace[]
+}
+export interface DeviceStorageSpace {
+  space: string
+  // Pages, index and what else can be made again; left out while it is not known.
+  bytes?: number
+  attachments?: number
+  // The account place: what only this device has.
+  onlyHere?: number
+  // A local place: older versions and removed attachments.
+  versions?: number
+  // A folder the person chose on a computer: it has no sizes.
+  folder?: boolean
+}
+// What `DELETE /device/api/storage/attachments` answers.
+export interface DeviceStorageFreed {
+  freed: number
+  kept: number
+}

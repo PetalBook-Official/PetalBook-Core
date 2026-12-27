@@ -1,0 +1,255 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { deviceStorage, measuredSpace } from '@/api/fixtures/deviceStorage'
+import type { FixtureServer } from '@/api/fixtures/server'
+import { tds } from '@/i18n/deviceStorage'
+import { t } from '@/i18n'
+import { forgetPlaces } from '@/lib/navPlaces'
+import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import { click, installDomShims, settle } from '@/testing/harness'
+import { openApp, type PhoneApp } from '@/testing/phoneApp'
+import { settleToasts } from '@/testing/toasts'
+
+// Settings, Storage: what an app takes on its device, and what of it may go (docs/design/apps.md §9.5).
+
+beforeAll(installDomShims)
+
+let app: PhoneApp | undefined
+let engine: FakeEngine | undefined
+let shell: FakeShell | undefined
+let spaces: string[] = []
+beforeEach(() => {
+  localStorage.clear()
+  forgetPlaces()
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+})
+afterEach(async () => {
+  await settleToasts()
+  await app?.close()
+  engine?.remove()
+  shell?.remove()
+  app = engine = shell = undefined
+  window.history.replaceState(null, '', '/')
+})
+
+const $ = (sel: string) => document.querySelector<HTMLElement>(sel)
+const all = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)]
+const text = () => $('[data-slot="storage"]')?.textContent ?? ''
+const button = (words: string, within: ParentNode = document) =>
+  [...within.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === words)
+const sets = () => engine!.shell.calls.filter((c) => c.name === 'copies.set').map((c) => c.payload)
+const rows = (within = '[data-slot="storage"]') => all(`${within} [data-space]`)
+const kinds = () => all('[data-kind]').map((x) => x.dataset.kind)
+const dialog = () => $('[data-slot="storage-space"]')
+const press = async (name: string) => {
+  await click(
+    rows()
+      .find((r) => r.textContent?.includes(name))!
+      .querySelector('button')!,
+  )
+  await settle(() => dialog() !== null, 'the dialog')
+}
+
+interface Start extends NonNullable<Parameters<typeof fakeEngine>[1]> {
+  // How many spaces are kept, and what they are called.
+  kept?: number
+  name?: (i: number) => string
+  before?: (e: FakeEngine) => void
+  width?: number
+}
+async function start({ kept = 2, name = (i) => `Space ${i}`, before, width, ...options }: Start = {}) {
+  app = await openApp(
+    (fx: FixtureServer) => {
+      const first = fx.data.spaces[0]
+      while (fx.data.spaces.length < kept)
+        fx.data.spaces.push({ ...structuredClone(first), info: { ...first.info, id: `S${fx.data.spaces.length}` } })
+      spaces = fx.data.spaces.slice(0, kept).map((s, i) => {
+        s.info.name = name(i)
+        return s.info.id
+      })
+      engine = fakeEngine(fx, options)
+      spaces.forEach(engine.keep)
+      before?.(engine)
+      globalThis.fetch = engine.wire(globalThis.fetch)
+      return '/settings/storage'
+    },
+    { width },
+  )
+  await settle(() => $('[data-slot="storage"]') !== null, 'the page', 750)
+}
+
+describe('the section', () => {
+  it('is not there in a browser: its address leads to another', async () => {
+    app = await openApp('/settings/storage')
+    await settle(() => window.location.pathname !== '/settings/storage', 'the way on')
+    expect($('[data-slot="storage"]')).toBeNull()
+  })
+
+  it('is listed in an app, before About', async () => {
+    shell = installFakeShell({ platform: 'ios' })
+    const { visibleSections } = await import('./sections')
+    const ids = visibleSections({
+      mode: 'accounts',
+      signedIn: true,
+      hasSpace: true,
+      canRead: true,
+      canWrite: true,
+    }).map((s) => s.id)
+    expect(ids.slice(-2)).toEqual(['storage', 'about'])
+  })
+})
+
+describe('the account place', () => {
+  it('says the total and each kind that takes something, and the spaces by size', async () => {
+    await start({ kept: 2 })
+    await settle(() => rows().length === 2, 'the spaces')
+    expect(kinds()).toEqual(['spaces', 'attachments'])
+    expect($('[data-slot="storage-total"]')!.textContent).toMatch(/\d+ MB/)
+    expect(rows().map((r) => r.dataset.space)).toEqual(spaces)
+    expect(text()).toContain(tds.notCounted)
+  })
+
+  it('counts what is only here, and the local place of a phone', async () => {
+    await start({
+      before: (e) => {
+        e.room.storage = deviceStorage([measuredSpace(spaces[0], 0, 4096), measuredSpace(spaces[1], 1)])
+        e.room.local = deviceStorage([{ space: 'L', bytes: 2048, attachments: 0, versions: 10 }], {
+          attachments: undefined,
+        })
+      },
+    })
+    expect(kinds()).toEqual(['spaces', 'attachments', 'onlyHere', 'local'])
+  })
+
+  it('says that it is calculating while the engine measures, and keeps the line otherwise', async () => {
+    await start({
+      before: (e) => {
+        e.room.storage = deviceStorage([{ space: spaces[0], attachments: 0 }], { measured: 0, measuring: true })
+      },
+    })
+    expect($('[data-slot="storage-measuring"]')!.textContent).toBe(tds.measuring)
+    expect($('[data-slot="storage-total"] [data-slot="skeleton"]')).not.toBeNull()
+    expect(text()).not.toContain('0 B')
+  })
+
+  it('has no time of the numbers', async () => {
+    await start({
+      before: (e) => {
+        e.room.storage = deviceStorage([measuredSpace(spaces[0], 0)], { measured: Date.now() - 21 * 86_400_000 })
+      },
+    })
+    expect($('[data-slot="storage-measuring"]')!.textContent!.trim()).toBe('')
+  })
+
+  it('says what it cannot get, and that the total is at least what it knows', async () => {
+    await start({ before: (e) => void (e.room.status = 500) })
+    expect(text()).toContain(tds.unavailable)
+    expect($('[data-slot="storage-total"]')!.textContent).toContain(tds.atLeast('0 B'))
+  })
+
+  it('removes a kept space without `sure`', async () => {
+    await start()
+    await settle(() => rows().length === 2, 'the spaces')
+    await press('Space 1')
+    await click(button(tds.remove, dialog()!)!)
+    await settle(() => rows().length === 1, 'the row gone', 300)
+    expect(sets()).toEqual([{ space: spaces[1], keep: false }])
+  })
+
+  it('offers the changes in place of the removal for a space with something not sent', async () => {
+    await start({
+      // (One that is held, so that it does not go by itself.)
+      before: (e) =>
+        e.says(spaces[0], {
+          items: ['a', 'b', 'c'].map((page) => ({ page, path: `${page}.md`, kind: 'changed', held: 'name' })),
+        }),
+    })
+    await settle(() => text().includes(tds.notSent(3)), 'the count', 300)
+    await press('Space 0')
+    expect(button(tds.remove, dialog()!)).toBeUndefined()
+    expect(dialog()!.textContent).toContain(tds.spaceUnsent)
+    await click(button(tds.viewChanges, dialog()!)!)
+    await settle(() => $('[data-slot="device-changes"]') !== null, 'the changes')
+    expect(sets()).toEqual([])
+  })
+
+  it('removes nothing when something was written meanwhile, and then offers the changes', async () => {
+    await start({ shell: { answers: { 'copies.set': () => Promise.reject({ code: 'unsent' }) } } })
+    await settle(() => rows().length === 2, 'the spaces')
+    await press('Space 0')
+    await click(button(tds.remove, dialog()!)!)
+    await settle(() => button(tds.viewChanges, dialog()!) !== undefined, 'the changes offered', 300)
+    expect(button(tds.remove, dialog()!)).toBeUndefined()
+    expect(rows().length).toBe(2)
+    expect(sets()).toEqual([{ space: spaces[0], keep: false }])
+  })
+
+  it('has Close alone for what may be the last copy', async () => {
+    await start({ before: (e) => e.says(spaces[0], { copy: { reason: 'gone', state: 'readonly' } }) })
+    await settle(() => rows().length === 2, 'the spaces')
+    await press('Space 0')
+    expect(dialog()!.textContent).toContain(tds.lastCopy)
+    expect(button(tds.remove, dialog()!)).toBeUndefined()
+    expect(button(tds.viewChanges, dialog()!)).toBeUndefined()
+    expect(button(tds.close, dialog()!)).toBeDefined()
+  })
+
+  it('removes the downloaded attachments after asking, and says what was freed', async () => {
+    await start()
+    await click(button(tds.remove, $('[data-slot="free-attachments"]')!)!)
+    await settle(() => $('[role="alertdialog"]') !== null, 'the question')
+    expect(engine!.asked.filter((a) => a.method === 'DELETE')).toEqual([])
+    await click(button(tds.remove, $('[role="alertdialog"]')!)!)
+    await settle(() => engine!.asked.some((a) => a.method === 'DELETE'), 'the removal')
+    expect(engine!.asked.find((a) => a.method === 'DELETE')!.path).toBe('/storage/attachments')
+    await settle(() => document.body.textContent!.includes(tds.freed('').trim()), 'what was freed', 300)
+    await settle(() => $('[data-slot="free-attachments"]') === null, 'nothing more to free', 300)
+  })
+
+  it('lists 200 spaces with long names: five, and all of them in a dialog that is searched', async () => {
+    const long = (i: number) => `${String(i).padStart(3, '0')} ${'a rather long name of a space '.repeat(4)}`
+    await start({ kept: 200, name: long })
+    await settle(() => rows().length === 5, 'the five', 750)
+    await click(button(tds.viewAll(200), $('[data-slot="storage"]')!)!)
+    const listed = () => rows('[data-slot="storage-all"]')
+    await settle(() => listed().length === 50, 'the first fifty', 750)
+    await click(button(t.longList.showMore(50))!)
+    await settle(() => listed().length === 100, 'fifty more', 750)
+    const search = $('[data-slot="storage-all"] input[type="search"]') as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '199')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await settle(() => listed().length === 1, 'the one found')
+    await click(listed()[0].querySelector('button')!)
+    await settle(() => dialog() !== null, 'its dialog')
+    expect(dialog()!.textContent).toContain(long(199).trim())
+  }, 60_000)
+})
+
+describe('a place on this computer', () => {
+  it('has its own kinds and spaces, nothing to free, and says what it does not count', async () => {
+    shell = installFakeShell({ platform: 'desktop', place: 'local' })
+    app = await openApp(
+      (fx) => {
+        fx.reply('GET', '/api/storage', {
+          measured: 1,
+          measuring: false,
+          base: 4096,
+          spaces: [
+            { space: fx.data.spaces[0].info.id, bytes: 4096, attachments: 8192, versions: 1024 },
+            { space: 'folder', folder: true },
+          ],
+        })
+        return '/settings/storage'
+      },
+      { mode: 'single', local: true, width: 1280 },
+    )
+    await settle(() => rows().length === 1, 'the space', 750)
+    expect(kinds()).toEqual(['pages', 'localAttachments', 'versions'])
+    expect($('[data-slot="free-attachments"]')).toBeNull()
+    expect(text()).toContain(tds.otherPlace)
+  })
+})
