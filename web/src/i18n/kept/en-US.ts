@@ -111,6 +111,13 @@ export const keptEn = {
       tryingDrafted: 'Trying to save the version again. The draft is on this device.',
     },
   },
+  // A file of a space, opened by its link.
+  file: {
+    opening: 'Opening the file…',
+    notHere: 'This file is not on this device. A connection is required to open it.',
+    gone: 'This file no longer exists.',
+    failed: 'The file could not be opened. Try again later.',
+  },
   signOut: {
     title: (n: number) => `Sign out with ${n} ${n === 1 ? 'change' : 'changes'} not sent?`,
     help: 'Only on this device. Deleted changes cannot be recovered.',

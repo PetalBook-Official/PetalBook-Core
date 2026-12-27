@@ -101,6 +101,12 @@ export const keptZhCN = {
       tryingDrafted: '正在重试保存版本。草稿已在此设备上。',
     },
   },
+  file: {
+    opening: '正在打开文件…',
+    notHere: '此文件不在此设备上，连接网络后才能打开。',
+    gone: '此文件已不存在。',
+    failed: '无法打开此文件，请稍后重试。',
+  },
   signOut: {
     title: (n: number) => `有 ${n} 项更改未发出，是否退出登录？`,
     help: '这些更改仅保存在此设备上，删除后无法恢复。',

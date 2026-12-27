@@ -504,6 +504,12 @@ into the cache. For one in the repository the copy knows which content is at its
 path. After each taking in, a cached file that was changed or deleted on the server
 goes.
 
+**A link to a file of a space on the device** is not followed: the page reads the file
+from the engine and has the shell save it, as a file the page made, whatever its type.
+`503 not_cached` is said as "not on this device, a connection is required"; so is a file
+of a space that is not kept, at once, while the server cannot be reached
+(`web/src/lib/openFile.ts`).
+
 New attachments made offline are kept in the copy and sent with the next
 apply (§1.3), which stores them where the space keeps attachments. In a copy
 without Git such a file is in the folder of the space until the server has it, and
