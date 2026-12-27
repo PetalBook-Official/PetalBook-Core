@@ -1,8 +1,9 @@
 // Copying the pages and to-dos of a phone's local place to the account (docs/api.md, "Copying to the account"): the steps
 // alone, with what they ask given to them. Who runs them, and what is shown meanwhile, is lib/copyRun.
 //
-// An import is not made once by its id, so it is never sent a second time. What may have been sent is noted before, and
-// what became of it is read from the folder it went to. A folder that was ever sent to is not sent to again.
+// The server makes an import once by its id, for as long as it remembers it: within a run it is asked for again after a
+// lost answer. What may have been sent is noted before; what became of it after the app was closed, or the server started
+// again, is read from the folder it went to. A folder that was ever sent to is not sent to again.
 
 import { ApiError } from '@/api/client'
 import type {
@@ -34,7 +35,8 @@ export interface FromDevice {
 /** The server, for the person and in their personal space. */
 export interface ToAccount {
   tree(): Promise<TreeResponse>
-  import(file: Blob, folder: string, name: string): Promise<ImportReport>
+  // One import however often what this gives is called; where the server cannot know it any more, the answer is lost again.
+  importer(): (file: Blob, folder: string, name: string) => Promise<ImportReport>
   pages(folder: string, cursor?: string): Promise<PageList>
   todos(state: TodoState, cursor?: string): Promise<TodoList>
   pageTodo(page: string, input: TodoPut): Promise<unknown>
@@ -163,6 +165,9 @@ const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : undefined)
 const endsAll = (e: unknown) =>
   !(e instanceof ApiError) || !!e.lost || e.status === 401 || e.status === 403 || e.status === 429 || e.status >= 500
 
+/** A refusal of the import itself, which says that it was not made. */
+const decided = (e: unknown) => e instanceof ApiError && !e.lost && e.status !== 429 && e.status < 500
+
 /** Asks again while the server says how long to wait, which is before it did anything. */
 async function patiently<T>(p: CopyPorts, ask: () => Promise<T>): Promise<T> {
   for (let n = 1; ; n++) {
@@ -261,15 +266,16 @@ export async function copyToAccount(
           }
         : { ...of, kind: 'partial', pages: copied, folder }
     }
-    try {
-      const report = await patiently(p, () => p.server.import(blob, folder, `${folderOf(name, id)}.zip`))
+    const send = p.server.importer()
+    const ask = () => patiently(p, () => send(blob, folder, `${folderOf(name, id)}.zip`))
+    const arrived = async (report: ImportReport): Promise<SpaceResult> => {
       const skipped = [
         ...lacking,
         ...(report.skipped ?? []).filter((s) => !(s.path === LACKING && lacking.length)).map((s) => s.path),
       ]
       const more = report.skippedMore ?? 0
-      // An answer does not say that there was one request: a web view sends a POST again by itself when a used connection
-      // closes before the answer. The folder is new, so more pages than were sent are the same ones twice.
+      // The server makes an import once by its id, but not when it was started again between two sendings, and a web view
+      // sends a request again by itself. The folder is new, so more pages than were sent are the same ones twice.
       const after = await p.server.tree().catch(() => null)
       const there = after && pagesIn(after, folder)
       const doubled = there !== null && there > report.pages
@@ -284,31 +290,50 @@ export async function copyToAccount(
       )
       const twice = late !== undefined && after && pagesIn(after, late) !== null ? late : undefined
       return { ...of, kind: 'copied', pages: report.pages, folder, skipped, more, twice, doubled }
-    } catch (e) {
-      const lost = lostOf(e)
-      if (lost === 'notSent') {
-        await back()
-        return { ...of, kind: 'failed', error: e, ends: true }
-      }
-      // A refusal is looked at once; a lost answer a few times, as the server may still be at it.
-      for (const ms of lost ? LOOKS : [0]) {
-        if (ms) await p.wait(ms)
-        let tree: TreeResponse
-        try {
-          tree = await p.server.tree()
-        } catch {
-          continue
-        }
-        const is = found(sending, tree, isoNow(p))
-        if (is) return { ...(await settle(is)), ends: endsAll(e) && !lost }
-        if (!lost) {
-          await back()
-          return { ...of, kind: 'failed', error: e, ends: endsAll(e) }
-        }
-      }
-      // Not known: it stays noted as sent.
-      return { ...of, kind: 'unknown', folder, ends: true }
     }
+    const look = async () => {
+      const tree = await p.server.tree()
+      const is = found(sending, tree, isoNow(p))
+      return is && (await settle(is))
+    }
+    let error: unknown
+    try {
+      return await arrived(await ask())
+    } catch (e) {
+      error = e
+    }
+    if (lostOf(error) === 'notSent') {
+      await back()
+      return { ...of, kind: 'failed', error, ends: true }
+    }
+    // Without an answer it is asked for again with its id: the server says what it said, or makes it now. The folder says
+    // what became of it when the server knows the id no more.
+    for (const ms of lostOf(error) ? LOOKS : []) {
+      await p.wait(ms)
+      try {
+        return await arrived(await ask())
+      } catch (e) {
+        if (decided(e)) {
+          error = e
+          break
+        }
+      }
+      const is = await look().catch(() => null)
+      if (is) return is
+    }
+    // Refused: nothing was made, or what the folder has.
+    if (!lostOf(error)) {
+      try {
+        const is = await look()
+        if (is) return { ...is, ends: endsAll(error) }
+        await back()
+        return { ...of, kind: 'failed', error, ends: endsAll(error) }
+      } catch {
+        // Not known, as without an answer.
+      }
+    }
+    // Not known: it stays noted as sent.
+    return { ...of, kind: 'unknown', folder, ends: true }
   }
 
   const spaces: SpaceResult[] = []

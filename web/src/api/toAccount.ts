@@ -2,6 +2,7 @@
 // their personal space.
 
 import { enc, listParamsToQuery, request } from './client'
+import { connection } from './exchange'
 import type {
   ImportReport,
   PageList,
@@ -13,6 +14,7 @@ import type {
   TodoState,
   TreeResponse,
 } from './types'
+import { writeIds, type WriteId } from './writeIds'
 import { HOME_TENANT, runInTenant } from '@/lib/currentTenant'
 
 type Options = Omit<NonNullable<Parameters<typeof request>[1]>, 'who' | 'server' | 'tenant'>
@@ -34,8 +36,24 @@ export function serverOf(who: string, personal: string | null) {
   const base = `/spaces/${enc(personal ?? '')}`
   return {
     tree: () => ask<TreeResponse>(`${base}/tree`),
-    import: (file: Blob, folder: string, name: string) =>
-      ask<ImportReport>(`${base}/import?folder=${enc(folder)}&name=${enc(name)}`, { method: 'POST', blob: file }),
+    /**
+     * One import, sent as often as it is called: it has one id, so the server makes it once and answers the same. A server
+     * that was started again since, or was asked too long ago, does not know the id: then nothing is sent.
+     */
+    importer: () => {
+      let first: { write: WriteId; instance: string | null } | undefined
+      return (file: Blob, folder: string, name: string) => {
+        const write = first?.write ?? writeIds.given(null, null)
+        const knows = first?.instance != null && first.instance === connection.instance() && writeIds.remembered(write)
+        const id = first ? writeIds.given(write, knows ? 'here' : 'elsewhere') : write
+        first ??= { write, instance: connection.instance() }
+        return ask<ImportReport>(`${base}/import?folder=${enc(folder)}&name=${enc(name)}`, {
+          method: 'POST',
+          blob: file,
+          id,
+        })
+      }
+    },
     pages: (folder: string, cursor?: string) =>
       ask<PageList>(`${base}/pages${listParamsToQuery({ folder, limit: 200, cursor })}`),
     todos: (state: TodoState, cursor?: string) =>

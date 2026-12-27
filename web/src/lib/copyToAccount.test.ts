@@ -143,15 +143,21 @@ function ports(account = 'ann'): CopyPorts {
         }
         return treeOf([...w.pages.keys()])
       },
-      import: async (file, folder) => {
-        step('import')
-        w.imports.push(folder)
-        const names = (await zipEntries(file))!.map((f) => f.name).filter((n) => n.endsWith('.md'))
-        const make = () => names.forEach((n) => w.pages.set(`${folder}/${n}`, titleOf(n)))
-        if (w.arrivesAfter) pending = { looks: w.arrivesAfter, make }
-        else make()
-        step('imported')
-        return { pages: names.length, files: 0, skipped: [] } as never
+      // One that lost its answer meets a server that was started again: it is not sent, and nobody knows.
+      importer: () => {
+        let sent = false
+        return async (file, folder) => {
+          if (sent) throw lost('unknown')
+          step('import')
+          sent = true
+          w.imports.push(folder)
+          const names = (await zipEntries(file))!.map((f) => f.name).filter((n) => n.endsWith('.md'))
+          const make = () => names.forEach((n) => w.pages.set(`${folder}/${n}`, titleOf(n)))
+          if (w.arrivesAfter) pending = { looks: w.arrivesAfter, make }
+          else make()
+          step('imported')
+          return { pages: names.length, files: 0, skipped: [] } as never
+        }
       },
       pages: async (folder) => {
         step('pages')
@@ -272,6 +278,30 @@ describe('an answer that never came', () => {
     expect((await run()).spaces).toMatchObject([{ kind: 'copied', pages: 2 }])
     expect(w.imports).toHaveLength(1)
     expect(w.record.spaces.S1!.state).toBe('done')
+  })
+
+  it('is asked for again with its id: the answer comes, with what was left out, and nothing is made twice', async () => {
+    let lostTimes = 1
+    const p = ports()
+    const importOf = p.server.importer
+    const answers = new Map<string, number>()
+    p.server.importer = () => {
+      const send = importOf()
+      const key = `run ${answers.size}`
+      answers.set(key, 0)
+      let made: Awaited<ReturnType<typeof send>> | undefined
+      return async (...a) => {
+        answers.set(key, answers.get(key)! + 1)
+        made ??= { ...(await send(...a)), skipped: [{ path: 'x.docx', reason: 'r' }] }
+        if (lostTimes-- > 0) throw lost('unknown')
+        return made
+      }
+    }
+    const r = await copyToAccount(p, w.record, { spaces: [S1], todos: false })
+    expect(r.spaces).toMatchObject([{ kind: 'copied', pages: 2, skipped: ['x.docx'], doubled: false }])
+    expect(w.imports).toHaveLength(1)
+    expect([...answers.values()]).toEqual([2])
+    expect(w.waited).toEqual([1000])
   })
 
   // The web view itself sends a request again when a used connection closes before the answer, and says nothing of it.

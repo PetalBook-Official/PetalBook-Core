@@ -167,9 +167,8 @@ func (m *Writes) Close() {
 }
 
 // Remembered says whether the writes of a route are made once by their id. Not
-// a draft's saves, which name the version they follow and which are many, and
-// not an import, whose body is too large to be taken twice. Nor a change of a
-// device or the bytes staged for one: such a change has its own id, which its
+// a draft's saves, which name the version they follow and which are many. Nor a
+// change of a device or the bytes staged for one: such a change has its own id, which its
 // commit holds, and an answer kept here could be given after that commit is gone.
 func Remembered(method, pattern string) bool {
 	switch method {
@@ -178,7 +177,7 @@ func Remembered(method, pattern string) bool {
 		return false
 	}
 	switch method + " " + pattern {
-	case "PUT /api/spaces/{space}/pages/{id}/draft", "POST /api/spaces/{space}/import",
+	case "PUT /api/spaces/{space}/pages/{id}/draft",
 		"POST /api/app/spaces/{space}/apply", "PUT /api/app/blobs/{sha256}":
 		return false
 	}

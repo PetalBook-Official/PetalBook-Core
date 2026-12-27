@@ -58,13 +58,10 @@ export function kindOf(method: Method, path: string, file: boolean, body: unknow
   return 'write'
 }
 
-// The server does not remember an import (docs/api.md, "Answers that never came"): sent twice, it is made twice.
-const IMPORT = /^\/spaces\/[^/]+\/import$/
-
-// Whether a request with no answer is sent once more by itself, with its id: not what can be used only once, not the
-// drafts, and not an import.
+// Whether a request with no answer is sent once more by itself, with its id: not what can be used only once, and not the
+// drafts.
 export const sentAgain = (kind: Kind, path: string): boolean =>
-  kind !== 'signIn' && kind !== 'signOut' && !DRAFT.test(path) && !IMPORT.test(path)
+  kind !== 'signIn' && kind !== 'signOut' && !DRAFT.test(path)
 
 // What the app stores by itself, without anybody having pressed something: a draft, the preferences.
 export const byItself = (method: Method, path: string): boolean =>
@@ -73,7 +70,7 @@ export const byItself = (method: Method, path: string): boolean =>
 // The writes that make one more of something each time. Every other one says how something is to be, and doing it again
 // changes nothing.
 const MAKES =
-  /^\/(spaces|todos|drop|reports|feedback(\/uploads)?|invites|tenants|account\/tokens|admin\/(exports|plans|groups|users|invites|providers|tenants(\/[^/]+\/providers)?|tenant\/scim\/tokens)|spaces\/[^/]+\/(pages(\/[^/]+\/assets)?|exports))$/
+  /^\/(spaces|todos|drop|reports|feedback(\/uploads)?|invites|tenants|account\/tokens|admin\/(exports|plans|groups|users|invites|providers|tenants(\/[^/]+\/providers)?|tenant\/scim\/tokens)|spaces\/[^/]+\/(pages(\/[^/]+\/assets)?|exports|import))$/
 export const makesAnother = (method: Method, path: string): boolean => method === 'POST' && MAKES.test(path)
 // The writes that can take away what such a one made.
 export const takesAway = (method: Method, path: string): boolean => method === 'DELETE' || /\/(batch|bulk)$/.test(path)

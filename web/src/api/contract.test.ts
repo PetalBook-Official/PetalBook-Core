@@ -10170,6 +10170,22 @@ function suite(target: Target) {
       expect(new Set(ids(items)).size).toBe(2)
     })
 
+    it('is made once by its id, however often it is sent', async () => {
+      const folder = fresh()
+      const again = () =>
+        admin.fetch(`${IMPORT()}?folder=${enc(folder)}&name=once.md`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'PetalBook-Request': `import-${run}` },
+          body: '# Once\n',
+        })
+      const first = await again()
+      expect(first.status).toBe(200)
+      const second = await again()
+      expect(second.status).toBe(200)
+      expect(await second.json()).toEqual(await first.json())
+      expect(await pagesIn(folder)).toHaveLength(1)
+    })
+
     it('400 for a single file without name, and for a name that is not Markdown', async () => {
       const folder = enc(fresh())
       const noName = await send(`?folder=${folder}`, '# x\n')

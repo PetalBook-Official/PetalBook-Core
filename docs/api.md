@@ -167,10 +167,13 @@ sends the request again soon, with its id, and does not count on it later or whe
 `PetalBook-Instance` has changed.
 
 The header does nothing on routes that need no session, on saving a draft (which
-names the revision it follows), on an import, on a JSON body larger than the
-server takes, and at `/mcp`. An uploaded file is remembered as the rest is; one
+names the revision it follows), on a JSON body larger than the server takes, and
+at `/mcp`. An uploaded file, and an import, is remembered as the rest is; one
 that is sent again while the first request is still waiting for bytes takes its
-place, and the first ends with `408 timeout`.
+place, and the first ends with `408 timeout`. One that comes while the first is
+being worked on waits for its answer. Whether two files are the same is told by a
+digest made while each is read: of a repeat nothing is kept, in memory or on the
+disk, however large it is, and it is read to its end before it is answered.
 
 **Slow bodies.** The JSON body of a signed-in caller may take 2 minutes in all,
 with no more than 30 seconds between two bytes. Where no session is needed, a
@@ -14986,23 +14989,22 @@ space at a time, one copy at a time in a window, then the to-dos:
    add ` (2)`, ` (3)` and so on to it.
 4. `PUT` the record with `state: "sending"`, the folder also in `used`. Only then go on: what
    cannot be noted is not sent.
-5. `POST /api/spaces/{personal}/import?folder={folder}`. **An import is not made once by
-   `PetalBook-Request`** ("Answers that never came"), so the page never sends it a second
-   time, except after a `429`, which comes before anything is done.
+5. `POST /api/spaces/{personal}/import?folder={folder}`, with a `PetalBook-Request` of its
+   own for each folder. The server makes it once by that ("Answers that never came"), also
+   when the web view sends it again by itself: Chromium does, a `POST` too, when a
+   connection that was used before closes without an answer.
 6. `200`: `PUT` `done` with `copied` and `skipped` of the report. Then the tree is read once
    more.
 
-**A web view can send an import twice by itself.** When a connection that was used before
-closes without an answer, Chromium sends the request again, a `POST` too, and the page
-hears only the second answer. Both imports are then in the one folder. The folder is new,
-so more pages in it than were sent mean this: `copied` is the number that is there, and the
-person is told that the pages are there twice. Nothing is deleted. Only the server could
-prevent it, by refusing an import into a folder that is there already.
+A server that was started again between two sendings remembers no id, and what a web view
+sends again by itself is then made a second time, in the same folder. The folder is new, so
+more pages in it than were sent mean this: `copied` is the number that is there, and the
+person is told that the pages are there twice. Nothing is deleted.
 
 | What happened | What is noted and done |
 |---|---|
 | The server refused (an answer with an error) | The folder is read. Not there: the entry is as it was before (none if there was none), with the folder in `used`. There: `done` or `partial`, as in the next row. Cannot be read: `sending` stays |
-| No answer | The folder is read after 1, 4 and 10 seconds more. Not there by then: `sending` stays, the run ends, and what was not sent is named |
+| No answer | The same request is sent again with its id, at once and after 1, 4 and 10 seconds more, while the server is the same one and the id is less than 10 minutes old; its answer is as good as the first. After each of the three the folder is read too. Neither by then: `sending` stays, the run ends, and what was not sent is named |
 | The app ended during step 5, or `sending` stayed | The next time the folder is read: as many pages as `pages` or more is `done`; fewer is `partial`; not there is offered again, **into another folder**; when the first one arrives after all, both are named |
 | `partial` | Offered again, into another folder |
 | `done` | Offered again only as a new copy, into another folder, saying when it was copied last |

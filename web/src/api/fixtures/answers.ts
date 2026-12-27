@@ -7,7 +7,7 @@ const MARK = /^[\w.~-]{1,64}$/
 const KEEP_MS = 10 * 60_000
 const LARGEST = 1 << 20
 // Writes that are made each time they are sent.
-const NOT_REMEMBERED = /^(PUT \/api\/spaces\/[^/]+\/pages\/[^/]+\/draft|POST \/api\/spaces\/[^/]+\/import)$/
+const NOT_REMEMBERED = /^PUT \/api\/spaces\/[^/]+\/pages\/[^/]+\/draft$/
 
 export function createAnswers(now: () => number) {
   const instance = crypto.randomUUID()

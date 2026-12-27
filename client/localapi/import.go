@@ -30,6 +30,9 @@ func (h *Handlers) ImportMarkdown(c *Call) {
 	case h.importing <- struct{}{}:
 		defer func() { <-h.importing }()
 	case <-c.R.Context().Done():
+		// The server stops, or whoever asked without an id is gone. Without an
+		// answer it would count as made.
+		WriteError(c.W, http.StatusServiceUnavailable, "unavailable", "The import was not started; try again.")
 		return
 	}
 	max := h.opt.MaxImport
