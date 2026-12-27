@@ -48,14 +48,15 @@ export interface Settled {
   settled?: boolean
   reason?: string
 }
-/** Has the engine send all it has of a space, and say whether the server has everything. */
-export async function settleCopy(space: string): Promise<Settled> {
+/** Has the engine send all it has of a space, and say whether the server has everything. `signal` ends the wait. */
+export async function settleCopy(space: string, signal?: AbortSignal): Promise<Settled> {
   const { status, text } = await toDevice({
     method: 'POST',
     path: at(space, 'settle'),
     headers: HEADERS,
     body: JSON.stringify({ shown: shownIn(space) }),
     patient: true,
+    signal,
   })
   if (status !== 200) throw new Error(`the engine answered ${status}`)
   return JSON.parse(text) as Settled

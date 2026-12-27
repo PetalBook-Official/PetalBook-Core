@@ -1,4 +1,4 @@
-// A stand-in for the engine of a phone's app (docs/api.md, "Kept spaces on a phone: `/device/api`"), for tests only: a
+// A stand-in for the engine of a phone's app (docs/api.md, "Kept spaces on a device: `/device/api`"), for tests only: a
 // second fixture server that holds the kept spaces, asked below `/device/api`, and what the app says of it on the
 // bridge. It sends what it has when it is asked to settle, as the real one does by itself too. Never imported by the app.
 

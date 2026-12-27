@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   FilePlus2,
+  Monitor,
   PenLine,
   Search,
   ShieldCheck,
@@ -22,6 +23,7 @@ import { useSearchDialog } from '@/components/search/SearchDialog'
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { tourSteps, type TourStep } from '@/lib/onboarding'
+import { inPhoneApp } from '@/lib/shell'
 import { adminPath } from '@/lib/urls'
 import { to } from '@/i18n/onboard'
 import { tk } from '@/i18n/kept'
@@ -77,7 +79,7 @@ export function Tour({
   const capture = useQuickCapture()
   const search = useSearchDialog()
   const id = steps[i]
-  const Icon = ICONS[id]
+  const Icon = id === 'device' && !inPhoneApp() ? Monitor : ICONS[id]
   const last = i === steps.length - 1
   const text = id === 'device' ? tk.offer : to.tour.steps[id]
   // On a phone, and on a touch screen, the steps speak of what is there.

@@ -1829,7 +1829,7 @@ export type ErrorCode =
   | 'device_flow_pending'
   | 'device_flow_expired'
   | 'not_cached'
-  // A space that is asked of the device (docs/api.md, "Kept spaces on a phone"): only the server does this.
+  // A space that is asked of the device (docs/api.md, "Kept spaces on a device"): only the server does this.
   | 'online_only'
   // Of the engine in an app: its device has no room left (507).
   | 'device_full'

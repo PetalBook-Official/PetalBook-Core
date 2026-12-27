@@ -8,7 +8,7 @@ import { apiErrorText } from '@/i18n/apiErrors'
 import { ApiError, fileUrl, spaceApi } from './client'
 import { PART } from './deviceFiles'
 
-// The requests of a space that is with the engine in the app (docs/api.md, "Kept spaces on a phone: `/device/api`").
+// The requests of a space that is with the engine in the app (docs/api.md, "Kept spaces on a device: `/device/api`").
 
 let shell: FakeShell | undefined
 let asked: { url: string; init?: RequestInit }[]

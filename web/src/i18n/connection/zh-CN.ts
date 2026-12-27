@@ -61,6 +61,8 @@ export const connectionZhCN = {
     later: '恢复连接后可以编辑。',
   },
   tryAgain: '重试',
+  // Starts what of the app has stopped.
+  restart: '重新启动',
   // 标题与其后的一句，连成一段。
   whole: (title: string, body: string) => `${title}。${body}`,
   part: '此部分无法加载。',

@@ -1,4 +1,4 @@
-// One request to the engine in an app (docs/api.md, "Kept spaces on a phone: `/device/api`"). Nothing of it says
+// One request to the engine in an app (docs/api.md, "Kept spaces on a device: `/device/api`"). Nothing of it says
 // anything of the connection to the server, so it goes beside api/exchange.
 //
 // What the engine says of the copies themselves is lib/deviceCopies.
@@ -42,6 +42,22 @@ export const onEngineBack = (fn: () => void): (() => void) => {
   return () => void back.delete(fn)
 }
 
+// The app has tried to start it again, and has given up: until it answers, only a person who asks for it brings it back.
+let stopped = false
+const stoppedListeners = new Set<() => void>()
+function noteStopped(next: boolean) {
+  if (next === stopped) return
+  stopped = next
+  stoppedListeners.forEach((fn) => fn())
+}
+export const engineStopped = {
+  get: () => stopped,
+  subscribe: (fn: () => void) => {
+    stoppedListeners.add(fn)
+    return () => void stoppedListeners.delete(fn)
+  },
+}
+
 async function overBridge({ method, path, headers, body }: ToDevice): Promise<Answer> {
   const a = await engineRequest({ method, path: DEVICE_BASE + path, headers, body: body ?? '' })
   if (typeof a?.status !== 'number') throw new Lost('broken')
@@ -50,7 +66,11 @@ async function overBridge({ method, path, headers, body }: ToDevice): Promise<An
 async function overFetch({ method, path, headers, body, keepalive }: ToDevice, signal: AbortSignal): Promise<Answer> {
   const res = await fetch(DEVICE_BASE + path, { method, headers, body, signal, keepalive: keepalive || undefined })
   // Without an engine something else may answer there, a page of the app's for one.
-  if (res.headers.get('PetalBook-API') !== '1') throw new Lost('foreign', res.status)
+  if (res.headers.get('PetalBook-API') !== '1') {
+    const said = res.status === 503 ? ((await res.json().catch(() => null)) as { error?: unknown } | null) : null
+    if (said?.error === 'stopped') noteStopped(true)
+    throw new Lost('foreign', res.status)
+  }
   return { status: res.status, headers: res.headers, text: res.status === 204 ? '' : await res.text() }
 }
 
@@ -58,6 +78,7 @@ async function overFetch({ method, path, headers, body, keepalive }: ToDevice, s
 export async function toDevice(o: ToDevice): Promise<Answer> {
   try {
     const answer = await once(o)
+    noteStopped(false)
     if (away) {
       away = false
       back.forEach((fn) => fn())

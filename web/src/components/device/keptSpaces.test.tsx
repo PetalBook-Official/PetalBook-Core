@@ -60,12 +60,16 @@ async function start({ kept = false, tour = false, readOnly, online, shell, befo
 }
 
 describe('the personal space in the introduction', () => {
-  it('is a step of the tour, on, and is kept once the step is left', async () => {
-    await start({ tour: true })
+  it.each([
+    ['ios', 'smartphone'],
+    ['desktop', 'monitor'],
+  ] as const)('is a step of the tour on %s, on, and is kept once the step is left', async (platform, icon) => {
+    await start({ tour: true, shell: { platform } })
     await settle(() => $('[data-slot="tour"]') !== null, 'the tour')
     await settle(() => $('[data-slot="tour-progress"]')!.textContent!.includes('8'), 'the step more', 750)
     await click(button(to.tour.next)!)
     await settle(() => $('[data-slot="keep-switch"]') !== null, 'the switch')
+    expect($(`[data-slot="tour"] .lucide-${icon}`)).not.toBeNull()
     expect($('[data-slot="keep-switch"] [role="switch"]')!.getAttribute('aria-checked')).toBe('true')
     expect(sets()).toEqual([])
     await click(button(to.tour.next)!)
@@ -507,6 +511,110 @@ describe('signing out with changes in a kept space', () => {
     await click(answer('export'))
     await settle(() => leaves().length === 1, 'signed out', 750)
     expect(leaves()).toEqual([{ keep: false, changes: 'export' }])
+  })
+})
+
+describe('a sign-out that waits for the network', () => {
+  const answer = (which: string) =>
+    $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
+  const called = (name: string) => engine!.shell.calls.filter((c) => c.name === name)
+  const ask = async (more: string[], answers: Record<string, unknown>) => {
+    let sends = false
+    await start({
+      kept: true,
+      path: () => '/me',
+      online: () => sends,
+      shell: { calls: ['account.signOut', 'account.signOut.keep', ...more], answers },
+    })
+    await act(async () => {
+      engine!.device.data.spaces[0].pages.find((p) => p.id === id)!.body = '在设备上写的\n'
+      engine!.changed()
+    })
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('send') !== null, 'the question', 750)
+    sends = true
+  }
+
+  it('is ended by the person while the app sends, and nobody is signed out', async () => {
+    let end: (why: unknown) => void = () => undefined
+    await ask(['account.signOut.cancel'], {
+      'account.signOut': () => new Promise((_, no) => (end = no)),
+      'account.signOut.cancel': () => end({ code: 'canceled' }),
+    })
+    await click(answer('send'))
+    await settle(() => called('account.signOut').length === 1, 'the app signs out', 750)
+    expect(answer('stop')!.disabled).toBe(false)
+    await click(answer('stop'))
+    await settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+    expect(called('account.signOut.cancel')).toHaveLength(1)
+    expect(window.location.pathname).not.toBe('/login')
+    expect(button(t.userMenu.signOut)).toBeDefined()
+  })
+
+  it.each(['delete', 'send'])('is ended before the app is asked, after "%s": it never is', async (choice) => {
+    await ask(['account.signOut.cancel'], {})
+    let kept: () => void = () => undefined
+    // (Every start has modules of its own.)
+    const { syncedPrefs } = await import('@/lib/syncedPrefs')
+    const prefs = vi.spyOn(syncedPrefs()!, 'flush').mockReturnValue(new Promise((done) => (kept = done)))
+    await click(answer(choice))
+    await settle(
+      () => answer('stop')?.disabled === false && prefs.mock.calls.length > 0,
+      'the settings on their way',
+      750,
+    )
+    await click(answer('stop'))
+    await settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+    await act(async () => kept())
+    prefs.mockRestore()
+    expect(called('account.signOut')).toHaveLength(0)
+    expect(window.location.pathname).not.toBe('/login')
+    expect(button(t.userMenu.signOut)).toBeDefined()
+  })
+
+  it('is ended, and what the app says then is not asked about again', async () => {
+    let end: (why: unknown) => void = () => undefined
+    await ask(['account.signOut.cancel'], {
+      'account.signOut': () => new Promise((_, no) => (end = no)),
+      'account.signOut.cancel': () => end({ code: 'unsent' }),
+    })
+    await click(answer('send'))
+    await settle(() => called('account.signOut').length === 1, 'the app signs out', 750)
+    await click(answer('stop'))
+    await settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+    expect(called('account.signOut')).toHaveLength(1)
+    expect(window.location.pathname).not.toBe('/login')
+  })
+
+  it('has no such button in an app that cannot end it', async () => {
+    await ask([], { 'account.signOut': () => new Promise(() => undefined) })
+    await click(answer('send'))
+    await settle(() => called('account.signOut').length === 1, 'the app signs out', 750)
+    expect(answer('stop')!.disabled).toBe(true)
+  })
+
+  it('is ended while the engine sends a space, and asks again', async () => {
+    await ask([], {})
+    const real = globalThis.fetch
+    let sent = 0
+    let off = false
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith('/settle')
+        ? new Promise((_, no) => {
+            sent++
+            init!.signal!.addEventListener('abort', () => {
+              off = true
+              no(new DOMException('', 'AbortError'))
+            })
+          })
+        : real(input, init)) as typeof fetch
+    await click(answer('send'))
+    await settle(() => answer('stop') !== null && sent > 0, 'the sending', 750)
+    await click(answer('stop'))
+    await settle(() => answer('send') !== null, 'the question again', 750)
+    expect(off).toBe(true)
+    expect(called('account.signOut')).toHaveLength(0)
   })
 })
 

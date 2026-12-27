@@ -687,6 +687,11 @@ apply 同样拒绝这些路径（§1.3）。
   窗口的存储中；引擎再次回答后，无需按键即会保存，最小化的窗口也一样。引擎恢复后，App
   发出 `copies.changed`。单个请求没有得到回答，不表示引擎不在：页面随后询问副本列表，列表
   也没有回答时才视为不在。因此反复失败的写入，重试间隔会越来越长。
+- **引擎一直没有恢复时会说明。** App 在 1、2、4、8 秒后重新启动引擎，期间不提示；之后不再
+  自动尝试，等待用户操作。页面从 `/device/api` 的回答（`503`，`stopped`）得知这一情况，在
+  App 上方的横条中用这台电脑自己的页面的说法提示（“PetalBook 没有响应”），并提供“重新启动”
+  （`engine.restart`）。只在有影响时提示：有空间在设备一边，或没有连接。它先于“未连接”显示。
+  已写的内容留在窗口的存储中，重新启动后保存。
 - 服务器拒绝改动时，空间留在副本上并说明原因。
 - 会话、设置、偏好和空间列表的最近回答保存在设备上，所以 App 没有网络也能启动。
 
@@ -947,26 +952,29 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 |---|---|---|---|---|
 | `copies.list` | 调用 | 无 | `[{space, state, unsent}]` | 隐藏 |
 | `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户 | 隐藏 |
-| `copies.changed` | 事件 | `{space, state}`，发给该账户的每个窗口；引擎恢复时也发出 | | |
+| `copies.changed` | 事件 | `{space, state}`，发给该账户的每个窗口；不带成员时与引擎本身有关：引擎已恢复，或一直没有恢复 | | |
 | `engine.request` | 调用 | `{method, path, headers, body}`：`/device/api` 下的一次写入 | `{status, headers, body}`，即引擎的回答 | 页面用 `fetch` 发送 |
 | `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件" |
+| `account.signOut.cancel` | 调用 | 无 | 无，立即返回。正在进行的 `account.signOut` 以 `code: 'canceled'` 结束，用户仍保持登录；如果已开始删除，则照常完成 | 外壳退出登录期间，“停止”不可用 |
+| `engine.restart` | 调用 | 无 | 无；一直没有恢复的引擎重新可用后返回，未能恢复时拒绝 | 横条中没有“重新启动” |
 | `copies.export` | 调用 | `{space}` | 无；该空间未发送的更改和保留在空间之外的文字已保存为文件，位置由用户选择。用户没有选择时以 `code: 'canceled'` 拒绝，失败时以其他代码拒绝 | 页面不提示保留在空间之外的文字 |
 | `net.changed` | 事件 | `{online}` | | `navigator.onLine` |
 
 - 外壳同时列出 `copies.set` 和 `copies.changed`，且引擎回答
-  `GET /device/api/copies`（docs/api.md，"Kept spaces on a phone"）时，页面才使用引擎，
+  `GET /device/api/copies`（docs/api.md，"Kept spaces on a device"）时，页面才使用引擎，
   手机和电脑上都是如此。列表向引擎询问，不用 `copies.list`。
 - `engine.request` 用于不把被拦截请求的正文交给 App 的网页视图，例如 Android。读取始终用
   `fetch`。
 - 使用引擎的页面在 `account.signOut` 中带 `changes`。`send`：没有剩余的更改，如果有，外壳
   以 `code: 'unsent'` 拒绝。`export`：外壳先把更改保存为文件，未完成时拒绝。`discard`：
   用户选择删除它们。收到 `unsent` 后，页面会再次询问用户，即使它自己没有找到任何内容：App
-  中可能有不在列表中的空间的文字。
+  中可能有不在列表中的空间的文字。网络没有任何进展时，`send` 可能需要几分钟，因此用户可以
+  结束它（`account.signOut.cancel`），与之前的发送一样。
 - 保留在空间之外的文字（`aside`，docs/api.md）在告知用户 30 天后删除，所以只有外壳列出
   `copies.export` 时页面才提示。用户关闭提示或 `copies.export` 成功后，页面报告已告知；仅有导出不算，因为用户可能没有拿到文件。
 
-它们是新增的调用和事件，桥的主版本仍为 1。现在一个都不存在，随桌面端的账户窗口
-一起实现。窗口不切换位置，所以没有移交页面的调用。
+它们是新增的调用和事件，桥的主版本仍为 1。桌面端的账户窗口列出除 `engine.request` 和
+`net.changed` 之外的全部。窗口不切换位置，所以没有移交页面的调用。
 
 ## 8. 手机：哪些可以沿用
 
@@ -1011,7 +1019,7 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
   失败，也不会延长下次尝试前的等待。期间仍可阅读页面。
 - **界面通过 `/device/api` 读取。** App 把请求交给引擎，不监听任何网络端口。写入的开关
   （`Options.Writes`）打开之前只回答 `GET` 和 `HEAD`，cookie 和凭据都不会传入。路由、可以写入的
-  内容、副本的状态和 `settle` 见 docs/api.md 的 "Kept spaces on a phone"。
+  内容、副本的状态和 `settle` 见 docs/api.md 的 "Kept spaces on a device"。
 - **读取使用 `GET …/changes`**，因为手机没有 Git（2026-12-23 决定）。桌面继续用
   `upload-pack` 抓取。
   - 设备说明自己有哪个提交，得到有差异的文件和页面的文本，每部分最多 32 MiB。由引擎计算

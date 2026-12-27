@@ -21,10 +21,12 @@ let engine: FakeEngine | undefined
 let net: ReturnType<typeof badWire>
 let id = ''
 let offline = false
+// The engine is not there.
+let gone = false
 beforeEach(() => {
   localStorage.clear()
   forgetPlaces()
-  offline = false
+  offline = gone = false
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
 })
 afterEach(async () => {
@@ -55,6 +57,7 @@ const icon = () => document.querySelector('[data-slot="save-state"]')?.getAttrib
 const pages = () => app!.fx.data.spaces.find((s) => s.info.id === app!.space)!.pages
 const onServer = () => (app!.fx.on(app!.space)('GET', `/pages/${id}`) as { body: Page }).body
 const link = (page = id) => document.querySelector(`main a[href$="/p/${page}"]`)
+const said = () => [...document.querySelectorAll('[data-sonner-toast]')].map((e) => e.textContent).join('\n')
 // (That something was saved to the server is a word to the engine, and no write.)
 const deviceWrites = () => engine!.asked.filter((a) => a.method !== 'GET' && !/\/(settle|saved)$/.test(a.path))
 const asks = () =>
@@ -93,7 +96,11 @@ async function start(o: { kept?: boolean; readOnly?: boolean; engine?: boolean }
     else {
       engine = fakeEngine(fx, { online: () => !offline, readOnly: o.readOnly })
       if (kept) engine.keep(info.id)
-      globalThis.fetch = engine.wire(net.wire)
+      const wire = engine.wire(net.wire)
+      globalThis.fetch = (input, init) =>
+        gone && String(input).startsWith('/device/')
+          ? Promise.resolve(new Response('{"error":"closed"}', { status: 503 }))
+          : wire(input, init)
     }
     return `/s/${info.id}/recent`
   })
@@ -206,6 +213,52 @@ describe('typing while the connection goes and comes back', () => {
     await open()
     expect(words()).toBe('第一段太长')
   }, 60_000)
+})
+
+describe('the engine is gone', () => {
+  it('a page opened on its own text stays with the device: no conflict with it, and it is sent once', async () => {
+    await start()
+    await cut()
+    await open()
+    await write('甲')
+    await settle(() => deviceWrites().some((a) => a.path.endsWith('/draft')), 'the draft on the device', 750)
+    gone = true
+    await write('乙')
+    await back()
+    await open()
+    expect(words()).toBe('第一段甲乙')
+    await returns()
+    await nap(1500)
+    expect(asks()).toBe(false)
+    expect(net.writes().filter((r) => r.path.includes('/pages/'))).toEqual([])
+    await write('丙')
+
+    gone = false
+    await act(async () => engine!.changed())
+    await settle(() => onServer().body.includes('第一段甲乙丙'), 'the text on the server', 1500)
+    expect(asks()).toBe(false)
+    expect(pages().filter((p) => p.meta.title === '离线页')).toHaveLength(1)
+  }, 60_000)
+})
+
+describe('leaving a page without a connection', () => {
+  it.each([
+    ['the server’s', async () => (await open(), await write('甲'), await cut()), false],
+    ['the device’s', async () => (await cut(), await open(), await write('甲')), true],
+  ])(
+    'says nothing beside the row above the app: %s',
+    async (_, begin, isGone) => {
+      await start()
+      await begin()
+      gone = isGone
+      await write('乙')
+      await back()
+      await nap(1200)
+      expect(said()).not.toContain(t.editor.leaveFailed)
+      expect(said()).not.toContain(t.editor.leaveDrafted)
+    },
+    40_000,
+  )
 })
 
 describe('one number', () => {

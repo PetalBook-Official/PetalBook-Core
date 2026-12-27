@@ -119,7 +119,8 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     </Swap>
   )
 
-  const decline = () => (phase.is === 'sending' ? phase.stop() : signOutAsk.answer(null))
+  const stopping = phase.is !== 'asking' && !!phase.stopping
+  const decline = () => (asking ? signOutAsk.answer(null) : phase.stop?.())
   return (
     <QuestionFrame
       open={open}
@@ -128,7 +129,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
         if (asking) signOutAsk.close()
       }}
       onGone={() => !signOutAsk.shown()?.open && signOutAsk.gone()}
-      busy={phase.is === 'leaving'}
+      busy={phase.is === 'leaving' && !phase.stop}
       sheet
       data-slot="sign-out-question"
       className="data-[size=default]:sm:max-w-md"
@@ -218,16 +219,16 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
                 <Spinner />
                 {phase.is === 'sending' ? words.sending(phase.at, phase.of) : words.leaving}
               </span>
-              {/* (It stays while the session is being ended, so that the foot keeps its height.) */}
+              {/* (It stays where it cannot be pressed, so that the foot keeps its height.) */}
               <AlertDialogAction
                 ref={stop}
                 type="button"
                 variant="outline"
                 className={touchHit}
                 data-answer="stop"
-                busy={phase.is === 'sending' && phase.stopping && words.stop}
-                disabled={phase.is === 'leaving'}
-                onClick={() => phase.is === 'sending' && phase.stop()}
+                busy={stopping && words.stop}
+                disabled={!asking && !phase.stop}
+                onClick={() => !asking && phase.stop?.()}
               >
                 {words.stop}
               </AlertDialogAction>

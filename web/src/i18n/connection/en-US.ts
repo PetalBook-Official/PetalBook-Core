@@ -51,6 +51,8 @@ export const connectionEn: ConnectionMessages = {
     later: 'You can edit it when the connection returns.',
   },
   tryAgain: 'Try again',
+  // Starts what of the app has stopped.
+  restart: 'Restart',
   // The title and the sentence after it, as one text.
   whole: (title, body) => `${title}. ${body}`,
   part: 'This part could not be loaded.',

@@ -240,6 +240,13 @@ export async function signOutByShell(keep: boolean, changes: LeaveChanges = 'sen
   await (Object.keys(said).length ? current()!.call('account.signOut', said) : current()!.call('account.signOut'))
 }
 
+// Ends the sending of a sign-out that is under way, which rejects with `canceled` when nobody was signed out.
+export const stopsSignOut = () => has('account.signOut.cancel')
+export const stopSignOut = () =>
+  void current()!
+    .call('account.signOut.cancel')
+    .catch(() => undefined)
+
 // --- spaces kept on the device (docs/design/milestones/server-spaces-offline.md, §7) ---
 //
 // An app with an engine for the account lists `copies.set` and `copies.changed`, on a phone and on a computer. What there
@@ -269,6 +276,15 @@ export async function exportCopy(space: string): Promise<'done' | 'canceled' | '
     return (e as { code?: unknown } | null)?.code === 'canceled' ? 'canceled' : 'failed'
   }
 }
+// The app starts an engine that stays stopped. Whether it is there again.
+export const restartsEngine = () => has('engine.restart')
+export const restartEngine = (): Promise<boolean> =>
+  current()!
+    .call('engine.restart')
+    .then(
+      () => true,
+      () => false,
+    )
 // The engine is asked over the bridge, where the web view hands it no bodies.
 export interface EngineAnswer {
   status: number
