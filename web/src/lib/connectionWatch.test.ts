@@ -64,6 +64,14 @@ const goAway = async () => {
   expect(connection.state()).toBe('away')
 }
 
+it('somebody who comes back to a window beside others has the server asked at once', async () => {
+  await goAway()
+  const before = made('/ping').length
+  window.dispatchEvent(new Event('focus'))
+  await pass(10)
+  expect(made('/ping').length).toBe(before + 1)
+})
+
 describe('what is on screen and could not be read', () => {
   it('is read again after 15 seconds, a minute and then every five', async () => {
     answer = (url) => (url.includes('/ping') ? ok() : ok().then(() => ours('{"error":"internal"}', { status: 500 })))

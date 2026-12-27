@@ -1,8 +1,9 @@
-// Package phone is the engine as an app on a phone has it: one signed-in person
-// of one server, whose chosen spaces are kept on the device and can be read
-// without a network. What crosses to the app are strings, bytes, whole numbers
-// and a few small interfaces, so that a binding for each system adds nothing but
-// itself.
+// Package phone is the engine of an account as an app has it: one signed-in
+// person of one server, whose chosen spaces are kept on the device and can be
+// read without a network. An app on a phone has it built in; on a computer it
+// runs as "petalbook-engine account". What crosses to the app are strings,
+// bytes, whole numbers and a few small interfaces, so that each system adds
+// nothing but how they cross over (package wire).
 //
 // Everything of an account is in one folder of its own (account.go). Nothing on
 // the device is asked in the name of another person, and signing out is deleting
@@ -14,6 +15,7 @@ package phone
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -61,6 +63,10 @@ var (
 	ErrOpen = errors.New("the account is open already")
 	// ErrClosed: the engine was closed, or the account signed out.
 	ErrClosed = errors.New("the engine is closed")
+	// ErrLeft: the account is signed out, but not all of its files could be
+	// deleted, as when another program holds one. The next Open of any account and
+	// the next Forget try again.
+	ErrLeft = errors.New("not all files of the account are deleted yet")
 )
 
 // Options configure Open.
@@ -106,6 +112,7 @@ type Engine struct {
 	api     *localapi.Local
 	web     http.Handler // what Handle asks: api behind routes
 	sign    *signIn
+	files   sync.Mutex // held while a part of a file, or a file, is taken in
 
 	stop context.Context // ends the requests of Handle
 	end  context.CancelFunc
@@ -124,9 +131,15 @@ type Engine struct {
 	err    error          // of Close
 }
 
+// openRoom is the free space below which an account that does not open is taken
+// for one that has no room to: the database needs some to be read.
+const openRoom = 1 << 20
+
 // Open opens the folder of an account, or makes it. It asks no server, and goes
 // on with what the last run left. Accounts whose sign-out was cut short are
-// deleted first.
+// deleted first; what of them cannot be deleted stops nobody, but for ErrLeft: this
+// account was signed out itself, and its folder cannot be moved away yet. Without
+// room on the disk it is copies.ErrDiskFull.
 func Open(ctx context.Context, o Options) (*Engine, error) {
 	origin, err := copies.ParseOrigin(o.Origin, false)
 	if err != nil {
@@ -156,9 +169,12 @@ func Open(ctx context.Context, o Options) (*Engine, error) {
 		return nil, ErrOpen
 	}
 	var e *Engine
-	if err = finishRemovals(dir, root); err == nil {
+	if _, err = finishRemovals(dir, root, o.Logger); err == nil {
 		if err = os.MkdirAll(root, 0o700); err == nil {
 			e, err = open(ctx, o, root, true)
+		}
+		if err != nil && noRoom(o) {
+			err = fmt.Errorf("%w: %w", copies.ErrDiskFull, err)
 		}
 	}
 	if err != nil {
@@ -166,6 +182,14 @@ func Open(ctx context.Context, o Options) (*Engine, error) {
 		return nil, err
 	}
 	return e, nil
+}
+
+func noRoom(o Options) bool {
+	free, err := copies.FreeDisk(o.Dir)
+	if o.FreeDisk != nil {
+		free, err = o.FreeDisk()
+	}
+	return err == nil && free < openRoom
 }
 
 // open opens the folder root, which the caller has claimed and the engine gives
@@ -226,10 +250,11 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 			return nil, err
 		}
 	}
-	if e.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: e.mgr, State: e.state, MayWrite: func(id string) bool { return e.copies.MayWrite(id) == nil }, AutoCleanupTick: -1, Logger: o.Logger}); err != nil {
+	if e.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: e.mgr, State: e.state, MayWrite: func(id string) bool { return e.copies.MayWrite(id) == nil }, AutoCleanupTick: -1, MaxUpload: o.CacheLimit, Logger: o.Logger}); err != nil {
 		return nil, err
 	}
 	e.web = e.routes()
+	e.dropUploads(true)
 	e.stop, e.end = context.WithCancel(context.Background())
 	go e.tell()
 	if start {
@@ -574,6 +599,14 @@ func (e *Engine) letGo() {
 	if e.claims--; e.claims == 0 {
 		release(e.root)
 	}
+}
+
+// Closed says whether Close has begun, whatever called it: a sign-out that got
+// as far as deleting does.
+func (e *Engine) Closed() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.closed
 }
 
 // Close ends all work and closes the files. The next Open goes on.

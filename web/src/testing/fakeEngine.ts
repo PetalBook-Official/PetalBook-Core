@@ -1,4 +1,4 @@
-// A stand-in for the engine of a phone's app (docs/api.md, "Kept spaces on a phone: `/device/api`"), for tests only: a
+// A stand-in for the engine of a phone's app (docs/api.md, "Kept spaces on a device: `/device/api`"), for tests only: a
 // second fixture server that holds the kept spaces, asked below `/device/api`, and what the app says of it on the
 // bridge. It sends what it has when it is asked to settle, as the real one does by itself too. Never imported by the app.
 
@@ -43,6 +43,7 @@ export function fakeEngine(
   const device = createFixtureServer({ now: () => Date.now(), mode: 'accounts' })
   Object.assign(device.data, copyOf(server.data), { spaces: [] })
   const synced = new Map<string, SpaceData>()
+  const fetchedAt = new Map<string, number>()
   const said = new Map<string, { copy?: Item; items?: Item[]; conflicts?: Item[] }>()
   const asked: FakeEngine['asked'] = []
   const find = (d: FixtureServer, id: string) => d.data.spaces.find((s) => s.info.id === id)
@@ -126,16 +127,25 @@ export function fakeEngine(
             unsent: items.length,
             held: items.filter((x) => x.held).length,
             conflicts: conflictsOf(info.id).length,
-            synced: 1,
+            synced: fetchedAt.get(info.id) ?? 1,
             ...said.get(info.id)?.copy,
           }
         }),
       })
-    const [, id, what] = /^\/copies\/([^/]+)\/(unsent|settle|aside)$/.exec(path) ?? []
+    const [, id, what] = /^\/copies\/([^/]+)\/(unsent|settle|aside|saved)$/.exec(path) ?? []
     const space = decodeURIComponent(id ?? /^\/spaces\/([^/?]+)/.exec(path)?.[1] ?? '')
     if (!find(device, space)) return json({ error: 'not_found' }, 404)
     if (what === 'unsent') return json({ items: listOf(space), conflicts: conflictsOf(space) })
     if (what === 'settle') return json(settle(space))
+    // The real one fetches a moment later; one with changes of its own is not written over.
+    if (what === 'saved') {
+      if ((!o.online || o.online()) && itemsOf(space).length === 0) {
+        take(space)
+        fetchedAt.set(space, Date.now())
+        setTimeout(changed)
+      }
+      return json({})
+    }
     if (what === 'aside') {
       const copy = said.get(space)?.copy ?? {}
       if ((JSON.parse(body ?? '{}') as { shown?: number }).shown === copy.aside) {

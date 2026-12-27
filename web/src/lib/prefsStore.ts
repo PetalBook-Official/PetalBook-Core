@@ -4,6 +4,8 @@
 // written in batches by quiet commits that page history hides, with this browser as the fallback when there is no
 // personal space or nobody has signed in yet. Nothing of it is ever in a database.
 
+import { lastingStorage } from './lastingStorage'
+
 export interface PrefsStore {
   // The saved value of a key, or null when there is none or it cannot be read.
   read(key: string): unknown
@@ -22,14 +24,14 @@ export const browserPrefs: PrefsStore = {
   },
   write(key, value) {
     try {
-      localStorage.setItem(key, JSON.stringify(value))
+      lastingStorage()?.setItem(key, JSON.stringify(value))
     } catch {
       // The choice holds until the page is closed.
     }
   },
   remove(key) {
     try {
-      localStorage.removeItem(key)
+      lastingStorage()?.removeItem(key)
     } catch {
       // Nothing to forget.
     }

@@ -273,11 +273,11 @@ func TestTheRestIsForTheServer(t *testing.T) {
 			said[method+" /api/spaces/{space}"+m[2]] = true
 		}
 	}
-	if len(said) != 12 {
+	if len(said) != 14 {
 		t.Fatalf("the document: %q", slices.Sorted(maps.Keys(said)))
 	}
 	here := map[string]bool{}
-	for _, p := range written {
+	for _, p := range slices.Concat(written, added) {
 		here[p] = true
 	}
 	if !maps.Equal(said, here) {
@@ -302,7 +302,7 @@ func TestTheRestIsForTheServer(t *testing.T) {
 	for _, r := range [][2]string{{"PUT", "/pages/" + w.page1()}, {"POST", "/favorites"}, {"GET", "/tree"}, {"GET", "/pages/" + w.page1() + "/history"}} {
 		w.refused(t, r[0], "/api/spaces/"+w.kim.ID+r[1], obj{}, 404, "not_found")
 	}
-	for _, r := range [][2]string{{"GET", "unsent"}, {"POST", "settle"}} {
+	for _, r := range [][2]string{{"GET", "unsent"}, {"POST", "settle"}, {"POST", "saved"}} {
 		w.refused(t, r[0], "/api/copies/"+w.kim.ID+"/"+r[1], obj{}, 404, "not_found")
 	}
 }
@@ -562,7 +562,7 @@ func TestWhatIsKeptBesideASpaceIsTold(t *testing.T) {
 		if u := w.unsent(t); u.Aside != n {
 			t.Errorf("%d are told of, not %d", u.Aside, n)
 		}
-		for _, c := range w.e.State().view().Copies {
+		for _, c := range w.e.State().View().Copies {
 			if c.Space == w.bo.ID && c.Aside != n {
 				t.Errorf("%+v", c)
 			}
@@ -606,6 +606,7 @@ func TestEveryAnswerSaysThatItIsTheEngines(t *testing.T) {
 	says("GET", "/device/api/copies/ANOTHER/unsent", 404)
 	says("POST", of+"/aside", 200)
 	says("POST", of+"/settle", 200)
+	says("POST", of+"/saved", 200)
 	says("POST", "/device"+w.at+"/favorites", 409)
 	says("GET", "/elsewhere", 404)
 	w.srv.Grant("bo", w.bo.ID, copies.HeadReadOnly)

@@ -50,10 +50,11 @@ The web app talks to the server only through this API.
   `app_refused`, `app_session_scope`, `copy_removed` (403), `device_limit`,
   `signin_expired`, `signin_failed` and `signin_unfinished` (409); see "Offline copies: the routes of a device" and
   "The sign-in of an app, and the copies an organization sees".
-  An engine on a phone adds `online_only` (409); see "Kept spaces on a phone".
+  An engine on a phone adds `online_only` (409); see "Kept spaces on a device".
   The engine of an app (desktop or phone) answers `device_full` (507) when its
   device has no room left: what was to be written was not stored, and the page
-  keeps the text it sent.
+  keeps the text it sent. It answers `device_files_full` (507) to a file when
+  those that wait to be sent take all the room for attachments on the device.
 - **Cross-site requests.** These rules keep other web sites from using a
   browser to change pages, and in loopback-only mode from reading them. They
   apply to every request. With `--insecure-no-auth` a site that controls a DNS
@@ -342,10 +343,14 @@ registry tag): a choice saved there, else the browser's languages read as an
 `Accept-Language` list, else the default language the last `GET /api/session`
 reported (`defaultLanguage`, kept as `pb.lang.default`), else `en-US`. When the
 person picks a language, the web app saves it in the browser and, when signed
-in, sends `PATCH /api/account {"lang"}`. When a person signs in in a browser
-with no saved choice and their account's `lang` is another language, the web
-app takes the account's (it saves it and reloads once). The interface's texts
-are those of the language's content (`contentOf`); dates, numbers and lists are
+in, sends `PATCH /api/account {"lang"}`. Beside it `pb.lang.of` says whose
+choice it is: the person's id, or `""` when nobody was signed in, which makes it
+the choice of who signs in next. When a person signs in where they have chosen no
+language and their account's `lang` is another one, the web app takes the
+account's (it saves it, with `*` in `pb.lang.of`, and reloads once). So what
+somebody else chose, or what was only taken from an account, does not hold for the
+next person, and what a person chose here wins over their account. The
+interface's texts are those of the language's content (`contentOf`); dates, numbers and lists are
 formatted with the person's own tag (`en-GB` writes 17 December 2026); the
 page's `<html lang>` is the content's tag.
 
@@ -692,6 +697,80 @@ A desktop shell runs the engine as its child with the hidden flag
   Path=/; HttpOnly; SameSite=Strict`. A ticket that is unknown, spent or older
   than 30 seconds: `403`, no cookie. So the secret is never in a URL, and a
   ticket found later in a history is dead.
+
+### The engine of an account (`account`)
+
+`petalbook-engine account --dir DIR --app-launch [--listen 127.0.0.1:0]
+[--lock-wait 60s]` keeps the spaces of one signed-in person of one server for a
+desktop app: the engine of "Kept spaces on a device" over loopback. Only a shell
+runs it (contract version 1, the `api` of the ready line). The secret, `--listen`,
+the ready line and the end of stdin are those of `--app-launch` above. Before it
+listens it takes the lock of DIR, waiting up to `--lock-wait` for an older
+process. No account is open at the start. Logs go to standard error.
+
+**Every request** carries `Authorization: Bearer <secret>` and a loopback `Host`;
+otherwise `403 forbidden`. There is no cookie and no ticket.
+
+**The page's requests**, `/device/api/…`, are answered as "Kept spaces on a device"
+says, with `PetalBook-API: 1`. `503` without that header, with `closed` or another
+word as `error`, is no answer: no account is open, the process is stopping, or a
+write may or may not have been made.
+
+**The shell's calls** are `POST /account/<name>` with a JSON body, and
+`GET /account/state`. Success is `200` with the answer (`{}` where none is
+listed). A refusal is `409 {"code", "message", "server"}`: `code` is one of the
+words below, `message` is for a log only, and `server` is the server's own code
+with `refused` and `ended`. A body that cannot be read is `400`.
+
+`open`, `close`, `signOut` and `forget` run one at a time. `open` and `close` wait for
+their turn; `signOut` and `forget` never do, and are `canceled` at once while another
+of the four runs, so that nothing is deleted later than it was asked for. A call ends
+when the shell gives up on its request, but what had begun to delete goes on. `cancel`
+is for a sign-out of which the shell wants to hear the end.
+
+| Call | Body | Answer and notes |
+|---|---|---|
+| `open` | `origin`, `person`, `name`, `device`, `version`, `bridge`, `writes`, `metered`?, `proxy`?, `cacheLimit`? | Asks no server. `open` while an account is open. `disk_full` without room for the database, also to read. `left` when this account was signed out and its folder is still held by another program; no other account is stopped by that. `cacheLimit` 0 is 1 GiB |
+| `close` | none | Also when none is open |
+| `signOut` | `how`: `""`, `send`, `export` or `discard`; `exportTo` for `export`, a new folder outside DIR | Deletes what is kept. `unsent` for `""` with something unsent. After `left` the account is gone too; after any other word nothing was deleted and it stays open. The engine asks for a token during the call. While it runs, pages can be read and saves are refused. With `send` it takes as long as the connection does, up to 5 minutes in which nothing moves |
+| `cancel` | none | Ends every `signOut` and `forget` that has deleted nothing yet: its own answer is then `canceled`, and all is as it was. One that is past that ends as it would have. Answers at once |
+| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. `left` while files of this person's signed-out account remain |
+| `keep` | `space` | `{"id"}`, the space's |
+| `drop` | `space`, `sure`? | Also when there is no copy. `unsent` unless `sure`, when it may be the last copy of a change |
+| `export` | `space`, `dir`, a new folder outside DIR | Deletes nothing |
+| `state` | | The body of `GET /device/api/copies` |
+| `event` | `event`: `inFront`, `networkBack`, `signedInAgain`, `unlocked`, `metered` with `on`, `proxy` with `proxy` | `inFront` asks the server now; `networkBack` after being offline. There is no pause |
+| `token` | `ask`, and `token`, `notNow`, `ended` (`code`, `message`, `copies`, `remove`) or none of them | The answer to a line below. Also for an ask nobody waits for |
+
+`proxy` is what the system names for the server: `""` for the environment's,
+`direct` for none, or an `http`, `https`, `socks5` or `socks5h` address. With any
+other the account works as without a network, until an `event` names one that can be
+used. A loopback server is never reached through one.
+
+**The words**: `not_now`, `other_person`, `open`, `closed`, `paused`, `left`,
+`unsent`, `no_copy`, `disk_full`, `ended`, `refused`, `offline`, `canceled`,
+`failed`. The bindings of the phones have the same (`client/phone/wire`).
+`canceled` is only for a call that the shell or the end of the process ended, or
+that found another one under way; a network that does not answer in time is
+`offline`. After `left` the files that remain are in nobody's way: every later `open`
+and `forget` tries to delete them.
+
+**Lines on standard output** after the ready line, one JSON object each:
+
+- `{"type": "token", "ask": 7, "fresh": false}`: answer with the `token` call.
+  `fresh` says that the last token was refused. It is asked before every request
+  to the server; unanswered after 30 seconds is no token.
+- `{"type": "changed"}`, at most twice a second: `state` is another now.
+
+A shell ignores a line of another type, and reads all the time.
+
+**Ends.** At the end of stdin or at `SIGINT` or `SIGTERM` the engine takes no more
+requests, cancels a sign-out that has deleted nothing yet, and closes the account,
+which sends what it can for a few seconds. So it does when the shell was killed and
+nobody reads its output any more. The `token` call is answered until the
+process exits, so the shell goes on answering asks. After a kill every write that
+was answered is on the disk, and a sign-out that had begun to delete is finished
+by the next `open` or `forget`.
 
 `petalbook-engine version` prints `petalbook-engine <version>`, the version of
 the server built from the same commit. At `SIGINT` or `SIGTERM` the engine stops
@@ -6303,7 +6382,7 @@ that is not in it is fetched by its id first (as for an old version), and
 later readers share that fetch; files
 not in the cache that are asked for together (the images of a page) are
 fetched in one request. The answer
-is the same as now except that it carries `ETag` (the content id) instead of
+is the same as now except that its `ETag` is the content id and it has no
 `Last-Modified`, so a browser revalidates with `If-None-Match` and gets `304`
 (finding a file's last commit would cost a walk of the history); the other
 headers are as now, and `Range` works on both (see "`GET
@@ -9561,8 +9640,11 @@ through the page endpoints.
 
 The answer carries `X-Content-Type-Options: nosniff`, a
 `Content-Security-Policy` that forbids scripts and sandboxes the document,
-and `Cache-Control: private, no-cache` with `Last-Modified`, so a browser
-revalidates with `If-Modified-Since` and gets `304`. `Range` requests work.
+and `Cache-Control: private, no-cache` with `ETag` and `Last-Modified`, so a
+browser revalidates and gets `304`. `Range` requests work, and `If-Range` with
+the `ETag` goes on with a download that was cut, also of a file made a moment
+ago. The tag of a file of the space's own folder is made from its size, the
+time of its last write and which file it is, without reading it.
 The content type comes from the extension, for a fixed list of image, audio,
 video, PDF and plain-text types; those are sent `Content-Disposition:
 inline`. A PDF is sent without the policy header, because browsers' PDF
@@ -10785,7 +10867,7 @@ here answers `404` (as the drop area: the local engine has no to-dos yet).
 ### To-do
 
 ```json
-{"id": "01JF8Y2K3M", "title": "", "space": {"id": "6FAVM4ZE32", "name": "Home"},
+{"id": "019438a2c1f000002a", "title": "", "space": {"id": "6FAVM4ZE32", "name": "Home"},
  "page": "01FXPLAN04", "pageTitle": "交水电费", "access": "ok",
  "remindAt": "2026-12-22T01:00:00Z", "tz": "Asia/Shanghai",
  "email": true, "emailAllowed": true, "repeat": null,
@@ -10814,7 +10896,7 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 |---|---|---|
 | `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "emailAllowed": bool, "emailOffBy"?: "site"}`. `emailAllowed` is `todos.email` in effect for the site (`emailOffBy` is `"site"` when it is false), which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
 | `GET /api/todos/due?before=<RFC 3339>` | | `{"count": n}`: open to-dos with a time before `before` (the client sends the end of its local today), counted up to 100. The web asks it with the bell's poll. |
-| `POST /api/todos` | `{"title", "remindAt"?, "tz"?, "email"?}` | `201 To-do`, with no page. `email` defaults to `true`. |
+| `POST /api/todos` | `{"title", "id"?, "remindAt"?, "tz"?, "email"?}` | `201 To-do`, with no page. `email` defaults to `true`. With an `id` it is made once: see below. |
 | `GET /api/spaces/{space}/pages/{id}/todo` | | `{"todo": To-do \| null, "emailAllowed": bool, "emailOffBy"?: "site" \| "organization"}`: the caller's to-do on the page, and `todos.email` in effect for the page's organization (also when there is no to-do yet, so the picker knows before the first one is made whether to offer email). |
 | `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
 | `DELETE /api/spaces/{space}/pages/{id}/todo` | | `204`. |
@@ -10825,6 +10907,16 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 - `remindAt` is RFC 3339 with an offset. It is truncated to the minute and must lie
   between one minute ago and five years ahead; `tz` (an IANA zone, checked on the
   server) is required with it.
+- **An id of the device's own.** `id` in `POST /api/todos` is of the form of the
+  server's: 18 hexadecimal digits in lower case, the time in milliseconds in the
+  first 12, the rest chosen at random. Where the person has a to-do with that id the
+  answer is `200` with it as it is now, whatever else the body says: nothing is
+  written, no limit counts (neither of open to-dos nor of writes a minute) and no
+  reminder is planned. So one whose answer was lost is sent again for as long as it
+  takes. An id that is another person's, or not of that form, is `400 invalid` with the
+  same words. The server remembers no ids of to-dos that are gone: one that was
+  deleted on another device, or was done and went with the oldest past 200, before the
+  first device had its answer, is made again when that device sends it again.
 - `rev`, when given, must equal the row's (`409 todo_changed`, with the current
   To-do as `todo`, otherwise); without it the last write wins. Native clients that
   edit offline send it.
@@ -10839,7 +10931,7 @@ Errors:
 
 | Code | Status | When |
 |---|---|---|
-| `invalid` | 400 | a bad title, time, zone or cursor, a `repeat` / `rrule`, a scope header |
+| `invalid` | 400 | a bad title, time, zone or cursor, an `id` that cannot be used, a `repeat` / `rrule`, a scope header |
 | `not_found` | 404 | not the caller's, gone, or a space or page the caller cannot read (the same answer for all) |
 | `todo_changed` | 409 | `rev` does not match; the body has the current To-do |
 | `todos_full` | 409 | the caller has 1,000 open to-dos; `{"limit": 1000}` |
@@ -10893,6 +10985,49 @@ center and, when its email choice is on, by email.
   next Monday 9:00, and the page's `date` fields), a custom date and time, and
   "Also send me an email" (hidden when `emailAllowed` is false, with the reason).
 - Phones: the picker is a bottom sheet; touch targets are 44px; no horizontal scroll.
+
+### In an app
+
+An app is usable without a connection, its to-dos too. The engine has no part in
+it: these routes take a browser session and no token, and a to-do is in no page.
+The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
+
+- **The copy.** The to-dos of the spaces kept on the device, and those with no
+  page, are kept with the last answers of the server and go with them at
+  sign-out. All are read shortly after a start, when the connection is back,
+  when a space is kept or let go, and every 15 minutes in a window somebody looks
+  at; between those, every answer is put into the copy. Of other spaces only that
+  there are some is noted, and the list says that they are missing.
+- **The changes.** Each is written to the device first (`localStorage`,
+  `pb.todo-out.<person>`) and sent from there by one window. Several changes of one
+  to-do that was not sent yet are one. A change whose answer does not come within 3
+  seconds counts as made on the device. Where the device has no room for it, it goes
+  straight to the server; without a connection the person is told.
+- **Once.** A new to-do has its `id` from the device, the same in every window, and is
+  sent with it until there is an answer. Changing, finishing and deleting name it from
+  the first moment. One that was never sent is deleted on the device alone; one that
+  may have arrived is deleted on the server. The to-do of a page is named by its page.
+- **Changed elsewhere meanwhile.** A change carries `rev`. On `409 todo_changed` it is
+  looked at field by field (title, time, email, done): what is as the person wanted
+  is made; the rest is sent on the new revision. Only a field that somebody else set after
+  a sending whose answer was lost stays as it is, as nobody can tell which came last,
+  and the person is told.
+- **Each to-do for itself.** What is about one to-do goes in order; one that the server
+  cannot take now (an organization that asks for its sign-in, a fault) does not
+  hold up the others, and goes after them the next time. After five in a row that
+  failed the rest waits for the next time, a minute later. All that is about a to-do by
+  its id is asked in the personal home, so that it does not depend on an organization
+  the person may have left.
+- **What passed meanwhile.** A time that has passed goes out as the present minute,
+  so the reminder comes late, and comes. A new to-do that was given another time or
+  finished since goes without the old time. A to-do of a page the server does not have
+  yet waits for the page.
+- **Refused** (`todos_full` and the like): always said, where it was asked for if that is
+  still on the screen, otherwise in the next window somebody looks at. A new to-do
+  stays on the device and in the list, and is sent again when there may be room: after one
+  was finished or deleted, when the list has room, or when the person sends what is
+  left before signing out. Any other change is dropped.
+- Changes that were not sent are named before the person signs out, with the texts.
 
 ### Not in this step
 
@@ -14248,12 +14383,13 @@ An item is `{"user": {"id", "username", "name"}, "space": {"id", "name"}, "insta
 yet that the copy is gone) or `removed`. `seen` is exact to the day. `lastFetch`,
 `unsentAt`, `removalAsked` and `removed` are left out while there is nothing to say.
 
-## Kept spaces on a phone: `/device/api`
+## Kept spaces on a device: `/device/api`
 
-A phone app has the engine in it (`client/phone`), which keeps spaces of one person of
-one server on the device. The app hands it each request of the web app whose address
-begins with `/device/api/` (`docs/design/apps.md` §6.9). Nothing listens on the network,
-and no cookie, credential or `Authorization` reaches it. The page chooses by the address
+An app has an engine that keeps spaces of one person of one server on the device, and
+hands it each request of the web app whose address begins with `/device/api/`
+(`docs/design/apps.md` §6.9). A phone app has it inside (`client/phone`), and nothing
+listens on the network; a desktop app runs it as a process of its own on the loopback
+address ("The engine of an account"). No cookie, credential or `Authorization` of the page's reaches it. The page chooses by the address
 whom it asks, a server (`/api`) or the device.
 
 **The routes are the server's.** `/device/api/<route>` is asked and answers as
@@ -14271,13 +14407,17 @@ that ended, is shown as it is.
 Changes come and go, and an attachment is fetched when a person opens it; none is fetched
 otherwise.
 
-**Writing has a switch**, `Options.Writes`, which the app does not set yet. While it is
+**Writing has a switch**, `Options.Writes`, which the phone apps do not set yet and the
+desktop app does. While it is
 off, every request but `GET` and `HEAD` is `403 no_permission`, an earlier version of a
 page is `503 not_cached`, and `/device/api/copies` with what is below it is not answered.
 What follows holds when it is on. A write needs `Content-Type: application/json`, and may
 have `PetalBook-Request` (see "Answers that never came"). Every answer of the engine's
 has `PetalBook-API: 1`, refusals and those of `/device/api/copies` too: the page takes one
-without it for something else's.
+without it for something else's. A `503` without it is an app whose engine does not
+answer now. With `{"error": "stopped"}` the app has tried to start it again and has given
+up: the page says so, and a person starts it (`engine.restart`,
+`docs/design/milestones/server-spaces-offline.md` §7). Any other `error` passes by itself.
 
 | Written on the device | Route below `/device/api/spaces/{space}` |
 |---|---|
@@ -14286,11 +14426,12 @@ without it for something else's.
 | Properties | `PATCH /pages/{id}/props` |
 | New, moved and deleted pages | `POST /pages`, `POST /pages/{id}/move`, `DELETE /pages/{id}`, `POST /pages/batch` |
 | Folders | `POST /folders`, `POST /folders/move`, `DELETE /folders` |
+| Pictures and files | `PUT /uploads/{upload}`, then `POST /pages/{id}/assets`; see "A picture or a file" |
 
 - **`200` says that it is on the disk** of the device, in the file and in the record of
   what is not sent. It says nothing of the server.
 - **Everything else is `409 online_only`**: it is there when the space is asked of the
-  server. That is every other write (attachments, import, pins, favorites, views, tags,
+  server. That is every other write (import, pins, favorites, views, tags,
   types, templates, preferences and all that is kept under `.petalbook/`), and the
   history of a page with its earlier versions. Nothing was changed.
 - **A move or deletion of a folder that would change the settings of the space too**, as
@@ -14299,6 +14440,57 @@ without it for something else's.
   device, which holds pages and lists the rest.
 - `403 no_permission` is a space that this person may only read, or may not write in now.
   A text that is refused stays in the page, and a draft stays where it is.
+
+### A picture or a file
+
+A request to the device has its body in one piece, on Android as text. So a file goes in
+parts, one after the other, and is then added to its page. A web view may send a request
+again by itself after a lost connection: after `409 conflict` the page begins once more,
+and a file that is there already is not there twice.
+
+1. `PUT /device/api/spaces/{space}/uploads/{upload}` with
+   `{"at": 0, "size": 4900000, "data": "…"}`: `size` is the length of the whole file, `at`
+   where the part begins, and `data` the part in Base64, at most 2 MiB of the file.
+   `upload` is a new name for each file, 1 to 64 of `a`-`z`, `0`-`9` and `-`. The answer is
+   `{"have": 2097152}`, how much of the file is there. The same part again changes nothing;
+   one that does not follow is `409 conflict`, and the file begins again under a new name.
+2. `POST /device/api/spaces/{space}/pages/{id}/assets?name=` with
+   `{"upload": "…", "size": 4900000}`. It answers as the server does to an upload:
+   `{"path", "name", "size"}`. The file is then on the disk, is read at `files/…` like
+   every other, and counts as not sent. `409 conflict` when it is not there whole. The
+   parts are gone after any answer. The same request again, with the same `upload`, is
+   answered the same for an hour, also after a start: who did not get the answer asks
+   again and does not send the file a second time, for which there may be no room.
+
+Parts that nobody goes on with are deleted after an hour, and at the next start of the
+app. Both requests are refused, and nothing is kept, with
+
+| Answer | When |
+|---|---|
+| `403 no_permission` | The space may not be written in now |
+| `413 file_too_large` | It is larger than the server lets a file be; `limit` is that size. The device asks the server again before it refuses, when it can |
+| `507 device_full` | Less than 64 MiB would be left free on the device |
+| `507 device_files_full` | The files that wait to be sent would take more than the room for attachments on this device (500 MiB on a phone, 1 GiB on a desktop) |
+
+A page that was read from the server and is still open when the connection goes stays the
+server's until it is opened again. **A file added to it then goes to the device, and to
+the server before the text that shows it**: before the web app sends the server a text
+that names a file in `unsent`, it asks for `settle`. While the file is still not sent the
+text waits like one without a connection. When the file is `held` the person is told that
+the page cannot be saved with it. `409 online_only` when the copy does not have the page.
+
+A file goes to the server once: its bytes first (`PUT /api/app/blobs/{sha256}`), then the
+change of the page that shows it. A page and its files are never in different changes,
+unless no change could hold them all; then the files go first. Text that has no new file
+goes before, and what is written while a large file is on its way goes meanwhile. **When
+the bytes do not get through, only that page waits**: they are tried again after 1 minute,
+then less often, up to every 30 minutes, and at once when the network is back or the
+person asks for a sync. A file begins at its start each time. What the server does not
+take is held with its page, and both stay on the device. A file that is held and that no
+page and no draft shows any more is taken out of the space and kept beside it, see
+`settle`. Once the server has the file it is an attachment like the others:
+in the cache, from which the least recently used go. Files that wait are never let go, and
+their size is taken off what the cache may have.
 
 ### `GET /device/api/copies`
 
@@ -14320,7 +14512,7 @@ and asks no server. The app says when to ask again, with the event `copies.chang
 | `unsent` | How many pages and files have something the server does not have. **Each counts once**, whatever was done to it: a page with a draft, one that was moved and changed, and a deleted one are 1 each. Those in `held` are among them |
 | `held` | How many of them the server does not take. They stay on the device, and the others are sent |
 | `conflicts` | Of how many pages both versions were kept, in the last change that had such a page, since the app started |
-| `aside` | How many texts are kept beside the space that the person was not told of yet, see `POST …/aside` below. Left out when it is 0 |
+| `aside` | How many texts and files are kept beside the space that the person was not told of yet, see `POST …/aside` below. Left out when it is 0 |
 | `synced`, `keptUntil`, `next` | Milliseconds since 1970: the last sync; until when a copy is held that the server does not give any more; the next try. Left out when there is none |
 
 ### `GET /device/api/copies/{space}/unsent`
@@ -14392,7 +14584,8 @@ there is none.
 When a server was put back to an older state, the device takes over what it has, and may
 have had the last copy of a newer text. That is not sent by itself. It is kept beside the
 space, and is in what `ExportUnsent` writes, in the folder for kept files. So is what
-was damaged, or had no place in the space.
+was damaged, or had no place in the space, and a file that was held and that nothing shows
+any more (see `settle`).
 
 The page says that there are `aside` such texts and how long they stay, and offers the
 export, where the app can export one space (`copies.export`, server-spaces-offline.md §7);
@@ -14406,13 +14599,28 @@ number by now nothing is noted, and the answer is that number. **A text is delet
 days after the page has said so, never before that**, and a wrong date does not shorten
 the time. `400 invalid` for a number below 0, `404 not_found` as above.
 
+### `POST /device/api/copies/{space}/saved`
+
+The page saved something in the space to the server, so the device fetches it soon and not
+with the next minute: 6 seconds after the last such call, 30 seconds after the first at
+most, and once more 6 seconds later when there was nothing new. It answers `{}` at once,
+without waiting for that. The page may call it after every save; it does not for drafts. An
+engine without this route answers `404`, which the page ignores. `404 not_found` when the
+space is not kept here.
+
 ### `POST /device/api/copies/{space}/settle`
 
 Before a space is asked of the server again: writes the drafts of the space to its files,
 sends everything, takes in what the server has, and then looks on the disk whether
 anything is left that the server does not have. `unsent` alone would not do: it is the
-number of the last look. The body is `{}`. It takes as long as the sending; a request that
+number of the last look. It takes as long as the sending; a request that
 is given up ends it, and nothing is lost by that.
+
+An attachment that the server does not take, and that no page, draft or setting of the
+copy shows any more, would be in the way for good. It is moved out of the space and kept
+beside it, as under `aside`: the person is told, can save it, and it is deleted 30 days
+after that. The body names those that texts of the page show which the device does not
+have, `{"shown": ["assets/01JD3K8Q7Z/film.mp4"]}`, and they stay; `{}` when there are none.
 
 ```json
 {"settled": false, "reason": "held", "unsent": 1}

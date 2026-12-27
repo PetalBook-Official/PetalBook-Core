@@ -5,7 +5,7 @@ import { formatBytes } from '@/lib/bytes'
 import type { Copy, DeviceConflict, DeviceItem } from '@/lib/deviceCopies'
 
 type Why = keyof typeof tk.why
-// The words of the engine (docs/api.md, "Kept spaces on a phone"), and which text says each of them. The list of all of
+// The words of the engine (docs/api.md, "Kept spaces on a device"), and which text says each of them. The list of all of
 // them is i18n/deviceCodes.json; one that is on no list here fails its test.
 
 /** Why the server does not take a page or a file. */

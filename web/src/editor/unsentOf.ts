@@ -7,16 +7,19 @@
 
 import type { DocJSON } from '@/markdown'
 import { captureSpace, noteBody, takeCapture } from '@/lib/capture'
+import { editOps, peopleWithOps, textOfOp, unsentOps } from '@/lib/todoOutbox'
 import { dismissRescued, rescuedTexts } from '@/lib/rescuedText'
+import { TEMPLATE_KEYS } from '@/lib/templateDrafts'
 import { dropOldSource, loadRawSource, OLD_PREFIX, RAW_PREFIX, readOldSource } from '@/source/rawSources'
 import { browserStorage, clearHeld, DRAFT_KEYS, readDraft, sharedPageOf, type StoredDraft } from './draftStore'
 import { letGo } from './letGo'
 
 // page: a page's own draft. aside: a second text of a page, from another window. shared: of a page that is shared on its
 // own. source: source text whose header does not read. note: a quick note. template: one that met a newer version.
+// todo: something done to a to-do in an app (lib/todoOutbox), by the key of it.
 // unread: a draft in a format this version does not read. device: a change in a space an app keeps on the device, which
 // is no text of this window (lib/deviceCopies has them; components/layout/useSignOut adds them).
-export type UnsentKind = 'page' | 'aside' | 'shared' | 'source' | 'note' | 'template' | 'unread' | 'device'
+export type UnsentKind = 'page' | 'aside' | 'shared' | 'source' | 'note' | 'template' | 'todo' | 'unread' | 'device'
 
 export interface UnsentText {
   kind: UnsentKind
@@ -37,7 +40,6 @@ export interface UnsentText {
   goes: 'send' | 'stays'
 }
 
-const TEMPLATE_KEYS = 'pb.template-draft.'
 const NAME_MOST = 80
 
 const decode = (part: string | undefined): string => {
@@ -60,7 +62,7 @@ const firstWords = (markdown: string): string => {
   }
   return ''
 }
-function wordsIn(node: DocJSON | undefined): string {
+export function wordsIn(node: DocJSON | undefined): string {
   if (typeof node?.text === 'string') return node.text
   let words = ''
   for (const child of Array.isArray(node?.content) ? node.content : []) {
@@ -172,6 +174,18 @@ export function unsentOf(person: string | null, unread = false): UnsentText[] {
           goes: 'stays',
         })
   }
+  for (const who of person === null ? peopleWithOps() : [person])
+    for (const o of unsentOps(who))
+      found.push({
+        kind: 'todo',
+        id: `${who}\n${o.key}`,
+        ref: '',
+        space: '',
+        raw: textOfOp(o),
+        savedAt: o.at,
+        name: cut(o.name),
+        goes: 'send',
+      })
   // One that was put aside and is the page's own as well is one text.
   const own = new Set(found.filter((x) => x.kind !== 'aside').map((x) => x.token))
   // (The storage has no order. Those that have no time come before.)
@@ -215,7 +229,11 @@ export function deleteTexts(list: UnsentText[]): void {
   for (const x of list) {
     if (x.kind === 'source') dropOldSource(x.ref, { rev: '', text: x.raw! })
     else if (x.kind === 'note') takeCapture(x.id, x.raw!)
-    else if (x.kind === 'template' || x.kind === 'unread')
+    else if (x.kind === 'todo') {
+      const [who, key] = x.id.split('\n')
+      // (What was done since they were asked is not what they answered about.)
+      editOps(who, (ops) => ops.filter((o) => o.key !== key || textOfOp(o) !== x.raw))
+    } else if (x.kind === 'template' || x.kind === 'unread')
       try {
         if (storage.getItem(x.id) === x.raw) storage.removeItem(x.id)
       } catch {

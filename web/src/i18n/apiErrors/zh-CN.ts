@@ -45,6 +45,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   not_cached: (p) =>
     p.wait ? `这个空间的内容还不在服务器上，请 ${p.wait}后再试。` : '这个空间的内容还不在服务器上，请稍后再试。',
   online_only: '联网后可用。',
+  device_files_full: '等待发送的文件已占满此设备上的附件空间。请联网发送这些文件后重试。',
   device_full: '此设备的存储空间已满。请腾出空间后重试。',
   no_move: '该空间尚未迁移过。',
   restoring: (p) => (p.eta ? `这个空间正在恢复，约 ${p.eta} 秒，请稍后再试。` : '这个空间正在恢复，请稍后再试。'),

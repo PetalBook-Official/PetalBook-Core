@@ -9,7 +9,8 @@ import { docToMarkdown, markdownToDoc } from '@/markdown'
 import type { UnreadPlan } from '@/editor/draftRestore'
 import { draftRefFor, draftsToOpen, type StoredDraft } from '@/editor/draftStore'
 import { parseMark } from '@/editor/editMark'
-import { lastRead } from '@/editor/lastRead'
+import { lastRead, type LastRead } from '@/editor/lastRead'
+import { goesOn } from '@/lib/ownTexts'
 import { knownPage } from './PageHead'
 
 export interface UnreadPage {
@@ -18,16 +19,27 @@ export interface UnreadPage {
   error: ApiError
 }
 
+// What was read of the page before the app was ended, where the text was typed on that.
+function readBefore(copy: StoredDraft, seen: Page | null | undefined): LastRead | undefined {
+  if (!seen || (seen.draft?.baseRev ?? seen.rev) !== copy.baseRev) return undefined
+  return { token: copy.token, page: seen, body: (seen.draft ?? seen).body }
+}
+
 /** `mayWrite`: as far as the space says it; a page can let somebody edit it who only reads the space. */
 export function unreadPage(
   qc: QueryClient,
   { space, id, userId, mayWrite }: { space: string; id: string; userId: string; mayWrite: boolean },
   error: ApiError,
+  // In an app, of a space that is with the device: the page as it was last read here, in this start or one before, and as
+  // the device has it. A text the server has as its draft opens then too.
+  here?: { seen: Page | null; device: Page | null; synced: number },
 ): UnreadPage | null {
   const ref = draftRefFor(userId, space, id)
   const copy = draftsToOpen(ref).local
-  if (!copy || copy.confirmed !== undefined) return null
-  const was = lastRead(ref)
+  if (!copy || (copy.confirmed !== undefined && !here)) return null
+  // Others wrote after it, and the device has that.
+  if (here?.device && !goesOn(copy, here.device, here.synced)) return null
+  const was = lastRead(ref) ?? readBefore(copy, here?.seen)
   if (!mayWrite && !was?.page.pageAccess) return null
   // Only the title was written, say: without the text it stands over there is nothing to show, and an empty page would
   // be a lie that could be written on.

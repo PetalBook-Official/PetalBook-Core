@@ -17,6 +17,7 @@ import { QuestionFrame, takeTurn } from '@/components/ui/question'
 import type { UnsentText } from '@/editor/unsentOf'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
+import { ttd } from '@/i18n/todos'
 import { touchHit } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 import { BESIDE, NAMED, signOutAsk, type Asks, type Shown } from './signOutAsk'
@@ -49,6 +50,7 @@ export function SignOutQuestion() {
 function nameOf(x: UnsentText): string {
   const words = t.unsent.signOut
   const name = x.name || t.editor.untitled
+  if (x.kind === 'todo') return ttd.unsent(name)
   return x.kind === 'note' ? words.note(name) : x.kind === 'template' ? words.template(name) : name
 }
 
@@ -71,6 +73,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
   // Changes of kept spaces are among them.
   const ofDevice = texts.some((x) => x.kind === 'device')
   const asking = phase.is === 'asking'
+  const others = texts.some((x) => x.kind !== 'device')
   // The ones that failed are the news.
   const named = (left ? [...texts].sort((a, b) => Number(b.goes === 'send') - Number(a.goes === 'send')) : texts).slice(
     0,
@@ -119,7 +122,8 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     </Swap>
   )
 
-  const decline = () => (phase.is === 'sending' ? phase.stop() : signOutAsk.answer(null))
+  const stopping = phase.is !== 'asking' && !!phase.stopping
+  const decline = () => (asking ? signOutAsk.answer(null) : phase.stop?.())
   return (
     <QuestionFrame
       open={open}
@@ -128,7 +132,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
         if (asking) signOutAsk.close()
       }}
       onGone={() => !signOutAsk.shown()?.open && signOutAsk.gone()}
-      busy={phase.is === 'leaving'}
+      busy={phase.is === 'leaving' && !phase.stop}
       sheet
       data-slot="sign-out-question"
       className="data-[size=default]:sm:max-w-md"
@@ -164,9 +168,15 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
               {note}
             </p>
           </Reveal>
-          {/* (Of changes the line above says it.) */}
-          {!broken && (!ofDevice || left) && (
-            <p>{ofDevice ? tk.signOut.removes : keeps ? words.about : words.keepsNot}</p>
+          {ofDevice ? (
+            <>
+              <p>{tk.signOut.cannotStay}</p>
+              {exports && others && <p>{tk.signOut.othersStay}</p>}
+              {/* (Before a round of sending the line under the title says it.) */}
+              {left && <p>{tk.signOut.gone}</p>}
+            </>
+          ) : (
+            <p>{keeps ? words.about : words.keepsNot}</p>
           )}
         </div>
       )}
@@ -183,21 +193,23 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
               >
                 {broken ? tk.signOut.broken.delete : words.delete}
               </AlertDialogAction>
-              <AlertDialogAction
-                ref={keep}
-                type="button"
-                variant="outline"
-                className={touchHit}
-                data-answer={exports ? 'export' : 'keep'}
-                disabled={!broken && !keeps && !exports}
-                onClick={() => {
-                  if (!broken) return signOutAsk.answer(exports ? 'export' : 'keep')
-                  signOutAsk.answer(null)
-                  signOutAsk.close()
-                }}
-              >
-                {broken ? tk.signOut.broken.stay : exports ? tk.signOut.export : words.keep}
-              </AlertDialogAction>
+              {broken || exports || !ofDevice ? (
+                <AlertDialogAction
+                  ref={keep}
+                  type="button"
+                  variant="outline"
+                  className={touchHit}
+                  data-answer={exports ? 'export' : 'keep'}
+                  disabled={!broken && !keeps && !exports}
+                  onClick={() => {
+                    if (!broken) return signOutAsk.answer(exports ? 'export' : 'keep')
+                    signOutAsk.answer(null)
+                    signOutAsk.close()
+                  }}
+                >
+                  {broken ? tk.signOut.broken.stay : exports ? tk.signOut.export : words.keep}
+                </AlertDialogAction>
+              ) : null}
               {!broken && (
                 <AlertDialogAction
                   ref={send}
@@ -218,16 +230,16 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
                 <Spinner />
                 {phase.is === 'sending' ? words.sending(phase.at, phase.of) : words.leaving}
               </span>
-              {/* (It stays while the session is being ended, so that the foot keeps its height.) */}
+              {/* (It stays where it cannot be pressed, so that the foot keeps its height.) */}
               <AlertDialogAction
                 ref={stop}
                 type="button"
                 variant="outline"
                 className={touchHit}
                 data-answer="stop"
-                busy={phase.is === 'sending' && phase.stopping && words.stop}
-                disabled={phase.is === 'leaving'}
-                onClick={() => phase.is === 'sending' && phase.stop()}
+                busy={stopping && words.stop}
+                disabled={!asking && !phase.stop}
+                onClick={() => !asking && phase.stop?.()}
               >
                 {words.stop}
               </AlertDialogAction>

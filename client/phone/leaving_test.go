@@ -5,12 +5,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/copies/copiestest"
+	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/space"
 )
@@ -284,5 +286,120 @@ func TestASignOutThatCannotBegin(t *testing.T) {
 	}
 	if e = w.open(t, "bo"); len(e.State().Spaces) != 1 {
 		t.Fatalf("%+v", e.State())
+	}
+}
+
+// A file of a signed-out account that cannot be deleted is in nobody's way: not
+// in another person's, and not in that of the same one who signs in again.
+func TestFilesThatStayAreInNobodysWay(t *testing.T) {
+	w, e := newWriting(t)
+	w.edit(t, e, mine)
+	defer func() { removeTree = spaces.RemoveAll }()
+	removeTree = func(string) error { return errors.New("a file is in use") }
+	for range 2 { // what stays of the first time does not stop the second
+		if err := e.SignOut(t.Context(), copies.DiscardThem, ""); !errors.Is(err, ErrLeft) {
+			t.Fatalf("%v", err)
+		}
+		if err := w.open(t, "kim").Close(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if e = w.open(t, "bo"); len(e.State().Spaces) != 0 {
+			t.Fatalf("%+v", e.State())
+		}
+	}
+	if err := e.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Whoever asks for the files of this account to go hears that some are left.
+	if err := Forget(t.Context(), w.dir, w.srv.URL, "bo", copies.NotAsked, ""); !errors.Is(err, ErrLeft) {
+		t.Errorf("%v", err)
+	}
+	removeTree = spaces.RemoveAll
+	if err := Forget(t.Context(), w.dir, w.srv.URL, "kim", copies.NotAsked, ""); err != nil {
+		t.Error(err)
+	}
+	if got := holding(t, w.dir, ""); len(got) != 0 {
+		t.Errorf("left: %q", got)
+	}
+}
+
+// Where not even another name can be given, the account stays signed out, and
+// the others open all the same.
+func TestAFolderThatCannotBeRenamed(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("a folder closed to its owner is needed")
+	}
+	w, e := newWriting(t)
+	if err := w.open(t, "kim").Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(w.dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(w.dir, 0o700)
+	if err := e.SignOut(t.Context(), copies.DiscardThem, ""); !errors.Is(err, ErrLeft) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := w.tryOpen(w.dir, "bo"); !errors.Is(err, ErrLeft) {
+		t.Fatalf("%v", err)
+	}
+	if err := Forget(t.Context(), w.dir, w.srv.URL, "bo", copies.DiscardThem, ""); !errors.Is(err, ErrLeft) {
+		t.Fatalf("%v", err)
+	}
+	kim, err := w.tryOpen(w.dir, "kim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := kim.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(w.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if e = w.open(t, "bo"); len(e.State().Spaces) != 0 {
+		t.Fatalf("%+v", e.State())
+	}
+}
+
+// Given up before the mark, a sign-out deletes nothing, whatever was chosen.
+func TestASignOutThatIsGivenUp(t *testing.T) {
+	w, e := newWriting(t)
+	w.sent.off.Store(true)
+	w.edit(t, e, mine)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer func() { step = func(string) {} }()
+	step = func(name string) {
+		if name == "settled" {
+			cancel()
+		}
+	}
+	if err := e.SignOut(ctx, copies.DiscardThem, ""); !errors.Is(err, context.Canceled) {
+		t.Fatalf("%v", err)
+	}
+	w.edit(t, e, "more")
+	if len(holding(t, w.dir, mine)) == 0 {
+		t.Error("the text is gone")
+	}
+}
+
+// An account that cannot be opened for want of room says so.
+func TestOpenedWithoutRoom(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	e := w.open(t, "bo")
+	if err := e.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(e.root, "local.db")
+	if err := errors.Join(os.Remove(file), os.Mkdir(file, 0o700)); err != nil { // it opens no more
+		t.Fatal(err)
+	}
+	if _, err := w.tryOpen(w.dir, "bo"); err == nil || errors.Is(err, copies.ErrDiskFull) {
+		t.Fatalf("with room: %v", err)
+	}
+	w.freeDisk = func() (int64, error) { return 4 << 10, nil }
+	if _, err := w.tryOpen(w.dir, "bo"); !errors.Is(err, copies.ErrDiskFull) {
+		t.Fatalf("%v", err)
 	}
 }

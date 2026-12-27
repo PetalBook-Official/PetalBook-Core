@@ -39,6 +39,14 @@ const routes = (
 )
 
 const ids: Record<string, string> = {}
+const membership = (userId: string) => ({
+  userId,
+  role: 'member' as const,
+  via: 'invite' as const,
+  state: 'active' as const,
+  emergency: false,
+  joined: '2026-01-01T00:00:00Z',
+})
 // `member`: the person at the console is one of Acme's people (else their reach there is the scope list alone).
 async function open(
   path: (id: Record<string, string>) => string,
@@ -61,14 +69,7 @@ async function open(
         // Acme has someone to list besides the person at the console.
         if (!member && d.auth.users.length < 2) addPerson(d, 'ines')
         // An organization's people are its memberships (3.7); the person at the console is not one of them (their reach is the scope list).
-        d.admin.members[ids.acme] = d.auth.users.slice(member ? 0 : 1, 2).map((u) => ({
-          userId: u.id,
-          role: 'member',
-          via: 'invite',
-          state: 'active',
-          emergency: false,
-          joined: '2026-01-01T00:00:00Z',
-        }))
+        d.admin.members[ids.acme] = d.auth.users.slice(member ? 0 : 1, 2).map((u) => membership(u.id))
       },
     },
     entries: () => [path(ids)],
@@ -344,6 +345,8 @@ describe("the console's scope selector", () => {
       me.siteAdmin = false
       me.role = 'member'
       me.permissions = MEMBER_PERMISSIONS
+      // Of another organization too: with one alone the session's own keys say all there is.
+      for (const id of [ids.acme, ids.beta]) d.admin.members[id] = [membership(me.id)]
     }
     const menu = (
       <SidebarProvider>
@@ -468,6 +471,18 @@ describe("the console's scope selector", () => {
       await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')
       expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual([tr.subject.manage])
       expect(checks().length).toBe(0)
+    })
+
+    it('asks nothing for a member of one organization, whose keys the session has said', async () => {
+      await openMenu('/admin', (d) => {
+        memberOf(d)
+        delete d.admin.members[ids.beta]
+      })
+      await settle(() => userButton() !== null, 'the user menu')
+      await click(userButton())
+      await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')
+      expect(adminItem()).toBeUndefined()
+      expect(m!.requests.some((r) => r.url === '/api/admin/scopes')).toBe(false)
     })
 
     it('shows the way into the console in their menu; someone who administers nothing gets neither', async () => {

@@ -2,11 +2,11 @@ import { useState, useSyncExternalStore } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { useBarPresence } from '@/components/ui/floating-bar'
-import { tcn } from '@/i18n/connection'
+import { tcn, tcnHere } from '@/i18n/connection'
 import { awayNotice } from '@/lib/awayNotice'
 import { connectionLabel, longLoading } from '@/lib/connectionWatch'
 import { useOfflineBar } from '@/lib/offlineBar'
-import { useTrying } from '@/lib/tryAgain'
+import { useTrying, useTryingEngine } from '@/lib/tryAgain'
 
 // What is said about the connection (lib/connectionLabel), at the bottom of the window over whatever page is open: it
 // takes no room from the page, and nothing moves when it comes and goes. On a phone it stands at the left, beside the
@@ -21,8 +21,10 @@ export function ConnectionLabel() {
   // still hears it from here, and only from here.
   const said = useSyncExternalStore(awayNotice.subscribe, awayNotice.said)
   const [hidden, setHidden] = useState(said)
-  const { told, here } = useOfflineBar()
-  const trying = useTrying()
+  const { told, here, engine } = useOfflineBar()
+  const [ofServer, ofEngine] = [useTrying(), useTryingEngine()]
+  const trying = engine ? ofEngine : ofServer
+  const top = engine ? tcnHere : tcn
   const atTop = here && label === 'away'
   // (What it was at last holds while the bar goes.)
   if (label === 'away' && hidden !== said) setHidden(said)
@@ -51,7 +53,7 @@ export function ConnectionLabel() {
     >
       {here && (told === 'away' || told === 'back') && (
         <span className="sr-only">
-          {told === 'back' ? tcn.bar.back : trying === null ? tcn.label.away : tcn.bar[trying]}
+          {told === 'back' ? top.bar.back : trying === null ? top.label.away : top.bar[trying]}
         </span>
       )}
       {bar.render && bar.last && (

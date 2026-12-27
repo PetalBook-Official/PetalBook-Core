@@ -173,13 +173,19 @@ export const todoRoutes: Route[] = [
     '/api/todos',
     (c) => {
       const u = me(c)
+      // Sent before: it is there, as it is now, and nothing else is looked at.
+      const id: unknown = c.body.id
+      const there = mine(c).find((r) => r.id === id)
+      if (there) return view(c, there)
+      if (id !== undefined && (!/^[0-9a-f]{18}$/.test(String(id)) || c.data.todos.rows.some((r) => r.id === id)))
+        throw invalid('That id cannot be used for a new to-do.')
       reserved(c.body)
       const title = checkTitle(c.body.title)
       const time = 'remindAt' in c.body && c.body.remindAt !== undefined ? checkTime(c, c.body) : null
       room(c)
       const now = rfc3339(c.now())
       const row: TodoRec = {
-        id: newId(c.data, '01FT'),
+        id: typeof id === 'string' ? id : newId(c.data, '01FT'),
         title,
         space: null,
         page: null,

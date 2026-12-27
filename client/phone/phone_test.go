@@ -46,16 +46,17 @@ const (
 
 // world is a server with a space of bo's and one of kim's.
 type world struct {
-	srv      *copiestest.Server
-	bo, kim  *copiestest.Space
-	page     string // the first of bo's pages, which the second links to
-	dir      string
-	boApp    *app
-	kimsApp  *app
-	changed  func()
-	freeDisk func() (int64, error)
-	sent     *sent
-	writes   bool // Options.Writes
+	srv        *copiestest.Server
+	bo, kim    *copiestest.Space
+	page       string // the first of bo's pages, which the second links to
+	dir        string
+	boApp      *app
+	kimsApp    *app
+	changed    func()
+	freeDisk   func() (int64, error)
+	sent       *sent
+	writes     bool  // Options.Writes
+	cacheLimit int64 // Options.CacheLimit
 }
 
 // sent counts the requests that leave the device. The server sees one that was
@@ -118,7 +119,7 @@ func (w *world) open(t *testing.T, person string) *Engine {
 }
 
 func (w *world) tryOpen(dir, person string) (*Engine, error) {
-	o := Options{Dir: dir, Origin: w.srv.URL, Person: person, Name: person, Host: w.boApp, Device: "phone", Changed: w.changed, FreeDisk: w.freeDisk, Transport: w.sent, Writes: w.writes,
+	o := Options{Dir: dir, Origin: w.srv.URL, Person: person, Name: person, Host: w.boApp, Device: "phone", Changed: w.changed, FreeDisk: w.freeDisk, Transport: w.sent, Writes: w.writes, CacheLimit: w.cacheLimit,
 		Client: copies.Client{Platform: "ios", Version: "0.1.0", OS: "26.1", Bridge: 1, Engine: "0.3.0"}}
 	if person == "kim" {
 		o.Host = w.kimsApp

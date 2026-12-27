@@ -457,6 +457,12 @@ func (d *device) same(id string, srv *copiestest.Space) {
 	d.t.Helper()
 	srv.Tip()
 	want, got := files(d.t, srv.Root), files(d.t, d.svc.Root(id))
+	for p := range want {
+		if _, ok := got[p]; !ok && d.phone && strings.HasPrefix(p, space.AssetsDir+"/") {
+			// Without Git the attachments of the server are in the cache.
+			d.in(id, func(sp *space.Space) { got[p], _ = read(d.t, sp, p) })
+		}
+	}
 	var paths []string
 	for p := range want {
 		paths = append(paths, p)

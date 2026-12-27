@@ -20,6 +20,7 @@
 
 import type { DocJSON } from '@/markdown'
 import type { PageMeta } from '@/api/types'
+import { lastingStorage } from '@/lib/lastingStorage'
 import { contains, parseMark } from './editMark'
 import { markLetGo, pruneLetGo } from './letGo'
 import type { Fields } from './saveController'
@@ -65,9 +66,20 @@ export interface DraftContent {
   // Which edits this text contains (editMark.ts), its own editor first: what tells whether the server's text came
   // after it.
   mark?: string
+  // Revisions of the page's file that this one's came after, as far as this device saw them: a copy of the space that has
+  // one of them is behind (lib/ownTexts).
+  before?: string[]
+  // Where and when the page was made, if that was on this device: a copy of the space may be without it for a while.
+  made?: { at: number; folder: string }
   // It was typed on the page as the device has it, in a space kept there (lib/deviceSides), and goes there.
   device?: true
 }
+
+// What `confirmed` says of a page the server has in its file already, at this rev, and the device not yet
+// (lib/ownTexts); no draft has such a version.
+const FILED = 'file:'
+export const filedAs = (rev: string) => FILED + rev
+export const isFiled = (d: Pick<DraftContent, 'confirmed'>) => d.confirmed?.startsWith(FILED) ?? false
 
 export interface StoredDraft extends DraftContent {
   v: 1
@@ -144,13 +156,8 @@ export const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 // Whether a time is that far from now, before or after it: a clock can have been wrong either way.
 const isOld = (at: number, now: number) => Math.abs(now - at) > DRAFT_MAX_AGE_MS
 
-export function browserStorage(): KeyValueStorage | null {
-  try {
-    return window.localStorage
-  } catch {
-    return null
-  }
-}
+// In an app what is written here is not lost when it is killed (lib/lastingStorage).
+export const browserStorage = (): KeyValueStorage | null => lastingStorage()
 
 const isFields = (f: unknown): f is Fields => {
   const x = f as Fields | null
@@ -209,6 +216,8 @@ function isDraft(id: string, v: object | null): v is StoredDraft {
     (d.mark === undefined || typeof d.mark === 'string') &&
     (d.held === undefined || typeof d.held === 'string') &&
     (d.lost === undefined || typeof d.lost === 'string') &&
+    (d.made === undefined || (typeof d.made?.at === 'number' && typeof d.made.folder === 'string')) &&
+    (d.before === undefined || (Array.isArray(d.before) && d.before.every((x) => typeof x === 'string'))) &&
     (d.sent === undefined ||
       (Array.isArray(d.sent) &&
         d.sent.every(
@@ -290,6 +299,30 @@ function putAside(
     return false
   }
 }
+/** Puts an unsent text that is in no page's place beside the page's own, unless that has all of it. */
+export function keepBeside(id: string, d: StoredDraft, storage: KeyValueStorage | null = browserStorage()): boolean {
+  const own = loadDraft(id, storage)
+  if (own && (own.token === d.token || (d.mark && contains(parseMark(own.mark), parseMark(d.mark))))) return true
+  return saveDraft(isAside(id) ? id : asideRef(id, d.token), d, storage)
+}
+
+// The revisions a page's file had before, and its making, by its reference: kept with its texts, and in this window between
+// them.
+const earlier = new Map<string, Pick<DraftContent, 'before' | 'made'>>()
+export function earlierOf(
+  id: string,
+  there: StoredDraft | null,
+  rev: string,
+  made?: DraftContent['made'],
+): Pick<DraftContent, 'before' | 'made'> {
+  const was = earlier.get(id)
+  const revs = [...(was?.before ?? []), ...(there?.before ?? []), ...(there ? [there.baseRev] : []), rev]
+  const by = made ?? was?.made ?? there?.made
+  const now = { before: [...new Set(revs)].slice(-20), ...(by ? { made: by } : {}) }
+  earlier.set(id, now)
+  return now
+}
+
 // Lets the draft with `token` go, wherever it is by now.
 export function clearHeld(id: string, token: string, storage: KeyValueStorage | null = browserStorage()): void {
   clearDraftIf(id, token, storage)
@@ -455,6 +488,21 @@ export function clearDraftIf(id: string, token: string, storage: KeyValueStorage
   }
 }
 
+// The server has the text of the draft with `token` as its draft `version` now, by a request that no editor made. In place of
+// clearing it, where the text is wanted for a start without a connection (lib/ownTexts).
+export function confirmDraft(
+  id: string,
+  token: string,
+  version: string,
+  storage: KeyValueStorage | null = browserStorage(),
+): void {
+  const d = loadDraft(id, storage)
+  if (d?.token !== token) return clearDraftIf(id, token, storage)
+  const { held: _held, lost: _lost, ...text } = d
+  void [_held, _lost]
+  if (!saveDraft(id, { ...text, confirmed: version, savedAt: Date.now() }, storage)) clearDraftIf(id, token, storage)
+}
+
 // Point the draft with `token` at newer server state (same content), wherever it is: the file
 // revision it sits on, what had been sent on it, and the draft the server has or may have.
 export function rebaseDraft(
@@ -558,7 +606,8 @@ export function draftStoreFor(
       // The person deleted this very text as they signed out, in this window or another: there is nothing to keep.
       if (markLetGo(id, content.mark, storage)) return true
       if (!unchanged() && !putAside(id, content, was, held, storage)) return false
-      if (!saveDraft(id, onDevice() ? { ...content, device: true } : content, storage)) return false
+      const known = earlierOf(id, unchanged() ? null : loadDraft(id, storage), content.baseRev)
+      if (!saveDraft(id, { ...content, ...known, ...(onDevice() ? { device: true } : {}) }, storage)) return false
       last = written.get(id)
       held = undefined
       // The text before this one, when another tab had put it aside.

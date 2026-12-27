@@ -17,12 +17,16 @@ import (
 )
 
 // CodeOnlineOnly refuses, with 409, what an engine on a phone leaves to the
-// server (docs/api.md, "Kept spaces on a phone").
+// server (docs/api.md, "Kept spaces on a device").
 const CodeOnlineOnly = "online_only"
 
 // CodeDeviceFull refuses, with 507, a write that the engine's device has no room
 // for (docs/api.md, "Errors").
 const CodeDeviceFull = "device_full"
+
+// CodeDeviceFilesFull refuses, with 507, a file on a device where those that wait
+// to be sent take all the room that attachments may have.
+const CodeDeviceFilesFull = "device_files_full"
 
 // BadQuery is a listing parameter that cannot be used: 400 invalid.
 type BadQuery string

@@ -12012,6 +12012,33 @@
   "message": "string",
   "request?": "string"
  },
+ "POST /api/todos 200": {
+  "access": "string",
+  "created": "string",
+  "done": "null|string",
+  "email": "boolean",
+  "emailAllowed": "boolean",
+  "firedAt": "null|string",
+  "id": "string",
+  "late": "boolean",
+  "page": "null|string",
+  "pageTitle": "null|string",
+  "remindAt": "null|string",
+  "repeat": "null",
+  "rev": "number",
+  "space": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "title": "string",
+  "tz": "string",
+  "updated": "string"
+ },
  "POST /api/todos 201": {
   "access": "string",
   "created": "string",

@@ -3,9 +3,10 @@ import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { useCreatePage, useSession } from '@/api/hooks'
 import { FormMessage } from '@/components/auth/Field'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { captureKey, loadCapture, makeNote, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
+import { captureKey, loadCapture, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
 import { th } from '@/i18n/home'
 
 // A note written right on the home page: it goes to the space's inbox, as the quick note box does (and shares the
@@ -28,8 +29,7 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
     setError('')
     try {
       await savingNote(key, async () => {
-        const input = { folder: inbox, body, tz: tzOffset() }
-        await makeNote(key, input, (write) => create.mutateAsync({ ...input, write }))
+        await create.mutateAsync({ folder: inbox, body, tz: tzOffset(), note: key })
         saveCapture(key, '')
       })
       setText('')
@@ -65,7 +65,9 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
       />
       <FormMessage>{error}</FormMessage>
       <div className="flex items-center justify-between gap-2">
-        <span className="hidden text-xs text-muted-foreground @xl:inline">{th.quick.hint}</span>
+        <span className="hidden text-xs text-muted-foreground @xl:inline">
+          {th.quick.hint(shortcutText('Mod-Enter'))}
+        </span>
         <Button
           type="submit"
           size="sm"

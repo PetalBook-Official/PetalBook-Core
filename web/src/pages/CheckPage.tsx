@@ -11,6 +11,7 @@ import { errorMessage, useActiveSpace, useChecks, useFixCheck, useSpacePermissio
 import { fileUrl } from '@/api/client'
 import { formatBytes } from '@/lib/bytes'
 import { linkOpening } from '@/lib/fileAddress'
+import { pressedFile } from '@/lib/openFile'
 import { daysSince } from '@/lib/time'
 import type { Problem, ProblemKind } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -377,6 +378,7 @@ function Row({
             href={fileUrl(space, p.path)}
             {...linkOpening(fileUrl(space, p.path))}
             rel="noreferrer"
+            onClick={(e) => pressedFile(e, fileUrl(space, p.path))}
             className={`min-w-0 text-sm font-medium ${TEXT_LINK} ${linkClass}`}
           >
             {p.path}

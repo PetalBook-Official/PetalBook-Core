@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { dropFileUrl } from '@/api/client'
 import type { DropItem } from '@/api/types'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, relativeTime } from '@/lib/time'
@@ -73,7 +74,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       // The browser would not: what is shown is selected, for the person to copy by hand.
       setOpen(true)
       requestAnimationFrame(() => selectContents(body.current?.querySelector('[data-copy-source]') ?? null))
-      toast.message(tdr.item.copyFailed)
+      toast.message(tdr.item.copyFailed(shortcutText('Mod-c')))
     }
   }
   const long = item.kind === 'text' && isLong(item.text ?? '')

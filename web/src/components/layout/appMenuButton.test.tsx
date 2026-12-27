@@ -77,6 +77,21 @@ describe('the menu button', () => {
     expect(popups()).toHaveLength(2)
   })
 
+  it('pressed with the mouse, it leaves the focus and the selection where they were', async () => {
+    app = await bootApp({ shell: {}, path: '/login', signIn: false })
+    await settle(() => buttons().length === 1 && document.querySelector('input') !== null, 'the button')
+    const field = document.querySelector('input')!
+    await act(async () => field.focus())
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    await act(async () => void buttons()[0].dispatchEvent(down))
+    // What a browser does on a press, the focus and the selection, is its default.
+    expect(down.defaultPrevented).toBe(true)
+    await click(buttons()[0])
+    expect(document.activeElement).toBe(field)
+    await act(async () => app!.fake!.closeMenu())
+    expect(document.activeElement).toBe(field)
+  })
+
   it('is not there where the shell has no menu to open, nor in a browser', async () => {
     app = await bootApp({ shell: { calls: ['titlebar.set'] } })
     await ready()

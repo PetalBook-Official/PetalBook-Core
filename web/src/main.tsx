@@ -14,7 +14,7 @@ import { inShell, setShellLanguage } from './lib/shell'
 import { installStaleChunkHandler } from './lib/staleChunk'
 import { installTitleBar } from './lib/titleBar'
 import { installWindowEdges } from './lib/windowEdges'
-import { lang } from './i18n/current'
+import { isOtherLanguage, lang } from './i18n/current'
 
 installStaleChunkHandler()
 // Before the first render: the rows at the window's top ask as they mount whether the window has a title bar.
@@ -42,6 +42,6 @@ const draw = () =>
       <App />
     </StrictMode>,
   )
-// An app begins with what is on the device; reading that takes a moment, and never long.
-if (inShell()) void startFromDevice(queryClient).finally(draw)
+// An app begins with what is on the device; reading that takes a moment, and never long. Its language may be among it.
+if (inShell()) void startFromDevice(queryClient).finally(() => (isOtherLanguage() ? window.location.reload() : draw()))
 else draw()
