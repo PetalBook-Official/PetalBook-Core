@@ -64,7 +64,7 @@ export function PageReminder({
   const available = useTodosAvailable()
   const space = useSpaceId()
   const read = usePageTodo(space, page, available)
-  const put = usePageTodoPut(space, page)
+  const put = usePageTodoPut(space, page, typeof values.title === 'string' ? values.title : '')
   const remove = usePageTodoDelete(space, page)
   const dates = useDateFields(typeName, values)
   const [error, setError] = useState('')

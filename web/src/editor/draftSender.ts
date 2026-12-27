@@ -9,6 +9,7 @@ import type { Page, PageMeta, SavePageInput, SpaceInfo } from '@/api/types'
 import { currentPersonId, runAs } from '@/lib/currentPerson'
 import { currentTenantId, runInTenant } from '@/lib/currentTenant'
 import { loadCapture, makeNote, maybeMade, noteBody, noteLock, takeCapture, wouldRepeat } from '@/lib/capture'
+import { sendTodos } from '@/lib/keptTodos'
 import { canWrite, permissionsOf } from '@/lib/permissions'
 import { tzOffset } from '@/lib/templates'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
@@ -17,7 +18,7 @@ import { announce, clearDraftIf, draftTokenOf, loadDraft, rebaseDraft, type Stor
 import { alone, pageOf } from './pageLock'
 import { oursOf } from './reconcile'
 import { buildSave, draftAsPage, openEditor, othersOf, type Draft } from './saveController'
-import type { UnsentText } from './unsentOf'
+import { unsentOf, type UnsentText } from './unsentOf'
 import { judge, laterIn, onUnsent, unsentToSend } from './unsentTexts'
 
 // In milliseconds; each between two values at random, so that not every device and window comes at once.
@@ -413,12 +414,18 @@ export async function sendNow(person: string, texts: UnsentText[], o: SendNow): 
     return got ? got.value : 'elsewhere'
   }
 
+  // (All of them go at the first one.)
+  async function todo({ id }: UnsentText): Promise<Why | null> {
+    await sendTodos()
+    return unsentOf(person).some((x) => x.id === id) ? 'now' : null
+  }
+
   const round = async () => {
     for (const [i, text] of list.entries()) {
       if (o.signal?.aborted) return
       o.onProgress?.(i + 1, list.length)
       try {
-        const why = await (text.kind === 'note' ? note(text) : page(text))
+        const why = await (text.kind === 'note' ? note(text) : text.kind === 'todo' ? todo(text) : page(text))
         if (why) left.set(text.id, why)
       } catch (e) {
         const what = meaning(e)

@@ -2184,8 +2184,10 @@ less detail about causes.
   answer, the app asks the server what it holds before sending again. The draft's
   version makes a second store of the same text impossible. This exists; only the
   time limit is new.
-- **Other changes** (new page, to-do, upload) are never repeated by the app itself.
+- **Other changes** (new page, upload) are never repeated by the app itself.
   What was typed stays, the list is read again, and the person decides.
+- **To-dos** are written to the device first and sent from there, each once (docs/api.md,
+  "To-dos", "In an app").
 
 **Cases, each with a test.** A small server that misbehaves on purpose is kept in
 Core and used by all platforms.

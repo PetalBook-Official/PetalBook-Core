@@ -17,6 +17,7 @@ import { QuestionFrame, takeTurn } from '@/components/ui/question'
 import type { UnsentText } from '@/editor/unsentOf'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
+import { ttd } from '@/i18n/todos'
 import { touchHit } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 import { BESIDE, NAMED, signOutAsk, type Asks, type Shown } from './signOutAsk'
@@ -49,6 +50,7 @@ export function SignOutQuestion() {
 function nameOf(x: UnsentText): string {
   const words = t.unsent.signOut
   const name = x.name || t.editor.untitled
+  if (x.kind === 'todo') return ttd.unsent(name)
   return x.kind === 'note' ? words.note(name) : x.kind === 'template' ? words.template(name) : name
 }
 

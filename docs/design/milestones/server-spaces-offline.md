@@ -908,6 +908,7 @@ What a person can do without a connection, on the desktop, once this is complete
 | Search kept spaces | Search others |
 | See older versions on the device | Every older version |
 | Add pictures and files | Attachments not yet downloaded |
+| See, add, tick and remove to-dos of kept spaces and those with no page (docs/api.md, "To-dos") | To-dos of other spaces |
 | Use this computer's own pages | Share, invite, publish, import, export |
 | Save unsent text as files | Templates, types and views of a kept space (§2.4) |
 

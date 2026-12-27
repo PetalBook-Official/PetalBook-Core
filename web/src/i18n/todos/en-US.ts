@@ -26,6 +26,8 @@ export const todosEn: TodosMessages = {
     done: 'Done',
   },
   list: {
+    // An app's list without a connection, where others are known of.
+    kept: 'Only to-dos of spaces kept on this device, and those without a page, are listed while you are not connected.',
     empty: 'No to-dos yet. Add one above, or choose “Remind me…” in the menu of a page.',
     failed: 'Could not load the to-dos.',
     more: 'Show more',
@@ -36,6 +38,9 @@ export const todosEn: TodosMessages = {
     all: 'All organizations',
     home: 'Personal',
   },
+  // Of a change that was made without a connection: its name before signing out, and that the server refused it.
+  unsent: (name: string) => `To-do: ${name}`,
+  refused: (name: string, why: string) => `“${name}” was not accepted: ${why}`,
   row: {
     markDone: (name: string) => `Mark “${name}” as done`,
     markOpen: (name: string) => `Mark “${name}” as not done`,

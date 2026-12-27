@@ -1844,10 +1844,10 @@ export const api = {
   },
   todosDue: (before: string, signal?: AbortSignal) =>
     request<{ count: number }>(`/todos/due?before=${encodeURIComponent(before)}`, { signal }),
-  todoCreate: (input: TodoCreate, signal?: AbortSignal) =>
-    request<Todo>('/todos', { method: 'POST', body: input, signal }),
-  todoChange: (id: string, input: TodoChange, signal?: AbortSignal) =>
-    request<Todo>(`/todos/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, signal }),
+  todoCreate: (input: TodoCreate, signal?: AbortSignal, id?: WriteId) =>
+    request<Todo>('/todos', { method: 'POST', body: input, signal, id }),
+  todoChange: (id: string, input: TodoChange, signal?: AbortSignal, write?: WriteId) =>
+    request<Todo>(`/todos/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, signal, id: write }),
   todoDelete: (id: string, signal?: AbortSignal) =>
     request<void>(`/todos/${encodeURIComponent(id)}`, { method: 'DELETE', signal }),
   todosEmail: (email: boolean, signal?: AbortSignal) =>

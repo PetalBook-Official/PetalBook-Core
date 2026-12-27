@@ -240,6 +240,12 @@ export default function TodosPage() {
           </label>
         )}
 
+        <Reveal open={open.data?.pages[0]?.here?.all === false}>
+          <p data-slot="todos-kept" className="pt-3 text-sm text-muted-foreground">
+            {ttd.list.kept}
+          </p>
+        </Reveal>
+
         <div className="mt-4 pointer-coarse:mt-3">
           {open.isPending && <ListSkeleton toolbar={false} />}
           {open.isError && !open.data && (

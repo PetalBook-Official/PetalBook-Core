@@ -24,6 +24,8 @@ export const todosZhCN = {
     done: '已完成',
   },
   list: {
+    // An app's list without a connection, where others are known of.
+    kept: '未连接时只列出保留在此设备上的空间中的待办，以及不属于任何页面的待办。',
     empty: '还没有待办。可以在上方添加，也可以在页面的菜单中选择“提醒我…”。',
     failed: '无法加载待办。',
     more: '显示更多',
@@ -34,6 +36,9 @@ export const todosZhCN = {
     all: '所有组织',
     home: '个人',
   },
+  // Of a change that was made without a connection: its name before signing out, and that the server refused it.
+  unsent: (name: string) => `待办：${name}`,
+  refused: (name: string, why: string) => `“${name}”未被接受：${why}`,
   row: {
     markDone: (name: string) => `将“${name}”标记为已完成`,
     markOpen: (name: string) => `将“${name}”标记为未完成`,
