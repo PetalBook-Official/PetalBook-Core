@@ -41,7 +41,7 @@ const NAMES = [
 
 /**
  * The engine of a phone's account place with `n` kept spaces (MOCK_STORAGE): what it answers below `/device/api`. The
- * second space has changes that do not go by themselves. Null: no such route.
+ * second space has changes that do not go by themselves, the fourth is not shared with the person any more. Null: no such route.
  */
 export function mockDeviceEngine(n = 6) {
   const ids = Array.from({ length: n }, (_, i) => `01MOCKKEPT${String(i).padStart(4, '0')}`)
@@ -66,7 +66,8 @@ export function mockDeviceEngine(n = 6) {
           space,
           name: name(i),
           personal: false,
-          state: i === 1 ? 'unsent' : 'ok',
+          state: i === 1 ? 'unsent' : i === 3 ? 'readonly' : 'ok',
+          ...(i === 3 ? { reason: 'unshared', keptUntil: Date.now() + 23 * 86_400_000 } : {}),
           files: 0,
           of: 0,
           unsent: i === 1 ? items.length : 0,

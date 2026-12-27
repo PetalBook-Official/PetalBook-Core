@@ -31,6 +31,9 @@ export const deviceStorageZhCN = {
   spaceTextUnknown: '全部页面和附件仍保留在服务器上。没有网络时，将无法在此设备上打开此空间。',
   spaceUnsent: '部分更改仅保存在此设备上。发送完成后才能移除此空间。',
   lastCopy: '服务器已不再提供此空间，这可能是最后一份副本。',
+  unshared: (day: string) => `此空间已不再与你分享。此设备上的副本将保留至 ${day}，之后自动移除。`,
+  unsharedGoes: '此空间已不再与你分享。此设备上的副本将自动移除。',
+  unsharedUnsent: '此空间已不再与你分享。部分更改仅保存在此设备上，已无法发送。',
   attachmentsTitle: '移除已下载的附件？',
   attachmentsText: (size: string) =>
     `将释放约 ${size}。附件仍保留在服务器上，打开时会重新下载。未发送的更改所需的附件会保留。`,
@@ -41,5 +44,6 @@ export const deviceStorageZhCN = {
   unavailable: '无法获取',
   notCounted: '不包含应用本身、应用更新和你保存的文件。',
   otherPlace: '此处不包含为你的账号保存的空间。',
+  removedNotCounted: '此处不包含已移除但文件仍保留在这台电脑上的空间。',
   localNotCounted: '此处不包含未登录时创建的页面。',
 }

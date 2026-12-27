@@ -32,6 +32,11 @@ export const deviceStorageEn = {
     'All pages and attachments stay on the server. Without a connection, the space can no longer be opened here.',
   spaceUnsent: 'Some changes are only on this device. The space can be removed once they are sent.',
   lastCopy: 'The server no longer provides this space. This may be the last copy.',
+  unshared: (day: string) =>
+    `This space is no longer shared with you. The copy on this device is kept until ${day} and is then removed.`,
+  unsharedGoes: 'This space is no longer shared with you. The copy on this device will be removed.',
+  unsharedUnsent:
+    'This space is no longer shared with you. Some changes are only on this device and can no longer be sent.',
   attachmentsTitle: 'Remove downloaded attachments?',
   attachmentsText: (size: string) =>
     `This frees about ${size}. The attachments stay on the server and are downloaded again when opened. Attachments needed for unsent changes are kept.`,
@@ -43,5 +48,6 @@ export const deviceStorageEn = {
   unavailable: 'Not available',
   notCounted: 'The app itself, its updates and files you saved are not counted.',
   otherPlace: 'Spaces kept for your account are not counted here.',
+  removedNotCounted: 'Removed spaces whose files remain on this computer are not counted here.',
   localNotCounted: 'Pages without an account are not counted here.',
 }

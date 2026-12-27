@@ -115,6 +115,7 @@ export default function StoragePanel({ waiting }: { waiting: ReactNode }) {
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>{tds.notCounted}</p>
         {local && <p>{tds.otherPlace}</p>}
+        {local && shellIdentity()?.platform === 'desktop' && <p>{tds.removedNotCounted}</p>}
         {!local && shellIdentity()?.platform === 'desktop' && <p>{tds.localNotCounted}</p>}
       </div>
     </div>

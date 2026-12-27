@@ -4,8 +4,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { deviceStorage, measuredSpace } from '@/api/fixtures/deviceStorage'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { tds } from '@/i18n/deviceStorage'
+import { tk } from '@/i18n/kept'
 import { t } from '@/i18n'
 import { forgetPlaces } from '@/lib/navPlaces'
+import { shortDate } from '@/lib/time'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, settle } from '@/testing/harness'
@@ -196,6 +198,49 @@ describe('the account place', () => {
     expect(button(tds.close, dialog()!)).toBeDefined()
   })
 
+  it('says that a space is not shared any more and until when it is kept, and offers no removal', async () => {
+    const keptUntil = new Date(new Date().getFullYear() + 1, 0, 18, 12).getTime()
+    await start({
+      before: (e) => e.says(spaces[0], { copy: { reason: 'unshared', state: 'readonly', keptUntil } }),
+    })
+    await settle(() => rows().length === 2, 'the spaces')
+    await press('Space 0')
+    expect(dialog()!.textContent).toContain(tds.unshared(shortDate(new Date(keptUntil))))
+    expect(dialog()!.textContent).not.toContain('服务器')
+    expect(all('[data-slot="storage-space"] [data-slot="dialog-footer"] button').map((b) => b.textContent)).toEqual([
+      tds.close,
+    ])
+    await act(async () => engine!.says(spaces[0], { copy: { reason: 'unshared', state: 'readonly' } }))
+    await settle(() => dialog()!.textContent!.includes(tds.unsharedGoes), 'no date', 300)
+    expect(sets()).toEqual([])
+  })
+
+  it('offers the changes of a space that is not shared any more, and to save them as files', async () => {
+    let answer: () => Promise<unknown> = () => Promise.reject({ code: 'failed' })
+    await start({
+      shell: { calls: ['copies.export'], answers: { 'copies.export': () => answer() } },
+      before: (e) =>
+        e.says(spaces[0], {
+          copy: { reason: 'unshared', state: 'readonly' },
+          items: [{ page: 'a', path: 'a.md', kind: 'changed', held: 'name' }],
+        }),
+    })
+    await settle(() => text().includes(tds.notSent(1)), 'the count', 300)
+    await press('Space 0')
+    expect(dialog()!.textContent).toContain(tds.unsharedUnsent)
+    expect(button(tds.remove, dialog()!)).toBeUndefined()
+    await click(button(tk.signOut.export, dialog()!)!)
+    await settle(() => document.body.textContent!.includes(tk.notice.saveFailed), 'the failure', 300)
+    answer = () => Promise.resolve()
+    await click(button(tk.signOut.export, dialog()!)!)
+    const exports = () => engine!.shell.calls.filter((c) => c.name === 'copies.export').map((c) => c.payload)
+    await settle(() => exports().length === 2, 'the export')
+    expect(exports()[1]).toEqual({ space: spaces[0] })
+    await click(button(tds.viewChanges, dialog()!)!)
+    await settle(() => $('[data-slot="device-changes"]') !== null, 'the changes')
+    expect(sets()).toEqual([])
+  })
+
   it('removes the downloaded attachments after asking, and says what was freed', async () => {
     await start()
     await click(button(tds.remove, $('[data-slot="free-attachments"]')!)!)
@@ -251,5 +296,6 @@ describe('a place on this computer', () => {
     expect(kinds()).toEqual(['pages', 'localAttachments', 'versions'])
     expect($('[data-slot="free-attachments"]')).toBeNull()
     expect(text()).toContain(tds.otherPlace)
+    expect(text()).toContain(tds.removedNotCounted)
   })
 })

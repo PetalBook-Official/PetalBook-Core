@@ -13,15 +13,18 @@ import {
 import { Reveal, Rows, Swap } from '@/components/ui/motion'
 import { useCopies } from '@/hooks/use-copies'
 import { tds } from '@/i18n/deviceStorage'
+import { tk } from '@/i18n/kept'
 import type { DeviceStorageSpace } from '@/api/types'
 import { formatBytes } from '@/lib/bytes'
 import { readCopies, type Copy } from '@/lib/deviceCopies'
 import { spaceSize } from '@/lib/deviceStorage'
 import { ROW_ONE } from '@/lib/listRow'
-import { setCopy } from '@/lib/shell'
+import { exportCopy, exportsCopies, setCopy } from '@/lib/shell'
+import { shortDate } from '@/lib/time'
 
 // One kept space: what it takes, and its removal. Nothing that is only on the device is removed from here: a space with
-// such changes shows them instead (docs/design/apps.md §9.5).
+// such changes shows them instead, and one that the server does not give any more says until when it stays
+// (docs/design/apps.md §9.5).
 export function SpaceDialog({
   space,
   sizes,
@@ -64,8 +67,11 @@ function Body({
   const [changes, setChanges] = useState(false)
   const removing = copy.state === 'removing'
   const gone = copy.reason === 'gone'
+  // Not the last copy, but this person cannot fetch it again. What was written here is not sent any more.
+  const unshared = copy.reason === 'unshared'
   const unsent = copy.unsent > 0 || refused
-  const blocked = !removing && (unsent || gone)
+  const blocked = !removing && (unsent || gone || unshared)
+  const saves = !removing && unshared && (unsent || !!copy.aside) && exportsCopies()
   const all = spaceSize(size, false)
   const parts = (
     [
@@ -74,15 +80,17 @@ function Body({
       ['onlyHere', tds.onlyHere, size?.onlyHere],
     ] as const
   ).filter(([, , n]) => n)
-  const text = blocked
-    ? gone
-      ? tds.lastCopy
-      : tds.spaceUnsent
-    : removing
-      ? ''
-      : typeof all === 'number'
-        ? tds.spaceText(formatBytes(all))
-        : tds.spaceTextUnknown
+  const text = () => {
+    if (removing) return ''
+    if (gone) return tds.lastCopy
+    if (unshared) {
+      if (unsent || copy.aside) return tds.unsharedUnsent
+      return copy.keptUntil ? tds.unshared(shortDate(new Date(copy.keptUntil))) : tds.unsharedGoes
+    }
+    if (unsent) return tds.spaceUnsent
+    return typeof all === 'number' ? tds.spaceText(formatBytes(all)) : tds.spaceTextUnknown
+  }
+  const says = text()
 
   const remove = async () => {
     setBusy(true)
@@ -94,6 +102,11 @@ function Body({
     setBusy(false)
     if (done === 'done') onRemoved()
   }
+  const save = async () => {
+    setBusy(true)
+    if ((await exportCopy(copy.space)) === 'failed') toast.error(tk.notice.saveFailed)
+    setBusy(false)
+  }
   // What there is to show of changes: with a last copy alone, nothing.
   const view = blocked && (copy.unsent > 0 || (refused && !gone))
 
@@ -103,9 +116,9 @@ function Body({
         <DialogTitle className="leading-snug break-words">
           {blocked || removing ? copy.name : tds.spaceTitle(copy.name)}
         </DialogTitle>
-        {text && (
+        {says && (
           <DialogDescription className="break-words">
-            <Swap on={text}>{text}</Swap>
+            <Swap on={says}>{says}</Swap>
           </DialogDescription>
         )}
       </DialogHeader>
@@ -120,18 +133,27 @@ function Body({
         </Rows>
       </Reveal>
       <DialogFooter>
-        {removing || (blocked && !view) ? (
+        {removing || (blocked && !view && !saves) ? (
           <Button type="button" variant="outline" onClick={onClose}>
             {tds.close}
           </Button>
         ) : blocked ? (
           <>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {tds.close}
-            </Button>
-            <Button type="button" onClick={() => setChanges(true)}>
-              {tds.viewChanges}
-            </Button>
+            {!(view && saves) && (
+              <Button type="button" variant="outline" onClick={onClose}>
+                {tds.close}
+              </Button>
+            )}
+            {view && (
+              <Button type="button" variant={saves ? 'outline' : undefined} onClick={() => setChanges(true)}>
+                {tds.viewChanges}
+              </Button>
+            )}
+            {saves && (
+              <Button type="button" busy={busy && tk.signOut.export} onClick={() => void save()}>
+                {tk.signOut.export}
+              </Button>
+            )}
           </>
         ) : (
           <>
