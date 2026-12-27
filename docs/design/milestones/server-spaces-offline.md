@@ -869,7 +869,11 @@ apps.md §9.6.
   not come before it, a text the server had in its file goes: the copy's file opens, to be
   edited, and the text is in the page's history. What the server had of a page that is
   deleted goes with it.
-  Search, favorites, the numbers in the folder tree and tables with properties read the
+  Pages and folders that were deleted or moved on the server from here are noted too
+  (`web/src/lib/sinceDevice.ts`) and applied to the device's lists and pages until the
+  copy has that: a deleted page is not there, a moved one is in its new place alone. A
+  text the server does not have stays on the device when its page is deleted, and is no
+  page of a list. Search, favorites, the folder tree and tables with properties read the
   copy alone, so there a new page appears once it was fetched.
 - **A space returns to the server** only after
   `POST /device/api/copies/{space}/settle` has committed its drafts, synced and

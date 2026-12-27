@@ -297,8 +297,8 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
       })
       .then((here) => {
         if (over || !isAway() || sideOf(space, id) !== 'server') return
-        // The device has a newer file than the text kept here, which the server had: it is read from there.
-        if (here?.device && dropOlder(userId, space, here.device, here.synced)) void refetch()
+        // The device has a newer file than the text kept here, which the server had, or knows that the page was deleted.
+        if (here && dropOlder(userId, space, id, here.device, here.synced)) void refetch()
         else openKept(here)
       })
     return () => void (over = true)

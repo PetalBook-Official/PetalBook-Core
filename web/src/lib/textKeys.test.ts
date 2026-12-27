@@ -12,9 +12,16 @@ import { TODO_KEYS } from './todoOutbox'
 
 const NO_TEXT = [
   // Of the storage itself, of windows and of who is there.
-  ...['pb.changes', 'pb.saved.', 'pb.lock.', 'pb.letgo.', 'pb.signedIn', 'pb.server-draft.', 'pb.device-side.'],
-  // What a note that is on the list went out with: of no use without the note.
-  'pb.note-sent.',
+  ...[
+    'pb.changes',
+    'pb.saved.',
+    'pb.lock.',
+    'pb.letgo.',
+    'pb.signedIn',
+    'pb.server-draft.',
+    'pb.device-side.',
+    'pb.since.',
+  ],
   // Names of a database, a channel, or of the session's storage.
   ...['pb.answers', 'pb.copies', 'pb.link', 'pb.link.page', 'pb.admin.return'],
   // Choices, places and what was seen.
@@ -52,7 +59,14 @@ const used = () =>
 it('the list for the shells has every key that holds text no server has', () => {
   const texts = [DRAFT_KEYS, RAW_PREFIX, OLD_PREFIX, captureKey('A', 'S'), TEMPLATE_KEYS, TODO_KEYS]
   expect(texts.filter((k) => !isText(k))).toEqual([])
-  expect(listed()).toEqual(['pb.draft*', 'pb.source.', 'pb.capture.', 'pb.template-draft.', 'pb.todo-out.'])
+  expect(listed()).toEqual([
+    'pb.draft*',
+    'pb.source.',
+    'pb.capture.',
+    'pb.note-sent.',
+    'pb.template-draft.',
+    'pb.todo-out.',
+  ])
 })
 
 it('every key is on the list for the shells, or is known to hold no such text', () => {

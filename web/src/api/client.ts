@@ -12,10 +12,12 @@ import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { lastingStorage } from '@/lib/lastingStorage'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
+import { forgetSince, inFolder, noteSince, placeOf, sinceOf } from '@/lib/sinceDevice'
 import { dropDeleted, noteFiled, withOwnTexts } from '@/lib/ownTexts'
 import { noteRestoring } from '@/lib/restoring'
 import {
   askedOfDevice,
+  syncedAt,
   isHere,
   noteSidesKnown,
   noteDeviceWrite,
@@ -1494,18 +1496,25 @@ export function spaceApi(space: string, tenant?: string) {
   // A page as the server's file has it now, which this device does not have for some seconds.
   // (Who asked may have signed out while the answer was on its way: then nothing of theirs is kept.)
   const theirs = () => (who !== null && who === actingPersonId() ? who : null)
-  const filed = (base?: string) => (page: Page) => {
+  const filed = (base?: string | null) => (page: Page) => {
     const by = theirs()
     if (by !== null && !isOfDevice(page) && !page.draft && isKept(space)) noteFiled(by, space, page, base)
     return page
   }
-  const deleted =
-    (gone: Parameters<typeof dropDeleted>[2]) =>
-    <T>(answer: T): T => {
-      const by = theirs()
-      if (by !== null && isKept(space)) void dropDeleted(by, space, gone)
-      return answer
-    }
+  // Pages are deleted or moved by `write`, on the server or on the device. What is kept here of them follows.
+  async function follow<T>(path: string, change: Parameters<typeof noteSince>[2], write: () => Promise<T>): Promise<T> {
+    const made = tenant ?? tenantOfRequest() ?? ''
+    const onDevice = askedOfDevice(path, who) !== null
+    const answer = await write()
+    const by = theirs()
+    if (by === null || !isKept(space)) return answer
+    const ids = 'gone' in change ? change.gone : 'moved' in change ? change.moved : []
+    if (ids.length) forgetSince(by, space, ids)
+    if (!onDevice) noteSince(by, space, change, syncedAt(space))
+    if ('gone' in change) await dropDeleted(by, space, { ids })
+    else if ('goneUnder' in change) await dropDeleted(by, space, { under: change.goneUnder, tenant: made })
+    return answer
+  }
   return {
     listPages: async (params: ListParams = {}, signal?: AbortSignal) => {
       const made = tenant ?? tenantOfRequest(signal)
@@ -1524,25 +1533,37 @@ export function spaceApi(space: string, tenant?: string) {
       request<ViewList>(base('/views'), { method: 'PUT', body: { ...scope, ...input }, signal }),
     getPage: async (id: string, signal?: AbortSignal, quiet?: boolean) => {
       const page = await request<Page>(pageBase(id), { signal, quiet })
+      const by = theirs()
       if (!isOfDevice(page)) noteServerDraft(space, id, !!page.draft)
+      else if (by !== null) {
+        // The device has it still, or where it was.
+        const folder = placeOf(sinceOf(by, space, syncedAt(space)), id, page.folder)
+        if (folder === null) throw new ApiError(404, 'not_found', '')
+        if (folder !== page.folder) Object.assign(page, inFolder(page, folder))
+      }
       return page
     },
     // `id`: of the write, where it is remembered for longer than this window lives (lib/capture).
     createPage: (input: CreatePageInput = {}, opts: { quiet?: boolean; id?: WriteId } = {}) =>
-      request<Page>(base('/pages'), { method: 'POST', body: input, ...opts }).then(filed()),
+      request<Page>(base('/pages'), { method: 'POST', body: input, ...opts }).then(filed(null)),
     savePage: (id: string, input: SavePageInput, opts: { keepalive?: boolean } = {}) =>
       request<Page>(pageBase(id), { method: 'PUT', body: input, keepalive: opts.keepalive }).then(filed(input.baseRev)),
     // Changes properties of the header only; the body does not travel. 409 with the page on a stale rev.
     patchProps: (id: string, input: PatchPropsInput) =>
       request<Page>(pageBase(id, '/props'), { method: 'PATCH', body: input }).then(filed(input.baseRev)),
     movePage: (id: string, folder: string) =>
-      request<Page>(pageBase(id, '/move'), { method: 'POST', body: { folder } }),
-    deletePage: (id: string) => request<void>(pageBase(id), { method: 'DELETE' }).then(deleted({ ids: [id] })),
-    // Several pages as one change. Resolves to how many were moved or deleted, or asked about and changed.
-    batchPages: (input: BatchPagesInput) =>
-      request<BatchAnswer>(base('/pages/batch'), { method: 'POST', body: input }).then((a) =>
-        input.op === 'delete' ? deleted({ ids: input.ids })(a) : a,
+      follow(pageBase(id, '/move'), { moved: [id], to: folder }, () =>
+        request<Page>(pageBase(id, '/move'), { method: 'POST', body: { folder } }),
       ),
+    deletePage: (id: string) =>
+      follow(pageBase(id), { gone: [id] }, () => request<void>(pageBase(id), { method: 'DELETE' })),
+    // Several pages as one change. Resolves to how many were moved or deleted, or asked about and changed.
+    batchPages: (input: BatchPagesInput) => {
+      const write = () => request<BatchAnswer>(base('/pages/batch'), { method: 'POST', body: input })
+      if (input.op === 'delete') return follow(base('/pages/batch'), { gone: input.ids }, write)
+      if (input.op === 'move') return follow(base('/pages/batch'), { moved: input.ids, to: input.folder }, write)
+      return write()
+    },
 
     // Drafts: what autosave writes. The file changes only on commit.
     putDraft: (id: string, input: DraftInput, opts: { keepalive?: boolean; quiet?: boolean } = {}) => {
@@ -1618,11 +1639,13 @@ export function spaceApi(space: string, tenant?: string) {
     createFolder: (path: string) => request<{ path: string }>(base('/folders'), { method: 'POST', body: { path } }),
     // Moves a folder with its contents; renaming is a move to a sibling path.
     moveFolder: (from: string, to: string) =>
-      request<{ path: string }>(base('/folders/move'), { method: 'POST', body: { from, to } }),
+      follow(base('/folders/move'), { from, to }, () =>
+        request<{ path: string }>(base('/folders/move'), { method: 'POST', body: { from, to } }),
+      ),
     // Without `recursive` the folder must hold no pages.
     deleteFolder: (path: string, recursive = false) =>
-      request<void>(base(`/folders?path=${enc(path)}${recursive ? '&recursive=true' : ''}`), { method: 'DELETE' }).then(
-        deleted({ under: path, tenant: tenant ?? tenantOfRequest() ?? '' }),
+      follow(base('/folders'), { goneUnder: path }, () =>
+        request<void>(base(`/folders?path=${enc(path)}${recursive ? '&recursive=true' : ''}`), { method: 'DELETE' }),
       ),
     // Folder pins: the pages a folder shows first. Pinning is idempotent; `before` puts the page ahead of one that is
     // pinned. A reorder is based on the `rev` of the pins and 409s (with `current`) when they changed.

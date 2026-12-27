@@ -111,11 +111,25 @@ const cut = () => {
 }
 
 // A page made and written in the app, whose text is a draft on the server; the storage is on the disk as it was before.
-async function written(o: { title?: string; body?: string; known: boolean }): Promise<string> {
+async function written(o: {
+  title?: string
+  body?: string
+  known: boolean
+  folder?: string
+  here?: boolean
+}): Promise<string> {
   seenBefore()
-  const id = (fx.on(main())('POST', '/pages', { folder: '', meta: {}, body: '' }).body as Page).id
+  const make = { folder: o.folder ?? '', meta: {}, body: '' }
+  let id = o.here ? '' : (fx.on(main())('POST', '/pages', make).body as Page).id
   if (o.known) engine.keep(main())
   await start()
+  if (o.here) {
+    await homeIsThere()
+    offline = true
+    id = (await act(async () => (await import('@/api/client')).spaceApi(main()).createPage(make))).id
+    await end()
+    await start()
+  }
   await settle(() => link(id) !== null, 'the list', 750)
   await click(link(id))
   disk = storageOnDisk()
@@ -305,7 +319,7 @@ describe('a page that was left, which the device fetches some seconds later', ()
   }, 60_000)
 
   it('a new page the server has not committed when the device asks is not taken for deleted', async () => {
-    const id = await written({ title: '新的', body: '新的一段', known: false })
+    const id = await written({ title: '新的', body: '新的一段', known: false, here: true })
     engine.says(main(), { copy: { synced: Date.now() + 5 } })
     await end(true)
     cut()
@@ -327,6 +341,150 @@ describe('a page that was left, which the device fetches some seconds later', ()
     await homeIsThere()
     await nap(500)
     expect(link(id)).toBeNull()
+  }, 60_000)
+})
+
+// The engine is slow: what is done online is not on the device when the app is killed.
+describe('pages that are deleted or moved right after something was written in one', () => {
+  const left = async (id: string, name: string) => {
+    offline = true
+    await act(async () => window.history.back())
+    await settle(() => fx.data.spaces[0].pages.find((p) => p.id === id)!.meta.title === name, 'the file', 750)
+    await nap(100)
+  }
+  const mine = async () => (await import('@/api/client')).spaceApi(main())
+  const listed = async (folder = '', recursive = true) => {
+    const list = await (await mine()).listPages({ folder, recursive, limit: 200 })
+    return [...(list.pinned ?? []), ...list.items]
+  }
+  const again = async () => {
+    await end(true)
+    cut()
+    await start()
+    await homeIsThere()
+    await nap(300)
+  }
+  const opensNothing = async (id: string, text: string) => {
+    await end()
+    await start(`/s/${main()}/p/${id}`)
+    await nap(2500)
+    expect(document.querySelector('main')!.textContent).not.toContain(text)
+  }
+  // `online`: the server does it. Otherwise the device, after a start without a connection.
+  const ways = [
+    ['online', true, true],
+    ['online, a page new to the device', true, false],
+    ['offline', false, true],
+  ] as const
+  const begin = async (online: boolean, known: boolean) => {
+    const id = await written({ title: '甲页', body: '甲的正文', known, folder: '旧处', here: !known })
+    await left(id, '甲页')
+    if (!online) {
+      offline = false
+      engine.keep(main())
+      engine.says(main(), { copy: { synced: Date.now() } })
+      await nap(300)
+      cut()
+      const { connection } = await import('@/api/exchange')
+      await act(async () => void (await connection.sure()))
+      const sides = await import('./deviceSides')
+      await settle(() => sides.isHere(main()), 'with the device', 750)
+    }
+    return id
+  }
+
+  it.each(ways)(
+    'several deleted, %s',
+    async (_, online, known) => {
+      const id = await begin(online, known)
+      await act(async () => void (await (await mine()).batchPages({ op: 'delete', ids: [id] })))
+      await again()
+      expect(link(id)).toBeNull()
+      expect((await listed()).filter((x) => x.id === id)).toEqual([])
+      await opensNothing(id, '甲的正文')
+    },
+    60_000,
+  )
+
+  it.each(ways)(
+    'a folder deleted, %s',
+    async (_, online, known) => {
+      const id = await begin(online, known)
+      await act(async () => void (await (await mine()).deleteFolder('旧处', true)))
+      await again()
+      expect(link(id)).toBeNull()
+      expect((await listed()).filter((x) => x.id === id)).toEqual([])
+      await opensNothing(id, '甲的正文')
+    },
+    60_000,
+  )
+
+  it.each(ways)(
+    'a folder moved, %s',
+    async (_, online, known) => {
+      const id = await begin(online, known)
+      await act(async () => void (await (await mine()).moveFolder('旧处', '新处')))
+      await again()
+      expect(link(id)?.textContent).toContain('甲页')
+      expect((await listed()).filter((x) => x.id === id).map((x) => x.folder)).toEqual(['新处'])
+      expect((await listed('旧处')).filter((x) => x.id === id)).toEqual([])
+      expect((await listed('新处')).filter((x) => x.id === id)).toHaveLength(1)
+    },
+    60_000,
+  )
+
+  it.each(ways)(
+    'several moved, %s',
+    async (_, online, known) => {
+      const id = await begin(online, known)
+      await act(async () => void (await (await mine()).batchPages({ op: 'move', ids: [id], folder: '新处' })))
+      await again()
+      expect((await listed()).filter((x) => x.id === id).map((x) => x.folder)).toEqual(['新处'])
+      expect((await listed('旧处')).filter((x) => x.id === id)).toEqual([])
+      expect((await listed('新处')).filter((x) => x.id === id)).toHaveLength(1)
+    },
+    60_000,
+  )
+
+  it('a text the server does not have is no page of the list after its page was deleted, and stays', async () => {
+    const id = await begin(true, true)
+    const key = `pb.draft.${fx.data.auth.signedIn}/${main()}/${id}`
+    const { confirmed: _confirmed, ...unsent } = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>
+    void _confirmed
+    ;(await import('./lastingStorage')).lastingStorage()!.setItem(key, JSON.stringify(unsent))
+    await act(async () => void (await (await mine()).batchPages({ op: 'delete', ids: [id] })))
+    await again()
+    expect((await listed()).filter((x) => x.id === id)).toEqual([])
+    expect(localStorage.getItem(key)).toContain('甲的正文')
+  }, 60_000)
+
+  const elsewhere = async (id: string) => {
+    offline = false
+    engine.keep(main())
+    fx.on(main())('DELETE', `/pages/${id}`)
+    engine.keep(main())
+    engine.says(main(), { copy: { synced: Date.now() + 10 } })
+    await again()
+  }
+  it('deleted on another device, a page whose text the server had goes', async () => {
+    const id = await begin(true, true)
+    await elsewhere(id)
+    expect(link(id)).toBeNull()
+    expect((await listed()).filter((x) => x.id === id)).toEqual([])
+    await opensNothing(id, '甲的正文')
+  }, 60_000)
+
+  it('deleted on another device, a text the server does not have stays to be reached', async () => {
+    const id = await begin(true, true)
+    const key = `pb.draft.${fx.data.auth.signedIn}/${main()}/${id}`
+    const { confirmed: _confirmed, ...unsent } = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>
+    void _confirmed
+    ;(await import('./lastingStorage')).lastingStorage()!.setItem(key, JSON.stringify(unsent))
+    await elsewhere(id)
+    expect((await listed()).filter((x) => x.id === id)).toEqual([])
+    await end()
+    await start(`/s/${main()}/p/${id}`)
+    await settle(() => prose()?.textContent === '甲的正文', 'the text', 750)
   }, 60_000)
 })
 

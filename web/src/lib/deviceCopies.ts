@@ -10,7 +10,7 @@
 //   - Without the engine, or with one that does not write yet, nothing here does anything.
 
 import { onEngineBack, toDevice, type ToDevice } from '@/api/engine'
-import type { Page } from '@/api/types'
+import type { Page, PageList, PageSummary } from '@/api/types'
 import { connection } from '@/api/exchange'
 import { storedDraftsOf } from '@/editor/draftStore'
 import { editorsOf, savesOf, type SaveController } from '@/editor/saveController'
@@ -133,6 +133,15 @@ export const copiedPage = (space: string, page: string): Promise<Page | null> =>
   ask<Page>({ method: 'GET', path: `/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}` }).catch(
     () => null,
   )
+
+/** The pages of a folder as the device has them, the first 200. */
+export const copiedPages = (space: string, folder: string, recursive: boolean): Promise<PageSummary[]> => {
+  const q = new URLSearchParams({ folder, limit: '200', ...(recursive ? { recursive: 'true' } : {}) })
+  return ask<PageList>({ method: 'GET', path: `/spaces/${encodeURIComponent(space)}/pages?${q}` }).then(
+    (list) => [...(list.pinned ?? []), ...list.items],
+    () => [],
+  )
+}
 
 // The first copy is whole, and it is not going.
 export const opens = (c: Copy): boolean => c.synced !== undefined && !['making', 'removing'].includes(c.state)
@@ -500,6 +509,7 @@ export function watchCopies(
   // gone by then. The engine asks once for many saves (client/copies, Saved). (An older one has no such call.)
   followServerWrites({
     keeps: (space) => opens(copyOf(space) ?? NOT_YET),
+    synced: (space) => copyOf(space)?.synced ?? 0,
     wrote: (space) => void ask({ method: 'POST', path: at(space, 'saved') }).catch(() => undefined),
   })
   void read()

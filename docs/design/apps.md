@@ -1078,6 +1078,7 @@ an app". A shell that lists `signin.finish` does all of this:
 | `pb.draft*` | Of a page: `pb.draft.`, and with a number for a later format (`pb.draft2.`). Not when it is JSON with a text in `confirmed`: then the server has it |
 | `pb.source.` | Source text of a page whose header does not read, and that put aside (`pb.source.old.`) |
 | `pb.capture.` | A quick note |
+| `pb.note-sent.` | What a quick note went out with, when no answer came: without it the note can become two pages |
 | `pb.template-draft.` | A template that met a newer version |
 | `pb.todo-out.` | What was done to to-dos and not sent |
 

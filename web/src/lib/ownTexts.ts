@@ -9,7 +9,7 @@ import { cutLabel } from '@/api/pageLabel'
 import {
   clearDraftIf,
   draftRef,
-  earlierRevs,
+  earlierOf,
   filedAs,
   isFiled,
   loadDraft,
@@ -22,9 +22,9 @@ import { contentDigest } from '@/editor/reconcile'
 import { fieldsOf } from '@/editor/saveController'
 import { wordsIn } from '@/editor/unsentOf'
 import type { DocJSON } from '@/markdown'
+import { noteServerDraft } from './deviceSides'
+import { COMMITTED, inFolder, into, isUnder, placeOf, sinceOf } from './sinceDevice'
 
-// The server commits a page some seconds after it was written, so an answer in that time may be without it.
-const COMMITTED = 30_000
 // At most so many pages are looked for that the list does not have.
 const MOST = 20
 
@@ -58,6 +58,10 @@ export const goesOn = (d: StoredDraft, page: Page, synced: number): boolean =>
   page.rev === d.baseRev ||
   (d.before?.includes(page.rev) ?? false) ||
   (d.sent ?? []).some((s) => s.onto === page.rev || s.digest === contentDigest(page))
+
+// Whether a page the device does not have was deleted: it was with the server since, and the page is not a new one the
+// server had not committed by then.
+const isGone = (d: StoredDraft, synced: number) => synced > Math.max(d.savedAt, d.made ? d.made.at + COMMITTED : 0)
 
 // The first words of the text; undefined where it has none of its own.
 function wordsOf(d: StoredDraft): string | undefined {
@@ -100,6 +104,14 @@ const summaryOf = (page: Page): PageSummary => ({
   ...(page.effectiveType ? { effectiveType: page.effectiveType } : {}),
 })
 
+// What a page is called that no text here names.
+const labelOf = (page: Page): Partial<PageSummary> => {
+  const f = fieldsOf(page.meta)
+  const title = f.title.trim()
+  const words = cutLabel(page.body.split('\n').find((line) => line.trim()) ?? '')
+  return { ...(title ? { title } : {}), label: title || words, untitled: !title, source: f.source, tags: f.tags }
+}
+
 const isPlain = (p: ListParams) =>
   !p.q &&
   !p.tag?.length &&
@@ -120,12 +132,13 @@ const isIn = (p: ListParams, folder: string) => {
 export async function withOwnTexts(list: PageList, of: Of): Promise<PageList> {
   const { space, params, tenant } = of
   const texts = textsOf(of)
-  if (texts.size === 0) return list
-  const [{ copiedPage, copyOf }, { pageOnDevice }] = await Promise.all([
+  const [{ copiedPage, copiedPages, copyOf }, { pageOnDevice }] = await Promise.all([
     import('./deviceCopies'),
     import('./lastAnswers'),
   ])
   const synced = copyOf(space)?.synced ?? 0
+  const since = sinceOf(of.who, space, synced)
+  if (texts.size === 0 && since.length === 0) return list
   const byTime = !params.sort || params.sort === '-updated'
   const rename = async (items: PageSummary[] = []) =>
     Promise.all(
@@ -136,10 +149,36 @@ export async function withOwnTexts(list: PageList, of: Of): Promise<PageList> {
         return page && !goesOn(d, page, synced) ? item : named(item, d)
       }),
     )
-  const items = await rename(list.items)
-  if (list.pinned) list.pinned = await rename(list.pinned)
+  // Where they are by now: not the deleted ones, and none that left the folder.
+  const placed = (items: PageSummary[]) =>
+    items.flatMap((item) => {
+      const folder = placeOf(since, item.id, item.folder)
+      if (folder === null) return []
+      if (folder !== item.folder && params.folder !== undefined && !isIn(params, folder)) return []
+      return [inFolder(item, folder)]
+    })
+  const items = placed(await rename(list.items))
+  if (list.pinned) list.pinned = placed(await rename(list.pinned))
   if (isPlain(params)) {
     const there = new Set([...items, ...(list.pinned ?? [])].map((x) => x.id))
+    const come: PageSummary[] = []
+    for (const c of params.folder ? since : []) {
+      if ('moved' in c && isIn(params, c.to))
+        for (const id of c.moved.slice(0, MOST)) {
+          const page = there.has(id) ? null : await copiedPage(space, id)
+          if (page) come.push({ ...summaryOf(page), ...labelOf(page) })
+        }
+      else if ('from' in c) {
+        const at = params.folder!
+        if (isUnder(at, c.to)) come.push(...(await copiedPages(space, into(at, c.to, c.from), !!params.recursive)))
+        else if (params.recursive && isUnder(c.to, at)) come.push(...(await copiedPages(space, c.from, true)))
+      }
+    }
+    for (const item of placed(await rename(come)))
+      if (!there.has(item.id) && isIn(params, item.folder)) {
+        there.add(item.id)
+        items.push(item)
+      }
     const oldest = list.next ? Date.parse(items.at(-1)?.updated ?? '') || 0 : 0
     const missing = [...texts]
       .filter(([id, d]) => !there.has(id) && (!byTime || d.savedAt >= oldest))
@@ -149,14 +188,16 @@ export async function withOwnTexts(list: PageList, of: Of): Promise<PageList> {
       const page = await copiedPage(space, id)
       // One the device has is on another part of the list, unless it is newer by its text.
       if (page) {
-        if (byTime && list.next && isIn(params, page.folder) && goesOn(d, page, synced))
-          items.push(named(summaryOf(page), d))
+        const folder = placeOf(since, id, page.folder)
+        if (byTime && list.next && folder !== null && isIn(params, folder) && goesOn(d, page, synced))
+          items.push(named(inFolder(summaryOf(page), folder), d))
         continue
       }
-      // Not there though the device was with the server long enough after it: it was deleted.
-      if (synced > d.savedAt + COMMITTED) continue
+      if (isGone(d, synced)) continue
       const seen = (await pageOnDevice(tenant ?? '', space, id))?.page
-      if (isIn(params, seen?.folder ?? '')) items.push(named(summaryOf(seen ?? unknown(id)), d))
+      const folder = placeOf(since, id, seen?.folder ?? d.made?.folder ?? '', d.made?.at)
+      if (folder !== null && isIn(params, folder))
+        items.push(named(inFolder(summaryOf(seen ?? unknown(id)), folder), d))
     }
   }
   if (byTime) items.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
@@ -171,9 +212,9 @@ const unknown = (id: string): Page => ({ id, path: '', folder: '', rev: '', upda
 /**
  * The server answered a write of this window with the page as it is now. The device fetches it some seconds later: until
  * then the page is kept here, as a text that the server has. (Not where a text of the page is kept already.) `base`: the file it was
- * made of.
+ * made of, none for a new page.
  */
-export function noteFiled(who: string, space: string, page: Page, base?: string): void {
+export function noteFiled(who: string, space: string, page: Page, base?: string | null): void {
   const ref = draftRef(who, space, page.id)
   const there = loadDraft(ref)
   if (there && !isFiled(there)) return
@@ -183,7 +224,7 @@ export function noteFiled(who: string, space: string, page: Page, base?: string)
     baseRev: page.rev,
     fields: fieldsOf(page.meta),
     header,
-    before: earlierRevs(ref, there, base ?? page.rev),
+    ...earlierOf(ref, there, base ?? page.rev, base === null ? { at: Date.now(), folder: page.folder } : undefined),
     bodyText: page.body,
     savedAt: Date.now(),
     token: filedAs(page.rev),
@@ -200,17 +241,23 @@ export async function dropFiled(
   for (const d of textsOf({ space, who }).values()) {
     if (!isFiled(d)) continue
     const page = await copied(pageOf(d))
-    if (page?.rev === d.baseRev || synced > d.savedAt + COMMITTED || (page && !goesOn(d, page, synced)))
+    if (page ? page.rev === d.baseRev || !goesOn(d, page, synced) || synced > d.savedAt + COMMITTED : isGone(d, synced))
       clearDraftIf(d.id, d.token)
   }
 }
-/** The device has a newer file than the one kept here, which the server had and has in its history: that one goes. */
-export function dropOlder(who: string, space: string, page: Page, synced: number): boolean {
-  const d = loadDraft(draftRef(who, space, page.id))
-  if (!d || !isFiled(d) || goesOn(d, page, synced)) return false
-  clearDraftIf(d.id, d.token)
+/**
+ * The device was with the server since, and has a newer file than the text kept here, or no such page any more (`page` null).
+ * The server had the text, and what it had in its file goes. Says whether the page is to be read from the device.
+ */
+export function dropOlder(who: string, space: string, id: string, page: Page | null, synced: number): boolean {
+  const d = loadDraft(draftRef(who, space, id))
+  if (!d || d.confirmed === undefined) return false
+  if (page ? !isFiled(d) || goesOn(d, page, synced) : !isGone(d, synced)) return false
+  if (isFiled(d)) clearDraftIf(d.id, d.token)
+  else noteServerDraft(space, id, false)
   return true
 }
+
 /** Pages were deleted: `ids`, or all in the folder `under`. What is kept here of what the server had of them goes. */
 export async function dropDeleted(
   who: string,
@@ -222,10 +269,12 @@ export async function dropDeleted(
     if ('ids' in gone) {
       if (!gone.ids.includes(id)) continue
     } else {
-      const { pageOnDevice } = await import('./lastAnswers')
-      const folder = (await pageOnDevice(gone.tenant, space, id))?.page.folder
-      if (folder === undefined || (folder !== gone.under && !folder.startsWith(`${gone.under}/`))) continue
+      const [{ pageOnDevice }, { copiedPage }] = await Promise.all([import('./lastAnswers'), import('./deviceCopies')])
+      const page = (await pageOnDevice(gone.tenant, space, id))?.page ?? (await copiedPage(space, id))
+      const folder = page?.folder ?? d.made?.folder
+      if (folder === undefined || !isUnder(folder, gone.under)) continue
     }
     clearDraftIf(d.id, d.token)
+    noteServerDraft(space, id, false)
   }
 }

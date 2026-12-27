@@ -183,10 +183,16 @@ export function holdPage(space: string, page: string, read: Page, unread = false
 export const isOpen = (space: string, page: string): boolean => open.has(pageKey(space, page))
 
 // Told of what was saved to the server in a space, but for drafts: the files are what a copy has.
-let onServerWrite: { keeps: (space: string) => boolean; wrote: (space: string) => void } | null = null
+let onServerWrite: {
+  keeps: (space: string) => boolean
+  wrote: (space: string) => void
+  synced?: (space: string) => number
+} | null = null
 export const followServerWrites = (by: typeof onServerWrite): void => void (onServerWrite = by)
 /** Whether the device keeps the space, and this window follows that. */
 export const isKept = (space: string): boolean => onServerWrite?.keeps(space) ?? false
+/** When the device was last with the server for the space, 0 where that is not known. */
+export const syncedAt = (space: string): number => onServerWrite?.synced?.(space) ?? 0
 export function noteServerWrite(path: string, who: string | null): void {
   if (onServerWrite === null || who !== person || /\/(draft|assets)$/.test(path) || NOT_OF_COPY.test(path)) return
   const part = HAS.exec(path)?.[1]

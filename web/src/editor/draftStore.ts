@@ -69,6 +69,8 @@ export interface DraftContent {
   // Revisions of the page's file that this one's came after, as far as this device saw them: a copy of the space that has
   // one of them is behind (lib/ownTexts).
   before?: string[]
+  // Where and when the page was made, if that was on this device: a copy of the space may be without it for a while.
+  made?: { at: number; folder: string }
   // It was typed on the page as the device has it, in a space kept there (lib/deviceSides), and goes there.
   device?: true
 }
@@ -214,6 +216,7 @@ function isDraft(id: string, v: object | null): v is StoredDraft {
     (d.mark === undefined || typeof d.mark === 'string') &&
     (d.held === undefined || typeof d.held === 'string') &&
     (d.lost === undefined || typeof d.lost === 'string') &&
+    (d.made === undefined || (typeof d.made?.at === 'number' && typeof d.made.folder === 'string')) &&
     (d.before === undefined || (Array.isArray(d.before) && d.before.every((x) => typeof x === 'string'))) &&
     (d.sent === undefined ||
       (Array.isArray(d.sent) &&
@@ -303,15 +306,21 @@ export function keepBeside(id: string, d: StoredDraft, storage: KeyValueStorage 
   return saveDraft(isAside(id) ? id : asideRef(id, d.token), d, storage)
 }
 
-// The revisions a page's file had before, by its reference: kept with its texts, and in this window between them.
-const earlier = new Map<string, string[]>()
-export function earlierRevs(id: string, there: StoredDraft | null, rev: string): string[] {
-  const revs = [
-    ...new Set([...(earlier.get(id) ?? []), ...(there?.before ?? []), ...(there ? [there.baseRev] : []), rev]),
-  ]
-  const last = revs.slice(-20)
-  earlier.set(id, last)
-  return last
+// The revisions a page's file had before, and its making, by its reference: kept with its texts, and in this window between
+// them.
+const earlier = new Map<string, Pick<DraftContent, 'before' | 'made'>>()
+export function earlierOf(
+  id: string,
+  there: StoredDraft | null,
+  rev: string,
+  made?: DraftContent['made'],
+): Pick<DraftContent, 'before' | 'made'> {
+  const was = earlier.get(id)
+  const revs = [...(was?.before ?? []), ...(there?.before ?? []), ...(there ? [there.baseRev] : []), rev]
+  const by = made ?? was?.made ?? there?.made
+  const now = { before: [...new Set(revs)].slice(-20), ...(by ? { made: by } : {}) }
+  earlier.set(id, now)
+  return now
 }
 
 // Lets the draft with `token` go, wherever it is by now.
@@ -582,8 +591,8 @@ export function draftStoreFor(
       // The person deleted this very text as they signed out, in this window or another: there is nothing to keep.
       if (markLetGo(id, content.mark, storage)) return true
       if (!unchanged() && !putAside(id, content, was, held, storage)) return false
-      const before = earlierRevs(id, unchanged() ? null : loadDraft(id, storage), content.baseRev)
-      if (!saveDraft(id, { ...content, before, ...(onDevice() ? { device: true } : {}) }, storage)) return false
+      const known = earlierOf(id, unchanged() ? null : loadDraft(id, storage), content.baseRev)
+      if (!saveDraft(id, { ...content, ...known, ...(onDevice() ? { device: true } : {}) }, storage)) return false
       last = written.get(id)
       held = undefined
       // The text before this one, when another tab had put it aside.
