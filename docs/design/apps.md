@@ -939,6 +939,7 @@ Notifications says that it needs an account. The interface hides by `local.folde
 |---|---|
 | Me, top | A group in place of the person: "This device", under it "Only on this device"; then "Sign In", or a row with the account's name when somebody is signed in |
 | Settings | As in single mode; "Sync" only with `local.sync` |
+| Menus of pages, folders and spaces | As in single mode, without publishing: a phone serves no public pages. A test lists every entry |
 | New space | "Use an existing folder" only with `local.folders` |
 | Remove space | Without `local.folders`: no path and no choice about files; says that all pages of the space and their to-dos are deleted from this device, and asks for the name |
 | Sharing, organizations, members, sessions, administration, reports, feedback, announcements | Hidden, as in single mode |
@@ -991,6 +992,14 @@ copied before not selected; then how far it is, and what became of it. It can be
 while the copy goes on; a message then says the end. Leaving the account place or signing
 out during a copy asks first. Everything that was not copied is named: a space, a file, a
 to-do, a page with text that is not saved.
+
+A yes to the question counts once the copy begins or the window that chooses is closed; an
+app that ends before that asks again. A copy that was interrupted goes on by itself at the
+next start in the account, as quietly as any other, and a message says the result. Where it
+cannot (no room, no network, a space that cannot be written, no answer) the entry has a
+second line that says so, and the window has selected what was chosen then
+([api.md](../api.md), "Copying to the account"). "Keep on This Device Only" is final: nothing
+is asked or copied after it.
 
 The question names the spaces, so on a shared phone a person sees whose pages they are.
 
@@ -1055,6 +1064,8 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | The same, to-dos only | Copy To-dos to Your Account | 将待办复制到账号 |
 | Result, to-dos | {n} to-dos were copied. | 已复制 {n} 个待办。 |
 | Not all to-dos copied | {m} to-dos were not copied. | {m} 个待办未复制。 |
+| Entry on Me and in the menu, second line, after an interrupted copy | The last copy was interrupted | 上次复制已中断 |
+| Row that was chosen then and not sent; under Import | The last copy was interrupted before it was finished. | 上次复制已中断，尚未完成。 |
 | Row of a space whose copy was interrupted | The last copy was interrupted. The pages are copied to a new folder. | 上次复制已中断。页面将复制到新文件夹。 |
 | The same, to-dos | The last copy was interrupted. To-dos that are in your account already are not copied twice. | 上次复制已中断。账号中已有的待办不会重复复制。 |
 | A space copied before is chosen | A space that was copied before is copied again in full, to a new folder. | 曾经复制过的空间会再次完整复制到新文件夹。 |
@@ -1081,7 +1092,7 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | To-dos failed | The to-dos could not be copied. The to-dos on this device are unchanged. | 未能复制待办。此设备上的待办未作更改。 |
 | Settings, Import: heading | Pages on this device | 此设备上的页面 |
 | Its text | Copy the pages and to-dos that are only on this device to your account. | 将仅保存在此设备上的页面和待办复制到你的账号。 |
-| Leaving during a copy | Leave while copying? / Pages and to-dos that have not been sent yet are not copied. You can copy them later. / Leave, Keep Copying | 复制尚未完成，是否离开？ / 尚未发送的页面和待办不会复制。你可以稍后再复制。 / 离开，继续复制 |
+| Leaving during a copy | Leave while copying? / Copying continues the next time you open the app in this account. / Leave, Keep Copying | 复制尚未完成，是否离开？ / 下次在此账号中打开应用时会继续复制。 / 离开，继续复制 |
 | Notifications off, under the time and on `/todos` | Notifications are turned off for PetalBook, so reminders do not appear. / Open Settings | PetalBook 的通知已关闭，因此不会显示提醒。/ 打开设置 |
 | Android, exact times not allowed, in the same two places | Reminders may arrive up to an hour late. / Allow Exact Times | 提醒可能延迟最多一小时。/ 允许准时提醒 |
 | The shell's own: Android's channel; a locked screen that hides contents | Reminders; Reminder | 提醒；提醒 |
@@ -1247,8 +1258,9 @@ them; the account place may use the same later.
   clears it. There is no call that adds or removes one, so the two sides cannot drift
   apart, and a call lost to an ended app is made good by the next. The page sends the open
   to-dos that have a time and are not `lost`, from 24 hours ago on, soonest first, at most
-  100: after every change, at each start, after a space was removed, and on `app.state`
-  either way.
+  100: after every change, at each start, after a space was renamed or removed, after a page
+  was deleted, restored or moved, once a stored draft or a saved page has another title (or
+  first line, without one), and on `app.state` either way.
 - An item: `id` the to-do's (1 to 64 of `A`-`Z`, `a`-`z`, `0`-`9`, `_`, `-`, each once);
   `at` an instant, RFC 3339 with an offset, so another time zone does not move a reminder;
   `title` the to-do's name as the list shows it (1 to 200 characters); `body` the space's

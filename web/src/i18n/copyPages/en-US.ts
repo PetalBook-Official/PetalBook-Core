@@ -33,6 +33,9 @@ export const copyPagesEn = {
   pageCount: pages,
   todoCount: todos,
   copiedOn: (date: string) => `Last copied on ${date}`,
+  // Under the entry, and at what was chosen and not sent.
+  wasInterrupted: 'The last copy was interrupted',
+  unfinished: 'The last copy was interrupted before it was finished.',
   interrupted: 'The last copy was interrupted. The pages are copied to a new folder.',
   todosInterrupted: 'The last copy was interrupted. To-dos that are in your account already are not copied twice.',
   partial: (space: string) => `Only some pages of “${space}” were copied. You can copy them again to a new folder.`,
@@ -86,7 +89,7 @@ export const copyPagesEn = {
   untitledTodo: 'To-do without a title',
   leave: {
     title: 'Leave while copying?',
-    text: 'Pages and to-dos that have not been sent yet are not copied. You can copy them later.',
+    text: 'Copying continues the next time you open the app in this account.',
     discard: 'Leave',
     keep: 'Keep Copying',
   },

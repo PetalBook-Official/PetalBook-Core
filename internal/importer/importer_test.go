@@ -265,3 +265,32 @@ func TestZipKeepsTheOldIDOfAPage(t *testing.T) {
 		}
 	}
 }
+
+// A page of PetalBook's own that has no title is one that nobody named: it stays so, with its text as it is.
+func TestOwnPageWithoutATitleStaysUntitled(t *testing.T) {
+	for i, header := range []string{"id: 01JD3K8Q7Z\n", "id: 01JD3K8Q7Z\ntitle: \"\"\ntags: [a]\n"} {
+		for j, body := range []string{"Buy milk.\n", "# A heading\n\nText.\n", ""} {
+			// As a space names it, with the number of a second one of that name, and with that of an export.
+			name := []string{"2026-12-27-8q7z.md", "2026-12-27-8q7z 2.md", "2026-12-27-8q7z (2).md"}[(i+j)%3]
+			p, err := Zip(zipOf(t, name, "---\n"+header+"---\n"+body), Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pg := p.Pages[0]; pg.Meta.Title() != "" || pg.Meta.Index("title") >= 0 || pg.Body != body {
+				t.Errorf("%q %q: %+v", header, body, pg)
+			}
+		}
+	}
+	// An id alone says nothing: other programs write one too, of the same shape by chance.
+	for _, c := range [][3]string{
+		{"note.md", "---\nid: 7\n---\nx\n", "note"},
+		{"note.md", "---\nid: 0000000000\n---\n# A heading\n\nx\n", "A heading"},
+		{"2026-12-27-8q7y.md", "---\nid: 01JD3K8Q7Z\n---\nx\n", "2026-12-27-8q7y"},
+		{"2026-12-27-8q7z notes.md", "---\nid: 01JD3K8Q7Z\n---\nx\n", "2026-12-27-8q7z notes"},
+	} {
+		p, err := Zip(zipOf(t, c[0], c[1]), Options{})
+		if err != nil || p.Pages[0].Meta.Title() != c[2] {
+			t.Errorf("%q: %+v %v", c, p, err)
+		}
+	}
+}

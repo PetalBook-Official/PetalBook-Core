@@ -100,7 +100,7 @@ import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
 import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
-import { remindsHere } from '@/lib/reminders'
+import { remindersChanged, remindsHere } from '@/lib/reminders'
 import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { UnderBar } from '@/components/editor/UnderBar'
@@ -379,6 +379,7 @@ export function EditorSession({
     listedAs.current ??= draftLabelKey(opened.meta, opened.body)
     if (key === listedAs.current) return
     listedAs.current = key
+    remindersChanged()
     if (read) void invalidateDraftLabels(qc, space)
   }
   const [controller] = useState(
@@ -432,7 +433,7 @@ export function EditorSession({
             else if (keepsAnswersOf(userId, tenantOfClient(qc) ?? '', space))
               noteFiled(userId, space, page, undefined, false)
           }
-          void invalidateListings(qc, space)
+          void invalidateListings(qc, space, false)
         },
         onConflict: (info) => {
           setConflict(info)

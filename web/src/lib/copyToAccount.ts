@@ -7,6 +7,7 @@
 // while it is at work, the folder has any number of the pages. A folder that was ever sent to is not sent to again.
 
 import { ApiError } from '@/api/client'
+import { pageLabel } from '@/api/pageLabel'
 import type {
   ExportPlan,
   Handover,
@@ -14,6 +15,8 @@ import type {
   ImportReport,
   Page,
   PageList,
+  PageMeta,
+  PageSummary,
   Todo,
   TodoCreate,
   TodoList,
@@ -97,7 +100,7 @@ export type SpaceResult = { space: string; name: string } &
     // Refused, or not read: nothing of it is in the account.
     | { kind: 'failed'; error: unknown }
     // Sent, and no answer: it may still appear in the folder.
-    | { kind: 'unknown'; folder: string }
+    | { kind: 'unknown'; folder: string; error?: unknown }
     // The run ended before it.
     | { kind: 'notSent' }
   )
@@ -115,6 +118,8 @@ export interface CopyResult {
 export interface CopyChoice {
   spaces: { id: string; name: string }[]
   todos: boolean
+  // A copy that was interrupted goes on: what had arrived of it is this one's.
+  resumed?: boolean
 }
 export type CopyStep =
   { kind: 'space'; name: string; done: number; of: number } | { kind: 'todos'; done: number; of: number }
@@ -166,19 +171,45 @@ export async function outcome(p: Pick<CopyPorts, 'server' | 'wait'>, entry: Hand
 /** The record with what an attempt came to, unless it has another one by now. */
 export function withOutcome(now: Handover, id: string, was: HandoverSpace, is: HandoverSpace): Handover {
   const at = now.spaces[id]
-  return at?.state === 'sending' && at.folder === was.folder ? { ...now, spaces: { ...now.spaces, [id]: is } } : now
+  if (at?.state !== 'sending' || at.folder !== was.folder) return now
+  const then = { ...now, spaces: { ...now.spaces, [id]: is } }
+  return is.state === 'done' ? withoutChosen(then, id) : then
 }
+
+/** The record as a copy begins, before anything is asked for: what was chosen is open until it has come to an end. */
+export const begun = (now: Handover, { spaces, todos }: CopyChoice): Handover => ({
+  ...now,
+  asked: true,
+  chosen: { spaces: spaces.map((s) => s.id), todos },
+})
+
+const withChosen = (now: Handover, chosen: Handover['chosen']): Handover =>
+  toNote({ ...now, chosen: chosen && (chosen.spaces.length || chosen.todos) ? chosen : undefined })
+/** The record once a space, or the to-dos, are in the account: in one change with that, or it would be copied twice. */
+const withoutChosen = (now: Handover, what: string | 'todos'): Handover =>
+  withChosen(
+    now,
+    now.chosen &&
+      (what === 'todos'
+        ? { ...now.chosen, todos: false }
+        : { ...now.chosen, spaces: now.chosen.spaces.filter((id) => id !== what) }),
+  )
 
 /** What is stored: the record without what only an answer has. */
-export function toNote({ asked, spaces, todos }: Handover): Handover {
-  return { asked, spaces, ...(todos ? { todos } : {}) }
+export function toNote({ asked, spaces, todos, chosen }: Handover): Handover {
+  return { asked, spaces, ...(todos ? { todos } : {}), ...(chosen ? { chosen } : {}) }
 }
 
+const titleIn = ({ title }: PageMeta) =>
+  typeof title === 'string' || typeof title === 'number' ? String(title).trim() : ''
 const lostOf = (e: unknown) => (e instanceof ApiError ? e.lost : undefined)
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : undefined)
 /** After these the next request would end the same way. */
 const endsAll = (e: unknown) =>
   !(e instanceof ApiError) || !!e.lost || e.status === 401 || e.status === 403 || e.status === 429 || e.status >= 500
+
+/** The server will not have it: asked for again without the person, it would say the same. */
+const refuses = (e: unknown) => e instanceof ApiError && !e.lost && (e.status === 403 || e.status === 507)
 
 /** A refusal of the import itself, which says that it was not made. */
 const decided = (e: unknown) => e instanceof ApiError && !e.lost && e.status !== 429 && e.status < 500
@@ -224,15 +255,20 @@ export async function copyToAccount(
   const note = async (change: (now: Handover) => Handover) => {
     record = await p.device.note((now) => ({ ...change(toNote(now)), asked: true }))
   }
-  const noteSpace = (id: string, entry: HandoverSpace | undefined) =>
+  // `arrived`: this is what was chosen, whole.
+  const noteSpace = (id: string, entry: HandoverSpace | undefined, arrived = false) =>
     note((now) => {
       const spaces = { ...now.spaces }
       if (entry) spaces[id] = entry
       else delete spaces[id]
-      return { ...now, spaces }
+      const then = { ...now, spaces }
+      return arrived ? withoutChosen(then, id) : then
     })
   const noteTodos = (todos: Partial<NonNullable<Handover['todos']>>) =>
-    note((now) => ({ ...now, todos: { state: 'sending', at: isoNow(p), ...now.todos, ...todos } }))
+    note((now) => {
+      const then: Handover = { ...now, todos: { state: 'sending', at: isoNow(p), ...now.todos, ...todos } }
+      return todos.state === 'done' ? withoutChosen(then, 'todos') : then
+    })
   // What was learned stays true when it cannot be written down: the next time the folder says it again.
   const quietly = (done: Promise<void>) => done.catch(() => undefined)
 
@@ -244,13 +280,13 @@ export async function copyToAccount(
       try {
         const is = await outcome(p, before)
         if (is) {
-          await quietly(noteSpace(id, is))
-          if (is.state === 'done') return { ...copiedAs(of, is, []), before: true }
+          await quietly(noteSpace(id, is, is.state === 'done'))
+          if (is.state === 'done') return { ...copiedAs(of, is, []), before: !choice.resumed }
           before = is
         }
       } catch (error) {
         // All of it may be there.
-        return { ...of, kind: 'unknown', folder: before.folder, ends: endsAll(error) }
+        return { ...of, kind: 'unknown', folder: before.folder, error, ends: endsAll(error) }
       }
     }
     let blob: Blob
@@ -317,14 +353,18 @@ export async function copyToAccount(
       const there = after && pagesIn(after, folder)
       const doubled = there !== null && there > report.pages
       await quietly(
-        noteSpace(id, {
-          ...sending,
-          request: undefined,
-          state: 'done',
-          copied: doubled ? there : report.pages,
-          skipped: skipped.length + more,
-          at: isoNow(p),
-        }),
+        noteSpace(
+          id,
+          {
+            ...sending,
+            request: undefined,
+            state: 'done',
+            copied: doubled ? there : report.pages,
+            skipped: skipped.length + more,
+            at: isoNow(p),
+          },
+          true,
+        ),
       )
       return { ...of, kind: 'copied', pages: report.pages, folder, skipped, more, doubled, ...earlier(after) }
     }
@@ -336,7 +376,7 @@ export async function copyToAccount(
         await back()
         return { ...of, kind: 'failed', error }
       }
-      await quietly(noteSpace(id, { ...is, at: isoNow(p) }))
+      await quietly(noteSpace(id, { ...is, at: isoNow(p) }, is.state === 'done'))
       if (is.state === 'partial') return { ...of, kind: 'partial', pages: is.copied ?? 0, folder }
       return { ...copiedAs(of, is, lacking), ...earlier(await p.server.tree().catch(() => null)) }
     }
@@ -374,23 +414,39 @@ export async function copyToAccount(
       }
     }
     // Not known: it stays noted as sent.
-    return { ...of, kind: 'unknown', folder, ends: true }
+    return { ...of, kind: 'unknown', folder, error, ends: true }
   }
 
   const spaces: SpaceResult[] = []
+  // What another run is to go on with, and what ended this one. The rest has an answer, which is told.
+  const open: string[] = []
+  const errors: unknown[] = []
   let ended = false
   for (const [n, space] of choice.spaces.entries()) {
     if (ended) {
       spaces.push({ space: space.id, name: space.name, kind: 'notSent' })
+      open.push(space.id)
       continue
     }
     onStep({ kind: 'space', name: space.name, done: n, of: choice.spaces.length })
     const { ends, ...result } = await copySpace(space)
     ended = !!ends
     spaces.push(result)
+    if (result.kind === 'unknown' || (result.kind === 'failed' && ends)) {
+      open.push(space.id)
+      errors.push(result.error)
+    }
   }
-  if (!choice.todos) return { spaces }
-  return { spaces, todos: await copyTodos() }
+  const todos = choice.todos ? await copyTodos() : undefined
+  const todosOpen = todos?.error !== undefined && codeOf(todos.error) !== 'todos_full'
+  if (todosOpen) errors.push(todos.error)
+  if (record.chosen)
+    await quietly(
+      note((now) =>
+        withChosen(now, { spaces: open, todos: todosOpen, ...(errors.some(refuses) ? { stopped: true } : {}) }),
+      ),
+    )
+  return todos ? { spaces, todos } : { spaces }
 
   async function copyTodos(): Promise<TodosResult> {
     let mine: Todo[] = []
@@ -416,7 +472,7 @@ export async function copyToAccount(
         made[t.id] = id
         await quietly(noteTodos({ pages: made }))
       }
-      const listed = new Map<string, Promise<{ id: string; title: string }[]>>()
+      const listed = new Map<string, Promise<PageSummary[]>>()
       const pagesOf = (folder: string) => {
         let list = listed.get(folder)
         if (!list) {
@@ -428,20 +484,25 @@ export async function copyToAccount(
         }
         return list
       }
-      // The copy of the page: the one with its title in its folder. Where two have the title, an import may have
-      // numbered them the other way round, and none is certain.
+      // The copy of the page: the one with its title in its folder, or, without a title, with its first line. Where two
+      // have the same, an import may have numbered them the other way round, and none is certain.
       const copyOf = async (t: Todo): Promise<string | null> => {
         const entry = t.space ? record.spaces[t.space.id] : undefined
         if (t.access !== 'ok' || !t.space || !t.page || !entry || entry.state === 'sending') return null
-        let path: string
+        let of: Page
         try {
-          path = (await p.device.page(t.space.id, t.page)).path
+          of = await p.device.page(t.space.id, t.page)
         } catch (e) {
           if (codeOf(e) === 'not_found') return null
           throw e
         }
-        const sub = path.split('/').slice(0, -1)
-        const named = (await pagesOf([entry.folder, ...sub].join('/'))).filter((x) => x.title === (t.pageTitle ?? ''))
+        const sub = of.path.split('/').slice(0, -1)
+        const title = titleIn(of.meta)
+        // (What the to-do says of its page may be from before the space was opened.)
+        const lines = [t.pageTitle, pageLabel('', of.body)]
+        const named = (await pagesOf([entry.folder, ...sub].join('/'))).filter((x) =>
+          title ? x.title === title : x.untitled && lines.includes(x.label),
+        )
         return named.length === 1 ? named[0]!.id : null
       }
       for (const [n, t] of mine.entries()) {
@@ -509,13 +570,13 @@ export async function copyToAccount(
     } while (cursor)
     return items
   }
-  async function allPages(ask: (cursor?: string) => Promise<PageList>): Promise<{ id: string; title: string }[]> {
-    const items: { id: string; title: string }[] = []
+  async function allPages(ask: (cursor?: string) => Promise<PageList>): Promise<PageSummary[]> {
+    const items: PageSummary[] = []
     let cursor: string | undefined
     do {
       const at = cursor
       const list = await patiently(p, () => ask(at))
-      items.push(...list.items.map((s) => ({ id: s.id, title: s.title || s.label })))
+      items.push(...list.items)
       cursor = list.next || undefined
     } while (cursor)
     return items
