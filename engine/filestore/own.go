@@ -11,6 +11,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -505,6 +506,9 @@ func (s *Store) putRightOwn(ctx context.Context) (moved []string, err error) {
 	for _, r := range all {
 		want[r.side.Path], at[r.key] = r, r
 	}
+	if err := s.clearFolders(want); err != nil {
+		return nil, err
+	}
 	strays, err := s.strays(want)
 	if err != nil {
 		return nil, err
@@ -681,6 +685,37 @@ func (s *Store) putRightOwn(ctx context.Context) (moved []string, err error) {
 // the last change of each. That a name can be opened says less: some disks take it
 // for another one.
 type listing map[string]int64
+
+// clearFolders puts aside what is not a folder where files of the space are to
+// be in one. A link would lead out of the space: files there would be taken for
+// the space's, moved and written over.
+func (s *Store) clearFolders(want map[string]row) error {
+	seen := map[string]bool{}
+	for p := range want {
+		var up []string // from the file's folder to the outermost
+		for d := path.Dir(p); d != "." && !seen[d]; d = path.Dir(d) {
+			seen[d] = true
+			up = append(up, d)
+		}
+		for _, d := range slices.Backward(up) {
+			fi, err := os.Lstat(s.abs(d))
+			if gone(err) {
+				break
+			} else if err != nil {
+				return err
+			}
+			if fi.IsDir() {
+				continue
+			}
+			s.opt.Log("something that is no folder was in the place of one, and was moved aside", "path", d)
+			if err := s.keepAside(s.abs(d), d); err != nil {
+				return err
+			}
+			break
+		}
+	}
+	return nil
+}
 
 func (l listing) has(p string) bool { _, ok := l[p]; return ok }
 
