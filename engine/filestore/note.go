@@ -563,7 +563,7 @@ func (s *Store) Note(ctx context.Context, files []gitstore.Noted) (gitstore.Noti
 		return nil, err
 	}
 	if s.own != nil {
-		if err := s.keepRemoved(p.next); err != nil {
+		if err := errors.Join(s.keepRemoved(p.next), s.keepReplaced(ctx, p.next)); err != nil {
 			return nil, err
 		}
 	}
