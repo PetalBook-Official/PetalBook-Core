@@ -2323,7 +2323,9 @@ small database with what the server has; what is unsent is kept apart from both.
 
 Connected, the server answers; not connected, the copies do (§9.3). Beside them an
 app keeps **the last answers it showed** for pages and lists, in the account's
-storage: at most 50 MB and 30 days, least used first out.
+storage: at most 50 MB, least used first out, and nothing that was of no use in the 30
+days before the server was last seen. A page with a text that was not sent stays,
+whatever the limits.
 
 - A page or list seen before **is shown at once** while the server is asked.
 - **Telling it apart.** For the first second there is no mark, to avoid flicker.
@@ -2343,9 +2345,14 @@ storage: at most 50 MB and 30 days, least used first out.
 - **Without a connection** (owner, 2026-12-21) any page opened before can be read
   from this store on every platform, whatever its space, never edited, and says
   when it was last renewed. Pages never opened open only in kept spaces.
-- **It is cleared** on sign-out and removal. A space's part goes when access is
-  lost. Nothing is stored for organizations that forbid offline copies. Browsers
-  keep nothing.
+- **A start opens what is on the device, however long ago the server was seen**
+  (owner, 2026-12-24). Without a connection nothing here grows old, and the session,
+  the settings and the list of spaces are under no limit. How long a sign-in lasts
+  (`apps.idleDays`, `apps.maxDays`) is judged by the server when it is reached
+  again; the device ends none by itself.
+- **It is cleared** on sign-out, when the server ends the sign-in, and on removal.
+  A space's part goes when access is lost. Nothing is stored for organizations that
+  forbid offline copies. Browsers keep nothing.
 
 **Built** (`web/src/lib/lastAnswers.ts`, `answerShelf.ts`). An app also starts from
 this store: the session, the settings, the list of spaces and the lists are read

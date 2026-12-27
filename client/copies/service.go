@@ -412,7 +412,7 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 			if opt.Stores != nil {
 				c.dirty, c.sending = s.unsentAtStart(r.ID)
 			} else {
-				c.dirty = r.Looked == "" || headFile(s.root(r.ID)) != r.Looked || space.StateClean(opt.Layout.StateDir(r.ID)) != ""
+				c.dirty = s.leftUnsent(r)
 				snd, err := getSend(ctx, opt.DB.Q(), r.ID)
 				if err != nil {
 					return nil, err

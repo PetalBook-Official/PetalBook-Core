@@ -12,6 +12,7 @@ import { badWire } from '@/testing/badWire'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, settle } from '@/testing/harness'
+import { memoryChanges } from '@/testing/memoryChanges'
 import { memoryShelf } from '@/testing/memoryShelf'
 import { ours } from '@/testing/ours'
 import { t } from '@/i18n'
@@ -134,6 +135,59 @@ describe('a start with something on the device', () => {
     expect(text()).toContain(TITLE)
     expect(text()).toContain(fx.data.spaces[0].info.name)
     nothingWaits()
+  }, 40_000)
+
+  // The app was not with the server for so long.
+  const age = (days: number) =>
+    shelf.rows.forEach((r) => {
+      r.used -= days * 86_400_000
+      r.at -= days * 86_400_000
+    })
+
+  it.each([31, 400])(
+    'opens without a connection %i days after the server was last seen',
+    async (days) => {
+      const id = await visited()
+      age(days)
+      const had = [...shelf.rows.keys()].sort()
+      net.fault(/./, { kind: 'reset' })
+      await start('/')
+      expect(at()).toBe(`/s/${main()}`)
+      await home()
+      expect(text()).toContain(fx.data.spaces[0].info.name)
+      nothingWaits()
+      // Nor does that start take anything from the next one.
+      await nap(100)
+      expect([...shelf.rows.keys()].sort()).toEqual(had)
+      await stop()
+      await start(pageAt(id))
+      await settle(() => keptPage() !== null, 'the page', 750)
+      expect(keptPage()!.textContent).toContain('最后一段')
+    },
+    60_000,
+  )
+
+  it('after that long, a sign-in the server ended still takes everything away', async () => {
+    await visited()
+    age(400)
+    fx.data.auth.signedIn = null
+    await start('/')
+    await settle(() => at() === '/login', 'the sign-in page', 750)
+    await settle(() => shelf.rows.size === 0, 'nothing kept', 200)
+  }, 40_000)
+
+  it('what every start needs stays, also when pages take all the room', async () => {
+    await visited()
+    for (const r of shelf.rows.values()) r.used -= 86_400_000
+    const needed = [...shelf.rows.keys()].filter((k) => k.endsWith('|session') || /\|\|\["(spaces|settings)"/.test(k))
+    expect(needed).toHaveLength(3)
+    for (let i = 0; i < 12; i++) {
+      const key = `${me().id}|t||${main()}|["space","${main()}","seen","FILL${i}"]`
+      shelf.rows.set(key, { key, kind: 'page', json: '{}', at: Date.now(), used: Date.now() + i, bytes: 5 << 20 })
+    }
+    const { roomForAnswers } = await import('@/lib/lastAnswers')
+    await roomForAnswers(shelf, me().id)
+    for (const key of needed) expect(shelf.rows.has(key)).toBe(true)
   }, 40_000)
 
   it('without a connection nothing takes the place of what is there', async () => {
@@ -316,6 +370,109 @@ describe('a page opened before', () => {
     await start(pageAt(id))
     await settle(() => text().includes(tcn.under.page.title), 'the notice', 750)
     expect(keptPage()).toBeNull()
+  }, 40_000)
+
+  // A text of the page `id` that the server does not have: its title, on the page as it was read.
+  function titleTyped(id: string, more: object = {}) {
+    const row = [...shelf.rows.values()].find((r) => r.kind === 'page' && r.key.includes(id))!
+    const ref = [me().id, main(), id].join('/')
+    const fields = { title: '新的标题', subtitle: '', source: [], tags: [] }
+    const draft = {
+      v: 1,
+      id: ref,
+      baseRev: (JSON.parse(row.json) as Page).rev,
+      fields,
+      savedAt: Date.now(),
+      token: 'x',
+    }
+    localStorage.setItem(`pb.draft.${ref}`, JSON.stringify({ ...draft, ...more }))
+    return row
+  }
+  // Pages opened after it take all the room there is.
+  const fill = () => {
+    for (let i = 0; i < 12; i++) {
+      const key = `${me().id}|t||${main()}|["space","${main()}","seen","FILL${i}"]`
+      shelf.rows.set(key, {
+        key,
+        kind: 'page',
+        json: '{}',
+        at: Date.now(),
+        used: Date.now() + 1000 + i,
+        bytes: 5 << 20,
+      })
+    }
+  }
+  const there = (id: string) => [...shelf.rows.values()].some((r) => r.kind === 'page' && r.key.includes(id))
+
+  it.each(['no room', 'not used for long'])(
+    'stays while a text of it was not sent: %s',
+    async (why) => {
+      const id = await visited()
+      const row = titleTyped(id)
+      if (why === 'no room') fill()
+      else row.used -= 31 * 86_400_000
+      net.fault(/./, { kind: 'reset' })
+      await start(pageAt(id))
+      await settle(() => keptPage() !== null, 'the page', 750)
+      expect(keptPage()!.textContent).toContain('最后一段')
+      // The others keep to the limit.
+      if (why === 'no room') expect([...shelf.rows.keys()].filter((k) => k.includes('FILL')).length).toBeLessThan(11)
+    },
+    40_000,
+  )
+
+  it.each(['source.', 'source.old.'])(
+    'stays while source text of it is kept here: %s',
+    async (kind) => {
+      const id = await visited()
+      const raw = { rev: 'r', text: '---\nbad' }
+      localStorage.setItem(
+        `pb.${kind}${[me().id, main(), id].join('/')}`,
+        JSON.stringify(kind === 'source.' ? raw : [raw]),
+      )
+      fill()
+      net.fault(/./, { kind: 'reset' })
+      await start('/')
+      await nap(100)
+      expect(there(id)).toBe(true)
+    },
+    40_000,
+  )
+
+  it('goes when it was of no use in the 30 days before the server was last seen', async () => {
+    const id = await visited()
+    const row = [...shelf.rows.values()].find((r) => r.kind === 'page')!
+    row.used -= 31 * 86_400_000
+    net.fault(/./, { kind: 'reset' })
+    await start('/')
+    await settle(() => !there(id), 'the page gone', 200)
+  }, 40_000)
+
+  it('goes for want of room once the server has the text', async () => {
+    const id = await visited()
+    titleTyped(id, { confirmed: 'v1' })
+    fill()
+    net.fault(/./, { kind: 'reset' })
+    await start('/')
+    await settle(() => !there(id), 'the page gone', 200)
+  }, 40_000)
+
+  it('nothing goes while it is not known what was not sent', async () => {
+    const id = await visited()
+    fill()
+    const lasting = await import('@/lib/lastingStorage')
+    const known = vi.spyOn(lasting, 'lastingStorage').mockReturnValue(null)
+    const { roomForAnswers } = await import('@/lib/lastAnswers')
+    await roomForAnswers(shelf, me().id)
+    expect(there(id)).toBe(true)
+    known.mockRestore()
+    // What the storage lost with the last end is not put back yet.
+    lasting.setChangeTable(memoryChanges())
+    await roomForAnswers(shelf, me().id)
+    expect(there(id)).toBe(true)
+    lasting.setChangeTable(null)
+    await roomForAnswers(shelf, me().id)
+    expect(there(id)).toBe(false)
   }, 40_000)
 
   it('goes when the server says that it is gone', async () => {
