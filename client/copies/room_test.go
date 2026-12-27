@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -38,6 +39,17 @@ func (d *device) clear(freed, kept int64) {
 	if err != nil || f != freed || k != kept {
 		d.t.Errorf("freed %d, kept %d, not %d and %d: %v", f, k, freed, kept, err)
 	}
+}
+
+// oneCached is the file of a downloaded attachment.
+func (d *device) oneCached() string {
+	d.t.Helper()
+	dir := filepath.Join(d.dir, "accounts", d.account(), "cache")
+	names := slices.Sorted(maps.Keys(files(d.t, dir)))
+	if len(names) == 0 {
+		d.t.Fatal("nothing was downloaded")
+	}
+	return filepath.Join(dir, filepath.FromSlash(names[0]))
 }
 
 // What was downloaded goes at once, whatever the limit, and is had again.
@@ -226,6 +238,115 @@ func TestAttachmentsAreRemovedFromAFullDisk(t *testing.T) {
 	if b, _ := d.svc.Cached(d.account()); b != 0 {
 		t.Errorf("%d bytes are back", b)
 	}
+}
+
+// The server was put back to before a file that was added here, and the text that shows
+// it is kept beside the space: the downloaded file is the last there is of it.
+func TestTheLastCopyOfAnAttachmentStays(t *testing.T) {
+	t.Parallel()
+	for name, remove := range map[string]func(t *testing.T, a *adder){
+		"by hand": func(t *testing.T, a *adder) {
+			if r := a.d.room(); r.Removable != 0 {
+				t.Errorf("said to be removable: %+v", r)
+			}
+			a.d.clear(0, block)
+		},
+		"by the limit": func(t *testing.T, a *adder) {
+			a.d.svc.SetCacheLimit(1500)
+			sp := a.srv.AddSpace("SPACE00002", "Other", "bo", true)
+			body := text
+			for i := range 3 {
+				sp.PutAsset(fmt.Sprintf("PAGE/f%02d.bin", i), content(i))
+				body += fmt.Sprintf("![f](/assets/PAGE/f%02d.bin)\n", i)
+			}
+			create(t, sp.Sp(), "Page", body)
+			a.d.look(a.d.keep(a.srv, a.tok, sp.ID), 0, 3)
+			if _, n := a.d.svc.Cached(a.d.account()); n > 2 {
+				t.Errorf("%d files: the limit does nothing", n)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAdder(t, true, 1000)
+			before := a.sp.Tip()
+			a.add(t, a.page)
+			a.d.sync(a.id)
+			a.there(t, a.page)
+			a.sp.Rewind(before)
+			a.sp.LoseAsset(strings.TrimPrefix(a.rel, "assets/"))
+			a.srv.ForgetApplies()
+			a.later()
+			a.d.sync(a.id)
+			a.keptOnce(t, a.rel)
+			if s := a.d.status(a.id); s.Aside != 1 || s.Unsent != 0 || a.server() != nil {
+				t.Fatalf("%+v", s)
+			}
+			a.d.pass(time.Second)
+			remove(t, a)
+			a.shown(t)
+		})
+	}
+}
+
+// A file that cannot be deleted is still in the list, before and after a start, and the
+// removal says so. The others go.
+func TestAnAttachmentThatCannotBeDeletedIsNotForgotten(t *testing.T) {
+	t.Parallel()
+	d := newWriting(t)
+	_, ids, _ := twoApart(t, d)
+	d.look(ids[0], 0, 4)
+	d.pass(time.Second)
+	free := d.hold(d.oneCached())
+	freed, kept, err := d.svc.RemoveAttachments(t.Context(), d.account())
+	if err == nil || freed != 3*block || kept != block {
+		t.Errorf("freed %d, kept %d: %v", freed, kept, err)
+	}
+	for _, when := range []string{"", " after a start"} {
+		if b, n := d.svc.Cached(d.account()); b != 1000 || n != 1 {
+			t.Errorf("%d bytes in the list, %d files on the disk%s", b, n, when)
+		}
+		if when == "" {
+			d.restart()
+		}
+	}
+	free()
+	d.clear(block, 0)
+}
+
+// Nor does it keep one that is fetched from being shown, or an old one in its place.
+func TestAnAttachmentThatCannotBeDeletedIsInNobodysWay(t *testing.T) {
+	t.Parallel()
+	d := newWriting(t)
+	_, ids, _ := twoApart(t, d)
+	d.svc.SetCacheLimit(2000)
+	d.look(ids[0], 0, 2)
+	defer d.hold(d.oneCached())()
+	d.look(ids[0], 2, 6)
+}
+
+// What somebody opens while the removal goes on stays.
+func TestAnAttachmentOpenedDuringTheRemovalStays(t *testing.T) {
+	t.Parallel()
+	d := newWriting(t)
+	_, ids, _ := twoApart(t, d)
+	d.look(ids[0], 0, 4)
+	d.pass(time.Second)
+	n := 0
+	d.onStep(func(name string) {
+		if name == "attachments: asked" {
+			if n++; n == 1 {
+				d.look(ids[0], 1, 2)
+			}
+		}
+	})
+	d.clear(3*block, block)
+	d.onStep(nil)
+	if n == 0 {
+		t.Error("nothing was opened")
+	}
+	d.pass(time.Second)
+	d.clear(block, 0)
 }
 
 func TestNothingIsRemovedWhilePausedOrSignedOut(t *testing.T) {

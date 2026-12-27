@@ -415,6 +415,13 @@ func (s *Server) AddSpace(id, name, person string, separate bool) *Space {
 	return sp
 }
 
+// LoseAsset is what a restore from an older backup does to a file kept apart.
+func (p *Space) LoseAsset(rel string) {
+	p.assets.mu.Lock()
+	defer p.assets.mu.Unlock()
+	delete(p.assets.files, rel)
+}
+
 // Asset is an attachment that is kept outside the repository, by its path in the
 // space; nil when there is none.
 func (p *Space) Asset(rel string) []byte {

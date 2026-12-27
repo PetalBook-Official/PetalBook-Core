@@ -15212,6 +15212,9 @@ A local place:
 
 `onlyHere` and `attachments` are apart from `bytes`: a space takes the sum of what is there.
 
+On a computer, a space that was removed without `?files=delete` is in none of the numbers,
+though its files are still in the app's folder. The page says so.
+
 **When it is measured.** A space is measured again after something was written, fetched or
 made in it: one space at a time, not in the first 30 seconds after a start, and at most
 every 10 minutes. A request has all that may have changed measured now, a space that was
@@ -15229,10 +15232,11 @@ done. No body, no network.
 ```
 
 - `freed` is what is free by it, which is what the page says. `kept` is what is still there.
-- **Those of a space stay** while it has something that is not sent, a draft included, or
-  while the server does not give the space any more: it may have them no longer. The
-  engine looks for that on the disk, not at the numbers above. When it cannot find out,
-  they stay.
+- **Those of a space stay** while it has something that is not sent, a draft included,
+  while texts are kept beside it since the server was put back to an older state
+  (`POST …/aside`), or while the server does not give the space any more: it may have them
+  no longer. The engine looks for that on the disk, not at the numbers above. When it
+  cannot find out, they stay.
 - Attachments that were added here and are not sent are none of these, and neither are
   texts kept beside a space: this route never touches them.
 - A file that somebody is reading is read to its end, and one that is fetched or opened
@@ -15241,7 +15245,8 @@ done. No body, no network.
   `503 not_cached` without a network.
 - `503 paused`: the app is in the background, or the account is being signed out. A part
   may be removed; what is left goes with the next request. `500 internal`: not all of it
-  could be removed. Read the sizes again after either.
+  could be removed. What could not be deleted is still in the sizes and can be opened, and
+  the rest is gone. Read the sizes again after either.
 
 ### Removing a kept space
 
@@ -15250,6 +15255,12 @@ There is no route for it. The page calls `copies.set` of the bridge with
 or may be the last copy, nothing is removed and the answer is `unsent`: the page then shows
 the changes. What was asked for is finished after a kill too. The sizes follow with the
 next `GET`.
+
+**A space that is not shared with the person any more** (`reason` `unshared`) is not the
+last copy, so `copies.set` does not refuse it, and the days until `keptUntil` end at once.
+They could not fetch it again, so the page offers no removal: it says until when the copy
+is kept, or, with something that was not sent, shows the changes and offers
+`copies.export`.
 
 ## Preferences
 

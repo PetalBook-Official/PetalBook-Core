@@ -1,8 +1,11 @@
 package phone
 
 import (
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -67,6 +70,36 @@ func TestTheRoomOfAnAccount(t *testing.T) {
 	var at localapi.Storage
 	if w.do(t, "GET", "/api/storage", nil, &at); len(at.Spaces) != 1 || at.Spaces[0].Bytes == nil || at.Measured == 0 {
 		t.Errorf("%+v", at)
+	}
+}
+
+// What cannot be deleted is said, and is still counted.
+func TestAnAttachmentCannotBeDeleted(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("no folder is closed to this process")
+	}
+	w := newWriter(t)
+	if code, _ := get(t, w.e, w.at+"/files/"+picture); code != 200 {
+		t.Fatalf("%d", code)
+	}
+	var in string
+	filepath.WalkDir(w.dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && filepath.Base(filepath.Dir(p)) == "cache" {
+			in = p
+		}
+		return nil
+	})
+	if err := os.Chmod(in, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(in, 0o700)
+	var e struct{ Error string }
+	if code := w.do(t, "DELETE", "/api/storage/attachments", nil, &e); code != 500 || e.Error != "internal" {
+		t.Errorf("%d %+v", code, e)
+	}
+	if s := w.room(t); s.Attachments.Bytes != 4096 {
+		t.Errorf("%+v", s.Attachments)
 	}
 }
 

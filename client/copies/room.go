@@ -2,6 +2,7 @@ package copies
 
 import (
 	"context"
+	"errors"
 
 	"petalbook.app/core/client/diskuse"
 )
@@ -43,7 +44,7 @@ func (s *Service) Attachments(account string) (AttachmentRoom, bool) {
 	a := s.accounts[account]
 	stay := map[string]bool{}
 	for _, c := range s.copies {
-		if c.Account == account && (c.Gone.held() || c.Unsent > 0 || c.sending || c.uncounted) {
+		if c.Account == account && (c.Gone.held() || c.Unsent > 0 || c.sending || c.uncounted || c.Aside.New > 0 || len(c.Aside.Days) > 0) {
 			stay[c.Space] = true
 		}
 	}
@@ -79,7 +80,8 @@ func (c *cache) room(stay map[string]bool) AttachmentRoom {
 // copy with something that is not sent, or that the server may have no more. What was
 // fetched or read since it began stays too: somebody looks at it. It says how much is
 // free now and how much is left, needs no network, and stops with a pause. Cut off, it
-// has removed a part, and the next one goes on.
+// has removed a part, and the next one goes on. It is an error when a file could not be
+// deleted; the others are gone then.
 func (s *Service) RemoveAttachments(ctx context.Context, account string) (freed, kept int64, err error) {
 	ctx, done, err := s.begin(ctx)
 	if err != nil {
@@ -104,6 +106,7 @@ const clearBatch = 200
 
 // clear lets all go that may.
 func (c *cache) clear(ctx context.Context) (freed int64, err error) {
+	var stuck error
 	began := c.now()
 	c.mu.Lock()
 	of := map[string][]string{}
@@ -120,16 +123,19 @@ func (c *cache) clear(ctx context.Context) (freed int64, err error) {
 			if c.staying(ctx, map[string]bool{space: true})[space] {
 				break
 			}
+			c.at("attachments: asked")
 			some := keys[:min(len(keys), clearBatch)]
 			keys = keys[len(some):]
 			n, err := c.clearSome(ctx, some, func(e *cached) bool { return !e.used.After(began) })
 			freed += n
-			if err != nil {
+			if errors.Is(err, errNotDeleted) {
+				stuck = err
+			} else if err != nil {
 				return freed, err
 			}
 		}
 	}
-	return freed, nil
+	return freed, stuck
 }
 
 func (c *cache) clearSome(ctx context.Context, keys []string, may func(*cached) bool) (freed int64, err error) {
@@ -141,15 +147,15 @@ func (c *cache) clearSome(ctx context.Context, keys []string, may func(*cached) 
 			out = append(out, k)
 		}
 	}
-	freed, err = c.dropLocked(ctx, out)
-	if err == nil || ctx.Err() != nil {
+	freed, err = c.letGoLocked(ctx, out)
+	if err == nil || errors.Is(err, errNotDeleted) || ctx.Err() != nil {
 		return freed, err
 	}
 	// On a full disk no row can be deleted. The files first, then, which makes room: a
 	// row without its file is only one that is fetched again.
-	freed = c.unlinkLocked(out)
-	_, err = c.dropLocked(ctx, out)
-	return freed, err
+	freed, _ = c.unlinkLocked(out)
+	more, err := c.letGoLocked(ctx, out)
+	return freed + more, err
 }
 
 // Making says whether a first copy is being made at this moment. One that waits for

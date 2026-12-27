@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -222,9 +223,7 @@ func (c *cache) add(ctx context.Context, space, path string, size int64, r io.Re
 			return err
 		}
 	}
-	if _, err := c.db.Q().Exec(ctx, `INSERT INTO copy_assets(account, space, path, blob, size, used) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (account, space, path) DO UPDATE SET blob = excluded.blob, size = excluded.size, used = excluded.used`,
-		c.account, space, path, e.blob, size, e.used.UnixMilli()); err != nil {
+	if err := c.write(ctx, c.db.Q(), e); err != nil {
 		return err
 	}
 	k := assetKey(space, path)
@@ -280,14 +279,55 @@ func (c *cache) evict(ctx context.Context, keep string) error {
 		left -= c.entries[k].size
 		out = append(out, k)
 	}
-	_, err := c.dropLocked(ctx, out)
+	if _, err := c.letGoLocked(ctx, out); !errors.Is(err, errNotDeleted) {
+		return err
+	}
+	return nil // it is tried again with the next file that comes
+}
+
+var errNotDeleted = errors.New("a file of the cache could not be deleted")
+
+// letGoLocked is dropLocked for files that are still right: one that cannot be deleted
+// stays in the list, and the error is errNotDeleted.
+func (c *cache) letGoLocked(ctx context.Context, keys []string) (freed int64, err error) {
+	var back []cached
+	for _, k := range keys {
+		back = append(back, *c.entries[k])
+	}
+	freed, stuck, err := c.dropLocked(ctx, keys)
+	if err != nil || len(stuck) == 0 {
+		return freed, err
+	}
+	back = slices.DeleteFunc(back, func(e cached) bool { return stuck[e.blob] == nil })
+	for _, e := range back {
+		c.entries[assetKey(e.space, e.path)] = &e
+		c.total += e.size
+		err = stuck[e.blob]
+	}
+	// Without its row it is there until the next start, which tries to delete it.
+	return freed, errors.Join(errNotDeleted, err, c.db.Tx(ctx, "", func(q userstate.Q) error {
+		for _, e := range back {
+			if err := c.write(ctx, q, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+}
+
+// write puts a file into the list on the disk.
+func (c *cache) write(ctx context.Context, q userstate.Q, e cached) error {
+	_, err := q.Exec(ctx, `INSERT INTO copy_assets(account, space, path, blob, size, used) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (account, space, path) DO UPDATE SET blob = excluded.blob, size = excluded.size, used = excluded.used`,
+		c.account, e.space, e.path, e.blob, e.size, e.used.UnixMilli())
 	return err
 }
 
-// dropLocked lets files go, and says how much room is free by that.
-func (c *cache) dropLocked(ctx context.Context, keys []string) (freed int64, err error) {
+// dropLocked takes files out of the list and deletes them. It says how much room is free
+// by that, and which contents could not be deleted.
+func (c *cache) dropLocked(ctx context.Context, keys []string) (freed int64, stuck map[string]error, err error) {
 	if len(keys) == 0 {
-		return 0, nil
+		return 0, nil, nil
 	}
 	if err := c.db.Tx(ctx, "", func(q userstate.Q) error {
 		for _, k := range keys {
@@ -298,20 +338,21 @@ func (c *cache) dropLocked(ctx context.Context, keys []string) (freed int64, err
 		}
 		return nil
 	}); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	c.at("attachments: rows gone")
-	freed = c.unlinkLocked(keys)
+	freed, stuck = c.unlinkLocked(keys)
 	for _, k := range keys {
 		c.total -= c.entries[k].size
 		delete(c.entries, k)
 	}
-	return freed, nil
+	return freed, stuck, nil
 }
 
-// unlinkLocked deletes the contents of these entries that no other has, and says what
-// they took.
-func (c *cache) unlinkLocked(keys []string) (freed int64) {
+// unlinkLocked deletes the contents of these entries that no other has. It says what
+// they took, and which are still there.
+func (c *cache) unlinkLocked(keys []string) (freed int64, stuck map[string]error) {
+	stuck = map[string]error{}
 	going := map[string]int64{}
 	of := make(map[string]bool, len(keys))
 	for _, k := range keys {
@@ -324,14 +365,16 @@ func (c *cache) unlinkLocked(keys []string) (freed int64) {
 		}
 	}
 	for blob, size := range going {
-		if _, err := os.Lstat(c.file(blob)); err != nil {
+		if _, err := os.Lstat(c.file(blob)); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if c.remove(c.file(blob)) == nil {
+		if err := c.remove(c.file(blob)); err != nil {
+			stuck[blob] = err
+		} else {
 			freed += diskuse.RoundUp(size)
 		}
 	}
-	return freed
+	return freed, stuck
 }
 
 // paths are the files there are of a space.
@@ -359,7 +402,7 @@ func (c *cache) keepOnly(ctx context.Context, space string, now map[string]strin
 			out = append(out, assetKey(space, rel))
 		}
 	}
-	_, err := c.dropLocked(ctx, out)
+	_, _, err := c.dropLocked(ctx, out) // (one that cannot be deleted is another content, and is not to be shown)
 	return err
 }
 
@@ -384,7 +427,7 @@ func (c *cache) forget(ctx context.Context, space string) error {
 			}
 		}
 	}
-	_, err := c.dropLocked(ctx, keys)
+	_, _, err := c.dropLocked(ctx, keys)
 	return err
 }
 
