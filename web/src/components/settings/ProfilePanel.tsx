@@ -223,14 +223,16 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
         <dt className="text-muted-foreground">{tp.profile.language}</dt>
         <dd>{language}</dd>
       </dl>
-      {user.email && !multiple && <EmailVerification user={user} />}
+      {user.email && !multiple && (
+        <EmailVerification user={user} undeliverable={!!account.emails?.find((e) => e.primary)?.undeliverable} />
+      )}
       <EditProfileDialog user={user} open={editing} onOpenChange={setEditing} />
     </SettingsSection>
   )
 }
 
 // Whether the address counts, and a way to ask for the link that makes it count (when the server can send mail).
-function EmailVerification({ user }: { user: AccountInfo['user'] }) {
+function EmailVerification({ user, undeliverable }: { user: AccountInfo['user']; undeliverable: boolean }) {
   const providers = useAuthProviders(true)
   const mailOn = providers.data?.forgot === true
   const [busy, setBusy] = useState(false)
@@ -269,6 +271,7 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
         <Badge variant={user.emailVerified ? 'secondary' : 'outline'}>
           {user.emailVerified ? tm.account.verified : tm.account.unverified}
         </Badge>
+        {undeliverable && <Badge variant="outline">{tm.emails.undeliverable}</Badge>}
         {!user.emailVerified && mailOn && (
           <Button
             type="button"
@@ -282,6 +285,9 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
           </Button>
         )}
       </div>
+      <Reveal open={undeliverable}>
+        <p className="text-xs text-muted-foreground">{tm.emails.undeliverableHelpOne}</p>
+      </Reveal>
       <Reveal open={!user.emailVerified && mailOn}>
         <p className="text-xs text-muted-foreground">{tm.account.help}</p>
       </Reveal>

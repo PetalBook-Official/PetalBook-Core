@@ -175,7 +175,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
             <StatusDot tone={u.disabled ? 'warning' : 'success'}>
               {u.disabled ? tc.users.stateDisabled : tc.users.stateEnabled}
             </StatusDot>
-            <DeletionDueMark due={u.deletionDue} />
+            <DeletionDueMark due={u.deletionDue} cause={u.deletionCause} />
           </span>
         ),
       },
@@ -350,7 +350,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 <StatusDot tone={u.disabled ? 'warning' : 'success'}>
                   {u.disabled ? tc.users.stateDisabled : tc.users.stateEnabled}
                 </StatusDot>
-                <DeletionDueMark due={u.deletionDue} />
+                <DeletionDueMark due={u.deletionDue} cause={u.deletionCause} />
                 <span aria-hidden="true">·</span>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{t.roles[u.role]}</span>
                 <span aria-hidden="true">·</span>

@@ -891,6 +891,7 @@ export function reverifyOfferOf(body: unknown): ReverifyOffer {
       name: p.name,
       icon: String((p as { icon?: unknown }).icon ?? ''),
       start: p.start,
+      ...((p as { native?: unknown }).native === 'apple' ? { native: 'apple' as const } : {}),
     })),
   }
 }

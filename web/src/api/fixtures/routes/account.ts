@@ -36,7 +36,15 @@ const me = (c: Ctx) => {
 function emailsOf(c: Ctx): AccountEmail[] {
   const u = me(c)
   const own: AccountEmail[] = u.email
-    ? [{ email: u.email, primary: true, verified: u.emailVerified, created: u.created }]
+    ? [
+        {
+          email: u.email,
+          primary: true,
+          verified: u.emailVerified,
+          created: u.created,
+          ...(u.emailUndeliverable ? { undeliverable: true } : {}),
+        },
+      ]
     : []
   return [...own, ...c.data.area.account.emails.filter((e) => !e.primary)]
 }

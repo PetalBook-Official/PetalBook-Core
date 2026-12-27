@@ -152,6 +152,9 @@ export const mailEn: MailMessages = {
     markedHelp: 'An administrator marked it verified. Confirm it yourself before it can be the primary address.',
     relayHelp:
       'The primary address is an Apple relay address. Others do not recognize you by it, and mail stops if you turn off forwarding at Apple. Add an address that you use and make it the primary address.',
+    undeliverable: 'Not delivered: forwarding is off at Apple',
+    undeliverableHelp: 'Turn on forwarding in your Apple Account settings, or add another email address.',
+    undeliverableHelpOne: 'Turn on forwarding in your Apple Account settings, or change your email address.',
     verify: 'Verify',
     resend: 'Send again',
     makePrimary: 'Make primary',

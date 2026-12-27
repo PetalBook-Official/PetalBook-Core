@@ -134,6 +134,7 @@ const ConsentPage = chunk(() => import('@/pages/auth/ConsentPage'))
 // The print view of a page: the page alone, with no app around it (it is a route outside AppShell).
 const PrintPage = chunk(() => import('@/pages/PrintPage'))
 const RulesPage = chunk(() => import('@/pages/RulesPage'))
+const AccountDeletePage = chunk(() => import('@/pages/auth/AccountDeletePage'))
 // A page opened by its link, one shown alone, and the list of those the person opened.
 const LinkPage = chunk(() => import('@/pages/shared/LinkPage'))
 const SharedRoute = chunk(() => import('@/pages/shared/SharedRoute'))
@@ -451,6 +452,8 @@ const routes: RouteObject[] = [
   // content rules").
   { path: 'rules', element: card(<RulesPage />) },
   { path: 'report', element: card(<ReportPage />) },
+  // Where the deletion of an account is asked for without the app: the address given to the app stores.
+  { path: 'account/delete', element: card(<AccountDeletePage />) },
   // Sharing one page (docs/api.md): signed in or not, with nothing of the app around it.
   { path: 'l/:link', element: later(LinkPage) },
   { path: 'shared/:space/:id', element: later(SharedRoute) },

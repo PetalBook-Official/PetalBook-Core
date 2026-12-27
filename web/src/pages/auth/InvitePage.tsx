@@ -14,7 +14,7 @@ import { useInviteCode } from '@/components/auth/useInviteCode'
 import { ProviderActions, QUIET } from '@/components/auth/ProviderButtons'
 import { goingFrame, useGoing } from '@/components/auth/going'
 import { GoingCancel } from '@/components/auth/GoingTo'
-import { signsInByShell } from '@/lib/shell'
+import { nativeOf, signsInByShell } from '@/lib/shell'
 import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -201,7 +201,7 @@ function InviteForm() {
     setError('')
     if (signsInByShell()) {
       clearPendingMethod()
-      return going.go(p, { provider: p.slug, invite: token }, '')
+      return going.go(p, { provider: p.slug, invite: token, ...nativeOf(p) }, '')
     }
     try {
       const { url } = await api.providerStart(p.kind, p.slug, { intent: 'invite', token, return: '/' })

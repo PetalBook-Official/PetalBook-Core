@@ -2004,9 +2004,10 @@ export interface User {
   sso?: number
   // The users list only: when the person was last active (absent: never).
   lastActive?: string
-  // A site administrator's lists only: when the person's own deletion of their account is carried out, while one is
-  // scheduled (docs/api.md, "Deleting your own account").
+  // A site administrator's lists only: when the account is deleted, while that is scheduled (docs/api.md, "Deleting your
+  // own account"), and why when the person did not ask for it: Apple ended their only way in.
   deletionDue?: string
+  deletionCause?: 'apple'
   // The storage policy does not ask the spaces this user owns for a remote (absent when false).
   remoteExempt?: boolean
   // One person's page only (GET /api/users/{id}): their addresses, as GET /api/account shows them.
@@ -2315,6 +2316,8 @@ export interface AccountEmail {
   // sent its message again and can be removed (withdrawn).
   pending?: boolean
   created: string
+  // Apple said that this relay address is no longer forwarded: nothing is sent to it.
+  undeliverable?: boolean
 }
 
 // --- signing in (docs/api.md, "Signing in") -------------------------------------------
@@ -2326,6 +2329,8 @@ export interface PublicProvider {
   name: string
   // `''` or `preset:<name>`.
   icon: string
+  // The server can also take the answer of the system's own sheet for this provider (an app for iOS shows it).
+  native?: 'apple'
 }
 export interface AuthProviders {
   providers: PublicProvider[]
@@ -2542,6 +2547,8 @@ export interface ReverifySignIn {
   icon: string
   // The provider's sign-in address (an /api path).
   start: string
+  // As in `GET /api/auth/providers`.
+  native?: 'apple'
 }
 // GET /api/session/reverify, and what each way answers with once it worked.
 export interface ReverifyState {
@@ -4877,6 +4884,7 @@ export const NOTIFY_KINDS = [
   'announcement',
   'page_shared',
   'offline_copy_removal',
+  'account_deletion_canceled',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 

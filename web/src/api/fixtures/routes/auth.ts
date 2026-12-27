@@ -252,7 +252,13 @@ export const authRoutes: Route[] = [
       const a = c.data.auth
       const routed = Object.keys(a.ssoDomains).length > 0
       return {
-        providers: a.providers.map((p) => ({ slug: p.slug, kind: p.kind, name: p.name, icon: p.icon ?? '' })),
+        providers: a.providers.map((p) => ({
+          slug: p.slug,
+          kind: p.kind,
+          name: p.name,
+          icon: p.icon ?? '',
+          ...(p.native ? { native: p.native } : {}),
+        })),
         loginMode: a.loginMode,
         local: a.loginMode !== 'sso_redirect',
         sso: a.providers.length > 0,
