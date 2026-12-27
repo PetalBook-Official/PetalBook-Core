@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData, FixtureOptions } from '@/api/fixtures/data/model'
-import { addTenant, ownRule, setSite } from '@/testing/adminScene'
+import { setSite } from '@/testing/adminScene'
 import { t } from '@/i18n'
 import { tda } from '@/i18n/deleteAccount'
 import { ACCOUNT_DELETION_DAYS, APPLE_DELETION_DAYS } from '@/lib/accountDeletion'
