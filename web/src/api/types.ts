@@ -5721,6 +5721,9 @@ export interface Handover {
   spaces: Record<string, HandoverSpace>
   // The open to-dos of the device; absent when none was ever sent. `copied`: how many the account has, once `done`.
   todos?: { state: 'sending' | 'done'; at: string; copied?: number }
+  // Only in an answer: pages of the device with text that is not in their files, which a copy lacks. `title` is ''
+  // where there is none.
+  unsaved?: { space: string; page: string; title: string }[]
 }
 export interface HandoverSpace {
   // `sending`: sent, and what became of it is not known. `partial`: the folder was read and holds fewer pages.

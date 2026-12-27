@@ -46,11 +46,12 @@ const asked = vi.hoisted(() => {
 })
 
 const modules = import.meta.glob<Record<string, unknown>>(
-  ['./*.ts', '!./*.test.ts', '!./hooks.ts', '!./exchange.ts', '!./engine.ts'],
+  ['./*.ts', '!./*.test.ts', '!./hooks.ts', '!./exchange.ts', '!./engine.ts', '!./deviceLocal.ts'],
   { eager: true },
 )
 
-// (Not the two transports, exchange and engine: they go where they are told.)
+// (Not the two transports, exchange and engine: they go where they are told. Nor deviceLocal: it is the account place's way
+// to this engine, and useCopier gives nobody in the local place.)
 
 // What a parameter may be: a name, or an object with the fields the functions read.
 const bag = { id: 'i', folder: 'f', from: 'a', to: 'b', name: 'n', scope: 'site', ids: ['i'], op: 'move', kind: 'k' }

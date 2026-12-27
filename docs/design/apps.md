@@ -978,7 +978,16 @@ local place has an open to-do, or at least one page and a personal space that ca
 written. "Keep on This
 Device Only" is selected. Afterwards "Copy Pages to Your Account…" stays on Me and under
 Settings, Import, in the account place. Without a network nothing starts, and one line says
-so. Without a personal space that can be written, nothing is asked and the row says why.
+so. Without a personal space that can be written, the question is about the to-dos alone
+(none without to-dos), and the window says why the pages cannot be chosen. On a tablet, which
+has no Me, the entry is in the account's menu.
+
+One window has the whole of it: what to copy (a row for the to-dos and one for each space,
+those copied before not selected), how far it is, and what became of it. It can be closed
+while the copy goes on; a message then says the end. Leaving the account place or signing
+out during a copy asks first. Everything that was not copied is named: a space, a file, a
+to-do, a page with text that is not saved.
+
 The question names the spaces, so on a shared phone a person sees whose pages they are.
 
 *The phone's backup* (**recommended**, the owner has not answered). The local pages are
@@ -1020,7 +1029,7 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | Copy question | Copy the pages on this device to your account? | 将此设备上的页面复制到你的账号？ |
 | Its text | {n} pages in {spaces}. Copies are placed in your personal space. The originals stay here unchanged. History and space settings are not copied. | {spaces} 中共有 {n} 个页面。副本将放入你的个人空间，原页面保留在此设备上且不作更改。历史版本和空间设置不会复制。 |
 | Its buttons | Copy to Account / Keep on This Device Only | 复制到账号 / 仅保留在此设备上 |
-| Row on Me and under Import | Copy Pages to Your Account… | 将页面复制到账号… |
+| Row on Me, button under Import; with "…" in the account's menu | Copy Pages to Your Account | 将页面复制到账号 |
 | Folder | From this device | 来自此设备 |
 | While copying | Copying pages… | 正在复制页面…… |
 | No network | You are offline. Connect to the internet to copy the pages. | 当前没有网络连接。请连接网络后复制页面。 |
@@ -1035,15 +1044,38 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | Its text | {n} pages in {spaces}, and {m} to-dos. Copies of the pages are placed in your personal space. The originals stay here unchanged. History, space settings and finished to-dos are not copied. | {spaces} 中共有 {n} 个页面，另有 {m} 个待办。页面副本将放入你的个人空间，原内容保留在此设备上且不作更改。历史版本、空间设置和已完成的待办不会复制。 |
 | Copy question, to-dos only | Copy the to-dos on this device to your account? | 将此设备上的待办复制到你的账号？ |
 | Its text | {m} to-dos. The originals stay here unchanged. Finished to-dos are not copied. | 共 {m} 个待办。原待办保留在此设备上且不作更改。已完成的待办不会复制。 |
-| Row on Me and under Import, to-dos only | Copy To-dos to Your Account… | 将待办复制到账号… |
+| The same, to-dos only | Copy To-dos to Your Account | 将待办复制到账号 |
 | Result, to-dos | {n} to-dos were copied. | 已复制 {n} 个待办。 |
 | Not all to-dos copied | {m} to-dos were not copied. | {m} 个待办未复制。 |
+| Row of a space whose copy was interrupted | The last copy was interrupted. The pages are copied to a new folder. | 上次复制已中断。页面将复制到新文件夹。 |
+| The same, to-dos | The last copy was interrupted. To-dos that are in your account already are not copied twice. | 上次复制已中断。账号中已有的待办不会重复复制。 |
+| A space copied before is chosen | A space that was copied before is copied again in full, to a new folder. | 曾经复制过的空间会再次完整复制到新文件夹。 |
+| No network, to-dos only | You are offline. Connect to the internet to copy the to-dos. | 当前没有网络连接。请连接网络后复制待办。 |
+| The device's pages cannot be read | The pages on this device could not be read. Try again. | 无法读取此设备上的页面。请重试。 |
+| While copying to-dos | Copying to-dos… | 正在复制待办…… |
+| Under both | You can close this window. Keep the app open until copying is complete. | 你可以关闭此窗口。复制完成前请保持应用打开。 |
+| Result, title | Copying is complete | 复制已完成 |
+| Result, title, something not copied | Not everything was copied | 部分内容未复制 |
+| Result, where | The copies are in the folder "{folder}" in your personal space. | 副本位于个人空间的文件夹「{folder}」中。 |
+| Heading of what was not copied | Not copied | 未复制的内容 |
+| Too many files | "{space}" has more than {n} files and was not copied. | 「{space}」的文件超过 {n} 个，未复制。 |
+| Refused or not sent | "{space}" was not copied. | 「{space}」未复制。 |
+| No answer | It is not known whether "{space}" was copied. Look for the folder "{folder}" in your personal space before you copy it again. | 无法确认「{space}」是否已复制。再次复制前，请先在个人空间中查找文件夹「{folder}」。 |
+| The first copy arrived after all | An earlier copy of "{space}" has also arrived, in the folder "{folder}". You can delete one of the two. | 「{space}」先前的副本也已到达，位于文件夹「{folder}」中。你可以删除其中一份。 |
+| The request arrived twice | The connection was interrupted, and the pages of "{space}" were saved twice in the folder "{folder}". You can delete the duplicates. | 由于连接中断，「{space}」的页面在文件夹「{folder}」中保存了两份。你可以删除重复的页面。 |
+| Under a file left out | Not copied from "{space}" | 「{space}」中未复制的项目 |
+| Under a page with unsaved text | Text in this page of "{space}" is not saved yet and is not in the copy. Open the page on this device to save it. | 「{space}」中此页面的部分文字尚未保存，副本中不包含这些文字。请在此设备上打开该页面以保存。 |
+| Under a to-do | This to-do was not copied. | 此待办未复制。 |
+| To-dos failed | The to-dos could not be copied. The to-dos on this device are unchanged. | 未能复制待办。此设备上的待办未作更改。 |
+| Settings, Import: heading | Pages on this device | 此设备上的页面 |
+| Its text | Copy the pages and to-dos that are only on this device to your account. | 将仅保存在此设备上的页面和待办复制到你的账号。 |
+| Leaving during a copy | Leave while copying? / Pages and to-dos that have not been sent yet are not copied. You can copy them later. / Leave, Keep Copying | 复制尚未完成，是否离开？ / 尚未发送的页面和待办不会复制。你可以稍后再复制。 / 离开，继续复制 |
 | Notifications off, under the time and on `/todos` | Notifications are turned off for PetalBook, so reminders do not appear. / Open Settings | PetalBook 的通知已关闭，因此不会显示提醒。/ 打开设置 |
 | Android, exact times not allowed, in the same two places | Reminders may arrive up to an hour late. / Allow Exact Times | 提醒可能延迟最多一小时。/ 允许准时提醒 |
 | The shell's own: Android's channel; a locked screen that hides contents | Reminders; Reminder | 提醒；提醒 |
 
-The desktop's text "These pages have unsaved text that was not copied" has no place on a
-phone: `Pause` writes the drafts to their pages before the copy reads them.
+`Pause` writes the drafts to their pages before the copy reads them. A page whose text could
+not be written is named in the result.
 
 ### 6.9 Carrying requests
 

@@ -43,6 +43,8 @@ const ASKS = [
   'manage.move',
   'manage.delete',
   'todos:page.action',
+  'copyPages:menu',
+  'copyPages:menuTodos',
   'sharing:share',
   'sharing:removeRow',
   'pageSharing:people.removeAsk',

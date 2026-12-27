@@ -14942,7 +14942,10 @@ that signing out forgets nothing; it is written to a new file and renamed.
 ```
 
 - `GET` answers `200` with the document; for an account of which nothing is noted, and
-  when the file is damaged (it is put aside), `{"asked": false, "spaces": {}}`.
+  when the file is damaged (it is put aside), `{"asked": false, "spaces": {}}`. Beside what
+  is kept it has `unsaved` when there is any: `[{"space", "page", "title"}]`, at most 200,
+  the pages with text that `Pause` could not write to their files. An export lacks that
+  text, so the person is told. `PUT` leaves the field out of account.
 - `PUT` takes the whole document and replaces what is there; `200` with what is kept.
   `400 invalid` for a missing `asked` or `spaces`, an unknown `state` (of a space, or of
   `todos`), or a key that is no space id; `413 invalid` over 256 KiB; `507 device_full`.
@@ -14956,7 +14959,7 @@ that signing out forgets nothing; it is written to a new file and renamed.
 | `spaces` | By the id of the local space; a space that was never sent has no entry |
 | `state` | `sending`: sent, and what became of it is not known. `done`. `partial`: the folder was read and holds fewer pages than were sent |
 | `folder` | The folder of the last attempt, from the root of the personal space |
-| `pages`, `copied` | Pages sent; pages in the folder once known (absent with `sending`) |
+| `pages`, `copied` | Pages sent; pages in the folder once known (absent with `sending`). More than were sent: the request arrived twice, below |
 | `skipped` | Items the import left out (`skipped` and `skippedMore` of its report); absent when none is known |
 | `at` | When this state was noted, RFC 3339 in UTC |
 | `used` | Every folder that was ever sent to for this space: none is sent to again |
@@ -14972,33 +14975,49 @@ space at a time, one copy at a time in a window, then the to-dos:
    pages, the space is passed over. `bytes` over the server's `maxImport`, or `files` over
    20,000: not sent, and named. `files` counts attachments too, so the number of pages is
    the sum of `pages` of `GET /device/local/api/spaces/{id}/tree`.
-2. Choose the folder `From this device/{space}` (`来自此设备/{space}`, in the person's
+2. `GET /device/local/api/spaces/{id}/export?folder=&format=md&top=0`, whole, before anything
+   is noted: a zip that was cut short is not sent, and the space is named. The pages in it
+   are what is counted; what its `NOT-INCLUDED.txt` lists is named.
+3. Choose the folder `From this device/{space}` (`来自此设备/{space}`, in the person's
    language). `{space}` is the space's name with each character a folder name may not hold
    (`<>:"/\|?*` and control characters) as `-`, without dots at the start or dots and
    spaces at the end, a final `.md` as `-md`, and the space's id when nothing is left.
    While the personal space's tree has it, or `used` does, both without regard to case,
    add ` (2)`, ` (3)` and so on to it.
-3. `PUT` the record with `state: "sending"`, the folder also in `used`. Only then go on.
-4. `GET /device/local/api/spaces/{id}/export?folder=&format=md&top=0`, and send it with
-   `POST /api/spaces/{personal}/import?folder={folder}`. **An import is not made once by
-   `PetalBook-Request`** ("Answers that never came"), so it is never sent a second time.
-5. `200`: `PUT` `done` with `copied` and `skipped` of the report.
+4. `PUT` the record with `state: "sending"`, the folder also in `used`. Only then go on: what
+   cannot be noted is not sent.
+5. `POST /api/spaces/{personal}/import?folder={folder}`. **An import is not made once by
+   `PetalBook-Request`** ("Answers that never came"), so the page never sends it a second
+   time, except after a `429`, which comes before anything is done.
+6. `200`: `PUT` `done` with `copied` and `skipped` of the report. Then the tree is read once
+   more.
+
+**A web view can send an import twice by itself.** When a connection that was used before
+closes without an answer, Chromium sends the request again, a `POST` too, and the page
+hears only the second answer. Both imports are then in the one folder. The folder is new,
+so more pages in it than were sent mean this: `copied` is the number that is there, and the
+person is told that the pages are there twice. Nothing is deleted. Only the server could
+prevent it, by refusing an import into a folder that is there already.
 
 | What happened | What is noted and done |
 |---|---|
-| The server refused (an answer with an error) | The folder is read. Not there: the entry is as it was before (none if there was none). There: `partial` |
-| No answer, or the app ended during step 4 | `sending` stays. The next time the folder is read: as many pages as `pages` or more is `done`; fewer is `partial`; not there is offered again, **into another folder** |
+| The server refused (an answer with an error) | The folder is read. Not there: the entry is as it was before (none if there was none), with the folder in `used`. There: `done` or `partial`, as in the next row. Cannot be read: `sending` stays |
+| No answer | The folder is read after 1, 4 and 10 seconds more. Not there by then: `sending` stays, the run ends, and what was not sent is named |
+| The app ended during step 5, or `sending` stayed | The next time the folder is read: as many pages as `pages` or more is `done`; fewer is `partial`; not there is offered again, **into another folder**; when the first one arrives after all, both are named |
 | `partial` | Offered again, into another folder |
 | `done` | Offered again only as a new copy, into another folder, saying when it was copied last |
 
 **The to-dos**, after the pages. The open ones, every page of `GET /device/local/api/todos`;
-finished ones are not copied. `PUT` the record with `todos.state: "sending"`, then for each:
+finished ones are not copied. The
+account's lists, open and done, are read first, so that what it has is not asked for one by
+one. `PUT` the record with `todos.state: "sending"`, then for each:
 
 1. **On a page** (`access` `ok`, in a space whose entry is `done` or `partial`, in this run
-   or an earlier one): the page is found by its path in the local tree, below the entry's
-   `folder` in the personal space, as an import gives pages new ids.
-   `GET /api/spaces/{personal}/pages/{id}/todo`; where there is one, it is left as it is and
-   counts as copied, else `PUT` it there.
+   or an earlier one): the page is found by its title in its folder, below the entry's
+   `folder` in the personal space, as an import gives pages new ids. Two pages with that
+   title there: it counts as not found. Where the page has a to-do in the account, that is
+   left as it is and counts as copied, and so does one that was made without its page
+   before; else `PUT /api/spaces/{personal}/pages/{id}/todo`.
 2. **Any other**, also one whose page is not found: `POST /api/todos`, without a page, titled
    with its own title or the page's (one that has neither is not copied). Its `id` is the
    first 12 digits of the local one, then the first 6 hexadecimal digits, in lower case, of

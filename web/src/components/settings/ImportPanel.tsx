@@ -1,6 +1,7 @@
 import { useSession } from '@/api/hooks'
 import { MyExportsList } from '@/components/export/MyExportsList'
 import { ExportSection } from './ExportSection'
+import { CopyPagesSection } from '@/components/places/CopyPagesRow'
 import { ImportSection } from './SyncPanel'
 import { SECTION_STACK_Y } from '@/lib/density'
 
@@ -13,6 +14,7 @@ export function ImportPanel({ space, canWrite }: { space: string; canWrite: bool
   return (
     <div className={SECTION_STACK_Y}>
       {canWrite && <ImportSection space={space} />}
+      <CopyPagesSection />
       <ExportSection />
       {session?.mode === 'accounts' && !!session.user && <MyExportsList />}
     </div>

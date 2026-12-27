@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { BookOpen, HardDrive, LogOut, Mail, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
+import { BookOpen, CopyPlus, HardDrive, LogOut, Mail, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
 import { useSession } from '@/api/hooks'
 import {
   DropdownMenu,
@@ -23,7 +23,9 @@ import { contactHref } from '@/components/moderation/ContactLink'
 import { adminPreload, preloadAdmin, settingsPreload } from '@/lib/preload'
 import { useTenant } from './TenantProvider'
 import { useSignOut } from './useSignOut'
+import { useCopyEntry } from '@/components/places/CopyPagesRow'
 import { goToPlace, useOtherPlace } from '@/components/places/usePlaces'
+import { showCopy } from '@/lib/copyRun'
 
 // Accounts mode only: the person's name, and settings, users (administrators)
 // and sign out behind it. The language and theme live in Settings, Preferences.
@@ -35,6 +37,7 @@ export function UserMenu() {
   const consolePath = useConsolePath()
   const signOut = useSignOut()
   const devicePages = useOtherPlace()
+  const copyPages = useCopyEntry()
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const contact = contactHref(useContact())
@@ -80,8 +83,12 @@ export function UserMenu() {
               {tmo.contact.label}
             </DropdownMenuItem>
           )}
-          {/* "Copy Pages to Your Account…" (components/places/CopyPagesRow) needs its entry here too, for a window that has
-              no "Me". */}
+          {copyPages && (
+            <DropdownMenuItem onClick={() => showCopy(true)}>
+              <CopyPlus />
+              {copyPages}
+            </DropdownMenuItem>
+          )}
           {devicePages && (
             <DropdownMenuItem onClick={() => void goToPlace(devicePages)}>
               <HardDrive />

@@ -61,12 +61,14 @@ describe('the ways to the server', () => {
     expect(sources.length).toBeGreaterThan(100)
     expect(using(/\bnew XMLHttpRequest\b|\bsendBeacon\b/)).toEqual(['./exchange.ts'])
     // The others only ask (GET, or HEAD for why a picture failed); the licenses are a file of the build, not the API.
-    // The engine is in the app, below /device/api: it is no server, and is sent no file. openFile reads one from it.
+    // The engine is in the app, below /device/api: it is no server, and is sent no file. openFile and deviceLocal (a space as a zip) read
+    // one from it.
     expect(using(/(?<![.\w])(?:(?:window|globalThis|self)\.)?fetch\(/).sort()).toEqual([
       '../components/licenses/OpenSourceLicenses.tsx',
       '../lib/brokenPicture.ts',
       '../lib/mcpEndpoint.ts',
       '../lib/openFile.ts',
+      './deviceLocal.ts',
       './engine.ts',
       './exchange.ts',
     ])

@@ -61,17 +61,21 @@ export const engineStopped = {
   },
 }
 
-async function overBridge({ method, path, headers, body }: ToDevice): Promise<Answer> {
-  const a = await engineRequest({ method, path: DEVICE_BASE + path, headers, body: body ?? '' })
+async function overBridge({ method, path, headers, body }: ToDevice, base: string): Promise<Answer> {
+  const a = await engineRequest({ method, path: base + path, headers, body: body ?? '' })
   if (typeof a?.status !== 'number') throw new Lost('broken')
   return { status: a.status, headers: new Headers(a.headers ?? {}), text: a.body ?? '' }
 }
-async function overFetch({ method, path, headers, body, keepalive }: ToDevice, signal: AbortSignal): Promise<Answer> {
-  const res = await fetch(DEVICE_BASE + path, { method, headers, body, signal, keepalive: keepalive || undefined })
+async function overFetch(
+  { method, path, headers, body, keepalive }: ToDevice,
+  signal: AbortSignal,
+  base: string,
+): Promise<Answer> {
+  const res = await fetch(base + path, { method, headers, body, signal, keepalive: keepalive || undefined })
   // Without an engine something else may answer there, a page of the app's for one.
   if (res.headers.get('PetalBook-API') !== '1') {
     const said = res.status === 503 ? ((await res.json().catch(() => null)) as { error?: unknown } | null) : null
-    if (said?.error === 'stopped') noteStopped(true)
+    if (said?.error === 'stopped' && base === DEVICE_BASE) noteStopped(true)
     throw new Lost('foreign', res.status)
   }
   return { status: res.status, headers: res.headers, text: res.status === 204 ? '' : await res.text() }
@@ -93,7 +97,10 @@ export async function toDevice(o: ToDevice): Promise<Answer> {
   }
 }
 
-async function once(o: ToDevice): Promise<Answer> {
+/** The same of the local engine, from the account place. It says nothing of the account's engine. */
+export const toLocalPlace = (o: ToDevice): Promise<Answer> => once(o, DEVICE_LOCAL_BASE)
+
+async function once(o: ToDevice, base = DEVICE_BASE): Promise<Answer> {
   const ctl = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   let off = () => {}
@@ -110,7 +117,7 @@ async function once(o: ToDevice): Promise<Answer> {
   })
   over.catch(() => undefined)
   try {
-    const sent = o.method !== 'GET' && asksEngine() ? overBridge(o) : overFetch(o, ctl.signal)
+    const sent = o.method !== 'GET' && asksEngine() ? overBridge(o, base) : overFetch(o, ctl.signal, base)
     sent.catch(() => undefined)
     return await Promise.race([sent, over])
   } catch (e) {

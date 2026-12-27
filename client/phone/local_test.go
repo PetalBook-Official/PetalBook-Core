@@ -970,6 +970,36 @@ func TestTheRecordOfACopy(t *testing.T) {
 	w.refused(t, "GET", at, nil, 404, "not_found")
 }
 
+// A copy has no text that is still a draft: the record names those that Pause could not
+// write, for every account.
+func TestTheRecordNamesUnsavedTexts(t *testing.T) {
+	t.Parallel()
+	o := newOwn(t)
+	at := o.first(t)
+	id := o.make(t, at, "Marigold", "old\n")
+	was := o.ok(t, "GET", at+"/pages/"+id, nil)
+	unsaved := func() any { return o.ok(t, "GET", "/api/handover/ann", nil)["unsaved"] }
+	if got := unsaved(); got != nil {
+		t.Errorf("%v", got)
+	}
+	o.ok(t, "PUT", at+"/pages/"+id+"/draft", obj{"prev": "", "baseRev": was["rev"], "meta": was["meta"], "body": "typed\n"})
+	want := fmt.Sprint([]any{obj{"space": filepath.Base(at), "page": id, "title": "Marigold"}})
+	if got := unsaved(); fmt.Sprint(got) != want {
+		t.Errorf("%v, not %v", got, want)
+	}
+	// It is no part of the record.
+	o.ok(t, "PUT", "/api/handover/ann", obj{"asked": true, "spaces": obj{}, "unsaved": []any{}})
+	if got := unsaved(); fmt.Sprint(got) != want {
+		t.Errorf("%v, not %v", got, want)
+	}
+	if err := o.l.Pause(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := unsaved(); got != nil {
+		t.Errorf("after Pause: %v", got)
+	}
+}
+
 // The records of all accounts have a limit together: what is finished goes first, of
 // the account that was noted longest ago, and what is not finished never.
 func TestTheRecordsOfCopiesHaveALimit(t *testing.T) {

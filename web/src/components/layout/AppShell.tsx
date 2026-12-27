@@ -6,6 +6,7 @@ import { FileOpsProvider } from '@/components/files/FileOps'
 import { SearchDialogProvider } from '@/components/search/SearchDialog'
 import { isSettingsPath, useOpenSettingsFront } from '@/components/settings/useSettings'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
+import { CopyHost } from '@/components/places/CopyHost'
 import { BrowserNotifier } from '@/components/notifications/BrowserNotifier'
 import { AppSidebar } from './AppSidebar'
 import { BottomBar } from './BottomBar'
@@ -102,6 +103,7 @@ export function AppShell() {
                 <>
                   <BrowserNotifier />
                   <OnboardingHost />
+                  <CopyHost />
                 </>
               )}
               {(!isMobile || !inAdmin) && (

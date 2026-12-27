@@ -855,6 +855,8 @@ interface RequestOptions {
   id?: WriteId
   // Made for no organization, whatever the one the tab is in.
   tenant?: null
+  // Asked of the server itself, also where the device has a copy of the space with changes of its own.
+  server?: boolean
 }
 
 // Called off for taking too long (AbortSignal.timeout), as opposed to called off on purpose.
@@ -984,7 +986,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const turn = write ? whenTurned(barePath) : undefined
   if (turn) await turn
   // Of a space that is with the engine in the app. (Not a write that the server may have made already.)
-  const copy = opts.id?.before ? null : askedOfDevice(barePath, who)
+  const copy = opts.id?.before || opts.server ? null : askedOfDevice(barePath, who)
   if (copy === null && write) await afterItsFiles(barePath, method, opts)
   if (copy !== null || (barePath === '/search' && connection.state() === 'away' && spacesHere().length > 0))
     return askDevice<T>(path, method, kind, opts, copy)
