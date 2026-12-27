@@ -525,7 +525,7 @@ export function useNavPlaces({
     }
     // Back from a page that was never drawn: the one before did not go, and nothing else says that it is there.
     const onPop = () => {
-      // The entry may say otherwise (lib/orgAddress, withPicture).
+      // The entry may say otherwise (lib/ownPicture).
       window.history.scrollRestoration = 'manual'
       const { key } = shown.current
       if (owing.current) tell()
