@@ -101,6 +101,12 @@ export const keptZhCN = {
       tryingDrafted: '正在重试保存版本。草稿已在此设备上。',
     },
   },
+  file: {
+    opening: '正在打开文件…',
+    notHere: '此文件不在此设备上，连接网络后才能打开。',
+    gone: '此文件已不存在。',
+    failed: '无法打开此文件，请稍后重试。',
+  },
   signOut: {
     title: (n: number) => `有 ${n} 项更改未发出，是否退出登录？`,
     help: '这些更改仅保存在此设备上，删除后无法恢复。',
@@ -112,7 +118,9 @@ export const keptZhCN = {
       moved: (name: string) => `已移动：${name}`,
       deleted: (name: string) => `已删除：${name}`,
     },
-    removes: '退出登录会移除保存在此设备上的空间，未发出的更改无法恢复。',
+    cannotStay: '退出登录会移除保存在此设备上的空间，因此这些更改无法留在此设备。',
+    othersStay: '选择「保存为文件」时，其他文字留在此设备上。',
+    gone: '更改删除后无法恢复。',
     aside: (n: number, space: string) => `「${space}」中已没有的 ${n} 份文字或文件`,
     others: '此设备上的其他文字',
     cannotSend: '这些文字无法发送。',

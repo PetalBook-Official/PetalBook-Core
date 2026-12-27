@@ -111,6 +111,13 @@ export const keptEn = {
       tryingDrafted: 'Trying to save the version again. The draft is on this device.',
     },
   },
+  // A file of a space, opened by its link.
+  file: {
+    opening: 'Opening the file…',
+    notHere: 'This file is not on this device. A connection is required to open it.',
+    gone: 'This file no longer exists.',
+    failed: 'The file could not be opened. Try again later.',
+  },
   signOut: {
     title: (n: number) => `Sign out with ${n} ${n === 1 ? 'change' : 'changes'} not sent?`,
     help: 'Only on this device. Deleted changes cannot be recovered.',
@@ -122,9 +129,11 @@ export const keptEn = {
       moved: (name: string) => `Moved: ${name}`,
       deleted: (name: string) => `Deleted: ${name}`,
     },
-    // A space kept here goes with the sign-out, so its changes cannot stay.
-    removes:
-      'Spaces kept on this device are removed when you sign out. Changes that were not sent cannot be recovered.',
+    // Why they cannot be kept here, as other texts can.
+    cannotStay: 'These changes cannot stay here, because spaces kept on this device are removed when you sign out.',
+    // When they are saved as files.
+    othersStay: 'If you save as files, your other texts stay on this device.',
+    gone: 'Deleted changes cannot be recovered.',
     // No changes: texts and files kept beside a space, and whatever else the app has that the page cannot name.
     aside: (n: number, space: string) => `${n} ${n === 1 ? 'text or file' : 'texts or files'} no longer in “${space}”`,
     others: 'Other texts on this device',

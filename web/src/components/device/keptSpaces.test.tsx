@@ -3,7 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { Page } from '@/api/types'
-import { draftRef, saveDraft } from '@/editor/draftStore'
+import { draftRef, loadDraft, saveDraft } from '@/editor/draftStore'
 import { tk } from '@/i18n/kept'
 import { to } from '@/i18n/onboard'
 import { t } from '@/i18n'
@@ -486,7 +486,9 @@ describe('signing out with changes in a kept space', () => {
     await signOut()
     await click(button(tk.signOut.view)!)
     expect($('[data-slot="sign-out-texts"]')!.textContent).toContain('一页')
-    expect(answer('keep')!.disabled).toBe(true)
+    // Nothing that cannot be pressed: the question says why they cannot stay.
+    expect(answer('keep')).toBeNull()
+    expect($('[data-slot="sign-out-question"]')!.textContent).toContain(tk.signOut.cannotStay)
     await click(answer('send'))
     await settle(() => leaves().length === 1, 'signed out', 750)
     expect(leaves()).toEqual([{ keep: false, changes: 'send' }])
@@ -528,6 +530,39 @@ describe('signing out with changes in a kept space', () => {
     await click(answer('export'))
     await settle(() => leaves().length === 1, 'signed out', 750)
     expect(leaves()).toEqual([{ keep: false, changes: 'export' }])
+  })
+
+  // A text of another space beside the changes of the kept one.
+  const withDraft = (calls: string[]) => {
+    let ref = ''
+    const before = (fx: FixtureServer) => {
+      ref = draftRef(fx.data.auth.users[0].id, 'ANOTHERSPACE', '01JD3K8Q7Z')
+      saveDraft(ref, {
+        baseRev: '1',
+        fields: { title: '别处', subtitle: '', source: [], tags: [] },
+        bodyText: '别处写的\n',
+        savedAt: Date.now(),
+        token: 'one',
+        mark: 'aaaaaaaa-5',
+      })
+    }
+    return signOut({ before, shell: { calls } }).then(() => ref)
+  }
+
+  it('has them saved as files also beside a text that can stay, and that one stays', async () => {
+    const ref = await withDraft(['account.signOut', 'account.signOut.keep', 'account.signOut.export'])
+    expect($('[data-slot="sign-out-question"]')!.textContent).toContain(tk.signOut.cannotStay)
+    expect($('[data-slot="sign-out-question"]')!.textContent).toContain(tk.signOut.othersStay)
+    expect(answer('keep')).toBeNull()
+    await click(answer('export'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(leaves()).toEqual([{ keep: true, changes: 'export' }])
+    expect(loadDraft(ref)).not.toBeNull()
+  })
+
+  it('is not offered as files by an app that would take the other text away', async () => {
+    await withDraft(['account.signOut', 'account.signOut.export'])
+    expect(answer('export')).toBeNull()
   })
 })
 

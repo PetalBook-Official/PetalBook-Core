@@ -73,6 +73,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
   // Changes of kept spaces are among them.
   const ofDevice = texts.some((x) => x.kind === 'device')
   const asking = phase.is === 'asking'
+  const others = texts.some((x) => x.kind !== 'device')
   // The ones that failed are the news.
   const named = (left ? [...texts].sort((a, b) => Number(b.goes === 'send') - Number(a.goes === 'send')) : texts).slice(
     0,
@@ -167,9 +168,15 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
               {note}
             </p>
           </Reveal>
-          {/* (Of changes the line above says it.) */}
-          {!broken && (!ofDevice || left) && (
-            <p>{ofDevice ? tk.signOut.removes : keeps ? words.about : words.keepsNot}</p>
+          {ofDevice ? (
+            <>
+              <p>{tk.signOut.cannotStay}</p>
+              {exports && others && <p>{tk.signOut.othersStay}</p>}
+              {/* (Before a round of sending the line under the title says it.) */}
+              {left && <p>{tk.signOut.gone}</p>}
+            </>
+          ) : (
+            <p>{keeps ? words.about : words.keepsNot}</p>
           )}
         </div>
       )}
@@ -186,21 +193,23 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
               >
                 {broken ? tk.signOut.broken.delete : words.delete}
               </AlertDialogAction>
-              <AlertDialogAction
-                ref={keep}
-                type="button"
-                variant="outline"
-                className={touchHit}
-                data-answer={exports ? 'export' : 'keep'}
-                disabled={!broken && !keeps && !exports}
-                onClick={() => {
-                  if (!broken) return signOutAsk.answer(exports ? 'export' : 'keep')
-                  signOutAsk.answer(null)
-                  signOutAsk.close()
-                }}
-              >
-                {broken ? tk.signOut.broken.stay : exports ? tk.signOut.export : words.keep}
-              </AlertDialogAction>
+              {broken || exports || !ofDevice ? (
+                <AlertDialogAction
+                  ref={keep}
+                  type="button"
+                  variant="outline"
+                  className={touchHit}
+                  data-answer={exports ? 'export' : 'keep'}
+                  disabled={!broken && !keeps && !exports}
+                  onClick={() => {
+                    if (!broken) return signOutAsk.answer(exports ? 'export' : 'keep')
+                    signOutAsk.answer(null)
+                    signOutAsk.close()
+                  }}
+                >
+                  {broken ? tk.signOut.broken.stay : exports ? tk.signOut.export : words.keep}
+                </AlertDialogAction>
+              ) : null}
               {!broken && (
                 <AlertDialogAction
                   ref={send}

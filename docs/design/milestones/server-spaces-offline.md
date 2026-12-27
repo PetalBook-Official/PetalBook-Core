@@ -504,6 +504,12 @@ into the cache. For one in the repository the copy knows which content is at its
 path. After each taking in, a cached file that was changed or deleted on the server
 goes.
 
+**A link to a file of a space on the device** is not followed: the page reads the file
+from the engine and has the shell save it, as a file the page made, whatever its type.
+`503 not_cached` is said as "not on this device, a connection is required"; so is a file
+of a space that is not kept, at once, while the server cannot be reached
+(`web/src/lib/openFile.ts`).
+
 New attachments made offline are kept in the copy and sent with the next
 apply (§1.3), which stores them where the space keeps attachments. In a copy
 without Git such a file is in the folder of the space until the server has it, and
@@ -1244,6 +1250,10 @@ From the server, or from a device:
   found nothing itself: the app may have texts of a space that is on no list. With a network
   on which nothing moves `send` can take minutes, so the person can end it
   (`account.signOut.cancel`), as they can the sending before it.
+- Changes of a kept space cannot stay at a sign-out, as the space goes with it. The question says so and does
+  not show "Keep on this device" for them. "Save as files" is there also when other texts were not sent
+  (a draft in another space, a quick note, a to-do), if the shell lists `account.signOut.keep`: the page
+  then calls with `keep: true` and `changes: 'export'`, and those texts stay on the device.
 - Texts kept beside a space (`aside`, docs/api.md) are deleted 30 days after the person was
   told of them, so the page tells of them only where `copies.export` is listed. It reports
   them as told when the message is put away or `copies.export` has answered; an export alone

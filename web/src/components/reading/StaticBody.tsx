@@ -1,6 +1,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CODE_GAP, markdownToDoc, type DocJSON } from '@/markdown'
 import { addressToUrl, linkOpening } from '@/lib/fileAddress'
+import { pressedFile } from '@/lib/openFile'
 import { watchPicture } from '@/lib/brokenPicture'
 import { currentHighlighter, loadHighlighter, type HNode, type Root } from '@/components/editor/code/highlighter'
 import { isDiagramLanguage } from '@/components/editor/code/diagrams'
@@ -40,6 +41,7 @@ function linked(node: Node, ctx: Ctx, key: number, out: ReactNode): ReactNode {
         title={(link.attrs?.title as string | null) ?? undefined}
         {...linkOpening(to)}
         rel="noopener noreferrer"
+        onClick={(e) => pressedFile(e, to)}
       >
         {out}
       </a>

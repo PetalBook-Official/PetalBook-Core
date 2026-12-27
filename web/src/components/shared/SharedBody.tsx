@@ -10,6 +10,7 @@ import { MathBlockWithView, MathInlineWithView } from '@/components/editor/math/
 import { arrive } from '@/components/ui/arrive'
 import { AnchorMaker } from '@/lib/anchors'
 import { linkOpening } from '@/lib/fileAddress'
+import { openAddress, pressedFile } from '@/lib/openFile'
 import { createExtensions, markdownToDoc } from '@/markdown'
 import { tps } from '@/i18n/pageSharing'
 import { SharedCover } from './SharedCover'
@@ -75,11 +76,8 @@ export function SharedBody({
       void navigate(href)
     } else if ('download' in linkOpening(href)) {
       e.preventDefault()
-      const link = document.createElement('a')
-      link.href = href
-      link.download = ''
-      link.click()
-    }
+      openAddress(href)
+    } else pressedFile(e, href)
   }
 
   return (

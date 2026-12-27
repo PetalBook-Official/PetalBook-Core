@@ -21,7 +21,9 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ApiError } from '@/api/client'
 import type { UploadedAsset } from '@/api/types'
-import { addressToUrl } from '@/lib/fileAddress'
+import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
+import { openAddress } from '@/lib/openFile'
+import { resolveHref } from '@/lib/pageLinks'
 import { failureText } from '@/lib/failure'
 import { formatBytes } from '@/lib/bytes'
 import { browserCodec, prepareImage, type ImageCodec } from '@/lib/imageCompress'
@@ -283,6 +285,7 @@ export const PageFiles = Extension.create<PageFilesOptions>({
 
   addProseMirrorPlugins() {
     const editor = this.editor
+    const options = this.options
     return [
       new Plugin<Pending[]>({
         key,
@@ -339,6 +342,22 @@ export const PageFiles = Extension.create<PageFilesOptions>({
             event.preventDefault()
             uploadFiles(editor, files, { pos: at?.pos })
             return true
+          },
+          handleDOMEvents: {
+            // A link to a file of the space has the address as it is written, which leads nowhere by itself. As with a
+            // link to a page (pageLinks.ts), a click opens it where the text cannot be written, and Ctrl/⌘ where it can.
+            // (A page shown without its space opens its links itself: SharedEditor.)
+            click: (view, event) => {
+              const a = (event.target as HTMLElement | null)?.closest?.('a[href]')
+              if (options.resolve || !a || !view.dom.contains(a)) return false
+              if (view.editable && !event.ctrlKey && !event.metaKey) return false
+              const href = a.getAttribute('href')!
+              const folder = options.getFolder()
+              if (resolveAddress(href, folder).kind !== 'file' || resolveHref(folder, href)) return false
+              event.preventDefault()
+              openAddress(addressToUrl(options.space, folder, href))
+              return true
+            },
           },
         },
       }),
