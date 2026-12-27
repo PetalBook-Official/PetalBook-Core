@@ -51,6 +51,7 @@ export function EmailBadges({ e }: { e: AccountEmail }) {
           {e.verified ? tm.emails.verified : tm.emails.unverified}
         </Badge>
       )}
+      {e.undeliverable && <Badge variant="outline">{tm.emails.undeliverable}</Badge>}
     </>
   )
 }
@@ -256,7 +257,13 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
           })}
         </Rows>
       )}
-      <Reveal open={mailOn && emails.some((e) => e.primary && isAppleRelay(e.email))}>
+      <Reveal open={emails.some((e) => e.undeliverable)}>
+        <p className="text-sm text-muted-foreground" data-slot="undeliverable-hint">
+          {tm.emails.undeliverableHelp}
+        </p>
+      </Reveal>
+      {/* (Of an address that gets nothing, the line above says what to do.) */}
+      <Reveal open={mailOn && emails.some((e) => e.primary && !e.undeliverable && isAppleRelay(e.email))}>
         <p className="text-sm text-muted-foreground" data-slot="relay-hint">
           {tm.emails.relayHelp}
         </p>

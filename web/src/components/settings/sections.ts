@@ -88,6 +88,7 @@ export const hasSpaceParts = (v: Visibility): boolean =>
 export const MY_EXPORTS_HASH = '#my-exports-heading'
 export const MY_EXPORTS_PATH = `/settings/import${MY_EXPORTS_HASH}`
 export const ACCOUNT_DATA_PATH = '/settings/profile#account-data-heading'
+export const DELETE_ACCOUNT_PATH = '/settings/profile#delete-account-heading'
 
 // Single-user mode has no account, no remote repository and no members: only
 // what applies is listed. Accounts mode lists the space sections while there is

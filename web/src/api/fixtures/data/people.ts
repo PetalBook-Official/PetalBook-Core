@@ -5,6 +5,8 @@ import type { PermissionKey } from '../../generated/permissionKeys.ts'
 import type { SessionUser } from '../../types.ts'
 
 export interface UserRec extends SessionUser {
+  // Apple said that this relay address is no longer forwarded.
+  emailUndeliverable?: boolean
   // What a login with this username must send. The fixture checks nothing else about a password.
   password: string
   // A person with a passkey, for the passkey sign-in.

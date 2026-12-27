@@ -10049,6 +10049,16 @@
    }
   }
  },
+ "POST /api/auth/apple/{}/events 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
+ "POST /api/auth/apple/{}/events 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
  "POST /api/auth/discover 200": {
   "sso": "null"
  },

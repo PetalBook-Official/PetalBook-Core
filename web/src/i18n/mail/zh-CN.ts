@@ -134,6 +134,9 @@ export const mailZhCN = {
     markedHelp: '管理员已将其标为已验证。你需要自行确认一次，才能将其设为主邮箱。',
     relayHelp:
       '主邮箱是 Apple 的中转地址，其他人无法通过它认出你；如果在 Apple 关闭转发，你将收不到邮件。请添加一个常用邮箱，并将其设为主邮箱。',
+    undeliverable: '无法送达：已在 Apple 关闭转发',
+    undeliverableHelp: '请在 Apple 账户设置中开启转发，或添加其他邮箱。',
+    undeliverableHelpOne: '请在 Apple 账户设置中开启转发，或更换邮箱。',
     verify: '验证',
     resend: '重新发送',
     makePrimary: '设为主邮箱',

@@ -39,6 +39,15 @@ describe('the notice that someone changed the account', () => {
   })
 })
 
+describe('the notice that the deletion of the account was canceled', () => {
+  it('says why it was to be deleted, and leads to the ways to sign in', () => {
+    const d = describeNotification(note('account_deletion_canceled', { cause: 'apple' }))
+    expect(d.title).toBe(tn.items.deletionCanceled.title)
+    expect(d.body).toBe(tn.items.deletionCanceled.body)
+    expect(d.to).toBe('/settings/security')
+  })
+})
+
 describe('the notice of a temporary password', () => {
   it('names who set it', () => {
     const d = describeNotification(note('password_set', { by: 'Ada' }))

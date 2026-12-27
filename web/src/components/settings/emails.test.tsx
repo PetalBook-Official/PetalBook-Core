@@ -27,6 +27,7 @@ const routes = (
     <Route path="*" element={<div>elsewhere</div>} />
   </Routes>
 )
+const text = () => document.body.textContent ?? ''
 const list = () => document.querySelector<HTMLElement>('[data-slot="email-list"]')
 const row = (email: string) => list()?.querySelector<HTMLElement>(`[data-email="${email}"]`) ?? null
 
@@ -185,6 +186,31 @@ describe('the email addresses of an account', () => {
     await settle(() => hint()?.textContent === tm.emails.relayHelp, 'the hint')
     await click(byLabel(t.fmt.labeled(tm.emails.makePrimary, 'work@example.test')))
     await settle(() => hint() === null, 'the hint to go')
+  })
+
+  it('marks a relay address that Apple no longer forwards to, and says what to do in place of the suggestion', async () => {
+    const relay = 'x7k2@privaterelay.appleid.com'
+    await open((d) => {
+      second(d)
+      Object.assign(d.auth.users[0], { email: relay, emailVerified: true, emailUndeliverable: true })
+    })
+    await settle(() => row(relay)?.textContent?.includes(tm.emails.undeliverable) === true, 'the mark')
+    expect(row('work@example.test')!.textContent).not.toContain(tm.emails.undeliverable)
+    await settle(() => text().includes(tm.emails.undeliverableHelp), 'the hint')
+    expect(document.querySelector('[data-slot="relay-hint"]')).toBeNull()
+  })
+
+  it('marks it beside the one address too, while the switch for more is off', async () => {
+    const relay = 'x7k2@privaterelay.appleid.com'
+    await open(
+      (d) => {
+        off(d)
+        Object.assign(d.auth.users[0], { email: relay, emailVerified: true, emailUndeliverable: true })
+      },
+      () => document.querySelector('[data-slot="email-verification"]') !== null,
+    )
+    await settle(() => text().includes(tm.emails.undeliverable), 'the mark')
+    expect(text()).toContain(tm.emails.undeliverableHelpOne)
   })
 
   it('adds an address another account holds in the same way; only the message to it differs', async () => {

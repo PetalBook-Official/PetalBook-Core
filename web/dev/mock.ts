@@ -320,6 +320,7 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                     the engine's own folder are refused, a folder of an existing space is "exists"), rename and remove
 //                     (the files of an adopted folder are never deleted: external_path). MOCK_NO_SPACES=1: none yet
 // In accounts mode some more can be switched on, each by an environment variable:
+//   MOCK_RELAY=1      the administrator's address is a relay address of Apple that Apple no longer forwards to
 //   MOCK_MANY_SPACES=1  the administrator has 24 more spaces of their own (some pinned, some visited, a few with accents in
 //                    the name): the switcher has a search box, the pinned and the recent ones, and "All spaces"; most have pages that say
 //                    "notes", so a search of every space has several groups and goes on ("Search more spaces")
@@ -485,7 +486,7 @@ export function optionsFromEnv(): FixtureOptions {
     providers: brands
       ? [
           { slug: 'google', kind: 'oidc', name: 'Google', icon: 'preset:google', order: 0 },
-          { slug: 'apple', kind: 'oidc', name: 'Apple', icon: 'preset:apple', order: 1 },
+          { slug: 'apple', kind: 'oidc', name: 'Apple', icon: 'preset:apple', order: 1, native: 'apple' },
           { slug: 'github', kind: 'github', name: 'GitHub', icon: 'preset:github', order: 2 },
           { slug: 'company', kind: 'oidc', name: '示例单点登录', order: 3 },
         ]
@@ -874,6 +875,12 @@ function seedBlocking(d: FixtureData, many: boolean) {
 
 function seedAccounts(d: FixtureData) {
   seedAdminDemo(d)
+  if (process.env.MOCK_RELAY === '1')
+    Object.assign(d.auth.users[0]!, {
+      email: 'x7k2m9q4tz@privaterelay.appleid.com',
+      emailVerified: true,
+      emailUndeliverable: true,
+    })
   if (process.env.MOCK_ANNOUNCEMENTS) seedAnnouncements(d, process.env.MOCK_ANNOUNCEMENTS)
   // The drop area has a few items (MOCK_DROP=empty: none).
   if (process.env.MOCK_DROP !== 'empty') seedDrop(d.drop, d.auth.users[0]!.id, Date.now())

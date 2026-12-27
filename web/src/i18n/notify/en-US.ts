@@ -59,6 +59,7 @@ export const notifyEn: NotifyMessages = {
     join_approved: 'Joined',
     page_shared: 'Shared pages',
     offline_copy_removal: 'Offline copy removal',
+    account_deletion_canceled: 'Account deletion canceled',
   },
   unreadMark: 'Unread',
   moreProblems: (n: number) => (n === 1 ? 'And 1 more space has problems.' : `And ${n} more spaces have problems.`),
@@ -134,6 +135,10 @@ export const notifyEn: NotifyMessages = {
     passwordSet: {
       title: (by: string) => (by ? `${by} set a temporary password for you` : 'A temporary password was set for you'),
       body: 'You were signed out everywhere. Sign in with it, then choose a password of your own.',
+    },
+    deletionCanceled: {
+      title: 'The deletion of your account was canceled',
+      body: 'It was scheduled after Sign in with Apple was ended, and canceled when you signed in. Add another way to sign in to keep access to your account.',
     },
     emailReleased: {
       title: (email: string) => `Your email address “${email}” moved to another account`,

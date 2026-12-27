@@ -573,6 +573,11 @@
           "sensitive": false
         },
         {
+          "name": "identity_revoked",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "identity_unlinked",
           "site": false,
           "sensitive": false

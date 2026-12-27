@@ -171,6 +171,10 @@ const (
 	// "name": the space's, "device": the device's name, "unsent": how many changes it
 	// last said were not sent}; ref is the space).
 	NotifyOfflineCopyRemoval = "offline_copy_removal"
+	// NotifyDeletionCanceled: the person's sign-in canceled a deletion of their
+	// account that they had not asked for (payload {"cause": "apple": Apple had said
+	// that they ended Sign in with Apple, their only way in}).
+	NotifyDeletionCanceled = "account_deletion_canceled"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -182,6 +186,7 @@ var NotifyKindNames = []string{
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPublishingWithheld, NotifyPagesLeftOnGitHub,
 	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply, NotifyExportReady, NotifyExportFailed,
 	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice, NotifyAnnouncement, NotifyPageShared, NotifyOfflineCopyRemoval,
+	NotifyDeletionCanceled,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

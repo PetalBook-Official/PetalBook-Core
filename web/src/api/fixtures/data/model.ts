@@ -167,6 +167,7 @@ export interface ProviderRec {
   name: string
   icon?: string
   order?: number
+  native?: 'apple'
   [extra: string]: unknown
 }
 

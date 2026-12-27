@@ -77,7 +77,7 @@ import {
 import { lang, t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { tm } from '@/i18n/mail'
-import { canUsePasskeys } from '@/lib/shell'
+import { canUsePasskeys, nativeOf } from '@/lib/shell'
 import { useAuthTenant } from './authTenant'
 
 // The sentence for a `?sso_error=` code.
@@ -313,7 +313,7 @@ function LoginForm({
   const goOn = useEffectEvent(() => {
     const [p] = list
     setPendingMethod({ type: 'sso', kind: p.kind, slug: p.slug, name: p.name }, pageOf(params))
-    going.go(p, { provider: p.slug }, providerStartUrl(p.kind, p.slug, ret))
+    going.go(p, { provider: p.slug, ...nativeOf(p) }, providerStartUrl(p.kind, p.slug, ret))
   })
   useEffect(() => {
     if (redirecting) goOn()
@@ -723,7 +723,7 @@ function LoginForm({
     setPendingMethod({ type: 'sso', kind: p.kind, slug: p.slug, name: p.name }, pageOf(params))
   const pick = (p: PublicProvider, e: MouseEvent, key: string, address?: string) => {
     note(p)
-    going.follow(e, key, p, { provider: p.slug, ...(address ? { address } : {}) })
+    going.follow(e, key, p, { provider: p.slug, ...(address ? { address } : {}), ...nativeOf(p) })
   }
   // Once an organization is known by the address, its own single sign-on is not in the list a second time.
   const others = showButtons ? list.filter((p) => !(found && p.kind === found.kind && p.slug === found.slug)) : []
@@ -821,7 +821,8 @@ function LoginForm({
     // One provider: go straight to it again. Otherwise the message is cleared and the person picks.
     if (list.length === 1 && showButtons) {
       note(list[0])
-      going.go(list[0], { provider: list[0].slug }, providerStartUrl(list[0].kind, list[0].slug, ret))
+      const way = { provider: list[0].slug, ...nativeOf(list[0]) }
+      going.go(list[0], way, providerStartUrl(list[0].kind, list[0].slug, ret))
     } else {
       setError('')
       navigate(loginHref(ret, other, tenantParam), { replace: true })

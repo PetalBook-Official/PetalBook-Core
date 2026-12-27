@@ -373,6 +373,24 @@ describe('signing in again in an app that opens the system’s sheet', () => {
     expect(to).not.toHaveBeenCalled()
   })
 
+  it('says to the shell that Apple’s own sheet can be taken, where the offer says so', async () => {
+    const apple = {
+      slug: 'apple',
+      name: 'Apple',
+      icon: 'preset:apple',
+      start: '/api/auth/oidc/apple/start',
+      native: 'apple' as const,
+    }
+    await open({ methods: ['signin'], signin: [apple] })
+    answer = () => ({ result: 'canceled' })
+    await click(button(tr.signInWith('Apple')))
+    await settle(() => shell.calls.length === 1, 'the sheet')
+    expect(shell.calls[0]).toEqual({
+      name: 'account.reauthenticate',
+      payload: { provider: 'apple', native: 'apple' },
+    })
+  })
+
   it('a closed sheet says nothing, and another person’s account is said', async () => {
     await open({ methods: ['signin'], signin: [company] })
     answer = () => ({ result: 'canceled' })

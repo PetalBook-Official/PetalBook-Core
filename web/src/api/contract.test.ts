@@ -2585,6 +2585,15 @@ function suite(target: Target) {
           expect(ms.issuer).toBe('https://login.microsoftonline.com/{tenantid}/v2.0')
         })
 
+        it("Apple's notices need no session, and what is not Apple's is refused", async () => {
+          const events = (slug: string, body: unknown) =>
+            call(browser(), 'POST', `/api/auth/apple/${slug}/events`, body)
+          const none = await events(`ct-${run}`.toLowerCase(), { payload: 'a.b.c' })
+          expect([none.status, none.json.error]).toEqual([404, 'not_found'])
+          const empty = await events(`ct-${run}`.toLowerCase(), {})
+          expect([empty.status, empty.json.error]).toEqual([400, 'invalid'])
+        })
+
         it('secrets are write-only: the lists say set or not and when, a replace or a clear answers the list, the GitHub ones are changed elsewhere, a tenant holds only what its features allow', async () => {
           const names = (r: { json: any }) => r.json.secrets.map((x: { name: string }) => x.name)
           const list = await call(admin, 'GET', '/api/admin/secrets')
